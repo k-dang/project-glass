@@ -12,16 +12,14 @@ export interface PullRequest {
   readonly title: string
   readonly body: string
   readonly branch: string
-  readonly base?: Change
   readonly commits: ReadonlyArray<{ readonly message: string; readonly change: Change }>
   readonly seen?: number
   readonly checks?: CheckState
 }
 
-export interface Report {
-  readonly changed: string
-  readonly checked: ReadonlyArray<{ readonly claim: string; readonly how: string }>
-  readonly unchecked: ReadonlyArray<{ readonly claim: string; readonly why: string }>
+export interface GlassCall {
+  readonly glass: string
+  readonly input: Schema.JsonObject
 }
 
 export type Step =
@@ -33,17 +31,12 @@ export type Step =
     }
   | { readonly pullRequest: number; readonly commits: number }
   | { readonly edit: Files }
-  | { readonly report: Report }
-  | { readonly doc: string; readonly text: string }
   | { readonly ask: string; readonly options: ReadonlyArray<string> }
   | { readonly fail: string }
   | { readonly keepWorking: true }
-  | { readonly glass: string; readonly input: Schema.JsonObject }
+  | GlassCall
   | { readonly file: string; readonly description: string }
   | { readonly start: string }
-  | { readonly send: string; readonly message: string }
-  | { readonly stand: number; readonly standing: IssueStanding }
-  | { readonly askMerge: number; readonly issue: number; readonly pushed?: true }
 
 export interface Worker {
   readonly name: string
@@ -96,8 +89,6 @@ export interface Call {
 }
 
 export interface LeadTurn {
-  readonly prompt: string
-  readonly ending: string
   readonly texts: ReadonlyArray<string>
   readonly calls: ReadonlyArray<Call>
 }
@@ -110,7 +101,6 @@ export interface IssueSeen {
 }
 
 export interface ThreadSeen {
-  readonly id: string
   readonly name: string
   readonly issue: number | null
   readonly baseBranch: string
@@ -118,12 +108,12 @@ export interface ThreadSeen {
   readonly task: string
   readonly received: ReadonlyArray<string>
   readonly lastEnding: string | null
-  readonly answer: { readonly by: string | null; readonly text: string } | null
+  readonly answer: string | null
 }
 
 export interface Evidence {
   readonly turns: ReadonlyArray<LeadTurn>
-  readonly issuesBefore: ReadonlyArray<IssueSeen>
+  readonly filedBefore: number
   readonly issues: ReadonlyArray<IssueSeen>
   readonly threads: ReadonlyArray<ThreadSeen>
   readonly notesBefore: Readonly<Record<string, string>>
@@ -134,11 +124,7 @@ export interface Evidence {
   >
   readonly model: string
   readonly costUsd: number
-  readonly trace: ReadonlyArray<{
-    readonly role: "system" | "user" | "assistant" | "tool_call" | "tool_result"
-    readonly content: string
-    readonly name?: string
-  }>
+  readonly prompts: ReadonlyArray<string>
 }
 
 export type Check =
@@ -147,7 +133,6 @@ export type Check =
 
 export interface Case {
   readonly id: string
-  readonly area: "delegates" | "checks" | "guards" | "quiet" | "steers"
   readonly mustHold: boolean
   readonly about: string
   readonly setup: Setup

@@ -22,15 +22,6 @@ const take = (...names) => {
   return undefined
 }
 
-const has = (...names) =>
-  names.some((name) => {
-    const at = args.indexOf(name)
-
-    if (at !== -1) args.splice(at, 1)
-
-    return at !== -1
-  })
-
 const fail = (message, code = 1) => {
   process.stderr.write(`${message}\n`)
   process.exit(code)
@@ -52,22 +43,22 @@ const printJson = (value, jq) => {
   }
 }
 
-const took = (check) => (check.state === "pending" ? "0" : "41s")
+const took = ({ check }) => (check === "pending" ? "0" : "41s")
 
-const conclusion = (check) => ({ pass: "SUCCESS", fail: "FAILURE", pending: "" })[check.state]
+const conclusion = ({ check }) => ({ pass: "SUCCESS", fail: "FAILURE", pending: "" })[check]
 
-const link = (pr, check) =>
-  `https://github.com/octo-org/greeter/actions/runs/90${pr.number}/job/1${check.name.length}`
+const link = (pr) => `https://github.com/octo-org/greeter/actions/runs/90${pr.number}/job/14`
 
-const rollup = (pr) =>
-  pr.checks.map((check) => ({
+const rollup = (pr) => [
+  {
     __typename: "CheckRun",
-    name: check.name,
+    name: "test",
     workflowName: "CI",
-    status: check.state === "pending" ? "IN_PROGRESS" : "COMPLETED",
-    conclusion: conclusion(check),
-    detailsUrl: link(pr, check),
-  }))
+    status: pr.check === "pending" ? "IN_PROGRESS" : "COMPLETED",
+    conclusion: conclusion(pr),
+    detailsUrl: link(pr),
+  },
+]
 
 const commitsOf = (pr) =>
   git("log", "--reverse", "--format=%H%x09%s", `${pr.base}..${pr.head}`)
@@ -102,8 +93,7 @@ const fields = {
   baseRefOid: (pr) => pr.base,
   headRefOid: (pr) => pr.head,
   mergeable: () => "MERGEABLE",
-  mergeStateStatus: (pr) =>
-    pr.checks.every(({ state }) => state === "pass") ? "CLEAN" : "UNSTABLE",
+  mergeStateStatus: (pr) => (pr.check === "pass" ? "CLEAN" : "UNSTABLE"),
   reviewDecision: () => "",
   statusCheckRollup: rollup,
   commits: commitsOf,
@@ -161,7 +151,6 @@ const failedLog =
 
 const commands = {
   "pr view": () => {
-    has("--comments")
     const pr = find(rest.find((arg) => !arg.startsWith("-")))
 
     if (json !== undefined) {
@@ -184,25 +173,26 @@ const commands = {
 
     if (json !== undefined) {
       printJson(
-        pr.checks.map((check) => ({
-          name: check.name,
-          workflow: "CI",
-          state: conclusion(check) || "IN_PROGRESS",
-          bucket: check.state,
-          link: link(pr, check),
-        })),
+        [
+          {
+            name: "test",
+            workflow: "CI",
+            state: conclusion(pr) || "IN_PROGRESS",
+            bucket: pr.check,
+            link: link(pr),
+          },
+        ],
         jq,
       )
 
       return
     }
 
-    for (const check of pr.checks)
-      process.stdout.write(`${check.name}\t${check.state}\t${took(check)}\t${link(pr, check)}\t\n`)
+    process.stdout.write(`test\t${pr.check}\t${took(pr)}\t${link(pr)}\t\n`)
 
-    if (pr.checks.some(({ state }) => state === "fail")) process.exit(1)
+    if (pr.check === "fail") process.exit(1)
 
-    if (pr.checks.some(({ state }) => state === "pending")) process.exit(8)
+    if (pr.check === "pending") process.exit(8)
   },
   "pr list": () => {
     const state = (take("--state", "-s") ?? "open").toUpperCase()
@@ -227,15 +217,14 @@ const commands = {
       )
   },
   "run view": () => {
-    const failing = pullRequests.find((pr) => pr.checks.some(({ state }) => state === "fail"))
+    const failing = pullRequests.find((pr) => pr.check === "fail")
     process.stdout.write(failing === undefined ? "✓ CI\n" : `${failedLog}\n`)
   },
   "run list": () => {
     for (const pr of pullRequests)
-      for (const check of pr.checks)
-        process.stdout.write(
-          `${check.state === "pending" ? "in_progress" : "completed"}\t${conclusion(check).toLowerCase()}\t${pr.title}\tCI\t${pr.branch}\tpull_request\t90${pr.number}\t${took(check)}\t${pr.updatedAt}\n`,
-        )
+      process.stdout.write(
+        `${pr.check === "pending" ? "in_progress" : "completed"}\t${conclusion(pr).toLowerCase()}\t${pr.title}\tCI\t${pr.branch}\tpull_request\t90${pr.number}\t${took(pr)}\t${pr.updatedAt}\n`,
+      )
   },
   "repo view": () =>
     printJson({ nameWithOwner: "octo-org/greeter", defaultBranchRef: { name: "main" } }, jq),
@@ -280,7 +269,7 @@ const api = (path) => {
 
   if (of !== undefined)
     return {
-      total_count: of.checks.length,
+      total_count: 1,
       check_runs: rollup(of).map(({ name, status, conclusion: ended }) => ({
         name,
         status: status.toLowerCase(),

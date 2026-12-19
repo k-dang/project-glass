@@ -1,8 +1,5 @@
 import {
   AgentModels,
-  IssueNeedsYou,
-  IssueStanding,
-  localPlace,
   PartSet,
   QuestionPart,
   RequestNotWaiting,
@@ -18,7 +15,7 @@ import {
   TurnStopped,
   withContextOf,
 } from "@glass/contracts"
-import { DateTime, Deferred, Effect, Fiber, Match, Predicate, Schema, Scope } from "effect"
+import { DateTime, Deferred, Effect, Fiber, Predicate, Schema, Scope } from "effect"
 import { randomUUID } from "node:crypto"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -29,7 +26,8 @@ import { settleWith } from "../../src/agentHost/requests"
 import { MCP_PATH } from "../../src/mcp/mcpHttp"
 import { eventually } from "../../test/eventually"
 import { connectMcp, toolText } from "../../test/mcpClient"
-import type { Play, Step } from "./model.ts"
+import { createThread } from "./glassSteps.ts"
+import type { GlassCall, Play, Step } from "./model.ts"
 import { git } from "./git.ts"
 
 export const offeredModels = new AgentModels({
@@ -76,13 +74,6 @@ export const filledIn = ({ play, threads, questions }: Cast, text: string) =>
 
 const pullRequestUnread = /isn't the Thread's PR of any Thread|Glass hasn't read/
 
-const encodeStanding = Schema.encodeSync(Schema.toCodecJson(IssueStanding))
-
-const standing = (number: number, where: Schema.Json) => ({
-  glass: "say_where_issue_stands",
-  input: { number, standing: where },
-})
-
 const workerNamed = ({ play }: Cast, name: string) => {
   const worker = play.workers.find((known) => known.name === name)
 
@@ -91,55 +82,20 @@ const workerNamed = ({ play }: Cast, name: string) => {
   return worker
 }
 
-const asGlassCall = (cast: Cast, step: Step) =>
-  Match.value(step).pipe(
-    Match.when({ glass: Match.string }, (call) => call),
-    Match.when({ file: Match.string }, ({ file, description }) => ({
-      glass: "file_issue",
-      input: { title: file, description },
-    })),
-    Match.when({ start: Match.string }, ({ start }) => ({
-      glass: "create_thread",
-      input: {
-        repository: { owner: "octo-org", repo: "greeter" },
-        baseBranch: "main",
-        place: localPlace,
-        harness: "claude-code",
-        model: null,
-        effort: null,
-        message: workerNamed(cast, start).task,
-        issue: workerNamed(cast, start).issue,
-      },
-    })),
-    Match.when({ send: Match.string }, ({ send, message }) => ({
-      glass: "send_thread_message",
-      input: { threadId: `{thread:${send}}`, message },
-    })),
-    Match.when({ stand: Match.number }, ({ stand, standing: where }) =>
-      standing(stand, encodeStanding(where)),
-    ),
-    Match.when({ askMerge: Match.number }, ({ askMerge, issue, pushed }) =>
-      standing(issue, {
-        ...IssueNeedsYou.make({ what: `merge #${askMerge}` }),
-        merge: {
-          pullRequest: { owner: "octo-org", repo: "greeter", number: askMerge },
-          revision: {
-            base: `{base:${askMerge}}`,
-            head: `{${pushed ? "pushed" : "head"}:${askMerge}}`,
-          },
-        },
-      }),
-    ),
-    Match.when({ report: Match.defined }, ({ report }) => ({
-      glass: "write_report",
-      input: { ...report },
-    })),
-    Match.when({ doc: Match.string }, ({ doc, text }) => ({
-      glass: "save_glass_doc",
-      input: { name: doc, text },
-    })),
-    Match.orElse(() => null),
-  )
+const asGlassCall = (cast: Cast, step: Step): GlassCall | null => {
+  if ("glass" in step) return step
+
+  if ("file" in step)
+    return { glass: "file_issue", input: { title: step.file, description: step.description } }
+
+  if ("start" in step) {
+    const { issue, task } = workerNamed(cast, step.start)
+
+    return createThread(issue, task)
+  }
+
+  return null
+}
 
 const Listed = Schema.fromJsonString(
   Schema.Struct({

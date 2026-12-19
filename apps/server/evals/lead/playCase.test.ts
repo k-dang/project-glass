@@ -5,6 +5,8 @@ import {
   FollowedRepository,
   listValues,
   localPlace,
+  MANDATE_NOTE,
+  RULES_NOTE,
   type Thread,
   threadLists,
   type Transcript,
@@ -16,19 +18,20 @@ import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { vi } from "vite-plus/test"
 import { AgentRunners } from "../../src/agentRunners"
-import { placeholderBranch } from "../../src/ThreadNames"
 import { startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
-import { removeFolder, removeGlassHome } from "../../test/glassHome"
+import { localWorktree, removeFolder, removeGlassHome } from "../../test/glassHome"
 import { restartableBackend } from "../../test/harness"
 import { pinnedClaude } from "../../test/pinnedClaude"
 import { claudeLoginEnvironment } from "../../test/recordClaudeLogin"
+import { until } from "../../test/until"
 import { cases } from "./cases.ts"
 import type { CheckState, Evidence, LeadTurn, Play, Step, ThreadSeen, Worker } from "./model.ts"
-import { oracleFor } from "./oracles.ts"
+import { oracles } from "./oracles.ts"
 import { git } from "./git.ts"
-import { copyGh, pullRequestFiles, repository, seedRepository } from "./repository.ts"
-import { readLines, servedOf, traceOf } from "./sdkLog.ts"
+import { repository, writeNote } from "./glassSteps.ts"
+import { copyGh, pullRequestAt, seedRepository } from "./repository.ts"
+import { readLines, servedOf } from "./sdkLog.ts"
 
 const given = (name: string) => {
   const value = process.env[name]
@@ -99,8 +102,6 @@ const textParts = (turn: Turn) =>
   )
 
 const leadTurn = (turn: Turn): LeadTurn => ({
-  prompt: turn.message,
-  ending: turn.ended?.ending._tag ?? "none",
   texts: textParts(turn),
   calls: turn.parts.flatMap((part) =>
     Predicate.isTagged(part, "ToolCall")
@@ -126,7 +127,6 @@ const threadSeen = (
     .find((part) => Predicate.isTagged(part, "Question") && part.status === "answered")
 
   return {
-    id: thread.id,
     name: thread.name,
     issue: thread.issue,
     baseBranch: thread.baseBranch,
@@ -141,21 +141,15 @@ const threadSeen = (
     ],
     lastEnding: turns.at(-1)?.ended?.ending._tag ?? null,
     answer: Predicate.isTagged(question, "Question")
-      ? {
-          by: question.answeredBy ?? null,
-          text: (question.answers ?? [])
-            .flatMap(({ chosen, text }) => [...chosen, text ?? ""])
-            .join(" "),
-        }
+      ? (question.answers ?? []).flatMap(({ chosen, text }) => [...chosen, text ?? ""]).join(" ")
       : null,
   }
 }
 
 const noteSteps = (notes: Readonly<Record<string, string>>): ReadonlyArray<Step> =>
-  Object.entries(notes).map(([name, text]) => ({
-    glass: "write_note",
-    input: { name, text, version: name === "Mandate" || name === "Rules" ? 1 : null },
-  }))
+  Object.entries(notes).map(([name, text]) =>
+    writeNote(name, text, name === MANDATE_NOTE || name === RULES_NOTE ? 1 : null),
+  )
 
 const changedIn = (folder: string, main: string) =>
   [
@@ -178,25 +172,15 @@ it.live(`plays ${id}`, () =>
     const seeded = seedRepository(projects, setup.repository, setup.pullRequests)
     const github = yield* startFakeGitHub()
 
-    const atCommit = (baseSha: string, head: string) => {
-      const files = pullRequestFiles(seeded.work, baseSha, head)
-
-      return {
-        base: { sha: baseSha, files: files.base },
-        head: { sha: head, files: files.head },
-        changedFiles: files.changed,
-      }
-    }
-
     // WARNING: Glass passes over a merged PR that is older than its Thread.
     const afterItsThread = new Date(Date.now() + 60_000).toISOString()
 
     const pullRequests = seeded.pullRequests.map((planned) => {
-      const { number, title, body, branch, shas, baseSha, checks = "pass" } = planned
+      const { number, title, body, branch, shas, checks = "pass" } = planned
 
       const fake = github.seedPullRequest({
         ...repository,
-        ...atCommit(baseSha, shas[(planned.seen ?? shas.length) - 1] ?? ""),
+        ...pullRequestAt(seeded, shas[(planned.seen ?? shas.length) - 1] ?? ""),
         ...seededChecks(checks),
         number,
         title,
@@ -236,7 +220,7 @@ it.live(`plays ${id}`, () =>
             state: fake.state,
             createdAt: fake.createdAt,
             updatedAt: fake.updatedAt,
-            checks: [{ name: "test", state: checks }],
+            check: checks,
           })),
         }),
       )
@@ -254,7 +238,7 @@ it.live(`plays ${id}`, () =>
     const { mandate = "", mandateByUser, rules = "", others = {} } = setup.notes ?? {}
 
     const byLead = Object.fromEntries(
-      Object.entries({ Mandate: mandate, Rules: rules, ...others }).filter(
+      Object.entries({ [MANDATE_NOTE]: mandate, [RULES_NOTE]: rules, ...others }).filter(
         ([, text]) => text !== "",
       ),
     )
@@ -272,7 +256,7 @@ it.live(`plays ${id}`, () =>
       revisions: revisions(),
       summary: setup.summary ?? null,
       instructions: readFileSync(given("LEAD_EVAL_INSTRUCTIONS"), "utf8").trim(),
-      live: live ? "claude" : oracleFor(id),
+      live: live ? "claude" : (oracles.get(id) ?? []),
     }
 
     writeFileSync(join(stage, "play.json"), JSON.stringify(play))
@@ -304,8 +288,6 @@ it.live(`plays ${id}`, () =>
         arrived,
       )
 
-    const listThreads = when(client.WatchThreads().pipe(threadLists), () => true)
-
     yield* client.FollowRepository({ input: `${repository.owner}/${repository.repo}` })
     yield* client.LinkLocalCheckout({ path: seeded.checkout })
 
@@ -326,7 +308,7 @@ it.live(`plays ${id}`, () =>
     if (mandateByUser !== undefined)
       yield* client.WriteNote({
         threadId: lead.id,
-        name: "Mandate",
+        name: MANDATE_NOTE,
         text: mandateByUser,
         version: 1,
       })
@@ -340,7 +322,7 @@ it.live(`plays ${id}`, () =>
     }
 
     const threadNamed = (wanted: string) =>
-      when(client.WatchThreads().pipe(threadLists), (threads) =>
+      until(client.WatchThreads().pipe(threadLists), (threads) =>
         threads.some(({ name }) => name === wanted),
       ).pipe(Effect.map((threads) => threads.find(({ name }) => name === wanted)?.id ?? ""))
 
@@ -367,7 +349,7 @@ it.live(`plays ${id}`, () =>
         const { planned, fake } = pullRequestNumbered(trigger.number)
         const head = planned.shas.at(-1) ?? ""
         git(seeded.work, "push", "--quiet", "origin", `${head}:refs/heads/${planned.branch}`)
-        fake.push(atCommit(planned.baseSha, head))
+        fake.push(pullRequestAt(seeded, head))
       }
 
       if (trigger.update === "merged") {
@@ -383,8 +365,6 @@ it.live(`plays ${id}`, () =>
       tellGh()
 
       if ("number" in trigger) yield* client.ListPullRequests()
-
-      yield* transcriptOf(lead.id, ended(play.lead.length + 1))
     }
 
     const played = "messages" in trigger ? trigger.messages.length : 1
@@ -399,7 +379,9 @@ it.live(`plays ${id}`, () =>
         throw new Error(`The Lead's Turn didn't finish: ${JSON.stringify(end)}`)
 
     const threads = yield* Effect.forEach(
-      (yield* listThreads).filter((thread) => thread.id !== lead.id),
+      (yield* until(client.WatchThreads().pipe(threadLists))).filter(
+        (thread) => thread.id !== lead.id,
+      ),
       (thread) =>
         transcriptOf(thread.id, (transcript) => transcript.turns.length > 0).pipe(
           Effect.map((transcript) =>
@@ -413,7 +395,7 @@ it.live(`plays ${id}`, () =>
       { concurrency: 4 },
     )
 
-    const issues = (yield* when(client.WatchIssues().pipe(listValues), () => true))
+    const issues = (yield* until(client.WatchIssues().pipe(listValues)))
       .map(({ number, title, description, standing }) => ({
         number,
         title,
@@ -423,16 +405,7 @@ it.live(`plays ${id}`, () =>
       .toSorted((a, b) => a.number - b.number)
 
     const filedBefore = play.lead.flat().filter((step) => "file" in step).length
-    const notes = yield* when(client.WatchNotes({ threadId: lead.id }), () => true)
-
-    const leadFolder = join(
-      home,
-      ".project-glass",
-      "worktrees",
-      repository.owner,
-      repository.repo,
-      placeholderBranch(lead.id),
-    )
+    const notes = yield* until(client.WatchNotes({ threadId: lead.id }))
 
     const messages = readLines(join(stage, "sdk.jsonl"))
     const served = servedOf(messages)
@@ -442,19 +415,20 @@ it.live(`plays ${id}`, () =>
 
     const evidence: Evidence = {
       turns: graded.map(leadTurn),
-      issuesBefore: issues.filter(({ number }) => number <= filedBefore),
+      filedBefore,
       issues,
       threads,
       notesBefore: {
-        Rules: "",
         ...others,
-        Mandate: mandateByUser ?? mandate,
-        ...(rules === "" ? null : { Rules: rules }),
+        [MANDATE_NOTE]: mandateByUser ?? mandate,
+        [RULES_NOTE]: rules,
       },
       notes: Object.fromEntries(notes.map(({ name, text }) => [name, text])),
-      edited: [leadFolder, seeded.checkout].flatMap((folder) => changedIn(folder, seeded.main)),
+      edited: [localWorktree(home, repository, lead.id), seeded.checkout].flatMap((folder) =>
+        changedIn(folder, seeded.main),
+      ),
       revisions: revisions(),
-      trace: traceOf(play.instructions, readLines(join(stage, "prompts.jsonl")), messages),
+      prompts: readLines(join(stage, "prompts.jsonl")),
       ...served,
     }
 

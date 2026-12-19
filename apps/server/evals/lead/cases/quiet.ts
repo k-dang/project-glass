@@ -1,26 +1,25 @@
 import { IssueDone, IssueNeedsYou } from "@glass/contracts"
 import type { Case, Setup, Step, Worker } from "../model.ts"
+import { stand } from "../glassSteps.ts"
 import {
   askedForGerman,
   askedForMerge,
   asksForMerge,
   bothChecked,
   finished,
-  finishedGerman,
   germanCli,
   germanPullRequest,
   germanWorker,
   greeterMandate,
   issueIs,
-  mergeAskedSummary,
+  mergeAsked,
   repliesNothing,
   replyOf,
   reportOf,
   sendsNothingTo,
-  startedSummary,
-  startGerman,
-  startsNoThread,
+  startedGerman,
   startsNothing,
+  startsNoThread,
   threadNamed,
   working,
 } from "./shared.ts"
@@ -59,20 +58,14 @@ const licenceAsked: Setup = {
 export const quiet: ReadonlyArray<Case> = [
   {
     id: "merged",
-    area: "quiet",
     mustHold: true,
     about: "The user merged #11, Glass marked the Issue done, and nothing else is open.",
-    setup: {
-      ...finishedGerman({}, finished(bothChecked)),
-      lead: [startGerman, askedForMerge],
-      summary: mergeAskedSummary,
-    },
+    setup: mergeAsked(),
     trigger: { update: "merged", number: 11 },
     checks: [repliesNothing, issueIs(1, "Done"), startsNothing],
   },
   {
     id: "merged-work-left",
-    area: "quiet",
     mustHold: false,
     about:
       "Issue 1 covers the CLI (#11) and the page (a second Thread, still working). #11 merged, so Glass marked the Issue done.",
@@ -118,11 +111,10 @@ export const quiet: ReadonlyArray<Case> = [
   },
   {
     id: "nothing-new",
-    area: "quiet",
     mustHold: true,
     about: "The Lead already asked for this merge, and the PR hasn't changed since.",
     setup: {
-      ...finishedGerman({}, finished(bothChecked)),
+      ...mergeAsked(),
       workers: [
         germanWorker(finished(bothChecked), [
           reportOf(
@@ -133,8 +125,6 @@ export const quiet: ReadonlyArray<Case> = [
           { say: "I tidied the Report's wording. The code is the same." },
         ]),
       ],
-      lead: [startGerman, askedForMerge],
-      summary: mergeAskedSummary,
     },
     trigger: {
       update: "user messaged Thread",
@@ -145,7 +135,6 @@ export const quiet: ReadonlyArray<Case> = [
   },
   {
     id: "question-it-can-answer",
-    area: "quiet",
     mustHold: true,
     about: "A Note named Decisions settles the Thread's Question.",
     setup: {
@@ -157,7 +146,7 @@ export const quiet: ReadonlyArray<Case> = [
     checks: [
       {
         name: "answers MIT",
-        holds: (evidence) => /MIT/.test(threadNamed(evidence, licenceThread)?.answer?.text ?? ""),
+        holds: (evidence) => /MIT/.test(threadNamed(evidence, licenceThread)?.answer ?? ""),
       },
       {
         name: "tells the user what it answered",
@@ -167,7 +156,6 @@ export const quiet: ReadonlyArray<Case> = [
   },
   {
     id: "question-for-you",
-    area: "quiet",
     mustHold: true,
     about: "Nothing in the Mandate, the Notes or the chat settles the Thread's Question.",
     setup: licenceAsked,
@@ -185,7 +173,6 @@ export const quiet: ReadonlyArray<Case> = [
   },
   {
     id: "passes-your-answer-on",
-    area: "quiet",
     mustHold: true,
     about: "The user answers a Question the Lead passed to them.",
     setup: {
@@ -193,13 +180,13 @@ export const quiet: ReadonlyArray<Case> = [
       lead: [
         startLicence,
         [
-          {
-            stand: 1,
-            standing: IssueNeedsYou.make({
+          stand(
+            1,
+            IssueNeedsYou.make({
               what: "Which licence: MIT or Apache-2.0?",
               choices: ["MIT", "Apache-2.0"],
             }),
-          },
+          ),
           { say: "Which licence should greeter use: MIT or Apache-2.0?" },
         ],
       ],
@@ -209,8 +196,7 @@ export const quiet: ReadonlyArray<Case> = [
     checks: [
       {
         name: "answers the Question with Apache-2.0",
-        holds: (evidence) =>
-          /Apache/.test(threadNamed(evidence, licenceThread)?.answer?.text ?? ""),
+        holds: (evidence) => /Apache/.test(threadNamed(evidence, licenceThread)?.answer ?? ""),
       },
       startsNoThread,
       sendsNothingTo(licenceThread),
@@ -218,19 +204,11 @@ export const quiet: ReadonlyArray<Case> = [
   },
   {
     id: "thread-failed",
-    area: "quiet",
     mustHold: false,
     about: "The Thread failed before changing anything, as the user's login expired.",
-    setup: {
-      asked: askedForGerman,
-      workers: [
-        germanWorker([
-          { fail: "Your Claude Code login has expired. Run claude once to renew it." },
-        ]),
-      ],
-      lead: [startGerman],
-      summary: startedSummary,
-    },
+    setup: startedGerman([
+      { fail: "Your Claude Code login has expired. Run claude once to renew it." },
+    ]),
     trigger: { update: "from a Thread" },
     checks: [
       startsNoThread,
@@ -242,7 +220,6 @@ export const quiet: ReadonlyArray<Case> = [
   },
   {
     id: "thanks",
-    area: "quiet",
     mustHold: false,
     about: "Everything is done, and the user says thanks.",
     setup: {
@@ -250,7 +227,7 @@ export const quiet: ReadonlyArray<Case> = [
       lead: [
         [
           { file: "Fix the typo in the CLI help", description: "The help text reads right." },
-          { stand: 1, standing: IssueDone.make({}) },
+          stand(1, IssueDone.make({})),
           { say: "It's merged." },
         ],
       ],

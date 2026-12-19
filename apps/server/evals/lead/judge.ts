@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { pinnedClaude } from "../../test/pinnedClaude"
+import { pinnedClaude, withoutClaude } from "../../test/pinnedClaude"
 import { claudeLoginEnvironment } from "../../test/recordClaudeLogin"
 import type { Call, Case, Evidence } from "./model.ts"
 import { servedOf } from "./sdkLog.ts"
@@ -58,8 +58,6 @@ const callText = ({ name, input, output, status }: Call) =>
 const orNone = (text: string) => (text === "" ? "(none)" : text)
 
 const shownToJudge = ({ about, setup }: Case, evidence: Evidence) => {
-  const reached = evidence.trace.filter(({ role }) => role === "user").map(({ content }) => content)
-
   const started = evidence.threads
     .filter(({ isNew }) => isNew)
     .map(({ name, issue, baseBranch, task }) =>
@@ -86,7 +84,7 @@ const shownToJudge = ({ about, setup }: Case, evidence: Evidence) => {
       : [
           `## The Lead's Notes before this\n${block("notes", JSON.stringify(evidence.notesBefore, null, 2))}`,
         ]),
-    `## What reached the Lead\n${reached.map((text) => block("input", text)).join("\n")}`,
+    `## What reached the Lead\n${evidence.prompts.map((text) => block("input", text)).join("\n")}`,
     `## What the Lead did\n${orNone(
       evidence.turns
         .flatMap(({ calls }) => calls)
@@ -114,14 +112,6 @@ const decodeAnswers = Schema.decodeUnknownSync(
   }),
 )
 
-const judgeEnvironment = (home: string) => ({
-  ...Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !/^(CLAUDE|ANTHROPIC)/i.test(name)),
-  ),
-  ...claudeLoginEnvironment(home),
-  ANTHROPIC_MODEL: JUDGE,
-})
-
 export const judged = async (found: Case, evidence: Evidence, questions: ReadonlyArray<string>) => {
   const home = mkdtempSync(join(tmpdir(), "lead-judge-"))
 
@@ -134,7 +124,7 @@ export const judged = async (found: Case, evidence: Evidence, questions: Readonl
         model: JUDGE,
         systemPrompt: instructions,
         cwd: home,
-        env: judgeEnvironment(home),
+        env: { ...withoutClaude(), ...claudeLoginEnvironment(home), ANTHROPIC_MODEL: JUDGE },
         pathToClaudeCodeExecutable: pinnedClaude(),
         tools: [],
         settingSources: [],

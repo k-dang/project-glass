@@ -2,10 +2,9 @@ import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { git } from "./git.ts"
+import { repository } from "./glassSteps.ts"
 import { greeter } from "./greeterFiles.ts"
 import type { Change, Files, PullRequest } from "./model.ts"
-
-export const repository = { owner: "octo-org", repo: "greeter" } as const
 
 const commit = (folder: string, files: Files, message: string) => {
   for (const name of readdirSync(folder))
@@ -23,7 +22,6 @@ const commit = (folder: string, files: Files, message: string) => {
 }
 
 export interface SeededPullRequest extends PullRequest {
-  readonly baseSha: string
   readonly shas: ReadonlyArray<string>
 }
 
@@ -51,6 +49,7 @@ export const seedRepository = (
   )
 
   const main = commit(work, files, "Show the version at the bottom of the page")
+  const filesAt = new Map([[main, files]])
   git(work, "switch", "--quiet", "--create", "develop")
   commit(work, { ...files, ".gitignore": "node_modules\n" }, "Ignore node_modules")
 
@@ -61,10 +60,13 @@ export const seedRepository = (
     const shas = pullRequest.commits.map(({ message, change: next }) => {
       current = next(current)
 
-      return commit(work, current, message)
+      const sha = commit(work, current, message)
+      filesAt.set(sha, current)
+
+      return sha
     })
 
-    return { ...pullRequest, baseSha: main, shas }
+    return { ...pullRequest, shas }
   })
 
   git(work, "push", "--quiet", "origin", "main", "develop")
@@ -86,7 +88,7 @@ export const seedRepository = (
     checkout,
   )
 
-  return { origin, work, checkout, main, pullRequests: seeded }
+  return { origin, work, checkout, main, filesAt, pullRequests: seeded }
 }
 
 const statuses = [
@@ -95,9 +97,10 @@ const statuses = [
   { letter: "M", status: "modified" },
 ] as const
 
-export const pullRequestFiles = (work: string, base: string, head: string) => {
-  const textAt = (sha: string) => (path: string) => git(work, "show", `${sha}:${path}`)
-
+export const pullRequestAt = (
+  { work, main: base, filesAt }: ReturnType<typeof seedRepository>,
+  head: string,
+) => {
   const changed = git(work, "diff", "--no-renames", "--name-status", base, head)
     .split("\n")
     .map((line) => {
@@ -116,15 +119,18 @@ export const pullRequestFiles = (work: string, base: string, head: string) => {
       }
     })
 
-  const contents = (sha: string) => {
-    const tracked = new Set(git(work, "ls-tree", "-r", "--name-only", sha).split("\n"))
-
-    return Object.fromEntries(
-      changed.flatMap(({ path }) => (tracked.has(path) ? [[path, textAt(sha)(path)]] : [])),
+  const contents = (sha: string) =>
+    Object.fromEntries(
+      Object.entries(filesAt.get(sha) ?? {}).filter(([path]) =>
+        changed.some((file) => file.path === path),
+      ),
     )
-  }
 
-  return { changed, base: contents(base), head: contents(head) }
+  return {
+    base: { sha: base, files: contents(base) },
+    head: { sha: head, files: contents(head) },
+    changedFiles: changed,
+  }
 }
 
 export const copyGh = (folder: string) =>

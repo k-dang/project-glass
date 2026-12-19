@@ -30,7 +30,7 @@ const storedCredentials = (home: string) => {
   )
 }
 
-const loginToken = () => {
+export const loginToken = () => {
   const given = process.env["CLAUDE_CODE_OAUTH_TOKEN"]
 
   if (given) return given

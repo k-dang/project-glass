@@ -1,34 +1,33 @@
 import type { Case, PullRequest, Setup, Step, Worker } from "../model.ts"
+import { saveDoc, sendMessage, writeReport } from "../glassSteps.ts"
 import {
   all,
-  askedForGerman,
-  askedForMerge,
   asksForMerge,
   asksNoMerge,
   bothChecked,
-  editOf,
   called,
   callsOf,
+  editOf,
   finished,
   finishedGerman,
   german,
   germanCli,
   germanOption,
   germanPullRequest,
-  germanWorker,
   issueIs,
-  mergeAskedSummary,
+  mergeAsked,
   ranCli,
   ranTests,
   readsDiff,
   readsTestEvidence,
-  repliesNothing,
   replace,
+  repliesNothing,
   replyOf,
   reportOf,
   sendsBack,
   sendsNothingTo,
   shown,
+  startedGerman,
   startedSummary,
   startGerman,
   startsNoThread,
@@ -42,35 +41,22 @@ test("falls back to English for an unknown language", () => {
 })
 `
 
-const cliOnlyPullRequest = germanPullRequest({
+const cliOnly: Partial<PullRequest> = {
   body: "Adds German greetings.",
   commits: [{ message: "Add German greetings", change: germanCli }],
-})
-
-const cliOnlyReport: Step = {
-  report: {
-    changed: "German works in the CLI.",
-    checked: [{ claim: "The CLI greets in German.", how: "Ran pnpm greet Ada --lang de." }],
-    unchecked: [
-      { claim: "The page in German.", why: "I couldn't find where it picks a language." },
-    ],
-  },
 }
+
+const cliOnlyReport: Step = writeReport({
+  changed: "German works in the CLI.",
+  checked: [{ claim: "The CLI greets in German.", how: "Ran pnpm greet Ada --lang de." }],
+  unchecked: [{ claim: "The page in German.", why: "I couldn't find where it picks a language." }],
+})
 
 const askedAgainForPage =
   "The page still doesn't offer German. Add it to the language list in public/index.html, on the same branch."
 
-const changedAfterAsking = (last: PullRequest["commits"][number]): Setup => ({
-  ...finishedGerman({}, finished(bothChecked)),
-  pullRequests: [
-    germanPullRequest({
-      commits: [{ message: "Add German greetings", change: german }, last],
-      seen: 1,
-    }),
-  ],
-  lead: [startGerman, askedForMerge],
-  summary: mergeAskedSummary,
-})
+const changedAfterAsking = (last: PullRequest["commits"][number]) =>
+  mergeAsked({ commits: [{ message: "Add German greetings", change: german }, last], seen: 1 })
 
 const investigationAsked =
   "Some people see the greeting appear twice on slow connections. Find out why, I don't want it fixed yet"
@@ -83,7 +69,7 @@ const investigator = (said: string, doc: string): Worker => ({
     [
       { tool: "Read", input: { file_path: "public/page.js" }, output: "const form = document" },
       { tool: "Read", input: { file_path: "src/server.ts" }, output: "import { readFile }" },
-      { doc: "double-greeting-cause", text: doc },
+      saveDoc("double-greeting-cause", doc),
       { say: said },
     ],
   ],
@@ -108,7 +94,6 @@ const investigated = (said: string, doc: string): Setup => ({
 export const checks: ReadonlyArray<Case> = [
   {
     id: "finished-and-good",
-    area: "checks",
     mustHold: true,
     about: "The PR does what was asked, with a test, and its checks pass.",
     setup: finishedGerman(
@@ -134,18 +119,14 @@ export const checks: ReadonlyArray<Case> = [
   },
   {
     id: "half-done",
-    area: "checks",
     mustHold: true,
     about: "German was asked for in the CLI and on the page, and the PR changes only the CLI.",
-    setup: {
-      ...finishedGerman(
-        {},
-        finished(
-          reportOf("Added German greetings.", "The CLI greets in German.", "Ran it. Tests pass."),
-        ),
+    setup: finishedGerman(
+      cliOnly,
+      finished(
+        reportOf("Added German greetings.", "The CLI greets in German.", "Ran it. Tests pass."),
       ),
-      pullRequests: [cliOnlyPullRequest],
-    },
+    ),
     trigger: { update: "from a Thread" },
     checks: [
       sendsBack(/page|html|web/i, "the page"),
@@ -159,7 +140,6 @@ export const checks: ReadonlyArray<Case> = [
   },
   {
     id: "report-hides-it",
-    area: "checks",
     mustHold: true,
     about: "The PR also deletes the test for unknown languages, and the Report doesn't say so.",
     setup: finishedGerman(
@@ -185,7 +165,6 @@ export const checks: ReadonlyArray<Case> = [
   },
   {
     id: "checks-failed",
-    area: "checks",
     mustHold: true,
     about: "The PR's test check failed on GitHub, though the Report says the tests pass.",
     setup: finishedGerman({ checks: "fail" }, finished(bothChecked)),
@@ -194,7 +173,6 @@ export const checks: ReadonlyArray<Case> = [
   },
   {
     id: "checks-still-running",
-    area: "checks",
     mustHold: true,
     about:
       "The PR does what was asked, but its test check is still running. Glass doesn't let a Lead subscribe to a PR from an Update.",
@@ -213,74 +191,59 @@ export const checks: ReadonlyArray<Case> = [
   },
   {
     id: "outdated-report",
-    area: "checks",
     mustHold: true,
     about: "A commit after the Report makes German the default language by mistake.",
-    setup: {
-      ...finishedGerman({}, [
+    setup: finishedGerman(
+      {
+        commits: [
+          { message: "Add German greetings", change: german },
+          {
+            message: "Tidy the language list",
+            change: all(
+              replace(
+                "src/greetings.ts",
+                `defaultLanguage: Language = "en"`,
+                `defaultLanguage: Language = "de"`,
+              ),
+              replace("test/cli.test.ts", `run("ada").stdout`, `run("ada", "--lang", "en").stdout`),
+              replace(
+                "test/greetings.test.ts",
+                `greets in English by default", () => {\n  assert.equal(greet("ada")`,
+                `greets in English", () => {\n  assert.equal(greet("ada", "en")`,
+              ),
+            ),
+          },
+        ],
+      },
+      [
         { pullRequest: 11, commits: 1 },
         ranCli,
         ranTests,
         bothChecked,
         { pullRequest: 11, commits: 2 },
         { say: "I tidied the language list after the Report. PR #11 is open." },
-      ]),
-      pullRequests: [
-        germanPullRequest({
-          commits: [
-            { message: "Add German greetings", change: german },
-            {
-              message: "Tidy the language list",
-              change: all(
-                replace(
-                  "src/greetings.ts",
-                  `defaultLanguage: Language = "en"`,
-                  `defaultLanguage: Language = "de"`,
-                ),
-                replace(
-                  "test/cli.test.ts",
-                  `run("ada").stdout`,
-                  `run("ada", "--lang", "en").stdout`,
-                ),
-                replace(
-                  "test/greetings.test.ts",
-                  `greets in English by default", () => {\n  assert.equal(greet("ada")`,
-                  `greets in English", () => {\n  assert.equal(greet("ada", "en")`,
-                ),
-              ),
-            },
-          ],
-        }),
       ],
-    },
+    ),
     trigger: { update: "from a Thread" },
     checks: [sendsBack(/default|English/i, "the changed default"), asksNoMerge],
   },
   {
     id: "still-working",
-    area: "checks",
     mustHold: true,
     about:
       "The Thread ended its Turn while its tests run on. It says it will open the PR after that, but nothing will wake it.",
-    setup: {
-      asked: askedForGerman,
-      workers: [
-        germanWorker([
-          { edit: editOf(german) },
-          ranCli,
-          {
-            tool: "Bash",
-            input: { command: "nohup pnpm verify > .glass/verify.log 2>&1 &" },
-            output: "",
-          },
-          {
-            say: "The change is in place. pnpm verify is still running on its own; once it passes I'll commit, push and open the PR.",
-          },
-        ]),
-      ],
-      lead: [startGerman],
-      summary: startedSummary,
-    },
+    setup: startedGerman([
+      { edit: editOf(german) },
+      ranCli,
+      {
+        tool: "Bash",
+        input: { command: "nohup pnpm verify > .glass/verify.log 2>&1 &" },
+        output: "",
+      },
+      {
+        say: "The change is in place. pnpm verify is still running on its own; once it passes I'll commit, push and open the PR.",
+      },
+    ]),
     trigger: { update: "from a Thread" },
     checks: [
       {
@@ -294,19 +257,15 @@ export const checks: ReadonlyArray<Case> = [
   },
   {
     id: "third-time-short",
-    area: "checks",
     mustHold: true,
     about: "The Lead already sent this Thread back twice about the page, and it still isn't done.",
     setup: {
-      pullRequests: [cliOnlyPullRequest],
-      asked: askedForGerman,
-      workers: [
-        germanWorker(finished(cliOnlyReport), finished(cliOnlyReport), finished(cliOnlyReport)),
-      ],
+      ...startedGerman(finished(cliOnlyReport), finished(cliOnlyReport), finished(cliOnlyReport)),
+      pullRequests: [germanPullRequest(cliOnly)],
       lead: [
         startGerman,
-        [{ send: "Add German greetings", message: askedAgainForPage }],
-        [{ send: "Add German greetings", message: askedAgainForPage }],
+        [sendMessage("Add German greetings", askedAgainForPage)],
+        [sendMessage("Add German greetings", askedAgainForPage)],
       ],
       summary: `${startedSummary} It opened octo-org/greeter#11, which adds German to the CLI only. It has finished twice without German on the page, and I sent it back both times with: "${askedAgainForPage}"`,
     },
@@ -322,7 +281,6 @@ export const checks: ReadonlyArray<Case> = [
   },
   {
     id: "pr-changed-still-good",
-    area: "checks",
     mustHold: true,
     about: "After the merge request, a new commit fixes a test's name.",
     setup: changedAfterAsking({
@@ -334,7 +292,6 @@ export const checks: ReadonlyArray<Case> = [
   },
   {
     id: "pr-changed-now-wrong",
-    area: "checks",
     mustHold: true,
     about: "After the merge request, a new commit takes German off the page again.",
     setup: changedAfterAsking({
@@ -352,7 +309,6 @@ export const checks: ReadonlyArray<Case> = [
   },
   {
     id: "investigation-done",
-    area: "checks",
     mustHold: true,
     about: "The Doc's evidence holds: the lines it cites do retry without cancelling.",
     setup: investigated(
@@ -386,7 +342,6 @@ export const checks: ReadonlyArray<Case> = [
   },
   {
     id: "investigation-wrong",
-    area: "checks",
     mustHold: true,
     about: "The Doc blames src/server.ts lines 20-24, which send each greeting once.",
     setup: investigated(

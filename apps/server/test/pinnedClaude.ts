@@ -20,6 +20,11 @@ export const pinnedClaudeProgram = () =>
     ),
   )
 
+export const withoutClaude = () =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !/^(CLAUDE|ANTHROPIC)/i.test(name)),
+  )
+
 export const isolatedClaudeEnvironment = (home: string) => ({
   CLAUDE_CONFIG_DIR: join(home, ".claude"),
   ANTHROPIC_BASE_URL: "",

@@ -8,6 +8,7 @@ import {
   RecordedHost,
   SHUTDOWN_PATH,
 } from "../src/agentHost/hostAddress.ts"
+import { placeholderBranch } from "../src/ThreadNames.ts"
 
 export const stopAgentHost = async (home: string) => {
   const record = hostRecordPath(join(home, ".project-glass"))
@@ -29,3 +30,9 @@ export const removeGlassHome = async (home: string) => {
   await stopAgentHost(home)
   await removeFolder(home)
 }
+
+export const localWorktree = (
+  home: string,
+  { owner, repo }: { readonly owner: string; readonly repo: string },
+  threadId: string,
+) => join(home, ".project-glass", "worktrees", owner, repo, placeholderBranch(threadId))

@@ -7,9 +7,9 @@ import { appendFileSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { HarnessAdapter, HarnessSession } from "../../src/agentHost/adapter"
 import { claudeAdapter, type ClaudeQuery } from "../../src/agentHost/claudeAdapter"
+import { leadInstructions } from "../../src/agentHost/leadInstructions"
 import { HostThreadError, type TurnSettings } from "../../src/agentHost/protocol"
 import { serveAgentHost } from "../../src/agentHost/serve"
-import { threadInstructions } from "../../src/agentHost/threadInstructions"
 import { takeGlassVariables } from "../../src/glassVariables"
 import { scriptedAdapter } from "../../test/scriptedAdapter"
 import { killGuard } from "./killGuard.ts"
@@ -126,13 +126,10 @@ const evalAdapter = (folder: string, claudeCommand: string): HarnessAdapter => {
       )
 
       const goLive = Effect.gen(function* () {
-        const { instructions } = play
-
         const session = yield* claude
           .start({
             ...options,
-            instructions:
-              instructions === "" ? threadInstructions : `${threadInstructions}\n${instructions}`,
+            instructions: options.instructions.replace(leadInstructions, () => play.instructions),
           })
           .pipe(Scope.provide(scope))
 
@@ -185,7 +182,7 @@ const evalAdapter = (folder: string, claudeCommand: string): HarnessAdapter => {
     models: Effect.succeed(offeredModels),
     commands: () => Effect.succeed([]),
     start: (options) =>
-      options.instructions === threadInstructions ? startWorker(options) : startLead(options),
+      options.instructions.includes(leadInstructions) ? startLead(options) : startWorker(options),
     startReview: () =>
       Effect.fail(new HostThreadError({ message: "Agent reviews are off on this device." })),
   }

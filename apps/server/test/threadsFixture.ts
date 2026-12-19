@@ -28,7 +28,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { Git } from "../src/git"
-import { placeholderBranch } from "../src/ThreadNames"
+import { localWorktree } from "./glassHome"
 import { emptyCheckouts } from "./scriptedCheckouts"
 import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
@@ -293,15 +293,7 @@ export const threadsFixtureWith = ({
       startLead,
       startSandbox,
       sandboxes,
-      worktree: (threadId: string) =>
-        join(
-          home,
-          ".project-glass",
-          "worktrees",
-          repository.owner,
-          repository.repo,
-          placeholderBranch(threadId),
-        ),
+      worktree: (threadId: string) => localWorktree(home, repository, threadId),
       quit,
       restart: restart.pipe(Effect.map((restarted) => restarted.client)),
       restartBackend: restart,

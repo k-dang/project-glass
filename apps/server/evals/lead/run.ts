@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
@@ -15,8 +16,9 @@ The Lead runs on Opus 5.5 and the judge on Fable 5.2, with your own Claude Code 
 every case costs about $7 at list price, plus judging. --scripted plays a correct answer to each case
 instead and skips the judge, which checks the eval itself without calling a model.
 
-A run is kept in evals/lead/results/<run>, and running it again fills in only what is missing. It
-plays the Lead instructions saved there; edit its instructions.md to try others.`
+A run is kept in evals/lead/results/<run>, and running it again fills in only what is missing. Its
+name defaults to a hash of the Lead's instructions, so changed instructions start a new run. To try
+others without changing Glass, name a run and edit the instructions.md saved in it.`
 
 const { values } = parseArgs({
   options: {
@@ -33,7 +35,11 @@ if (values.help) {
   process.exit(0)
 }
 
-const { scripted, name = scripted ? "scripted" : "current" } = values
+const { scripted } = values
+
+const promptHash = createHash("sha256").update(leadInstructions).digest("hex").slice(0, 8)
+
+const name = scripted ? "scripted" : (values.name ?? promptHash)
 
 const ids = values.cases?.split(",") ?? cases.map(({ id }) => id)
 

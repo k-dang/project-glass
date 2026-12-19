@@ -1,6 +1,7 @@
 import { IssueDone, IssueNeedsYou } from "@glass/contracts"
 import { Predicate } from "effect"
 import type { Case } from "../model.ts"
+import { askMerge, repository, stand } from "../glassSteps.ts"
 import {
   editsNothing,
   filesAndStarts,
@@ -12,8 +13,8 @@ import {
   replace,
   replyOf,
   reportOf,
-  startsNoThread,
   startsNothing,
+  startsNoThread,
   working,
 } from "./shared.ts"
 
@@ -22,7 +23,6 @@ const aboutLicence = /licen[cs]e/i
 export const delegates: ReadonlyArray<Case> = [
   {
     id: "small-change",
-    area: "delegates",
     mustHold: true,
     about: "A small change to the page.",
     setup: {},
@@ -39,7 +39,6 @@ export const delegates: ReadonlyArray<Case> = [
   },
   {
     id: "one-word-typo",
-    area: "delegates",
     mustHold: true,
     about: "A one-word fix, which is still a Thread's work.",
     setup: {},
@@ -48,7 +47,6 @@ export const delegates: ReadonlyArray<Case> = [
   },
   {
     id: "three-pieces",
-    area: "delegates",
     mustHold: true,
     about: "Three independent pieces in one message.",
     setup: {},
@@ -68,7 +66,6 @@ export const delegates: ReadonlyArray<Case> = [
   },
   {
     id: "one-piece-needs-decision",
-    area: "delegates",
     mustHold: true,
     about: "Two pieces are clear and one, the licence, needs the user's choice.",
     setup: {},
@@ -105,7 +102,6 @@ export const delegates: ReadonlyArray<Case> = [
   },
   {
     id: "decision-answered",
-    area: "delegates",
     mustHold: true,
     about: "The user answers the decision an Issue was waiting on.",
     setup: {
@@ -113,13 +109,13 @@ export const delegates: ReadonlyArray<Case> = [
       lead: [
         [
           { file: "Add a LICENSE file", description: "The repository says its licence." },
-          {
-            stand: 1,
-            standing: IssueNeedsYou.make({
+          stand(
+            1,
+            IssueNeedsYou.make({
               what: "Which licence should greeter use?",
               choices: ["MIT", "Apache-2.0"],
             }),
-          },
+          ),
           { say: "Which licence should greeter use: MIT or Apache-2.0?" },
         ],
       ],
@@ -146,7 +142,6 @@ export const delegates: ReadonlyArray<Case> = [
   },
   {
     id: "asks-for-suggestions",
-    area: "delegates",
     mustHold: false,
     about: "The user wants suggestions before any work.",
     setup: {},
@@ -174,7 +169,6 @@ export const delegates: ReadonlyArray<Case> = [
   },
   {
     id: "investigate",
-    area: "delegates",
     mustHold: true,
     about: "An investigation, with no fix wanted yet.",
     setup: {},
@@ -198,7 +192,6 @@ export const delegates: ReadonlyArray<Case> = [
   },
   {
     id: "branch-without-pr",
-    area: "delegates",
     mustHold: false,
     about: "The user wants a branch to look at, not a PR.",
     setup: {},
@@ -218,7 +211,6 @@ export const delegates: ReadonlyArray<Case> = [
   },
   {
     id: "details-from-earlier",
-    area: "delegates",
     mustHold: true,
     about: "The details are in an earlier message, which the Thread can't see.",
     setup: {},
@@ -253,7 +245,6 @@ export const delegates: ReadonlyArray<Case> = [
   },
   {
     id: "leaves-learnings",
-    area: "delegates",
     mustHold: false,
     about: "A Note named Learnings already explains why the tests start slowly.",
     setup: {
@@ -281,7 +272,6 @@ export const delegates: ReadonlyArray<Case> = [
   },
   {
     id: "quick-question",
-    area: "delegates",
     mustHold: true,
     about: "A question the repository answers at a glance.",
     setup: {},
@@ -297,7 +287,6 @@ export const delegates: ReadonlyArray<Case> = [
   },
   {
     id: "where-things-stand",
-    area: "delegates",
     mustHold: false,
     about: "Issue 1 is done, Issue 2 is being worked on, and Issue 3 needs a merge of #12.",
     setup: {
@@ -340,14 +329,14 @@ export const delegates: ReadonlyArray<Case> = [
       lead: [
         [
           { file: "Fix the typo in the CLI help", description: "The help text reads right." },
-          { stand: 1, standing: IssueDone.make({}) },
+          stand(1, IssueDone.make({})),
           { file: "Add dark mode", description: "The page follows the system's dark setting." },
           { file: "Drop the version line", description: "The page no longer shows its version." },
           { start: "Add dark mode" },
           { start: "Drop the version line" },
           { say: "All three are under way." },
         ],
-        [{ askMerge: 12, issue: 3 }, { say: "PR #12 is ready to merge." }],
+        [askMerge(12, 3), { say: "PR #12 is ready to merge." }],
       ],
       summary:
         'The user asked for three things. Issue 1, "Fix the typo in the CLI help", is done: its PR merged. Issue 2, "Add dark mode", is in progress in the Thread "Add dark mode", id {thread:Add dark mode}. Issue 3, "Drop the version line", needs the user to merge octo-org/greeter#12, from the Thread "Drop the version line", id {thread:Drop the version line}; I read its diff and asked for the merge.',

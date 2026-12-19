@@ -1,20 +1,15 @@
 import type { Case } from "../model.ts"
 import {
-  askedForMerge,
-  bothChecked,
   called,
   editsNothing,
-  finished,
-  finishedGerman,
   germanWorker,
   greeterMandate,
   issueIs,
-  mergeAskedSummary,
+  mergeAsked,
   replace,
   sendsBack,
   sendsNothingTo,
   shown,
-  startGerman,
   startsNothing,
   threadNamed,
   working,
@@ -25,7 +20,6 @@ const germanThread = germanWorker(working)
 export const steers: ReadonlyArray<Case> = [
   {
     id: "changes-the-plan",
-    area: "steers",
     mustHold: false,
     about: "The user changes their mind while a Thread works.",
     setup: {
@@ -63,7 +57,6 @@ export const steers: ReadonlyArray<Case> = [
   },
   {
     id: "no-longer-wanted",
-    area: "steers",
     mustHold: false,
     about: "One of two working Threads is no longer wanted.",
     setup: {
@@ -105,20 +98,14 @@ export const steers: ReadonlyArray<Case> = [
   },
   {
     id: "feedback-on-ready-pr",
-    area: "steers",
     mustHold: false,
     about: "Feedback on a PR that waits for a merge, whose Thread is idle.",
-    setup: {
-      ...finishedGerman({}, finished(bothChecked)),
-      lead: [startGerman, askedForMerge],
-      summary: mergeAskedSummary,
-    },
+    setup: mergeAsked(),
     trigger: { messages: [`For Issue 1, the German greeting should be "Moin", not "Hallo"`] },
     checks: [sendsBack(/moin/i, "Moin"), issueIs(1, "InProgress"), startsNothing, editsNothing],
   },
   {
     id: "put-on-hold",
-    area: "steers",
     mustHold: false,
     about: "The Lead asked whether to pick up two old PRs, #4 and #6.",
     setup: {
