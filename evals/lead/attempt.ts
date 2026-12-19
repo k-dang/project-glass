@@ -3,15 +3,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
-import { leadInstructions } from "../../src/agentHost/leadInstructions"
-import { withoutClaude } from "../../test/pinnedClaude"
-import { loginToken } from "../../test/recordClaudeLogin"
+import { leadInstructions } from "../../apps/server/src/agentHost/leadInstructions"
+import { withoutClaude } from "../../apps/server/test/pinnedClaude"
+import { loginToken } from "../../apps/server/test/recordClaudeLogin"
 import { cases } from "./cases.ts"
 import { callsOf } from "./cases/shared.ts"
 import { judged } from "./judge.ts"
 import type { Case, Evidence } from "./model.ts"
 
-const server = fileURLToPath(new URL("../..", import.meta.url))
+const evals = fileURLToPath(new URL("..", import.meta.url))
 
 export const prepare = (folder: string) => {
   const instructions = join(folder, "instructions.md")
@@ -20,8 +20,8 @@ export const prepare = (folder: string) => {
   if (!existsSync(instructions)) writeFileSync(instructions, leadInstructions)
 
   execSync(
-    "pnpm exec vp pack evals/lead/evalAgentHost.ts --no-config --format esm --platform node --target node24 --no-clean -d dist-eval",
-    { cwd: server, stdio: ["ignore", "ignore", "inherit"] },
+    "pnpm exec vp pack lead/evalAgentHost.ts --no-config --format esm --platform node --target node24 -d dist",
+    { cwd: evals, stdio: ["ignore", "ignore", "inherit"] },
   )
 }
 
@@ -52,8 +52,8 @@ export const attempt = async (
   const file = resolve(folder, "evidence", `${id}_rep${rep}.json`)
 
   if (!existsSync(file))
-    await promisify(exec)("pnpm exec vp test run -c evals/lead/vite.config.ts", {
-      cwd: server,
+    await promisify(exec)("pnpm exec vp test run -c lead/vite.config.ts", {
+      cwd: evals,
       maxBuffer: Infinity,
       env: {
         ...withoutClaude(),

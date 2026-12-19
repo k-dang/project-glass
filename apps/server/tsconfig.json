@@ -3,6 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["src", "test", "evals", "vite.config.ts"],
-  "exclude": ["evals/lead/greeter"]
+  "include": ["src", "test", "vite.config.ts"]
 }

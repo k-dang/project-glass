@@ -19,13 +19,17 @@ import { DateTime, Deferred, Effect, Fiber, Predicate, Schema, Scope } from "eff
 import { randomUUID } from "node:crypto"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import type { HarnessSession, SessionStart } from "../../src/agentHost/adapter"
-import type { DeliveredTurn } from "../../src/agentHost/deliveredMessage"
-import { type GlassToolsAccess, HostThreadError, notRunning } from "../../src/agentHost/protocol"
-import { settleWith } from "../../src/agentHost/requests"
-import { MCP_PATH } from "../../src/mcp/mcpHttp"
-import { eventually } from "../../test/eventually"
-import { connectMcp, toolText } from "../../test/mcpClient"
+import type { HarnessSession, SessionStart } from "../../apps/server/src/agentHost/adapter"
+import type { DeliveredTurn } from "../../apps/server/src/agentHost/deliveredMessage"
+import {
+  type GlassToolsAccess,
+  HostThreadError,
+  notRunning,
+} from "../../apps/server/src/agentHost/protocol"
+import { settleWith } from "../../apps/server/src/agentHost/requests"
+import { MCP_PATH } from "../../apps/server/src/mcp/mcpHttp"
+import { eventually } from "../../apps/server/test/eventually"
+import { connectMcp, toolText } from "../../apps/server/test/mcpClient"
 import { createThread } from "./glassSteps.ts"
 import type { GlassCall, Play, Step } from "./model.ts"
 import { git } from "./git.ts"

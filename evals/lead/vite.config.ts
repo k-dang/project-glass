@@ -6,6 +6,6 @@ export default defineConfig({
     include: ["playCase.test.ts"],
     testTimeout: 900_000,
     hookTimeout: 120_000,
-    globalSetup: ["../../test/isolateHome.ts"],
+    globalSetup: ["../../apps/server/test/isolateHome.ts"],
   },
 })

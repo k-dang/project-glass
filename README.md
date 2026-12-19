@@ -12,6 +12,7 @@ A desktop work hub for reviewing GitHub pull requests and working with coding ag
 | `packages/contracts` | Effect Schema RPC definitions and errors shared by every app.                  |
 | `packages/plugin`    | The types a Plugin implements to add a kind of Sandbox (ADR 0011).             |
 | `examples`           | A fake Sandbox provider Plugin and a prompt for writing your own.              |
+| `evals`              | Evals that play real agents against Glass, such as the Lead's (`evals/lead`).  |
 | `tools/oxlint`       | Lint rules `pnpm check` runs, including Glass's import and test-wait policies. |
 
 ## Requirements

@@ -23,7 +23,7 @@ runs:
           # fetch-depth: 2. Without renames, a moved file lists its old path too.
           while read -r path; do
             case "$path" in
-              *.md | docs/* | examples/* | apps/gallery/*) ;;
+              *.md | docs/* | examples/* | evals/* | apps/gallery/*) ;;
               apps/server/*) server=true desktop=true ;;
               apps/desktop/*) desktop=true ;;
               *) echo "$path affects every app"; server=true desktop=true ;;

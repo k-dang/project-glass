@@ -18,14 +18,14 @@ import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { vi } from "vite-plus/test"
-import { AgentRunners } from "../../src/agentRunners"
-import { startFakeGitHub } from "../../test/fakeGitHub"
-import { VIEWER } from "../../test/fakePullRequest"
-import { localWorktree, removeFolder, removeGlassHome } from "../../test/glassHome"
-import { restartableBackend } from "../../test/harness"
-import { pinnedClaude } from "../../test/pinnedClaude"
-import { claudeLoginEnvironment } from "../../test/recordClaudeLogin"
-import { until } from "../../test/until"
+import { AgentRunners } from "../../apps/server/src/agentRunners"
+import { startFakeGitHub } from "../../apps/server/test/fakeGitHub"
+import { VIEWER } from "../../apps/server/test/fakePullRequest"
+import { localWorktree, removeFolder, removeGlassHome } from "../../apps/server/test/glassHome"
+import { restartableBackend } from "../../apps/server/test/harness"
+import { pinnedClaude } from "../../apps/server/test/pinnedClaude"
+import { claudeLoginEnvironment } from "../../apps/server/test/recordClaudeLogin"
+import { until } from "../../apps/server/test/until"
 import { cases } from "./cases.ts"
 import type { CheckState, Evidence, LeadTurn, Play, Step, ThreadSeen, Worker } from "./model.ts"
 import { git } from "./git.ts"
@@ -273,7 +273,7 @@ it.live(`plays ${id}`, () =>
         GH_TOKEN: VIEWER.token,
         GLASS_GITHUB_API_URL: github.url,
         GLASS_AGENT_HOST_BUNDLE: fileURLToPath(
-          new URL("../../dist-eval/evalAgentHost.mjs", import.meta.url),
+          new URL("../dist/evalAgentHost.mjs", import.meta.url),
         ),
       },
       home,

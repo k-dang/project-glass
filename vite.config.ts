@@ -21,7 +21,7 @@ const ignorePatterns = [
   ".windsurf/**",
   "tools/oxlint/anti-slop/**",
   "tools/oxlint/landmines/**",
-  "apps/server/evals/lead/greeter/**",
+  "evals/lead/greeter/**",
 ]
 
 const testDeadlines = {

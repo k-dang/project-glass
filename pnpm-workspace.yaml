@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/*
   - examples/*
+  - evals
 
 minimumReleaseAge: 7200
 

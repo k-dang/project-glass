@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { isolatedGitEnv } from "../../src/gitEnv.ts"
+import { isolatedGitEnv } from "../../apps/server/src/gitEnv.ts"
 
 const author = {
   GIT_AUTHOR_NAME: "Robin Vale",
