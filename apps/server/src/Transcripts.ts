@@ -816,18 +816,21 @@ export class Transcripts extends Context.Service<
                 setPart(turnId, index, part).pipe(Effect.as([event])),
               ),
             PartAppended: ({ turnId, index, text }) =>
-              whenTakesParts(
-                threadId,
-                turnId,
-                writing(
-                  sql`
-                    UPDATE thread_turn_part
-                    SET part = json_set(part, '$.text', json_extract(part, '$.text') || ${text})
-                    WHERE turn_id = ${turnId} AND position = ${index}
-                    RETURNING turn_id
-                  `,
-                ).pipe(Effect.map((rows) => (rows.length > 0 ? [event] : []))),
-              ),
+              writing(
+                sql`
+                  UPDATE thread_turn_part
+                  SET part = json_set(part, '$.text', json_extract(part, '$.text') || ${text})
+                  WHERE turn_id = ${turnId}
+                    AND position = ${index}
+                    AND EXISTS (
+                      SELECT 1 FROM thread_turn
+                      WHERE id = ${turnId}
+                        AND thread_id = ${threadId}
+                        AND (ended IS NULL OR json_extract(ended, '$.ending._tag') != 'Failed')
+                    )
+                  RETURNING turn_id
+                `,
+              ).pipe(Effect.map((rows) => (rows.length > 0 ? [event] : []))),
             ToolCallStatusSet: ({ toolCallId, status }) =>
               Effect.gen(function* () {
                 const owners = (yield* states(
