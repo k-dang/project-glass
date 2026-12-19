@@ -71,6 +71,7 @@ const sourcesOf = (
       return [
         join(piAgentDir(home), "skills"),
         join(piAgentDir(home), "prompts"),
+        join(piAgentDir(home), "extensions"),
         join(piAgentDir(home), "settings.json"),
         join(home, ".pi", "skills"),
         join(home, ".agents", "skills"),
@@ -79,6 +80,7 @@ const sourcesOf = (
         ...ancestors.flatMap((dir) => [
           join(dir, ".pi", "skills"),
           join(dir, ".pi", "prompts"),
+          join(dir, ".pi", "extensions"),
           join(dir, ".pi", "settings.json"),
           join(dir, ".agents", "skills"),
         ]),
@@ -172,14 +174,14 @@ interface FreshListing {
 
 export const cachedFreshCommands = (write: FreshListing["write"], home: string = homedir()) =>
   Effect.gen(function* () {
-    const pending = new Map<string, FreshListing>()
+    const pending = new Map<string, { listing: FreshListing; waiters: number }>()
     const adapters = new Map<AgentHarness, HarnessAdapter>()
     const generations = new Map<AgentHarness, number>()
 
     const cache = yield* Cache.makeWith(
       (key: string) =>
         Effect.suspend(() => {
-          const listing = pending.get(key)
+          const listing = pending.get(key)?.listing
 
           if (listing === undefined)
             return Effect.die(`No command listing is waiting for cache key ${key}`)
@@ -223,8 +225,24 @@ export const cachedFreshCommands = (write: FreshListing["write"], home: string =
           String(generationOf(listing.harness, adapter)),
         ].join("\0")
 
-        pending.set(key, { ...listing, adapter, write })
+        const held = pending.get(key)
 
-        return yield* Cache.get(cache, key)
+        if (held === undefined)
+          pending.set(key, { listing: { ...listing, adapter, write }, waiters: 1 })
+        else held.waiters += 1
+
+        return yield* Cache.get(cache, key).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              const current = pending.get(key)
+
+              if (current === undefined) return
+
+              current.waiters -= 1
+
+              if (current.waiters === 0) pending.delete(key)
+            }),
+          ),
+        )
       })
   })

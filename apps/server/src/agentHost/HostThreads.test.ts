@@ -236,7 +236,7 @@ const greetPack = (contents: string): SkillSource => ({
 })
 
 it.live(
-  "reuses a fresh command listing until the harness, folder, skills, or skill files change",
+  "reuses a fresh command listing until the harness, folder, skills, skill files, or extension files change",
   () =>
     Effect.gen(function* () {
       const host = yield* hosted
@@ -280,6 +280,12 @@ it.live(
 
       assert.deepStrictEqual(yield* listed("pi"), ["fresh"])
       assert.equal(host.listed(), 5)
+
+      mkdirSync(join(folder, ".pi", "extensions"), { recursive: true })
+      writeFileSync(join(folder, ".pi", "extensions", "hello.ts"), "export default () => {}\n")
+
+      assert.deepStrictEqual(yield* listed("pi"), ["fresh"])
+      assert.equal(host.listed(), 6)
     }),
 )
 

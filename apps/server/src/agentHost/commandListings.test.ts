@@ -43,6 +43,19 @@ it.live("changes a folder's command fingerprint when a project skill is written"
 
       assert.notEqual(before, after)
       assert.equal(after, yield* commandFingerprint("pi", folder, home))
+
+      const withSkill = after
+      const agentDir = process.env["PI_CODING_AGENT_DIR"] ?? join(home, ".pi", "agent")
+      mkdirSync(join(agentDir, "extensions"), { recursive: true })
+      writeFileSync(join(agentDir, "extensions", "hello.ts"), "export default () => {}\n")
+      const withGlobalExtension = yield* commandFingerprint("pi", folder, home)
+      assert.notEqual(withSkill, withGlobalExtension)
+
+      mkdirSync(join(folder, ".pi", "extensions"), { recursive: true })
+      writeFileSync(join(folder, ".pi", "extensions", "local.ts"), "export default () => {}\n")
+      const withProjectExtension = yield* commandFingerprint("pi", folder, home)
+      assert.notEqual(withGlobalExtension, withProjectExtension)
+      assert.equal(withProjectExtension, yield* commandFingerprint("pi", folder, home))
     } finally {
       rmSync(home, { recursive: true, force: true })
       rmSync(folder, { recursive: true, force: true })
