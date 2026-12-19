@@ -13,9 +13,10 @@ import {
   type Turn,
 } from "@glass/contracts"
 import { Effect, Layer, Predicate, Schema, Stream } from "effect"
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { vi } from "vite-plus/test"
 import { AgentRunners } from "../../src/agentRunners"
 import { startFakeGitHub } from "../../test/fakeGitHub"
@@ -26,8 +27,8 @@ import { pinnedClaude } from "../../test/pinnedClaude"
 import { claudeLoginEnvironment } from "../../test/recordClaudeLogin"
 import { until } from "../../test/until"
 import { cases } from "./cases.ts"
+import { LEAD } from "./model.ts"
 import type { CheckState, Evidence, LeadTurn, Play, Step, ThreadSeen, Worker } from "./model.ts"
-import { oracles } from "./oracles.ts"
 import { git } from "./git.ts"
 import { repository, writeNote } from "./glassSteps.ts"
 import { copyGh, pullRequestAt, seedRepository } from "./repository.ts"
@@ -43,7 +44,7 @@ const given = (name: string) => {
 
 const id = given("LEAD_EVAL_CASE")
 
-const live = given("LEAD_EVAL_LIVE") === "claude"
+const live = process.env["LEAD_EVAL_SCRIPTED"] !== "1"
 
 const folderFor = (prefix: string, remove: (folder: string) => Promise<void>) =>
   Effect.acquireRelease(
@@ -85,7 +86,7 @@ const plannedNames = (workers: ReadonlyArray<Worker>) =>
 const when = <A, E>(stream: Stream.Stream<A, E>, arrived: (value: A) => boolean) =>
   stream.pipe(
     Stream.filter(arrived),
-    // oxlint-disable-next-line landmines-testing/no-unbounded-waits -- A real Lead's Turn takes minutes, and the runner stops a play that hangs.
+    // oxlint-disable-next-line landmines-testing/no-unbounded-waits -- A real Lead's Turn takes minutes, and the test timeout stops a play that hangs.
     Stream.runHead,
     Effect.flatMap(Effect.fromOption),
     Effect.orDie,
@@ -255,8 +256,7 @@ it.live(`plays ${id}`, () =>
       ),
       revisions: revisions(),
       summary: setup.summary ?? null,
-      instructions: readFileSync(given("LEAD_EVAL_INSTRUCTIONS"), "utf8").trim(),
-      live: live ? "claude" : (oracles.get(id) ?? []),
+      live: live ? "claude" : found.correct,
     }
 
     writeFileSync(join(stage, "play.json"), JSON.stringify(play))
@@ -274,7 +274,9 @@ it.live(`plays ${id}`, () =>
       {
         GH_TOKEN: VIEWER.token,
         GLASS_GITHUB_API_URL: github.url,
-        GLASS_AGENT_HOST_BUNDLE: given("LEAD_EVAL_HOST"),
+        GLASS_AGENT_HOST_BUNDLE: fileURLToPath(
+          new URL("../../dist-eval/evalAgentHost.mjs", import.meta.url),
+        ),
       },
       home,
       { agentRunners: plannedNames(play.workers) },
@@ -295,7 +297,7 @@ it.live(`plays ${id}`, () =>
       repository: new FollowedRepository(repository),
       baseBranch: "main",
       harness: "claude-code",
-      model: given("LEAD_EVAL_MODEL"),
+      model: LEAD,
       effort: "high",
       permissionMode: "bypassPermissions",
       place: localPlace,
@@ -410,8 +412,7 @@ it.live(`plays ${id}`, () =>
     const messages = readLines(join(stage, "sdk.jsonl"))
     const served = servedOf(messages)
 
-    if (live && served.model !== given("LEAD_EVAL_MODEL"))
-      throw new Error(`The Lead ran on ${served.model}`)
+    if (live && served.model !== LEAD) throw new Error(`The Lead ran on ${served.model}`)
 
     const evidence: Evidence = {
       turns: graded.map(leadTurn),
@@ -432,6 +433,11 @@ it.live(`plays ${id}`, () =>
       ...served,
     }
 
-    writeFileSync(given("LEAD_EVAL_OUT"), JSON.stringify(evidence, null, 2))
+    const login = process.env["CLAUDE_CODE_OAUTH_TOKEN"] || "no login"
+
+    writeFileSync(
+      given("LEAD_EVAL_OUT"),
+      JSON.stringify(evidence, null, 2).replaceAll(login, "<login>"),
+    )
   }),
 )

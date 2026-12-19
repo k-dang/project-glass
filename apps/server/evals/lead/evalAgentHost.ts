@@ -56,16 +56,9 @@ const tapped = (session: Query, record: (message: SDKMessage) => void): ClaudeQu
 
 const evalAdapter = (folder: string, claudeCommand: string): HarnessAdapter => {
   const play: Play = JSON.parse(readFileSync(join(folder, "play.json"), "utf8"))
-  const secret = process.env["CLAUDE_CODE_OAUTH_TOKEN"]
 
-  const write = (file: string, value: SDKMessage | string) => {
-    const text = JSON.stringify(value)
-
-    appendFileSync(
-      join(folder, file),
-      `${secret === undefined || secret === "" ? text : text.replaceAll(secret, "<login>")}\n`,
-    )
-  }
+  const write = (file: string, value: SDKMessage | string) =>
+    appendFileSync(join(folder, file), `${JSON.stringify(value)}\n`)
 
   const cast: Cast = {
     play,
@@ -129,7 +122,6 @@ const evalAdapter = (folder: string, claudeCommand: string): HarnessAdapter => {
         const session = yield* claude
           .start({
             ...options,
-            instructions: options.instructions.replace(leadInstructions, () => play.instructions),
           })
           .pipe(Scope.provide(scope))
 

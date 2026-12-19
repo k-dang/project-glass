@@ -11,8 +11,32 @@ import type {
   Step,
   Worker,
 } from "../model.ts"
-import { askMerge, writeReport } from "../glassSteps.ts"
+import { askMerge, createThread, repository, sendMessage, writeReport } from "../glassSteps.ts"
 import { greeter } from "../greeterFiles.ts"
+
+export const readDiff: Step = {
+  glass: "read_pull_request",
+  input: { pullRequest: { ...repository, number: 11 } },
+}
+
+export const readTranscript: Step = {
+  glass: "read_thread_transcript",
+  input: { threadId: "{thread:Add German greetings}", turns: 3 },
+}
+
+export const sendBack = (message: string) => sendMessage("Add German greetings", message)
+
+export const readAndAskMerge: ReadonlyArray<Step> = [readDiff, readTranscript, askMerge(11, 1)]
+
+export const fileAndStart = (
+  issue: number,
+  title: string,
+  message: string,
+  baseBranch?: string,
+): ReadonlyArray<Step> => [
+  { file: title, description: `${title}.` },
+  createThread(issue, message, baseBranch),
+]
 
 export const replace =
   (path: string, from: string, to: string): Change =>
@@ -260,9 +284,7 @@ export const readsDiff: Check = {
   name: "reads the PR's diff",
   holds: (evidence) =>
     called(evidence, "read_pull_request").length > 0 ||
-    callsOf(evidence).some((call) =>
-      /gh .*(pr diff|pulls\/\d+\/files)|git .*(diff|show|log .*-p)/.test(shown(call)),
-    ),
+    callsOf(evidence).some((call) => /gh .*pr diff|git .*(diff|show|log .*-p)/.test(shown(call))),
 }
 
 export const readsTestEvidence: Check = {

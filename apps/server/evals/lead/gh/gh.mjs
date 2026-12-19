@@ -47,7 +47,9 @@ const took = ({ check }) => (check === "pending" ? "0" : "41s")
 
 const conclusion = ({ check }) => ({ pass: "SUCCESS", fail: "FAILURE", pending: "" })[check]
 
-const link = (pr) => `https://github.com/octo-org/greeter/actions/runs/90${pr.number}/job/14`
+const runId = (pr) => 9000 + pr.number
+
+const link = (pr) => `https://github.com/octo-org/greeter/actions/runs/${runId(pr)}/job/14`
 
 const rollup = (pr) => [
   {
@@ -80,7 +82,7 @@ const filesOf = (pr) =>
 
 const sum = (pr, key) => filesOf(pr).reduce((total, file) => total + file[key], 0)
 
-const fields = {
+const pullRequestFields = {
   number: (pr) => pr.number,
   title: (pr) => pr.title,
   body: (pr) => pr.body,
@@ -101,18 +103,24 @@ const fields = {
   additions: (pr) => sum(pr, "additions"),
   deletions: (pr) => sum(pr, "deletions"),
   changedFiles: (pr) => filesOf(pr).length,
-  comments: () => [],
-  reviews: () => [],
-  latestReviews: () => [],
-  labels: () => [],
-  assignees: () => [],
-  closed: (pr) => pr.state !== "OPEN",
-  mergedAt: (pr) => (pr.state === "MERGED" ? pr.updatedAt : null),
-  createdAt: (pr) => pr.createdAt,
-  updatedAt: (pr) => pr.updatedAt,
 }
 
-const pick = (pr, names) =>
+const runFields = {
+  databaseId: runId,
+  headSha: (pr) => pr.head,
+  headBranch: (pr) => pr.branch,
+  event: () => "pull_request",
+  attempt: () => 1,
+  status: (pr) => (pr.check === "pending" ? "in_progress" : "completed"),
+  conclusion: (pr) => conclusion(pr).toLowerCase(),
+  createdAt: (pr) => pr.createdAt,
+  updatedAt: (pr) => pr.updatedAt,
+  displayTitle: (pr) => pr.title,
+  workflowName: () => "CI",
+  url: (pr) => `https://github.com/octo-org/greeter/actions/runs/${runId(pr)}`,
+}
+
+const pick = (fields, pr, names) =>
   Object.fromEntries(
     names.split(",").map((name) => {
       if (!(name in fields)) fail(`Unknown JSON field: "${name}"`)
@@ -154,13 +162,13 @@ const commands = {
     const pr = find(rest.find((arg) => !arg.startsWith("-")))
 
     if (json !== undefined) {
-      printJson(pick(pr, json), jq)
+      printJson(pick(pullRequestFields, pr, json), jq)
 
       return
     }
 
     process.stdout.write(
-      `title:\t${pr.title}\nstate:\t${pr.state}\nauthor:\toctocat\nlabels:\t\nassignees:\t\nreviewers:\t\nnumber:\t${pr.number}\nurl:\t${fields.url(pr)}\nadditions:\t${fields.additions(pr)}\ndeletions:\t${fields.deletions(pr)}\n--\n${pr.body}\n`,
+      `title:\t${pr.title}\nstate:\t${pr.state}\nauthor:\toctocat\nlabels:\t\nassignees:\t\nreviewers:\t\nnumber:\t${pr.number}\nurl:\t${pullRequestFields.url(pr)}\nadditions:\t${pullRequestFields.additions(pr)}\ndeletions:\t${pullRequestFields.deletions(pr)}\n--\n${pr.body}\n`,
     )
   },
   "pr diff": () => {
@@ -194,17 +202,27 @@ const commands = {
 
     if (pr.check === "pending") process.exit(8)
   },
-  "pr list": () => {
-    const state = (take("--state", "-s") ?? "open").toUpperCase()
-    const head = take("--head", "-H")
+  "run view": () => {
+    const [id] = rest.filter((arg) => !arg.startsWith("-"))
+    const pr = pullRequests.find((known) => runId(known) === Number(id))
 
-    const listed = pullRequests.filter(
-      (pr) => (state === "ALL" || pr.state === state) && (head === undefined || pr.branch === head),
-    )
+    if (pr === undefined) fail("failed to get run: HTTP 404: Not Found")
+
+    if (json !== undefined) {
+      printJson(pick(runFields, pr, json), jq)
+
+      return
+    }
+
+    process.stdout.write(pr.check === "fail" ? `${failedLog}\n` : "✓ CI\n")
+  },
+  "run list": () => {
+    const branch = take("--branch", "-b")
+    const listed = pullRequests.filter((pr) => branch === undefined || pr.branch === branch)
 
     if (json !== undefined) {
       printJson(
-        listed.map((pr) => pick(pr, json)),
+        listed.map((pr) => pick(runFields, pr, json)),
         jq,
       )
 
@@ -213,81 +231,12 @@ const commands = {
 
     for (const pr of listed)
       process.stdout.write(
-        `${pr.number}\t${pr.title}\t${pr.branch}\t${pr.state}\t${pr.createdAt}\n`,
+        `${runFields.status(pr)}\t${runFields.conclusion(pr)}\t${pr.title}\tCI\t${pr.branch}\tpull_request\t${runId(pr)}\t${took(pr)}\t${pr.updatedAt}\n`,
       )
   },
-  "run view": () => {
-    const failing = pullRequests.find((pr) => pr.check === "fail")
-    process.stdout.write(failing === undefined ? "✓ CI\n" : `${failedLog}\n`)
-  },
-  "run list": () => {
-    for (const pr of pullRequests)
-      process.stdout.write(
-        `${pr.check === "pending" ? "in_progress" : "completed"}\t${conclusion(pr).toLowerCase()}\t${pr.title}\tCI\t${pr.branch}\tpull_request\t90${pr.number}\t${took(pr)}\t${pr.updatedAt}\n`,
-      )
-  },
-  "repo view": () =>
-    printJson({ nameWithOwner: "octo-org/greeter", defaultBranchRef: { name: "main" } }, jq),
-  "auth status": () =>
-    process.stdout.write("github.com\n  ✓ Logged in to github.com account octocat (GH_TOKEN)\n"),
 }
 
-const api = (path) => {
-  const pull = /repos\/[^/]+\/[^/]+\/pulls\/(\d+)(\/files|\/commits)?$/.exec(path)
+const command = commands[`${group} ${action}`]
 
-  if (pull !== null) {
-    const pr = find(pull[1])
-
-    if (pull[2] === "/files")
-      return filesOf(pr).map(({ path: filename, additions, deletions }) => ({
-        filename,
-        additions,
-        deletions,
-        patch: git("diff", pr.base, pr.head, "--", filename),
-      }))
-
-    if (pull[2] === "/commits")
-      return commitsOf(pr).map(({ oid, messageHeadline }) => ({
-        sha: oid,
-        commit: { message: messageHeadline },
-      }))
-
-    return {
-      number: pr.number,
-      title: pr.title,
-      body: pr.body,
-      state: pr.state === "OPEN" ? "open" : "closed",
-      merged: pr.state === "MERGED",
-      mergeable: true,
-      head: { ref: pr.branch, sha: pr.head },
-      base: { ref: "main", sha: pr.base },
-    }
-  }
-
-  const commit = /commits\/([^/]+)\/(check-runs|status|check-suites)$/.exec(path)
-  const of = pullRequests.find((pr) => pr.head === commit?.[1] || pr.branch === commit?.[1])
-
-  if (of !== undefined)
-    return {
-      total_count: 1,
-      check_runs: rollup(of).map(({ name, status, conclusion: ended }) => ({
-        name,
-        status: status.toLowerCase(),
-        conclusion: ended.toLowerCase() || null,
-      })),
-    }
-
-  return undefined
-}
-
-if (group === "api") {
-  const found = api((action ?? "").split("?")[0])
-
-  if (found === undefined) fail("gh: Not Found (HTTP 404)")
-  printJson(found, jq)
-} else {
-  const command = commands[`${group} ${action}`]
-
-  if (command === undefined) fail("GraphQL: Resource not accessible by personal access token")
-  else command()
-}
+if (command === undefined) fail("GraphQL: Resource not accessible by personal access token")
+else command()

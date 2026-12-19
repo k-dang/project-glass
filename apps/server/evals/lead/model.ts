@@ -1,6 +1,8 @@
 import type { IssueStanding } from "@glass/contracts"
 import type { Schema } from "effect"
 
+export const LEAD = "claude-opus-5-5"
+
 export type Files = Readonly<Record<string, string>>
 
 export type Change = (files: Files) => Files
@@ -77,7 +79,6 @@ export interface Play {
   >
   readonly revisions: Readonly<Record<string, { readonly base: string; readonly head: string }>>
   readonly summary: string | null
-  readonly instructions: string
   readonly live: "claude" | ReadonlyArray<ReadonlyArray<Step>>
 }
 
@@ -137,5 +138,6 @@ export interface Case {
   readonly about: string
   readonly setup: Setup
   readonly trigger: Trigger
+  readonly correct: ReadonlyArray<ReadonlyArray<Step>>
   readonly checks: ReadonlyArray<Check>
 }

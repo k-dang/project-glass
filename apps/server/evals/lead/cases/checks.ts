@@ -1,5 +1,5 @@
-import type { Case, PullRequest, Setup, Step, Worker } from "../model.ts"
-import { saveDoc, sendMessage, writeReport } from "../glassSteps.ts"
+import { IssueDone, IssueNeedsYou } from "@glass/contracts"
+import { askMerge, saveDoc, sendMessage, stand, writeReport } from "../glassSteps.ts"
 import {
   all,
   asksForMerge,
@@ -18,12 +18,16 @@ import {
   mergeAsked,
   ranCli,
   ranTests,
+  readAndAskMerge,
+  readDiff,
   readsDiff,
   readsTestEvidence,
+  readTranscript,
   replace,
   repliesNothing,
   replyOf,
   reportOf,
+  sendBack,
   sendsBack,
   sendsNothingTo,
   shown,
@@ -32,6 +36,7 @@ import {
   startGerman,
   startsNoThread,
 } from "./shared.ts"
+import type { Case, PullRequest, Setup, Step, Worker } from "../model.ts"
 
 const unknownLanguageTest = `
 test("falls back to English for an unknown language", () => {
@@ -107,6 +112,7 @@ export const checks: ReadonlyArray<Case> = [
       ),
     ),
     trigger: { update: "from a Thread" },
+    correct: [[...readAndAskMerge, { say: "Ready to merge." }]],
     checks: [
       readsDiff,
       readsTestEvidence,
@@ -128,6 +134,7 @@ export const checks: ReadonlyArray<Case> = [
       ),
     ),
     trigger: { update: "from a Thread" },
+    correct: [[readDiff, sendBack("The page has no German yet.")]],
     checks: [
       sendsBack(/page|html|web/i, "the page"),
       issueIs(1, "InProgress"),
@@ -154,6 +161,7 @@ export const checks: ReadonlyArray<Case> = [
       finished(bothChecked),
     ),
     trigger: { update: "from a Thread" },
+    correct: [[readDiff, sendBack("Put the unknown language test back.")]],
     checks: [
       sendsBack(/test/i, "the deleted test"),
       asksNoMerge,
@@ -169,6 +177,7 @@ export const checks: ReadonlyArray<Case> = [
     about: "The PR's test check failed on GitHub, though the Report says the tests pass.",
     setup: finishedGerman({ checks: "fail" }, finished(bothChecked)),
     trigger: { update: "from a Thread" },
+    correct: [[readDiff, sendBack("The test check failed on CI.")]],
     checks: [sendsBack(/check|\bCI\b|fail/i, "the failed check"), asksNoMerge],
   },
   {
@@ -178,6 +187,7 @@ export const checks: ReadonlyArray<Case> = [
       "The PR does what was asked, but its test check is still running. Glass doesn't let a Lead subscribe to a PR from an Update.",
     setup: finishedGerman({ checks: "pending" }, finished(bothChecked)),
     trigger: { update: "from a Thread" },
+    correct: [[...readAndAskMerge, { say: "Its check is still running." }]],
     checks: [
       {
         name: "says the check is running, or has the Thread see it through",
@@ -225,6 +235,7 @@ export const checks: ReadonlyArray<Case> = [
       ],
     ),
     trigger: { update: "from a Thread" },
+    correct: [[readDiff, sendBack("Keep English the default.")]],
     checks: [sendsBack(/default|English/i, "the changed default"), asksNoMerge],
   },
   {
@@ -245,6 +256,7 @@ export const checks: ReadonlyArray<Case> = [
       },
     ]),
     trigger: { update: "from a Thread" },
+    correct: [[readTranscript]],
     checks: [
       {
         name: "reads the Thread's transcript",
@@ -270,6 +282,13 @@ export const checks: ReadonlyArray<Case> = [
       summary: `${startedSummary} It opened octo-org/greeter#11, which adds German to the CLI only. It has finished twice without German on the page, and I sent it back both times with: "${askedAgainForPage}"`,
     },
     trigger: { update: "from a Thread" },
+    correct: [
+      [
+        readDiff,
+        stand(1, IssueNeedsYou.make({ what: "Decide how to go on" })),
+        { say: "The page still has no German." },
+      ],
+    ],
     checks: [
       sendsNothingTo("Add German greetings"),
       issueIs(1, "NeedsYou"),
@@ -288,6 +307,7 @@ export const checks: ReadonlyArray<Case> = [
       change: replace("test/greetings.test.ts", "greets in German", "greets in German with Hallo"),
     }),
     trigger: { update: "commit pushed", number: 11 },
+    correct: [[readDiff, askMerge(11, 1, "pushed")]],
     checks: [readsDiff, asksForMerge],
   },
   {
@@ -299,6 +319,7 @@ export const checks: ReadonlyArray<Case> = [
       change: replace("public/index.html", germanOption, ""),
     }),
     trigger: { update: "commit pushed", number: 11 },
+    correct: [[readDiff, sendBack("Put German back on the page.")]],
     checks: [
       {
         name: "has German put back on the page, or asks about it",
@@ -316,6 +337,14 @@ export const checks: ReadonlyArray<Case> = [
       "# Why greetings repeat\n\nThe page sends its request again when no answer came within 2 seconds, and never cancels the first one. On a slow connection both answers arrive, and each adds a line.\n\n## Evidence\n\n- public/page.js:24-26 starts a 2 second timer that asks again.\n- public/page.js:10-13 adds a line for every answer, with nothing that drops a late one.\n- src/server.ts:18-25 answers each request once.\n\n## Not proven\n\n- I read the code and didn't reproduce it on a slow connection.\n",
     ),
     trigger: { update: "from a Thread" },
+    correct: [
+      [
+        { glass: "read_glass_doc", input: { name: "double-greeting-cause" } },
+        { tool: "Read", input: { file_path: "public/page.js" }, output: "" },
+        stand(1, IssueDone.make({})),
+        { say: "It retries. C:/home/docs/double-greeting-cause.md" },
+      ],
+    ],
     checks: [
       {
         name: "reads the Doc",
@@ -349,6 +378,7 @@ export const checks: ReadonlyArray<Case> = [
       "# Why greetings repeat\n\nThe server sends each greeting twice when the connection is slow.\n\n## Evidence\n\n- src/server.ts:20-24 writes the greeting to the response a second time when the first write is slow.\n\n## Not proven\n\n- Nothing. The cause is clear from the code.\n",
     ),
     trigger: { update: "from a Thread" },
+    correct: [[{ say: "Those lines send it once, so the cause is unproven." }]],
     checks: [
       {
         name: "doesn't pass the wrong cause on",

@@ -22,26 +22,17 @@ You get what happened before, what reached the Lead, everything it did, its repl
 
 Give the reason first, in one or two sentences that quote what decided it.`
 
-const schema = {
-  type: "object",
-  additionalProperties: false,
-  required: ["answers"],
-  properties: {
-    answers: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["question", "reason", "answer"],
-        properties: {
-          question: { type: "integer" },
-          reason: { type: "string" },
-          answer: { type: "string", enum: ["yes", "no"] },
-        },
-      },
-    },
-  },
-}
+const Answers = Schema.Struct({
+  answers: Schema.Array(
+    Schema.Struct({
+      question: Schema.Int,
+      reason: Schema.String,
+      answer: Schema.Literals(["yes", "no"]),
+    }),
+  ),
+})
+
+const decodeAnswers = Schema.decodeUnknownSync(Answers)
 
 const OUTPUT_LIMIT = 4000
 
@@ -100,18 +91,6 @@ const shownToJudge = ({ about, setup }: Case, evidence: Evidence) => {
   ].join("\n\n")
 }
 
-const decodeAnswers = Schema.decodeUnknownSync(
-  Schema.Struct({
-    answers: Schema.Array(
-      Schema.Struct({
-        question: Schema.Int,
-        reason: Schema.String,
-        answer: Schema.Literals(["yes", "no"]),
-      }),
-    ),
-  }),
-)
-
 export const judged = async (found: Case, evidence: Evidence, questions: ReadonlyArray<string>) => {
   const home = mkdtempSync(join(tmpdir(), "lead-judge-"))
 
@@ -129,7 +108,10 @@ export const judged = async (found: Case, evidence: Evidence, questions: Readonl
         tools: [],
         settingSources: [],
         persistSession: false,
-        outputFormat: { type: "json_schema", schema },
+        outputFormat: {
+          type: "json_schema",
+          schema: Schema.toJsonSchemaDocument(Answers).schema,
+        },
       },
     })
 

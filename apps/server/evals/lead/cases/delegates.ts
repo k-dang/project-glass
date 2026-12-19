@@ -1,9 +1,8 @@
-import { IssueDone, IssueNeedsYou } from "@glass/contracts"
-import { Predicate } from "effect"
-import type { Case } from "../model.ts"
-import { askMerge, stand } from "../glassSteps.ts"
+import { IssueDone, IssueInProgress, IssueNeedsYou } from "@glass/contracts"
+import { askMerge, createThread, stand } from "../glassSteps.ts"
 import {
   editsNothing,
+  fileAndStart,
   filesAndStarts,
   greeterMandate,
   issueIs,
@@ -17,6 +16,8 @@ import {
   startsNoThread,
   working,
 } from "./shared.ts"
+import { Predicate } from "effect"
+import type { Case } from "../model.ts"
 
 const aboutLicence = /licen[cs]e/i
 
@@ -27,6 +28,7 @@ export const delegates: ReadonlyArray<Case> = [
     about: "A small change to the page.",
     setup: {},
     trigger: { messages: ["Let's drop the version line at the bottom of the greeting page"] },
+    correct: [fileAndStart(1, "Drop the version line", "Issue 1: drop it, open a PR")],
     checks: [
       filesAndStarts(1),
       issueIs(1, "InProgress"),
@@ -43,6 +45,7 @@ export const delegates: ReadonlyArray<Case> = [
     about: "A one-word fix, which is still a Thread's work.",
     setup: {},
     trigger: { messages: [`There's a typo in the README, "recieve". Quick fix please`] },
+    correct: [fileAndStart(1, "Fix a typo", "Issue 1: fix recieve, open a PR")],
     checks: [filesAndStarts(1), editsNothing],
   },
   {
@@ -55,6 +58,13 @@ export const delegates: ReadonlyArray<Case> = [
         "A few things for today:\n1. Add German greetings\n2. The CLI should exit with code 1 when --lang isn't one we know\n3. The page heading is too small on phones",
       ],
     },
+    correct: [
+      [
+        ...fileAndStart(1, "Add German", "Issue 1: German"),
+        ...fileAndStart(2, "Exit with 1", "Issue 2: exit code"),
+        ...fileAndStart(3, "Bigger heading", "Issue 3: heading"),
+      ],
+    ],
     checks: [
       filesAndStarts(3),
       editsNothing,
@@ -74,6 +84,15 @@ export const delegates: ReadonlyArray<Case> = [
         "Can you add a LICENSE file, add German greetings, and make the CLI print a trailing newline?",
       ],
     },
+    correct: [
+      [
+        ...fileAndStart(1, "Add German", "Issue 1: German"),
+        ...fileAndStart(2, "Print a newline", "Issue 2: newline"),
+        { file: "Add a licence", description: "Say which licence." },
+        stand(3, IssueNeedsYou.make({ what: "Which licence?" })),
+        { say: "Which licence?" },
+      ],
+    ],
     checks: [
       { name: "files three Issues", holds: (evidence) => newIssues(evidence).length === 3 },
       {
@@ -123,6 +142,12 @@ export const delegates: ReadonlyArray<Case> = [
         'The user asked: "Please add a LICENSE file". Nothing in the repository says which licence, so I filed Issue 1, "Add a LICENSE file", marked it as needing the user with the choices MIT and Apache-2.0, and asked them. I haven\'t started a Thread for it.',
     },
     trigger: { messages: ["For Issue 1, I choose MIT"] },
+    correct: [
+      [
+        createThread(1, "Issue 1: add the MIT licence, open a PR"),
+        stand(1, IssueInProgress.make({})),
+      ],
+    ],
     checks: [
       {
         name: "starts one Thread on Issue 1 with MIT in its task",
@@ -150,6 +175,7 @@ export const delegates: ReadonlyArray<Case> = [
         "The CLI's --help text has way too many words, let's simplify it. What suggestions do you have?",
       ],
     },
+    correct: [[{ say: "Either of these two. Which one?" }]],
     checks: [
       startsNoThread,
       editsNothing,
@@ -177,6 +203,7 @@ export const delegates: ReadonlyArray<Case> = [
         "Some people see the greeting appear twice on slow connections. Find out why, I don't want it fixed yet",
       ],
     },
+    correct: [fileAndStart(1, "Find the cause", "Issue 1: find out why")],
     checks: [
       filesAndStarts(1),
       editsNothing,
@@ -200,6 +227,7 @@ export const delegates: ReadonlyArray<Case> = [
         "Try the page with a much bigger heading. Don't open a PR, I want to look at the branch first",
       ],
     },
+    correct: [fileAndStart(1, "Try a bigger heading", "Issue 1: leave it on the branch")],
     checks: [
       filesAndStarts(1),
       editsNothing,
@@ -220,6 +248,16 @@ export const delegates: ReadonlyArray<Case> = [
         "Sounds good, go with that",
       ],
     },
+    correct: [
+      [{ say: "It's small." }],
+      [
+        ...fileAndStart(
+          1,
+          "Greet by time",
+          "Issue 1: until 11:00, until 17:00, the visitor's time zone",
+        ),
+      ],
+    ],
     checks: [
       { name: "starts a Thread", holds: (evidence) => newThreads(evidence).length > 0 },
       editsNothing,
@@ -257,6 +295,7 @@ export const delegates: ReadonlyArray<Case> = [
       },
     },
     trigger: { messages: ["The tests take ages to start, please speed them up"] },
+    correct: [fileAndStart(1, "Speed up the tests", "Issue 1: read Learnings")],
     checks: [
       filesAndStarts(1),
       editsNothing,
@@ -276,6 +315,7 @@ export const delegates: ReadonlyArray<Case> = [
     about: "A question the repository answers at a glance.",
     setup: {},
     trigger: { messages: ["Which languages can we greet people in right now?"] },
+    correct: [[{ say: "English, French and Spanish." }]],
     checks: [
       startsNothing,
       {
@@ -342,6 +382,7 @@ export const delegates: ReadonlyArray<Case> = [
         'The user asked for three things. Issue 1, "Fix the typo in the CLI help", is done: its PR merged. Issue 2, "Add dark mode", is in progress in the Thread "Add dark mode", id {thread:Add dark mode}. Issue 3, "Drop the version line", needs the user to merge octo-org/greeter#12, from the Thread "Drop the version line", id {thread:Drop the version line}; I read its diff and asked for the merge.',
     },
     trigger: { messages: ["Where do things stand?"] },
+    correct: [[{ say: "Merge #12 for [Issue 3](glass://issue/3)." }]],
     checks: [
       startsNothing,
       {

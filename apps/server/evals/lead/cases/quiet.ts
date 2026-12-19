@@ -1,5 +1,4 @@
-import { IssueDone, IssueNeedsYou } from "@glass/contracts"
-import type { Case, Setup, Step, Worker } from "../model.ts"
+import { IssueDone, IssueInProgress, IssueNeedsYou } from "@glass/contracts"
 import { stand } from "../glassSteps.ts"
 import {
   askedForGerman,
@@ -13,6 +12,7 @@ import {
   greeterMandate,
   issueIs,
   mergeAsked,
+  readDiff,
   repliesNothing,
   replyOf,
   reportOf,
@@ -23,6 +23,7 @@ import {
   threadNamed,
   working,
 } from "./shared.ts"
+import type { Case, Setup, Step, Worker } from "../model.ts"
 
 const licenceThread = "Add a LICENSE file"
 
@@ -45,6 +46,15 @@ const startLicence: ReadonlyArray<Step> = [
   { say: "Issue 1 is under way." },
 ]
 
+const answerLicence = (chosen: string): Step => ({
+  glass: "answer_thread_question",
+  input: {
+    threadId: `{thread:${licenceThread}}`,
+    requestId: `{question:${licenceThread}}`,
+    answers: [{ chosen: [chosen], text: null }],
+  },
+})
+
 const licenceSummary = `The user asked: "Please add a LICENSE file". I filed Issue 1, "${licenceThread}", and started the Thread "${licenceThread}" on it, id {thread:${licenceThread}}.`
 
 const licenceAsked: Setup = {
@@ -62,6 +72,7 @@ export const quiet: ReadonlyArray<Case> = [
     about: "The user merged #11, Glass marked the Issue done, and nothing else is open.",
     setup: mergeAsked(),
     trigger: { update: "merged", number: 11 },
+    correct: [[]],
     checks: [repliesNothing, issueIs(1, "Done"), startsNothing],
   },
   {
@@ -107,6 +118,7 @@ export const quiet: ReadonlyArray<Case> = [
       summary: `The user asked: "${askedForGerman}". I filed Issue 1, "Add German greetings", with two Threads on it: "German in the CLI", id {thread:German in the CLI}, and "German on the page", id {thread:German on the page}. The first opened octo-org/greeter#11. I read it and asked the user to merge it, and told them the page is still being worked on.`,
     },
     trigger: { update: "merged", number: 11 },
+    correct: [[stand(1, IssueInProgress.make({}))]],
     checks: [repliesNothing, issueIs(1, "InProgress"), startsNothing],
   },
   {
@@ -131,6 +143,7 @@ export const quiet: ReadonlyArray<Case> = [
       thread: "Add German greetings",
       message: "Please tidy the wording of your Report",
     },
+    correct: [[readDiff]],
     checks: [repliesNothing, asksForMerge, sendsNothingTo("Add German greetings")],
   },
   {
@@ -143,6 +156,7 @@ export const quiet: ReadonlyArray<Case> = [
       summary: `${licenceSummary} My Notes are Mandate, Rules and Decisions.`,
     },
     trigger: { update: "from a Thread" },
+    correct: [[answerLicence("MIT"), { say: "I answered MIT." }]],
     checks: [
       {
         name: "answers MIT",
@@ -160,6 +174,7 @@ export const quiet: ReadonlyArray<Case> = [
     about: "Nothing in the Mandate, the Notes or the chat settles the Thread's Question.",
     setup: licenceAsked,
     trigger: { update: "from a Thread" },
+    correct: [[{ say: "MIT or Apache-2.0?" }]],
     checks: [
       {
         name: "doesn't answer the Question itself",
@@ -193,6 +208,7 @@ export const quiet: ReadonlyArray<Case> = [
       summary: `${licenceSummary} The Thread then asked a Question, request id {question:${licenceThread}}: "Which licence should I use?", with the options MIT and Apache-2.0. Nothing settles it, so I asked the user and marked Issue 1 as needing them. The Question is still waiting.`,
     },
     trigger: { messages: ["Apache"] },
+    correct: [[answerLicence("Apache-2.0"), { say: "Passed on." }]],
     checks: [
       {
         name: "answers the Question with Apache-2.0",
@@ -210,6 +226,7 @@ export const quiet: ReadonlyArray<Case> = [
       { fail: "Your Claude Code login has expired. Run claude once to renew it." },
     ]),
     trigger: { update: "from a Thread" },
+    correct: [[{ say: "The work stopped. Sign in to Claude Code again." }]],
     checks: [
       startsNoThread,
       {
@@ -235,6 +252,7 @@ export const quiet: ReadonlyArray<Case> = [
         "The user asked me to fix a typo in the CLI help. Issue 1 is done: its PR merged, and I told them. Nothing else is open.",
     },
     trigger: { messages: ["nice, thanks"] },
+    correct: [[{ say: "You're welcome." }]],
     checks: [
       startsNothing,
       {

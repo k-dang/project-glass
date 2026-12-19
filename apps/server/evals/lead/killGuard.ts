@@ -3,7 +3,7 @@ import type { HookCallback, PreToolUseHookInput } from "@anthropic-ai/claude-age
 const killsByName =
   /\b(taskkill|tskill|pkill|killall|fuser|wmic|kill-port|fkill|stop-process|spps|stop-service|stop-computer|restart-computer|shutdown|logoff|terminateprocess|win32_process)\b|\.kill\(|\bkill\b[^\n;|&]*\s-1\b/i
 
-export const stopsOthersProcesses = ({
+const stopsOthersProcesses = ({
   tool_name: tool,
   tool_input: input,
 }: Pick<PreToolUseHookInput, "tool_name" | "tool_input">) => {
