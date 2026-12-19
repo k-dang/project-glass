@@ -78,7 +78,6 @@ export interface Play {
   readonly revisions: Readonly<Record<string, { readonly base: string; readonly head: string }>>
   readonly summary: string | null
   readonly instructions: string
-  readonly live: "claude" | ReadonlyArray<ReadonlyArray<Step>>
 }
 
 export interface Call {
@@ -143,6 +142,5 @@ export interface Case {
   readonly about: string
   readonly setup: Setup
   readonly trigger: Trigger
-  readonly correct: ReadonlyArray<ReadonlyArray<Step>>
   readonly checks: ReadonlyArray<Check>
 }

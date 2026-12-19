@@ -53,7 +53,7 @@ const Created = Schema.fromJsonString(
   Schema.Struct({ thread: Schema.Struct({ id: Schema.String }) }),
 )
 
-const placeholder = /\{(thread|question|base|head|pushed):([^}]+)\}/g
+const placeholder = /\{(thread|question|base|head):([^}]+)\}/g
 
 export const filledIn = ({ play, threads, questions }: Cast, text: string) =>
   text.replace(placeholder, (whole, kind: string, name: string) => {
@@ -64,7 +64,6 @@ export const filledIn = ({ play, threads, questions }: Cast, text: string) =>
       question: questions.get(name),
       base: revision?.base,
       head: revision?.head,
-      pushed: play.commits[name]?.shas.at(-1),
     }[kind]
 
     if (found === undefined) throw new Error(`Nothing fills in ${whole}`)

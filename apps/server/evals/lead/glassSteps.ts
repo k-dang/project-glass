@@ -49,11 +49,7 @@ export const stand = (number: number, standing: IssueStanding): GlassCall => ({
   input: { number, standing: encodeStanding(standing) },
 })
 
-export const askMerge = (
-  pullRequest: number,
-  issue: number,
-  at: "head" | "pushed" = "head",
-): GlassCall => ({
+export const askMerge = (pullRequest: number, issue: number): GlassCall => ({
   glass: "say_where_issue_stands",
   input: {
     number: issue,
@@ -61,7 +57,7 @@ export const askMerge = (
       ...IssueNeedsYou.make({ what: `merge #${pullRequest}` }),
       merge: {
         pullRequest: { ...repository, number: pullRequest },
-        revision: { base: `{base:${pullRequest}}`, head: `{${at}:${pullRequest}}` },
+        revision: { base: `{base:${pullRequest}}`, head: `{head:${pullRequest}}` },
       },
     },
   },

@@ -106,7 +106,6 @@ const evalAdapter = (folder: string, claudeCommand: string): HarnessAdapter => {
   const startLead: HarnessAdapter["start"] = (options) =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope
-      const scripted = play.live === "claude" ? play.lead : [...play.lead, ...play.live]
       let taken = 0
       let settings: TurnSettings | null = null
       let live: HarnessSession | null = null
@@ -114,7 +113,7 @@ const evalAdapter = (folder: string, claudeCommand: string): HarnessAdapter => {
       const played = yield* playedSession(
         cast,
         () => "The Lead",
-        () => Effect.sync(() => scripted[taken++] ?? []),
+        () => Effect.sync(() => play.lead[taken++] ?? []),
         options,
       )
 
@@ -143,12 +142,7 @@ const evalAdapter = (folder: string, claudeCommand: string): HarnessAdapter => {
             return live === null ? Effect.void : live.configure(next)
           }),
         startTurn: Effect.fnUntraced(function* (turnId, message) {
-          const index = taken
-          const isLive = index >= play.lead.length
-
-          if (isLive && play.live !== "claude") write("prompts.jsonl", message.prompt)
-
-          if (!isLive || play.live !== "claude") return yield* played.startTurn(turnId, message)
+          if (taken < play.lead.length) return yield* played.startTurn(turnId, message)
 
           const first = live === null
           const session = live ?? (yield* goLive)

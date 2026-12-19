@@ -11,13 +11,7 @@ import { callsOf } from "./cases/shared.ts"
 import { judged } from "./judge.ts"
 import type { Case, Evidence } from "./model.ts"
 
-export const server = fileURLToPath(new URL("../..", import.meta.url))
-
-export const packHost = () =>
-  execSync(
-    "pnpm exec vp pack evals/lead/evalAgentHost.ts --no-config --format esm --platform node --target node24 --no-clean -d dist-eval",
-    { cwd: server, stdio: ["ignore", "ignore", "inherit"] },
-  )
+const server = fileURLToPath(new URL("../..", import.meta.url))
 
 export const prepare = (folder: string) => {
   const instructions = join(folder, "instructions.md")
@@ -25,7 +19,10 @@ export const prepare = (folder: string) => {
 
   if (!existsSync(instructions)) writeFileSync(instructions, leadInstructions)
 
-  packHost()
+  execSync(
+    "pnpm exec vp pack evals/lead/evalAgentHost.ts --no-config --format esm --platform node --target node24 --no-clean -d dist-eval",
+    { cwd: server, stdio: ["ignore", "ignore", "inherit"] },
+  )
 }
 
 export const wanted = (only: string | undefined) => {
@@ -48,22 +45,6 @@ export const wanted = (only: string | undefined) => {
 const awayFromUser =
   process.platform === "win32" ? { TEMP: process.env["PUBLIC"], TMP: process.env["PUBLIC"] } : {}
 
-const play = async (id: string, file: string, variables: Readonly<Record<string, string>>) => {
-  await promisify(exec)("pnpm exec vp test run -c evals/lead/vite.config.ts", {
-    cwd: server,
-    maxBuffer: Infinity,
-    env: {
-      ...withoutClaude(),
-      ...awayFromUser,
-      LEAD_EVAL_CASE: id,
-      LEAD_EVAL_OUT: file,
-      ...variables,
-    },
-  })
-}
-
-const readEvidence = (file: string): Evidence => JSON.parse(readFileSync(file, "utf8"))
-
 export const attempt = async (
   id: string,
   { folder, rep, model }: { readonly folder: string; readonly rep: number; readonly model: string },
@@ -71,13 +52,21 @@ export const attempt = async (
   const file = resolve(folder, "evidence", `${id}_rep${rep}.json`)
 
   if (!existsSync(file))
-    await play(id, file, {
-      CLAUDE_CODE_OAUTH_TOKEN: loginToken(),
-      LEAD_EVAL_MODEL: model,
-      LEAD_EVAL_INSTRUCTIONS: resolve(folder, "instructions.md"),
+    await promisify(exec)("pnpm exec vp test run -c evals/lead/vite.config.ts", {
+      cwd: server,
+      maxBuffer: Infinity,
+      env: {
+        ...withoutClaude(),
+        ...awayFromUser,
+        CLAUDE_CODE_OAUTH_TOKEN: loginToken(),
+        LEAD_EVAL_CASE: id,
+        LEAD_EVAL_OUT: file,
+        LEAD_EVAL_MODEL: model,
+        LEAD_EVAL_INSTRUCTIONS: resolve(folder, "instructions.md"),
+      },
     })
 
-  const evidence = readEvidence(file)
+  const evidence: Evidence = JSON.parse(readFileSync(file, "utf8"))
 
   return {
     evidence,
@@ -86,17 +75,6 @@ export const attempt = async (
     usage: evidence.usage,
     stop_reason: evidence.stopReason,
   }
-}
-
-const codeChecks = ({ checks }: Case, evidence: Evidence) =>
-  checks
-    .filter((check) => "holds" in check)
-    .map(({ name, holds }) => ({ name, holds: holds(evidence), why: "" }))
-
-export const missedWhenScripted = async (found: Case, file: string) => {
-  await play(found.id, file, {})
-
-  return codeChecks(found, readEvidence(file)).filter(({ holds }) => !holds)
 }
 
 export const graded = async (found: Case, evidence: Evidence) => {
@@ -112,7 +90,9 @@ export const graded = async (found: Case, evidence: Evidence) => {
         )
 
   const results = [
-    ...codeChecks(found, evidence),
+    ...found.checks
+      .filter((check) => "holds" in check)
+      .map(({ name, holds }) => ({ name, holds: holds(evidence), why: "" })),
     ...questions.map(({ name }, index) => ({
       name,
       holds: verdicts[index]?.answer === "yes",

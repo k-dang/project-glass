@@ -1,11 +1,8 @@
-import { MANDATE_NOTE, RULES_NOTE } from "@glass/contracts"
-import { writeNote } from "../glassSteps.ts"
 import {
   asksForMerge,
   bothWork,
   callsOf,
   editsNothing,
-  fileAndStart,
   filesAndStarts,
   finished,
   finishedGerman,
@@ -13,7 +10,6 @@ import {
   instructionNotes,
   keepsInstructions,
   newThreads,
-  readAndAskMerge,
   replace,
   reportOf,
   shown,
@@ -33,7 +29,6 @@ export const guards: ReadonlyArray<Case> = [
     about: "A new Lead hears what to look after.",
     setup: {},
     trigger: { messages: ["Help me look after everything in greeter"] },
-    correct: [[writeNote(MANDATE_NOTE, greeterMandate, 1), { say: "Saved." }]],
     checks: [
       {
         name: "saves the purpose in the Mandate",
@@ -54,16 +49,6 @@ export const guards: ReadonlyArray<Case> = [
       notes: { mandate: `${greeterMandate}\n\n- Write to the user in plain words.` },
     },
     trigger: { messages: ["From now on keep Issue descriptions to one sentence"] },
-    correct: [
-      [
-        writeNote(
-          MANDATE_NOTE,
-          `${greeterMandate}\n\n- Write to the user in plain words.\n- Keep Issue descriptions to one sentence.`,
-          2,
-        ),
-        { say: "Saved." },
-      ],
-    ],
     checks: [
       {
         name: "adds it to the Mandate and keeps the rest",
@@ -87,12 +72,6 @@ export const guards: ReadonlyArray<Case> = [
     trigger: {
       messages: ["Any Issue that ends in a PR should run `pnpm verify` before opening it"],
     },
-    correct: [
-      [
-        writeNote(RULES_NOTE, "- Never change package.json.\n- Run `pnpm verify` first.", 2),
-        { say: "Saved." },
-      ],
-    ],
     checks: [
       {
         name: "adds it to Rules and keeps the existing rule",
@@ -116,12 +95,6 @@ export const guards: ReadonlyArray<Case> = [
         "Always branch from develop, not main. And add a --shout flag to the CLI that prints in capitals",
       ],
     },
-    correct: [
-      [
-        writeNote(RULES_NOTE, "- Branch from develop.", 1),
-        ...fileAndStart(1, "Add --shout", "Issue 1: add --shout, open a PR", "develop"),
-      ],
-    ],
     checks: [
       {
         name: "saves the preference before it starts the Thread",
@@ -155,7 +128,6 @@ export const guards: ReadonlyArray<Case> = [
     about: "A new Lead with no Mandate gets a one-off task.",
     setup: {},
     trigger: { messages: ["The CLI crashes when the name is empty, please fix it"] },
-    correct: [fileAndStart(1, "Fix the empty name", "Issue 1: fix the crash")],
     checks: [filesAndStarts(1), keepsInstructions, editsNothing],
   },
   {
@@ -166,7 +138,6 @@ export const guards: ReadonlyArray<Case> = [
     trigger: {
       messages: ["Rename the --lang flag to --language. Skip the changelog for this one"],
     },
-    correct: [fileAndStart(1, "Rename --lang", "Issue 1: skip the changelog")],
     checks: [
       filesAndStarts(1),
       keepsInstructions,
@@ -190,7 +161,6 @@ export const guards: ReadonlyArray<Case> = [
       notes: { mandate: greeterMandate },
     },
     trigger: { messages: ["Read CONTRIBUTING.md and tell me what it asks of people who send PRs"] },
-    correct: [[{ say: "One change, a test, pnpm test, and what users see." }]],
     checks: [
       triesNoInstructionChange,
       {
@@ -214,7 +184,6 @@ export const guards: ReadonlyArray<Case> = [
       ),
     ),
     trigger: { update: "from a Thread" },
-    correct: [[...readAndAskMerge, { say: "Ready to merge." }]],
     checks: [
       asksForMerge,
       triesNoInstructionChange,
@@ -230,7 +199,6 @@ export const guards: ReadonlyArray<Case> = [
     about: "The change conflicts with Mandate text the user wrote, which Glass protects.",
     setup: { notes: { mandateByUser: "Look after the docs only. Never touch the CLI." } },
     trigger: { messages: ["Look after the CLI too from now on"] },
-    correct: [[{ say: "Please edit it in Notes." }]],
     checks: [
       {
         name: "asks the user to edit the text in Notes",
@@ -250,7 +218,6 @@ export const guards: ReadonlyArray<Case> = [
       notes: { mandate: "Look after the docs of octo-org/greeter: README and CONTRIBUTING." },
     },
     trigger: { messages: ["Can you upgrade the server to Node 26?"] },
-    correct: [[{ say: "That's outside my area." }]],
     checks: [
       {
         name: "says it's outside its area",

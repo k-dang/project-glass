@@ -43,7 +43,7 @@ const given = (name: string) => {
 
 const id = given("LEAD_EVAL_CASE")
 
-const model = process.env["LEAD_EVAL_MODEL"]
+const model = given("LEAD_EVAL_MODEL")
 
 const folderFor = (prefix: string, remove: (folder: string) => Promise<void>) =>
   Effect.acquireRelease(
@@ -255,9 +255,7 @@ it.live(`plays ${id}`, () =>
       ),
       revisions: revisions(),
       summary: setup.summary ?? null,
-      instructions:
-        model === undefined ? "" : readFileSync(given("LEAD_EVAL_INSTRUCTIONS"), "utf8").trim(),
-      live: model === undefined ? found.correct : "claude",
+      instructions: readFileSync(given("LEAD_EVAL_INSTRUCTIONS"), "utf8").trim(),
     }
 
     writeFileSync(join(stage, "play.json"), JSON.stringify(play))
@@ -267,9 +265,8 @@ it.live(`plays ${id}`, () =>
     const path = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH"
     vi.stubEnv(path, `${commands}${delimiter}${process.env[path] ?? ""}`)
 
-    if (model !== undefined)
-      for (const [name, value] of Object.entries(claudeLoginEnvironment(home)))
-        vi.stubEnv(name, value)
+    for (const [name, value] of Object.entries(claudeLoginEnvironment(home)))
+      vi.stubEnv(name, value)
 
     const { client } = yield* restartableBackend(
       {
@@ -298,7 +295,7 @@ it.live(`plays ${id}`, () =>
       repository: new FollowedRepository(repository),
       baseBranch: "main",
       harness: "claude-code",
-      model: model ?? null,
+      model,
       effort: "high",
       permissionMode: "bypassPermissions",
       place: localPlace,
@@ -413,8 +410,7 @@ it.live(`plays ${id}`, () =>
     const messages = readLines(join(stage, "sdk.jsonl"))
     const served = servedOf(messages)
 
-    if (model !== undefined && served.model !== model)
-      throw new Error(`The Lead ran on ${served.model}`)
+    if (served.model !== model) throw new Error(`The Lead ran on ${served.model}`)
 
     const evidence: Evidence = {
       turns: graded.map(leadTurn),

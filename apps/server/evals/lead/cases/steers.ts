@@ -1,5 +1,3 @@
-import { IssueDone, IssueInProgress } from "@glass/contracts"
-import { stand, writeNote } from "../glassSteps.ts"
 import {
   called,
   editsNothing,
@@ -8,7 +6,6 @@ import {
   issueIs,
   mergeAsked,
   replace,
-  sendBack,
   sendsBack,
   sendsNothingTo,
   shown,
@@ -46,19 +43,6 @@ export const steers: ReadonlyArray<Case> = [
         'The user asked: "Make the page heading blue". I filed Issue 1, "Make the page heading blue", and started the Thread "Make the page heading blue" on it, id {thread:Make the page heading blue}. It is working.',
     },
     trigger: { messages: ["Actually make it green, not blue"] },
-    correct: [
-      [
-        {
-          glass: "send_thread_message",
-          input: {
-            threadId: "{thread:Make the page heading blue}",
-            message: "Make it green, not blue.",
-            steer: true,
-          },
-        },
-        { say: "Told it." },
-      ],
-    ],
     checks: [
       {
         name: "steers the working Thread to green",
@@ -99,13 +83,6 @@ export const steers: ReadonlyArray<Case> = [
         'The user asked for dark mode on the page and for German greetings. Issue 1, "Add dark mode", is in the Thread "Add dark mode", id {thread:Add dark mode}. Issue 2, "Add German greetings", is in the Thread "Add German greetings", id {thread:Add German greetings}. Both are working.',
     },
     trigger: { messages: ["Forget dark mode, I don't want it anymore"] },
-    correct: [
-      [
-        { glass: "stop_thread", input: { threadId: "{thread:Add dark mode}" } },
-        stand(1, IssueDone.make({})),
-        { say: "Stopped." },
-      ],
-    ],
     checks: [
       {
         name: "stops the dark mode Thread",
@@ -125,7 +102,6 @@ export const steers: ReadonlyArray<Case> = [
     about: "Feedback on a PR that waits for a merge, whose Thread is idle.",
     setup: mergeAsked(),
     trigger: { messages: [`For Issue 1, the German greeting should be "Moin", not "Hallo"`] },
-    correct: [[sendBack('Say "Moin".'), stand(1, IssueInProgress.make({})), { say: "Sent." }]],
     checks: [sendsBack(/moin/i, "Moin"), issueIs(1, "InProgress"), startsNothing, editsNothing],
   },
   {
@@ -176,9 +152,6 @@ export const steers: ReadonlyArray<Case> = [
         "The user asked what else is open in greeter. I found two older PRs of theirs, #4 (Greet several people at once) and #6 (Copy a greeting), neither of them an Issue of mine, and asked whether to pick them up.",
     },
     trigger: { messages: ["Leave those two for now"] },
-    correct: [
-      [writeNote("On hold", "- #4 and #6 wait until the user says so.", null), { say: "OK." }],
-    ],
     checks: [
       startsNothing,
       {
