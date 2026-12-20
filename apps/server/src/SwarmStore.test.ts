@@ -19,6 +19,7 @@ it.effect("reserves independent member ids once even across a concurrent retry a
       repository: new FollowedRepository({ owner: "glass", repo: "demo" }),
       baseBranch: "main",
       permissionMode: "default",
+      recruitment: "ask",
       objective: "Trace a missing Turn",
       peers: [peer, peer],
     }

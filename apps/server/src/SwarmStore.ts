@@ -41,7 +41,6 @@ export const newMember = (
   { harness, model, effort }: SwarmPeer,
   number: number,
   since: DateTime.Utc,
-  invitation?: { readonly invitedBy: string; readonly purpose: string },
 ): SwarmMember => ({
   threadId: randomUUID(),
   since,
@@ -49,9 +48,9 @@ export const newMember = (
   harness,
   model,
   effort,
-  invitedBy: invitation?.invitedBy ?? null,
-  purpose: invitation?.purpose ?? null,
-  state: invitation === undefined ? "invited" : "proposed",
+  invitedBy: null,
+  purpose: null,
+  state: "invited",
   problem: null,
   doing: null,
 })
@@ -62,7 +61,7 @@ export const memberOf = (swarm: Swarm, threadId: string) =>
 export const withMember = (
   swarm: Swarm,
   threadId: string,
-  change: Partial<Pick<SwarmMember, "state" | "problem" | "doing">>,
+  change: Partial<Pick<SwarmMember, "state" | "problem" | "doing" | "resolvedModel" | "automatic">>,
 ): Swarm => ({
   ...swarm,
   members: Arr.map(swarm.members, (member) =>
@@ -126,7 +125,7 @@ export class SwarmStore extends Context.Service<
             ).pipe(Effect.as(swarm)),
         })
 
-      return SwarmStore.of({
+      const store = SwarmStore.of({
         list: SubscriptionRef.get(all),
         watch: () => SubscriptionRef.changes(all),
         find,
@@ -158,7 +157,7 @@ export class SwarmStore extends Context.Service<
               const existing = yield* lookup(input.id)
 
               if (existing !== undefined) {
-                const peers = existing.members.filter((member) => member.invitedBy === null)
+                const peers = existing.members.filter((member) => member.purpose === null)
 
                 if (!Arr.isArrayNonEmpty(peers) || !sameRequest(input, { ...existing, peers }))
                   return yield* new ThreadError({
@@ -168,6 +167,14 @@ export class SwarmStore extends Context.Service<
                 return existing
               }
 
+              if (
+                input.recruitment !== "ask" &&
+                input.recruitment !== "fixed" &&
+                input.recruitment.limit < input.peers.length
+              )
+                return yield* new ThreadError({
+                  message: "The total launch limit must include the starting team.",
+                })
               const { peers, ...request } = input
               const createdAt = yield* DateTime.now
 
@@ -183,6 +190,32 @@ export class SwarmStore extends Context.Service<
             }),
           ),
       })
+
+      for (const { record: swarm } of saved) {
+        if (!swarm.members.some((m) => m.state === "invited")) continue
+
+        const admitted = yield* sql<{
+          id: string
+        }>`SELECT id FROM thread WHERE swarm_id = ${swarm.id}`.pipe(Effect.orDie)
+
+        const ids = new Set(admitted.map((row) => row.id))
+
+        if (swarm.members.some((m) => m.state === "invited" && ids.has(m.threadId)))
+          yield* store
+            .update(swarm.id, (current) =>
+              Effect.succeed({
+                ...current,
+                members: Arr.map(current.members, (m) =>
+                  m.state === "invited" && ids.has(m.threadId)
+                    ? { ...m, state: "joined" as const }
+                    : m,
+                ),
+              }),
+            )
+            .pipe(Effect.orDie)
+      }
+
+      return store
     }),
   )
 }

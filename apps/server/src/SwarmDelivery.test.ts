@@ -37,6 +37,23 @@ const output = (turn: Turn | undefined) =>
   turn?.parts.flatMap((part) => (Predicate.isTagged(part, "Text") ? [part.text] : [])).join("\n") ??
   ""
 
+it.live("a user message cannot give a Swarm peer an independent scheduled wake", () =>
+  Effect.gen(function* () {
+    const f = yield* started
+    const text = glassCall("schedule", { note: "Check again", when: { in: "20 minutes" } })
+    yield* f.client.SendSwarmMessage({
+      id: f.id,
+      messageId: randomUUID(),
+      recipient: f.first,
+      audience: "peers",
+      text,
+    })
+    const call = calledBy((yield* f.transcript(f.first, settled(2))).at(-1))
+    assert.equal(call.status, "failed")
+    assert.isEmpty(yield* until(f.client.WatchSubscriptions({ subscriber: f.first })))
+  }),
+)
+
 it.live("public answers stay passive and a direct message stays attributed and private", () =>
   Effect.gen(function* () {
     const f = yield* started
@@ -60,7 +77,6 @@ it.live("public answers stay passive and a direct message stays attributed and p
     yield* f.direct(glassCall("schedule", { note: "Start later", when: { in: "20 minutes" } }))
     const scheduled = calledBy((yield* f.transcript(f.second, settled(3))).at(-1))
     assert.equal(scheduled.status, "failed")
-    assert.include(scheduled.text, "Only a Turn a message started can subscribe")
 
     for (const subscriber of [f.first, f.second])
       assert.isEmpty(yield* until(f.client.WatchSubscriptions({ subscriber })))
@@ -176,10 +192,11 @@ it.live("turning off cancels only Swarm deliveries and never leaks or replays th
       recipient: f.second,
       messageId: randomUUID(),
       audience: "peers" as const,
-      text: glassCall("swarm_leave", {}),
+      text: "Finish the current check",
     }
 
     const departure = yield* f.client.SendSwarmMessage(input)
+    yield* f.client.RemoveSwarmMember({ id, threadId: f.second })
     yield* until(f.client.WatchSwarms(), (swarms) => swarms[0]?.members[1]?.state === "left")
     assert.deepStrictEqual(yield* f.client.SendSwarmMessage(input), departure)
     assert.isTrue(
@@ -308,4 +325,21 @@ it.live(
         assert.isNull(turns[1]?.context)
       }
     }),
+)
+
+it.live("removal cancels queued requests without stopping the active Turn", () =>
+  Effect.gen(function* () {
+    const f = yield* started
+    yield* f.send(f.second, "hold:active")
+    yield* f.transcript(f.second, holding)
+    const queued = yield* f.direct("Discard this")
+    assert.equal(queued.deliveries[0]?.state, "queued")
+    yield* f.client.RemoveSwarmMember({ id: f.id, threadId: f.second })
+    const active = yield* f.watch(f.second, (t) => t.queued.length === 0)
+    assert.equal(active.turns.at(-1)?.ended, null)
+    const [message] = yield* until(f.client.WatchSwarmMessages({ id: f.id }))
+    assert.equal(message?.deliveries[0]?.state, "undelivered")
+    yield* f.release("active")
+    yield* f.transcript(f.second, settled(2))
+  }),
 )

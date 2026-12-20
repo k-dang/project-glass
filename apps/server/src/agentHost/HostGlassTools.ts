@@ -159,7 +159,13 @@ export class HostGlassTools extends Context.Service<
 
             return (
               !peer ||
-              !["create_thread", "send_thread_message", "start_agent_review"].includes(tool.name)
+              ![
+                "create_thread",
+                "send_thread_message",
+                "start_agent_review",
+                "schedule",
+                "subscribe",
+              ].includes(tool.name)
             )
           }),
           handle: relayed(tool.name),

@@ -8,8 +8,8 @@ import {
   repositoryKey,
 } from "@glass/contracts"
 import { DateTime, Effect, Match, Predicate, Schema } from "effect"
-import { Command, Flag } from "effect/cli"
-import { connect, first } from "./client"
+import { Argument, Command, Flag } from "effect/cli"
+import { CliProblem, connect, first } from "./client"
 import { json, print, rows } from "./output"
 import { prCommand } from "./pr"
 import { threadCommand } from "./thread"
@@ -31,10 +31,35 @@ const inboxLine = (item: InboxItem) =>
     AgentInput: ({ askedBy, title }) => `${askedBy}  ${title}`,
     CheckIn: ({ askedBy, folder }) => `Check-in from ${askedBy}  ${folder}`,
     OutsideAgentRequest: ({ name }) => `Outside agent request  ${name}`,
-    SwarmRecruit: ({ inviter, member, objective }) =>
-      `${objective.split("\n", 1)[0]}  ${inviter} wants to start ${member.name} (${member.model ?? "default model"})  ${member.purpose ?? ""}`,
+    SwarmRecruit: ({ swarmId, inviter, member, objective }) =>
+      `${objective.split("\n", 1)[0]}  ${inviter} wants to start ${member.name} (${member.harness}, ${member.resolvedModel ?? member.model ?? "default model"}, ${member.effort ?? "default effort"})  ${member.purpose ?? ""}  [${swarmId} ${member.threadId}]`,
     GlobalChat: () => "Global chat is waiting for an answer",
   })
+
+const reviewRecruit = (approve: boolean) =>
+  Command.make(
+    approve ? "approve" : "decline",
+    {
+      id: Argument.String("swarm-id"),
+      threadId: Argument.String("thread-id"),
+    },
+    Effect.fnUntraced(function* ({ id, threadId }) {
+      const client = yield* connect
+      const swarm = yield* client.ReviewSwarmRecruit({ id, threadId, approve })
+      const member = swarm.members.find((m) => m.threadId === threadId)
+
+      if (!member)
+        return yield* new CliProblem({ message: "The reviewed agent is missing from the roster." })
+
+      return yield* print(member, (m) => `${m.name}  ${m.state}  ${m.problem ?? ""}`)
+    }),
+  ).pipe(
+    Command.withDescription(
+      approve
+        ? "Approve and start a proposed agent. This can incur charges."
+        : "Decline a proposed agent.",
+    ),
+  )
 
 const inbox = Command.make(
   "inbox",
@@ -138,6 +163,9 @@ export const glass = Command.make("glass").pipe(
   Command.withSubcommands([
     status,
     inbox,
+    Command.make("swarm").pipe(
+      Command.withSubcommands([reviewRecruit(true), reviewRecruit(false)]),
+    ),
     prs,
     prCommand,
     queue,

@@ -112,6 +112,8 @@ it.live(
         descriptor("removed"),
         descriptor("swarm_read"),
         descriptor("create_thread"),
+        descriptor("schedule"),
+        descriptor("subscribe"),
       ])
       const access = yield* tools.access("thread", Effect.succeed(null))
       const mcp = yield* connectMcp(new URL(access.url).origin, access.bearer)
@@ -121,7 +123,13 @@ it.live(
           .request("tools/list", {})
           .response.pipe(Effect.map((response) => listedTools(response).map(({ name }) => name)))
 
-      assert.deepStrictEqual(yield* names(), ["keep", "removed", "create_thread"])
+      assert.deepStrictEqual(yield* names(), [
+        "keep",
+        "removed",
+        "create_thread",
+        "schedule",
+        "subscribe",
+      ])
       const peer = yield* tools.access("peer", Effect.succeed("turn"), true)
       const other = yield* connectMcp(new URL(peer.url).origin, peer.bearer)
       const response = yield* other.request("tools/list", {}).response

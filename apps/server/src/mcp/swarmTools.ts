@@ -31,18 +31,6 @@ export const SwarmTools = Toolkit.make(
     success: view,
     failure: GlassToolFailure,
   }).annotateMerge(readOnly.pipe(Context.merge(forThreads))),
-  Tool.make("swarm_join", {
-    description:
-      "Join the Swarm you were invited to and get its current state. Safe to repeat when already joined.",
-    success: view,
-    failure: GlassToolFailure,
-  }).annotateMerge(peerAction),
-  Tool.make("swarm_leave", {
-    description:
-      "Leave this Swarm permanently without stopping anyone else. Post your findings first.",
-    success: saved,
-    failure: GlassToolFailure,
-  }).annotateMerge(peerAction),
   Tool.make("swarm_revise_plan", {
     description:
       "Edit the Markdown summary or specific owners by Thread ID at the last read planVersion. For a handoff include both changes together: clear the old assignment with null and set the new one. Reconcile conflicts via swarm_read.",
@@ -58,7 +46,7 @@ export const SwarmTools = Toolkit.make(
   }).annotateMerge(peerAction),
   Tool.make("swarm_recruit", {
     description:
-      "Propose one fresh peer on this worktree. Name a specific purpose. Use null for the default model and effort. The user approves each proposal before it starts.",
+      "Propose one fresh peer on this worktree. Name a specific purpose. Use null for the default model and effort. Fixed teams reject additions. Glass may start an exact starting configuration within the shared launch limit automatically. Otherwise wait for user approval.",
     parameters: Schema.Struct({ ...SwarmPeer.fields, purpose: MessageText }),
     success: SwarmMember,
     failure: GlassToolFailure,
@@ -101,8 +89,6 @@ export const SwarmToolHandlers = SwarmTools.toLayer(
 
     return SwarmTools.of({
       swarm_read: () => call(peers.read),
-      swarm_join: () => call(peers.join),
-      swarm_leave: () => call(peers.leave).pipe(Effect.as({ saved: true as const })),
       swarm_revise_plan: (input) => call((caller) => peers.revise(caller, input)),
       swarm_doing: ({ doing }) =>
         call((caller) => peers.doing(caller, doing)).pipe(Effect.as({ saved: true as const })),

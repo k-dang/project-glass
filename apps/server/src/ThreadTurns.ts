@@ -329,20 +329,18 @@ export class ThreadTurns extends Context.Service<
             Effect.andThen(settleUndelivered(thread, turnId, error, refused(error), false)),
           )
 
-        const start = (client: ThreadHost) =>
-          Effect.all(
-            [
-              thread.ensureStarted(client),
-              thread
-                .brief(turnId)
-                .pipe(Effect.flatMap((brief) => delivered(sent, sent.feedback, brief))),
-            ],
+        const start = Effect.fnUntraced(function* (client: ThreadHost) {
+          const brief = yield* thread.brief(turnId)
+
+          return yield* Effect.all(
+            [thread.ensureStarted(client), delivered(sent, sent.feedback, brief)],
             { concurrency: "unbounded" },
           ).pipe(
             Effect.flatMap(([, message]) => dispatch(thread, turnId, { client, message })),
             Effect.catch(failed),
             thread.withDelivery,
           )
+        })
 
         return thread.prepareHost.pipe(
           Effect.flatMap(start),

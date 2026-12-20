@@ -1,4 +1,5 @@
 import {
+  type AddSwarmMember,
   type NewSwarm,
   type PlanEdit,
   type Swarm,
@@ -49,6 +50,18 @@ export const removeSwarmAtom = Atom.family((id: string) =>
   ),
 )
 
+export const addMemberAtom = Atom.family((id: string) =>
+  backendRuntime.fn((input: Omit<AddSwarmMember, "id">) =>
+    Backend.use((backend) => backend.AddSwarmMember({ id, ...input })),
+  ),
+)
+
+export const dismissMemberAtom = Atom.family((id: string) =>
+  backendRuntime.fn((threadId: string) =>
+    Backend.use((backend) => backend.RemoveSwarmMember({ id, threadId })),
+  ),
+)
+
 export const reviewRecruitAtom = Atom.family((id: string) =>
   backendRuntime.fn(({ threadId, approve }: { threadId: string; approve: boolean }) =>
     Backend.use((backend) => backend.ReviewSwarmRecruit({ id, threadId, approve })),
@@ -68,7 +81,10 @@ export const peerName = (swarm: Swarm, id: string | null) =>
 
 export const joined = (member: SwarmMember) => member.state === "joined"
 
-type PendingInput = Omit<NewSwarm, "id"> | Omit<SendSwarmMessage, "id" | "messageId">
+type PendingInput =
+  | Omit<AddSwarmMember, "id" | "requestId">
+  | Omit<NewSwarm, "id">
+  | Omit<SendSwarmMessage, "id" | "messageId">
 
 const pendingRequest = Atom.family((_scope: string) =>
   Atom.make<{ input: PendingInput; id: string } | null>(null).pipe(Atom.keepAlive),

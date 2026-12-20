@@ -225,7 +225,6 @@ const swarmCalls = (text: string): ReadonlyArray<Tool> => {
 
   if (text.startsWith("<glass_context>") && text.includes("\n" + purpose + "\n"))
     return [
-      glassTool("swarm_join", {}),
       glassTool("swarm_doing", { doing: "Testing repeated reconnects" }),
       glassTool("swarm_send", {
         recipient: "everyone",
@@ -259,8 +258,6 @@ const swarmCalls = (text: string): ReadonlyArray<Tool> => {
 
     case "Ask another agent to verify":
       return [glassTool("swarm_recruit", { harness: "pi", model: null, effort: null, purpose })]
-    case "Wrap up and leave":
-      return [glassTool("swarm_leave", {})]
     default:
       return []
   }

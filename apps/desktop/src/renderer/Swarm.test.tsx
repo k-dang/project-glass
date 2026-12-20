@@ -40,6 +40,7 @@ const swarm: Swarm = {
   repository: thread.repository,
   baseBranch: "main",
   permissionMode: "default",
+  recruitment: "ask",
   createdAt: thread.createdAt,
   on: true,
   prepared: true,
@@ -189,6 +190,7 @@ it("launches fresh peers of the same kind and retries the same request without r
     baseBranch: "develop",
     objective: swarm.objective,
     permissionMode: "default",
+    recruitment: "ask",
     peers: [peer, peer],
   })
   call.answer(Effect.fail(new ThreadError({ message: "Connection lost" })))
@@ -361,7 +363,7 @@ it("distinguishes approval, failed admission and retry from a joined peer", asyn
 
   await screen.findByText(/pi 1 wants to start a new pi agent/)
   await screen.findByText("Exercise the offline path")
-  await screen.findByText("Thinker")
+  await screen.findByText("Thinker · Default effort")
   await user.click(await button("Approve & start"))
   const review = await next(approvals)
   expect(review.payload).toEqual({ id: swarm.id, threadId: invitation.threadId, approve: true })

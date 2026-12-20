@@ -18,6 +18,7 @@ export const swarmFixture = Effect.gen(function* () {
     repository,
     peers: [peer, peer],
     permissionMode: "default",
+    recruitment: "ask",
     baseBranch: "main",
   }
 

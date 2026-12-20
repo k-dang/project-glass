@@ -1,5 +1,4 @@
 import {
-  localPlace,
   type PlanEdit,
   type Swarm,
   type SwarmMember,
@@ -11,10 +10,9 @@ import { Context, DateTime, Effect, Layer } from "effect"
 import { createHash } from "node:crypto"
 import { SwarmConversation } from "./SwarmConversation"
 import { SwarmDelivery } from "./SwarmDelivery"
-import { SwarmStore, memberOf, newMember, swarmWork, withMember } from "./SwarmStore"
-import { Threads } from "./Threads"
+import { SwarmLaunch } from "./SwarmLaunch"
+import { SwarmStore, memberOf, swarmWork, withMember } from "./SwarmStore"
 import { Transcripts } from "./Transcripts"
-import { offeredModel } from "./threadModels"
 
 export interface PeerCaller {
   readonly threadId: string
@@ -74,7 +72,7 @@ export const reviseFromUser = (
 
 const make = Effect.gen(function* () {
   const store = yield* SwarmStore
-  const threads = yield* Threads
+  const launch = yield* SwarmLaunch
   const transcripts = yield* Transcripts
   const conversation = yield* SwarmConversation
   const delivery = yield* SwarmDelivery
@@ -82,7 +80,6 @@ const make = Effect.gen(function* () {
   const asPeer = <A>(
     { threadId, turnId }: PeerCaller,
     run: (swarm: Swarm, member: SwarmMember) => Effect.Effect<A, ThreadError>,
-    joining = false,
   ) =>
     Effect.gen(function* () {
       const found = yield* store.ofThread(threadId)
@@ -98,8 +95,7 @@ const make = Effect.gen(function* () {
             return yield* new ThreadError({ message: "The user turned this Swarm off." })
           const member = memberOf(swarm, threadId)
 
-          if (!member || (member.state !== "joined" && !(joining && member.state === "invited")))
-            return yield* refused()
+          if (member?.state !== "joined") return yield* refused()
 
           if ((yield* transcripts.runningTurn(threadId)) !== turnId)
             return yield* new ThreadError({ message: "That Turn has already ended." })
@@ -123,36 +119,13 @@ const make = Effect.gen(function* () {
         : change(current),
     )
 
-  const changeMember = (
-    swarm: Swarm,
-    threadId: string,
-    change: Partial<Pick<SwarmMember, "state" | "doing">>,
-  ) => edit(swarm, threadId, (current) => Effect.succeed(withMember(current, threadId, change)))
-
   return {
     read: (caller: PeerCaller) => asPeer(caller, (swarm) => read(swarm, caller.threadId)),
-    join: (caller: PeerCaller) =>
-      asPeer(
-        caller,
-        (swarm, member) =>
-          (member.state === "joined"
-            ? Effect.succeed(swarm)
-            : changeMember(swarm, member.threadId, { state: "joined" })
-          ).pipe(Effect.flatMap((joined) => read(joined, caller.threadId))),
-        true,
-      ),
-    leave: (caller: PeerCaller) =>
-      asPeer(caller, (swarm) =>
-        delivery
-          .cancel(swarm.id, caller.threadId)
-          .pipe(
-            Effect.andThen(changeMember(swarm, caller.threadId, { state: "left", doing: null })),
-            Effect.asVoid,
-          ),
-      ),
     doing: (caller: PeerCaller, doing: string | null) =>
       asPeer(caller, (swarm) =>
-        changeMember(swarm, caller.threadId, { doing }).pipe(Effect.asVoid),
+        edit(swarm, caller.threadId, (current) =>
+          Effect.succeed(withMember(current, caller.threadId, { doing })),
+        ).pipe(Effect.asVoid),
       ),
     revise: (caller: PeerCaller, input: PlanEdit) =>
       asPeer(caller, (swarm) =>
@@ -161,22 +134,7 @@ const make = Effect.gen(function* () {
         ),
       ),
     recruit: (caller: PeerCaller, proposal: SwarmPeer & { readonly purpose: string }) =>
-      asPeer(caller, (swarm) =>
-        Effect.gen(function* () {
-          yield* offeredModel(yield* threads.models(proposal.harness, localPlace), proposal)
-
-          const invitation = newMember(proposal, swarm.members.length + 1, yield* DateTime.now, {
-            invitedBy: caller.threadId,
-            purpose: proposal.purpose,
-          })
-
-          yield* edit(swarm, caller.threadId, (current) =>
-            Effect.succeed({ ...current, members: [...current.members, invitation] }),
-          )
-
-          return invitation
-        }),
-      ),
+      asPeer(caller, (swarm) => launch.recruit(swarm, caller, proposal)),
     post: (
       caller: PeerCaller,
       audience: SwarmMessage["audience"],

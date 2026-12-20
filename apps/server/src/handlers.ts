@@ -291,6 +291,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchSwarmMessages: tracingValues(({ id }) => conversation.watch(id)),
       ReviseSwarmPlan: (input) => reviseFromUser(swarms, input),
       SendSwarmMessage: delivery.fromUser,
+      AddSwarmMember: swarmLaunch.add,
+      RemoveSwarmMember: ({ id, threadId }) => swarmLaunch.dismiss(id, threadId),
       ReviewSwarmRecruit: ({ id, threadId, approve }) => swarmLaunch.review(id, threadId, approve),
       StartSwarm: (input) => swarmLaunch.start(input),
       RetrySwarm: ({ id }) => swarmLaunch.retry(id),

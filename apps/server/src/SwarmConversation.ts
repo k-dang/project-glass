@@ -161,7 +161,7 @@ const make = Effect.gen(function* () {
   const brief = (swarm: Swarm, self: string, turnId: string) => {
     const member = memberOf(swarm, self)
 
-    if (!swarm.on || !member || (member.state !== "invited" && member.state !== "joined"))
+    if (!swarm.on || member?.state !== "joined")
       return Effect.succeed(JSON.stringify({ self, on: swarm.on, state: member?.state }))
 
     return Effect.all(
@@ -181,6 +181,7 @@ const make = Effect.gen(function* () {
           self,
           on: swarm.on,
           objective: swarm.objective,
+          recruitment: swarm.recruitment,
           firstProposer: swarm.members[0].threadId,
           requests: requests.map(({ text, planVersion }) => ({
             text,

@@ -10,12 +10,30 @@ export const SwarmPeer = Schema.Struct({
 
 export type SwarmPeer = typeof SwarmPeer.Type
 
+export const Recruitment = Schema.Union([
+  Schema.Literal("ask"),
+  Schema.Literal("fixed"),
+  Schema.Struct({ limit: Schema.Int.check(Schema.isGreaterThan(0)) }),
+])
+
+export type Recruitment = typeof Recruitment.Type
+
+export const AddSwarmMember = Schema.Struct({
+  id: Schema.String,
+  requestId: Schema.String.check(Schema.isUUID()),
+  ...SwarmPeer.fields,
+  purpose: MessageText,
+})
+
+export type AddSwarmMember = typeof AddSwarmMember.Type
+
 export const NewSwarm = Schema.Struct({
   id: Schema.String.check(Schema.isUUID(), Schema.isLowercased()),
   repository: FollowedRepository,
   baseBranch: MessageText,
   objective: MessageText,
   permissionMode: PermissionMode,
+  recruitment: Recruitment,
   peers: Schema.NonEmptyArray(SwarmPeer),
 })
 
@@ -26,6 +44,9 @@ export const SwarmMember = Schema.Struct({
   threadId: Schema.String,
   name: Schema.String,
   since: Schema.DateTimeUtcFromString,
+  resolvedModel: Schema.optionalKey(Schema.String),
+  automatic: Schema.optionalKey(Schema.Boolean),
+  requestId: Schema.optionalKey(Schema.String),
   invitedBy: Schema.NullOr(Schema.String),
   purpose: Schema.NullOr(Schema.String),
   state: Schema.Literals(["proposed", "invited", "joined", "left", "declined", "failed"]),
@@ -64,6 +85,7 @@ export const Swarm = Schema.Struct({
   baseBranch: Schema.String,
   objective: Schema.String,
   permissionMode: PermissionMode,
+  recruitment: Recruitment,
   createdAt: Schema.DateTimeUtcFromString,
   prepared: Schema.Boolean,
   on: Schema.Boolean,

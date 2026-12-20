@@ -12,13 +12,13 @@ import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
 import { activeLookOf, finishedLook, StandingIcon, standingsAtom } from "./standing"
-import { joined, peerName, retrySwarmAtom } from "./swarmArea"
-import { PeerModel, RecruitActions } from "./SwarmRecruit"
+import { dismissMemberAtom, joined, peerName, retrySwarmAtom } from "./swarmArea"
+import { AddAgent, PeerModel, RecruitActions } from "./SwarmRecruit"
 import { SharedPlan } from "./SharedPlan"
 
 const states = {
   proposed: "Awaiting approval",
-  invited: "Invited",
+  invited: "Starting",
   left: "Left",
   failed: "Failed to join",
   declined: "Declined",
@@ -26,9 +26,11 @@ const states = {
 
 function Member({
   member,
+  dismiss,
   thread,
   swarm,
 }: {
+  dismiss: (() => void) | undefined
   member: SwarmMember
   thread: Thread | undefined
   swarm: Swarm
@@ -76,29 +78,46 @@ function Member({
 
   return (
     <li className="min-w-0">
-      {thread ? (
-        <Link
-          to="/threads/$threadId"
-          params={{ threadId: thread.id }}
-          className={cn(
-            row,
-            "outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+      <div className="flex items-center">
+        <div className="min-w-0 flex-1">
+          {thread ? (
+            <Link
+              to="/threads/$threadId"
+              params={{ threadId: thread.id }}
+              className={cn(
+                row,
+                "outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+              )}
+              aria-describedby={description}
+              aria-label={`Inspect ${member.name}${label ? ` · ${label}` : ""}`}
+            >
+              {info}
+              <ChevronRight aria-hidden className="size-3.5 text-muted-foreground" />
+            </Link>
+          ) : (
+            <div className={row}>{info}</div>
           )}
-          aria-describedby={description}
-          aria-label={`Inspect ${member.name}${label ? ` · ${label}` : ""}`}
-        >
-          {info}
-          <ChevronRight aria-hidden className="size-3.5 text-muted-foreground" />
-        </Link>
-      ) : (
-        <div className={row}>{info}</div>
-      )}
-      {inviter !== null && (
+        </div>
+        {swarm.on && member.state === "joined" && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Remove ${member.name}`}
+            disabled={!dismiss}
+            onClick={() => dismiss?.()}
+          >
+            Remove
+          </Button>
+        )}
+      </div>
+      {member.purpose !== null && (
         <div className="flex flex-wrap items-center gap-2 pr-2 pb-2 pl-9 text-xs text-muted-foreground">
           <span className="min-w-0 flex-1 basis-48 wrap-anywhere">
             {proposed
               ? `${inviter} wants to start a new ${harnessDefinitions[member.harness].name} agent. This can incur charges.`
-              : `Invited by ${inviter}`}
+              : inviter
+                ? `Invited by ${inviter}`
+                : "Added by you"}
             {member.purpose && (
               <span className="mt-1 block whitespace-pre-wrap text-foreground">
                 {member.purpose}
@@ -129,16 +148,13 @@ export function SwarmRoster({
   count: number
 }) {
   const holdPosition = useHoldScrollPosition()
+  const [removed, dismiss] = useAtom(dismissMemberAtom(swarm.id), { mode: "promiseExit" })
+  const removalProblem = settledProblem(removed, "Couldn’t remove agent")
   const [retried, retry] = useAtom(retrySwarmAtom(swarm.id), { mode: "promiseExit" })
   const problem = settledProblem(retried, "Couldn't retry the launch")
 
   const needsRetry =
-    !swarm.prepared ||
-    swarm.members.some(
-      (m) =>
-        m.state === "failed" ||
-        (m.state === "invited" && (m.invitedBy === null || !threads.has(m.threadId))),
-    )
+    !swarm.prepared || swarm.members.some((m) => m.state === "failed" || m.state === "invited")
 
   const pending = swarm.members.filter((m) => m.state === "proposed").length
   const active = swarm.members.filter(joined).length
@@ -181,16 +197,28 @@ export function SwarmRoster({
           </Toggle>
         </div>
         <CollapsibleContent>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 text-xs text-muted-foreground">
+            <span>
+              {swarm.recruitment !== "ask" && swarm.recruitment !== "fixed"
+                ? `Allow recruitment · ${swarm.members.filter((m) => m.state === "joined" || m.state === "left").length} launched · limit ${swarm.recruitment.limit}`
+                : swarm.recruitment === "fixed"
+                  ? "Fixed team"
+                  : "Ask me before recruiting"}
+            </span>
+            {swarm.on && swarm.recruitment !== "fixed" && <AddAgent swarm={swarm} />}
+          </div>
           <ul aria-label="Swarm members" className="divide-y divide-border/50">
             {swarm.members.map((member) => (
               <Member
                 key={member.threadId}
+                dismiss={removed.waiting ? undefined : () => void dismiss(member.threadId)}
                 swarm={swarm}
                 member={member}
                 thread={threads.get(member.threadId)}
               />
             ))}
           </ul>
+          {removalProblem && <ProblemAlert problem={removalProblem} />}
         </CollapsibleContent>
       </Collapsible>
       {problem && <ProblemAlert problem={problem} />}

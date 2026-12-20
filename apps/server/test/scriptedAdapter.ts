@@ -36,7 +36,7 @@ import {
 import type { WrittenSkills } from "../src/agentHost/sentSkills"
 import { MCP_PATH } from "../src/mcp/mcpHttp"
 import { filesIn } from "./filesIn"
-import { connectMcp, initialize, mcpPost } from "./mcpClient"
+import { connectMcp, initialize, mcpPost, toolResult } from "./mcpClient"
 import { settleWith } from "../src/agentHost/requests"
 import { SUBMIT_REVIEW_TOOL, submitReview, suggestDraft } from "../src/agentHost/reviewTools"
 import { whenExists } from "./whenExists"
@@ -59,7 +59,16 @@ const callGlass = (access: GlassToolsAccess, name: string, args: Schema.JsonObje
       }
 
     const mcp = yield* connectMcp(baseUrl, access.bearer, PI_CLIENT_NAME)
-    const result = yield* mcp.call(name, args)
+    const response = yield* mcp.request("tools/call", { name, arguments: args }).response
+    const refusal = response.messages.find((message) => message.error !== undefined)
+
+    if (refusal)
+      return {
+        output: JSON.stringify([{ type: "text", text: JSON.stringify(refusal.error) }]),
+        done: false,
+      }
+
+    const result = toolResult(response)
 
     return { output: JSON.stringify(result.content), done: result.isError !== true }
   })

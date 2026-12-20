@@ -180,6 +180,14 @@ export class Subscriptions extends Context.Service<
         { threadId, turnId }: AskedIn,
         input: NewSubscription<E>,
       ) {
+        const peers =
+          yield* sql`SELECT id FROM thread WHERE id = ${threadId} AND swarm_id IS NOT NULL`.pipe(
+            stored("check Swarm membership"),
+          )
+
+        if (peers.length > 0)
+          return yield* new ThreadError({ message: "Swarm members cannot create Subscriptions." })
+
         if (!(yield* transcripts.startedByMessage(threadId, turnId)))
           return yield* new ThreadError({
             message:

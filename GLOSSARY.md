@@ -223,7 +223,9 @@ _Avoid_: Conversation, chat, bot, box
 **Swarm**:
 A group of fresh Threads working as peers on one request, in one local worktree.
 They share a plan and a conversation with the user. The first member proposes a plan.
-Each member can reply, revise the plan, invite another agent or leave independently.
+Glass joins each member when it admits their Thread. Members can reply, revise
+the plan and propose fresh agents under the recruitment policy. Idle members
+stay available until the user removes them. Removal never restores a launch.
 The shared plan holds a Markdown summary and one optional assignment per member.
 An assignment records work, progress and any blocker. It stays with its named owner
 after departure until someone clears or reassigns it. Activity describes what a peer

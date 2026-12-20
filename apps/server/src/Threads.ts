@@ -88,7 +88,7 @@ import { boundHostCall, HOST_START_DEADLINE } from "./hostControl"
 import type { CanceledFrom } from "./threadState"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
-import { SwarmStore, memberOf, swarmBranch } from "./SwarmStore"
+import { SwarmStore, memberOf, swarmBranch, swarmWork } from "./SwarmStore"
 import { SwarmConversation } from "./SwarmConversation"
 import { offeredModel } from "./threadModels"
 import { Checkouts } from "./Checkouts"
@@ -796,7 +796,7 @@ export class Threads extends Context.Service<
         ({ id, name, swarmId, lead }: Thread): ClaimedThread["brief"] =>
         (turnId) => {
           if (swarmId !== null)
-            return swarms.find(swarmId).pipe(
+            return swarmWork.exclusive(swarmId, swarms.find(swarmId)).pipe(
               Effect.flatMap((swarm) => conversation.brief(swarm, id, turnId)),
               Effect.map((swarm) => ({ swarm })),
             )

@@ -13,6 +13,8 @@ import { Atom } from "effect/reactivity"
 import { LoaderCircle, Plus, X } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { ChipSelect } from "./chips"
 import { toast } from "@/components/ui/toast"
 import { newThreadComposer, useLeft, usePersistedComposer } from "./composer"
 import { DitherGlow } from "./DitherGlow"
@@ -26,6 +28,17 @@ import { placeKey } from "./threadsArea"
 import type { SwarmSetup } from "./ThreadSetup"
 
 type Row = { key: string; peer: SwarmPeer }
+
+const policies = [
+  { value: "ask", label: "Ask me" },
+  { value: "fixed", label: "Fixed team" },
+  { value: "allow", label: "Allow recruitment" },
+] as const
+
+const policyAtom = Atom.make<{ mode: (typeof policies)[number]["value"]; limit: string }>({
+  mode: "ask",
+  limit: "4",
+}).pipe(Atom.keepAlive)
 
 const rosterAtom = Atom.make<{ agents: Row[]; permissionMode: PermissionMode } | null>(null).pipe(
   Atom.keepAlive,
@@ -68,6 +81,12 @@ export function SwarmDraft({ setup, mode }: { setup: SwarmSetup; mode: ReactNode
   const agents = submitted?.agents ?? roster?.agents ?? initial
   const permissionMode = submitted?.permissionMode ?? roster?.permissionMode ?? "default"
 
+  const [policy, setPolicy] = useAtom(policyAtom)
+  const limit = Number(policy.limit)
+
+  const invalidLimit =
+    policy.mode === "allow" && (!Number.isSafeInteger(limit) || limit < agents.length)
+
   const modes = PermissionMode.literals.filter((candidate) => supports(agents, candidate))
 
   const setAgents = (rows: Row[]) =>
@@ -84,7 +103,10 @@ export function SwarmDraft({ setup, mode }: { setup: SwarmSetup; mode: ReactNode
 
     if (!setup.repository || !setup.baseBranch || !Arr.isArrayNonEmpty(peers)) return false
 
+    if (invalidLimit) return false
+
     const input = {
+      recruitment: policy.mode === "allow" ? { limit } : policy.mode,
       repository: setup.repository,
       baseBranch: setup.baseBranch,
       objective: message,
@@ -111,6 +133,7 @@ export function SwarmDraft({ setup, mode }: { setup: SwarmSetup; mode: ReactNode
 
     request.accepted()
     setRoster(null)
+    setPolicy({ mode: "ask", limit: "4" })
 
     if (!left.current)
       void navigate({ to: "/threads/swarm/$swarmId", params: { swarmId: result.value.id } })
@@ -169,7 +192,14 @@ export function SwarmDraft({ setup, mode }: { setup: SwarmSetup; mode: ReactNode
               textOnly
               beam
               sendLabel="Start swarm"
-              blocked={busy || !setup.repository || !setup.baseBranch || hasImages || unavailable}
+              blocked={
+                busy ||
+                invalidLimit ||
+                !setup.repository ||
+                !setup.baseBranch ||
+                hasImages ||
+                unavailable
+              }
               notice={
                 unavailable && !setup.problem ? (
                   <p className="text-sm text-modified">
@@ -252,6 +282,41 @@ export function SwarmDraft({ setup, mode }: { setup: SwarmSetup; mode: ReactNode
                   <span className="ml-auto text-xs text-muted-foreground">
                     Agent 1 proposes the plan. Anyone can revise it.
                   </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 border-t px-1 pt-2 text-xs text-muted-foreground">
+                  <span>Recruitment</span>
+                  <ChipSelect
+                    label="Recruitment"
+                    items={policies}
+                    value={policy.mode}
+                    onValueChange={(chosen) => setPolicy({ ...policy, mode: chosen })}
+                  />
+                  {policy.mode === "allow" && (
+                    <label htmlFor="swarm-limit" className="flex items-center gap-2">
+                      Total launch limit
+                      <Input
+                        id="swarm-limit"
+                        className="w-20"
+                        type="number"
+                        min={agents.length}
+                        value={policy.limit}
+                        aria-invalid={invalidLimit}
+                        onChange={(event) =>
+                          setPolicy({ ...policy, limit: event.currentTarget.value })
+                        }
+                      />
+                    </label>
+                  )}
+                  <p className={invalidLimit ? "text-destructive" : ""}>
+                    {invalidLimit
+                      ? "Enter a whole number that includes all starting agents."
+                      : {
+                          allow:
+                            "Matching agents can start automatically. The limit includes starters and removed agents. Other launches need approval.",
+                          fixed: "No one can add agents.",
+                          ask: "Approve each proposed agent before it starts.",
+                        }[policy.mode]}
+                  </p>
                 </div>
               </fieldset>
             </MessageBox>

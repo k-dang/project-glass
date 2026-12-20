@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest"
 import { type InboxItem, SwarmMember, type Turn } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
 import { peer, swarmFixture } from "../../test/swarmFixture"
-import { callsFrom, decodeCall, glassCall, settled } from "../../test/threadsFixture"
+import { calledBy, callsFrom, decodeCall, glassCall, settled } from "../../test/threadsFixture"
 import { until } from "../../test/until"
 
 const recruit = (purpose: string) => glassCall("swarm_recruit", { ...peer, purpose })
@@ -58,7 +58,7 @@ it.live("the first proposer has no authority over plan edits, posts or departure
       (yield* b(glassCall("swarm_revise_plan", { planVersion: 1, changes: [change] }))).status,
       "done",
     )
-    assert.equal((yield* a(glassCall("swarm_leave", {}))).status, "done")
+    yield* f.client.RemoveSwarmMember({ id, threadId: first })
     const [after] = yield* until(f.client.WatchSwarms())
     assert.deepStrictEqual(after?.plan.assignments[first], assignment)
 
@@ -76,7 +76,7 @@ it.live("the first proposer has no authority over plan edits, posts or departure
       (yield* b(glassCall("swarm_revise_plan", { planVersion: 3, summary: "All done" }))).status,
       "done",
     )
-    yield* b(glassCall("swarm_leave", {}))
+    yield* f.client.RemoveSwarmMember({ id, threadId: second })
     const [empty] = yield* until(f.client.WatchSwarms())
     assert.deepStrictEqual(empty?.plan.assignments, { [second]: assignment })
     assert.isTrue(empty?.on)
@@ -133,7 +133,7 @@ it.live(
       assert.notInclude(listed.text, helper.threadId)
       const approved = { id, threadId: helper.threadId, approve: true }
       const after = yield* f.client.ReviewSwarmRecruit(approved)
-      assert.equal(after.members[1]?.state, "invited")
+      assert.equal(after.members[1]?.state, "joined")
       assert.isFalse((yield* until(f.client.WatchInbox())).some(forHelper))
       assert.isTrue(yield* Effect.isFailure(f.client.ReviewSwarmRecruit(approved)))
       const [turn] = yield* f.transcript(helper.threadId, settled(1))
@@ -145,8 +145,6 @@ it.live(
       assert.include(promptOf(turn), "Reproduce, then verify")
       assert.include(promptOf(turn), f.input.objective)
       const b = callsFrom(f, helper.threadId)
-      assert.equal((yield* b(recruit("Another helper"))).status, "failed")
-      assert.equal((yield* b(glassCall("swarm_join", {}))).status, "done")
       const next = invited(yield* b(recruit("Check Windows")))
       assert.equal(next.invitedBy, helper.threadId)
       assert.equal(next.state, "proposed")
@@ -190,4 +188,41 @@ it.live(
       assert.notInclude(listing.text, helper.threadId)
       yield* f.client.StopTurn({ threadId: first })
     }),
+)
+
+it.live("an admitted recruit can use every Swarm tool on its first Turn", () =>
+  Effect.gen(function* () {
+    const f = yield* swarmFixture
+    const config = { ...peer, model: "scripted" }
+
+    const { members } = yield* f.client.StartSwarm({
+      ...f.input,
+      peers: [config],
+      recruitment: { limit: 7 },
+    })
+
+    const first = members[0].threadId
+    yield* f.transcript(first, settled(1))
+    const a = callsFrom(f, first)
+
+    const calls = [
+      glassCall("swarm_read", {}),
+      revise("Check recovery"),
+      glassCall("swarm_doing", { doing: "Checking" }),
+      glassCall("swarm_send", { recipient: first, text: "Please verify" }),
+      glassCall("swarm_post", { text: "Verified" }),
+      recruit("Review results"),
+    ]
+
+    for (const purpose of calls) {
+      const child = decodeCall(SwarmMember)(
+        yield* a(glassCall("swarm_recruit", { ...config, purpose })),
+      )
+
+      assert.equal(child.state, "joined")
+      const [turn] = yield* f.transcript(child.threadId, settled(1))
+      const call = calledBy(turn)
+      assert.equal(call.status, "done", call.text)
+    }
+  }),
 )

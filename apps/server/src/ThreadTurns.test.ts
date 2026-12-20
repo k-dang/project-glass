@@ -153,6 +153,7 @@ const harness = (
     turnId: string,
   ) => Effect.Effect<void, HostThreadError | RpcClientError.RpcClientError> = () => Effect.void,
   restarted: Served["restarted"] = Effect.succeed({ kept: [], gone: ["agent-1"] }),
+  hooks?: Pick<ClaimedThread, "brief" | "withDelivery">,
 ) =>
   Effect.gen(function* () {
     const turns = yield* ThreadTurns
@@ -166,10 +167,10 @@ const harness = (
 
     const thread: ClaimedThread = {
       id: "agent-1",
-      withDelivery: identity,
+      withDelivery: hooks?.withDelivery ?? identity,
       ensureStarted,
       settings: { model: null, effort: null, permissionMode: null },
-      brief: () => Effect.succeed({}),
+      brief: hooks?.brief ?? (() => Effect.succeed({})),
       prepareHost: Effect.succeed(client),
       connectedHost: Effect.succeedNone,
     }
@@ -270,6 +271,31 @@ const hold = (entered: Deferred.Deferred<void>, release: Deferred.Deferred<void>
     yield* Deferred.succeed(entered, undefined)
     yield* Deferred.await(release)
   })
+
+it.live("a pending Swarm brief does not hold up removal waiting for deliveries", () =>
+  Effect.gen(function* () {
+    const entered = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    let delivering = false
+
+    const h = yield* harness(() => Effect.void, undefined, undefined, {
+      brief: () => hold(entered, release)().pipe(Effect.as({ swarm: "{}" })),
+      withDelivery: (work) =>
+        Effect.gen(function* () {
+          delivering = true
+
+          return yield* work
+        }),
+    })
+
+    yield* h.turns.send("agent-1", sent("First"))
+    yield* Deferred.await(entered)
+    assert.isFalse(delivering)
+    yield* Deferred.succeed(release, undefined)
+    assert.deepStrictEqual(yield* h.delivered(1), ["dispatched"])
+    assert.isTrue(delivering)
+  }).pipe(Effect.provide(layer)),
+)
 
 it.live("delivers a Turn that starts while Glass resumes its agent hosts", () =>
   Effect.gen(function* () {

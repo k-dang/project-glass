@@ -18,9 +18,21 @@ one peer checks the staged diff and commits only the agreed changes. This is coo
 A separate branch per peer would require a second integration step and hide work in progress.
 
 Peers can ask to recruit fresh agents. The initial roster is authorized at launch.
-Each further paid agent needs its own approval, including a recruit's recruit.
-Membership grants no Lead powers (ADR 0022). Peer messages do not create Started work
-Subscriptions (ADR 0020). Public answers and activity updates start no Turns.
+Ask me requires approval for each proposal. Fixed team blocks all additions.
+Allow recruitment authorizes an exact starting harness, model and effort up to
+one lifetime launch limit across generations. Unresolved defaults, other choices
+and launches over the limit require approval. A manual addition or approval
+authorizes one launch and never expands the starting configurations. Starters,
+manual additions and removed members count. Declines and failed admissions do
+not. Glass reserves before starting and reuses the Thread id on retry.
+
+Glass joins members on Thread admission. Idle members remain available until
+the user removes them. Removal cancels queued deliveries and retains assignments
+and history. Recruitment never authorizes a commit or push. Both require
+explicit user authorization.
+Membership grants no Lead powers (ADR 0022). Swarm Threads cannot subscribe
+or schedule independent wakes (ADR 0020), so a removed peer cannot resume work
+through an Update. Public answers and activity updates start no Turns.
 The user can send in either conversation. Peer requests target one joined member or
 all other joined members at send time. Consecutive queued requests from the same peer
 can share a Turn and retain individual receipts and send-time plan versions. Before
