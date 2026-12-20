@@ -28,9 +28,15 @@
 
 import { createHash } from 'node:crypto';
 import { closeSync, constants as FS, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync, writeSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { attempt, graded, measured, prepare, wanted } from '../../../evals/lead/attempt.ts';
+
+// The eval plays Glass's own server code, whose imports leave off the `.ts`, so jiti loads it and plain `node` can run this file.
+const evals = createRequire(new URL('../../../evals/package.json', import.meta.url));
+const { attempt, graded, measured, prepare, wanted } = await evals('jiti')
+  .createJiti(import.meta.url)
+  .import('../../../evals/lead/attempt.ts');
 
 // Every output write refuses symlinks: the flow dir is model-influenced, and a
 // prompt-injected round can plant `results.jsonl -> ~/.bashrc` where the next
