@@ -17,8 +17,6 @@ import { Effect, Predicate, Schema } from "effect"
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
-  greetPack,
-  writeGreetPack,
   piSession,
   assertReviewAnswers,
   reviewAnswers,
@@ -29,14 +27,12 @@ import {
   run,
   waiting,
   writeGreeter,
-  writeGreetSkill,
   glassToolsBackend,
   globalChatStart,
   threadStart,
   lastTextOf,
   runningTool,
 } from "../../test/adapterSessions"
-import { skillCommands } from "../skillCommands"
 import { glassCalls, settled } from "../../test/threadsFixture"
 import {
   type FakeModelDelta,
@@ -349,25 +345,6 @@ it.live("lists the models and efforts pi offers, with its default", () =>
     const offered = pi.models.find(({ id }) => id === PI_MODEL_ID)
     assert.isNotEmpty(offered?.name)
     assert.includeMembers([...(offered?.efforts ?? [])], ["off", "high"])
-  }).pipe(Effect.scoped),
-)
-
-it.live("lists a sent Skill pack's skills, keeping the user's own skill of the same name", () =>
-  Effect.gen(function* () {
-    const f = yield* piSession("pi-skill-pack")
-
-    const sentOnly = yield* f.adapter.commands(f.folder, yield* writeGreetPack(f.folder))
-    yield* writeGreetSkill(join(f.home, ".pi", "agent", "skills"))
-    const clashing = yield* f.adapter.commands(f.folder, yield* writeGreetPack(f.folder))
-
-    assert.includeDeepMembers([...sentOnly], [...skillCommands("pi", [greetPack])])
-    assert.deepStrictEqual(
-      [sentOnly, clashing].map((commands) => commands.find(({ name }) => name === "skill:greet")),
-      [
-        { name: "skill:greet", description: "Greets the team by name." },
-        { name: "skill:greet", description: "Greets the user by name." },
-      ],
-    )
   }).pipe(Effect.scoped),
 )
 

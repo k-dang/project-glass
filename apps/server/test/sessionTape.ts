@@ -191,8 +191,7 @@ const isCommandList = Schema.is(
   }),
 )
 
-export const checkClaudeSkills = (scenario: string, frames: ReadonlyArray<Frame>) => {
-  const seeded = scenario === "claude-skill-pack" ? ["greet", "team:greet"] : []
+export const checkClaudeSkills = (frames: ReadonlyArray<Frame>) => {
   const known = new Set<Json>()
 
   for (const frame of frames) {
@@ -203,7 +202,7 @@ export const checkClaudeSkills = (scenario: string, frames: ReadonlyArray<Frame>
         if (!isJsonObject(command) || !Predicate.isString(command["name"]))
           throw new Error("Unrecognized Claude command in recording")
 
-        if (command["builtin"] !== true && !seeded.includes(command["name"]))
+        if (command["builtin"] !== true)
           throw new Error("Refusing to record a Claude command outside the fixture")
 
         known.add(command["name"])
@@ -626,7 +625,7 @@ export const sessionTape = (
 
     if (problems.length > 0) throw new Error(problems.join("\n"))
 
-    for (const frames of claudeFrames) checkClaudeSkills(scenario, frames)
+    for (const frames of claudeFrames) checkClaudeSkills(frames)
 
     const file = tapeFile(scenario)
     mkdirSync(dirname(file), { recursive: true })

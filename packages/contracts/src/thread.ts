@@ -163,8 +163,6 @@ export class SandboxStatus extends Schema.Class<SandboxStatus>("SandboxStatus")(
   reach: SandboxReach,
 }) {}
 
-export const ThreadSkillPack = Schema.Struct({ name: Schema.String, commit: Schema.String })
-
 export const LeadMark = Schema.Literals([
   "compass",
   "anchor",
@@ -182,8 +180,6 @@ export const Lead = Schema.Struct({ mark: LeadMark })
 
 export type Lead = typeof Lead.Type
 
-export type ThreadSkillPack = typeof ThreadSkillPack.Type
-
 export class Thread extends Schema.Class<Thread>("Thread")({
   id: Schema.String,
   name: Schema.String,
@@ -194,7 +190,6 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   harness: AgentHarness,
   ...ModelChoice.fields,
   permissionMode: Schema.NullOr(PermissionMode),
-  skillPacks: Schema.Array(ThreadSkillPack),
   localSkills: Schema.Boolean,
   createdAt: Schema.DateTimeUtcFromString,
   sandbox: Schema.NullOr(SandboxStatus),
@@ -857,13 +852,6 @@ export const SteerDelivery = Schema.Literals(["steered", ...MessageDelivery.lite
 
 export type SteerDelivery = typeof SteerDelivery.Type
 
-export const ChosenSkills = Schema.Struct({
-  skillPacks: Schema.Array(Schema.String),
-  localSkills: Schema.Boolean,
-})
-
-export type ChosenSkills = typeof ChosenSkills.Type
-
 const threadSetupFields = {
   repository: FollowedRepository,
   baseBranch: Schema.String,
@@ -871,7 +859,7 @@ const threadSetupFields = {
   ...ModelChoice.fields,
   permissionMode: Schema.NullOr(PermissionMode),
   place: ThreadPlace,
-  ...ChosenSkills.fields,
+  localSkills: Schema.Boolean,
 }
 
 export const NewThread = Schema.Struct({ ...threadSetupFields, ...MessageInput.fields })

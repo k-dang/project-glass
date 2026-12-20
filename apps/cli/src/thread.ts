@@ -207,7 +207,6 @@ const start = Command.make(
       model: null,
       effort: null,
       permissionMode: null,
-      skillPacks: [],
       localSkills: false,
     })
 

@@ -152,8 +152,6 @@ import {
   REPOSITORY_DEFAULT_BRANCH_QUERY,
   RepositoryBranchesResponse,
   RepositoryDefaultBranchResponse,
-  COMMIT_AT_REVISION_QUERY,
-  CommitAtRevisionResponse,
 } from "./queries"
 import { warn } from "../diagnosticLog"
 
@@ -190,14 +188,6 @@ const GitTree = Schema.Struct({
 })
 
 type RepositoryName = Pick<FollowedRepository, "owner" | "repo">
-
-export class RepositoryMissing extends Data.TaggedError("RepositoryMissing") {}
-
-const missingRepository = ({ type }: GraphQLError) =>
-  type === "NOT_FOUND" || type === "FORBIDDEN" ? new RepositoryMissing() : undefined
-
-const foundRepository = <A>({ repository }: { readonly repository: A | null }) =>
-  repository === null ? Effect.fail(new RepositoryMissing()) : Effect.succeed(repository)
 
 const OBSERVATIONS_BATCH_SIZE = 100
 
@@ -349,14 +339,6 @@ export class GitHubClient extends Context.Service<
     readonly repositoryDefaultBranch: (
       repository: FollowedRepository,
     ) => Effect.Effect<string | null, ConnectionError>
-    readonly commitOf: (
-      repository: RepositoryName,
-      revision: string | null,
-    ) => Effect.Effect<string | null, RepositoryMissing | ConnectionError>
-    readonly tarball: (
-      repository: RepositoryName,
-      commit: string,
-    ) => Effect.Effect<Uint8Array, ConnectionError>
     readonly setFileViewed: (
       pullRequestId: string,
       revision: Revision,
@@ -1089,38 +1071,6 @@ export class GitHubClient extends Context.Service<
         )
       }
 
-      const commitOf = Effect.fn("GitHubClient.commitOf")(function* (
-        { owner, repo }: RepositoryName,
-        revision: string | null,
-      ) {
-        const object = (yield* graphql({
-          name: "CommitAtRevision",
-          query: COMMIT_AT_REVISION_QUERY,
-          variables: { owner, name: repo, revision: revision ?? "HEAD" },
-          response: CommitAtRevisionResponse,
-          domainError: missingRepository,
-        }).pipe(Effect.flatMap(foundRepository))).object
-
-        if (object === null) return null
-
-        if ("oid" in object) return object.oid
-
-        return "target" in object && "oid" in object.target ? object.target.oid : null
-      })
-
-      const tarball = Effect.fn("GitHubClient.tarball")(function* (
-        { owner, repo }: RepositoryName,
-        commit: string,
-      ) {
-        const { body } = yield* send(
-          HttpClientRequest.get(`/repos/${owner}/${repo}/tarball/${commit}`),
-          Schema.instanceOf(ArrayBuffer),
-          (response) => response.arrayBuffer,
-        )
-
-        return new Uint8Array(body)
-      })
-
       const createDraft = Effect.fn("GitHubClient.createDraft")(function* (draft: NewDraft) {
         yield* requireRevision(draft.pullRequestId, draft.revision)
 
@@ -1355,8 +1305,6 @@ export class GitHubClient extends Context.Service<
         repositoryFiles,
         repositoryBranches,
         repositoryDefaultBranch,
-        commitOf,
-        tarball,
         setFileViewed,
         createDraft,
         updateDraft,

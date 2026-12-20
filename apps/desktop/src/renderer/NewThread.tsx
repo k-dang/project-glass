@@ -90,7 +90,7 @@ function Draft(props: { setup: Setup }) {
           props.setup.harness,
           placeKey(where.place),
           repository,
-          props.setup.skills,
+          props.setup.localSkills,
         ),
   )
 

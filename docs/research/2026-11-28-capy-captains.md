@@ -223,8 +223,8 @@ What Capy does that Glass doesn't:
   edits (add, release, move). Glass lists what waits on the user in the Inbox, written by Glass,
   and has no membership beyond who started what (`list_started_work`).
 - Plan and rules as files (`NOTES.md`, `AGENTS.md`, `CREW.md`) that the agent rewrites, with
-  `CREW.md` read by every crew thread on every turn. Glass's nearest things are the Subscription's
-  note and Skill packs chosen per Thread.
+  `CREW.md` read by every crew thread on every turn. The closest equivalent in Glass is the
+  Subscription's note.
 - Adopting Threads it did not start, and archiving them when done.
 - Running with nobody there: cloud machines, schedules and event triggers through automations,
   webhooks. Glass reports nothing while it is closed, polls GitHub, and has no schedule Source

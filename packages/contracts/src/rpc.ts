@@ -20,7 +20,6 @@ import {
   ThreadChanges,
   AgentCommand,
   ThreadError,
-  ChosenSkills,
   HarnessStatuses,
   ThreadPlace,
   ThreadNotFound,
@@ -99,19 +98,6 @@ import { ReviewDecision, SubmitReviewError } from "./review"
 import { Revision, RevisionSide, StaleRevision } from "./revision"
 import { ResumableDestination, SavedPlace, SavedPlaceError } from "./savedPlace"
 import { SettingsError } from "./settings"
-import {
-  InvalidSkillPackName,
-  InvalidSkillPackUrl,
-  LocalSkillsError,
-  SkillPack,
-  SkillPackError,
-  SkillPackNameTaken,
-  SkillPackNotFound,
-  SkillPackNotReadable,
-  SkillPackPreview,
-  SkillPackSource,
-  SkillPackUpdate,
-} from "./skillPack"
 import { ThreadReport } from "./report"
 import { StorageError, StorageItem } from "./storage"
 import { ListedSchedule, Subscription } from "./subscription"
@@ -154,10 +140,6 @@ const toDoSave = {
   success: Schema.Struct({ id: Schema.Int, savedImages: Schema.Int }),
   error: ToDoError,
 }
-
-const skillPackList = { success: Schema.Array(SkillPack), error: SkillPackError }
-
-const SkillPackReadError = Schema.Union([SkillPackNotReadable, SkillPackError, ConnectionError])
 
 export class GlassRpcs extends RpcGroup.make(
   Rpc.make("GetBackendId", { success: Schema.String }),
@@ -241,33 +223,6 @@ export class GlassRpcs extends RpcGroup.make(
     payload: { repository: FollowedRepository },
     success: Schema.Array(FollowedRepository),
     error: SettingsError,
-  }),
-  Rpc.make("ListSkillPacks", skillPackList),
-  Rpc.make("PreviewSkillPack", {
-    payload: { url: Schema.String },
-    success: SkillPackPreview,
-    error: Schema.Union([InvalidSkillPackUrl, SkillPackReadError]),
-  }),
-  Rpc.make("AddSkillPack", {
-    payload: { source: SkillPackSource, commit: Schema.String, name: Schema.String },
-    success: Schema.Array(SkillPack),
-    error: Schema.Union([InvalidSkillPackName, SkillPackNameTaken, SkillPackReadError]),
-  }),
-  Rpc.make("PreviewSkillPackUpdate", {
-    payload: { name: Schema.String },
-    success: SkillPackUpdate,
-    error: Schema.Union([SkillPackNotFound, SkillPackReadError]),
-  }),
-  Rpc.make("UpdateSkillPack", {
-    payload: { name: Schema.String, commit: Schema.String },
-    success: Schema.Array(SkillPack),
-    error: Schema.Union([SkillPackNotFound, SkillPackReadError]),
-  }),
-  Rpc.make("RemoveSkillPack", { payload: { name: Schema.String }, ...skillPackList }),
-  Rpc.make("ListLocalSkills", {
-    payload: { harness: AgentHarness },
-    success: Schema.Array(Schema.String),
-    error: LocalSkillsError,
   }),
   Rpc.make("ListPullRequests", {
     success: PullRequestListings,
@@ -572,7 +527,7 @@ export class GlassRpcs extends RpcGroup.make(
       harness: AgentHarness,
       place: ThreadPlace,
       repository: FollowedRepository,
-      ...ChosenSkills.fields,
+      localSkills: Schema.Boolean,
     },
     success: Schema.Array(AgentCommand),
     error: Schema.Union([InvalidLocalCheckout, ThreadError]),

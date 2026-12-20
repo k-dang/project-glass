@@ -38,7 +38,6 @@ const tags = new Set<string>([
   "ReattachTimedOut",
   "RemovalRefused",
   "ReportRefused",
-  "RepositoryMissing",
   "RpcClientError",
   "SandboxGone",
   "SchemaError",

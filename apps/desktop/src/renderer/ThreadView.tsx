@@ -459,7 +459,6 @@ const OpenThread = memo(function OpenThread(props: {
             baseBranch: thread.baseBranch,
             pullRequest,
             subscriptions: <ThreadSubscriptions threadId={thread.id} />,
-            skillPacks: thread.skillPacks,
             localSkills: thread.localSkills,
             actions: paneChoices.map(({ id, label, icon: Icon, detail, open }) => (
               <ThreadDetailsAction key={id} onNavigate={open}>

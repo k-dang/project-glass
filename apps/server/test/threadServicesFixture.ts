@@ -57,7 +57,6 @@ import { Plugins } from "../src/Plugins"
 import { Sandboxes } from "../src/Sandboxes"
 import { GlassToolRelay } from "../src/mcp/GlassToolRelay"
 import { LocalSkills } from "../src/LocalSkills"
-import { SkillPacks } from "../src/SkillPacks"
 import { Checkouts } from "../src/Checkouts"
 import { ServerConfig } from "../src/ServerConfig"
 import { GitHubClient } from "../src/github/GitHubClient"
@@ -383,7 +382,6 @@ export const threadServicesFixture = Effect.gen(function* () {
               ),
             ),
           ),
-          Layer.provide(SkillPacks.layer.pipe(Layer.provide(Layer.mock(GitHubClient)({})))),
           Layer.provide(
             Layer.mock(LocalSkills)({
               source: () =>
@@ -539,7 +537,6 @@ export const threadServicesFixture = Effect.gen(function* () {
         baseBranch: "main",
         message: "Start",
         images: [],
-        skillPacks: [],
         localSkills,
         harness,
         model: null,

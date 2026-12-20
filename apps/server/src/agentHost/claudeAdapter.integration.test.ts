@@ -14,13 +14,9 @@ import {
   TurnStopped,
 } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
-import { join } from "node:path"
 import {
   claudeDiscovery,
   claudeSession,
-  greetPack,
-  writeGreetPack,
-  writeGreetSkill,
   assertReviewAnswers,
   reviewAnswers,
   reviewBrief,
@@ -31,7 +27,6 @@ import {
   writeGreeter,
 } from "../../test/adapterSessions"
 import { settled } from "../../test/threadsFixture"
-import { skillCommands } from "../skillCommands"
 
 const threadId = "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
 
@@ -73,25 +68,6 @@ it.live("answers Claude Code's Permission requests and Questions through Glass",
     assert.include(
       Predicate.isTagged(lastText(answered[1]), "Text") ? lastText(answered[1])!.text : "",
       "Only the README",
-    )
-  }).pipe(Effect.scoped),
-)
-
-it.live("lists a sent Skill pack's skills as `/pack:skill`", () =>
-  Effect.gen(function* () {
-    const f = yield* claudeDiscovery("claude-skill-pack")
-    yield* writeGreetSkill(join(f.folder, ".claude", "skills"))
-
-    const commands = yield* f.adapter.commands(f.folder, yield* writeGreetPack(f.folder))
-
-    const offered = skillCommands("claude-code", [greetPack])
-    assert.deepStrictEqual(offered, [
-      { name: "team:greet", description: "(team) Greets the team by name." },
-    ])
-    assert.includeDeepMembers([...commands], [...offered])
-    assert.include(
-      commands.map(({ name }) => name),
-      "greet",
     )
   }).pipe(Effect.scoped),
 )
