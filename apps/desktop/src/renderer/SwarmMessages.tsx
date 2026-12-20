@@ -125,11 +125,18 @@ export function SwarmHistory({
   )
 }
 
-export function SwarmReply({ swarm }: { swarm: Swarm }) {
+export function SwarmReply({
+  swarm,
+  audience,
+}: {
+  swarm: Swarm
+  audience: SwarmMessage["audience"]
+}) {
+  const scope = `${audience}:${swarm.id}`
   const members = swarm.members.filter(joined)
-  const [draft, setDraft] = useAtom(draftAtom(swarm.id))
-  const [sent, send] = useAtom(sendSwarmAtom(swarm.id), { mode: "promiseExit" })
-  const request = useRetryKey(swarm.id)
+  const [draft, setDraft] = useAtom(draftAtom(scope))
+  const [sent, send] = useAtom(sendSwarmAtom(scope), { mode: "promiseExit" })
+  const request = useRetryKey(scope)
   const { recipient } = draft
   const target = members.find((m) => m.threadId === recipient)
   const missing = recipient !== null && target === undefined
@@ -149,7 +156,7 @@ export function SwarmReply({ swarm }: { swarm: Swarm }) {
       setComposed={(update) =>
         setDraft((current) => ({ ...current, composed: update(current.composed) }))
       }
-      label="Message the swarm"
+      label={audience === "peers" ? "Message peers" : "Message the swarm"}
       placeholder={
         missing
           ? "Choose a recipient…"
@@ -169,8 +176,8 @@ export function SwarmReply({ swarm }: { swarm: Swarm }) {
         )
       }
       send={async ({ message }) => {
-        const post = { recipient, text: message }
-        const exit = await send({ messageId: request.forInput(post), ...post })
+        const post = { audience, recipient, text: message }
+        const exit = await send({ id: swarm.id, messageId: request.forInput(post), ...post })
 
         if (Exit.isFailure(exit)) return false
         request.accepted()
@@ -182,7 +189,7 @@ export function SwarmReply({ swarm }: { swarm: Swarm }) {
       onStop={null}
       pickers={
         <ChipSelect
-          label="Send to"
+          label={audience === "peers" ? "Send peer message to" : "Send to"}
           icon={<Send aria-hidden />}
           value={recipient ?? "all"}
           disabled={sent.waiting}

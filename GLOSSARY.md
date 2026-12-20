@@ -227,8 +227,8 @@ Each member can reply, revise the plan, invite another agent or leave independen
 Turning the Swarm off keeps its history. A Swarm has no Lead.
 
 **Peer conversation**:
-The messages members of a Swarm send each other, separate from their replies to the user.
-The user can read them. Addressing a peer requests its attention. A broadcast does not.
+The conversation where the user and joined Swarm members coordinate work.
+A direct message requests one joined peer’s attention. A broadcast requests the attention of every joined peer except the sender.
 
 **Thread's PR**:
 The PR whose head is the branch the Thread's folder has checked out.

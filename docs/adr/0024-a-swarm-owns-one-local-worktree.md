@@ -18,6 +18,9 @@ A separate branch per peer would require a second integration step and hide work
 Peers can ask to recruit fresh agents. The initial roster is authorized at launch.
 Each further paid agent needs its own approval, including a recruit's recruit.
 Membership grants no Lead powers (ADR 0022). Peer messages do not create Started work
-Subscriptions (ADR 0020). A shared post can be read without waking every member.
+Subscriptions (ADR 0020). Public answers and activity updates start no Turns.
+The user can send in either conversation. Peer requests target one joined member or
+all other joined members at send time. Consecutive queued requests from the same peer
+can share a Turn and retain individual receipts.
 Turning a Swarm off cancels pending peer deliveries, preserves the history and lets
 running Turns finish. Turning it on does not restart the work.

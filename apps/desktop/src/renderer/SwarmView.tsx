@@ -230,7 +230,7 @@ function SwarmView({ swarm, threads }: { swarm: Swarm; threads: ReadonlyArray<Th
                 />
               </div>
             </SwarmHistory>
-            <SwarmReply swarm={swarm} />
+            <SwarmReply swarm={swarm} audience="public" />
           </div>
         </SidePanelMain>
         {pane === "chat" && (
@@ -241,6 +241,7 @@ function SwarmView({ swarm, threads }: { swarm: Swarm; threads: ReadonlyArray<Th
             onClose={close}
           >
             <SwarmHistory swarm={swarm} messages={peerMessages} peers />
+            <SwarmReply swarm={swarm} audience="peers" />
           </SidePanel>
         )}
         {pane === "changes" && workspace && (

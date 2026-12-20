@@ -158,6 +158,9 @@ it("keeps member transcripts and peer chatter out of the group and never broaden
   await within(await screen.findByRole("region", { name: "Peer messages" })).findByText(
     "I have the tests",
   )
+  const peerBox = screen.getByRole("textbox", { name: "Message peers" })
+  await user.type(peerBox, "Run tests")
+  await user.click(await button("Close the Peer conversation"))
   await user.click(await button(/Shared plan/))
   await shared.findByText(swarm.plan)
 
@@ -174,6 +177,13 @@ it("keeps member transcripts and peer chatter out of the group and never broaden
   expect(selection.error).toBeUndefined()
   const box = screen.getByRole("textbox", { name: "Message the swarm" })
   await user.type(box, "Check the cursor")
+  await user.click(await button("Peer conversation"))
+  const peers = within(screen.getByRole("complementary", { name: "Peer conversation" }))
+  await user.click(peers.getByRole("button", { name: "Send" }))
+  const peerSend = await next(sends)
+  expect(peerSend.payload).toMatchObject({ audience: "peers", recipient: null, text: "Run tests" })
+  peerSend.answer(Effect.succeed(post))
+  await user.click(await button("Close the Peer conversation"))
   await update({ ...swarm, members: [first, { ...second, state: "left" }] })
   await screen.findByText(/That peer left/)
   expect(await button("Send")).toHaveProperty("disabled", true)
@@ -184,6 +194,7 @@ it("keeps member transcripts and peer chatter out of the group and never broaden
   expect(sent.payload).toMatchObject({
     id: swarm.id,
     recipient: first.threadId,
+    audience: "public",
     text: "Check the cursor",
   })
   sent.answer(Effect.fail(new ThreadError({ message: "Response lost" })))

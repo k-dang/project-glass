@@ -227,8 +227,8 @@ const swarmCalls = (text: string): ReadonlyArray<Tool> => {
     return [
       glassTool("swarm_join", {}),
       glassTool("swarm_doing", { doing: "Testing repeated reconnects" }),
-      glassTool("swarm_post", {
-        audience: "peers",
+      glassTool("swarm_send", {
+        recipient: "everyone",
         text: "I will cover two reconnects during the same Turn.",
       }),
     ]
@@ -246,12 +246,11 @@ const swarmCalls = (text: string): ReadonlyArray<Tool> => {
           plan: "1. Reproduce the disconnect while a Turn is running.\n2. Resume from the last saved event.\n3. Check that every Turn appears exactly once.",
         }),
         glassTool("swarm_doing", { doing: "Tracing event replay" }),
-        glassTool("swarm_post", {
-          audience: "peers",
+        glassTool("swarm_send", {
+          recipient: "everyone",
           text: "I will trace the event cursor. Can someone cover repeat reconnects?",
         }),
         glassTool("swarm_post", {
-          audience: "public",
           text: "I found a gap between saving a Turn and showing it after reconnect. I will check that path first.",
         }),
       ]

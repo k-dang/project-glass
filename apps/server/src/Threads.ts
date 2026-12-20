@@ -1416,7 +1416,7 @@ export class Threads extends Context.Service<
 
         if (sender.swarmId !== null)
           return yield* new ThreadError({
-            message: "Use swarm_post to coordinate with the other peers.",
+            message: "Use swarm_send to coordinate with the other peers.",
           })
 
         yield* refuseMessage(sender, target)

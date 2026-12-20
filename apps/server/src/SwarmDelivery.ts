@@ -1,4 +1,10 @@
-import { type Swarm, type SwarmMessage, type SwarmPost, ThreadError } from "@glass/contracts"
+import {
+  type SendSwarmMessage,
+  type Swarm,
+  type SwarmMessage,
+  type SwarmPost,
+  ThreadError,
+} from "@glass/contracts"
 import { Context, DateTime, Effect, Layer } from "effect"
 import { warn } from "./diagnosticLog"
 import { SwarmConversation } from "./SwarmConversation"
@@ -90,15 +96,13 @@ const make = Effect.gen(function* () {
   return {
     cancel,
     send,
-    fromUser: (id: string, messageId: string, recipient: string | null, text: string) =>
+    fromUser: ({ id, messageId, ...post }: SendSwarmMessage) =>
       swarmWork.exclusive(
         id,
         Effect.gen(function* () {
           return yield* send(yield* store.find(id), {
             id: messageId,
-            recipient,
-            text,
-            audience: "public",
+            ...post,
             author: null,
             sentAt: yield* DateTime.now,
           })

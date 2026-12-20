@@ -62,6 +62,16 @@ export const SwarmPost = Schema.Struct({
 
 export type SwarmPost = typeof SwarmPost.Type
 
+export const SendSwarmMessage = Schema.Struct({
+  id: Schema.String,
+  messageId: Schema.String.check(Schema.isUUID(), Schema.isLowercased()),
+  audience: SwarmPost.fields.audience,
+  recipient: SwarmPost.fields.recipient,
+  text: SwarmPost.fields.text,
+})
+
+export type SendSwarmMessage = typeof SendSwarmMessage.Type
+
 export const SwarmReceipt = Schema.Struct({
   id: Schema.String,
   threadId: Schema.String,

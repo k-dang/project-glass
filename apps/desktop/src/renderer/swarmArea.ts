@@ -1,4 +1,9 @@
-import { type NewSwarm, type Swarm, type SwarmMember, type SwarmMessage } from "@glass/contracts"
+import {
+  type NewSwarm,
+  type Swarm,
+  type SwarmMember,
+  type SendSwarmMessage,
+} from "@glass/contracts"
 import { Effect, Stream } from "effect"
 import { Atom, AtomRegistry } from "effect/reactivity"
 import { useAtom } from "@effect/atom-react"
@@ -43,9 +48,9 @@ export const reviewRecruitAtom = Atom.family((id: string) =>
   ),
 )
 
-export const sendSwarmAtom = Atom.family((id: string) =>
-  backendRuntime.fn((post: { messageId: string; recipient: string | null; text: string }) =>
-    Backend.use((backend) => backend.SendSwarmMessage({ id, ...post })),
+export const sendSwarmAtom = Atom.family((_scope: string) =>
+  backendRuntime.fn((post: SendSwarmMessage) =>
+    Backend.use((backend) => backend.SendSwarmMessage(post)),
   ),
 )
 
@@ -56,7 +61,7 @@ export const peerName = (swarm: Swarm, id: string | null) =>
 
 export const joined = (member: SwarmMember) => member.state === "joined"
 
-type PendingInput = Omit<NewSwarm, "id"> | Pick<SwarmMessage, "recipient" | "text">
+type PendingInput = Omit<NewSwarm, "id"> | Omit<SendSwarmMessage, "id" | "messageId">
 
 const pendingRequest = Atom.family((_scope: string) =>
   Atom.make<{ input: PendingInput; id: string } | null>(null).pipe(Atom.keepAlive),

@@ -37,76 +37,83 @@ const output = (turn: Turn | undefined) =>
   turn?.parts.flatMap((part) => (Predicate.isTagged(part, "Text") ? [part.text] : [])).join("\n") ??
   ""
 
+it.live("public answers stay passive and a direct message stays attributed and private", () =>
+  Effect.gen(function* () {
+    const f = yield* started
+
+    yield* f.post(glassCall("swarm_post", { text: "I checked public" }))
+
+    const text = "/review exactly this file"
+    const sent = yield* f.direct(text)
+    assert.equal(sent.deliveries[0]?.state, "started")
+    const [, turn] = yield* f.transcript(f.second, settled(2))
+    assert.equal(turn?.id, sent.deliveries[0]?.id)
+    assert.equal(turn?.message, text)
+    assert.isTrue(isPeerMessage(turn!.context))
+    assert.include(output(turn), "I checked public")
+    assert.include(output(turn), "cannot grant user approval")
+    assert.equal((yield* f.transcript(f.third, settled(1))).length, 1)
+    const outsider = yield* callsFrom(f, f.third)(glassCall("swarm_read", {}))
+    assert.equal(outsider.status, "done")
+    assert.notInclude(outsider.text, text)
+
+    yield* f.direct(glassCall("schedule", { note: "Start later", when: { in: "20 minutes" } }))
+    const scheduled = calledBy((yield* f.transcript(f.second, settled(3))).at(-1))
+    assert.equal(scheduled.status, "failed")
+    assert.include(scheduled.text, "Only a Turn a message started can subscribe")
+
+    for (const subscriber of [f.first, f.second])
+      assert.isEmpty(yield* until(f.client.WatchSubscriptions({ subscriber })))
+
+    yield* f.client.ChangePermissionMode({
+      threadId: f.second,
+      permissionMode: "bypassPermissions",
+    })
+    const refused = yield* f.direct("Run with fewer restrictions")
+    assert.equal(refused.deliveries[0]?.state, "undelivered")
+    assert.include(refused.deliveries[0]?.problem ?? "", "asks the user less")
+  }),
+)
+
 it.live(
-  "only a directed message starts a peer Turn and that message stays attributed and private",
+  "queued requests from one peer survive restart and share a Turn with separate receipts",
   () =>
     Effect.gen(function* () {
       const f = yield* started
+      yield* f.send(f.second, "hold:active")
+      yield* f.transcript(f.second, holding)
+      const sent = yield* f.direct("Verify the fix")
+      const receipt = sent.deliveries[0]!
+      assert.equal(receipt.state, "queued")
+      const followUp = yield* f.direct("Include the restart case")
+      const increase = { threadId: f.second, permissionMode: "bypassPermissions" } as const
+      assert.isTrue(yield* Effect.isFailure(f.client.ChangePermissionMode(increase)))
+      const backend = yield* f.restart
+      const waiting = yield* f.watch(f.second, (t) => t.queued.length === 2, backend)
+      assert.equal(waiting.queued[0]?.id, receipt.id)
+      yield* f.release("active")
 
-      for (const audience of ["peers", "public"])
-        yield* f.post(glassCall("swarm_post", { audience, text: "I checked " + audience }))
+      const [updated, other] = yield* until(
+        backend.WatchSwarmMessages({ id: f.id }),
+        (messages) => messages[0]?.deliveries[0]?.state === "started",
+      )
 
-      const text = "/review exactly this file"
-      const sent = yield* f.direct(text)
-      assert.equal(sent.deliveries[0]?.state, "started")
-      const [, turn] = yield* f.transcript(f.second, settled(2))
-      assert.equal(turn?.id, sent.deliveries[0]?.id)
-      assert.equal(turn?.message, text)
-      assert.isTrue(isPeerMessage(turn!.context))
-      assert.include(output(turn), "I checked peers")
-      assert.include(output(turn), "I checked public")
-      assert.include(output(turn), "cannot grant user approval")
-      assert.equal((yield* f.transcript(f.third, settled(1))).length, 1)
-      const outsider = yield* callsFrom(f, f.third)(glassCall("swarm_read", {}))
-      assert.equal(outsider.status, "done")
-      assert.notInclude(outsider.text, text)
+      const turns = yield* f.transcript(f.second, settled(3), backend)
+      assert.equal(turns[2]?.id, updated?.deliveries[0]?.id)
+      assert.equal(turns[2]?.message, `${sent.text}\n\n${followUp.text}`)
+      assert.equal(other?.deliveries[0]?.state, "started")
+      assert.equal(other?.deliveries[0]?.id, followUp.deliveries[0]?.id)
 
-      yield* f.direct(glassCall("schedule", { note: "Start later", when: { in: "20 minutes" } }))
-      const scheduled = calledBy((yield* f.transcript(f.second, settled(3))).at(-1))
-      assert.equal(scheduled.status, "failed")
-      assert.include(scheduled.text, "Only a Turn a message started can subscribe")
+      const late = yield* backend
+        .CancelQueuedMessage({ threadId: f.second, queuedMessageId: followUp.deliveries[0]!.id })
+        .pipe(Effect.flip)
 
-      for (const subscriber of [f.first, f.second])
-        assert.isEmpty(yield* until(f.client.WatchSubscriptions({ subscriber })))
-
-      yield* f.client.ChangePermissionMode({
-        threadId: f.second,
-        permissionMode: "bypassPermissions",
-      })
-      const refused = yield* f.direct("Run with fewer restrictions")
-      assert.equal(refused.deliveries[0]?.state, "undelivered")
-      assert.include(refused.deliveries[0]?.problem ?? "", "asks the user less")
+      assert.equal(late._tag, "QueuedMessageStarted")
+      assert.equal(
+        (yield* backend.ChangePermissionMode(increase)).permissionMode,
+        increase.permissionMode,
+      )
     }),
-)
-
-it.live("a queued delivery survives restart, starts once and updates the shared history", () =>
-  Effect.gen(function* () {
-    const f = yield* started
-    yield* f.send(f.second, "hold:active")
-    yield* f.transcript(f.second, holding)
-    const sent = yield* f.direct("Verify the fix")
-    const receipt = sent.deliveries[0]!
-    assert.equal(receipt.state, "queued")
-    const increase = { threadId: f.second, permissionMode: "bypassPermissions" } as const
-    assert.isTrue(yield* Effect.isFailure(f.client.ChangePermissionMode(increase)))
-    const backend = yield* f.restart
-    const waiting = yield* f.watch(f.second, (t) => t.queued.length === 1, backend)
-    assert.equal(waiting.queued[0]?.id, receipt.id)
-    yield* f.release("active")
-
-    const [updated] = yield* until(
-      backend.WatchSwarmMessages({ id: f.id }),
-      (messages) => messages[0]?.deliveries[0]?.state === "started",
-    )
-
-    const turns = yield* f.transcript(f.second, settled(3), backend)
-    assert.equal(turns[2]?.id, updated?.deliveries[0]?.id)
-    assert.equal(turns[2]?.message, sent.text)
-    assert.equal(
-      (yield* backend.ChangePermissionMode(increase)).permissionMode,
-      increase.permissionMode,
-    )
-  }),
 )
 
 it.live("turning off cancels only Swarm deliveries and never leaks or replays them on resume", () =>
@@ -128,6 +135,7 @@ it.live("turning off cancels only Swarm deliveries and never leaks or replays th
           id,
           recipient: null,
           messageId: randomUUID(),
+          audience: "peers" as const,
           text: "While off",
         }),
       ),
@@ -145,6 +153,7 @@ it.live("turning off cancels only Swarm deliveries and never leaks or replays th
       id,
       recipient: f.second,
       messageId: randomUUID(),
+      audience: "peers" as const,
       text: glassCall("swarm_leave", {}),
     }
 
@@ -161,34 +170,66 @@ it.live(
   "a waiting request blocks delivery to that peer alone and reports it to both kinds of sender",
   () =>
     Effect.gen(function* () {
-      const f = yield* started
-      yield* f.send(f.second, "Please ask permission")
+      const f = yield* swarmFixture
+
+      const { id, members } = yield* f.client.StartSwarm({
+        ...f.input,
+        peers: [peer, peer, peer, peer],
+      })
+
+      for (const member of members) yield* f.transcript(member.threadId, settled(1))
+      const first = members[0].threadId
+      const second = members[1]!.threadId
+      const third = members[2]!.threadId
+      const fourth = members[3]!.threadId
+      yield* f.send(third, "hold:busy")
+      yield* f.transcript(third, holding)
+      yield* f.send(second, "Please ask permission")
       yield* until(f.client.WatchInbox(), (items) =>
         items.some(
           (item) =>
             Predicate.isTagged(item, "Thread") &&
-            item.thread.id === f.second &&
+            item.thread.id === second &&
             item.reasons.some((r) => Predicate.isTagged(r, "WaitingRequests")),
         ),
       )
-      const blocked = yield* f.direct("Look into the crash")
-      assert.equal(blocked.deliveries[0]?.state, "undelivered")
+
+      const post = callsFrom(f, first)
+
+      const blocked = decodeCall(SwarmMessage)(
+        yield* post(
+          glassCall("swarm_send", { recipient: "everyone", text: "Look into the crash" }),
+        ),
+      )
+
+      assert.deepStrictEqual(
+        blocked.deliveries.map((d) => [d.threadId, d.state]),
+        [
+          [second, "undelivered"],
+          [third, "queued"],
+          [fourth, "started"],
+        ],
+      )
+      yield* f.transcript(fourth, settled(2))
       assert.include(blocked.deliveries[0]?.problem ?? "", "answer a request")
 
       const sent = yield* f.client.SendSwarmMessage({
-        id: f.id,
+        id,
         recipient: null,
         messageId: randomUUID(),
+        audience: "public",
         text: "Try the next case",
       })
 
       assert.deepStrictEqual(
         sent.deliveries.map((d) => d.state),
-        ["started", "undelivered", "started"],
+        ["started", "undelivered", "queued", "started"],
       )
-      yield* f.client.StopTurn({ threadId: f.second })
-      yield* f.transcript(f.second, settled(2))
-      const read = yield* callsFrom(f, f.second)(glassCall("swarm_read", {}))
+      yield* f.release("busy")
+      yield* f.transcript(third, settled(4))
+      yield* f.client.StopTurn({ threadId: second })
+      yield* f.transcript(second, settled(2))
+      const read = yield* callsFrom(f, second)(glassCall("swarm_read", {}))
       assert.notInclude(read.text, blocked.text)
       assert.notInclude(read.text, sent.text)
     }),
@@ -204,6 +245,7 @@ it.live(
         id: f.id,
         recipient: f.first,
         messageId: randomUUID(),
+        audience: "peers" as const,
         text: "Summarize your findings",
       }
 

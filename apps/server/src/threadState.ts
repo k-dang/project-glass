@@ -1,4 +1,10 @@
-import type { FeedbackNote, QueuedMessage, TurnEnding, TurnMessage } from "@glass/contracts"
+import {
+  isPeerMessage,
+  type FeedbackNote,
+  type QueuedMessage,
+  type TurnEnding,
+  type TurnMessage,
+} from "@glass/contracts"
 import { Match, Predicate } from "effect"
 
 export interface ThreadState {
@@ -30,6 +36,7 @@ export type ThreadWrite =
   | { readonly type: "enqueue"; readonly message: QueuedMessage }
   | { readonly type: "prepend"; readonly messages: ReadonlyArray<QueuedMessage> }
   | { readonly type: "dequeue"; readonly queuedId: string }
+  | { readonly type: "startTogether"; readonly deliveryIds: ReadonlyArray<string> }
 
 export interface CanceledFrom {
   readonly canceled: number
@@ -57,6 +64,36 @@ const startQueued = (queued: QueuedMessage): ThreadStep => ({
   outcome: { type: "started" },
   writes: [{ type: "dequeue", queuedId: queued.id }, startSent(queued)],
 })
+
+const startHead = (head: QueuedMessage, queue: ReadonlyArray<QueuedMessage>): ThreadStep => {
+  const sender = head.context
+
+  if (!isPeerMessage(sender)) return startQueued(head)
+
+  const batch = []
+
+  for (const item of queue) {
+    if (
+      !isPeerMessage(item.context) ||
+      item.context.threadId !== sender.threadId ||
+      item.images.length ||
+      item.feedback.length
+    )
+      break
+    batch.push(item)
+  }
+
+  if (batch.length < 2) return startQueued(head)
+
+  return {
+    outcome: { type: "started" },
+    writes: [
+      ...batch.map(({ id }) => ({ type: "dequeue" as const, queuedId: id })),
+      startSent({ ...head, message: batch.map((item) => item.message).join("\n\n") }),
+      { type: "startTogether", deliveryIds: batch.slice(1).map(({ id }) => id) },
+    ],
+  }
+}
 
 export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =>
   Match.value(event).pipe(
@@ -112,7 +149,7 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
           state.running === null &&
           head !== undefined &&
           (Predicate.isTagged(ending, "Done") || Predicate.isTagged(ending, "Failed"))
-          ? startQueued(head)
+          ? startHead(head, state.queued)
           : unchanged
       },
     }),

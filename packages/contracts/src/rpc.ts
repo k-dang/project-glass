@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { NewSwarm, Swarm, SwarmMessage } from "./swarm"
+import { NewSwarm, SendSwarmMessage, Swarm, SwarmMessage } from "./swarm"
 import { Rpc, RpcGroup } from "effect/rpc"
 import {
   ACTIVITY_PAGE_SIZE,
@@ -617,12 +617,7 @@ export class GlassRpcs extends RpcGroup.make(
     stream: true,
   }),
   Rpc.make("SendSwarmMessage", {
-    payload: {
-      id: Schema.String,
-      messageId: Schema.String.check(Schema.isUUID(), Schema.isLowercased()),
-      recipient: SwarmMessage.fields.recipient,
-      text: SwarmMessage.fields.text,
-    },
+    payload: SendSwarmMessage,
     success: SwarmMessage,
     error: ThreadError,
   }),

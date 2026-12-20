@@ -949,6 +949,11 @@ export class Transcripts extends Context.Service<
               break
             }
 
+            case "startTogether":
+              yield* writing(sql`UPDATE swarm_delivery SET state = 'started', problem = NULL
+                WHERE thread_id = ${threadId} AND id IN ${sql.in(write.deliveryIds)}`)
+              break
+
             case "dequeue":
               yield* writing(sql`DELETE FROM thread_queued_message WHERE id = ${write.queuedId}`)
               break
@@ -1578,6 +1583,9 @@ export class Transcripts extends Context.Service<
 
                 const [started] = yield* sql`
                   SELECT id FROM thread_turn WHERE id = ${queuedId} AND thread_id = ${threadId}
+                  UNION ALL
+                  SELECT id FROM swarm_delivery
+                  WHERE id = ${queuedId} AND thread_id = ${threadId} AND state = 'started'
                 `.pipe(Effect.flatMap(decodeTurnIds))
 
                 return started === undefined ? [] : yield* new QueuedMessageStarted()

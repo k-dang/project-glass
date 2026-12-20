@@ -156,7 +156,7 @@ const make = Effect.gen(function* () {
             sentAt: yield* DateTime.now,
           }
 
-          return recipient === null
+          return audience === "public"
             ? yield* conversation.post(swarm.id, post)
             : yield* delivery.send(swarm, post)
         }),

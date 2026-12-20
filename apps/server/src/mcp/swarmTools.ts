@@ -50,7 +50,7 @@ export const SwarmTools = Toolkit.make(
     failure: GlassToolFailure,
   }).annotateMerge(peerAction),
   Tool.make("swarm_doing", {
-    description: "Tell peers and the user briefly what you are doing. Clear with null.",
+    description: "Update your activity on the roster without starting a Turn. Clear with null.",
     parameters: Schema.Struct({ doing: Schema.NullOr(MessageText) }),
     success: saved,
     failure: GlassToolFailure,
@@ -64,18 +64,20 @@ export const SwarmTools = Toolkit.make(
   }).annotateMerge(peerAction),
   Tool.make("swarm_send", {
     description:
-      "Message one other joined peer by Thread ID. Starts a Turn if idle or queues behind current work. Check deliveries for a blocked request. This creates no Subscription.",
+      "Request action or a reply from one joined peer by Thread ID or use 'everyone' for all other joined peers. Starts or queues a Turn for each. Skip acknowledgement-only replies. Check deliveries for a blocked request. This creates no Subscription.",
     parameters: Schema.Struct({ recipient: Schema.String, text: MessageText }),
     success: SwarmMessage,
     failure: GlassToolFailure,
   }).annotateMerge(peerAction),
   Tool.make("swarm_post", {
     description:
-      "Post once to the shared conversation. Use public to answer the user or peers for coordination. Neither starts a Turn. Your private transcript stays private.",
-    parameters: Schema.Struct({ audience: SwarmMessage.fields.audience, text: MessageText }),
+      "Answer the user in the public conversation without starting a Turn. Use swarm_send for peer coordination.",
+    parameters: Schema.Struct({ text: MessageText }),
     success: Schema.Struct({ id: Schema.String }),
     failure: GlassToolFailure,
-  }).annotateMerge(peerAction),
+  })
+    .annotate(Tool.Strict, true)
+    .annotateMerge(peerAction),
 )
 
 const call = <A>(run: (caller: PeerCaller) => Effect.Effect<A, ThreadError>) =>
@@ -105,10 +107,12 @@ export const SwarmToolHandlers = SwarmTools.toLayer(
       swarm_doing: ({ doing }) =>
         call((caller) => peers.doing(caller, doing)).pipe(Effect.as({ saved: true as const })),
       swarm_recruit: (input) => call((caller) => peers.recruit(caller, input)),
-      swarm_post: ({ audience, text }) =>
-        call((caller) => peers.post(caller, audience, text)).pipe(Effect.map(({ id }) => ({ id }))),
+      swarm_post: ({ text }) =>
+        call((caller) => peers.post(caller, "public", text)).pipe(Effect.map(({ id }) => ({ id }))),
       swarm_send: ({ recipient, text }) =>
-        call((caller) => peers.post(caller, "peers", text, recipient)),
+        call((caller) =>
+          peers.post(caller, "peers", text, recipient === "everyone" ? null : recipient),
+        ),
     })
   }),
 )
