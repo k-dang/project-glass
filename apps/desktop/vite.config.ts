@@ -82,6 +82,7 @@ export default defineConfig({
     globalSetup: ["../server/test/isolateHome.ts", "../server/test/migratedDatabase.ts"],
     setupFiles: ["test/setup.ts"],
     testTimeout: 30_000,
+    execArgv: ["--max-old-space-size=384"],
     ...workerCap,
     sequence: { shuffle: true },
   },
