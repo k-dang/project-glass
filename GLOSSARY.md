@@ -224,6 +224,10 @@ _Avoid_: Conversation, chat, bot, box
 A group of fresh Threads working as peers on one request, in one local worktree.
 They share a plan and a conversation with the user. The first member proposes a plan.
 Each member can reply, revise the plan, invite another agent or leave independently.
+The shared plan holds a Markdown summary and one optional assignment per member.
+An assignment records work, progress and any blocker. It stays with its named owner
+after departure until someone clears or reassigns it. Activity describes what a peer
+is doing right now.
 Turning the Swarm off keeps its history. A Swarm has no Lead.
 
 **Peer conversation**:

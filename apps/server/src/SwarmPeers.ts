@@ -1,5 +1,6 @@
 import {
   localPlace,
+  type PlanEdit,
   type Swarm,
   type SwarmMember,
   type SwarmMessage,
@@ -22,6 +23,54 @@ export interface PeerCaller {
 
 const refused = () =>
   new ThreadError({ message: "Only a joined peer can do that in its own Swarm." })
+
+const revisePlan = (current: Swarm, { planVersion, summary, changes }: PlanEdit) =>
+  Effect.gen(function* () {
+    if (current.planVersion !== planVersion)
+      return yield* new ThreadError({
+        message: "The plan changed. Read the latest plan and reconcile your edits.",
+      })
+
+    if (summary === undefined && !changes)
+      return yield* new ThreadError({ message: "Provide a summary or assignment changes." })
+
+    const assignments = { ...current.plan.assignments }
+    const seen = new Set<string>()
+
+    for (const { threadId, assignment } of changes ?? []) {
+      const member = memberOf(current, threadId)
+
+      if (!member || seen.has(threadId) || (assignment && member.state !== "joined"))
+        return yield* new ThreadError({
+          message: "Use each owner once and assign work only to joined peers.",
+        })
+      seen.add(threadId)
+
+      if (!assignment) delete assignments[threadId]
+      else {
+        if ((assignment.progress === "blocked") !== (assignment.blocker !== null))
+          return yield* new ThreadError({ message: "Supply a blocker only for blocked work." })
+        assignments[threadId] = assignment
+      }
+    }
+
+    return {
+      ...current,
+      plan: { summary: summary ?? current.plan.summary, assignments },
+      planVersion: planVersion + 1,
+    }
+  })
+
+export const reviseFromUser = (
+  store: SwarmStore["Service"],
+  { id, ...input }: PlanEdit & { id: string },
+) =>
+  swarmWork
+    .exclusive(
+      id,
+      store.update(id, (current) => revisePlan(current, input)),
+    )
+    .pipe(Effect.map(({ planVersion }) => ({ planVersion })))
 
 const make = Effect.gen(function* () {
   const store = yield* SwarmStore
@@ -105,18 +154,11 @@ const make = Effect.gen(function* () {
       asPeer(caller, (swarm) =>
         changeMember(swarm, caller.threadId, { doing }).pipe(Effect.asVoid),
       ),
-    revise: (caller: PeerCaller, version: number, plan: string) =>
+    revise: (caller: PeerCaller, input: PlanEdit) =>
       asPeer(caller, (swarm) =>
-        edit(swarm, caller.threadId, (current) =>
-          version === current.planVersion
-            ? Effect.succeed({ ...current, plan, planVersion: version + 1 })
-            : Effect.fail(
-                new ThreadError({
-                  message:
-                    "A peer revised the plan. Call swarm_read and reconcile their changes before retrying.",
-                }),
-              ),
-        ).pipe(Effect.map(({ planVersion }) => ({ planVersion }))),
+        edit(swarm, caller.threadId, (current) => revisePlan(current, input)).pipe(
+          Effect.map(({ planVersion }) => ({ planVersion })),
+        ),
       ),
     recruit: (caller: PeerCaller, proposal: SwarmPeer & { readonly purpose: string }) =>
       asPeer(caller, (swarm) =>
@@ -148,6 +190,7 @@ const make = Effect.gen(function* () {
             .digest("hex")
 
           const post = {
+            planVersion: swarm.planVersion,
             id,
             audience,
             text,

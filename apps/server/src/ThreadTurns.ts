@@ -67,7 +67,7 @@ export interface ClaimedThread {
   readonly withDelivery: (deliver: Effect.Effect<Delivery>) => Effect.Effect<Delivery, ThreadError>
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError>
   readonly settings: TurnSettings
-  readonly brief: Effect.Effect<TurnBrief, ThreadError>
+  readonly brief: (turnId: string) => Effect.Effect<TurnBrief, ThreadError>
   readonly prepareHost: Effect.Effect<ThreadHost, ThreadError>
   readonly connectedHost: Effect.Effect<Option.Option<ThreadHost>>
 }
@@ -333,7 +333,9 @@ export class ThreadTurns extends Context.Service<
           Effect.all(
             [
               thread.ensureStarted(client),
-              thread.brief.pipe(Effect.flatMap((brief) => delivered(sent, sent.feedback, brief))),
+              thread
+                .brief(turnId)
+                .pipe(Effect.flatMap((brief) => delivered(sent, sent.feedback, brief))),
             ],
             { concurrency: "unbounded" },
           ).pipe(

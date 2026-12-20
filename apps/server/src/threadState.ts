@@ -36,7 +36,11 @@ export type ThreadWrite =
   | { readonly type: "enqueue"; readonly message: QueuedMessage }
   | { readonly type: "prepend"; readonly messages: ReadonlyArray<QueuedMessage> }
   | { readonly type: "dequeue"; readonly queuedId: string }
-  | { readonly type: "startTogether"; readonly deliveryIds: ReadonlyArray<string> }
+  | {
+      readonly type: "startTogether"
+      readonly head: string
+      readonly deliveryIds: ReadonlyArray<string>
+    }
 
 export interface CanceledFrom {
   readonly canceled: number
@@ -90,7 +94,7 @@ const startHead = (head: QueuedMessage, queue: ReadonlyArray<QueuedMessage>): Th
     writes: [
       ...batch.map(({ id }) => ({ type: "dequeue" as const, queuedId: id })),
       startSent({ ...head, message: batch.map((item) => item.message).join("\n\n") }),
-      { type: "startTogether", deliveryIds: batch.slice(1).map(({ id }) => id) },
+      { type: "startTogether", head: head.id, deliveryIds: batch.slice(1).map(({ id }) => id) },
     ],
   }
 }

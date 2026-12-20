@@ -950,7 +950,7 @@ export class Transcripts extends Context.Service<
             }
 
             case "startTogether":
-              yield* writing(sql`UPDATE swarm_delivery SET state = 'started', problem = NULL
+              yield* writing(sql`UPDATE swarm_delivery SET state = 'started', problem = NULL, batch_head = ${write.head}
                 WHERE thread_id = ${threadId} AND id IN ${sql.in(write.deliveryIds)}`)
               break
 

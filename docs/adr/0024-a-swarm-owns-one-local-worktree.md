@@ -10,7 +10,9 @@ same launch id identifies the same Swarm on retry. Its worktree is allocated onc
 Leaving or removing one member never removes the checkout, even for the last member.
 Deleting a dirty worktree requires an explicit user choice.
 
-The first peer proposes a plan. Everyone may revise it. Peers coordinate conflicting
+The first peer proposes a plan. The user and joined peers can revise the summary
+and assignments. A handoff changes both owners in one version-checked edit.
+Assignments survive departures and grant no exclusive access. Peers coordinate conflicting
 edits and Git operations in the peer conversation. Once the user authorizes a commit,
 one peer checks the staged diff and commits only the agreed changes. This is cooperative.
 A separate branch per peer would require a second integration step and hide work in progress.
@@ -21,6 +23,8 @@ Membership grants no Lead powers (ADR 0022). Peer messages do not create Started
 Subscriptions (ADR 0020). Public answers and activity updates start no Turns.
 The user can send in either conversation. Peer requests target one joined member or
 all other joined members at send time. Consecutive queued requests from the same peer
-can share a Turn and retain individual receipts.
+can share a Turn and retain individual receipts and send-time plan versions. Before
+acting, each recipient checks current ownership and completion for every request.
+A plan change alone cannot invalidate unrelated instructions.
 Turning a Swarm off cancels pending peer deliveries, preserves the history and lets
 running Turns finish. Turning it on does not restart the work.

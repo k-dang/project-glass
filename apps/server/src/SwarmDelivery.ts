@@ -100,7 +100,10 @@ const make = Effect.gen(function* () {
       swarmWork.exclusive(
         id,
         Effect.gen(function* () {
-          return yield* send(yield* store.find(id), {
+          const swarm = yield* store.find(id)
+
+          return yield* send(swarm, {
+            planVersion: swarm.planVersion,
             id: messageId,
             ...post,
             author: null,

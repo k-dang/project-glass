@@ -1,5 +1,6 @@
 import {
   MessageText,
+  PlanEdit,
   Swarm,
   SwarmMember,
   SwarmMessage,
@@ -44,8 +45,8 @@ export const SwarmTools = Toolkit.make(
   }).annotateMerge(peerAction),
   Tool.make("swarm_revise_plan", {
     description:
-      "Replace the shared plan using the planVersion you last read. Reconcile other peers' changes if it has moved.",
-    parameters: Schema.Struct({ planVersion: Schema.Int, plan: MessageText }),
+      "Edit the Markdown summary or specific owners by Thread ID at the last read planVersion. For a handoff include both changes together: clear the old assignment with null and set the new one. Reconcile conflicts via swarm_read.",
+    parameters: PlanEdit,
     success: Schema.Struct({ planVersion: Schema.Int }),
     failure: GlassToolFailure,
   }).annotateMerge(peerAction),
@@ -102,8 +103,7 @@ export const SwarmToolHandlers = SwarmTools.toLayer(
       swarm_read: () => call(peers.read),
       swarm_join: () => call(peers.join),
       swarm_leave: () => call(peers.leave).pipe(Effect.as({ saved: true as const })),
-      swarm_revise_plan: ({ plan, planVersion }) =>
-        call((caller) => peers.revise(caller, planVersion, plan)),
+      swarm_revise_plan: (input) => call((caller) => peers.revise(caller, input)),
       swarm_doing: ({ doing }) =>
         call((caller) => peers.doing(caller, doing)).pipe(Effect.as({ saved: true as const })),
       swarm_recruit: (input) => call((caller) => peers.recruit(caller, input)),

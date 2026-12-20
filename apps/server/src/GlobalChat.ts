@@ -193,7 +193,7 @@ export class GlobalChat extends Context.Service<
             withDelivery: identity,
             ensureStarted: start(sessionId),
             settings: { ...choice, permissionMode: null },
-            brief: Effect.succeed({}),
+            brief: () => Effect.succeed({}),
             prepareHost: host.client,
             connectedHost: host.running,
           })),

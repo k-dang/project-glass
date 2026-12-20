@@ -43,7 +43,7 @@ const swarm: Swarm = {
   createdAt: thread.createdAt,
   on: true,
   prepared: true,
-  plan: "Check the cursor first",
+  plan: { summary: "Check the cursor first", assignments: {} },
   planVersion: 1,
   members: [first, second],
 }
@@ -55,6 +55,7 @@ const post: SwarmMessage = {
   audience: "public",
   text: "I reproduced the bug.",
   sentAt: thread.createdAt,
+  planVersion: 1,
   deliveries: [],
 }
 
@@ -82,6 +83,71 @@ const open = (initial: Swarm, handlers: Partial<Handlers> = {}) => {
 }
 
 const button = (name: string | RegExp) => screen.findByRole("button", { name })
+
+it("keeps a conflicting draft and hands off both owner rows at the reviewed version", async () => {
+  const edits: Array<HeldCall<"ReviseSwarmPlan">> = []
+  const assignment = { work: "Trace", progress: "planned", blocker: null } as const
+
+  const current = {
+    ...swarm,
+    plan: { ...swarm.plan, assignments: { [first.threadId]: assignment } },
+  }
+
+  const { user, update } = open(current, { ReviseSwarmPlan: hold(edits) })
+  await user.click(await button(/Shared plan/))
+  await user.click(await button("Edit assignment for pi 1"))
+  await user.type(screen.getByRole("textbox", { name: "Assignment" }), " recovery")
+  await createAgent().act({ steps: [{ ref: "Owner", action: "setValue", args: [second.name] }] })
+  await update({ ...current, planVersion: 2 })
+  await user.click(await button("Keep draft for version 2"))
+  await user.click(await button("Save"))
+  const call = await next(edits)
+  expect(call.payload).toEqual({
+    id: swarm.id,
+    planVersion: 2,
+    changes: [
+      { threadId: first.threadId, assignment: null },
+      { threadId: second.threadId, assignment: { ...assignment, work: "Trace recovery" } },
+    ],
+  })
+  call.answer(Effect.succeed({ planVersion: 3 }))
+})
+
+it("never clears work that arrived on the original owner while choosing another peer", async () => {
+  const edits: Array<HeldCall<"ReviseSwarmPlan">> = []
+  const { user, update } = open(swarm, { ReviseSwarmPlan: hold(edits) })
+
+  const chooseSecond = async () => {
+    await user.click(await button("Edit assignment for pi 1"))
+    await createAgent().act({ steps: [{ ref: "Owner", action: "setValue", args: [second.name] }] })
+  }
+
+  await user.click(await button(/Shared plan/))
+  await chooseSecond()
+  await user.type(screen.getByRole("textbox", { name: "Assignment" }), "Review")
+  const assignment = { work: "Trace", progress: "planned", blocker: null } as const
+
+  const assignFirst = (planVersion: number, work: string) =>
+    update({
+      ...swarm,
+      planVersion,
+      plan: { ...swarm.plan, assignments: { [first.threadId]: { ...assignment, work } } },
+    })
+
+  await assignFirst(2, "Trace")
+  await user.click(await button("Keep draft for version 2"))
+  await user.click(await button("Save"))
+  const call = await next(edits)
+  expect(call.payload.changes).toEqual([
+    { threadId: second.threadId, assignment: { ...assignment, work: "Review" } },
+  ])
+  call.answer(Effect.succeed({ planVersion: 3 }))
+  await chooseSecond()
+  await assignFirst(4, "Verify")
+  await screen.findByText(/This assignment changed/)
+  expect(await button("Save")).toHaveProperty("disabled", true)
+  expect(await button("Clear assignment")).toHaveProperty("disabled", true)
+})
 
 it("launches fresh peers of the same kind and retries the same request without reserving a second swarm", async () => {
   const requests: Array<HeldCall<"StartSwarm">> = []
@@ -162,7 +228,7 @@ it("keeps member transcripts and peer chatter out of the group and never broaden
   await user.type(peerBox, "Run tests")
   await user.click(await button("Close the Peer conversation"))
   await user.click(await button(/Shared plan/))
-  await shared.findByText(swarm.plan)
+  await shared.findByText(swarm.plan.summary)
 
   const agent = createAgent()
   expect(agent.snapshot().find((entry) => entry.label === "Send to")).toMatchObject({

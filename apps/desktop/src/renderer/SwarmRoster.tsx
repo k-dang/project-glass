@@ -14,7 +14,7 @@ import { settledProblem } from "./problems"
 import { activeLookOf, finishedLook, StandingIcon, standingsAtom } from "./standing"
 import { joined, peerName, retrySwarmAtom } from "./swarmArea"
 import { PeerModel, RecruitActions } from "./SwarmRecruit"
-import { ThreadMarkdown } from "./TurnParts"
+import { SharedPlan } from "./SharedPlan"
 
 const states = {
   proposed: "Awaiting approval",
@@ -207,13 +207,7 @@ export function SwarmRoster({
           />
         </CollapsibleTrigger>
         <CollapsibleContent className="p-2 text-sm wrap-anywhere">
-          {swarm.plan ? (
-            <ThreadMarkdown text={swarm.plan} />
-          ) : (
-            <p className="text-muted-foreground">
-              {swarm.members[0].name} can propose the first plan. Any peer can revise it.
-            </p>
-          )}
+          <SharedPlan swarm={swarm} />
         </CollapsibleContent>
       </Collapsible>
     </div>

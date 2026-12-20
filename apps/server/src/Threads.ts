@@ -792,20 +792,22 @@ export class Threads extends Context.Service<
             ),
         )
 
-      const turnBrief = ({ id, name, swarmId, lead }: Thread): ClaimedThread["brief"] => {
-        if (swarmId !== null)
-          return swarms.find(swarmId).pipe(
-            Effect.flatMap((swarm) => conversation.brief(swarm, id)),
-            Effect.map((swarm) => ({ swarm })),
-          )
+      const turnBrief =
+        ({ id, name, swarmId, lead }: Thread): ClaimedThread["brief"] =>
+        (turnId) => {
+          if (swarmId !== null)
+            return swarms.find(swarmId).pipe(
+              Effect.flatMap((swarm) => conversation.brief(swarm, id, turnId)),
+              Effect.map((swarm) => ({ swarm })),
+            )
 
-        if (lead !== null)
-          return leadNotes
-            .text(id, MANDATE_NOTE)
-            .pipe(Effect.map((mandate) => ({ mandate: { name, mandate } })))
+          if (lead !== null)
+            return leadNotes
+              .text(id, MANDATE_NOTE)
+              .pipe(Effect.map((mandate) => ({ mandate: { name, mandate } })))
 
-        return Effect.succeed({})
-      }
+          return Effect.succeed({})
+        }
 
       const threadOf = (row: PlacedThread): ClaimedThread => {
         const hosting = hostingOf(row)

@@ -176,7 +176,7 @@ export class SwarmStore extends Context.Service<
                 createdAt,
                 prepared: false,
                 on: true,
-                plan: "",
+                plan: { summary: "", assignments: {} },
                 planVersion: 0,
                 members: Arr.map(peers, (peer, index) => newMember(peer, index + 1, createdAt)),
               }

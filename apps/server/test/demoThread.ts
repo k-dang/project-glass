@@ -243,7 +243,8 @@ const swarmCalls = (text: string): ReadonlyArray<Tool> => {
       return [
         glassTool("swarm_revise_plan", {
           planVersion: 0,
-          plan: "1. Reproduce the disconnect while a Turn is running.\n2. Resume from the last saved event.\n3. Check that every Turn appears exactly once.",
+          summary:
+            "1. Reproduce the disconnect while a Turn is running.\n2. Resume from the last saved event.\n3. Check that every Turn appears exactly once.",
         }),
         glassTool("swarm_doing", { doing: "Tracing event replay" }),
         glassTool("swarm_send", {

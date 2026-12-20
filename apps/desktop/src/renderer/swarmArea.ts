@@ -1,5 +1,6 @@
 import {
   type NewSwarm,
+  type PlanEdit,
   type Swarm,
   type SwarmMember,
   type SendSwarmMessage,
@@ -25,6 +26,12 @@ export const startSwarmAtom = backendRuntime.fn((input: NewSwarm, get) =>
         Effect.ignore,
       ),
     ),
+  ),
+)
+
+export const revisePlanAtom = Atom.family((id: string) =>
+  backendRuntime.fn((edit: PlanEdit) =>
+    Backend.use((backend) => backend.ReviseSwarmPlan({ id, ...edit })),
   ),
 )
 

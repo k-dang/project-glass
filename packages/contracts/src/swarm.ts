@@ -35,6 +35,29 @@ export const SwarmMember = Schema.Struct({
 
 export type SwarmMember = typeof SwarmMember.Type
 
+export const Assignment = Schema.Struct({
+  work: MessageText,
+  progress: Schema.Literals(["planned", "in progress", "blocked", "done"]),
+  blocker: Schema.NullOr(MessageText),
+})
+
+export type Assignment = typeof Assignment.Type
+
+export const PlanEdit = Schema.Struct({
+  planVersion: Schema.Int,
+  summary: Schema.optionalKey(Schema.String),
+  changes: Schema.optionalKey(
+    Schema.NonEmptyArray(
+      Schema.Struct({
+        threadId: Schema.String,
+        assignment: Schema.NullOr(Assignment),
+      }),
+    ),
+  ),
+})
+
+export type PlanEdit = typeof PlanEdit.Type
+
 export const Swarm = Schema.Struct({
   id: NewSwarm.fields.id,
   repository: FollowedRepository,
@@ -44,7 +67,10 @@ export const Swarm = Schema.Struct({
   createdAt: Schema.DateTimeUtcFromString,
   prepared: Schema.Boolean,
   on: Schema.Boolean,
-  plan: Schema.String,
+  plan: Schema.Struct({
+    summary: Schema.String,
+    assignments: Schema.Record(Schema.String, Assignment),
+  }),
   planVersion: Schema.Int,
   members: Schema.NonEmptyArray(SwarmMember),
 })
@@ -57,6 +83,7 @@ export const SwarmPost = Schema.Struct({
   audience: Schema.Literals(["public", "peers"]),
   recipient: Schema.NullOr(Schema.String),
   text: MessageText,
+  planVersion: Schema.NullOr(Schema.Int),
   sentAt: Schema.DateTimeUtcFromString,
 })
 

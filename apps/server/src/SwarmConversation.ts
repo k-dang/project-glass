@@ -158,19 +158,35 @@ const make = Effect.gen(function* () {
       apply: () => notify(id),
     })
 
-  const brief = (swarm: Swarm, self: string) => {
+  const brief = (swarm: Swarm, self: string, turnId: string) => {
     const member = memberOf(swarm, self)
 
     if (!swarm.on || !member || (member.state !== "invited" && member.state !== "joined"))
       return Effect.succeed(JSON.stringify({ self, on: swarm.on, state: member?.state }))
 
-    return select(swarm.id, sql`AND ${sharedHistory(self)}`, 20).pipe(
-      Effect.map((messages) =>
+    return Effect.all(
+      [
+        select(swarm.id, sql`AND ${sharedHistory(self)}`, 20),
+        select(
+          swarm.id,
+          sql`AND EXISTS (SELECT 1 FROM swarm_delivery d
+        WHERE d.message_id = m.id AND d.thread_id = ${self}
+        AND (d.id = ${turnId} OR d.batch_head = ${turnId}))`,
+        ),
+      ],
+      { concurrency: 2 },
+    ).pipe(
+      Effect.map(([messages, requests]) =>
         JSON.stringify({
           self,
           on: swarm.on,
           objective: swarm.objective,
           firstProposer: swarm.members[0].threadId,
+          requests: requests.map(({ text, planVersion }) => ({
+            text,
+            planVersion,
+            checkOwnership: planVersion !== swarm.planVersion,
+          })),
           plan: swarm.plan,
           planVersion: swarm.planVersion,
           members: swarm.members.map(({ threadId, name, state, doing, purpose, invitedBy }) => ({

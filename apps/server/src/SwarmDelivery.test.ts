@@ -82,9 +82,24 @@ it.live(
       const f = yield* started
       yield* f.send(f.second, "hold:active")
       yield* f.transcript(f.second, holding)
-      const sent = yield* f.direct("Verify the fix")
+      const work = "Implement the formatter"
+      const assignment = { work, progress: "in progress", blocker: null } as const
+      yield* f.client.ReviseSwarmPlan({
+        id: f.id,
+        planVersion: 0,
+        changes: [{ threadId: f.second, assignment }],
+      })
+      const sent = yield* f.direct(work)
       const receipt = sent.deliveries[0]!
       assert.equal(receipt.state, "queued")
+      yield* f.client.ReviseSwarmPlan({
+        id: f.id,
+        planVersion: 1,
+        changes: [
+          { threadId: f.second, assignment: null },
+          { threadId: f.first, assignment: { ...assignment, progress: "done" } },
+        ],
+      })
       const followUp = yield* f.direct("Include the restart case")
       const increase = { threadId: f.second, permissionMode: "bypassPermissions" } as const
       assert.isTrue(yield* Effect.isFailure(f.client.ChangePermissionMode(increase)))
@@ -99,6 +114,13 @@ it.live(
       )
 
       const turns = yield* f.transcript(f.second, settled(3), backend)
+      const prompt = output(turns[2])
+      assert.include(prompt, JSON.stringify({ text: work, planVersion: 1, checkOwnership: true }))
+      assert.include(
+        prompt,
+        JSON.stringify({ text: followUp.text, planVersion: 2, checkOwnership: false }),
+      )
+      assert.include(prompt, JSON.stringify({ [f.first]: { ...assignment, progress: "done" } }))
       assert.equal(turns[2]?.id, updated?.deliveries[0]?.id)
       assert.equal(turns[2]?.message, `${sent.text}\n\n${followUp.text}`)
       assert.equal(other?.deliveries[0]?.state, "started")

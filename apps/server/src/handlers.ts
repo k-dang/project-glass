@@ -16,6 +16,7 @@ import { Asks } from "./Asks"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Reports } from "./Reports"
 import { Threads } from "./Threads"
+import { reviseFromUser } from "./SwarmPeers"
 import { SwarmLaunch } from "./SwarmLaunch"
 import { SwarmStore } from "./SwarmStore"
 import { SwarmConversation } from "./SwarmConversation"
@@ -288,6 +289,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       CreateThread: (input) => threads.create(input),
       WatchSwarms: tracingValues(() => swarms.watch()),
       WatchSwarmMessages: tracingValues(({ id }) => conversation.watch(id)),
+      ReviseSwarmPlan: (input) => reviseFromUser(swarms, input),
       SendSwarmMessage: delivery.fromUser,
       ReviewSwarmRecruit: ({ id, threadId, approve }) => swarmLaunch.review(id, threadId, approve),
       StartSwarm: (input) => swarmLaunch.start(input),
