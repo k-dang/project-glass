@@ -89,7 +89,7 @@ import { ModelPicker } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
 import { ProblemAlert } from "./ProblemAlert"
 import { type Problem, problemText, settledProblem, streamProblem } from "./problems"
-import { flushPlaces, rememberPlace } from "./savedPlace"
+import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
 import { BrowserLinks, BrowserPane, type BrowserPaneHandle } from "./BrowserPane"
@@ -150,8 +150,6 @@ export function ThreadViews(props: { threadId: string | null }) {
   useEffect(() => {
     if (listedShown) rememberPlace(registry, { area: "threads", threadId })
   }, [registry, listedShown, threadId])
-
-  useEffect(() => () => flushPlaces(registry), [registry])
 
   return (
     <ThreadDetailsIsland>
