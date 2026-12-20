@@ -350,6 +350,20 @@ export const reloadPullRequest = async (registry: AtomRegistry.AtomRegistry) => 
   }
 }
 
+export const leftPullRequestRoute = (
+  current: { readonly routeId: string; readonly params: unknown },
+  next: { readonly routeId: string; readonly params: unknown },
+) => {
+  if (current.routeId !== "/reviews/$owner/$repo/$number") return false
+
+  if (next.routeId !== "/reviews/$owner/$repo/$number") return true
+
+  const from = decodePullRequestParams(current.params)
+  const to = decodePullRequestParams(next.params)
+
+  return Option.isSome(from) && Option.isSome(to) && !sameRef(from.value, to.value)
+}
+
 export const leavesPullRequest = (
   registry: AtomRegistry.AtomRegistry,
   next: { readonly routeId: string; readonly params: unknown },

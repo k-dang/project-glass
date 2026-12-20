@@ -41,9 +41,11 @@ import {
   confirmLeave,
   discardPromptAtom,
   leavesPullRequest,
+  leftPullRequestRoute,
   listSearchAtom,
   reviewsLinkAtom,
 } from "./reviewsArea"
+import { flushPlaces } from "./savedPlace"
 import { RailResourceUsage, railResourceUsageAtom } from "./ResourceUsage"
 import { ShellPanelSlot, ShellTitleSlot, useShellSlot } from "./shellSlots"
 import { ShortcutsDialog } from "./ShortcutsDialog"
@@ -101,6 +103,8 @@ export function AppShell() {
 
   const current = useMatch({ from: "/reviews/$owner/$repo/$number", shouldThrow: false })?.params
 
+  useEffect(() => () => flushPlaces(registry), [registry])
+
   useEffect(() => {
     const load = () =>
       void import("./GlobalChatDialog").then((module) =>
@@ -156,8 +160,11 @@ export function AppShell() {
 
   useBlocker({
     enableBeforeUnload: false,
-    shouldBlockFn: async ({ next }) =>
-      leavesPullRequest(registry, next) && !(await confirmLeave(registry)),
+    shouldBlockFn: async ({ current: from, next }) => {
+      if (leftPullRequestRoute(from, next)) flushPlaces(registry)
+
+      return leavesPullRequest(registry, next) && !(await confirmLeave(registry))
+    },
   })
 
   return (

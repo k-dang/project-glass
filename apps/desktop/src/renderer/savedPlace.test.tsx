@@ -7,6 +7,7 @@ import {
   type TourState,
 } from "@glass/contracts"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import type { UserEvent } from "@testing-library/user-event"
 import { Effect, Option, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { afterEach, expect, it, vi } from "vite-plus/test"
@@ -368,6 +369,41 @@ it("updates the Saved place immediately and writes only the latest destination a
   expect(writes).toEqual([])
 
   await waitFor(() => expect(writes.map(({ destination: value }) => value)).toEqual([last]))
+})
+
+it.each([
+  {
+    leave: "Dashboard",
+    go: (user: UserEvent) => user.click(screen.getByRole("link", { name: "Dashboard" })),
+    arrived: () => screen.findByRole("main", { name: "Dashboard" }),
+  },
+  {
+    leave: "Activity",
+    go: (user: UserEvent) => user.click(screen.getByRole("link", { name: "Activity" })),
+    arrived: () => screen.findByRole("main", { name: "Activity" }),
+  },
+  {
+    leave: "Back to PRs",
+    go: (user: UserEvent) => user.click(screen.getByRole("button", { name: "Back to PRs" })),
+    arrived: () => screen.findByRole("textbox", { name: "Open a PR" }),
+  },
+])("writes the pending reviews Saved place when leaving to $leave", async ({ go, arrived }) => {
+  const saves: Array<HeldCall<"SavePlace">> = []
+  const { user } = mount([destination], { handlers: { SavePlace: hold(saves) } })
+
+  await user.click(await screen.findByRole("link", { name: /^Continue / }))
+  ;(await next(saves)).proceed()
+  await user.click(await screen.findByRole("tab", { name: "Overview" }))
+  expect(saves).toHaveLength(0)
+
+  await go(user)
+  const flushed = await next(saves)
+  expect(flushed.payload.destination).toMatchObject({
+    area: "reviews",
+    position: { tab: "overview" },
+  })
+  flushed.proceed()
+  await arrived()
 })
 
 it("flushes a pending Saved place without waiting for the debounce", async () => {
