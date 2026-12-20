@@ -132,9 +132,20 @@ const endingTurn = (turnEnded: Deferred.Deferred<void>) => () =>
     ),
   )
 
+const setViewport = (width: number, height: number) => {
+  // SAFETY: these tests run in happy-dom, whose Window exposes setViewport on happyDOM.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions
+  const happyWindow = window as unknown as {
+    happyDOM: { setViewport: (viewport: { width: number; height: number }) => void }
+  }
+
+  happyWindow.happyDOM.setViewport({ width, height })
+}
+
 afterEach(() => {
   cleanup()
   window.history.replaceState(null, "", "#/")
+  setViewport(1024, 768)
 })
 
 const openAttachment = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -394,6 +405,89 @@ it("selects lines with Shift+Arrow keys and starts a Feedback note on them with 
   await user.click(within(region).getByRole("button", { name: "Add note" }))
 
   expect(await within(region).findByText("Rename A")).toBeTruthy()
+})
+
+it("does not read Changes while pinned Details are hidden, then shows them when Details open", async () => {
+  setViewport(1280, 800)
+
+  const snapshot = Deferred.makeUnsafe<TranscriptUpdate>()
+  const read = vi.fn<Handlers["GetThreadChanges"]>(() => Effect.succeed(oneFile))
+
+  const finished = {
+    ...runningTurn("Finished work"),
+    ended: { at: sentAt, ending: TurnDone.make({}) },
+  }
+
+  const { user } = mountThread({
+    handlers: {
+      WatchTranscript: () => Stream.fromEffect(Deferred.await(snapshot)),
+      GetThreadChanges: read,
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Hide details" }))
+  expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull()
+
+  Deferred.doneUnsafe(
+    snapshot,
+    Exit.succeed(TranscriptSnapshot.make({ turns: [finished], queued: [], status: null })),
+  )
+  await screen.findByText("Finished work")
+  expect(read).not.toHaveBeenCalled()
+
+  await user.click(screen.getByRole("button", { name: "Show details" }))
+  expect(
+    await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
+  ).toBeTruthy()
+  expect(read).toHaveBeenCalledTimes(1)
+
+  await user.click(screen.getByRole("button", { name: "Changes 1 line added, 1 line removed" }))
+  const region = await screen.findByRole("complementary", { name: "Changes" })
+  expect(await within(region).findByText("1 file changed")).toBeTruthy()
+})
+
+it("does not read Changes when a Turn ends while pinned Details stay hidden", async () => {
+  setViewport(1280, 800)
+
+  const snapshot = Deferred.makeUnsafe<TranscriptUpdate>()
+  const turnEnded = Deferred.makeUnsafe<void>()
+  const read = vi.fn<Handlers["GetThreadChanges"]>(() => Effect.succeed(oneFile))
+
+  const { user } = mountThread({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.concat(
+          Stream.fromEffect(Deferred.await(snapshot)),
+          Stream.fromEffect(Deferred.await(turnEnded)).pipe(
+            Stream.as(
+              TurnEnded.make({ turnId: "t", ended: { at: sentAt, ending: TurnDone.make({}) } }),
+            ),
+          ),
+        ).pipe(Stream.concat(Stream.never)),
+      GetThreadChanges: read,
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Hide details" }))
+
+  Deferred.doneUnsafe(
+    snapshot,
+    Exit.succeed(
+      TranscriptSnapshot.make({ turns: [runningTurn("Work")], queued: [], status: null }),
+    ),
+  )
+  await screen.findByRole("button", { name: "Stop" })
+  expect(read).not.toHaveBeenCalled()
+
+  Deferred.doneUnsafe(turnEnded, Exit.void)
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull())
+  expect(read).not.toHaveBeenCalled()
+
+  await user.click(screen.getByRole("button", { name: "Show details" }))
+  expect(
+    await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
+  ).toBeTruthy()
+  expect(read).toHaveBeenCalledTimes(1)
 })
 
 it("reads Changes once when opening a Thread with a finished Turn", async () => {
