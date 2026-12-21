@@ -26,7 +26,7 @@ export const fixedSettings = (harnesses: HarnessSettings) => {
     SettingsStore.of({
       read: () => Effect.succeed(settings),
       update: () => Effect.die("This test does not change settings"),
-      changes: Stream.never,
+      harnessChanges: Stream.never,
     }),
   )
 }

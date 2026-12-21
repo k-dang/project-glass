@@ -13,7 +13,6 @@ import {
   Layer,
   Option,
   Predicate,
-  Result,
   Schema,
   type Scope,
   Stream,
@@ -25,7 +24,7 @@ import { argumentLength, launchCommand } from "./processes"
 import { type AgentTools, claudeTaskFlags, isolatedPiResources, piTaskFlags } from "./agentTools"
 import { parsePiModelId } from "./piModelId"
 import { SettingsStore } from "./SettingsStore"
-import { piExited, restrictionsFailed, warn } from "./diagnosticLog"
+import { agentExited, warn } from "./diagnosticLog"
 
 export interface AgentTask<A> {
   readonly subject: string
@@ -129,27 +128,7 @@ const startFailure = (name: string) => (error: { readonly reason: unknown }) => 
   )
 }
 
-const claudeFlags = [
-  "--strict-mcp-config",
-  "--no-session-persistence",
-  "--disable-slash-commands",
-] as const
-
-const claudeRequiredFlags = [
-  ...claudeFlags,
-  "--restricted",
-  "--setting-sources",
-  "--tools",
-  "--json-schema",
-] as const
-
-const missingClaudeFlags = (help: string) => {
-  const options = new Set(
-    Array.from(help.matchAll(/^ *(?:-\w, )?(--[\w-]+)(?= {2,}| <| \[|$)/gm), ([, flag]) => flag),
-  )
-
-  return claudeRequiredFlags.filter((flag) => !options.has(flag))
-}
+const claudeFlags = ["--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"]
 
 const listsModel = (listing: string, model: PiModel) => {
   const [header = "", ...rows] = listing.split("\n")
@@ -228,20 +207,19 @@ const runnerStrategies = Effect.gen(function* () {
         invocation.args,
         task.checkout,
         invocation.prompt,
-      ).pipe(
-        Effect.mapError(() =>
-          agentFailure("failed", "Claude Code could not start. Check your installation.", engine),
-        ),
-      )
+      ).pipe(Effect.mapError(startFailure(claudeCodeName)))
 
       const envelope = Option.getOrNull(yield* decodeClaude(result.stdout).pipe(Effect.option))
 
-      if (result.code !== 0 || envelope?.is_error)
+      if (result.code !== 0 || envelope?.is_error) {
+        yield* agentExited(result.code)
+
         return yield* agentFailure(
           runnerFailureReason(`${result.stderr}\n${envelope?.result ?? ""}`),
-          `Claude Code could not write the ${task.subject}. Check its login and model availability, then try again.`,
+          `Claude Code could not write the ${task.subject}. Check that it is up to date, signed in, and can use this model, then try again.`,
           engine,
         )
+      }
 
       const answer = envelope === null ? undefined : invocation.pick(envelope)
 
@@ -251,50 +229,6 @@ const runnerStrategies = Effect.gen(function* () {
         Effect.catch(() => unusable("The agent returned an answer in the wrong format")),
       )
     })
-
-  const claudeReady = Schema.decodeUnknownEffect(
-    Schema.fromJsonString(Schema.Struct({ loggedIn: Schema.Boolean })),
-  )
-
-  const claudeRunner = Effect.fnUntraced(function* (engine: EngineSettings, claudeCommand: string) {
-    const cwd = yield* workingDirectory
-
-    const [status, help] = yield* Effect.all(
-      [
-        execute(claudeCommand, ["auth", "status", "--json"], cwd).pipe(Effect.result),
-        execute(claudeCommand, ["--help"], cwd).pipe(Effect.result),
-      ],
-      { concurrency: "unbounded" },
-    )
-
-    if (Result.isFailure(status)) return yield* startFailure(claudeCodeName)(status.failure)
-
-    const loginFailure = agentFailure(
-      "not-ready",
-      "Claude Code's login could not be verified. Run claude auth login.",
-    )
-
-    const ready = yield* claudeReady(status.success.stdout).pipe(
-      Effect.mapError(() => loginFailure),
-    )
-
-    if (!ready.loggedIn || status.success.code !== 0) return yield* loginFailure
-
-    if (Result.isFailure(help)) return yield* startFailure(claudeCodeName)(help.failure)
-
-    const missing = missingClaudeFlags(help.success.stdout)
-
-    if (help.success.code !== 0 || missing.length > 0) {
-      yield* restrictionsFailed(help.success.code, help.success.stdout.length, missing)
-
-      return yield* agentFailure(
-        "not-ready",
-        "Claude Code's required execution restrictions could not be verified. Update Claude Code and try again.",
-      )
-    }
-
-    return runClaudeCode(engine, claudeCommand)
-  })
 
   const decodePiCliEnd = Schema.decodeUnknownOption(
     Schema.fromJsonString(
@@ -349,7 +283,7 @@ const runnerStrategies = Effect.gen(function* () {
       )
 
       if (result.code !== 0) {
-        yield* piExited(result.code)
+        yield* agentExited(result.code)
 
         return yield* failed(runnerFailureReason(result.stderr))
       }
@@ -417,7 +351,7 @@ const runnerStrategies = Effect.gen(function* () {
     EngineHarness,
     (engine: EngineSettings, command: string) => Effect.Effect<Invoke, AgentFailure, Scope.Scope>
   > = {
-    "claude-code": claudeRunner,
+    "claude-code": (engine, command) => Effect.succeed(runClaudeCode(engine, command)),
     pi: piCliRunner,
   }
 

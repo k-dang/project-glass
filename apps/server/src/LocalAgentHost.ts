@@ -2,7 +2,6 @@ import {
   AgentHarness,
   HarnessChecking,
   HarnessOff,
-  HarnessSettings,
   type HarnessStatuses,
   harnessStatuses,
   HarnessUnusable,
@@ -92,8 +91,6 @@ const unavailable = () =>
   new ThreadError({
     message: "Glass couldn't start the process that runs Threads. Restart Glass and try again.",
   })
-
-const sameHarnesses = Schema.toEquivalence(HarnessSettings)
 
 const hostUrl = (port: number, path: string) => `http://127.0.0.1:${port}${path}`
 
@@ -485,9 +482,7 @@ export class LocalAgentHost extends Context.Service<
         Effect.asVoid,
       )
 
-      yield* settings.changes.pipe(
-        Stream.map(({ harnesses }) => harnesses),
-        Stream.changesWith(sameHarnesses),
+      yield* settings.harnessChanges.pipe(
         Stream.runForEach(() =>
           hostOrProblem.pipe(
             Effect.andThen(
