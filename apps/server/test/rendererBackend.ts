@@ -22,13 +22,12 @@ import { fetch } from "@effect/platform-node/Undici"
 import { Context, DateTime, Effect, Layer, References, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
-import { copyFileSync, mkdirSync } from "node:fs"
+import { mkdirSync } from "node:fs"
 import { mkdtemp, realpath } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type HostEvent, ReviewBrief } from "../src/agentHost/protocol"
-import { inject } from "vite-plus/test"
-import { databaseFile, DatabaseLive } from "../src/Database"
+import { DatabaseLive } from "../src/Database"
 import { reviewColumns } from "../src/reviewHosting"
 import { RecordJson, type SandboxRecord } from "../src/sandboxRecord"
 import type { serve } from "../src/server"
@@ -38,6 +37,7 @@ import { type FakeGitHub as StartedFakeGitHub, startFakeGitHub } from "./fakeGit
 import { VIEWER } from "./fakePullRequest"
 import { removeGlassHome } from "./glassHome"
 import { testConfig, testServer } from "./testServer"
+import { useMigratedDatabase } from "./useMigratedDatabase"
 
 export type SeedServices =
   | SqlClient.SqlClient
@@ -354,8 +354,7 @@ export const rendererBackend = ({ agentRunners, checkouts, seed }: RendererBacke
       )
 
       const dataDirectory = join(home, ".project-glass")
-      mkdirSync(dataDirectory)
-      copyFileSync(inject("migratedDatabase"), databaseFile(dataDirectory))
+      useMigratedDatabase(dataDirectory)
 
       const github = yield* startFakeGitHub()
 

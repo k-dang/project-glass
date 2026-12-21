@@ -5,7 +5,7 @@ import { Deferred, Effect, Fiber, FileSystem, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { gitIn } from "../test/gitRepositories"
+import { copiedFolder, gitIn } from "../test/gitRepositories"
 import { Git } from "./git"
 import { Changes } from "./Changes"
 
@@ -20,8 +20,7 @@ const temporaryFolder = Effect.gen(function* () {
   return yield* fs.makeTempDirectoryScoped({ prefix: "glass-changes-" })
 })
 
-const branchWithWork = Effect.gen(function* () {
-  const folder = yield* temporaryFolder
+const copyBranchWithWork = copiedFolder((folder) => {
   const write = (path: string, text: string) => writeFileSync(join(folder, path), text)
 
   gitIn(folder, "init", "--quiet", "--initial-branch=main")
@@ -40,9 +39,11 @@ const branchWithWork = Effect.gen(function* () {
   gitIn(folder, "add", "notes.md")
   write("notes.md", "unstaged\n")
   write("new.md", "new\n")
-
-  return folder
 })
+
+const branchWithWork = Effect.tap(temporaryFolder, (folder) =>
+  Effect.sync(() => copyBranchWithWork(folder)),
+)
 
 it.effect(
   "snapshots the working tree, staged or not, since the fork point, without touching the index",
@@ -158,6 +159,33 @@ it.effect("lists a file in a merge conflict once", () =>
     const changes = yield* Changes
 
     assert.deepStrictEqual(yield* changes.searchFiles(folder, ""), ["new.md", "notes.md"])
+  }).pipe(Effect.provide(ChangesLive)),
+)
+
+it.effect("reads a folder's branch, its head, and whether it changed anything since its base", () =>
+  Effect.gen(function* () {
+    const folder = yield* temporaryFolder
+    const changes = yield* Changes
+    gitIn(folder, "init", "--quiet", "--initial-branch=main")
+    gitIn(folder, "commit", "--quiet", "--allow-empty", "-m", "Start")
+    gitIn(folder, "switch", "--quiet", "-c", "work")
+    gitIn(folder, "commit", "--quiet", "--allow-empty", "-m", "Nothing")
+    const read = changes.readBranch(folder, "main")
+    const commit = gitIn(folder, "rev-parse", "HEAD")
+
+    assert.deepStrictEqual(yield* read, { branch: "work", commit, changed: false })
+
+    writeFileSync(join(folder, "draft.md"), "draft\n")
+    assert.deepStrictEqual(yield* read, { branch: "work", commit, changed: true })
+
+    gitIn(folder, "add", ".")
+    gitIn(folder, "commit", "--quiet", "-m", "Draft")
+    gitIn(folder, "switch", "--quiet", "--detach")
+    assert.deepStrictEqual(yield* read, {
+      branch: null,
+      commit: gitIn(folder, "rev-parse", "HEAD"),
+      changed: true,
+    })
   }).pipe(Effect.provide(ChangesLive)),
 )
 

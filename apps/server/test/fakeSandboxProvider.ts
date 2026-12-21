@@ -1,7 +1,6 @@
 import { AgentHarness } from "@glass/contracts"
-import { Predicate, Schema } from "effect"
-import { execFile, execFileSync, spawn } from "node:child_process"
-import { randomUUID } from "node:crypto"
+import { Schema } from "effect"
+import { execFileSync, spawn } from "node:child_process"
 import { once } from "node:events"
 import {
   copyFileSync,
@@ -12,11 +11,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs"
-import { removeFolder } from "../src/removeFolder.ts"
+import { removeFolder, shutDownHost } from "./glassHome.ts"
 import { connect, createServer, type Socket } from "node:net"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { promisify } from "node:util"
 import { isolatedGitEnv } from "../src/gitEnv.ts"
 import type { AgentModels, Plugin } from "@glass/plugin"
 import { hostPort } from "../src/agentHost/protocol.ts"
@@ -53,7 +51,6 @@ const INGRESS_PATH = "/fake-ingress"
 const HostFile = Schema.fromJsonString(
   Schema.Struct({
     pid: Schema.Int.check(Schema.isGreaterThan(0)),
-    launchId: Schema.String.check(Schema.isUUID()),
     port: Schema.Int,
     token: Schema.String,
   }),
@@ -162,79 +159,15 @@ const ingress = (folder: string) =>
     server.listen(0, "127.0.0.1", () => resolve(portOf(server)))
   })
 
-const execFileAsync = promisify(execFile)
-
-const launchArgument = (launchId: string) => `--glass-sandbox=${launchId}`
-
-const killAndAwaitExit = (pid: number, argument: string) =>
-  [
-    `$target = Get-Process -Id ${pid} -ErrorAction SilentlyContinue`,
-    "if (-not $target) { exit 0 }",
-    "$null = $target.Handle",
-    `$process = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}' -ErrorAction Stop`,
-    "if ($target.HasExited -or -not $process.CommandLine) { exit 0 }",
-    `if (-not $process.CommandLine.EndsWith(' ${argument}')) { exit 0 }`,
-    `taskkill /PID ${pid} /T /F | Out-Null`,
-    "if ($LASTEXITCODE -ne 0 -and -not $target.HasExited) { exit 1 }",
-    "$target.WaitForExit()",
-  ].join("; ")
-
-const killTree = async ({ pid, launchId }: typeof HostFile.Type) => {
-  const argument = launchArgument(launchId)
-
-  if (process.platform === "win32") {
-    await execFileAsync(
-      "powershell",
-      ["-NoProfile", "-NonInteractive", "-Command", killAndAwaitExit(pid, argument)],
-      { windowsHide: true },
-    )
-
-    return
-  }
-
-  const { stdout } = await execFileAsync("ps", ["-A", "-o", "pid=,ppid="])
-
-  const processes = stdout
-    .trim()
-    .split("\n")
-    .map((line) => {
-      const [child, parent] = line.trim().split(/\s+/)
-
-      return { pid: Number(child), parent: Number(parent) }
-    })
-
-  const command = await execFileAsync("ps", ["-ww", "-p", String(pid), "-o", "args="]).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (Number(error.code) === 1) return undefined
-      throw error
-    },
-  )
-
-  if (!command?.stdout.trimEnd().endsWith(` ${argument}`)) return
-
-  const tree = new Set([pid])
-
-  for (const parent of tree)
-    for (const child of processes) if (child.parent === parent) tree.add(child.pid)
-
-  for (const child of [...tree].toReversed()) {
-    try {
-      process.kill(child, "SIGKILL")
-    } catch (error) {
-      if (!(Predicate.hasProperty(error, "code") && error.code === "ESRCH")) throw error
-    }
-  }
-}
-
 const endHost = async (folder: string) => {
   const host = hostIn(folder)
 
-  if (host !== undefined) await killTree(host)
+  if (host !== undefined) await shutDownHost(host)
 }
 
 const removeSandbox = async (folder: string) => {
   await endHost(folder)
-  await removeFolder(folder, 4)
+  await removeFolder(folder)
 }
 
 const claudeEfforts = ["low", "medium", "high", "xhigh", "max"]
@@ -323,13 +256,10 @@ export const fakeSandboxProvider =
           hostEnv["USERPROFILE"] = settings.home
         }
 
-        const launchId = randomUUID()
-
-        const host = spawn(process.execPath, [bundle, launchArgument(launchId)], {
+        const host = spawn(process.execPath, [bundle], {
           cwd: folder,
           env: hostEnv,
           stdio: ["ignore", "inherit", "inherit", "pipe"],
-          detached: process.platform !== "win32",
           windowsHide: true,
         })
 
@@ -341,7 +271,6 @@ export const fakeSandboxProvider =
             hostFileIn(folder),
             Schema.encodeSync(HostFile)({
               pid: host.pid,
-              launchId,
               port: await hostPort(host),
               token: environment["GLASS_HOST_TOKEN"] ?? "",
             }),
@@ -372,21 +301,10 @@ export const fakeSandboxProvider =
     })
   }
 
-export const installFakeSandboxProvider = (
-  home: string,
-  settings: FakeSandboxSettings,
-  providerSourcePath = fileURLToPath(import.meta.url),
-) => {
-  const plugins = join(home, ".project-glass", "plugins")
+export const fakeSandboxes = (home: string, settings: FakeSandboxSettings) => {
   const settingsPath = join(home, "fake-sandboxes.json")
-  mkdirSync(plugins, { recursive: true })
   mkdirSync(settings.root, { recursive: true })
   writeFileSync(settingsPath, JSON.stringify(settings))
-  writeFileSync(
-    join(plugins, "fake-sandboxes.ts"),
-    `import { fakeSandboxProvider } from ${JSON.stringify(providerSourcePath)}\n` +
-      `export default fakeSandboxProvider(${JSON.stringify(settingsPath)})\n`,
-  )
 
   const sandboxFolder = (threadId: string) => join(settings.root, threadId)
 
@@ -399,6 +317,7 @@ export const installFakeSandboxProvider = (
   }
 
   return {
+    settingsPath,
     dropConnections: (threadId: string) => {
       const folder = sandboxFolder(threadId)
       writeFileSync(join(folder, "dropped"), "")
@@ -412,18 +331,36 @@ export const installFakeSandboxProvider = (
     checkout: (threadId: string) => {
       const folder = sandboxFolder(threadId)
 
-      const [clone] = readdirSync(folder, { withFileTypes: true }).filter(
-        (entry) => entry.isDirectory() && existsSync(join(folder, entry.name, ".git")),
+      const clone = readdirSync(folder, { withFileTypes: true }).find((entry) =>
+        entry.isDirectory(),
       )
 
       if (clone === undefined) throw new Error(`No checkout in the Sandbox of ${threadId}`)
 
       return join(folder, clone.name)
     },
-    killHost: (threadId: string) => killTree(host(threadId)),
-    remove: (threadId: string) => removeSandbox(sandboxFolder(threadId)),
+    killHost: async (threadId: string) => {
+      process.kill(host(threadId).pid, "SIGKILL")
+    },
     stopHosts: async () => {
       for (const threadId of readdirSync(settings.root)) await endHost(sandboxFolder(threadId))
     },
   }
+}
+
+export const installFakeSandboxProvider = (
+  home: string,
+  settings: FakeSandboxSettings,
+  providerSourcePath = fileURLToPath(import.meta.url),
+) => {
+  const plugins = join(home, ".project-glass", "plugins")
+  mkdirSync(plugins, { recursive: true })
+  const sandboxes = fakeSandboxes(home, settings)
+  writeFileSync(
+    join(plugins, "fake-sandboxes.ts"),
+    `import { fakeSandboxProvider } from ${JSON.stringify(providerSourcePath)}\n` +
+      `export default fakeSandboxProvider(${JSON.stringify(sandboxes.settingsPath)})\n`,
+  )
+
+  return sandboxes
 }

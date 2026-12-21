@@ -254,10 +254,8 @@ const seedGreeting = (github: FakeGitHub, client: Client) => {
 
 const answer = { markdown, hotspots: [], lowAttention: [] }
 
-const startReviewing = Effect.fnUntraced(function* ({
-  git = false,
-}: { readonly git?: boolean } = {}) {
-  const github = yield* startFakeGitHub({ git })
+const startReviewing = Effect.gen(function* () {
+  const github = yield* startFakeGitHub()
   const home = yield* isolatedHome
   const gates = join(home, "gates")
   mkdirSync(gates)
@@ -269,11 +267,10 @@ const startReviewing = Effect.fnUntraced(function* ({
     {
       GH_TOKEN: VIEWER.token,
       GLASS_GITHUB_API_URL: github.url,
-      GLASS_GIT_REMOTE: github.gitUrl,
       GLASS_AGENT_HOST_BUNDLE: scriptedHost,
     },
     home,
-    { checkouts: git ? undefined : emptyCheckouts },
+    { checkouts: emptyCheckouts },
   )
 
   const { call } = yield* connectMcp(backend.baseUrl, yield* backend.mcpCredentials.issue(caller))
@@ -288,7 +285,7 @@ describe("Glass's Agent review tools over MCP", () => {
     "starts an Agent review and reads it once written, listing it as finished, then as cancelled once a re-review is cancelled",
     () =>
       Effect.gen(function* () {
-        const f = yield* startReviewing()
+        const f = yield* startReviewing
 
         const start = f.call("start_agent_review", {
           pullRequest: f.pullRequest,
@@ -332,7 +329,7 @@ describe("Glass's Agent review tools over MCP", () => {
 
   it.live("reads why an Agent review of a stale Revision failed", () =>
     Effect.gen(function* () {
-      const f = yield* startReviewing({ git: true })
+      const f = yield* startReviewing
       const { revision } = f
       f.pr.push({ head: { sha: "h2", files: { "greet.ts": "hello again\n" } } })
 

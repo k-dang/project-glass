@@ -8,10 +8,9 @@ import {
   type Turn,
 } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
-import { rmSync, writeFileSync } from "node:fs"
+import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { VIEWER } from "../test/fakePullRequest"
-import { gitIn } from "../test/gitRepositories"
 import { inboxWhen, issueItem } from "../test/inboxWhen"
 import {
   askingToMerge,
@@ -28,9 +27,10 @@ import {
   reportWhen,
   settled,
   startedWorkTold,
-  threadsWithGit,
+  threadsFixture,
   writingReport,
 } from "../test/threadsFixture"
+import { commitIn, moveBranch } from "../test/syntheticCheckout"
 import { issuePullRequestFor } from "../test/threadWithPullRequest"
 import { until } from "../test/until"
 
@@ -42,14 +42,6 @@ const greeted: ReportInput = {
 
 const written = (report: ThreadReport | null | undefined) =>
   report != null && Predicate.isTagged(report, "Written") ? report : undefined
-
-const commitIn = (folder: string, file: string) => {
-  writeFileSync(join(folder, file), `${file}\n`)
-  gitIn(folder, "add", file)
-  gitIn(folder, "commit", "--quiet", "-m", `Add ${file}`)
-
-  return gitIn(folder, "rev-parse", "HEAD")
-}
 
 const replied = (message: string) => JSON.stringify({ message })
 
@@ -99,10 +91,10 @@ describe("A Thread's Report", () => {
     "shows on the Thread, is replaced by the next, and is outdated once the branch moves on",
     () =>
       Effect.gen(function* () {
-        const f = yield* threadsWithGit
+        const f = yield* threadsFixture
         const thread = yield* f.start("Say hello")
         yield* f.transcript(thread.id, settled(1))
-        const head = commitIn(f.worktree(thread.id), "greeting.txt")
+        const head = commitIn(f.worktree(thread.id))
         const fromThread = callsFrom(f, thread.id)
 
         assert.deepStrictEqual(yield* fromThread(writingReport(greeted)), {
@@ -131,7 +123,7 @@ describe("A Thread's Report", () => {
 
         assert.deepStrictEqual([second?.outdated, second?.report.unchecked], [false, []])
 
-        commitIn(f.worktree(thread.id), "farewell.txt")
+        commitIn(f.worktree(thread.id))
         yield* finishTurn(f, thread, 4)
 
         const outdated = yield* reportWhen(f, thread.id, (report) => !!written(report)?.outdated)
@@ -139,36 +131,32 @@ describe("A Thread's Report", () => {
       }),
   )
 
-  it.live(
-    "says a Thread with changes has none, and shows nothing for a Thread whose branch has only empty commits",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* threadsWithGit
-        const thread = yield* f.start("Say hello")
-        yield* f.transcript(thread.id, settled(1))
-        const draft = join(f.worktree(thread.id), "draft.txt")
+  it.live("says a Thread with changes has none, and shows nothing once they are gone", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const thread = yield* f.start("Say hello")
+      yield* f.transcript(thread.id, settled(1))
 
-        writeFileSync(draft, "hello\n")
-        yield* finishTurn(f, thread, 2)
+      moveBranch(f.worktree(thread.id), { changed: true })
+      yield* finishTurn(f, thread, 2)
 
-        assert.deepStrictEqual(
-          yield* reportWhen(f, thread.id, (report) => report !== null),
-          NoReport.make({}),
-        )
+      assert.deepStrictEqual(
+        yield* reportWhen(f, thread.id, (report) => report !== null),
+        NoReport.make({}),
+      )
 
-        rmSync(draft)
-        gitIn(f.worktree(thread.id), "commit", "--quiet", "--allow-empty", "-m", "Nothing")
-        yield* finishTurn(f, thread, 3)
+      moveBranch(f.worktree(thread.id), { changed: false })
+      yield* finishTurn(f, thread, 3)
 
-        assert.isNull(yield* reportWhen(f, thread.id, (report) => report === null))
-      }),
+      assert.isNull(yield* reportWhen(f, thread.id, (report) => report === null))
+    }),
   )
 
   it.live(
     "attaches PNG files from the Thread's folder as pictures, refuses other files, and keeps only the last Report's",
     () =>
       Effect.gen(function* () {
-        const f = yield* threadsWithGit
+        const f = yield* threadsFixture
         const thread = yield* f.start("Say hello")
         yield* f.transcript(thread.id, settled(1))
         const folder = f.worktree(thread.id)
@@ -221,11 +209,11 @@ describe("A Thread's Report", () => {
 
   it.live("reads a Thread's branch again when its Report is watched after Glass restarts", () =>
     Effect.gen(function* () {
-      const f = yield* threadsWithGit
+      const f = yield* threadsFixture
       const thread = yield* f.start("Say hello")
       yield* f.transcript(thread.id, settled(1))
       const restarted = yield* f.restart
-      writeFileSync(join(f.worktree(thread.id), "draft.txt"), "hello\n")
+      moveBranch(f.worktree(thread.id), { changed: true })
 
       assert.deepStrictEqual(
         yield* until(
@@ -241,11 +229,11 @@ describe("A Thread's Report", () => {
     "is written by a Thread in a Sandbox, stamped at its branch's head there, with a picture from its folder",
     () =>
       Effect.gen(function* () {
-        const f = yield* threadsWithGit
+        const f = yield* threadsFixture
         const thread = yield* f.startSandbox("Say hello")
         yield* f.transcript(thread.id, settled(1))
         const checkout = f.sandboxes.checkout(thread.id)
-        const head = commitIn(checkout, "greeting.txt")
+        const head = commitIn(checkout)
         writeFileSync(join(checkout, "after.png"), png)
 
         yield* calling(
@@ -267,7 +255,7 @@ describe("A Thread's Report", () => {
     "reaches the Lead in the Update for a Thread it started, or the Update says there is none",
     () =>
       Effect.gen(function* () {
-        const f = yield* threadsWithGit
+        const f = yield* threadsFixture
         const lead = yield* f.startLead("The greeting.")
         const fromLead = callsFrom(f, lead.id)
         yield* fromLead(filing("Greet in French"))
@@ -282,8 +270,8 @@ describe("A Thread's Report", () => {
 
         yield* f.transcript(reporting.id, holding)
         yield* f.transcript(silent.id, holding)
-        commitIn(f.worktree(reporting.id), "bonjour.txt")
-        commitIn(f.worktree(silent.id), "salut.txt")
+        commitIn(f.worktree(reporting.id))
+        commitIn(f.worktree(silent.id))
         yield* f.release("reporting")
         yield* f.release("silent")
         yield* f.transcript(reporting.id, settled(1))
@@ -320,7 +308,7 @@ describe("A Thread's Report", () => {
     "shows beside a merge ask the Report written last by a Thread of the Issue whose PR it is",
     () =>
       Effect.gen(function* () {
-        const f = yield* threadsWithGit
+        const f = yield* threadsFixture
         yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
         const lead = yield* f.startLead("The greeting.")
         const fromLead = callsFrom(f, lead.id)
@@ -341,13 +329,7 @@ describe("A Thread's Report", () => {
           [outside, "outside"],
         ] as const) {
           yield* f.transcript(thread.id, holding)
-          gitIn(
-            f.worktree(thread.id),
-            "switch",
-            "--quiet",
-            "--ignore-other-worktrees",
-            pullRequest.headBranch,
-          )
+          moveBranch(f.worktree(thread.id), { branch: pullRequest.headBranch })
           yield* f.release(gate)
           yield* f.transcript(thread.id, settled(1))
         }

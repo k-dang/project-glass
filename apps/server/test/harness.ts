@@ -15,6 +15,7 @@ import { mkdtemp, realpath } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, vi } from "vite-plus/test"
+import { useMigratedDatabase } from "./useMigratedDatabase"
 import { connectRpcClient } from "../src/rpcSocket"
 import { McpCredentials } from "../src/mcp/McpCredentials"
 import { OutsideAgents } from "../src/OutsideAgents"
@@ -58,6 +59,7 @@ export const startBackend = Effect.fnUntraced(function* (
 
   const home = homeDirectory ?? (yield* isolatedHome)
   stubHome(home)
+  yield* Effect.sync(() => useMigratedDatabase(join(home, ".project-glass")))
 
   const github =
     "GLASS_GITHUB_API_URL" in env

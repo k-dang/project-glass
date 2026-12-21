@@ -97,6 +97,6 @@ export default defineConfig({
     sequence: { shuffle: true },
     silent: "passed-only",
     setupFiles: process.platform === "win32" ? ["test/gitDiagnostics.ts"] : [],
-    globalSetup: ["test/buildBundles.ts", "test/isolateHome.ts"],
+    globalSetup: ["test/buildBundles.ts", "test/isolateHome.ts", "test/migratedDatabase.ts"],
   },
 })

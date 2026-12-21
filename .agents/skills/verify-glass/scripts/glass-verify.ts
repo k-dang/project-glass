@@ -1104,6 +1104,10 @@ const quitGlass = async (run: RunState) => {
   return { quit: false, backendUrl }
 }
 
+const stopService = (service: { readonly pid: number; readonly port: number } | undefined) => {
+  if (service && listenerPid(service.port) === service.pid) killTree(service.pid)
+}
+
 const stop = async (run: RunState, logs = runPaths(run.id).evidence) => {
   const paths = runPaths(run.id)
   const { quit, backendUrl } = await quitGlass(run)
@@ -1118,11 +1122,10 @@ const stop = async (run: RunState, logs = runPaths(run.id).evidence) => {
     if (await glassRunning(run)) fail(`Glass is still running (pid ${pid}); run state kept`)
   }
 
-  if (run.fake !== undefined) killTree(run.fake.pid)
+  stopService(run.fake)
   await stopAgentHost(paths.home)
 
-  if (run.services && listenerPid(run.services.port) === run.services.pid)
-    killTree(run.services.pid)
+  stopService(run.services)
 
   if (backendUrl) {
     const port = Number(new URL(backendUrl).port)
@@ -1141,7 +1144,7 @@ const stop = async (run: RunState, logs = runPaths(run.id).evidence) => {
     if (existsSync(log)) copyFileSync(log, join(logs, basename(log)))
   }
 
-  killTree(run.otlp.pid)
+  stopService(run.otlp)
   await removeFolder(paths.state)
   console.log(`Stopped run ${run.id}. Evidence kept in ${paths.evidence}`)
 }

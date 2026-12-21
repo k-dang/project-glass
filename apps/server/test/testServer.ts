@@ -18,6 +18,7 @@ export interface TestServerOptions {
   readonly mcpTools?: Parameters<typeof serve>[1]
   readonly checkouts?: Parameters<typeof serve>[2] | undefined
   readonly git?: Parameters<typeof serve>[3]
+  readonly plugins?: Parameters<typeof serve>[4]
 }
 
 export const testServer = ({
@@ -27,4 +28,5 @@ export const testServer = ({
   mcpTools = GlassMcpTools,
   checkouts = Checkouts.layer,
   git,
-}: TestServerOptions = {}) => serve(agentRunners, mcpTools, checkouts, git)
+  plugins,
+}: TestServerOptions = {}) => serve(agentRunners, mcpTools, checkouts, git, plugins)

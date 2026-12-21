@@ -23,20 +23,23 @@ import {
   type Turn,
   threadLists,
 } from "@glass/contracts"
+import type { Plugin, SandboxProvider } from "@glass/plugin"
 import { Clock, Effect, Layer, Predicate, Schema, Stream } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { Git } from "../src/git"
+import { Plugins } from "../src/Plugins"
+import { missingLogin, noCapacity, SandboxGone } from "../src/sandboxFailures"
 import { placeholderBranch } from "../src/ThreadNames"
 import { emptyCheckouts } from "./scriptedCheckouts"
 import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
-import { installFakeSandboxProvider } from "./fakeSandboxProvider"
-import { seedClone } from "./gitRepositories"
+import { fakeSandboxes, fakeSandboxProvider } from "./fakeSandboxProvider"
+import { copiedClone } from "./gitRepositories"
 import { isolatedHome, restartableBackend } from "./harness"
 import { scriptedReviews } from "./scriptedReviews"
-import { syntheticCheckout, syntheticHead } from "./syntheticCheckout"
+import { syntheticCheckout } from "./syntheticCheckout"
 import type { TestServerOptions } from "./testServer"
 import { until } from "./until.ts"
 import { assert, vi } from "vite-plus/test"
@@ -46,6 +49,8 @@ export const repository = new FollowedRepository({ owner: "glass-demo", repo: "g
 export const scriptedHost = fileURLToPath(
   new URL("../dist-test/scriptedAgentHost.mjs", import.meta.url),
 )
+
+const cloneRepository = copiedClone(repository.owner, repository.repo)
 
 type LeadAgent = Pick<NewThread, "harness" | "permissionMode">
 
@@ -84,6 +89,20 @@ const syntheticGit = Layer.mock(Git)({
     }),
 })
 
+const registering = (plugin: Plugin) =>
+  Layer.sync(Plugins, () => {
+    const sandboxProviders = new Map<string, SandboxProvider>()
+
+    void plugin({
+      registerSandboxProvider: (id, provider) => void sandboxProviders.set(id, provider),
+      missingLogin,
+      noCapacity,
+      sandboxGone: () => new SandboxGone(),
+    })
+
+    return Plugins.of({ sandboxProviders })
+  })
+
 export const threadsFixtureWith = ({
   agentHostBundle = scriptedHost,
   agentRunners,
@@ -104,12 +123,12 @@ export const threadsFixtureWith = ({
     vi.stubEnv("GLASS_SCRIPTED_GATES", gates)
 
     const clone = git
-      ? seedClone(repositories, repository.owner, repository.repo)
-      : { checkout: join(repositories, repository.repo), origin: null, main: syntheticHead }
+      ? cloneRepository(repositories)
+      : { checkout: join(repositories, repository.repo), origin: null, main: null }
 
     if (!git) syntheticCheckout(clone.checkout, "main")
 
-    const sandboxes = installFakeSandboxProvider(home, {
+    const sandboxes = fakeSandboxes(home, {
       root: join(repositories, "sandboxes"),
       cloneFrom: clone.origin,
       piCommand: "unused",
@@ -127,7 +146,12 @@ export const threadsFixtureWith = ({
     const { client, baseUrl, mcpCredentials, quit, restart } = yield* restartableBackend(
       env,
       home,
-      { agentRunners, checkouts: emptyCheckouts, git: git ? undefined : syntheticGit },
+      {
+        agentRunners,
+        checkouts: emptyCheckouts,
+        git: git ? undefined : syntheticGit,
+        plugins: registering(fakeSandboxProvider(sandboxes.settingsPath)),
+      },
     ).pipe(clock === undefined ? (started) => started : Effect.provideService(Clock.Clock, clock))
 
     const transcripts = (threadId: string, backend: typeof client) =>

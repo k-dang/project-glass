@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { type EngineHarness, PullRequestRef, Revision, type TourState } from "@glass/contracts"
 import { Array as Arr, Effect, Fiber, Schema, Stream } from "effect"
-import { emptyCheckouts } from "../test/scriptedCheckouts"
+import { scriptedCheckouts } from "../test/scriptedCheckouts"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, LAUNCH_TOKEN, restartableBackend } from "../test/harness"
@@ -22,12 +22,9 @@ const answer = {
   unplacedFiles: [],
 }
 
-const fixture = Effect.fnUntraced(function* ({
-  git = false,
-  ...settings
-}: Partial<ScriptedSettings> & { readonly git?: boolean } = {}) {
+const fixture = Effect.fnUntraced(function* (settings: Partial<ScriptedSettings> = {}) {
   const runners = yield* scriptedAgentRunners({ reply: { answer }, ...settings })
-  const github = yield* startFakeGitHub({ git })
+  const github = yield* startFakeGitHub()
   const home = yield* isolatedHome
 
   const pr = github.seedPullRequest({
@@ -57,12 +54,11 @@ const fixture = Effect.fnUntraced(function* ({
   const env = {
     GH_TOKEN: VIEWER.token,
     GLASS_GITHUB_API_URL: github.url,
-    GLASS_GIT_REMOTE: github.gitUrl,
   }
 
   const { client, restart } = yield* restartableBackend(env, home, {
     agentRunners: runners.layer,
-    checkouts: git ? undefined : emptyCheckouts,
+    checkouts: scriptedCheckouts(pr),
   })
 
   const state = (predicate: (state: TourState) => boolean) =>
@@ -94,7 +90,7 @@ const completed = (state: TourState) => state.job.status !== "writing"
 
 it.live("writes a saved Tour from the requested Revision's PR material and checkout", () =>
   Effect.gen(function* () {
-    const f = yield* fixture({ git: true })
+    const f = yield* fixture()
     assert.deepStrictEqual(yield* f.state(() => true), { tour: null, job: { status: "idle" } })
 
     yield* f.write
@@ -247,7 +243,6 @@ const TourUnit = Schema.Struct({
   pr: Schema.String,
   head: Schema.String,
   harness: Schema.String,
-  clone: Schema.String,
   checkout_ms: Schema.Number,
   agent_ms: Schema.Number,
 })
@@ -261,7 +256,7 @@ it.live(
       const lines: Array<string> = []
 
       const revision = yield* Effect.gen(function* () {
-        const f = yield* fixture({ git: true, reply: { answer: { ...answer, chapters: [] } } })
+        const f = yield* fixture({ reply: { answer: { ...answer, chapters: [] } } })
         yield* f.write
         const state = yield* f.state(completed)
         assert.equal(state.job.status === "failed" && state.job.reason.reason, "unusable-output")
@@ -277,7 +272,6 @@ it.live(
       assert.include(tour, {
         outcome: "failure",
         head: revision.head,
-        clone: "new",
         harness: "claude-code",
       })
       assert.deepStrictEqual(tour.error, { tag: "TourFailure", reason: "unusable-output" })
@@ -302,7 +296,7 @@ it.live("retries a runner that wasn't installed once it is", () =>
 
 it.live("rejects a Revision that changes during the GitHub file read", () =>
   Effect.gen(function* () {
-    const f = yield* fixture({ git: true })
+    const f = yield* fixture()
     f.github.beforeNext(`/repos/${f.pr.owner}/${f.pr.repo}/pulls/`, () =>
       f.pr.push({
         head: { sha: "h2", files: { "greet.ts": "new" } },

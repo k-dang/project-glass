@@ -65,6 +65,8 @@ const ready = async (app: ElectronApplication) => {
 }
 
 const killTestApp = (launched: ChildProcess) => {
+  if (launched.exitCode !== null || launched.signalCode !== null) return
+
   if (process.platform === "win32" && launched.pid !== undefined)
     spawnSync("taskkill", ["/pid", String(launched.pid), "/T", "/F"], { windowsHide: true })
   else launched.kill("SIGKILL")

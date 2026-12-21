@@ -9,18 +9,19 @@ import {
   SHUTDOWN_PATH,
 } from "../src/agentHost/hostAddress.ts"
 
+export const shutDownHost = ({ port, token }: Pick<RecordedHost, "port" | "token">) =>
+  fetch(`http://127.0.0.1:${port}${SHUTDOWN_PATH}`, {
+    method: "POST",
+    headers: { [HOST_TOKEN_HEADER]: token },
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => undefined)
+
 export const stopAgentHost = async (home: string) => {
   const record = hostRecordPath(join(home, ".project-glass"))
 
   if (!existsSync(record)) return
 
-  const { port, token } = Schema.decodeUnknownSync(RecordedHost)(readFileSync(record, "utf8"))
-
-  await fetch(`http://127.0.0.1:${port}${SHUTDOWN_PATH}`, {
-    method: "POST",
-    headers: { [HOST_TOKEN_HEADER]: token },
-    signal: AbortSignal.timeout(5000),
-  }).catch(() => undefined)
+  await shutDownHost(Schema.decodeUnknownSync(RecordedHost)(readFileSync(record, "utf8")))
 }
 
 export const removeFolder = (folder: string) => removeWithRetries(folder, 20)
