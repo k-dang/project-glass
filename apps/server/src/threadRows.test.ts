@@ -22,7 +22,6 @@ const row = (
     model: null,
     effort: null,
     permissionMode: null,
-    skillPacks: [],
     localSkills: false,
     createdAt: DateTime.makeUnsafe(0),
     sandbox: null,

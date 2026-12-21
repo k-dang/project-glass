@@ -3,7 +3,6 @@ import {
   repositoryKey,
   Thread,
   type ThreadPlace,
-  type ThreadSkillPack,
   FollowedRepository,
   SandboxPlace,
   localPlace,
@@ -45,26 +44,22 @@ const StoredThread = Schema.Struct({
 
 export const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredThread))
 
-export const toRow = (
-  {
-    owner,
-    repo,
-    folder,
-    sandboxProvider,
-    forReview,
-    leadMark,
-    branchNaming,
-    head,
-    changed,
-    ...thread
-  }: Omit<typeof StoredThread.Type, "removing">,
-  skillPacks: ReadonlyArray<ThreadSkillPack>,
-): ThreadRow => ({
+export const toRow = ({
+  owner,
+  repo,
+  folder,
+  sandboxProvider,
+  forReview,
+  leadMark,
+  branchNaming,
+  head,
+  changed,
+  ...thread
+}: Omit<typeof StoredThread.Type, "removing">): ThreadRow => ({
   thread: new Thread({
     ...thread,
     forReview,
     lead: leadMark === null ? null : { mark: leadMark },
-    skillPacks,
     place:
       sandboxProvider === null ? localPlace : SandboxPlace.make({ providerId: sandboxProvider }),
     repository: new FollowedRepository({ owner, repo }),

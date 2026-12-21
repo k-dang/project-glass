@@ -1,9 +1,4 @@
-import {
-  type AgentHarness,
-  LOCAL_SKILLS_NAMESPACE,
-  LocalSkillsError,
-  type Skill,
-} from "@glass/contracts"
+import type { AgentHarness } from "@glass/contracts"
 import {
   Context,
   Effect,
@@ -12,20 +7,18 @@ import {
   Option,
   type PlatformError,
   Predicate,
+  Schema,
   Semaphore,
 } from "effect"
 import { join } from "node:path"
 import type { SentSkill, SkillSource } from "./agentHost/protocol"
 import { ServerConfig } from "./ServerConfig"
-import {
-  filesBySkill,
-  isSkill,
-  lastSegment,
-  readSkill,
-  skillFilePath,
-  claimFolder,
-} from "./skillPackContents"
+import { filesBySkill, type Skill, lastSegment, readSkill, claimFolder } from "./skillContents"
 import { warn } from "./diagnosticLog"
+
+class LocalSkillsError extends Schema.TaggedError<LocalSkillsError>()("LocalSkillsError", {
+  message: Schema.String,
+}) {}
 
 interface SkillFolders {
   readonly folders: ReadonlyArray<string>
@@ -105,9 +98,6 @@ const reading = <A>(effect: Effect.Effect<A, PlatformError.PlatformError>) =>
 export class LocalSkills extends Context.Service<
   LocalSkills,
   {
-    readonly names: (
-      harness: AgentHarness,
-    ) => Effect.Effect<ReadonlyArray<string>, LocalSkillsError>
     readonly source: (
       harness: AgentHarness,
     ) => Effect.Effect<Option.Option<SkillSource>, LocalSkillsError>
@@ -169,8 +159,7 @@ export class LocalSkills extends Context.Service<
       const found = (harness: AgentHarness) => {
         const { folders, readsNestedSkills } = skillFolders[harness]
 
-        const loads = (directory: string) =>
-          directory !== "" && (readsNestedSkills || !directory.includes("/"))
+        const loads = (directory: string) => readsNestedSkills || !directory.includes("/")
 
         return Effect.forEach(
           folders,
@@ -181,7 +170,7 @@ export class LocalSkills extends Context.Service<
                   [...filesBySkill(files)].filter(([directory]) => loads(directory)),
                   ([directory, owned]) =>
                     Effect.gen(function* () {
-                      const skillFile = join(folder, skillFilePath(directory))
+                      const skillFile = join(folder, directory, "SKILL.md")
 
                       const read = yield* orSkipped(
                         Effect.all(
@@ -193,9 +182,9 @@ export class LocalSkills extends Context.Service<
                       if (Option.isNone(read)) return []
 
                       const [text, realSkillFile] = read.value
-                      const skill = readSkill(directory, text)
+                      const skill = readSkill(text)
 
-                      return isSkill(skill)
+                      return skill
                         ? [{ folder, directory, realSkillFile, skill, files: owned }]
                         : []
                     }),
@@ -224,12 +213,6 @@ export class LocalSkills extends Context.Service<
         ).pipe(Effect.map((read): SentSkill => ({ name, files: read.flatMap(Option.toArray) })))
 
       return LocalSkills.of({
-        names: (harness) =>
-          found(harness).pipe(
-            Effect.map((skills) => skills.map(({ skill }) => skill.name).toSorted()),
-            reading,
-            Effect.withSpan("LocalSkills.names"),
-          ),
         source: (harness) =>
           found(harness).pipe(
             Effect.flatMap((skills) => {
@@ -243,9 +226,7 @@ export class LocalSkills extends Context.Service<
               )
             }),
             Effect.map((skills) =>
-              skills.length === 0
-                ? Option.none()
-                : Option.some({ name: LOCAL_SKILLS_NAMESPACE, skills }),
+              skills.length === 0 ? Option.none() : Option.some({ name: "local", skills }),
             ),
             reading,
             Effect.withSpan("LocalSkills.source"),

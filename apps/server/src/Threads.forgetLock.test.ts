@@ -101,7 +101,6 @@ const leadWithIssue = Effect.gen(function* () {
     effort: null,
     permissionMode: null,
     place: localPlace,
-    skillPacks: [],
     localSkills: false,
     name: "Greeter",
     mark: "compass",

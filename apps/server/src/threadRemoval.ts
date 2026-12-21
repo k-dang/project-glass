@@ -21,7 +21,6 @@ import { Issues } from "./Issues"
 import { Transcripts } from "./Transcripts"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes } from "./FeedbackNotes"
-import { unusedPinDeletes } from "./SkillPacks"
 import { warn } from "./diagnosticLog"
 
 export type Removal = Data.TaggedEnum<{
@@ -126,8 +125,6 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
       transcripts.remove(threadId, [
         sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId}`,
         sql`DELETE FROM feedback_note WHERE owner = ${threadNotes(threadId)}`,
-        sql`DELETE FROM thread_skill_pack WHERE thread_id = ${threadId}`,
-        ...unusedPinDeletes(sql),
         sql`DELETE FROM started_thread WHERE thread_id = ${threadId} OR started_by = ${threadId}`,
         sql`DELETE FROM started_agent_review WHERE started_by = ${threadId}`,
         sql`DELETE FROM subscription

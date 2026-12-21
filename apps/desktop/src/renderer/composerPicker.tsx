@@ -19,10 +19,12 @@ import {
   useCallback,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react"
 import { CHIP } from "./composerDocument"
+import { messageStart } from "./Commands"
 
 const LONGEST_QUERY = 1000
 
@@ -128,12 +130,29 @@ const tiptapAdapter = (editor: Editor, menu: TriggerMenuController, clearMatch: 
         })
 
       const { dom } = editor.view
+
+      const recheckCommandAfterInput = (event: Event) => {
+        if (!(event instanceof InputEvent) || event.isComposing) return
+        const inserted = event.data
+
+        if (!inserted?.startsWith("/")) return
+        queueMicrotask(() => {
+          if (editor.isDestroyed || !editor.view.hasFocus() || menu.isOpen()) return
+          const { doc, selection } = editor.state
+
+          if (selection.empty && messageStart(doc)?.from === selection.from - inserted.length)
+            menu.setOpen(true)
+        })
+      }
+
+      dom.addEventListener("input", recheckCommandAfterInput)
       editor.on("blur", clearPending)
       editor.on("transaction", onTransaction)
       dom.addEventListener("compositionstart", onComposition)
       dom.addEventListener("compositionend", onComposition)
 
       return () => {
+        dom.removeEventListener("input", recheckCommandAfterInput)
         editor.off("blur", clearPending)
         editor.off("transaction", onTransaction)
         dom.removeEventListener("compositionstart", onComposition)
@@ -183,6 +202,7 @@ function MountedPicker(props: PickerProps) {
   const { editor, menu } = props
   const sources = props.sources.flatMap((source) => (source === null ? [] : [source]))
   const [match, setMatch] = useState<TriggerMatch | null>(null)
+  const resumeCommand = useRef(false)
 
   const { adapter, setChoices } = useMemo(
     () => tiptapAdapter(editor, menu, () => setMatch(null)),
@@ -198,6 +218,18 @@ function MountedPicker(props: PickerProps) {
   useLayoutEffect(() => setChoices(match, choices))
 
   useLayoutEffect(() => {
+    const onFocus = () => {
+      if (resumeCommand.current) menu.setOpen(true)
+    }
+
+    editor.on("focus", onFocus)
+
+    return () => {
+      editor.off("focus", onFocus)
+    }
+  }, [editor, menu])
+
+  useLayoutEffect(() => {
     onQuery?.(typed)
 
     return () => onQuery?.(null)
@@ -207,7 +239,9 @@ function MountedPicker(props: PickerProps) {
     const next = menu.getMatch()
     const active = sources.find(({ trigger }) => trigger.char === next?.trigger)
 
-    setMatch(next && active?.opensAt(editor.state.doc, next.start) ? next : null)
+    const valid = next && active?.opensAt(editor.state.doc, next.start) ? next : null
+    resumeCommand.current = valid?.trigger === "/"
+    setMatch(valid)
   }
 
   const triggers = sources.map(({ trigger }): TriggerDefinition => ({
@@ -223,7 +257,15 @@ function MountedPicker(props: PickerProps) {
       editor={adapter}
       triggers={triggers}
       open={pending !== undefined || choices.length > 0}
-      onOpenChange={(open) => (open ? updateMatch() : setMatch(null))}
+      onOpenChange={(open, { reason }) => {
+        if (open) return updateMatch()
+
+        if (reason !== "outside-press" && reason !== "focus-out" && reason !== "window-blur") {
+          resumeCommand.current = false
+        }
+
+        setMatch(null)
+      }}
       onQueryChange={updateMatch}
     >
       <TriggerMenuStatus className="sr-only" />

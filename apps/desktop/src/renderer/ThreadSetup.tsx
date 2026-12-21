@@ -1,10 +1,9 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type Thread,
   AgentHarness,
   type ThreadPlace,
   asksPermission,
-  type ChosenSkills,
   type FollowedRepository,
   turnedOff,
   startingPermissionMode,
@@ -21,7 +20,7 @@ import {
 import { Exit, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { FolderGit2, FolderPlus, GitBranch } from "lucide-react"
-import { type ReactNode, useCallback, useState } from "react"
+import { type ReactNode, useCallback, useId, useState } from "react"
 import {
   threadsAtom,
   agentModelsAtom,
@@ -37,14 +36,17 @@ import {
   placeOfKey,
 } from "./threadsArea"
 import type { BackendError } from "./backend"
-import { ChipSelect, minorChip } from "./chips"
+import { chip, ChipSelect, minorChip } from "./chips"
 import { repositoriesAtom } from "./FollowedRepositories"
 import { ModelPicker } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
 import { ProblemAlert } from "./ProblemAlert"
 import { type Problem, problemOf, settledProblem } from "./problems"
-import { useSkillChoice } from "./skillChoice"
-import { LocalSkillsToggle, SharedSkillNames, SkillPackPicker } from "./SkillPackPicker"
+import { cn } from "cn"
+import { Checkbox } from "@/components/ui/checkbox"
+import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
+
+const lastLocalSkillsAtom = localStorageBooleanAtom("glass.newConversation.localSkills")
 
 type HarnessChoice = {
   readonly harness: AgentHarness
@@ -71,7 +73,7 @@ export interface Setup {
   readonly repository: FollowedRepository | undefined
   readonly baseBranch: string | null
   readonly harness: AgentHarness
-  readonly skills: ChosenSkills
+  readonly localSkills: boolean
   readonly blocked: boolean
   readonly problem: Problem | null
   readonly input: Omit<NewThread, "message" | "images"> | null
@@ -354,7 +356,10 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
       : newThreadBranchesAtom(placeKey(where.place), repository),
   )
 
-  const skills = useSkillChoice(where.place, props.choice.harness)
+  const localSkillsId = useId()
+  const [sendLocalSkills, setSendLocalSkills] = useAtom(lastLocalSkillsAtom)
+  const sandbox = Predicate.isTagged(where.place, "sandbox")
+  const localSkills = sandbox && sendLocalSkills
   const defaultBranch = AsyncResult.value(defaults)
   const listed = Option.getOrNull(AsyncResult.value(branches))
 
@@ -402,26 +407,15 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
 
   const harnessChoice = { options: props.offered, onChange: chooseHarness }
 
-  const chosenSkills = { skillPacks: skills.chosen, localSkills: skills.sendsLocalSkills }
-
   return props.children({
     where,
-    skills: chosenSkills,
+    localSkills,
     repository,
     baseBranch,
     harness: choice.harness,
-    blocked:
-      props.noHarness !== null ||
-      baseBranch === null ||
-      awaitingModels ||
-      !AsyncResult.isSuccess(skills.listed),
+    blocked: props.noHarness !== null || baseBranch === null || awaitingModels,
     problem:
-      props.noHarness ??
-      settledProblem(skills.listed) ??
-      settledProblem(skills.localNamesListed) ??
-      settledProblem(defaults) ??
-      settledProblem(branches) ??
-      folder.problem,
+      props.noHarness ?? settledProblem(defaults) ?? settledProblem(branches) ?? folder.problem,
     input:
       props.noHarness !== null || repository === undefined || baseBranch === null || awaitingModels
         ? null
@@ -429,7 +423,7 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
             repository,
             baseBranch,
             place: where.place,
-            ...chosenSkills,
+            localSkills,
             ...choice,
           },
     pickers: (
@@ -511,14 +505,19 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
           disabled={Option.isNone(defaultBranch) || key === undefined}
           busy={defaults.waiting || branches.waiting}
         />
-        <SkillPackPicker names={skills.names} chosen={skills.chosen} onChange={skills.setChosen} />
-        {skills.offersLocalSkills && (
-          <LocalSkillsToggle
-            checked={skills.sendsLocalSkills}
-            onCheckedChange={skills.setLocalSkills}
-          />
+        {sandbox && (
+          <label
+            htmlFor={localSkillsId}
+            className={cn(chip, "flex cursor-pointer items-center rounded-md")}
+          >
+            <Checkbox
+              id={localSkillsId}
+              checked={sendLocalSkills}
+              onCheckedChange={setSendLocalSkills}
+            />
+            Local skills
+          </label>
         )}
-        <SharedSkillNames shared={skills.shared} />
       </>
     ),
   })

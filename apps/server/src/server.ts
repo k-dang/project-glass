@@ -64,7 +64,6 @@ import { SettingsStore } from "./SettingsStore"
 import { SavedPlaces } from "./SavedPlaces"
 import { ThreadStandings } from "./ThreadStandings"
 import { LocalSkills } from "./LocalSkills"
-import { SkillPacks } from "./SkillPacks"
 import { StartedWork } from "./StartedWork"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
@@ -182,7 +181,6 @@ const services = (
       Layer.provide(AgentReviews.layer),
       Layer.provide(Asks.layer),
       Layer.provideMerge(Visualizations.layer.pipe(Layer.provideMerge(ThreadsLive))),
-      Layer.provideMerge(SkillPacks.layer),
       Layer.provideMerge(LocalSkills.layer),
       Layer.provide(Plugins.layer),
       Layer.provide(CheckoutRuns.layer),

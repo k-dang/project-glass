@@ -43,18 +43,8 @@ const claudeReply = (name: string, builtin: boolean) => ({
 it("refuses to save Claude commands or skill names discovered outside the test workspace", () => {
   const init = { in: { type: "system", subtype: "init", skills: ["personal"] } }
 
-  assert.throws(
-    () => checkClaudeSkills("claude-deny", [claudeReply("personal", false)]),
-    /outside the fixture/,
-  )
-  assert.throws(
-    () => checkClaudeSkills("claude-deny", [claudeReply("debug", true), init]),
-    /unknown Claude skill/,
-  )
-  checkClaudeSkills("claude-skill-pack", [
-    claudeReply("team:greet", false),
-    claudeReply("debug", true),
-  ])
+  assert.throws(() => checkClaudeSkills([claudeReply("personal", false)]), /outside the fixture/)
+  assert.throws(() => checkClaudeSkills([claudeReply("debug", true), init]), /unknown Claude skill/)
 })
 
 const accepted = () => true

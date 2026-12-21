@@ -1,10 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
-import {
-  type ThreadPlace,
-  type ThreadPullRequest,
-  type ThreadSkillPack,
-  shortSha,
-} from "@glass/contracts"
+import { type ThreadPlace, type ThreadPullRequest } from "@glass/contracts"
 import { cn } from "cn"
 import { Predicate } from "effect"
 import { FolderGit2, GitBranch, GitPullRequest, Package, PanelTop } from "lucide-react"
@@ -30,7 +25,6 @@ import {
   placeIcons,
   placeNames,
 } from "./threadsArea"
-import { LOCAL_SKILLS_LABEL } from "./skillChoice"
 
 const fact =
   "flex h-7 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-xs [&_svg]:size-3.5 [&_svg]:shrink-0"
@@ -110,7 +104,6 @@ export interface Details {
   baseBranch: string | null
   pullRequest: ThreadPullRequest | undefined
   subscriptions: ReactNode
-  skillPacks: ReadonlyArray<ThreadSkillPack>
   localSkills: boolean
   actions: ReactNode
 }
@@ -209,11 +202,6 @@ function DetailsPopover(props: { details: Details }) {
 function ThreadDetails(props: Details) {
   const PlaceIcon = placeIcons[props.place._tag]
 
-  const skillSources = [
-    ...props.skillPacks.map(({ name, commit }) => `${name} @ ${shortSha(commit)}`),
-    ...(props.localSkills ? [LOCAL_SKILLS_LABEL] : []),
-  ]
-
   return (
     <>
       <div className={fact}>
@@ -238,10 +226,10 @@ function ThreadDetails(props: Details) {
         </>
       )}
       {props.subscriptions}
-      {skillSources.length > 0 && (
+      {props.localSkills && (
         <div className={fact}>
           <Package aria-hidden className="text-muted-foreground" />
-          <span className="truncate">{skillSources.join(" · ")}</span>
+          <span className="truncate">Local skills</span>
         </div>
       )}
       {props.actions}

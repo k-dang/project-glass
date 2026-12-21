@@ -631,7 +631,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
         Effect.gen(function* () {
           const model = yield* offeredModel(input)
 
-          const created = { ...input, model, skillPacks: [], localSkills: false, images: [] }
+          const created = { ...input, model, localSkills: false, images: [] }
           const parent = yield* callingThreadId
 
           if (Option.isNone(parent)) yield* issues.forNewThread(null, issue ?? null)

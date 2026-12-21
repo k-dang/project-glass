@@ -327,11 +327,6 @@ _Avoid_: Box, computer, devbox, pod
 A kind of Sandbox the user can start Threads in, added to Glass by a plugin.
 _Avoid_: Backend, platform, adapter
 
-**Skill pack**:
-A named set of skills from one GitHub folder, pinned to a commit, that the user picks for a
-Thread when creating it.
-_Avoid_: Skill set, registry, bundle, plugin
-
 **Local skills**:
 The skills in the user's skill folders on this device that the Agent harness reads.
 _Avoid_: My skills, user skills

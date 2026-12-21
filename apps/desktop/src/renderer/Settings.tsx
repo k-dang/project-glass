@@ -9,7 +9,6 @@ import { describeSource, problemOf } from "./problems"
 import { SettingsSection } from "./SettingsSection"
 import { OutsideAgentsSettings } from "./OutsideAgentsSettings"
 import { SchedulesSettings } from "./SchedulesSettings"
-import { SkillPacksSettings } from "./SkillPacks"
 import { StorageSettings } from "./StorageSettings"
 
 function ConnectionDetails() {
@@ -57,7 +56,6 @@ export function Settings() {
       <AppearanceSettings />
       <HarnessSettings />
       <AgentSettings />
-      <SkillPacksSettings />
       <StorageSettings />
     </div>
   )

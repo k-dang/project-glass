@@ -200,7 +200,6 @@ it.live("offers a Sandbox only the Agent harnesses its provider runs", () =>
         effort: null,
         permissionMode: null,
         place: sandbox,
-        skillPacks: [],
         localSkills: false,
       })
       .pipe(Effect.flip)

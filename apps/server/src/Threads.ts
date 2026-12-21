@@ -15,9 +15,6 @@ import {
   harnessProblem,
   isSettledHarness,
   type HarnessStatuses,
-  type ChosenSkills,
-  type LocalSkillsError,
-  type SkillPackError,
   type ConnectionError,
   ThreadNotFound,
   type ThreadPlace,
@@ -119,10 +116,8 @@ import { Sandboxes } from "./Sandboxes"
 import { Subscriptions } from "./Subscriptions"
 import { LocalPlacement } from "./LocalPlacement"
 import { NewId } from "./NewId"
-import { ReviewBrief, type SkillSource, ThreadHead } from "./agentHost/protocol"
+import { ReviewBrief, ThreadHead } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
-import { SkillPacks } from "./SkillPacks"
-import { skillsToSend } from "./skillCommands"
 import { ToDos } from "./ToDos"
 import { Issues } from "./Issues"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
@@ -214,7 +209,6 @@ const stored = storedOr(
 
 type Purpose = Data.TaggedEnum<{
   Work: {
-    readonly packs: ReadonlyArray<string>
     readonly first: FirstMessage | null
     readonly lead: Lead | null
     readonly naming: BranchNaming
@@ -323,7 +317,7 @@ export class Threads extends Context.Service<
       harness: AgentHarness,
       place: ThreadPlace,
       repository: FollowedRepository,
-      chosen: ChosenSkills,
+      localSkills: boolean,
     ) => Effect.Effect<ReadonlyArray<AgentCommand>, InvalidLocalCheckout | ThreadError>
     readonly commands: (
       threadId: string,
@@ -490,7 +484,6 @@ export class Threads extends Context.Service<
       const turns = yield* ThreadTurns
       const notes = yield* FeedbackNotes
       const leadNotes = yield* LeadNotes
-      const skillPacks = yield* SkillPacks
       const toDos = yield* ToDos
       const issues = yield* Issues
       const subscriptions = yield* Subscriptions
@@ -510,10 +503,8 @@ export class Threads extends Context.Service<
         ORDER BY t.created_at DESC
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
-      const packsOfThreads = yield* skillPacks.threadPacks.pipe(Effect.orDie)
-
       const [active, removing] = Arr.partition(savedThreads, ({ removing: saved, ...thread }) => {
-        const row = toRow(thread, packsOfThreads.get(thread.id) ?? [])
+        const row = toRow(thread)
 
         return saved ? Result.fail(row) : Result.succeed(row)
       })
@@ -733,41 +724,12 @@ export class Threads extends Context.Service<
       const withSandbox = (thread: Thread) =>
         sandboxes.status(thread.id).pipe(Effect.map((sandbox) => threadWith(thread, { sandbox })))
 
-      const sentSkills = <E>(
-        harness: AgentHarness,
-        local: boolean,
-        packs: Effect.Effect<ReadonlyArray<SkillSource>, SkillPackError>,
-        failed: (
-          cause: SkillPackError | LocalSkillsError,
-        ) => Effect.Effect<ReadonlyArray<SkillSource>, E>,
-      ) =>
-        Effect.all(
-          [
-            local
-              ? localSkills.source(harness).pipe(Effect.map(Option.toArray), Effect.catch(failed))
-              : Effect.succeed([]),
-            packs.pipe(Effect.catch(failed)),
-          ],
-          { concurrency: "unbounded" },
-        ).pipe(Effect.map(([found, sent]) => skillsToSend(harness, { local: found, packs: sent })))
+      const sentSkills = (harness: AgentHarness, send: boolean) =>
+        send ? localSkills.source(harness).pipe(Effect.map(Option.toArray)) : Effect.succeed([])
 
       const skillsOf = (thread: Thread) =>
-        sentSkills(
-          thread.harness,
-          thread.localSkills,
-          skillPacks.threadSkills(thread.id),
-          ({ message }) => Effect.fail(new ThreadError({ message })),
-        )
-
-      const chosenSkills = (harness: AgentHarness, place: ThreadPlace, chosen: ChosenSkills) =>
-        sentSkills(
-          harness,
-          sendsLocalSkills(place, chosen.localSkills),
-          skillPacks.currentSkills(chosen.skillPacks),
-          (cause) =>
-            warn("Couldn't read the skills a new Thread's commands would include", cause).pipe(
-              Effect.as([]),
-            ),
+        sentSkills(thread.harness, thread.localSkills).pipe(
+          Effect.mapError(({ message }) => new ThreadError({ message })),
         )
 
       const threadOf = (row: PlacedThread): ClaimedThread => {
@@ -909,8 +871,7 @@ export class Threads extends Context.Service<
         const { id, place, repository } = placed.thread
 
         const purposed = Purpose.$match(purpose, {
-          Work: ({ packs, first, lead, naming }) => ({
-            packs,
+          Work: ({ first, lead, naming }) => ({
             naming,
             startLead:
               lead === null
@@ -924,7 +885,6 @@ export class Threads extends Context.Service<
             firstTurn: first,
           }),
           Review: ({ brief, reviewed, first }) => ({
-            packs: [],
             naming: Named.make({}),
             startLead: Effect.void,
             columns: reviewColumns(brief, reviewed),
@@ -934,9 +894,7 @@ export class Threads extends Context.Service<
         })
 
         const save = Effect.gen(function* () {
-          const thread = threadWith(placed.thread, {
-            skillPacks: yield* skillPacks.pinForThread(id, purposed.packs),
-          })
+          const thread = placed.thread
 
           yield* annotateThread(thread)
           yield* sql`INSERT INTO thread ${sql.insert({
@@ -966,18 +924,7 @@ export class Threads extends Context.Service<
           yield* purposed.linked
 
           return thread
-        }).pipe(
-          Effect.catchTags({
-            SkillPackNotFound: ({ name }) =>
-              Effect.fail(
-                new ThreadError({
-                  message: `The Skill pack ${name} was removed. Choose the Thread's Skill packs again.`,
-                }),
-              ),
-            SkillPackError: ({ message }) => Effect.fail(new ThreadError({ message })),
-          }),
-          stored("save a Thread"),
-        )
+        }).pipe(stored("save a Thread"))
 
         let committed = false
 
@@ -1028,7 +975,6 @@ export class Threads extends Context.Service<
           model: input.model,
           effort: input.effort,
           permissionMode: null,
-          skillPacks: [],
           localSkills: false,
           createdAt: yield* DateTime.now,
           sandbox: null,
@@ -1088,7 +1034,6 @@ export class Threads extends Context.Service<
           model,
           effort,
           permissionMode,
-          skillPacks: [],
           localSkills: sendsLocalSkills(place, input.localSkills),
           createdAt: yield* DateTime.now,
           sandbox: null,
@@ -1101,7 +1046,7 @@ export class Threads extends Context.Service<
 
         const created = yield* insert(
           { thread, folder, forReview: false },
-          Purpose.Work({ packs: input.skillPacks, first, lead, naming }),
+          Purpose.Work({ first, lead, naming }),
           discard,
         )
 
@@ -1737,10 +1682,16 @@ export class Threads extends Context.Service<
         harnesses: (place) => placementFor(place).harnesses,
         refreshHarness: (harness, place) => placementFor(place).refreshHarness(harness),
         models: (harness, place) => usableModels(placementFor(place), harness),
-        newThreadCommands: (harness, place, repository, chosen) =>
+        newThreadCommands: (harness, place, repository, picked) =>
           placementRunning(place, harness).pipe(
             Effect.flatMap((placement) =>
-              chosenSkills(harness, place, chosen).pipe(
+              sentSkills(harness, sendsLocalSkills(place, picked)).pipe(
+                Effect.catch((cause) =>
+                  warn(
+                    "Couldn't read the skills a new Thread's commands would include",
+                    cause,
+                  ).pipe(Effect.as([])),
+                ),
                 Effect.flatMap((skills) => placement.commands(harness, repository, skills)),
               ),
             ),

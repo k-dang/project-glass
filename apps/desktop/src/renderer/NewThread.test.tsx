@@ -6,10 +6,8 @@ import {
   type HarnessStatuses,
   HarnessUnusable,
   HarnessUsable,
-  LocalSkillsError,
   SandboxPlace,
   SandboxProviderInfo,
-  SkillPackSource,
   Thread,
   ThreadError,
   type ThreadPlace,
@@ -21,17 +19,14 @@ import {
 } from "@glass/contracts"
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Deferred, Effect, Exit, Predicate, Stream, SubscriptionRef } from "effect"
-import { join } from "node:path"
 import { expect, it } from "vite-plus/test"
 import { findToast } from "../../test/toast"
-import { gitIn, skillFile, writeFile } from "../../../server/test/desktopTests"
+import { gitIn } from "../../../server/test/desktopTests"
 import { placeKey } from "./threadsArea"
 import { turnEvents, thread, threadFields } from "../../test/thread"
 import { choice, modelOf, modelOption, mount, pixel, usableHarnesses } from "../../test/threadApp"
 import { eventually } from "../../test/eventually"
 import {
-  FakeGitHub,
-  GlassHome,
   type Handlers,
   type HeldCall,
   hold,
@@ -76,51 +71,6 @@ const followed = (...repositories: ReadonlyArray<FollowedRepository>): TestBacke
       (repository) => client.FollowRepository({ input: repositoryKey(repository) }),
       { discard: true },
     ),
-})
-
-const skillPacks = (packs: Readonly<Record<string, ReadonlyArray<string>>>): TestBackend => {
-  const source = { owner: "acme", repo: "skills" }
-
-  return {
-    setup: (client) =>
-      Effect.gen(function* () {
-        const commit = (yield* FakeGitHub).pushRepository(
-          source,
-          "main",
-          Object.fromEntries(
-            Object.entries(packs).flatMap(([pack, skills]) =>
-              skills.map((skill) => [
-                `${pack}/${skill}/SKILL.md`,
-                skillFile(skill, `Use ${skill}.`),
-              ]),
-            ),
-          ),
-        )
-
-        yield* Effect.forEach(
-          Object.keys(packs),
-          (name) =>
-            client.AddSkillPack({
-              source: new SkillPackSource({ ...source, ref: "main", path: name }),
-              commit,
-              name,
-            }),
-          { discard: true },
-        )
-      }),
-  }
-}
-
-const localSkills = (...names: ReadonlyArray<string>): TestBackend => ({
-  seed: Effect.gen(function* () {
-    const { directory } = yield* GlassHome
-
-    for (const name of names)
-      writeFile(
-        join(directory, ".claude", "skills", name, "SKILL.md"),
-        skillFile(name, `Use ${name}.`),
-      )
-  }),
 })
 
 const newThread = (
@@ -258,7 +208,6 @@ it("starts a Thread from its first message, on the repository's default branch",
     effort: null,
     permissionMode: null,
     place: localPlace,
-    skillPacks: [],
     localSkills: false,
     message: "Fix the bug",
     images: [],
@@ -357,62 +306,6 @@ it("starts a Thread from a to-do by mentioning it", async () => {
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
-it("starts a Thread with the Skill packs picked, and picks the same ones next time", async () => {
-  const creating: Creating = []
-  const seeds = [linkedCheckout(greeter), skillPacks({ docs: ["write"], team: ["architect"] })]
-
-  const { user } = newThread(seeds, creatingIn(creating))
-
-  const packs = await within(await findDraft()).findByRole("combobox", { name: "Skill packs" })
-
-  expect(within(packs).getByText("No Skill packs")).toBeTruthy()
-  await user.click(packs)
-  await user.click(await screen.findByRole("option", { name: "team" }))
-  await user.keyboard("{Escape}")
-  expect(within(packs).getByText("team")).toBeTruthy()
-  await send(user, "One")
-  expect((await created(creating)).skillPacks).toEqual(["team"])
-  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
-
-  cleanup()
-  const { user: again } = newThread(seeds, creatingIn(creating))
-
-  const remembered = await within(await findDraft()).findByRole("combobox", { name: "Skill packs" })
-
-  await waitFor(() => expect(within(remembered).getByText("team")).toBeTruthy())
-  await send(again, "Two")
-
-  expect((await created(creating)).skillPacks).toEqual(["team"])
-  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
-})
-
-it("offers the skills of the Skill packs picked as commands, before the Thread starts", async () => {
-  localStorage.setItem("glass.newConversation.skillPacks", JSON.stringify(["team"]))
-
-  const asked: Array<ReadonlyArray<string>> = []
-
-  const { user } = newThread([linkedCheckout(greeter), skillPacks({ team: ["architect"] })], {
-    ListNewThreadCommands: ({ skillPacks: packs }) =>
-      Effect.sync(() => {
-        asked.push(packs)
-
-        return packs.includes("team")
-          ? [{ name: "team:architect", description: "Shape a design." }]
-          : []
-      }),
-  })
-
-  const message = await within(await findDraft()).findByRole("textbox", { name: "Message" })
-  await user.type(message, "/team")
-
-  const choices = await screen.findByRole("listbox", { name: "Commands" })
-
-  await waitFor(() =>
-    expect(within(choices).getByRole("option").textContent).toBe("/team:architectShape a design."),
-  )
-  expect(asked).toContainEqual(["team"])
-})
-
 it("keeps a partial command when switching harnesses and offers only the new harness's commands", async () => {
   const { user } = newThread([linkedCheckout(greeter)], {
     ListNewThreadCommands: ({ harness }) =>
@@ -440,42 +333,47 @@ it("keeps a partial command when switching harnesses and offers only the new har
   expect(message.textContent).toBe("/review ")
 })
 
-it("waits for the Skill packs to load before starting a Thread with the remembered ones", async () => {
-  const creating: Creating = []
-  const listing: Array<HeldCall<"ListSkillPacks">> = []
-  localStorage.setItem("glass.newConversation.skillPacks", JSON.stringify(["team"]))
-
-  const { user } = newThread([linkedCheckout(greeter), skillPacks({ team: ["architect"] })], {
-    ...creatingIn(creating),
-    ListSkillPacks: hold(listing),
+it("offers Local skills when returning to an unchanged command in a Sandbox draft", async () => {
+  const { user } = newThread([linkedCheckout(greeter), followed(greeter)], {
+    ...sandbox(),
+    ListNewThreadCommands: ({ localSkills }) =>
+      Effect.succeed(localSkills ? [{ name: "local:plan", description: "" }] : []),
   })
 
-  const message = await within(await findDraft()).findByRole("textbox", { name: "Message" })
-
-  await user.type(message, "Go{Enter}")
-  ;(await next(listing)).proceed()
-  await send(user)
-
-  expect((await created(creating)).skillPacks).toEqual(["team"])
-  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+  const draft = within(await findDraft())
+  await user.click(await draft.findByRole("combobox", { name: "Where the Thread runs" }))
+  await user.click(await screen.findByRole("option", { name: "Fake Sandboxes" }))
+  const toggle = await draft.findByRole("checkbox", { name: "Local skills" })
+  const message = draft.getByRole("textbox", { name: "Message" })
+  await user.click(toggle)
+  await user.type(message, "/")
+  await screen.findByRole("option", { name: "/local:plan" })
+  await user.click(toggle)
+  await user.click(message)
+  expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
+  await user.click(toggle)
+  await user.click(message)
+  await screen.findByRole("option", { name: "/local:plan" })
+  await user.keyboard("{Escape}")
+  await user.click(toggle)
+  await user.click(toggle)
+  await user.click(message)
+  expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
+  await user.keyboard("{Backspace}/")
+  await screen.findByRole("option", { name: "/local:plan" })
+  await user.keyboard("{Enter}")
+  expect(message.textContent).toBe("/local:plan ")
 })
 
-it("gives a Sandbox Thread the Local skills when picked, warning which skill names its sources share", async () => {
+it("gives a Sandbox Thread the Local skills when picked", async () => {
   const creating: Creating = []
-  localStorage.setItem("glass.newConversation.skillPacks", JSON.stringify(["team"]))
 
-  const seeds = [
-    linkedCheckout(greeter),
-    followed(greeter),
-    skillPacks({ team: ["architect", "grilling", "tdd"] }),
-    localSkills("grilling", "notes", "tdd"),
-  ]
+  const seeds = [linkedCheckout(greeter), followed(greeter)]
 
   const handlers = { ...creatingIn(creating), ...sandbox() }
 
   const { user } = newThread(seeds, handlers)
   const draft = await findDraft()
-  await within(draft).findByRole("combobox", { name: "Skill packs" })
   expect(within(draft).queryByRole("checkbox", { name: "Local skills" })).toBeNull()
 
   await user.click(await within(draft).findByRole("combobox", { name: "Where the Thread runs" }))
@@ -485,27 +383,10 @@ it("gives a Sandbox Thread the Local skills when picked, warning which skill nam
     name: "Local skills",
   })
 
-  expect(within(newThreadDraft()).queryByRole("list", { name: "Shared skill names" })).toBeNull()
-
   await user.click(localSkillsBox)
 
-  const shared = await within(await findDraft()).findByRole("list", {
-    name: "Shared skill names",
-  })
-
-  await waitFor(() =>
-    expect(
-      within(shared)
-        .getAllByRole("listitem")
-        .map(({ textContent }) => textContent),
-    ).toEqual([
-      "grilling is in Local skills and team. The Thread has each, as /local:grilling and /team:grilling.",
-      "tdd is in Local skills and team. The Thread has each, as /local:tdd and /team:tdd.",
-    ]),
-  )
-
   await send(user, "Fix the bug")
-  expect(await created(creating)).toMatchObject({ skillPacks: ["team"], localSkills: true })
+  expect(await created(creating)).toMatchObject({ localSkills: true })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 
   cleanup()
@@ -518,31 +399,6 @@ it("gives a Sandbox Thread the Local skills when picked, warning which skill nam
       "aria-checked",
     ),
   ).toBe("true")
-})
-
-it("shows when the Local skills can't be read, and still starts the Sandbox Thread", async () => {
-  const creating: Creating = []
-  localStorage.setItem("glass.newConversation.localSkills", "true")
-  localStorage.setItem("glass.newConversation.skillPacks", JSON.stringify(["team"]))
-
-  const { user } = newThread(
-    [linkedCheckout(greeter), followed(greeter), skillPacks({ team: ["architect"] })],
-    {
-      ...creatingIn(creating),
-      ...sandbox(),
-      ListLocalSkills: () =>
-        Effect.fail(new LocalSkillsError({ message: "Glass couldn't read your Local skills." })),
-    },
-  )
-
-  const draft = await findDraft()
-  await user.click(await within(draft).findByRole("combobox", { name: "Where the Thread runs" }))
-  await user.click(await screen.findByRole("option", { name: "Fake Sandboxes" }))
-  expect(await within(await findDraft()).findByText("Couldn't read your Local skills")).toBeTruthy()
-
-  await send(user, "Fix the bug")
-  expect(await created(creating)).toMatchObject({ skillPacks: ["team"], localSkills: true })
-  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it("shows the first message at once while the Thread starts", async () => {
