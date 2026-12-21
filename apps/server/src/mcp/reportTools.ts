@@ -1,9 +1,8 @@
 import { ReportInput, WRITE_REPORT_TOOL } from "@glass/contracts"
-import { Context, Effect, Option, Schema } from "effect"
+import { Context, Effect, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { Reports } from "../Reports"
-import { acting, explained, GlassToolFailure } from "./glassTools"
-import { callingThreadId } from "./McpCredentials"
+import { acting, callingThread, explained, GlassToolFailure } from "./glassTools"
 import { forThreads } from "./toolAudience"
 
 const WriteReport = Tool.make(WRITE_REPORT_TOOL, {
@@ -25,11 +24,7 @@ export const ReportToolHandlers = ReportTools.toLayer(
     return ReportTools.of({
       write_report: (input) =>
         Effect.gen(function* () {
-          const threadId = yield* callingThreadId.pipe(
-            Effect.flatMap(
-              Option.match({ onNone: () => Effect.fail(notAThread), onSome: Effect.succeed }),
-            ),
-          )
+          const threadId = yield* callingThread(notAThread)
 
           const { report, replaced } = yield* reports
             .write(threadId, input)

@@ -340,6 +340,7 @@ export class Threads extends Context.Service<
       threadId: string,
       query: string,
     ) => Effect.Effect<ReadonlyArray<string>, ThreadNotFound | ThreadError>
+    readonly folderOf: (threadId: string) => Effect.Effect<string, ThreadNotFound>
     readonly existingFiles: (
       threadId: string,
       paths: ReadonlyArray<string>,
@@ -1388,6 +1389,9 @@ export class Threads extends Context.Service<
           Effect.withSpan("Threads.searchFiles"),
         )
 
+      const folderOf = (threadId: string): Effect.Effect<string, ThreadNotFound> =>
+        find(threadId).pipe(Effect.map(({ folder }) => folder))
+
       const existingFiles = (threadId: string, paths: ReadonlyArray<string>) =>
         listedByHost(threadId, (host, row) =>
           host.ExistingFiles({ folder: row.folder, paths }),
@@ -1703,6 +1707,7 @@ export class Threads extends Context.Service<
         searchNewThreadFiles: (place, repository, baseBranch, query) =>
           searchBranch({ place, repository, baseBranch }, query),
         searchFiles,
+        folderOf,
         existingFiles,
         file,
         placeOf,

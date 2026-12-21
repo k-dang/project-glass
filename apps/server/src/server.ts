@@ -36,6 +36,7 @@ import { ClockSource } from "./ClockSource"
 import { GitHubSource } from "./GitHubSource"
 import { GlassSource } from "./GlassSource"
 import { Reports } from "./Reports"
+import { Highlights } from "./Highlights"
 import { GitHubClient } from "./github/GitHubClient"
 import { GlassRpcHandlers } from "./handlers"
 import { GlassDocs } from "./GlassDocs"
@@ -182,7 +183,7 @@ const services = (
     .pipe(
       Layer.provide(Inbox.layer.pipe(Layer.provideMerge(GitHubSource.layer))),
       Layer.provide(
-        Layer.merge(ThreadStandings.layer, Reports.layer).pipe(
+        Layer.mergeAll(ThreadStandings.layer, Reports.layer, Highlights.layer).pipe(
           Layer.provideMerge(ThreadPullRequests.layer),
         ),
       ),
