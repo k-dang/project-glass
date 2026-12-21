@@ -20,7 +20,7 @@ import {
 } from "effect"
 import { TestClock } from "effect/testing"
 import { existsSync, readFileSync } from "node:fs"
-import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { vi } from "vite-plus/test"
 import { eventually } from "../test/eventually"
@@ -113,11 +113,12 @@ const cloneOf = (home: string, pr: FakePullRequest) =>
   join(home, ".project-glass", "repos", pr.owner, pr.repo)
 
 it.live(
-  "checks out the Revision's head as a git repository that diffs against the base, removed when its scope closes",
+  "checks out the Revision's head as a git repository that diffs against the base, ignoring inherited git settings, keeping no token, and removing it when its scope closes",
   () =>
     Effect.gen(function* () {
-      const { github, checkout } = yield* fixture()
+      const { github, home, checkout } = yield* fixture()
       const pr = seed(github)
+      vi.stubEnv("GIT_CONFIG_PARAMETERS", `'url.http://127.0.0.1:9/.insteadof'='${github.gitUrl}/'`)
       const scope = yield* Scope.make()
 
       const directory = yield* checkout(pr).pipe(Scope.provide(scope))
@@ -130,12 +131,16 @@ it.live(
       assert.strictEqual(gitIn(directory, "status", "--porcelain"), "")
       assert.include(gitIn(directory, "diff", `${pr.base.sha}...HEAD`), "+hello name")
 
+      const config = readFileSync(join(cloneOf(home, pr), "config"), "utf8")
+      assert.notInclude(config, VIEWER.token)
+      assert.isFalse(existsSync(join(home, ".gitconfig")))
+
       yield* Scope.close(scope, Exit.void)
       assert.isFalse(existsSync(directory))
     }),
 )
 
-it.live("a failed checkout never removes a destination it did not create", () =>
+it.live("a failed checkout removes the folder it created, never one it did not", () =>
   Effect.gen(function* () {
     const { github, home, checkouts } = yield* fixture()
     const pr = seed(github)
@@ -150,21 +155,15 @@ it.live("a failed checkout never removes a destination it did not create", () =>
 
     assertFailure(error, "storage")
     assert.strictEqual(readFileSync(keep, "utf8"), "keep me")
-  }),
-)
 
-it.live("discards a new checkout when its caller fails before accepting it", () =>
-  Effect.gen(function* () {
-    const { github, home, checkouts } = yield* fixture()
-    const pr = seed(github)
-    const folder = join(home, "review")
+    const review = join(home, "review")
 
     const preparing = checkouts
-      .checkoutInto(reference(pr), revision(pr), folder)
+      .checkoutInto(reference(pr), revision(pr), review)
       .pipe(Effect.andThen(Effect.fail("review failed")), Effect.scoped)
 
     assert.strictEqual(yield* Effect.flip(preparing), "review failed")
-    assert.isFalse(existsSync(folder))
+    assert.isFalse(existsSync(review))
   }),
 )
 
@@ -245,31 +244,6 @@ it.live("checks out one repository at a time and different repositories at once"
 
     for (const error of yield* Fiber.join(checkingOut)) assertFailure(error, "unreachable")
   }),
-)
-
-it.live("authenticates git with the Connection's token without saving it", () =>
-  Effect.gen(function* () {
-    const { github, home, checkout } = yield* fixture()
-    const pr = seed(github)
-
-    yield* Effect.scoped(checkout(pr))
-
-    const config = yield* Effect.promise(() => readFile(join(cloneOf(home, pr), "config"), "utf8"))
-    assert.notInclude(config, VIEWER.token)
-    assert.isFalse(existsSync(join(home, ".gitconfig")))
-  }),
-)
-
-it.live("ignores git settings inherited from the backend's environment", () =>
-  Effect.gen(function* () {
-    const { github, checkout } = yield* fixture()
-    const pr = seed(github)
-    vi.stubEnv("GIT_CONFIG_PARAMETERS", `'url.http://127.0.0.1:9/.insteadof'='${github.gitUrl}/'`)
-
-    const directory = yield* checkout(pr)
-
-    assert.isTrue(existsSync(join(directory, "greet.ts")))
-  }).pipe(Effect.scoped),
 )
 
 it.live("fetches from the configured remote after it changes", () =>

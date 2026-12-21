@@ -7,7 +7,7 @@ import { Changes } from "../src/Changes"
 import { serveAgentHost } from "../src/agentHost/serve"
 import { hostPidPath } from "./agentHostProcesses"
 import { scriptedAdapter } from "./scriptedAdapter"
-import { syntheticBranch, syntheticHead } from "./syntheticCheckout"
+import { syntheticBranch } from "./syntheticCheckout"
 
 const hostRecord = process.env["GLASS_HOST_RECORD"]
 
@@ -29,14 +29,12 @@ const changes = Layer.effect(
       readBranch: (folder, baseRef) => {
         const branch = syntheticBranch(folder)
 
-        return branch === undefined
-          ? git.readBranch(folder, baseRef)
-          : Effect.succeed({ branch, commit: syntheticHead, changed: false })
+        return branch === undefined ? git.readBranch(folder, baseRef) : Effect.succeed(branch)
       },
       branch: (folder) => {
         const branch = syntheticBranch(folder)
 
-        return branch === undefined ? git.branch(folder) : Effect.succeed(branch)
+        return branch === undefined ? git.branch(folder) : Effect.succeed(branch.branch)
       },
       uncommitted: (folder) =>
         syntheticBranch(folder) === undefined ? git.uncommitted(folder) : Effect.succeed(false),

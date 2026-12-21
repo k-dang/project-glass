@@ -1,54 +1,25 @@
-import { GitHubUnavailable, Revision } from "@glass/contracts"
+import { GitHubUnavailable } from "@glass/contracts"
 import { Effect } from "effect"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { eventually } from "../../test/eventually"
 import { ViewedFilesStore } from "./useViewedFiles"
-import {
-  callBackend,
-  FakeGitHub,
-  fakePullRequest,
-  type HeldCall,
-  hold,
-  next,
-  testRegistry,
-} from "../../test/testBackend"
-import { pullRequestRef } from "../../test/workspace"
-import { base } from "../../test/pullRequests"
+import { next, park, type ParkedCall, storeRegistry } from "../../test/calls"
+import { revision } from "../../test/workspace"
 
-const revision = new Revision({ base: "b0", head: "h1" })
-
-const viewedStore = async () => {
-  const calls: Array<HeldCall<"SetFileViewed">> = []
-
-  const registry = testRegistry({
-    seed: Effect.map(FakeGitHub, (github) =>
-      github.seedPullRequest({
-        number: pullRequestRef.number,
-        base: base(revision.base),
-        head: base(revision.head),
-        changedFiles: ["already.ts", "new.ts", "other.ts", "ignored.ts"].map((path) => ({
-          path,
-          status: "modified",
-          viewerViewedState: path === "already.ts" ? "VIEWED" : "UNVIEWED",
-        })),
-      }),
-    ),
-    handlers: { SetFileViewed: hold(calls) },
-  })
-
-  const pullRequest = await callBackend(registry, () => fakePullRequest())
+const viewedStore = () => {
+  const calls: Array<ParkedCall<"SetFileViewed">> = []
 
   const store = new ViewedFilesStore(
-    { pullRequest: { id: pullRequest.id }, revision, viewedPaths: ["already.ts"] },
-    registry,
+    { pullRequest: { id: "PR_1" }, revision, viewedPaths: ["already.ts"] },
+    storeRegistry({ SetFileViewed: park(calls) }),
   )
 
-  return { store, calls, pullRequest }
+  return { store, calls }
 }
 
 describe("ViewedFilesStore", () => {
   it("updates immediately during a save and coalesces rapid toggles into the latest choice", async () => {
-    const { store, calls, pullRequest } = await viewedStore()
+    const { store, calls } = viewedStore()
 
     store.set("new.ts", true)
     const call = await next(calls)
@@ -60,31 +31,30 @@ describe("ViewedFilesStore", () => {
     expect(store.snapshot().viewed).toEqual(new Set(["already.ts"]))
     expect(calls).toHaveLength(0)
     expect(call.payload).toEqual({
-      pullRequestId: pullRequest.id,
+      pullRequestId: "PR_1",
       revision,
       path: "new.ts",
       viewed: true,
     })
-    call.proceed()
+    call.answer(Effect.void)
 
     const latest = await next(calls)
 
     expect(latest.payload).toMatchObject({ path: "new.ts", viewed: false })
-    latest.proceed()
+    latest.answer(Effect.void)
 
     await eventually(() => expect(store.snapshot().saving.size).toBe(0))
     expect(calls).toHaveLength(0)
-    expect(pullRequest.viewedPaths).toEqual(new Set(["already.ts"]))
   })
 
   it("restores the last confirmed choice if a queued write fails and retries the latest choice", async () => {
-    const { store, calls, pullRequest } = await viewedStore()
+    const { store, calls } = viewedStore()
 
     store.set("new.ts", true)
     const earlier = await next(calls)
 
     store.set("new.ts", false)
-    earlier.proceed()
+    earlier.answer(Effect.void)
     const latest = await next(calls)
 
     latest.answer(Effect.fail(new GitHubUnavailable({ message: "Offline" })))
@@ -95,16 +65,15 @@ describe("ViewedFilesStore", () => {
     const retry = await next(calls)
 
     expect(retry.payload.viewed).toBe(false)
-    retry.proceed()
+    retry.answer(Effect.void)
 
     await eventually(() => expect(store.snapshot().saving.size).toBe(0))
     expect(store.snapshot().viewed.has("new.ts")).toBe(false)
     expect(store.snapshot().failures.size).toBe(0)
-    expect(pullRequest.viewedPaths.has("new.ts")).toBe(false)
   })
 
   it("rolls back only the failed file and retries the intended value", async () => {
-    const { store, calls, pullRequest } = await viewedStore()
+    const { store, calls } = viewedStore()
 
     store.set("already.ts", false)
     const failing = await next(calls)
@@ -112,7 +81,7 @@ describe("ViewedFilesStore", () => {
     store.set("other.ts", true)
     const other = await next(calls)
 
-    other.proceed()
+    other.answer(Effect.void)
     failing.answer(Effect.fail(new GitHubUnavailable({ message: "Offline" })))
 
     await eventually(() => expect(store.snapshot().failures.has("already.ts")).toBe(true))
@@ -122,16 +91,15 @@ describe("ViewedFilesStore", () => {
     const retry = await next(calls)
 
     expect(retry.payload.viewed).toBe(false)
-    retry.proceed()
+    retry.answer(Effect.void)
 
     await eventually(() => expect(store.snapshot().saving.size).toBe(0))
     expect(store.snapshot().failures.size).toBe(0)
     expect(store.snapshot().viewed).toEqual(new Set(["other.ts"]))
-    expect(pullRequest.viewedPaths).toEqual(new Set(["other.ts"]))
   })
 
   it("waits for in-flight writes before reload and blocks further toggles while locked", async () => {
-    const { store, calls, pullRequest } = await viewedStore()
+    const { store, calls } = viewedStore()
 
     store.set("new.ts", true)
     const call = await next(calls)
@@ -145,17 +113,16 @@ describe("ViewedFilesStore", () => {
     expect(store.snapshot().locked).toBe(true)
     expect(store.snapshot().viewed.has("ignored.ts")).toBe(false)
 
-    call.proceed()
+    call.answer(Effect.void)
     const latest = await next(calls)
 
     expect(finished).not.toHaveBeenCalled()
     expect(latest.payload.viewed).toBe(false)
-    latest.proceed()
+    latest.answer(Effect.void)
     await locking
     store.unlock()
 
     expect(store.snapshot().viewed.has("new.ts")).toBe(false)
     expect(store.snapshot().locked).toBe(false)
-    expect(pullRequest.viewedPaths).toEqual(new Set(["already.ts"]))
   })
 })

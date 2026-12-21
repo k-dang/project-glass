@@ -13,14 +13,11 @@ import {
   TurnInterrupted,
   Update,
 } from "@glass/contracts"
-import { writeFileSync } from "node:fs"
-import { join } from "node:path"
 import { DateTime, Effect, Predicate } from "effect"
 import {
   callsFrom,
   type Fixture,
   threadsFixture,
-  threadsWithGit,
   glassCalls,
   globalTurns,
   holding,
@@ -33,8 +30,8 @@ import {
   writingReport,
 } from "../test/threadsFixture"
 import { eventually } from "../test/eventually"
-import { gitIn } from "../test/gitRepositories"
 import { eventsTool, fail, failed, subscribe } from "../test/pullRequestUpdates"
+import { commitIn } from "../test/syntheticCheckout"
 import { openPullRequest } from "../test/threadWithPullRequest"
 import { until } from "../test/until"
 import { toldIn } from "./GlassSource"
@@ -54,16 +51,8 @@ const createThread = (message: string) =>
     }),
   )}`
 
-const commitIn = (folder: string, file: string) => {
-  writeFileSync(join(folder, file), `${file}\n`)
-  gitIn(folder, "add", file)
-  gitIn(folder, "commit", "--quiet", "-m", `Add ${file}`)
-}
-
-const startedThreadWithPullRequest = Effect.fnUntraced(function* (
-  fixture: typeof threadsFixture = threadsFixture,
-) {
-  const f = yield* fixture
+const startedThreadWithPullRequest = Effect.fnUntraced(function* () {
+  const f = yield* threadsFixture
   yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
   yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
   yield* sendGlobal(f.client, createThread("hold:open-7"))
@@ -279,7 +268,7 @@ it.live(
   "tells a started Thread's finish that only an Update woke once its branch moved past its report",
   () =>
     Effect.gen(function* () {
-      const f = yield* startedThreadWithPullRequest(threadsWithGit)
+      const f = yield* startedThreadWithPullRequest()
       const { finishes, recorded } = yield* recordedFinishes(f)
 
       yield* recorded(1)
@@ -292,7 +281,7 @@ it.live(
       yield* f.transcript(f.thread.id, settled(3))
       yield* recorded(3)
 
-      commitIn(f.worktree(f.thread.id), "fix.txt")
+      commitIn(f.worktree(f.thread.id))
       fail(f.pullRequest, failed("lint"))
       yield* f.client.ListPullRequests()
       const turns = yield* f.transcript(f.thread.id, settled(4))
