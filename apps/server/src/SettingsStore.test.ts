@@ -1,9 +1,12 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
-import { defaultReviewPrompt } from "@glass/contracts"
-import { Effect } from "effect"
+import { defaultHarnessSettings, defaultReviewPrompt } from "@glass/contracts"
+import { Effect, Fiber, Layer, Stream } from "effect"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { isolatedHome, restartableBackend } from "../test/harness"
+import { testConfig } from "../test/testServer"
+import { SettingsStore } from "./SettingsStore"
 
 const defaultEngine = (harness: "claude-code" | "pi") => ({ harness, model: null, effort: null })
 
@@ -85,6 +88,39 @@ describe("settings file", () => {
           agentReviewSettings,
         )
       }),
+  )
+
+  it.effect("announces changed harnesses only, not other settings", () =>
+    Effect.gen(function* () {
+      const settings = yield* SettingsStore
+
+      const announced = yield* settings.harnessChanges.pipe(
+        Stream.take(1),
+        Stream.runCollect,
+        Effect.forkChild({ startImmediately: true }),
+      )
+
+      const harnesses = {
+        ...defaultHarnessSettings,
+        pi: { ...defaultHarnessSettings.pi, enabled: false },
+      }
+
+      yield* settings.update((saved) => ({ ...saved, queueTours: true }))
+      yield* settings.update((saved) => ({ ...saved, harnesses }))
+
+      assert.deepStrictEqual([...(yield* Fiber.join(announced))], [harnesses])
+    }).pipe(
+      Effect.provide(
+        Layer.unwrap(
+          Effect.map(isolatedHome, (home) =>
+            SettingsStore.layer.pipe(
+              Layer.provide(testConfig({ GLASS_TOKEN: "test", GLASS_HOME: home })),
+              Layer.provide(NodeServices.layer),
+            ),
+          ),
+        ),
+      ),
+    ),
   )
 
   it.live("is left untouched at startup when it can't be read", () =>

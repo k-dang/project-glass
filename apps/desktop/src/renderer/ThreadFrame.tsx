@@ -18,13 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { InBackground } from "./inBackground"
 import { ThreadPullRequestLink, PullRequestLink, PullRequestStatusIcon } from "./ThreadPullRequest"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
-import { ThreadsPanelToggle } from "./Threads"
-import {
-  threadDetailsPinnedAtom,
-  threadsPanelOpenAtom,
-  placeIcons,
-  placeNames,
-} from "./threadsArea"
+import { threadDetailsPinnedAtom, placeIcons, placeNames } from "./threadsArea"
 
 const fact =
   "flex h-7 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-xs [&_svg]:size-3.5 [&_svg]:shrink-0"
@@ -118,7 +112,6 @@ export function ThreadFrame(props: {
 }) {
   const wide = useSyncExternalStore(subscribeToWidth, isWide)
   const [pinned, setPinned] = useAtom(threadDetailsPinnedAtom)
-  const panelOpen = useAtomValue(threadsPanelOpenAtom)
   const island = use(DetailsIsland)
   const background = use(InBackground)
   const { details } = props
@@ -131,7 +124,6 @@ export function ThreadFrame(props: {
 
   const header = (
     <header className="flex min-w-0 flex-auto items-center gap-2 pr-3 pl-2 text-sm">
-      {!panelOpen && <ThreadsPanelToggle />}
       <div className="flex min-w-0 flex-1 items-center gap-2">{props.heading}</div>
       {details?.pullRequest !== undefined && (
         <ThreadPullRequestLink pullRequest={details.pullRequest} />

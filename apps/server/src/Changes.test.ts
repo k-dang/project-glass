@@ -1,7 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { BinaryFile, ChangedFile, NoTextChanges, TextPatch } from "@glass/contracts"
-import { Effect, FileSystem, Layer } from "effect"
+import { Deferred, Effect, Fiber, FileSystem, Layer } from "effect"
+import { TestClock } from "effect/testing"
 import { utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gitIn } from "../test/gitRepositories"
@@ -159,6 +160,30 @@ it.effect("lists a file in a merge conflict once", () =>
     assert.deepStrictEqual(yield* changes.searchFiles(folder, ""), ["new.md", "notes.md"])
   }).pipe(Effect.provide(ChangesLive)),
 )
+
+it.effect("lets Git finish reading a branch nobody waits for any more", () => {
+  const exiting = Deferred.makeUnsafe<string>()
+  let finished = 0
+
+  const git = Layer.mock(Git)({
+    run: () => Effect.tap(Deferred.await(exiting), () => Effect.sync(() => finished++)),
+  })
+
+  return Effect.gen(function* () {
+    const changes = yield* Changes
+
+    const reading = yield* Effect.forkChild(changes.readBranch("folder", "main"), {
+      startImmediately: true,
+    })
+
+    const stopping = yield* Effect.forkChild(Fiber.interrupt(reading), { startImmediately: true })
+    yield* TestClock.adjust("1 second")
+    yield* Deferred.succeed(exiting, "")
+    yield* Fiber.join(stopping)
+
+    assert.equal(finished, 2)
+  }).pipe(Effect.provide(Changes.layer.pipe(Layer.provide(git), Layer.provide(NodeServices.layer))))
+})
 
 it.effect("moves a folder's work onto a new branch once, and drops the old branch", () =>
   Effect.gen(function* () {

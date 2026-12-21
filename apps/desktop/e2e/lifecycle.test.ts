@@ -12,10 +12,7 @@ const backendPid = (app: ElectronApplication) =>
     return metric.pid
   })
 
-// Flaky: Glass sometimes missed the 20s Windows shutdown deadline.
 test("restarts a crashed backend and works again", async ({ app, github, window }) => {
-  test.skip(process.platform === "win32", "Intermittent Glass shutdown timeout")
-
   const pr = github.seedPullRequest({
     base: { sha: "b0", files: {} },
     head: { sha: "h1", files: {} },

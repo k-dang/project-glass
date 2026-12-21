@@ -135,7 +135,7 @@ for (const name of ["claude-answer", "pi-answer"])
 
 it.effect("times out a readiness check, stops the CLI, and removes its directory", () =>
   Effect.gen(function* () {
-    const name = "claude-answer"
+    const name = "pi-answer"
     const recording = readRecording(name)
 
     const readiness = {
@@ -213,22 +213,6 @@ for (const [name, base, from, to] of [
     }),
   )
 
-it.live("refuses a Claude Code that can't restrict its tools", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture(scenarioNamed("claude-read-only"), {
-      recording: edited(
-        "claude-read-only",
-        (spawn) => spawn.args[0] === "--help",
-        "--restricted",
-        "--restricted-extra",
-      ),
-    })
-
-    const failure = yield* Effect.flip(f.run)
-    assert.strictEqual(failure.reason, "not-ready")
-  }),
-)
-
 it.live("refuses fuzzy pi matches unless both provider and model match", () =>
   Effect.gen(function* () {
     const f = yield* fixture(scenarioNamed("pi-answer"), {
@@ -250,8 +234,9 @@ it.live("reports a runner whose executable is missing as not installed", () =>
     const failures = yield* Effect.forEach(["claude-code", "pi"] as const, (harness) =>
       Effect.gen(function* () {
         const runner = yield* (yield* AgentRunners).select({ harness, model: null, effort: null })
+        const checkout = yield* isolatedHome
 
-        return runner
+        return yield* runner.run(scenarioTask(scenarioNamed("claude-answer"), checkout))
       }).pipe(
         Effect.scoped,
         Effect.flip,

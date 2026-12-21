@@ -47,14 +47,14 @@ it("explains a runner failure and retries from the same sidebar", async () => {
     tourFailure: new TourFailure({
       reason: "not-ready",
       runner: null,
-      message: "Claude Code's login could not be verified. Run claude auth login.",
+      message: "Claude Code could not start. Check its installation.",
     }),
   })
 
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   const tour = within(await screen.findByRole("tabpanel", { name: "Tour" }))
   expect((await tour.findByRole("alert")).textContent).toContain(
-    "Claude Code's login could not be verified. Run claude auth login.",
+    "Claude Code could not start. Check its installation.",
   )
   await f.user.click(screen.getByRole("button", { name: "Try again" }))
   expect(await screen.findByText("Checking agent…")).toBeDefined()

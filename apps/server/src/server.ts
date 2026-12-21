@@ -86,19 +86,34 @@ const OwnerRoutes = Layer.mergeAll(
 
 export const createDrainingServer = () => {
   const server = createServer()
+  const connections = new Map<Socket, { replies: number }>()
 
-  const active = new WeakMap<Socket, { replies: number }>()
+  server.on("connection", (socket) => {
+    connections.set(socket, { replies: 0 })
+    socket.once("close", () => connections.delete(socket))
+  })
 
   server.on("request", ({ socket }, response) => {
-    const connection = active.get(socket) ?? { replies: 0 }
-    active.set(socket, connection)
+    const connection = connections.get(socket)
+
+    if (connection === undefined) return
     connection.replies++
     response.once("close", () => {
       connection.replies--
 
-      if (!server.listening && connection.replies === 0 && !socket.destroyed) socket.end()
+      if (!server.listening && connection.replies === 0) socket.destroySoon()
     })
   })
+
+  const stopListening = server.close.bind(server)
+
+  server.close = (closed) => {
+    stopListening(closed)
+
+    for (const [socket, { replies }] of connections) if (replies === 0) socket.destroy()
+
+    return server
+  }
 
   return server
 }

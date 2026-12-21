@@ -143,8 +143,6 @@ export const DiagnosticLine = Schema.Struct({
       line: Schema.Int,
       column: Schema.Int,
       exitCode: Schema.Int,
-      helpLength: Schema.Int,
-      missing: Schema.Array(Schema.String.check(Schema.isPattern(/^--[a-z-]+$/))),
     },
     Schema.optionalKey,
   ),
