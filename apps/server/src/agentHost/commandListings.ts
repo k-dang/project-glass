@@ -147,8 +147,9 @@ const configuredPath = (entry: string, base: string, home: string): string | und
   const glob = value.search(/[*?[]/)
 
   if (glob >= 0) {
-    const prefix = value.slice(0, glob).replace(/\/+$/, "")
-    value = prefix === "" ? base : prefix
+    const before = value.slice(0, glob)
+    const slash = Math.max(before.lastIndexOf("/"), before.lastIndexOf("\\"))
+    value = slash < 0 ? base : before.slice(0, slash) || "/"
   }
 
   if (value === "~") value = home
@@ -221,12 +222,7 @@ const packageResourcePaths = (
 
     if (Option.isNone(info) || info.value.type !== "Directory") return [root]
 
-    const paths = [
-      join(root, "package.json"),
-      join(root, "extensions"),
-      join(root, "skills"),
-      join(root, "prompts"),
-    ]
+    const paths = [root]
 
     const manifest = yield* fs.readFileString(join(root, "package.json")).pipe(
       Effect.map((text) => Option.getOrUndefined(decodeManifest(text))),
@@ -347,7 +343,7 @@ const stamp = (fs: FileSystem.FileSystem, path: string, seen: Set<string>): Effe
     const entries = yield* fs.readDirectory(real.value).pipe(Effect.orElseSucceed(() => []))
 
     const nested = yield* Effect.forEach(
-      entries.toSorted((a, b) => a.localeCompare(b)),
+      entries.filter((entry) => entry !== "node_modules").toSorted((a, b) => a.localeCompare(b)),
       (entry) => stamp(fs, join(real.value, entry), seen),
       { concurrency: "unbounded" },
     )

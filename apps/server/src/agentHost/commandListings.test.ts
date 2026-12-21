@@ -107,6 +107,30 @@ it.live(
         writeFileSync(join(cloned, "hello.ts"), "export default () => { /* edited */ }\n")
         const afterGit = yield* commandFingerprint("pi", folder, home)
         assert.notEqual(beforeGit, afterGit)
+
+        const local = join(home, "custom-extension")
+        mkdirSync(local, { recursive: true })
+        writeFileSync(join(local, "index.ts"), "export default () => {}\n")
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [local] }))
+
+        const beforeLocal = yield* commandFingerprint("pi", folder, home)
+        writeFileSync(join(local, "index.ts"), "export default () => { /* edited */ }\n")
+        const afterLocal = yield* commandFingerprint("pi", folder, home)
+        assert.notEqual(beforeLocal, afterLocal)
+
+        const globbed = join(home, "glob-package")
+        mkdirSync(join(globbed, "src"), { recursive: true })
+        writeFileSync(
+          join(globbed, "package.json"),
+          JSON.stringify({ name: "glob-package", pi: { extensions: ["src/cmd-*.ts"] } }),
+        )
+        writeFileSync(join(globbed, "src", "cmd-one.ts"), "export default () => {}\n")
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [globbed] }))
+
+        const beforeGlob = yield* commandFingerprint("pi", folder, home)
+        writeFileSync(join(globbed, "src", "cmd-one.ts"), "export default () => { /* edited */ }\n")
+        const afterGlob = yield* commandFingerprint("pi", folder, home)
+        assert.notEqual(beforeGlob, afterGlob)
       } finally {
         rmSync(home, { recursive: true, force: true })
         rmSync(folder, { recursive: true, force: true })
