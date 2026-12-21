@@ -1,6 +1,6 @@
 # Base against head in CI
 
-The `Bench` workflow (`.github/workflows/bench.yml`) runs on a pull request with the `perf` label, and nightly on main, where it measures main against itself. It builds the merge base and the head in two checkouts on one runner and runs:
+The `Bench` workflow (`.github/workflows/bench.yml`) runs on a pull request with the `perf` label, and when dispatched on main, where it measures main against itself. It builds the merge base and the head in two checkouts on one runner and runs:
 
 ```sh
 node $V bench --base <checkout> --head <checkout> --out <folder>    # both already built
