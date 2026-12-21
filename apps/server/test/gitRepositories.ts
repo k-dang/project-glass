@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process"
-import { mkdirSync } from "node:fs"
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { isolatedGitEnv } from "../src/gitEnv.ts"
 
@@ -19,6 +20,7 @@ export const fastImportData = (text: string) => `data ${Buffer.byteLength(text)}
 export const seedClone = (directory: string, owner: string, repo: string) => {
   const origin = join(directory, `${repo}-origin.git`)
   const checkout = join(directory, repo)
+  const originPath = origin.replaceAll("\\", "/")
   const url = `https://github.com/${owner}/${repo}.git`
   const now = Math.floor(Date.now() / 1000)
 
@@ -46,10 +48,45 @@ export const seedClone = (directory: string, owner: string, repo: string) => {
     "-c",
     "maintenance.auto=false",
     "-c",
-    `url.${origin}.insteadOf=${url}`,
+    `url.${originPath}.insteadOf=${url}`,
     url,
     checkout,
   )
 
   return { checkout, origin, main: main.trim() }
+}
+
+export const copiedFolder = <A>(make: (folder: string) => A) => {
+  let template: { readonly folder: string; readonly made: A } | undefined
+
+  return (folder: string) => {
+    if (template === undefined) {
+      const made = mkdtempSync(join(tmpdir(), "glass-template-"))
+      template = { folder: made, made: make(made) }
+    }
+
+    cpSync(template.folder, folder, { recursive: true })
+
+    return template
+  }
+}
+
+export const copiedClone = (owner: string, repo: string) => {
+  const copy = copiedFolder((folder) => seedClone(folder, owner, repo))
+
+  return (directory: string) => {
+    const { folder, made } = copy(directory)
+    const checkout = join(directory, repo)
+    const config = join(checkout, ".git", "config")
+
+    writeFileSync(
+      config,
+      readFileSync(config, "utf8").replace(
+        folder.replaceAll("\\", "/"),
+        directory.replaceAll("\\", "/"),
+      ),
+    )
+
+    return { checkout, origin: join(directory, `${repo}-origin.git`), main: made.main }
+  }
 }

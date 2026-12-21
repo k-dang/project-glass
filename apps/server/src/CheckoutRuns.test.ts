@@ -56,7 +56,7 @@ const fixture = Effect.gen(function* () {
           SettingsStore.of({
             read: () => Effect.succeed(settings),
             update: () => Effect.die("unused"),
-            changes: Stream.never,
+            harnessChanges: Stream.never,
           }),
         ),
         Layer.succeed(

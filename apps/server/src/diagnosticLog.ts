@@ -6,8 +6,6 @@ import type { LiteralText } from "./unitFields"
 type LogFields = {
   readonly error?: DiagnosticError | undefined
   readonly exitCode?: number
-  readonly helpLength?: number
-  readonly missing?: ReadonlyArray<string>
   readonly source?: "renderer"
   readonly event?: RendererEvent["_tag"]
   readonly kind?: "error" | "unhandledrejection"
@@ -60,14 +58,8 @@ export const stopped = (cause: Cause.Cause<unknown>) =>
 
 export const listening = (port: number) => write("Info", `Listening on http://127.0.0.1:${port}`)
 
-export const piExited = (exitCode: number) =>
-  write("Warn", "The pi CLI exited with an error", { exitCode })
-
-export const restrictionsFailed = <const Flag extends string>(
-  exitCode: number,
-  helpLength: number,
-  missing: ReadonlyArray<Flag & LiteralText<NoInfer<Flag>>>,
-) => write("Warn", "Claude Code restrictions check failed", { exitCode, helpLength, missing })
+export const agentExited = (exitCode: number) =>
+  write("Warn", "The agent CLI exited with an error", { exitCode })
 
 const rendererLog = (event: RendererEvent) =>
   Match.valueTags(event, {

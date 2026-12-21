@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { type Thread, TextPart } from "@glass/contracts"
+import { type AgentHarness, SandboxPlace, type Thread, TextPart } from "@glass/contracts"
 import {
   ConfigProvider,
   Context,
@@ -12,10 +12,11 @@ import {
 } from "effect"
 import { chmodSync, mkdirSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
-import { threadsFixture, settled } from "../test/threadsFixture"
+import { threadsFixture, repository, settled } from "../test/threadsFixture"
 import { isolatedHome, LAUNCH_TOKEN } from "../test/harness"
 import { skillFile, writeFile } from "../test/skillFiles"
 import { wrappedFileSystem } from "../test/wrappedFileSystem"
+import { skillCommands } from "./skillCommands"
 import { LocalSkills } from "./LocalSkills"
 import { ServerConfig } from "./ServerConfig"
 
@@ -61,16 +62,8 @@ it.live(
         join(f.home, ".pi", "agent", "skills", "notes", "deep", "SKILL.md"),
         skillFile("notes", "Take notes."),
       )
-      writeFile(
-        join(f.home, ".claude", "skills", "tidy", "SKILL.md"),
-        skillFile("tidy", "Tidy up."),
-      )
-      writeFile(
-        join(f.home, ".claude", "skills", "archive", "old", "SKILL.md"),
-        skillFile("old", "Claude Code doesn't look this deep."),
-      )
       symlinkSync(join(f.home, "dotfiles", "gone"), join(f.home, ".agents", "skills", "gone"))
-      symlinkSync(join(dotfiles, "gone.sh"), join(dotfiles, "grilling", "run.sh"))
+
       symlinkSync("cycle", join(f.home, ".agents", "skills", "cycle"))
       symlinkSync("cycle.sh", join(dotfiles, "grilling", "cycle.sh"))
       writeFile(join(dotfiles, "grilling", "secret.txt"), "Only for me.")
@@ -83,12 +76,6 @@ it.live(
           "---\ndescription: No name.\n---\n",
         )
       }
-
-      assert.deepStrictEqual(yield* f.client.ListLocalSkills({ harness: "pi" }), [
-        "grilling",
-        "notes",
-      ])
-      assert.deepStrictEqual(yield* f.client.ListLocalSkills({ harness: "claude-code" }), ["tidy"])
 
       const commandsOf = (thread: Thread) =>
         f.client
@@ -201,6 +188,70 @@ it.live("reads Local skills together, naming their folders in the order pi reads
         ["tool", ["SKILL.md", "a.txt"]],
         ["tool-2", ["SKILL.md", "b.txt"]],
       ]),
+    )
+  }),
+)
+
+it.live("names sent Local skills in Codex by their folder, with their own description", () =>
+  Effect.gen(function* () {
+    const home = yield* isolatedHome
+    writeFile(
+      join(home, ".codex", "skills", "plan", "SKILL.md"),
+      skillFile("planner", "Plan the work."),
+    )
+    const local = yield* localSkillsIn(home, () => ({}))
+    assert.deepStrictEqual(skillCommands("codex", Option.toArray(yield* local.source("codex"))), [
+      { name: "local:plan", description: "Plan the work." },
+    ])
+  }),
+)
+
+const named = (commands: ReadonlyArray<{ name: string }>) => commands.map(({ name }) => name)
+
+it.live("names a Sandbox Thread's skills for its composer, before its Sandbox exists", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+
+    const grilling = skillFile("grilling", "Ask hard questions.")
+    writeFile(join(f.home, ".agents", "skills", "SKILL.md"), skillFile("root", "Ignore me."))
+
+    for (const folder of [".claude", ".agents"]) {
+      writeFile(join(f.home, folder, "skills", "grilling", "SKILL.md"), grilling)
+    }
+
+    writeFile(
+      join(f.home, ".claude", "skills", "archive", "old", "SKILL.md"),
+      skillFile("old", "Claude Code does not look this deep."),
+    )
+
+    const commandsFor = (harness: AgentHarness, localSkills: boolean) =>
+      f.client.ListNewThreadCommands({
+        harness,
+        place: SandboxPlace.make({ providerId: "fake" }),
+        repository,
+        localSkills,
+      })
+
+    assert.deepStrictEqual(yield* commandsFor("claude-code", false), [])
+    assert.deepStrictEqual(yield* commandsFor("claude-code", true), [
+      { name: "local:grilling", description: "(local) Ask hard questions." },
+    ])
+    assert.deepStrictEqual(yield* commandsFor("pi", true), [
+      { name: "skill:grilling", description: "Ask hard questions." },
+    ])
+
+    const started = yield* f.startSandbox("Say hello", {
+      harness: "claude-code",
+      model: null,
+      effort: null,
+      localSkills: true,
+    })
+
+    yield* f.transcript(started.id, settled(1))
+
+    assert.deepStrictEqual(
+      named(yield* f.client.ListThreadCommands({ threadId: started.id })),
+      named(yield* commandsFor("claude-code", true)),
     )
   }),
 )

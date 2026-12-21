@@ -5,6 +5,7 @@ import {
   EngineSettings,
   FollowedRepository,
   harnessDefinitions,
+  HarnessSettings,
   ReviewPrompt,
   SettingsError,
 } from "@glass/contracts"
@@ -29,6 +30,8 @@ import { warn } from "./diagnosticLog"
 const settingsLock = WriteLock.keyed("SettingsStore.settings")
 
 const settingsKey = "settings"
+
+const sameHarnesses = Schema.toEquivalence(HarnessSettings)
 
 const holdingSettings = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.andThen(settingsLock.held, effect)
@@ -138,14 +141,14 @@ export class SettingsStore extends Context.Service<
     readonly update: (
       change: (settings: Settings) => Settings,
     ) => Effect.Effect<Settings, SettingsError>
-    readonly changes: Stream.Stream<Settings>
+    readonly harnessChanges: Stream.Stream<HarnessSettings>
   }
 >()("@glass/server/SettingsStore") {
   static readonly layer = Layer.effect(
     SettingsStore,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
-      const changed = yield* PubSub.unbounded<Settings>()
+      const changed = yield* PubSub.unbounded<HarnessSettings>()
       const { dataDirectory } = yield* ServerConfig
       const path = join(dataDirectory, "settings.json")
 
@@ -187,22 +190,30 @@ export class SettingsStore extends Context.Service<
         read: Effect.fn("SettingsStore.read")(() => settingsLock.exclusive(settingsKey, load())),
         update: Effect.fn("SettingsStore.update")(
           (change: (settings: Settings) => Settings): Effect.Effect<Settings, SettingsError> =>
-            settingsLock.step<Settings, Settings, Settings, SettingsError, never, SettingsError>(
-              settingsKey,
-              {
-                check: Effect.map(load(), change),
-                save: (updated) =>
-                  holdingSettings(
-                    write(updated).pipe(
-                      Effect.andThen(PubSub.publish(changed, updated)),
-                      Effect.as(updated),
+            settingsLock.step<
+              { readonly saved: Settings; readonly updated: Settings },
+              Settings,
+              Settings,
+              SettingsError,
+              never,
+              SettingsError
+            >(settingsKey, {
+              check: Effect.map(load(), (saved) => ({ saved, updated: change(saved) })),
+              save: ({ saved, updated }) =>
+                holdingSettings(
+                  write(updated).pipe(
+                    Effect.andThen(
+                      sameHarnesses(saved.harnesses, updated.harnesses)
+                        ? Effect.void
+                        : PubSub.publish(changed, updated.harnesses),
                     ),
+                    Effect.as(updated),
                   ),
-                apply: (updated) => holdingSettings(Effect.succeed(updated)),
-              },
-            ),
+                ),
+              apply: ({ updated }) => holdingSettings(Effect.succeed(updated)),
+            }),
         ),
-        changes: Stream.fromPubSub(changed),
+        harnessChanges: Stream.fromPubSub(changed),
       })
     }),
   )

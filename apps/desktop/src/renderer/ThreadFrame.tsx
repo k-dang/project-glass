@@ -1,10 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
-import {
-  type ThreadPlace,
-  type ThreadPullRequest,
-  type ThreadSkillPack,
-  shortSha,
-} from "@glass/contracts"
+import { type ThreadPlace, type ThreadPullRequest } from "@glass/contracts"
 import { cn } from "cn"
 import { Predicate } from "effect"
 import { FolderGit2, GitBranch, GitPullRequest, Package, PanelTop } from "lucide-react"
@@ -23,14 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { InBackground } from "./inBackground"
 import { ThreadPullRequestLink, PullRequestLink, PullRequestStatusIcon } from "./ThreadPullRequest"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
-import { ThreadsPanelToggle } from "./Threads"
-import {
-  threadDetailsPinnedAtom,
-  threadsPanelOpenAtom,
-  placeIcons,
-  placeNames,
-} from "./threadsArea"
-import { LOCAL_SKILLS_LABEL } from "./skillChoice"
+import { threadDetailsPinnedAtom, placeIcons, placeNames } from "./threadsArea"
 
 const fact =
   "flex h-7 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-xs [&_svg]:size-3.5 [&_svg]:shrink-0"
@@ -110,7 +98,6 @@ export interface Details {
   baseBranch: string | null
   pullRequest: ThreadPullRequest | undefined
   subscriptions: ReactNode
-  skillPacks: ReadonlyArray<ThreadSkillPack>
   localSkills: boolean
   actions: ReactNode
 }
@@ -125,7 +112,6 @@ export function ThreadFrame(props: {
 }) {
   const wide = useSyncExternalStore(subscribeToWidth, isWide)
   const [pinned, setPinned] = useAtom(threadDetailsPinnedAtom)
-  const panelOpen = useAtomValue(threadsPanelOpenAtom)
   const island = use(DetailsIsland)
   const background = use(InBackground)
   const { details } = props
@@ -138,7 +124,6 @@ export function ThreadFrame(props: {
 
   const header = (
     <header className="flex min-w-0 flex-auto items-center gap-2 pr-3 pl-2 text-sm">
-      {!panelOpen && <ThreadsPanelToggle />}
       <div className="flex min-w-0 flex-1 items-center gap-2">{props.heading}</div>
       {details?.pullRequest !== undefined && (
         <ThreadPullRequestLink pullRequest={details.pullRequest} />
@@ -167,7 +152,7 @@ export function ThreadFrame(props: {
       className={cn("flex min-h-0 flex-1 flex-col", props.className)}
     >
       {!background && createPortal(header, titleSlot)}
-      {pins && createPortal(<ThreadDetails {...details} />, rows)}
+      {pins && pinned && createPortal(<ThreadDetails {...details} />, rows)}
       <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</div>
     </section>
   )
@@ -209,11 +194,6 @@ function DetailsPopover(props: { details: Details }) {
 function ThreadDetails(props: Details) {
   const PlaceIcon = placeIcons[props.place._tag]
 
-  const skillSources = [
-    ...props.skillPacks.map(({ name, commit }) => `${name} @ ${shortSha(commit)}`),
-    ...(props.localSkills ? [LOCAL_SKILLS_LABEL] : []),
-  ]
-
   return (
     <>
       <div className={fact}>
@@ -238,10 +218,10 @@ function ThreadDetails(props: Details) {
         </>
       )}
       {props.subscriptions}
-      {skillSources.length > 0 && (
+      {props.localSkills && (
         <div className={fact}>
           <Package aria-hidden className="text-muted-foreground" />
-          <span className="truncate">{skillSources.join(" · ")}</span>
+          <span className="truncate">Local skills</span>
         </div>
       )}
       {props.actions}

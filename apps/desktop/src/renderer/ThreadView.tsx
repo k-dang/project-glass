@@ -459,7 +459,6 @@ const OpenThread = memo(function OpenThread(props: {
             baseBranch: thread.baseBranch,
             pullRequest,
             subscriptions: <ThreadSubscriptions threadId={thread.id} />,
-            skillPacks: thread.skillPacks,
             localSkills: thread.localSkills,
             actions: paneChoices.map(({ id, label, icon: Icon, detail, open }) => (
               <ThreadDetailsAction key={id} onNavigate={open}>
@@ -593,6 +592,24 @@ function InboxReplyBox() {
   return !waiting && <ReplyBox />
 }
 
+function measureComposer(element: HTMLDivElement | null) {
+  const chat = element?.parentElement
+
+  if (!element || !chat) return undefined
+
+  const update = () =>
+    chat.style.setProperty("--composer-inset", `calc(${element.offsetHeight}px + 1rem)`)
+
+  update()
+  const observer = new ResizeObserver(update)
+  observer.observe(element)
+
+  return () => {
+    observer.disconnect()
+    chat.style.removeProperty("--composer-inset")
+  }
+}
+
 export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" }) {
   const { thread } = props
   const atoms = useThreadAtoms()
@@ -603,25 +620,36 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
   const readOnly = isGone(reach) ? goneExplanation(reach) : null
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <BackgroundToolCalls value={backgroundCalls}>
         <ThreadTranscript thread={thread} place={props.place} />
       </BackgroundToolCalls>
-      {props.place === "thread" && <ThreadReportChip threadId={thread.id} />}
-      <ThreadAgentStatuses threadId={thread.id} />
-      {props.place === "thread" && lead !== null && <LeadDock key={thread.id} leadId={thread.id} />}
-      {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
-      {readOnly !== null ? (
-        <output
-          className={cn(threadColumn, "block w-full px-6 py-4 text-sm text-muted-foreground")}
-        >
-          {readOnly}
-        </output>
-      ) : props.place === "inbox" ? (
-        <InboxReplyBox />
-      ) : (
-        <Composer thread={thread} />
-      )}
+      <div
+        ref={props.place === "thread" ? measureComposer : undefined}
+        className={
+          props.place === "thread"
+            ? "absolute inset-x-6 bottom-4 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md [&>form]:p-0"
+            : "contents"
+        }
+      >
+        {props.place === "thread" && <ThreadReportChip threadId={thread.id} />}
+        <ThreadAgentStatuses threadId={thread.id} />
+        {props.place === "thread" && lead !== null && (
+          <LeadDock key={thread.id} leadId={thread.id} />
+        )}
+        {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
+        {readOnly !== null ? (
+          <output
+            className={cn(threadColumn, "block w-full px-6 py-4 text-sm text-muted-foreground")}
+          >
+            {readOnly}
+          </output>
+        ) : props.place === "inbox" ? (
+          <InboxReplyBox />
+        ) : (
+          <Composer thread={thread} />
+        )}
+      </div>
     </div>
   )
 }

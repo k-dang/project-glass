@@ -289,6 +289,8 @@ export class Changes extends Context.Service<
           ).pipe(
             Effect.map(([status, committed]) => branchOf(status, committed)),
             failed,
+            // WARNING: Interrupting Git on Windows can kill whichever process reused its ID.
+            Effect.uninterruptible,
           ),
         useBranch: (folder, from, branch) =>
           currentBranch(folder).pipe(

@@ -4,6 +4,7 @@ import {
   applyTranscriptUpdate,
   emptyTranscript,
   AgentStatusesChanged,
+  isRequestPart,
   PartAppended,
   PartSet,
   QuestionPart,
@@ -16,6 +17,7 @@ import {
   TurnDone,
   TurnEnded,
   TurnFailed,
+  TurnInterrupted,
   TurnStarted,
 } from "@glass/contracts"
 import {
@@ -569,6 +571,134 @@ it.effect(
       assert.equal(again.turnId, "turn-1")
       assert.equal(again.threadId, "agent-1")
     }),
+)
+
+const textPart = Schema.encodeSync(Schema.fromJsonString(TurnPart))(
+  TextPart.make({ text: "Earlier work." }),
+)
+
+const endedTurn = JSON.stringify({
+  at: "2026-11-20T00:03:00.000Z",
+  ending: TurnDone.make({}),
+})
+
+const insertThread = (sql: SqlClient.SqlClient, id: string) =>
+  sql`INSERT INTO thread ${sql.insert({
+    id,
+    name: id,
+    owner: "glass-demo",
+    repo: "greeter",
+    base_branch: "main",
+    harness: "pi",
+    folder: id,
+    created_at: "2026-11-20T00:00:00.000Z",
+  })}`
+
+it.effect(
+  "seeds waiting requests from unfinished Turns and ignores leftover waiting parts on ended Turns",
+  () =>
+    Effect.gen(function* () {
+      const sqlite = yield* Layer.build(
+        SqliteMigrator.layer({ loader: migrationLoader }).pipe(
+          Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+        ),
+      )
+
+      const sql = Context.get(sqlite, SqlClient.SqlClient)
+
+      yield* insertThread(sql, "waiting-thread")
+      yield* insertThread(sql, "ended-thread")
+      yield* insertThread(sql, "history-thread")
+
+      yield* sql`
+        INSERT INTO thread_turn (id, thread_id, message, sent_at, phase, redelivers)
+        VALUES ('waiting-turn', 'waiting-thread', 'Ask', '2026-11-20T00:00:00.000Z', 'delivered', 0)
+      `
+      yield* sql`
+        INSERT INTO thread_turn_part (turn_id, position, part)
+        VALUES ('waiting-turn', 0, ${waitingQuestion})
+      `
+
+      yield* sql`
+        INSERT INTO thread_turn (id, thread_id, message, sent_at, phase, ended, redelivers, host_ended)
+        VALUES (
+          'ended-turn', 'ended-thread', 'Ask', '2026-11-20T00:00:00.000Z', NULL, ${endedTurn}, 0, 1
+        )
+      `
+      yield* sql`
+        INSERT INTO thread_turn_part (turn_id, position, part)
+        VALUES ('ended-turn', 0, ${waitingQuestion})
+      `
+
+      for (let turn = 0; turn < 8; turn++) {
+        const turnId = `history-turn-${turn}`
+        yield* sql`
+          INSERT INTO thread_turn (
+            id, thread_id, message, sent_at, phase, ended, redelivers, host_ended
+          )
+          VALUES (
+            ${turnId}, 'history-thread', 'Keep going', '2026-11-20T00:00:00.000Z',
+            NULL, ${endedTurn}, 0, 1
+          )
+        `
+        yield* sql`
+          INSERT INTO thread_turn_part (turn_id, position, part)
+          VALUES (${turnId}, 0, ${textPart})
+        `
+      }
+
+      const transcripts = Context.get(
+        yield* Layer.build(
+          Transcripts.layer.pipe(Layer.provide(Layer.succeed(SqlClient.SqlClient, sql))),
+        ),
+        Transcripts,
+      )
+
+      assert.isTrue(yield* transcripts.isWaiting("waiting-thread"))
+      assert.isFalse(yield* transcripts.isWaiting("ended-thread"))
+      assert.isFalse(yield* transcripts.isWaiting("history-thread"))
+      assert.deepStrictEqual([...(yield* transcripts.waitingNow).keys()], ["waiting-thread"])
+    }).pipe(Effect.scoped),
+)
+
+it.effect(
+  "stops listing a Thread as waiting once Glass ends the Turn and expires the request",
+  () =>
+    Effect.gen(function* () {
+      const sqlite = yield* Layer.build(
+        SqliteMigrator.layer({ loader: migrationLoader }).pipe(
+          Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+        ),
+      )
+
+      const sql = Context.get(sqlite, SqlClient.SqlClient)
+
+      yield* insertThread(sql, "agent-1")
+      yield* sql`
+      INSERT INTO thread_turn (id, thread_id, message, sent_at, phase, redelivers)
+      VALUES ('turn-1', 'agent-1', 'Ask', '2026-11-20T00:00:00.000Z', 'sent', 0)
+    `
+      yield* sql`
+      INSERT INTO thread_turn_part (turn_id, position, part)
+      VALUES ('turn-1', 0, ${waitingQuestion})
+    `
+
+      const transcripts = Context.get(
+        yield* Layer.build(
+          Transcripts.layer.pipe(Layer.provide(Layer.succeed(SqlClient.SqlClient, sql))),
+        ),
+        Transcripts,
+      )
+
+      assert.isTrue(yield* transcripts.isWaiting("agent-1"))
+
+      yield* transcripts.advance("agent-1", "turn-1", { type: "glassRestarted" })
+
+      const [turn] = (yield* transcripts.read("agent-1")).turns
+      assert.deepStrictEqual(turn?.ended?.ending, TurnInterrupted.make({}))
+      assert.equal(turn?.parts.find(isRequestPart)?.status, "expired")
+      assert.isFalse(yield* transcripts.isWaiting("agent-1"))
+    }).pipe(Effect.scoped),
 )
 
 it.effect(

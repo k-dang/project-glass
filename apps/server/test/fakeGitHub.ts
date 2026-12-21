@@ -29,7 +29,7 @@ import {
 import { answerListing, ListingRequest } from "./fakePullRequestListing.ts"
 import { startFakeGitRemote, type TrafficMeter, trafficMeter } from "./fakeGitRemote.ts"
 import { gitBasicAuthorization } from "../src/gitEnv.ts"
-import { blobSha, type FakeFiles, fakeRepositories } from "./fakeRepositories.ts"
+import { blobSha, fakeRepositories } from "./fakeRepositories.ts"
 
 interface FakeGraphQLError {
   readonly type: string
@@ -281,14 +281,6 @@ const GraphQLRequest = Schema.Union([
     variables: Schema.Struct({ owner: Schema.String, name: Schema.String }),
   }),
   Schema.Struct({
-    operationName: Schema.Literal("CommitAtRevision"),
-    variables: Schema.Struct({
-      owner: Schema.String,
-      name: Schema.String,
-      revision: Schema.String,
-    }),
-  }),
-  Schema.Struct({
     operationName: Schema.Literal("RepositoryBranches"),
     variables: Schema.Struct({
       owner: Schema.String,
@@ -418,12 +410,6 @@ const TreeParams = Schema.Struct({
   recursive: Schema.Literal("1"),
 })
 
-const TarballParams = Schema.Struct({
-  owner: Schema.String,
-  repo: Schema.String,
-  ref: Schema.String,
-})
-
 const BLOB_TEXT_LIMIT = 512_000
 
 const blob = (contents: string) => {
@@ -472,15 +458,6 @@ export interface FakeGitHub {
     repository: { readonly owner: string; readonly repo: string },
     seed: { readonly defaultBranch: string | null; readonly branches: ReadonlyArray<string> },
   ): void
-  pushRepository(
-    repository: { readonly owner: string; readonly repo: string },
-    ref: string,
-    files: FakeFiles,
-  ): string
-  commit(
-    repository: { readonly owner: string; readonly repo: string },
-    revision: string,
-  ): string | null | undefined
   failNext(path: string, failure: FakeFailure): void
   failNextGraphQL(error: FakeGraphQLError): void
   beforeNext(path: string, action: () => void): void
@@ -1048,19 +1025,6 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
         }
       }
 
-      case "CommitAtRevision": {
-        const { owner, name, revision } = request.variables
-        const commit = repositories.commit(owner, name, revision)
-
-        if (commit === undefined) return unresolvedRepository(owner, name)
-
-        return {
-          data: {
-            repository: { object: commit === null ? null : { __typename: "Commit", oid: commit } },
-          },
-        }
-      }
-
       case "RepositoryBranches": {
         const { owner, name, query, after } = request.variables
         const seeded = repositories.branches(owner, name)
@@ -1142,15 +1106,6 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
     })
   })
 
-  const tarball = Effect.gen(function* () {
-    const { owner, repo, ref } = yield* Effect.orDie(HttpRouter.schemaParams(TarballParams))
-    const archive = repositories.tarball(owner, repo, ref)
-
-    return archive === undefined
-      ? HttpServerResponse.jsonUnsafe({ message: "Not Found" }, { status: 404 })
-      : HttpServerResponse.uint8Array(archive, { contentType: "application/x-gzip" })
-  })
-
   const Routes = Layer.mergeAll(
     HttpRouter.add(
       "GET",
@@ -1203,7 +1158,6 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
     ),
     HttpRouter.add("GET", "/repos/:owner/:repo/pulls/:number/files", pullRequestFiles),
     HttpRouter.add("GET", "/repos/:owner/:repo/git/trees/:sha", gitTree),
-    HttpRouter.add("GET", "/repos/:owner/:repo/tarball/:ref", tarball),
     ...(gitRemote === undefined ? [] : [gitRemote.route]),
     FailuresAndAuth,
   )
@@ -1238,8 +1192,6 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
       return found
     },
     seedBranches: repositories.seedBranches,
-    pushRepository: repositories.push,
-    commit: ({ owner, repo }, revision) => repositories.commit(owner, repo, revision),
     failNext: (path, failure) => {
       failures.push({ path, failure })
     },

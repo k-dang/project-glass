@@ -10,7 +10,7 @@ Glass validates each answer against the task's schema itself. It checks only the
 and reports its failure rather than falling back to the other, so an answer never quietly comes from
 a model the user didn't choose.
 
-Three constraints of these CLIs shape the runners and aren't obvious from their documentation:
+Four constraints of these CLIs shape the runners and aren't obvious from their documentation:
 
 - Some endpoint security tools kill processes with arguments over about 1,000 characters, so
   instructions and PR material stay out of argv. Claude Code gets a schema through `--json-schema`,
@@ -20,6 +20,9 @@ Three constraints of these CLIs shape the runners and aren't obvious from their 
 - pi exits 0 even when the provider rejects the request, so success comes from its final message,
   not its exit code. An unknown model ID also only warns, so Glass checks the model against pi's
   list first.
+- Claude Code refuses a flag it doesn't know, or a missing login, with a non-zero exit before it calls
+  the model, so a version without the restrictions can't run a task unrestricted and Glass checks
+  neither first.
 - Claude Code's `--bare` can't reuse the CLI's OAuth or keychain credentials, so Glass doesn't use
   it.
 

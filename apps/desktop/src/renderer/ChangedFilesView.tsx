@@ -133,6 +133,8 @@ export function DiffView<M>(props: DiffViewProps<M>) {
   const parsed = new Map(files.map((entry) => [entry.file.path, entry]))
   const [initialPath] = useState(props.initialPath)
   const ready = useRef(false)
+  const primedHighlights = useRef(new Set<string>())
+  const walkedHighlights = useRef(new Set<string>())
 
   useLayoutEffect(() => {
     if (initialPath !== null) {
@@ -173,10 +175,22 @@ export function DiffView<M>(props: DiffViewProps<M>) {
     hunkSeparators: "line-info-basic",
     enableGutterUtility: props.renderGutterUtility !== null || onGutterUtilityClick !== undefined,
     enableLineSelection: true,
-    onPostRender: (_node, _instance, _phase, context) => {
+    onPostRender: (_node, _instance, phase, context) => {
+      if (context.type !== "diff") return
+
+      const sourceKey = context.item.fileDiff?.cacheKey ?? context.item.id
+
+      if (phase === "unmount" || context.item.collapsed) {
+        walkedHighlights.current.delete(sourceKey)
+
+        return
+      }
+
       const viewer = ref.current?.getInstance()
 
-      if (context.type !== "diff" || context.item.collapsed || viewer === undefined) return
+      if (viewer === undefined) return
+
+      if (phase === "update" && walkedHighlights.current.has(sourceKey)) return
 
       const bottom =
         context.top + context.height + (viewer.getContainerElement()?.clientHeight ?? 0)
@@ -190,10 +204,18 @@ export function DiffView<M>(props: DiffViewProps<M>) {
 
         if (top === undefined || top >= bottom) break
 
-        if (next.placeholder === null && viewer.getItem(next.file.path)?.collapsed !== true) {
-          void context.instance.primeHighlightCache(next.fileDiff)
-        }
+        if (next.placeholder !== null || viewer.getItem(next.file.path)?.collapsed === true)
+          continue
+
+        const key = next.fileDiff.cacheKey ?? next.file.path
+
+        if (primedHighlights.current.has(key)) continue
+
+        primedHighlights.current.add(key)
+        void context.instance.primeHighlightCache(next.fileDiff)
       }
+
+      walkedHighlights.current.add(sourceKey)
     },
   }
 

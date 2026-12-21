@@ -106,7 +106,7 @@ export function Transcript(props: {
     <MessageScrollerProvider autoScroll scrollEdgeThreshold={24} scrollMargin={16}>
       <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
         <MessageScroller className="min-h-0 flex-1">
-          <MessageScrollerViewport className="px-9 py-4">
+          <MessageScrollerViewport className="scroll-pb-[var(--composer-inset,0px)] px-9 pt-4 pb-[calc(1rem+var(--composer-inset,0px))]">
             <MessageScrollerContent className={cn(threadColumn, "w-full")}>
               {props.above}
               {collapsed ? (
@@ -162,7 +162,7 @@ export function Transcript(props: {
               })}
             </MessageScrollerContent>
           </MessageScrollerViewport>
-          <MessageScrollerButton />
+          <MessageScrollerButton className="mb-[var(--composer-inset,0px)]" />
           {revealed && (rows.length > 1 || props.earlierTurns > 0) && !background && (
             <TranscriptRail
               rows={rows}

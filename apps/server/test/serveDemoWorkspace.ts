@@ -35,7 +35,6 @@ const requestPermission = Effect.fnUntraced(function* (checkout: string, address
     permissionMode: "default",
     message: "Please run `touch notes.txt`",
     images: [],
-    skillPacks: [],
     localSkills: false,
   })
 

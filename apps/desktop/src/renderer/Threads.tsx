@@ -80,7 +80,7 @@ import { useShift } from "./useShift"
 import { streamProblem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
-import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
+import { ShellPanelSlot, ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
 import type { LeadThread } from "./Leads"
 import { leadRequestsAtom } from "./leadRequests"
@@ -150,6 +150,7 @@ export function ThreadsLayout() {
   const threadId = useParams({ from: "/threads/$threadId", shouldThrow: false })?.threadId ?? null
 
   const panelSlot = useShellSlotHost(ShellPanelSlot)
+  const titleSlot = useShellSlotHost(ShellTitleSlot)
 
   const setNewLeadOpen = useAtomSet(newLeadOpenAtom)
 
@@ -192,6 +193,12 @@ export function ThreadsLayout() {
   return (
     <main aria-label="Threads" className="flex min-h-0 flex-1">
       {createPortal(panel, panelSlot)}
+      {createPortal(
+        <div className="flex shrink-0 items-center pl-2 empty:hidden">
+          {!panelOpen && <ThreadsPanelToggle />}
+        </div>,
+        titleSlot,
+      )}
       <div className="relative flex min-w-0 flex-1 flex-col">
         <ThreadViews threadId={threadId} />
         <Outlet />
@@ -202,7 +209,7 @@ export function ThreadsLayout() {
   )
 }
 
-export function ThreadsPanelToggle() {
+function ThreadsPanelToggle() {
   const { panelOpen, togglePanel } = useThreadsPanel()
   const panelLabel = panelOpen ? "Hide Threads panel" : "Show Threads panel"
   const PanelIcon = panelOpen ? PanelLeftClose : PanelLeftOpen

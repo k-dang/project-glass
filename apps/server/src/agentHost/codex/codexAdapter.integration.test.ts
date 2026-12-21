@@ -15,16 +15,14 @@ import { join } from "node:path"
 import {
   codexSession,
   glassToolsBackend,
-  greetPack,
   lastTextOf,
   run,
   threadStart,
   waiting,
-  writeGreetPack,
+  sendGreetSkill,
   writeGreetSkill,
 } from "../../../test/adapterSessions"
 import type { SkillSource } from "../protocol"
-import { skillCommands } from "../../skillCommands"
 import { writeSentSkills } from "../sentSkills"
 import { settled } from "../../../test/threadsFixture"
 import { permissionOverrides } from "./codexSettings"
@@ -72,32 +70,12 @@ it.live("says Codex isn't signed in when it has no login", () =>
   }).pipe(Effect.scoped),
 )
 
-it.live(
-  "lists a sent Skill pack's skills as `pack:skill`, beside the user's own skill of the same name",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* codexSession("codex-skill-pack")
-      yield* writeGreetSkill(join(f.codexHome, "skills"))
-
-      const commands = yield* f.adapter.commands(f.folder, yield* writeGreetPack(f.folder))
-
-      const offered = skillCommands("codex", [greetPack])
-      assert.deepStrictEqual(offered, [
-        { name: "team:greet", description: "Greets the team by name." },
-      ])
-      assert.includeDeepMembers(
-        [...commands],
-        [...offered, { name: "greet", description: "Greets the user by name." }],
-      )
-    }).pipe(Effect.scoped),
-)
-
 it.live("lists a running Thread's commands from its own Codex", () =>
   Effect.gen(function* () {
     const f = yield* codexSession("codex-session-commands")
     yield* writeGreetSkill(join(f.codexHome, "skills"))
 
-    const { session } = yield* f.open(threadId, yield* writeGreetPack(f.folder))
+    const { session } = yield* f.open(threadId, yield* sendGreetSkill(f.folder))
 
     assert.includeDeepMembers(
       [...(yield* session.commands)],

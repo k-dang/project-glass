@@ -21,7 +21,6 @@ export const threadFields = {
   model: null,
   effort: null,
   permissionMode: "bypassPermissions",
-  skillPacks: [],
   localSkills: false,
   createdAt: DateTime.makeUnsafe("2026-10-26T12:00:00Z"),
   sandbox: null,

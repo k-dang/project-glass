@@ -8,7 +8,7 @@ import { useLayoutEffect, useMemo } from "react"
 import { CHIP } from "./composerDocument"
 import { type Choice, type PickerSource } from "./composerPicker"
 
-const messageStart = (doc: ProseMirrorNode) => {
+export const messageStart = (doc: ProseMirrorNode) => {
   let at = 0
 
   for (const block of doc.children) {

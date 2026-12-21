@@ -84,6 +84,7 @@ import {
   FakeGitHub,
   hold,
   next,
+  passThroughStream,
   recording,
   seedAgentReview,
   seedFailedRemoval,
@@ -820,18 +821,30 @@ it("toggles the Threads panel from the message box, keeping focus and the draft"
   expect(composer).toHaveProperty("textContent", "Half a message")
 })
 
-// Flaky: timed out moving focus after hiding the Threads panel on Windows, then passed on the same seed.
-// oxlint-disable-next-line vitest/no-disabled-tests -- Quarantined in docs/flaky-tests.md.
-it.skip("moves focus to the show button when the command menu hides the panel", async () => {
-  const { user } = mount()
+it("keeps focus on the show button when the command menu hides the panel before the Thread loads", async () => {
+  const load = Deferred.makeUnsafe<void>()
+
+  const { user } = mount({
+    handlers: {
+      WatchThreads: (payload, options) =>
+        Stream.unwrap(Effect.as(Deferred.await(load), passThroughStream(payload, options))),
+    },
+  })
 
   const hide = await screen.findByRole("button", { name: "Hide Threads panel" })
   hide.focus()
   await user.keyboard("{Control>}k{/Control}")
-  await user.type(await screen.findByRole("combobox"), "Hide the Threads list{Enter}")
+  await user.type(
+    await screen.findByRole("combobox", { name: /^Search actions/ }),
+    "Hide the Threads list{Enter}",
+  )
 
   const show = await screen.findByRole("button", { name: "Show Threads panel" })
   await waitFor(() => expect(document.activeElement).toBe(show))
+
+  Deferred.doneUnsafe(load, Exit.void)
+  await screen.findByRole("region", { name: thread.name })
+  expect(document.activeElement).toBe(show)
 })
 
 it("settles a Thread from its row", async () => {

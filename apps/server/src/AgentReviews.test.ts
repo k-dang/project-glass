@@ -70,13 +70,11 @@ const holding = (turns: ReadonlyArray<Turn>) => texts(turns[0]).includes("Holdin
 const fixture = Effect.fnUntraced(function* ({
   script = { submit: [answer] },
   harness = "pi",
-  git = false,
 }: {
   readonly script?: ReviewScript
   readonly harness?: EngineHarness
-  readonly git?: boolean
 } = {}) {
-  const github = yield* startFakeGitHub({ git })
+  const github = yield* startFakeGitHub()
   const home = yield* isolatedHome
   const { gated, deadlineSet, passDeadline } = yield* gateDeadline(deadline)
   const gates = join(home, "gates")
@@ -132,12 +130,11 @@ const fixture = Effect.fnUntraced(function* ({
   const env = {
     GH_TOKEN: VIEWER.token,
     GLASS_GITHUB_API_URL: github.url,
-    GLASS_GIT_REMOTE: github.gitUrl,
     GLASS_AGENT_HOST_BUNDLE: scriptedHost,
   }
 
   const server = yield* restartableBackend(env, home, {
-    checkouts: git ? undefined : scriptedCheckouts(pr),
+    checkouts: scriptedCheckouts(pr),
   }).pipe(
     Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, agentReviewMs: deadline })),
@@ -221,7 +218,7 @@ it.live(
   "runs an Agent review in a hidden Thread whose first Turn carries the review prompt, leaving To-dos the PR links to out of it",
   () =>
     Effect.gen(function* () {
-      const f = yield* fixture({ git: true })
+      const f = yield* fixture()
       yield* f.client.AddToDo({ title: "Private", notes: "Only mine to read." })
       const mention = toDoMention({ id: 1, title: "Private" })
       f.pr.addReviewThread({
@@ -252,7 +249,7 @@ it.live(
       assert.include(first?.message, "Why a name?")
       assert.notInclude(first?.message, "My own note")
       assert.notInclude(first?.message, "+hello name")
-      assert.deepStrictEqual(texts(first), [".git,greet.ts,main.ts,src"])
+      assert.deepStrictEqual(texts(first), ["greet.ts,main.ts,src"])
       assert.isFalse(existsSync(f.checkout(threadId)))
 
       const { activities } = yield* f.client.ListActivity({ limit: 10 })
@@ -528,7 +525,7 @@ it.live("removes the previous Thread and its checkout when the Agent review is w
 
 it.live("fails as a stale Revision when the PR has moved on, starting no Thread", () =>
   Effect.gen(function* () {
-    const f = yield* fixture({ git: true })
+    const f = yield* fixture()
     f.pr.push({ head: { sha: "h2", files: { "greet.ts": "hey\n" } } })
     yield* f.start
 

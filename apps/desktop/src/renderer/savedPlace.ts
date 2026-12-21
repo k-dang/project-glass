@@ -47,6 +47,10 @@ export const savedDestinationsAtom = Atom.make((get) => {
   ])
 })
 
+const placeSaveDelayMs = 400
+
+const pendingSaves = new WeakMap<AtomRegistry.AtomRegistry, ReturnType<typeof setTimeout>>()
+
 const savePlace = (registry: AtomRegistry.AtomRegistry, destination: ResumableDestination) =>
   void backendRuntimeOf(registry).runPromiseExit(
     registry.get(saveLockAtom).withPermit(
@@ -80,6 +84,36 @@ function retrySave(registry: AtomRegistry.AtomRegistry, area: Area): void {
   if (destination !== undefined) savePlace(registry, destination)
 }
 
+const saveReviews = (registry: AtomRegistry.AtomRegistry) => {
+  const destination = currentIn(registry, "reviews")
+
+  if (destination !== undefined) savePlace(registry, destination)
+}
+
+const scheduleReviewsSave = (registry: AtomRegistry.AtomRegistry) => {
+  const existing = pendingSaves.get(registry)
+
+  if (existing !== undefined) clearTimeout(existing)
+
+  pendingSaves.set(
+    registry,
+    setTimeout(() => {
+      pendingSaves.delete(registry)
+      saveReviews(registry)
+    }, placeSaveDelayMs),
+  )
+}
+
+export const flushPlaces = (registry: AtomRegistry.AtomRegistry) => {
+  const scheduled = pendingSaves.get(registry)
+
+  if (scheduled === undefined) return
+
+  clearTimeout(scheduled)
+  pendingSaves.delete(registry)
+  saveReviews(registry)
+}
+
 export const rememberPlace = (
   registry: AtomRegistry.AtomRegistry,
   destination: ResumableDestination,
@@ -93,5 +127,7 @@ export const rememberPlace = (
     destination,
     ...current.filter(({ area }) => area !== destination.area),
   ])
-  savePlace(registry, destination)
+
+  if (destination.area === "reviews") scheduleReviewsSave(registry)
+  else savePlace(registry, destination)
 }

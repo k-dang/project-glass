@@ -14,7 +14,7 @@ declare module "vitest" {
 }
 
 export default async function migratedDatabase(project: TestProject) {
-  const home = mkdtempSync(join(tmpdir(), "glass-desktop-migrated-"))
+  const home = mkdtempSync(join(tmpdir(), "glass-migrated-"))
 
   await Effect.runPromise(
     Effect.scoped(

@@ -64,7 +64,6 @@ import { SettingsStore } from "./SettingsStore"
 import { SavedPlaces } from "./SavedPlaces"
 import { ThreadStandings } from "./ThreadStandings"
 import { LocalSkills } from "./LocalSkills"
-import { SkillPacks } from "./SkillPacks"
 import { StartedWork } from "./StartedWork"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
@@ -87,19 +86,34 @@ const OwnerRoutes = Layer.mergeAll(
 
 export const createDrainingServer = () => {
   const server = createServer()
+  const connections = new Map<Socket, { replies: number }>()
 
-  const active = new WeakMap<Socket, { replies: number }>()
+  server.on("connection", (socket) => {
+    connections.set(socket, { replies: 0 })
+    socket.once("close", () => connections.delete(socket))
+  })
 
   server.on("request", ({ socket }, response) => {
-    const connection = active.get(socket) ?? { replies: 0 }
-    active.set(socket, connection)
+    const connection = connections.get(socket)
+
+    if (connection === undefined) return
     connection.replies++
     response.once("close", () => {
       connection.replies--
 
-      if (!server.listening && connection.replies === 0 && !socket.destroyed) socket.end()
+      if (!server.listening && connection.replies === 0) socket.destroySoon()
     })
   })
+
+  const stopListening = server.close.bind(server)
+
+  server.close = (closed) => {
+    stopListening(closed)
+
+    for (const [socket, { replies }] of connections) if (replies === 0) socket.destroy()
+
+    return server
+  }
 
   return server
 }
@@ -153,6 +167,7 @@ const services = (
   mcpTools: McpToolsLayer,
   checkouts: CheckoutsLayer,
   git: typeof Git.layer,
+  plugins: typeof Plugins.layer,
 ) =>
   Layer.mergeAll(
     GlassRpcHandlers,
@@ -182,9 +197,8 @@ const services = (
       Layer.provide(AgentReviews.layer),
       Layer.provide(Asks.layer),
       Layer.provideMerge(Visualizations.layer.pipe(Layer.provideMerge(ThreadsLive))),
-      Layer.provideMerge(SkillPacks.layer),
       Layer.provideMerge(LocalSkills.layer),
-      Layer.provide(Plugins.layer),
+      Layer.provide(plugins),
       Layer.provide(CheckoutRuns.layer),
       Layer.provide(checkouts),
       Layer.provideMerge(
@@ -238,9 +252,10 @@ export const serve = (
   mcpTools: McpToolsLayer,
   checkouts: CheckoutsLayer,
   git: typeof Git.layer = Git.layer,
+  plugins: typeof Plugins.layer = Plugins.layer,
 ) =>
   listener.pipe(
-    Layer.provideMerge(services(agentRunners, mcpTools, checkouts, git)),
+    Layer.provideMerge(services(agentRunners, mcpTools, checkouts, git, plugins)),
     Layer.provide(CliAccess.layer),
     Layer.provide(RpcSerialization.layerJson),
     Layer.provide(NodeServices.layer),

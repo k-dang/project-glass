@@ -1,9 +1,8 @@
 import { GlassRpcs } from "@glass/contracts"
 import { Context, Effect, Layer, Stream } from "effect"
 import { AtomRegistry } from "effect/reactivity"
-import { type Rpc, type RpcClient, type RpcClientError, type RpcGroup, RpcTest } from "effect/rpc"
-import { expect } from "vite-plus/test"
-import { eventually } from "./eventually"
+import { type Rpc, type RpcClient, type RpcClientError, RpcTest } from "effect/rpc"
+import type { Handlers, Parked } from "./calls"
 import { closedAfterTest, disposedAfterTest } from "./registry"
 import { Backend, backendLayerAtom, backendRuntime } from "../src/renderer/backend"
 import { pullRequestRef } from "./workspace"
@@ -13,6 +12,8 @@ import {
   type RendererBackendSeed,
   rendererBackend,
 } from "../../server/test/desktopTests"
+
+export { type Handlers, next, park, type Parked } from "./calls"
 
 export {
   FakeGitHub,
@@ -39,13 +40,6 @@ export {
   type SeedServices,
   VIEWER,
 } from "../../server/test/desktopTests"
-
-export type Handlers = {
-  readonly [Current in RpcGroup.Rpcs<typeof GlassRpcs> as Current["_tag"]]: Rpc.ToHandlerFn<
-    Current,
-    never
-  >
-}
 
 export type Client = RpcClient.FromGroup<typeof GlassRpcs, RpcClientError.RpcClientError>
 
@@ -130,21 +124,14 @@ export const fakePullRequest = (
 export const loadWorkspace = (registry: AtomRegistry.AtomRegistry) =>
   callBackend(registry, (backend) => backend.LoadPullRequest({ pullRequest: pullRequestRef }))
 
-export interface Parked<P, A, E = never> {
-  readonly payload: P
-  readonly answer: (result: Effect.Effect<A, E>) => void
-}
-
 export interface Held<P, A, E> extends Parked<P, A, E> {
   readonly proceed: () => void
 }
 
-type Reply<Tag extends keyof Handlers> = ReturnType<Handlers[Tag]>
-
 export type HeldCall<Tag extends keyof Handlers> = Held<
   Parameters<Handlers[Tag]>[0],
-  Effect.Success<Reply<Tag>>,
-  Effect.Error<Reply<Tag>>
+  Effect.Success<ReturnType<Handlers[Tag]>>,
+  Effect.Error<ReturnType<Handlers[Tag]>>
 >
 
 type Options = { readonly rpc: Rpc.Any }
@@ -192,16 +179,3 @@ export const hold =
         proceed: () => resume(passThrough(payload, options)),
       })
     })
-
-export const park =
-  <P, A, E = never>(queue: Array<Parked<P, A, E>>) =>
-  (payload: P) =>
-    Effect.callback<A, E>((resume) => {
-      queue.push({ payload, answer: resume })
-    })
-
-export const next = async <T>(queue: Array<T>) => {
-  await eventually(() => expect(queue).not.toHaveLength(0))
-
-  return queue.shift()!
-}

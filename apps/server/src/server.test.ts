@@ -35,3 +35,26 @@ it.each(["first", "second"])(
     }
   },
 )
+
+it.each([
+  ["has sent no request", ""],
+  [
+    "holds a WebSocket and never answers its close",
+    "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
+  ],
+])("shuts down without waiting for a client that %s", async (_, request) => {
+  const server = createDrainingServer()
+  const upgraded = once(server, "upgrade")
+  const connected = once(server, "connection")
+  await once(server.listen(0, "127.0.0.1"), "listening")
+  const client = connect({ port: portOf(server), host: "127.0.0.1", allowHalfOpen: true })
+
+  try {
+    client.write(request)
+    await (request === "" ? connected : upgraded)
+    const problem = await new Promise<Error | undefined>((resolve) => server.close(resolve))
+    assert.isUndefined(problem)
+  } finally {
+    client.destroy()
+  }
+})

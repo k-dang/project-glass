@@ -618,7 +618,6 @@ const connectDemo = Effect.fnUntraced(function* (
         place: localPlace,
         message,
         images,
-        skillPacks: [],
         localSkills: false,
       }),
     )
@@ -918,7 +917,6 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
         effort: null,
         permissionMode: null,
         place: localPlace,
-        skillPacks: [],
         localSkills: false,
         name,
         mark,

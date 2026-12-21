@@ -94,15 +94,12 @@ const seedTourPullRequest = (github: FakeGitHub) =>
     ],
   })
 
-// Flaky: The pinned Claude CLI failed the restriction check on Windows, then passed unchanged.
 test("reads linked visuals without changing viewed progress", async ({
   github,
   claude,
   home,
   window,
 }, testInfo) => {
-  test.skip(process.platform === "win32", "Intermittent Claude CLI readiness failure")
-
   await window.setViewportSize({ width: 1400, height: 1100 })
   const before = ["async function handle(input) {", "  return save(input)", "}"]
 
@@ -384,15 +381,12 @@ test("moves on to the next unviewed file, then the next Chapter, as each is view
   await expect(changes.getByRole("heading", { name: "Document the greeting" })).toBeInViewport()
 })
 
-// Flaky: Glass sometimes missed the 20s Windows shutdown deadline.
 test("finds matches across Chapters and Everything else", async ({
   github,
   claude,
   home,
   window,
 }) => {
-  test.skip(process.platform === "win32", "Intermittent Glass shutdown timeout")
-
   await claude.answer(tour)
   await openPullRequest(window, seedTourPullRequest(github))
   await writeTour(window, home)
@@ -431,8 +425,7 @@ test("finds matches across Chapters and Everything else", async ({
   await expect(changes.getByText("doc 80", { exact: true })).toBeInViewport()
 })
 
-// Flaky: Glass didn't close within 20s on Windows, then the full suite passed unchanged.
-test.skip("keeps Replies, Drafts and full-file context in Tour order", async ({
+test("keeps Replies, Drafts and full-file context in Tour order", async ({
   github,
   claude,
   home,

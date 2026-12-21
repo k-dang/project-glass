@@ -16,17 +16,15 @@ export const scriptedCheckouts = (pr?: FakePullRequest) =>
         revision: Revision,
         folder: string,
       ) {
-        if (
-          pr &&
-          (referenceKey(ref) !== referenceKey(new PullRequestRef(pr)) ||
-            revision.base !== pr.base.sha ||
-            revision.head !== pr.head.sha)
-        )
+        const seeded =
+          pr && referenceKey(ref) === referenceKey(new PullRequestRef(pr)) ? pr : undefined
+
+        if (seeded && (revision.base !== seeded.base.sha || revision.head !== seeded.head.sha))
           yield* new StaleRevision()
 
         yield* fs.makeDirectory(folder, { recursive: true }).pipe(Effect.orDie)
 
-        for (const [path, content] of Object.entries(pr?.head.files ?? {})) {
+        for (const [path, content] of Object.entries(seeded?.head.files ?? {})) {
           const file = pathInside(folder, path)
 
           if (file === null) throw new Error("Invalid scripted checkout path: " + path)
