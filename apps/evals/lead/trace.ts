@@ -5,7 +5,6 @@ interface Block {
   readonly type: string
   readonly text?: string
   readonly thinking?: string
-  readonly id?: string
   readonly name?: string
   readonly input?: unknown
   readonly content?: string | ReadonlyArray<Block>
@@ -13,8 +12,6 @@ interface Block {
 
 interface Entry {
   readonly type: string
-  readonly model?: string
-  readonly subtype?: string
   readonly systemPrompt?: { readonly append?: string }
   readonly message?: { readonly model?: string; readonly content: string | ReadonlyArray<Block> }
   readonly total_cost_usd?: number

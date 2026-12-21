@@ -14,7 +14,7 @@ import {
   type TurnEnding,
   withContextOf,
 } from "@glass/contracts"
-import { DateTime, Deferred, Effect, Fiber, Predicate, Redacted, Schema, Scope } from "effect"
+import { DateTime, Deferred, Effect, Fiber, Predicate, Schema, Scope } from "effect"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -57,7 +57,7 @@ export const ScriptedTurn = Schema.Struct({
 
 export type ScriptedTurn = typeof ScriptedTurn.Type
 
-export const Reported = Schema.Struct({ thread: Schema.String, problem: Schema.String })
+export const Reported = Schema.Struct({ problem: Schema.String })
 
 const decodeSteps = Schema.decodeUnknownSync(Schema.Array(Step))
 
@@ -172,7 +172,7 @@ const open = (
             const output = toolText(result)
 
             if (result.isError)
-              yield* post(`${runner}/problem`, { thread, problem: `${step.call}: ${output}` })
+              yield* post(`${runner}/problem`, { problem: `${step.call}: ${output}` })
 
             yield* part(
               ToolCallPart.make({
@@ -191,7 +191,7 @@ const open = (
         yield* end(turnId, TurnDone.make({}))
       }).pipe(
         Effect.catchDefect((defect) =>
-          post(`${runner}/problem`, { thread, problem: String(defect) }).pipe(
+          post(`${runner}/problem`, { problem: String(defect) }).pipe(
             Effect.andThen(end(turnId, TurnFailed.make({ reason: String(defect) }))),
           ),
         ),
@@ -274,11 +274,3 @@ export const scriptedAgent = (runner: string, harness: keyof typeof models): PiH
     startGlobalChat: () => unsupported,
   }
 }
-
-export const redact = (text: string, secrets: ReadonlyArray<string>) =>
-  secrets.reduce(
-    (kept, secret) => (secret === "" ? kept : kept.replaceAll(secret, "[redacted]")),
-    text,
-  )
-
-export const bearerOf = (access: GlassToolsAccess) => Redacted.value(access.bearer)

@@ -14,7 +14,6 @@
     "effect": "catalog:",
     "jiti": "catalog:",
     "vite": "catalog:",
-    "vite-plus": "catalog:",
-    "vitest": "catalog:"
+    "vite-plus": "catalog:"
   }
 }

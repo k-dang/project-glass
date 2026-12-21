@@ -1,4 +1,10 @@
-import type { Issue, Note, Thread, Turn } from "@glass/contracts"
+import {
+  emptyTranscript,
+  type Issue,
+  type Note,
+  type Thread,
+  type Transcript,
+} from "@glass/contracts"
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -14,7 +20,7 @@ interface Live {
   issues: ReadonlyArray<Issue>
   threads: ReadonlyArray<Thread>
   notes: ReadonlyArray<Note>
-  turns: ReadonlyArray<Turn>
+  transcript: Transcript
 }
 
 type Edit =
@@ -27,16 +33,30 @@ interface OpenedPullRequest {
   readonly heads: Array<string>
 }
 
+const cloneShelf = (origin: string, folder: string) => {
+  const url = `https://github.com/${OWNER}/${REPO}.git`
+
+  gitIn(
+    dirname(origin),
+    "clone",
+    "--quiet",
+    "-c",
+    `url.${origin}.insteadOf=${url}`,
+    "-c",
+    "core.autocrlf=false",
+    url,
+    folder,
+  )
+}
+
 export const seedShelf = (directory: string) => {
   const origin = join(directory, "shelf-origin.git")
   const checkout = join(directory, REPO)
-  const url = `https://github.com/${OWNER}/${REPO}.git`
 
   mkdirSync(directory, { recursive: true })
   gitIn(directory, "init", "--quiet", "--bare", "--initial-branch=main", origin)
-  gitIn(directory, "clone", "--quiet", "-c", `url.${origin}.insteadOf=${url}`, url, checkout)
+  cloneShelf(origin, checkout)
   cpSync(fileURLToPath(new URL("shelf", import.meta.url)), checkout, { recursive: true })
-  gitIn(checkout, "config", "core.autocrlf", "false")
   gitIn(checkout, "add", ".")
   gitIn(checkout, "commit", "--quiet", "-m", "Start shelf")
   gitIn(checkout, "push", "--quiet", "origin", "HEAD:main")
@@ -51,9 +71,8 @@ const filesAt = (folder: string, commit: string) =>
       .map((path) => [path, `${gitIn(folder, "show", `${commit}:${path}`)}\n`]),
   )
 
-const compare = (folder: string, base: string, head: string) => ({
-  diff: gitIn(folder, "diff", base, head),
-  files: gitIn(folder, "diff", "--numstat", base, head)
+const changedFiles = (folder: string, base: string, head: string) =>
+  gitIn(folder, "diff", "--numstat", base, head)
     .split("\n")
     .map((line) => {
       const [additions, deletions, path] = line.split("\t")
@@ -66,8 +85,7 @@ const compare = (folder: string, base: string, head: string) => ({
         deletions: Number(deletions),
         patch: patch.slice(patch.indexOf("@@")),
       }
-    }),
-})
+    })
 
 export const commit = (folder: string, message: string, edits: ReadonlyArray<Edit>) => {
   for (const edit of edits) {
@@ -99,7 +117,7 @@ export const commit = (folder: string, message: string, edits: ReadonlyArray<Edi
 export type World = ReturnType<typeof createWorld>
 
 export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedShelf>) => {
-  const live: Live = { issues: [], threads: [], notes: [], turns: [] }
+  const live: Live = { issues: [], threads: [], notes: [], transcript: emptyTranscript }
   const opened = new Map<number, OpenedPullRequest>()
 
   const pullRequest = (number: number) => {
@@ -133,7 +151,7 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedShe
       checkContexts: [{ kind: "CheckRun", name: "test", workflow: "test", conclusion: "SUCCESS" }],
       base: { sha: base, files: filesAt(folder, base) },
       head: { sha: head, files: filesAt(folder, head) },
-      changedFiles: compare(folder, base, head).files,
+      changedFiles: changedFiles(folder, base, head),
     })
 
     opened.set(number, { fake, folder, heads: [head] })
@@ -151,18 +169,7 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedShe
       edits: ReadonlyArray<Edit>,
     ) => {
       const folder = join(dirname(clone.checkout), branch)
-      const url = `https://github.com/${OWNER}/${REPO}.git`
-      gitIn(
-        dirname(clone.checkout),
-        "clone",
-        "--quiet",
-        "-c",
-        `url.${clone.origin}.insteadOf=${url}`,
-        "-c",
-        "core.autocrlf=false",
-        url,
-        folder,
-      )
+      cloneShelf(clone.origin, folder)
       gitIn(folder, "checkout", "--quiet", "-b", branch)
       openPullRequest(folder, number, title, body, edits)
     },
@@ -172,7 +179,7 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedShe
 
       fake.push({
         head: { sha: head, files: filesAt(folder, head) },
-        changedFiles: compare(folder, fake.base.sha, head).files,
+        changedFiles: changedFiles(folder, fake.base.sha, head),
       })
       heads.push(head)
     },

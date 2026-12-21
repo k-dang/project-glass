@@ -8,14 +8,20 @@ import {
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { defaultHarnessSettings } from "@glass/contracts"
-import { Config, Effect } from "effect"
+import { Config, Effect, Redacted } from "effect"
 import { appendFileSync } from "node:fs"
 import type { HarnessAdapter } from "../../server/src/agentHost/adapter"
 import { claudeAdapter, type ClaudeSdk } from "../../server/src/agentHost/claudeAdapter"
 import { serveAgentHost } from "../../server/src/agentHost/serve"
-import { bearerOf, isLead, redact, scriptedAgent } from "./scriptedAgent"
+import { isLead, scriptedAgent } from "./scriptedAgent"
 
 const secrets = [process.env["CLAUDE_CODE_OAUTH_TOKEN"] ?? ""]
+
+const redact = (text: string) =>
+  secrets.reduce(
+    (kept, secret) => (secret === "" ? kept : kept.replaceAll(secret, "[redacted]")),
+    text,
+  )
 
 type Recorded =
   | SDKMessage
@@ -23,8 +29,7 @@ type Recorded =
   | { readonly type: "prompt"; readonly message: SDKUserMessage["message"] }
 
 const recordingSdk = (file: string): ClaudeSdk => {
-  const record = (entry: Recorded) =>
-    appendFileSync(file, `${redact(JSON.stringify(entry), secrets)}\n`)
+  const record = (entry: Recorded) => appendFileSync(file, `${redact(JSON.stringify(entry))}\n`)
 
   return {
     getSessionInfo,
@@ -76,7 +81,7 @@ const harnesses = Config.all({
       start: (options) => {
         if (!realLead || !isLead(options.instructions)) return scripted.start(options)
 
-        secrets.push(bearerOf(options.tools))
+        secrets.push(Redacted.value(options.tools.bearer))
 
         return real.start(options)
       },

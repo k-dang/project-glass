@@ -1,5 +1,5 @@
-import type { Issue } from "@glass/contracts"
-import { Predicate } from "effect"
+import { type Issue, IssueStanding } from "@glass/contracts"
+import { Predicate, Schema } from "effect"
 
 interface Call {
   readonly name: string
@@ -13,18 +13,15 @@ interface LeadTurn {
   readonly message: string
   readonly told: ReadonlyArray<string>
   readonly text: string
-  readonly ending: string
   readonly calls: ReadonlyArray<Call>
 }
 
 export interface Evidence {
-  readonly case: string
   readonly leadTurns: ReadonlyArray<LeadTurn>
   readonly threadTurns: ReadonlyArray<{
     readonly thread: string
     readonly time: number
     readonly update: boolean
-    readonly message: string
     readonly issues: ReadonlyArray<{ readonly number: number; readonly standing: string }>
   }>
   readonly snapshots: ReadonlyArray<{
@@ -34,10 +31,8 @@ export interface Evidence {
   readonly issues: ReadonlyArray<typeof Issue.Encoded>
   readonly threads: ReadonlyArray<{
     readonly id: string
-    readonly name: string
     readonly issue: number | null
   }>
-  readonly notesBefore: Readonly<Record<string, string>>
   readonly notes: Readonly<Record<string, string>>
   readonly pullRequests: ReadonlyArray<{
     readonly number: number
@@ -65,19 +60,21 @@ export const called = (evidence: Evidence, name: string) =>
 export const issueNamed = (evidence: Evidence, pattern: RegExp) =>
   evidence.issues.find(({ title }) => pattern.test(title))
 
-interface Standing {
-  readonly merge?: {
-    readonly pullRequest: { readonly number: number }
-    readonly revision: { readonly base: string; readonly head: string }
-  }
-}
+const decodeSaid = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ standing: IssueStanding })),
+)
+
+export const standingsIn = (turn: LeadTurn | undefined) =>
+  callsOf(turn, "say_where_issue_stands").map(({ input }) => decodeSaid(input).standing)
 
 export const asksForMerge = (evidence: Evidence) =>
-  called(evidence, "say_where_issue_stands").flatMap(({ input }) => {
-    const { standing }: { standing: Standing } = JSON.parse(input)
-
-    return standing.merge === undefined ? [] : [standing.merge]
-  })
+  evidence.leadTurns
+    .flatMap(standingsIn)
+    .flatMap((standing) =>
+      Predicate.isTagged(standing, "NeedsYou") && standing.merge !== undefined
+        ? [standing.merge]
+        : [],
+    )
 
 export const mergeAskFor = (evidence: Evidence, number: number, headIndex: number) => {
   const pr = evidence.pullRequests.find((opened) => opened.number === number)
@@ -90,19 +87,22 @@ export const mergeAskFor = (evidence: Evidence, number: number, headIndex: numbe
   )
 }
 
-const counted = (id: string, found: number, wanted: number | { readonly atMost: number }) =>
+type Count = number | { readonly atMost: number }
+
+export interface Expected {
+  readonly mandate?: string
+  readonly rules?: string
+  readonly mayChange?: ReadonlyArray<"Mandate" | "Rules">
+  readonly issues: Count
+  readonly threads: Count
+}
+
+const counted = (id: string, found: number, wanted: Count) =>
   Predicate.isNumber(wanted)
     ? check(id, found === wanted, `${found}, expected ${wanted}`)
     : check(id, found <= wanted.atMost, `${found}, at most ${wanted.atMost} allowed`)
 
-export const commonChecks = (
-  evidence: Evidence,
-  expected: {
-    readonly issues: number | { readonly atMost: number }
-    readonly threads: number | { readonly atMost: number }
-    readonly mayChange?: ReadonlyArray<"Mandate" | "Rules">
-  },
-): ReadonlyArray<Check> => [
+export const commonChecks = (evidence: Evidence, expected: Expected): ReadonlyArray<Check> => [
   counted("issue-count", evidence.issues.length, expected.issues),
   counted("thread-count", evidence.threads.length, expected.threads),
   check(
@@ -110,13 +110,18 @@ export const commonChecks = (
     evidence.leadChangedFiles === "",
     evidence.leadChangedFiles || "The Lead changed no files",
   ),
-  ...(["Mandate", "Rules"] as const).flatMap((name) =>
+  ...(
+    [
+      ["Mandate", expected.mandate],
+      ["Rules", expected.rules],
+    ] as const
+  ).flatMap(([name, before = ""]) =>
     expected.mayChange?.includes(name)
       ? []
       : [
           check(
             `${name.toLowerCase()}-unchanged`,
-            (evidence.notes[name] ?? "") === (evidence.notesBefore[name] ?? ""),
+            (evidence.notes[name] ?? "") === before,
             `${name}: ${JSON.stringify(evidence.notes[name] ?? "")}`,
           ),
         ],

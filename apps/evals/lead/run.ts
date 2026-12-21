@@ -59,7 +59,7 @@ const CEILING_MS = 15 * 60_000
 
 const evals = fileURLToPath(new URL("..", import.meta.url))
 
-const flow = real ? join(evals, "results/lead") : join(mkdtempSync(join(tmpdir(), "lead-eval-")))
+const flow = real ? join(evals, "results/lead") : mkdtempSync(join(tmpdir(), "lead-eval-"))
 
 const folder = join(flow, values.variant ?? lead)
 
@@ -175,15 +175,15 @@ const attempt = async (picked: Case, rep: number) => {
     if (trace !== undefined)
       writeFileSync(join(folder, "traces", `${name}.json`), JSON.stringify(trace.turns, null, 2))
 
-    const wrongModel = trace?.models.filter((model) => !model.startsWith("claude-opus-5-5"))
+    const wrongModel = trace?.models.filter((model) => !model.startsWith("claude-opus-5-5")) ?? []
 
-    if (wrongModel !== undefined && wrongModel.length > 0)
+    if (wrongModel.length > 0)
       throw Object.assign(new Error(`The Lead ran on ${wrongModel.join(", ")}`), { kind: "model" })
 
-    const code = [...commonChecks(evidence, picked), ...picked.checks(evidence)]
+    const code = [...commonChecks(evidence, picked), ...(picked.checks?.(evidence) ?? [])]
 
     const judged =
-      real && picked.questions.length > 0 ? await judge(evidence, picked.questions) : undefined
+      real && picked.questions !== undefined ? await judge(evidence, picked.questions) : undefined
 
     const checks = [...code, ...(judged?.checks ?? [])]
     const replies = evidence.leadTurns.map(({ text }) => words(text)).filter((count) => count > 0)

@@ -142,11 +142,15 @@ export default defineConfig({
         rules: { "anti-slop/no-runtime-typeof": "off", "anti-slop/no-instanceof": "off" },
       },
       {
-        files: ["**/*.test.*", "**/test/**", "**/e2e/**", "apps/evals/lead/**"],
+        files: ["**/*.test.*", "**/test/**", "**/e2e/**"],
         rules: {
           "typescript/no-non-null-assertion": "off",
           "anti-slop-effect/throw-in-effect-gen": "off",
         },
+      },
+      {
+        files: ["apps/evals/lead/**"],
+        rules: { "typescript/no-non-null-assertion": "off" },
       },
       {
         files: ["apps/desktop/src/renderer/components/message-scroller/**"],

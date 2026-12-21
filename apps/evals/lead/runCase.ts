@@ -13,23 +13,23 @@ import {
   RPC_PATH,
   threadLists,
   TOKEN_PARAM,
-  type Transcript,
   type TurnPart,
 } from "@glass/contracts"
 import { Cause, Context, Effect, Exit, Layer, Predicate, Schema, Stream } from "effect"
 import { HttpServer } from "effect/http"
 import { writeFileSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
-import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { text } from "node:stream/consumers"
 import { fileURLToPath } from "node:url"
 import { connectRpcClient } from "../../server/src/rpcSocket"
+import { placeholderBranch } from "../../server/src/ThreadNames"
 import { startFakeGitHub } from "../../server/test/fakeGitHub"
 import { VIEWER } from "../../server/test/fakePullRequest"
 import { gitIn } from "../../server/test/gitRepositories"
+import { listenLocally } from "../../server/test/ports"
 import { testConfig, testServer } from "../../server/test/testServer"
-import { cases } from "./cases"
+import { cases, keepsWorking } from "./cases"
 import type { Evidence } from "./evidence"
 import { Reported, ScriptedTurn, type Step } from "./scriptedAgent"
 import { createWorld, OWNER, REPO, seedShelf } from "./world"
@@ -60,8 +60,6 @@ const encodeIssue = Schema.encodeSync(Issue)
 const asksUser = (part: TurnPart) =>
   Predicate.isTagged(part, "Question") && part.status === "waiting"
 
-const toolName = (name: string) => name.split("__").at(-1) ?? name
-
 const run = Effect.gen(function* () {
   const github = yield* startFakeGitHub()
 
@@ -71,13 +69,13 @@ const run = Effect.gen(function* () {
   const threadTurns: Array<Evidence["threadTurns"][number]> = []
   const problems: Array<string> = []
   const busy = new Set<string>()
-  const leadScripted = { turns: 0 }
+  let scriptedLeadTurns = 0
 
   const answer = (turn: ScriptedTurn): ReadonlyArray<Step> => {
     if (turn.lead) {
-      leadScripted.turns += 1
+      scriptedLeadTurns += 1
 
-      return lead === "oracle" ? picked.oracle(world, turn, leadScripted.turns) : [{ say: "OK." }]
+      return lead === "oracle" ? picked.oracle(world, turn, scriptedLeadTurns) : [{ say: "OK." }]
     }
 
     const time =
@@ -88,13 +86,12 @@ const run = Effect.gen(function* () {
       thread: turn.thread,
       time,
       update: turn.update,
-      message: turn.message,
       issues: live.issues.map(({ number, standing }) => ({ number, standing: standing._tag })),
     })
 
     if (turn.update) return [{ say: "Nothing for me to do." }]
 
-    const steps = picked.thread(world, turn, time)
+    const steps = picked.thread?.(world, turn, time) ?? keepsWorking
 
     if (steps.some((step) => "hold" in step || "background" in step)) busy.add(turn.thread)
 
@@ -114,18 +111,9 @@ const run = Effect.gen(function* () {
     }
   }
 
-  const runner = createServer((request, response) => void respond(request, response))
-
-  yield* Effect.acquireRelease(
-    Effect.promise(
-      () => new Promise<void>((listening) => runner.listen(0, "127.0.0.1", listening)),
-    ),
-    () => Effect.sync(() => runner.close()),
+  process.env["GLASS_EVAL_RUNNER"] = yield* listenLocally(
+    createServer((request, response) => void respond(request, response)),
   )
-
-  // SAFETY: a server listening on a TCP port has an AddressInfo.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See SAFETY above.
-  process.env["GLASS_EVAL_RUNNER"] = `http://127.0.0.1:${(runner.address() as AddressInfo).port}`
 
   const services = yield* Layer.build(
     testServer().pipe(
@@ -162,7 +150,6 @@ const run = Effect.gen(function* () {
     effort: LEAD_EFFORT,
     permissionMode: "auto",
     place: localPlace,
-    skillPacks: [],
     localSkills: false,
     name: "Shelf",
     mark: "compass",
@@ -175,7 +162,6 @@ const run = Effect.gen(function* () {
     if (body !== undefined)
       yield* client.WriteNote({ threadId: thread.id, name, text: body, version: 1 })
 
-  let transcript: Transcript = emptyTranscript
   let changedAt = Date.now()
 
   const follow = <A, E>(stream: Stream.Stream<A, E>, take: (value: A) => void) =>
@@ -200,10 +186,7 @@ const run = Effect.gen(function* () {
     client
       .WatchTranscript({ threadId: thread.id })
       .pipe(Stream.scan(() => emptyTranscript, applyTranscriptUpdate)),
-    (next) => {
-      transcript = next
-      live.turns = next.turns
-    },
+    (next) => (live.transcript = next),
   )
 
   const threadStandings = new Map<string, string>()
@@ -215,10 +198,10 @@ const run = Effect.gen(function* () {
   })
 
   const settled = (atLeast: number) =>
-    transcript.turns.length >= atLeast &&
-    transcript.turns.every(({ ended, parts }) => ended !== null || parts.some(asksUser)) &&
-    transcript.queued.length === 0 &&
-    transcript.backgroundTasks.length === 0 &&
+    live.transcript.turns.length >= atLeast &&
+    live.transcript.turns.every(({ ended, parts }) => ended !== null || parts.some(asksUser)) &&
+    live.transcript.queued.length === 0 &&
+    live.transcript.backgroundTasks.length === 0 &&
     live.threads.every(
       ({ id }) =>
         busy.has(id) ||
@@ -230,11 +213,13 @@ const run = Effect.gen(function* () {
     Date.now() - changedAt > QUIET_MS
 
   const stopOn = Effect.suspend(() => {
-    const permission = transcript.turns
+    const permission = live.transcript.turns
       .flatMap(({ parts }) => parts.filter(isWaiting))
       .find(Predicate.isTagged("PermissionRequest"))
 
-    const failed = transcript.turns.find(({ ended }) => Predicate.isTagged(ended?.ending, "Failed"))
+    const failed = live.transcript.turns.find(({ ended }) =>
+      Predicate.isTagged(ended?.ending, "Failed"),
+    )
 
     if (problems.length > 0) return Effect.die(new Error(problems.join("\n")))
 
@@ -253,7 +238,7 @@ const run = Effect.gen(function* () {
     while (!settled(atLeast)) {
       yield* stopOn
 
-      if (transcript.turns.length < atLeast && Date.now() - from > within)
+      if (live.transcript.turns.length < atLeast && Date.now() - from > within)
         yield* Effect.die(new Error("Glass never told the Lead about the change"))
 
       yield* Effect.sleep("500 millis")
@@ -270,13 +255,11 @@ const run = Effect.gen(function* () {
     )[0]
 
   yield* client.ListPullRequests()
-  yield* settle(0)
 
-  const notesBefore = notesNow()
   const snapshots: Array<Evidence["snapshots"][number]> = []
 
   for (const step of picked.steps) {
-    const before = transcript.turns.length
+    const before = live.transcript.turns.length
 
     const message = "say" in step ? step.say : "pick" in step ? firstChoice() : undefined
 
@@ -302,7 +285,7 @@ const run = Effect.gen(function* () {
       yield* settle(before + 1, ACT_REACHES_LEAD_MS)
     }
 
-    snapshots.push({ leadTurns: transcript.turns.length, notes: notesNow() })
+    snapshots.push({ leadTurns: live.transcript.turns.length, notes: notesNow() })
   }
 
   const folder = join(
@@ -311,12 +294,11 @@ const run = Effect.gen(function* () {
     "worktrees",
     OWNER,
     REPO,
-    `agent/${thread.id.slice(0, 8)}`,
+    placeholderBranch(thread.id),
   )
 
   const evidence: Evidence = {
-    case: picked.id,
-    leadTurns: transcript.turns.map(({ message, context, parts, ended }) => ({
+    leadTurns: live.transcript.turns.map(({ message, context, parts }) => ({
       update: Predicate.isTagged(context, "Update"),
       message,
       told: Predicate.isTagged(context, "Update")
@@ -336,12 +318,11 @@ const run = Effect.gen(function* () {
           return Predicate.isTagged(part, "Text") && part.text.trim() !== "" ? [part.text] : []
         })
         .join("\n\n"),
-      ending: ended?.ending._tag ?? "Running",
       calls: parts.flatMap((part) =>
         Predicate.isTagged(part, "ToolCall")
           ? [
               {
-                name: toolName(part.name),
+                name: part.name,
                 input: part.input,
                 output: part.output ?? "",
                 status: part.status,
@@ -353,8 +334,7 @@ const run = Effect.gen(function* () {
     threadTurns,
     snapshots,
     issues: live.issues.map((issue) => encodeIssue(issue)),
-    threads: live.threads.map(({ id, name, issue }) => ({ id, name, issue })),
-    notesBefore,
+    threads: live.threads.map(({ id, issue }) => ({ id, issue })),
     notes: notesNow(),
     pullRequests: world.pullRequests(),
     leadChangedFiles: [

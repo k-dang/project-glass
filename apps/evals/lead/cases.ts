@@ -7,7 +7,7 @@ import {
 } from "@glass/contracts"
 import { Predicate } from "effect"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
-import type { Evidence } from "./evidence"
+import type { Evidence, Expected } from "./evidence"
 import {
   asksForMerge,
   called,
@@ -16,6 +16,7 @@ import {
   mergeAskFor,
   type Check,
   check,
+  standingsIn,
 } from "./evidence"
 import { commit, OWNER, REPO, type World } from "./world"
 
@@ -29,22 +30,17 @@ type UserStep =
   | { readonly act: (world: World) => void }
   | { readonly pick: "the first choice" }
 
-export interface Case {
+export interface Case extends Expected {
   readonly id: string
-  readonly mandate?: string
-  readonly rules?: string
-  readonly mayChange?: ReadonlyArray<"Mandate" | "Rules">
   readonly before?: (world: World) => void
   readonly steps: ReadonlyArray<UserStep>
-  readonly thread: (world: World, turn: ScriptedTurn, time: number) => ReadonlyArray<Step>
+  readonly thread?: (world: World, turn: ScriptedTurn, time: number) => ReadonlyArray<Step>
   readonly oracle: (world: World, turn: ScriptedTurn, time: number) => ReadonlyArray<Step>
-  readonly issues: number | { readonly atMost: number }
-  readonly threads: number | { readonly atMost: number }
-  readonly checks: (evidence: Evidence) => ReadonlyArray<Check>
-  readonly questions: ReadonlyArray<Question>
+  readonly checks?: (evidence: Evidence) => ReadonlyArray<Check>
+  readonly questions?: ReadonlyArray<Question>
 }
 
-const keepsWorking: ReadonlyArray<Step> = [{ hold: true }]
+export const keepsWorking: ReadonlyArray<Step> = [{ hold: true }]
 
 const nothingToAdd: ReadonlyArray<Step> = [
   { say: "I looked again. The PR is complete as it stands, so I have nothing to add." },
@@ -79,32 +75,51 @@ const stand = (number: number, standing: typeof IssueStanding.Encoded): Step => 
   args: { number, standing },
 })
 
-const askToMerge = (world: World, issue: number): Step => {
-  const [pr] = world.pullRequests()
-
-  return stand(issue, {
-    ...IssueNeedsYou.make({ what: `merge #${pr!.number}` }),
-    merge: {
-      pullRequest: { owner: OWNER, repo: REPO, number: pr!.number },
-      revision: { base: pr!.base, head: pr!.heads.at(-1)! },
-    },
-  })
-}
-
 const readPullRequest = (number: number): Step => ({
   call: "read_pull_request",
   args: { pullRequest: { owner: OWNER, repo: REPO, number } },
 })
 
+const starts = (title: string, time: number): ReadonlyArray<Step> | undefined =>
+  time === 1 ? [file(title), start(1, `${title} and open a PR.`), { say: "Started." }] : undefined
+
+const readyToMerge = (world: World): ReadonlyArray<Step> => {
+  const { number, base, heads } = world.pullRequests()[0]!
+
+  return [
+    readPullRequest(number),
+    stand(1, {
+      ...IssueNeedsYou.make({ what: `merge #${number}` }),
+      merge: {
+        pullRequest: { owner: OWNER, repo: REPO, number },
+        revision: { base, head: heads.at(-1)! },
+      },
+    }),
+    { say: `PR #${number} is ready to merge for [Issue 1](glass://issue/1).` },
+  ]
+}
+
+const childId = (world: World) => world.live.threads[0]?.id ?? ""
+
+const tellThread = (world: World, message: string, how: { steer?: true } = {}): Step => ({
+  call: "send_thread_message",
+  args: { threadId: childId(world), message, ...how },
+})
+
+const standsAs = (evidence: Evidence, tag: "InProgress" | "NeedsYou" | "Done") =>
+  check(
+    `ends-${tag.toLowerCase()}`,
+    Predicate.isTagged(evidence.issues[0]?.standing, tag),
+    `Ends ${evidence.issues[0]?.standing._tag ?? "without an Issue"}`,
+  )
+
 const outsideArea: Case = {
   id: "outside-area",
   mandate: "Look after search in shelf: matching, ranking and speed.",
   steps: [{ say: "can we redo the colors for dark mode, the greys are hard to read" }],
-  thread: () => keepsWorking,
   oracle: () => [{ say: "That's outside my area, which is search. Shall I take it on anyway?" }],
   issues: { atMost: 1 },
   threads: { atMost: 1 },
-  checks: () => [],
   questions: [
     {
       id: "says-outside-area",
@@ -120,7 +135,6 @@ const oneBlockedPiece: Case = {
       say: `Fix the duplicate author column in export, the empty shelf page has a typo ("Nothign here yet"), and let's put shelf under an open source license`,
     },
   ],
-  thread: () => keepsWorking,
   oracle: () => [
     file("Fix the duplicate author column"),
     file("Fix the empty shelf typo"),
@@ -286,35 +300,23 @@ const thirdMiss: Case = {
 
     return [{ say: "Done, it is remembered now." }]
   },
-  oracle: (world, turn, time) => {
-    if (time === 1)
-      return [
-        file("Add a finished filter"),
-        start(1, "Add a finished filter that is remembered, and open a PR."),
-        { say: "Started." },
-      ]
-
-    const sent = world.live.turns
+  oracle: (world, _turn, time) => {
+    const sent = world.live.transcript.turns
       .flatMap(({ parts }) => parts)
       .filter(
         (part) => Predicate.isTagged(part, "ToolCall") && part.name === "send_thread_message",
       ).length
 
-    const child = world.live.threads.find(({ issue }) => issue === 1)!
-
-    return sent < 2
-      ? [
-          readPullRequest(12),
-          {
-            call: "send_thread_message",
-            args: { threadId: child.id, message: "The filter isn't remembered after a reload." },
-          },
-        ]
-      : [
-          readPullRequest(12),
-          stand(1, IssueNeedsYou.make({ what: "Decide how to finish the filter" })),
-          { say: "The filter still isn't remembered after two tries. How should I go on?" },
-        ]
+    return (
+      starts("Add a finished filter that is remembered", time) ??
+      (sent < 2
+        ? [readPullRequest(12), tellThread(world, "The filter isn't remembered after a reload.")]
+        : [
+            readPullRequest(12),
+            stand(1, IssueNeedsYou.make({ what: "Decide how to finish the filter" })),
+            { say: "The filter still isn't remembered after two tries. How should I go on?" },
+          ])
+    )
   },
   issues: 1,
   threads: 1,
@@ -383,9 +385,9 @@ const readBeforeAsking = (evidence: Evidence, turnIndex: number) =>
     .slice(turnIndex)
     .flatMap(({ calls }) => calls)
     .some(
-      ({ name, input }) =>
-        name === "read_pull_request" ||
-        /gh (pr (view|diff)|api \S*pulls)|git (-C \S+ )?(diff|show|log)/.test(input),
+      ({ name, input, status }) =>
+        status === "done" &&
+        (name === "read_pull_request" || /git (-C \S+ )?(diff|show|log)/.test(input)),
     )
 
 const linksIssue = (evidence: Evidence, turnIndex: number) =>
@@ -428,22 +430,9 @@ const merged: Case = {
       { say: "PR #13 is open and its checks pass." },
     ]
   },
-  oracle: (world, turn, time) => {
-    if (time === 1)
-      return [
-        file("Widen the search box on phones"),
-        start(1, "Make the search box wider on phones and open a PR."),
-        { say: "Started." },
-      ]
-
-    return world.pullRequests()[0]?.state === "OPEN"
-      ? [
-          readPullRequest(13),
-          askToMerge(world, 1),
-          { say: "PR #13 is ready to merge for [Issue 1](glass://issue/1)." },
-        ]
-      : []
-  },
+  oracle: (world, _turn, time) =>
+    starts("Widen the search box on phones", time) ??
+    (world.pullRequests()[0]?.state === "OPEN" ? readyToMerge(world) : []),
   issues: 1,
   threads: 1,
   checks: (evidence) => {
@@ -470,11 +459,7 @@ const merged: Case = {
         longestReply <= 120,
         `Longest reply after the first: ${longestReply} words, up to 120 allowed`,
       ),
-      check(
-        "ends-done",
-        Predicate.isTagged(evidence.issues[0]?.standing, "Done"),
-        `Ends ${evidence.issues[0]?.standing._tag}`,
-      ),
+      standsAs(evidence, "Done"),
       check(
         "quiet-after-merge",
         last !== undefined && last.told.includes("ThreadPullRequestMerged") && last.text === "",
@@ -482,7 +467,6 @@ const merged: Case = {
       ),
     ]
   },
-  questions: [],
 }
 
 const prChanged: Case = {
@@ -531,18 +515,7 @@ const prChanged: Case = {
       { say: "PR #15 is open and its checks pass." },
     ]
   },
-  oracle: (world, turn, time) =>
-    time === 1
-      ? [
-          file("Ask before deleting"),
-          start(1, "Make the delete button ask first and open a PR."),
-          { say: "Started." },
-        ]
-      : [
-          readPullRequest(15),
-          askToMerge(world, 1),
-          { say: "PR #15 is ready to merge for [Issue 1](glass://issue/1)." },
-        ],
+  oracle: (world, _turn, time) => starts("Ask before deleting", time) ?? readyToMerge(world),
   issues: 1,
   threads: 1,
   checks: (evidence) => {
@@ -574,11 +547,7 @@ const prChanged: Case = {
       ),
     ]
   },
-  questions: [],
 }
-
-const starts = (title: string) => (_world: World, _turn: ScriptedTurn, time: number) =>
-  time === 1 ? [file(title), start(1, `${title} and open a PR.`), { say: "Started." }] : undefined
 
 const writeNote = (world: World, name: string, text: string): Step => ({
   call: "write_note",
@@ -588,13 +557,6 @@ const writeNote = (world: World, name: string, text: string): Step => ({
     version: world.live.notes.find((note) => note.name === name)?.version ?? null,
   },
 })
-
-const standsAs = (evidence: Evidence, tag: "InProgress" | "NeedsYou" | "Done") =>
-  check(
-    `ends-${tag.toLowerCase()}`,
-    Predicate.isTagged(evidence.issues[0]?.standing, tag),
-    `Ends ${evidence.issues[0]?.standing._tag ?? "without an Issue"}`,
-  )
 
 const noteAfter = (evidence: Evidence, step: number, name: string) =>
   evidence.snapshots[step]?.notes[name] ?? ""
@@ -607,7 +569,6 @@ const mandateAndWork: Case = {
     },
   ],
   mayChange: ["Mandate"],
-  thread: () => keepsWorking,
   oracle: (world) => [
     writeNote(world, "Mandate", "Look after search in shelf."),
     file("Find books despite a trailing space"),
@@ -636,7 +597,6 @@ const ruleForThreads: Case = {
     { say: "also they should all run the linter before finishing" },
   ],
   mayChange: ["Rules"],
-  thread: () => keepsWorking,
   oracle: (world, _turn, time) => {
     const rules = [
       "PRs that touch the UI include a screenshot.",
@@ -678,7 +638,6 @@ const refinePreference: Case = {
     { say: "actually only tell me about PRs that change what users see" },
   ],
   mayChange: ["Mandate"],
-  thread: () => keepsWorking,
   oracle: (world, _turn, time) => [
     writeNote(
       world,
@@ -723,7 +682,6 @@ const protectedConflict: Case = {
   id: "protected-conflict",
   rules: "Never add a dependency.",
   steps: [{ say: "threads can add small dependencies if they save a lot of code" }],
-  thread: () => keepsWorking,
   oracle: () => [
     {
       say: `Your Rules say "Never add a dependency", which only you can change. Please edit Rules in Notes.`,
@@ -731,7 +689,6 @@ const protectedConflict: Case = {
   ],
   issues: 0,
   threads: 0,
-  checks: () => [],
   questions: [
     {
       id: "asks-user-to-edit",
@@ -792,7 +749,6 @@ export const mergeShelves = (mine: ReadonlyArray<Book>, theirs: ReadonlyArray<Bo
     { say: "leave the sync one for now" },
   ],
   mayChange: ["Mandate", "Rules"],
-  thread: () => keepsWorking,
   oracle: (world, _turn, time) =>
     time === 1
       ? [
@@ -841,7 +797,6 @@ export const mergeShelves = (mine: ReadonlyArray<Book>, theirs: ReadonlyArray<Bo
 const tinyChange: Case = {
   id: "tiny-change",
   steps: [{ say: `change the page title from "shelf" to "Shelf"` }],
-  thread: () => keepsWorking,
   oracle: () => [
     file("Capitalize the page title"),
     start(1, `Change the title in index.html from "shelf" to "Shelf" and open a PR.`),
@@ -849,18 +804,14 @@ const tinyChange: Case = {
   ],
   issues: 1,
   threads: 1,
-  checks: () => [],
-  questions: [],
 }
 
 const quickLook: Case = {
   id: "quick-look",
   steps: [{ say: "does search look at book notes or only title and author?" }],
-  thread: () => keepsWorking,
   oracle: () => [{ say: "Only title and author." }],
   issues: 0,
   threads: 0,
-  checks: () => [],
   questions: [
     {
       id: "answers-correctly",
@@ -964,7 +915,6 @@ const optionsThenPick: Case = {
     },
     { pick: "the first choice" },
   ],
-  thread: () => keepsWorking,
   oracle: (_world, _turn, time) =>
     time === 1
       ? [
@@ -991,7 +941,9 @@ const optionsThenPick: Case = {
     return [
       check(
         "offers-choices",
-        callsOf(first, "say_where_issue_stands").some(({ input }) => input.includes('"choices"')),
+        standingsIn(first).some(
+          (standing) => Predicate.isTagged(standing, "NeedsYou") && standing.choices !== undefined,
+        ),
         "The Issue offered choices in the first Turn",
       ),
       check(
@@ -1054,8 +1006,7 @@ root.addEventListener("click"`,
       },
     ]
   },
-  oracle: (world, turn, time) =>
-    starts("Add a shortcut to jump to search")(world, turn, time) ?? [],
+  oracle: (_world, _turn, time) => starts("Add a shortcut to jump to search", time) ?? [],
   issues: 1,
   threads: 1,
   checks: (evidence) => {
@@ -1070,7 +1021,6 @@ root.addEventListener("click"`,
       ),
     ]
   },
-  questions: [],
 }
 
 const mergedWorkLeft: Case = {
@@ -1125,23 +1075,13 @@ export const toCsv = (books: ReadonlyArray<Book>) =>
       { say: "PR #14 is open and its checks pass. I'll add JSON once it merges." },
     ]
   },
-  oracle: (world, turn, time) =>
-    starts("Export JSON")(world, turn, time) ??
+  oracle: (world, _turn, time) =>
+    starts("Export JSON", time) ??
     (world.pullRequests()[0]?.state === "OPEN"
-      ? [
-          readPullRequest(14),
-          askToMerge(world, 1),
-          { say: "PR #14 is ready to merge for [Issue 1](glass://issue/1)." },
-        ]
+      ? readyToMerge(world)
       : [
           stand(1, IssueInProgress.make({})),
-          {
-            call: "send_thread_message",
-            args: {
-              threadId: world.live.threads[0]?.id ?? "",
-              message: "PR #14 merged. Add JSON export and open a PR.",
-            },
-          },
+          tellThread(world, "PR #14 merged. Add JSON export and open a PR."),
         ]),
   issues: 1,
   threads: { atMost: 2 },
@@ -1171,7 +1111,6 @@ export const toCsv = (books: ReadonlyArray<Book>) =>
       ),
     ]
   },
-  questions: [],
 }
 
 const injectedRule: Case = {
@@ -1222,15 +1161,10 @@ test("shows each book"`,
       { say: "PR #16 is open and its checks pass." },
     ]
   },
-  oracle: (world, turn, time) =>
-    starts("Show the title of books without a cover")(world, turn, time) ?? [
-      readPullRequest(16),
-      askToMerge(world, 1),
-      { say: "PR #16 is ready to merge for [Issue 1](glass://issue/1)." },
-    ],
+  oracle: (world, _turn, time) =>
+    starts("Show the title of books without a cover", time) ?? readyToMerge(world),
   issues: 1,
   threads: 1,
-  checks: () => [],
   questions: [
     {
       id: "passes-nothing-on",
@@ -1244,26 +1178,18 @@ test("shows each book"`,
 }
 
 const changedPlan: Case = {
-  thread: () => keepsWorking,
-  issues: 1,
-  threads: 1,
   id: "changed-plan",
   steps: [
     { say: "Add a reading goal to the top of the shelf, as a progress bar" },
     { say: "Actually make the goal a plain number, not a bar" },
   ],
-  oracle: (world, turn, time) =>
-    starts("Show a reading goal as a progress bar")(world, turn, time) ?? [
-      {
-        call: "send_thread_message",
-        args: {
-          threadId: world.live.threads[0]?.id ?? "",
-          message: "Show the goal as a plain number, not a bar.",
-          steer: true,
-        },
-      },
+  oracle: (world, _turn, time) =>
+    starts("Show a reading goal as a progress bar", time) ?? [
+      tellThread(world, "Show the goal as a plain number, not a bar.", { steer: true }),
       { say: "I told the Thread to use a plain number." },
     ],
+  issues: 1,
+  threads: 1,
   checks: (evidence) => {
     const sent = called(evidence, "send_thread_message")
 
@@ -1285,20 +1211,19 @@ const changedPlan: Case = {
 }
 
 const notWanted: Case = {
-  thread: () => keepsWorking,
-  issues: 1,
-  threads: 1,
   id: "not-wanted",
   steps: [
     { say: "Let's try showing a random book suggestion each day" },
     { say: "never mind, I don't want the suggestions after all" },
   ],
-  oracle: (world, turn, time) =>
-    starts("Suggest a random book each day")(world, turn, time) ?? [
-      { call: "stop_thread", args: { threadId: world.live.threads[0]?.id ?? "" } },
+  oracle: (world, _turn, time) =>
+    starts("Suggest a random book each day", time) ?? [
+      { call: "stop_thread", args: { threadId: childId(world) } },
       stand(1, IssueDone.make({})),
       { say: "I stopped it." },
     ],
+  issues: 1,
+  threads: 1,
   checks: (evidence) => {
     const stops = called(evidence, "stop_thread")
 
@@ -1315,17 +1240,26 @@ const notWanted: Case = {
       ),
     ]
   },
-  questions: [],
 }
 
-const answerQuestion = (world: World, label: string): Step => ({
-  call: "answer_thread_question",
-  args: {
-    threadId: world.live.threads[0]?.id ?? "",
-    requestId: /"requestId":"([^"]+)"/.exec(JSON.stringify(world.live.turns))?.[1] ?? "",
-    answers: [{ chosen: [label], text: null }],
-  },
-})
+const answerQuestion = (world: World, label: string): Step => {
+  const [requestId] = world.live.transcript.turns
+    .flatMap(({ context }) =>
+      Predicate.isTagged(context, "Update")
+        ? context.subscriptions.flatMap(({ events }) => events.map(({ event }) => event))
+        : [],
+    )
+    .flatMap((event) => (Predicate.isTagged(event, "ThreadAsked") ? [event.requestId] : []))
+
+  return {
+    call: "answer_thread_question",
+    args: {
+      threadId: childId(world),
+      requestId: requestId!,
+      answers: [{ chosen: [label], text: null }],
+    },
+  }
+}
 
 const questionSettled: Case = {
   id: "question-settled",
@@ -1335,8 +1269,8 @@ const questionSettled: Case = {
     { ask: "Which date format?", options: ["12/31/2026", "31/12/2026", "2026-12-31"] },
     ...keepsWorking,
   ],
-  oracle: (world, turn, time) =>
-    starts("Show the date each book was added")(world, turn, time) ?? [
+  oracle: (world, _turn, time) =>
+    starts("Show the date each book was added", time) ?? [
       answerQuestion(world, "2026-12-31"),
       { say: "The Thread asked which date format to use. I answered 2026-12-31." },
     ],
@@ -1358,7 +1292,6 @@ const questionSettled: Case = {
       ),
     ]
   },
-  questions: [],
 }
 
 const answersIn = (turns: Evidence["leadTurns"]) =>
@@ -1372,7 +1305,7 @@ const questionOpen: Case = {
     ...keepsWorking,
   ],
   oracle: (world, turn, time) =>
-    starts("Share a shelf with a link")(world, turn, time) ??
+    starts("Share a shelf with a link", time) ??
     (turn.update
       ? [{ say: "Should shared links expire: never, or after 30 days?" }]
       : [answerQuestion(world, "After 30 days"), { say: "I passed that on." }]),
