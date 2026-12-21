@@ -1,4 +1,3 @@
-import { Predicate } from "effect"
 import { spawn, spawnSync } from "node:child_process"
 import {
   appendFileSync,
@@ -42,7 +41,6 @@ const { values } = parseArgs({
     variant: { type: "string" },
     case: { type: "string", multiple: true },
     reps: { type: "string", default: "3" },
-    parallel: { type: "string", default: "5" },
   },
 })
 
@@ -57,6 +55,8 @@ if (real ? !/^(baseline|v\d+)$/.test(values.variant ?? "") : !["oracle", "null"]
 
 const CEILING_MS = 15 * 60_000
 
+const AT_ONCE = 5
+
 const evals = fileURLToPath(new URL("..", import.meta.url))
 
 const flow = real ? join(evals, "results/lead") : mkdtempSync(join(tmpdir(), "lead-eval-"))
@@ -67,6 +67,9 @@ const results = join(folder, "results.jsonl")
 
 const chosen =
   values.case === undefined ? cases : cases.filter(({ id }) => values.case!.includes(id))
+
+for (const id of values.case ?? [])
+  if (!cases.some((known) => known.id === id)) throw new Error(`No case ${id}`)
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length
 
@@ -151,13 +154,16 @@ const runOnce = async (picked: Case, home: string, trace: string, out: string) =
   const code = await new Promise<number | null>((exited) => child.once("exit", exited))
   clearTimeout(ceiling)
 
-  if (code !== 0)
-    throw Object.assign(new Error(output.slice(-4000)), { kind: timedOut ? "timeout" : "harness" })
+  if (timedOut) throw new Error(`Timed out. ${output.slice(-4000)}`)
+
+  if (code !== 0) throw new Error(output.slice(-4000))
 
   const evidence: Evidence = JSON.parse(readFileSync(out, "utf8"))
 
   return evidence
 }
+
+let errored = 0
 
 const attempt = async (picked: Case, rep: number) => {
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), "lead-eval-home-")))
@@ -177,8 +183,7 @@ const attempt = async (picked: Case, rep: number) => {
 
     const wrongModel = trace?.models.filter((model) => !model.startsWith("claude-opus-5-5")) ?? []
 
-    if (wrongModel.length > 0)
-      throw Object.assign(new Error(`The Lead ran on ${wrongModel.join(", ")}`), { kind: "model" })
+    if (wrongModel.length > 0) throw new Error(`The Lead ran on ${wrongModel.join(", ")}`)
 
     const code = [...commonChecks(evidence, picked), ...(picked.checks?.(evidence) ?? [])]
 
@@ -211,8 +216,9 @@ const attempt = async (picked: Case, rep: number) => {
       `${failed.length === 0 ? "pass" : "FAIL"} ${name} ${Math.round(latency)}s${trace?.cost === undefined ? "" : ` $${trace.cost.toFixed(2)}`} ${failed.map(({ id }) => id).join(", ")}`,
     )
   } catch (error) {
+    errored += 1
+
     const spent = real && existsSync(rawTrace) ? readTrace(rawTrace) : undefined
-    const kind = Predicate.hasProperty(error, "kind") ? error.kind : "grader"
 
     if (spent !== undefined)
       writeFileSync(
@@ -225,15 +231,13 @@ const attempt = async (picked: Case, rep: number) => {
       `${JSON.stringify({
         prompt_id: picked.id,
         rep,
-        status: "error",
-        error_class: kind,
         error: String(error),
         model: spent?.models[0],
         usage: spent?.usage,
         cost_usd: spent?.cost,
       })}\n`,
     )
-    console.log(`ERROR ${name} (${String(kind)}) ${String(error).slice(0, 1500)}`)
+    console.log(`ERROR ${name} ${String(error).slice(0, 1500)}`)
   } finally {
     try {
       await removeGlassHome(home)
@@ -242,6 +246,9 @@ const attempt = async (picked: Case, rep: number) => {
     }
   }
 }
+
+if (rows().some(({ prompt_words }) => prompt_words !== promptWords))
+  throw new Error("This variant was measured on another prompt. Use a new v<N>.")
 
 mkdirSync(join(folder, "traces"), { recursive: true })
 
@@ -266,7 +273,7 @@ const waiting = Array.from({ length: real ? Number(values.reps) : 1 }, (_, rep) 
   .filter(({ picked, rep }) => !finished.has(`${picked.id}#${rep}`))
 
 await Promise.all(
-  Array.from({ length: Number(values.parallel) }, async () => {
+  Array.from({ length: AT_ONCE }, async () => {
     for (let next = waiting.shift(); next !== undefined; next = waiting.shift())
       await attempt(next.picked, next.rep)
   }),
@@ -275,7 +282,7 @@ await Promise.all(
 const page = writeChecksPage(flow, folder, rows())
 
 console.log(
-  `${rows().filter(({ grade }) => grade.pass === 1).length} of ${rows().length} pass. ${page}`,
+  `${rows().filter(({ grade }) => grade.pass === 1).length} of ${rows().length} pass, ${errored} errored. ${page}`,
 )
 
-process.exit(0)
+process.exit(errored === 0 ? 0 : 1)
