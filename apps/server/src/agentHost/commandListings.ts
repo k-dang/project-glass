@@ -1,8 +1,9 @@
 import type { AgentCommand, AgentHarness } from "@glass/contracts"
-import { Cache, Duration, Effect, Exit, FileSystem, Option, type Scope } from "effect"
+import { Cache, Duration, Effect, Exit, FileSystem, Option, Schema, type Scope } from "effect"
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, isAbsolute, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import type { HarnessAdapter } from "./adapter"
 import type { HostThreadError, SkillSource } from "./protocol"
 import type { WrittenSkills } from "./sentSkills"
@@ -112,6 +113,217 @@ const sourcesOf = (
   }
 }
 
+const PiSettings = Schema.Struct({
+  extensions: Schema.optional(Schema.Array(Schema.String)),
+  skills: Schema.optional(Schema.Array(Schema.String)),
+  prompts: Schema.optional(Schema.Array(Schema.String)),
+  packages: Schema.optional(
+    Schema.Array(Schema.Union([Schema.String, Schema.Struct({ source: Schema.String })])),
+  ),
+})
+
+const PiManifestFile = Schema.Struct({
+  pi: Schema.optional(
+    Schema.Struct({
+      extensions: Schema.optional(Schema.Array(Schema.String)),
+      skills: Schema.optional(Schema.Array(Schema.String)),
+      prompts: Schema.optional(Schema.Array(Schema.String)),
+    }),
+  ),
+})
+
+const decodeSettings = Schema.decodeUnknownOption(Schema.fromJsonString(PiSettings))
+
+const decodeManifest = Schema.decodeUnknownOption(Schema.fromJsonString(PiManifestFile))
+
+const configuredPath = (entry: string, base: string, home: string): string | undefined => {
+  let value = entry.trim()
+
+  if (value.startsWith("!") || value.startsWith("+") || value.startsWith("-"))
+    value = value.slice(1).trim()
+
+  if (value === "" || value.startsWith("builtin:")) return undefined
+
+  const glob = value.search(/[*?[]/)
+
+  if (glob >= 0) {
+    const prefix = value.slice(0, glob).replace(/\/+$/, "")
+    value = prefix === "" ? base : prefix
+  }
+
+  if (value === "~") value = home
+  else if (value.startsWith("~/") || value.startsWith("~\\")) value = join(home, value.slice(2))
+
+  if (value.startsWith("file://")) {
+    try {
+      value = fileURLToPath(value)
+    } catch {
+      return undefined
+    }
+  }
+
+  return isAbsolute(value) ? value : join(base, value)
+}
+
+const npmPackageName = (spec: string) => {
+  const match = spec.match(/^(@?[^@]+(?:\/[^@]+)?)(?:@(.+))?$/)
+
+  return match?.[1] ?? spec
+}
+
+const gitInstallPath = (source: string, gitRoot: string): string | undefined => {
+  let value = source.trim()
+
+  if (value.startsWith("git:")) value = value.slice(4).trim()
+  else if (value.startsWith("github:")) value = `github.com/${value.slice("github:".length).trim()}`
+  else if (!/^(https?|ssh|git):\/\//i.test(value) && !value.startsWith("git@")) return undefined
+
+  const withoutRef = value.replace(/@[^/@]+$/, "")
+  let host = ""
+  let path = ""
+
+  const scp = withoutRef.match(/^git@([^:]+):(.+)$/)
+
+  if (scp !== null) {
+    host = scp[1] ?? ""
+    path = scp[2] ?? ""
+  } else if (/^(https?|ssh|git):\/\//i.test(withoutRef)) {
+    try {
+      const parsed = new URL(withoutRef)
+      host = parsed.hostname
+      path = parsed.pathname.replace(/^\/+/, "")
+    } catch {
+      return undefined
+    }
+  } else {
+    const slash = withoutRef.indexOf("/")
+
+    if (slash < 0) return undefined
+
+    host = withoutRef.slice(0, slash)
+    path = withoutRef.slice(slash + 1)
+  }
+
+  path = path.replace(/\.git$/, "").replace(/^\/+/, "")
+
+  if (host === "" || path.split("/").length < 2) return undefined
+
+  return join(gitRoot, host, path)
+}
+
+const packageResourcePaths = (
+  fs: FileSystem.FileSystem,
+  root: string,
+  home: string,
+): Effect.Effect<ReadonlyArray<string>> =>
+  Effect.gen(function* () {
+    const info = yield* fs.stat(root).pipe(Effect.option)
+
+    if (Option.isNone(info) || info.value.type !== "Directory") return [root]
+
+    const paths = [
+      join(root, "package.json"),
+      join(root, "extensions"),
+      join(root, "skills"),
+      join(root, "prompts"),
+    ]
+
+    const manifest = yield* fs.readFileString(join(root, "package.json")).pipe(
+      Effect.map((text) => Option.getOrUndefined(decodeManifest(text))),
+      Effect.orElseSucceed(() => undefined),
+    )
+
+    for (const entry of [
+      ...(manifest?.pi?.extensions ?? []),
+      ...(manifest?.pi?.skills ?? []),
+      ...(manifest?.pi?.prompts ?? []),
+    ]) {
+      const resolved = configuredPath(entry, root, home)
+
+      if (resolved !== undefined) paths.push(resolved)
+    }
+
+    return paths
+  })
+
+const configuredPiSources = (
+  fs: FileSystem.FileSystem,
+  folder: string,
+  home: string,
+  ancestors: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyArray<string>> =>
+  Effect.gen(function* () {
+    const agentDir = piAgentDir(home)
+
+    const settings = [
+      {
+        path: join(agentDir, "settings.json"),
+        base: agentDir,
+        npmRoot: join(agentDir, "npm"),
+        gitRoot: join(agentDir, "git"),
+      },
+      ...ancestors.map((dir) => ({
+        path: join(dir, ".pi", "settings.json"),
+        base: join(dir, ".pi"),
+        npmRoot: join(folder, ".pi", "npm"),
+        gitRoot: join(folder, ".pi", "git"),
+      })),
+    ]
+
+    const paths: Array<string> = []
+
+    for (const file of settings) {
+      const parsed = yield* fs.readFileString(file.path).pipe(
+        Effect.map((text) => Option.getOrUndefined(decodeSettings(text))),
+        Effect.orElseSucceed(() => undefined),
+      )
+
+      if (parsed === undefined) continue
+
+      for (const entry of [
+        ...(parsed.extensions ?? []),
+        ...(parsed.skills ?? []),
+        ...(parsed.prompts ?? []),
+      ]) {
+        const resolved = configuredPath(entry, file.base, home)
+
+        if (resolved !== undefined) paths.push(resolved)
+      }
+
+      for (const entry of parsed.packages ?? []) {
+        const source = Schema.is(Schema.String)(entry) ? entry : entry.source
+
+        if (source.startsWith("npm:")) {
+          paths.push(
+            ...(yield* packageResourcePaths(
+              fs,
+              join(
+                file.npmRoot,
+                "node_modules",
+                npmPackageName(source.slice("npm:".length).trim()),
+              ),
+              home,
+            )),
+          )
+          continue
+        }
+
+        const gitPath = gitInstallPath(source, file.gitRoot)
+
+        if (gitPath !== undefined) {
+          paths.push(...(yield* packageResourcePaths(fs, gitPath, home)))
+          continue
+        }
+
+        const local = configuredPath(source, file.base, home)
+
+        if (local !== undefined) paths.push(...(yield* packageResourcePaths(fs, local, home)))
+      }
+    }
+
+    return paths
+  })
+
 const stamp = (fs: FileSystem.FileSystem, path: string, seen: Set<string>): Effect.Effect<string> =>
   Effect.gen(function* () {
     const real = yield* fs.realPath(path).pipe(Effect.option)
@@ -152,8 +364,11 @@ export const commandFingerprint = (
     const fs = yield* FileSystem.FileSystem
     const ancestors = yield* folderAndAncestors(fs, folder)
 
+    const configured =
+      harness === "pi" ? yield* configuredPiSources(fs, folder, home, ancestors) : []
+
     const stamps = yield* Effect.forEach(
-      sourcesOf(harness, folder, home, ancestors),
+      [...sourcesOf(harness, folder, home, ancestors), ...configured],
       (path) => stamp(fs, path, new Set()),
       { concurrency: "unbounded" },
     )

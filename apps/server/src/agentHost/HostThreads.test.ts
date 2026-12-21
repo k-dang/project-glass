@@ -289,6 +289,33 @@ it.live(
     }),
 )
 
+it.live("lists a fresh harness again after a configured pi extension file changes", () =>
+  Effect.gen(function* () {
+    const host = yield* hosted
+    const folder = request("configured").folder
+    const custom = join(folder, "custom-command.ts")
+    mkdirSync(join(folder, ".pi"), { recursive: true })
+    writeFileSync(custom, "export default () => {}\n")
+    writeFileSync(join(folder, ".pi", "settings.json"), JSON.stringify({ extensions: [custom] }))
+
+    const listed = () =>
+      host.threads
+        .commands({ harness: "pi", folder, skills: [], threadId: null })
+        .pipe(Effect.map((commands) => commands.map(({ name }) => name)))
+
+    assert.deepStrictEqual(yield* listed(), ["fresh"])
+    assert.equal(host.listed(), 1)
+
+    assert.deepStrictEqual(yield* listed(), ["fresh"])
+    assert.equal(host.listed(), 1)
+
+    writeFileSync(custom, "export default () => { /* edited */ }\n")
+
+    assert.deepStrictEqual(yield* listed(), ["fresh"])
+    assert.equal(host.listed(), 2)
+  }),
+)
+
 it.live("lists a fresh harness again after its adapter is remade", () =>
   Effect.gen(function* () {
     let listed = 0

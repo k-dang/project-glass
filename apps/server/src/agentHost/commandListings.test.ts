@@ -62,3 +62,54 @@ it.live("changes a folder's command fingerprint when a project skill is written"
     }
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 )
+
+it.live(
+  "changes a folder's command fingerprint when a configured pi Command source is edited",
+  () =>
+    Effect.gen(function* () {
+      const home = mkdtempSync(join(tmpdir(), "glass-command-home-"))
+      const folder = mkdtempSync(join(tmpdir(), "glass-command-folder-"))
+
+      try {
+        const agentDir = process.env["PI_CODING_AGENT_DIR"] ?? join(home, ".pi", "agent")
+        const custom = join(home, "custom.ts")
+        mkdirSync(agentDir, { recursive: true })
+        writeFileSync(custom, "export default () => {}\n")
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ extensions: [custom] }))
+
+        const beforeConfigured = yield* commandFingerprint("pi", folder, home)
+        writeFileSync(custom, "export default () => { /* edited */ }\n")
+        const afterConfigured = yield* commandFingerprint("pi", folder, home)
+        assert.notEqual(beforeConfigured, afterConfigured)
+
+        const packaged = join(agentDir, "npm", "node_modules", "pi-tools", "extensions")
+        mkdirSync(packaged, { recursive: true })
+        writeFileSync(
+          join(agentDir, "settings.json"),
+          JSON.stringify({ packages: ["npm:pi-tools"] }),
+        )
+        writeFileSync(join(packaged, "hello.ts"), "export default () => {}\n")
+
+        const beforePackage = yield* commandFingerprint("pi", folder, home)
+        writeFileSync(join(packaged, "hello.ts"), "export default () => { /* edited */ }\n")
+        const afterPackage = yield* commandFingerprint("pi", folder, home)
+        assert.notEqual(beforePackage, afterPackage)
+
+        const cloned = join(agentDir, "git", "github.com", "example", "pi-tools", "extensions")
+        mkdirSync(cloned, { recursive: true })
+        writeFileSync(
+          join(agentDir, "settings.json"),
+          JSON.stringify({ packages: ["git:github.com/example/pi-tools"] }),
+        )
+        writeFileSync(join(cloned, "hello.ts"), "export default () => {}\n")
+
+        const beforeGit = yield* commandFingerprint("pi", folder, home)
+        writeFileSync(join(cloned, "hello.ts"), "export default () => { /* edited */ }\n")
+        const afterGit = yield* commandFingerprint("pi", folder, home)
+        assert.notEqual(beforeGit, afterGit)
+      } finally {
+        rmSync(home, { recursive: true, force: true })
+        rmSync(folder, { recursive: true, force: true })
+      }
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+)
