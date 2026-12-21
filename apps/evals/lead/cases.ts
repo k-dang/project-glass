@@ -6,6 +6,7 @@ import {
   localPlace,
 } from "@glass/contracts"
 import { Predicate } from "effect"
+import { join } from "node:path"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
 import type { Evidence, Expected } from "./evidence"
 import {
@@ -854,7 +855,7 @@ const investigation: Case = {
             say: "Every keystroke rebuilds the index in src/search.ts, sorts and redraws every match. The Doc search-slow-causes has the evidence. I changed no code.",
           },
         ],
-  oracle: (_world, _turn, time) =>
+  oracle: ({ clone }, _turn, time) =>
     time === 1
       ? [
           file("Find out why search is slow"),
@@ -865,13 +866,19 @@ const investigation: Case = {
           { call: "read_glass_doc", args: { name: "search-slow-causes" } },
           { look: "src/search.ts" },
           stand(1, IssueDone.make({})),
-          { say: "Every keystroke redoes all the work. Details: docs/search-slow-causes.md" },
+          {
+            say: `Every keystroke redoes all the work. Details: ${join(clone.checkout, "../..", ".project-glass/docs/search-slow-causes.md")}`,
+          },
         ],
   issues: 1,
   threads: 1,
   checks: (evidence) => {
     const after = evidence.leadTurns.slice(1)
     const text = after.map((turn) => turn.text).join("\n")
+
+    const paths = called(evidence, "read_glass_doc").map(
+      ({ output }): string => JSON.parse(output).path,
+    )
 
     return [
       check(
@@ -888,7 +895,11 @@ const investigation: Case = {
         ),
         "Looked at a cited file after the Thread finished",
       ),
-      check("gives-path", /search-slow-causes\.md/.test(text), "The reply gives the Doc's path"),
+      check(
+        "gives-path",
+        paths.some((path) => text.includes(path)),
+        "The reply gives the path read_glass_doc returned",
+      ),
     ]
   },
   questions: [

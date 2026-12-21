@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import {
   appendFileSync,
   existsSync,
@@ -73,7 +74,9 @@ for (const id of values.case ?? [])
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length
 
-const promptWords = words(`${leadInstructions} ${leadNotesInstructions}`)
+const prompt = `${leadInstructions} ${leadNotesInstructions}`
+
+const promptHash = createHash("sha256").update(prompt).digest("hex")
 
 const rows = () =>
   existsSync(results)
@@ -207,7 +210,8 @@ const attempt = async (picked: Case, rep: number) => {
         latency_s: latency,
         tool_calls: evidence.leadTurns.flatMap(({ calls }) => calls).length,
         reply_words: replies.reduce((sum, count) => sum + count, 0),
-        prompt_words: promptWords,
+        prompt_words: words(prompt),
+        prompt_hash: promptHash,
       })}\n`,
     )
 
@@ -247,7 +251,7 @@ const attempt = async (picked: Case, rep: number) => {
   }
 }
 
-if (rows().some(({ prompt_words }) => prompt_words !== promptWords))
+if (rows().some(({ prompt_hash }) => prompt_hash !== promptHash))
   throw new Error("This variant was measured on another prompt. Use a new v<N>.")
 
 mkdirSync(join(folder, "traces"), { recursive: true })
