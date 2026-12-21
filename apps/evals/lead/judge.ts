@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import type { Question } from "./cases"
 import type { Evidence } from "./evidence"
 
-export const JUDGE_MODEL = "claude-fable-5-2"
+const JUDGE_MODEL = "claude-fable-5-2"
 
 const Verdicts = Schema.Struct({
   verdicts: Schema.Array(
@@ -96,7 +96,6 @@ export const judge = async (evidence: Evidence, questions: ReadonlyArray<Questio
 
     return {
       cost: message.total_cost_usd,
-      usage: message.modelUsage[JUDGE_MODEL],
       checks: questions.map(({ id }) => {
         const verdict = verdicts.find((given) => given.id === id)
 

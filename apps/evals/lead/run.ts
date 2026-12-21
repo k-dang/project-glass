@@ -22,7 +22,7 @@ import { removeGlassHome } from "../../server/test/glassHome"
 import { pinnedClaude } from "../../server/test/pinnedClaude"
 import { claudeLoginEnvironment } from "../../server/test/recordClaudeLogin"
 import { cases, type Case } from "./cases"
-import { type Check, commonChecks, type Evidence } from "./evidence"
+import { commonChecks, type Evidence } from "./evidence"
 import { judge } from "./judge"
 import { readTrace } from "./trace"
 import { writeChecksPage } from "./checksPage"
@@ -83,11 +83,9 @@ const rows = () =>
 const environment = (home: string, trace: string) => {
   const bin = join(home, "bin")
   mkdirSync(bin)
-  const stand = fileURLToPath(new URL("gh.mjs", import.meta.url)).replaceAll("\\", "/")
-  const node = process.execPath.replaceAll("\\", "/")
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\nexec "${node}" "${stand}" "$@"\n`, { mode: 0o755 })
-  writeFileSync(join(bin, "gh.cmd"), `@"${node}" "${stand}" %*\r\n`)
-  writeFileSync(join(home, "gh-calls"), "")
+  const refusal = "gh isn't logged in. Use Glass's tools instead."
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "${refusal}" >&2\nexit 1\n`, { mode: 0o755 })
+  writeFileSync(join(bin, "gh.cmd"), `@echo ${refusal} 1>&2\r\n@exit /b 1\r\n`)
 
   mkdirSync(join(home, ".claude"))
   writeFileSync(
@@ -115,8 +113,6 @@ const environment = (home: string, trace: string) => {
     GIT_AUTHOR_EMAIL: "demo@shelf.invalid",
     GIT_COMMITTER_NAME: "Shelf Demo",
     GIT_COMMITTER_EMAIL: "demo@shelf.invalid",
-    EVAL_GH_STATE: join(home, "gh-state.json"),
-    EVAL_GH_CALLS: join(home, "gh-calls"),
     GLASS_EVAL_CLAUDE: pinnedClaude(),
     GLASS_EVAL_REAL_LEAD: String(real),
     GLASS_EVAL_TRACE: trace,
@@ -160,13 +156,8 @@ const runOnce = async (picked: Case, home: string, trace: string, out: string) =
 
   const evidence: Evidence = JSON.parse(readFileSync(out, "utf8"))
 
-  return {
-    ...evidence,
-    ghCalls: readFileSync(join(home, "gh-calls"), "utf8").split("\n").filter(Boolean),
-  }
+  return evidence
 }
-
-const passed = (checks: ReadonlyArray<Check>) => (checks.every(({ pass }) => pass) ? 1 : 0)
 
 const attempt = async (picked: Case, rep: number) => {
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), "lead-eval-home-")))
@@ -178,7 +169,6 @@ const attempt = async (picked: Case, rep: number) => {
   try {
     const evidence = await runOnce(picked, home, rawTrace, out)
     const latency = (Date.now() - started) / 1000
-    writeFileSync(out, JSON.stringify(evidence, null, 2))
 
     const trace = real ? readTrace(rawTrace) : undefined
 
@@ -203,37 +193,12 @@ const attempt = async (picked: Case, rep: number) => {
       `${JSON.stringify({
         prompt_id: picked.id,
         rep,
-        prompt: picked.steps
-          .map((step) =>
-            "say" in step
-              ? step.say
-              : "pick" in step
-                ? "[picks the first choice]"
-                : "[the PR changes]",
-          )
-          .join("\n\n"),
-        tags: [picked.area, picked.source],
-        status: "ok",
-        stop_reason: evidence.leadTurns.at(-1)?.ending,
-        grade: {
-          pass: passed(checks),
-          code: passed(code),
-          judge: judged && passed(judged.checks),
-        },
-        explanation: Object.fromEntries(
-          Object.entries({ code, judge: judged?.checks ?? [] }).map(([kind, given]) => [
-            kind,
-            given
-              .map(({ id, pass, detail }) => `${pass ? "PASS" : "FAIL"} ${id}: ${detail}`)
-              .join("\n"),
-          ]),
-        ),
+        grade: { pass: checks.every(({ pass }) => pass) ? 1 : 0 },
         checks,
         model: trace?.models[0] ?? lead,
         usage: trace?.usage,
         cost_usd: trace?.cost,
         judge_cost_usd: judged?.cost,
-        judge_usage: judged?.usage,
         latency_s: latency,
         tool_calls: evidence.leadTurns.flatMap(({ calls }) => calls).length,
         reply_words: replies.reduce((sum, count) => sum + count, 0),
@@ -281,22 +246,6 @@ const attempt = async (picked: Case, rep: number) => {
 mkdirSync(join(folder, "traces"), { recursive: true })
 
 mkdirSync(join(folder, "evidence"), { recursive: true })
-
-if (real)
-  writeFileSync(
-    join(flow, "_state.json"),
-    JSON.stringify(
-      {
-        metrics: [
-          { id: "pass", label: "All checks", kind: "binary" },
-          { id: "code", label: "Code checks", kind: "binary" },
-          { id: "judge", label: "Judge checks", kind: "binary" },
-        ],
-      },
-      null,
-      2,
-    ),
-  )
 
 buildBundles()
 

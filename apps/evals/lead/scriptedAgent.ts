@@ -52,7 +52,6 @@ export const ScriptedTurn = Schema.Struct({
   folder: Schema.String,
   lead: Schema.Boolean,
   message: Schema.String,
-  prompt: Schema.String,
   update: Schema.Boolean,
 })
 
@@ -97,14 +96,13 @@ const open = (
         yield* turnChanged(null)
       })
 
-    const perform = (turnId: string, { message, prompt, context }: DeliveredTurn) =>
+    const perform = (turnId: string, { message, context }: DeliveredTurn) =>
       Effect.gen(function* () {
         const answered = yield* post(`${runner}/turn`, {
           thread,
           folder,
           lead,
           message,
-          prompt,
           update: Predicate.isTagged(context, "Update"),
         } satisfies ScriptedTurn)
 

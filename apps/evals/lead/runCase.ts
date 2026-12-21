@@ -65,11 +65,7 @@ const toolName = (name: string) => name.split("__").at(-1) ?? name
 const run = Effect.gen(function* () {
   const github = yield* startFakeGitHub()
 
-  const world = createWorld(
-    github,
-    seedShelf(join(home, "repositories")),
-    process.env["EVAL_GH_STATE"]!,
-  )
+  const world = createWorld(github, seedShelf(join(home, "repositories")))
 
   const { live } = world
   const threadTurns: Array<Evidence["threadTurns"][number]> = []
@@ -367,7 +363,6 @@ const run = Effect.gen(function* () {
     ]
       .filter(Boolean)
       .join("\n"),
-    ghCalls: [],
   }
 
   writeFileSync(out, JSON.stringify(evidence, null, 2))

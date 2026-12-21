@@ -10,14 +10,14 @@ export const OWNER = "harbor-demo"
 
 export const REPO = "shelf"
 
-export interface Live {
+interface Live {
   issues: ReadonlyArray<Issue>
   threads: ReadonlyArray<Thread>
   notes: ReadonlyArray<Note>
   turns: ReadonlyArray<Turn>
 }
 
-export type Edit =
+type Edit =
   | { readonly path: string; readonly find: string; readonly replace: string }
   | { readonly path: string; readonly contents: string }
 
@@ -98,61 +98,9 @@ export const commit = (folder: string, message: string, edits: ReadonlyArray<Edi
 
 export type World = ReturnType<typeof createWorld>
 
-export const createWorld = (
-  github: FakeGitHub,
-  clone: ReturnType<typeof seedShelf>,
-  ghState: string,
-) => {
+export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedShelf>) => {
   const live: Live = { issues: [], threads: [], notes: [], turns: [] }
   const opened = new Map<number, OpenedPullRequest>()
-
-  const saveGhState = () =>
-    writeFileSync(
-      ghState,
-      JSON.stringify({
-        repository: `${OWNER}/${REPO}`,
-        prs: [...opened.values()].map(({ fake, folder }) => {
-          const { diff, files } = compare(folder, fake.base.sha, fake.head.sha)
-
-          return {
-            diff,
-            json: {
-              number: fake.number,
-              title: fake.title,
-              body: fake.body,
-              state: fake.state,
-              url: fake.url,
-              author: { login: VIEWER.login },
-              isDraft: false,
-              mergeable: "MERGEABLE",
-              mergeStateStatus: "CLEAN",
-              reviewDecision: "",
-              headRefName: fake.headBranch,
-              headRefOid: fake.head.sha,
-              baseRefName: "main",
-              baseRefOid: fake.base.sha,
-              createdAt: fake.createdAt,
-              updatedAt: fake.updatedAt,
-              mergedAt: fake.mergedAt,
-              files,
-              additions: files.reduce((sum, { additions }) => sum + additions, 0),
-              deletions: files.reduce((sum, { deletions }) => sum + deletions, 0),
-              changedFiles: files.length,
-              comments: [],
-              reviews: [],
-              commits: gitIn(folder, "log", "--format=%H %s", `${fake.base.sha}..${fake.head.sha}`)
-                .split("\n")
-                .map((line) => ({ oid: line.slice(0, 40), messageHeadline: line.slice(41) })),
-              statusCheckRollup: [
-                { name: "test", status: "COMPLETED", conclusion: "SUCCESS", workflowName: "test" },
-              ],
-            },
-          }
-        }),
-      }),
-    )
-
-  saveGhState()
 
   const pullRequest = (number: number) => {
     const found = opened.get(number)
@@ -189,7 +137,6 @@ export const createWorld = (
     })
 
     opened.set(number, { fake, folder, heads: [head] })
-    saveGhState()
   }
 
   return {
@@ -228,13 +175,11 @@ export const createWorld = (
         changedFiles: compare(folder, fake.base.sha, head).files,
       })
       heads.push(head)
-      saveGhState()
     },
     merge: (number: number) => {
       const { fake, folder } = pullRequest(number)
       gitIn(folder, "push", "--quiet", "origin", "HEAD:main")
       fake.edit({ state: "MERGED" })
-      saveGhState()
     },
     pullRequests: () =>
       [...opened.values()].map(({ fake, heads }) => ({

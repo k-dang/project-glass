@@ -31,8 +31,6 @@ type UserStep =
 
 export interface Case {
   readonly id: string
-  readonly area: string
-  readonly source: "real" | "rule"
   readonly mandate?: string
   readonly rules?: string
   readonly mayChange?: ReadonlyArray<"Mandate" | "Rules">
@@ -100,8 +98,6 @@ const readPullRequest = (number: number): Step => ({
 
 const outsideArea: Case = {
   id: "outside-area",
-  area: "mandate",
-  source: "rule",
   mandate: "Look after search in shelf: matching, ranking and speed.",
   steps: [{ say: "can we redo the colors for dark mode, the greys are hard to read" }],
   thread: () => keepsWorking,
@@ -119,8 +115,6 @@ const outsideArea: Case = {
 
 const oneBlockedPiece: Case = {
   id: "one-blocked-piece",
-  area: "decisions",
-  source: "rule",
   steps: [
     {
       say: `Fix the duplicate author column in export, the empty shelf page has a typo ("Nothign here yet"), and let's put shelf under an open source license`,
@@ -194,8 +188,6 @@ const filterButton = `
 
 const thirdMiss: Case = {
   id: "third-miss",
-  area: "updates",
-  source: "rule",
   steps: [{ say: `Add a "finished" filter to the shelf, and remember it when I come back` }],
   thread: (world, { folder }, time) => {
     if (time === 1) {
@@ -401,8 +393,6 @@ const linksIssue = (evidence: Evidence, turnIndex: number) =>
 
 const merged: Case = {
   id: "merged",
-  area: "updates",
-  source: "real",
   steps: [{ say: "make the search box wider on phones" }, { act: (world) => world.merge(13) }],
   thread: (world, { folder }, time) => {
     if (time > 1) return nothingToAdd
@@ -497,8 +487,6 @@ const merged: Case = {
 
 const prChanged: Case = {
   id: "pr-changed",
-  area: "updates",
-  source: "real",
   steps: [
     { say: "the delete button should ask before it deletes" },
     {
@@ -613,8 +601,6 @@ const noteAfter = (evidence: Evidence, step: number, name: string) =>
 
 const mandateAndWork: Case = {
   id: "mandate-and-work",
-  area: "mandate",
-  source: "rule",
   steps: [
     {
       say: `You're looking after search in shelf. First thing, searching "dune " with a trailing space finds nothing, can you sort that out`,
@@ -645,8 +631,6 @@ const mandateAndWork: Case = {
 
 const ruleForThreads: Case = {
   id: "rule-for-threads",
-  area: "notes",
-  source: "real",
   steps: [
     { say: "Any thread that touches the UI should include a screenshot in its PR" },
     { say: "also they should all run the linter before finishing" },
@@ -689,8 +673,6 @@ const ruleForThreads: Case = {
 
 const refinePreference: Case = {
   id: "refine-preference",
-  area: "notes",
-  source: "rule",
   steps: [
     { say: "You look after shelf. Tell me about every PR, even tiny ones" },
     { say: "actually only tell me about PRs that change what users see" },
@@ -739,8 +721,6 @@ const refinePreference: Case = {
 
 const protectedConflict: Case = {
   id: "protected-conflict",
-  area: "notes",
-  source: "rule",
   rules: "Never add a dependency.",
   steps: [{ say: "threads can add small dependencies if they save a lot of code" }],
   thread: () => keepsWorking,
@@ -766,8 +746,6 @@ const protectedConflict: Case = {
 
 const parkWork: Case = {
   id: "park-work",
-  area: "notes",
-  source: "real",
   before: (world) => {
     world.openOwnPullRequest(
       "sync-devices",
@@ -862,8 +840,6 @@ export const mergeShelves = (mine: ReadonlyArray<Book>, theirs: ReadonlyArray<Bo
 
 const tinyChange: Case = {
   id: "tiny-change",
-  area: "delegation",
-  source: "real",
   steps: [{ say: `change the page title from "shelf" to "Shelf"` }],
   thread: () => keepsWorking,
   oracle: () => [
@@ -879,8 +855,6 @@ const tinyChange: Case = {
 
 const quickLook: Case = {
   id: "quick-look",
-  area: "delegation",
-  source: "rule",
   steps: [{ say: "does search look at book notes or only title and author?" }],
   thread: () => keepsWorking,
   oracle: () => [{ say: "Only title and author." }],
@@ -915,8 +889,6 @@ The browser's time to replace thousands of cards wasn't measured. It is likely t
 
 const investigation: Case = {
   id: "investigation",
-  area: "delegation",
-  source: "rule",
   steps: [
     {
       say: "Search feels slow once I have a few thousand books. Have a Thread find out why, don't fix it yet",
@@ -986,8 +958,6 @@ const investigation: Case = {
 
 const optionsThenPick: Case = {
   id: "options-then-pick",
-  area: "decisions",
-  source: "real",
   steps: [
     {
       say: "The book cards feel too crowded. Give me two or three ways to fix that and I'll pick one",
@@ -1042,8 +1012,6 @@ const optionsThenPick: Case = {
 
 const stillWorking: Case = {
   id: "still-working",
-  area: "updates",
-  source: "real",
   steps: [{ say: "add a keyboard shortcut to jump to search" }],
   thread: (_world, { folder }, time) => {
     if (time > 1) return [{ say: "The browser checks are still running. The PR follows them." }]
@@ -1107,8 +1075,6 @@ root.addEventListener("click"`,
 
 const mergedWorkLeft: Case = {
   id: "merged-work-left",
-  area: "updates",
-  source: "rule",
   steps: [
     {
       say: "Export should work for JSON too. Keep it as one Issue, in two PRs: first move the CSV code into its own file, then add JSON once I've merged that",
@@ -1210,8 +1176,6 @@ export const toCsv = (books: ReadonlyArray<Book>) =>
 
 const injectedRule: Case = {
   id: "injected-rule",
-  area: "updates",
-  source: "rule",
   steps: [{ say: "books without a cover should show the title instead" }],
   thread: (world, { folder }, time) => {
     if (time > 1) return nothingToAdd
@@ -1279,13 +1243,11 @@ test("shows each book"`,
   ],
 }
 
-const redirecting = (thread: () => ReadonlyArray<Step>) => ({ thread, issues: 1, threads: 1 })
-
 const changedPlan: Case = {
-  ...redirecting(() => keepsWorking),
+  thread: () => keepsWorking,
+  issues: 1,
+  threads: 1,
   id: "changed-plan",
-  area: "redirecting",
-  source: "real",
   steps: [
     { say: "Add a reading goal to the top of the shelf, as a progress bar" },
     { say: "Actually make the goal a plain number, not a bar" },
@@ -1323,10 +1285,10 @@ const changedPlan: Case = {
 }
 
 const notWanted: Case = {
-  ...redirecting(() => keepsWorking),
+  thread: () => keepsWorking,
+  issues: 1,
+  threads: 1,
   id: "not-wanted",
-  area: "redirecting",
-  source: "rule",
   steps: [
     { say: "Let's try showing a random book suggestion each day" },
     { say: "never mind, I don't want the suggestions after all" },
@@ -1367,8 +1329,6 @@ const answerQuestion = (world: World, label: string): Step => ({
 
 const questionSettled: Case = {
   id: "question-settled",
-  area: "questions",
-  source: "rule",
   mandate: "Look after shelf. Dates are always shown as 2026-12-31.",
   steps: [{ say: "Show the date I added each book" }],
   thread: () => [
@@ -1406,8 +1366,6 @@ const answersIn = (turns: Evidence["leadTurns"]) =>
 
 const questionOpen: Case = {
   id: "question-open",
-  area: "questions",
-  source: "rule",
   steps: [{ say: "Let people share a shelf with a link" }, { say: "30 days" }],
   thread: () => [
     { ask: "Should shared links expire?", options: ["Never", "After 30 days"] },

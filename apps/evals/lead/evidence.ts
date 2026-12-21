@@ -1,14 +1,14 @@
 import type { Issue } from "@glass/contracts"
 import { Predicate } from "effect"
 
-export interface Call {
+interface Call {
   readonly name: string
   readonly input: string
   readonly output: string
   readonly status: string
 }
 
-export interface LeadTurn {
+interface LeadTurn {
   readonly update: boolean
   readonly message: string
   readonly told: ReadonlyArray<string>
@@ -46,7 +46,6 @@ export interface Evidence {
     readonly state: string
   }>
   readonly leadChangedFiles: string
-  readonly ghCalls: ReadonlyArray<string>
 }
 
 export interface Check {
