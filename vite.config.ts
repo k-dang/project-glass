@@ -19,6 +19,7 @@ const ignorePatterns = [
   ".pi/**",
   ".roo/**",
   ".windsurf/**",
+  "apps/evals/lead/shelf/**",
   "tools/oxlint/anti-slop/**",
   "tools/oxlint/landmines/**",
 ]
@@ -141,7 +142,7 @@ export default defineConfig({
         rules: { "anti-slop/no-runtime-typeof": "off", "anti-slop/no-instanceof": "off" },
       },
       {
-        files: ["**/*.test.*", "**/test/**", "**/e2e/**"],
+        files: ["**/*.test.*", "**/test/**", "**/e2e/**", "apps/evals/lead/**"],
         rules: {
           "typescript/no-non-null-assertion": "off",
           "anti-slop-effect/throw-in-effect-gen": "off",

@@ -1,0 +1,20 @@
+{
+  "name": "@glass/evals",
+  "private": true,
+  "description": "Evals of the prompts Glass gives its agents, run on real models",
+  "type": "module",
+  "scripts": {
+    "lead": "jiti lead/run.ts"
+  },
+  "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@glass/contracts": "workspace:*",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "jiti": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}
