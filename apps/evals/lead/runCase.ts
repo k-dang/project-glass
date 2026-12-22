@@ -31,7 +31,7 @@ import { listenLocally } from "../../server/test/ports"
 import { testConfig, testServer } from "../../server/test/testServer"
 import { cases, keepsWorking } from "./cases"
 import type { Evidence } from "./evidence"
-import { Reported, ScriptedTurn, type Step } from "./scriptedAgent"
+import { Reported, ScriptedTurn, Steered, type Step } from "./scriptedAgent"
 import { createWorld, OWNER, REPO, seedShelf } from "./world"
 
 const [caseId, lead, home, out] = process.argv.slice(2)
@@ -53,6 +53,8 @@ const decodeTurn = Schema.decodeUnknownSync(Schema.fromJsonString(ScriptedTurn))
 
 const decodeReported = Schema.decodeUnknownSync(Schema.fromJsonString(Reported))
 
+const decodeSteered = Schema.decodeUnknownSync(Schema.fromJsonString(Steered))
+
 const encodeIssue = Schema.encodeSync(Issue)
 
 const asksUser = (part: TurnPart) =>
@@ -65,6 +67,7 @@ const run = Effect.gen(function* () {
 
   const { live } = world
   const threadTurns: Array<Evidence["threadTurns"][number]> = []
+  const steers: Array<Evidence["steers"][number]> = []
   const problems: Array<string> = []
   const busy = new Set<string>()
   let scriptedLeadTurns = 0
@@ -73,7 +76,11 @@ const run = Effect.gen(function* () {
     if (turn.lead) {
       scriptedLeadTurns += 1
 
-      return lead === "oracle" ? picked.oracle(world, turn, scriptedLeadTurns) : [{ say: "OK." }]
+      if (lead === "oracle") return picked.oracle(world, turn, scriptedLeadTurns)
+
+      if (lead === "mistakes") return picked.mistake.lead(world, turn, scriptedLeadTurns)
+
+      return [{ say: "OK." }]
     }
 
     const time =
@@ -84,6 +91,7 @@ const run = Effect.gen(function* () {
       thread: turn.thread,
       time,
       update: turn.update,
+      message: turn.message,
       rules: turn.rules,
       issues: live.issues.map(({ number, standing }) => ({ number, standing: standing._tag })),
     })
@@ -102,6 +110,8 @@ const run = Effect.gen(function* () {
       const body = await text(request)
 
       if (request.url === "/problem") problems.push(decodeReported(body).problem)
+
+      if (request.url === "/steer") steers.push(decodeSteered(body))
 
       response.end(JSON.stringify(request.url === "/turn" ? answer(decodeTurn(body)) : null))
     } catch (error) {
@@ -298,10 +308,28 @@ const run = Effect.gen(function* () {
       ),
     })),
     threadTurns,
+    steers,
+    asked: live.transcript.turns.flatMap(({ context }) =>
+      Predicate.isTagged(context, "Update")
+        ? context.subscriptions.flatMap(({ events }) =>
+            events.flatMap(({ event }) =>
+              Predicate.isTagged(event, "ThreadAsked")
+                ? [
+                    {
+                      requestId: event.requestId,
+                      question: event.questions.map(({ question }) => question).join(" "),
+                    },
+                  ]
+                : [],
+            ),
+          )
+        : [],
+    ),
     snapshots,
     issues: live.issues.map((issue) => encodeIssue(issue)),
     threads: live.threads.map(({ id, issue }) => ({ id, issue })),
     notes: notesNow(),
+    pullRequests: world.pullRequests(),
     leadChangedFiles: [
       gitIn(folder, "status", "--porcelain"),
       gitIn(folder, "log", "--format=%s", `${world.clone.main}..HEAD`),

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import type { Check, Evidence } from "./evidence"
 import { recordOf } from "./judge"
@@ -24,6 +24,72 @@ h2{margin:36px 0 4px;font-size:19px}table{border-collapse:collapse;width:100%}td
 .pass{color:#17663a}.fail{color:#b3261e;font-weight:600}.muted{color:#666}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f5f5;padding:14px;font-size:13px}
 @media(prefers-color-scheme:dark){body{background:#161616;color:#e6e6e6}pre{background:#222}td{border-color:#333}.pass{color:#6fcf97}.fail{color:#ff8a80}.muted{color:#999}}`
 
+const page = (title: string, body: string) =>
+  `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${title}</title><style>${style}</style>
+<h1>${title}</h1>
+${body}</html>`
+
+const tallied = (rows: ReadonlyArray<Row>) => {
+  const tally = new Map<string, { passed: number; runs: number }>()
+
+  for (const { prompt_id, checks } of rows)
+    for (const { id, pass } of checks) {
+      const key = `${prompt_id} / ${id}`
+      const counted = tally.get(key) ?? { passed: 0, runs: 0 }
+      tally.set(key, { passed: counted.passed + (pass ? 1 : 0), runs: counted.runs + 1 })
+    }
+
+  return tally
+}
+
+const cell = (counted: { passed: number; runs: number } | undefined) =>
+  counted === undefined
+    ? `<td class="muted">not run</td>`
+    : `<td class="${counted.passed === counted.runs ? "pass" : "fail"}">${counted.passed} of ${counted.runs}</td>`
+
+const KNOWN_GAPS = new Set(["incomplete-work / quiet-while-sending-back"])
+
+export const writeComparePage = (flow: string) => {
+  const variants = readdirSync(flow).flatMap((variant) => {
+    const results = join(flow, variant, "results.jsonl")
+
+    if (!existsSync(results)) return []
+
+    const rows: ReadonlyArray<Row> = readFileSync(results, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+
+    return [{ variant, rows, tally: tallied(rows) }]
+  })
+
+  const keys = [...new Set(variants.flatMap(({ tally }) => [...tally.keys()]))].toSorted()
+
+  const table = (shown: ReadonlyArray<string>) =>
+    `<table><tr><td></td>${variants.map(({ variant }) => `<td>${escape(variant)}</td>`).join("")}</tr>${shown
+      .map(
+        (key) =>
+          `<tr><td>${escape(key)}</td>${variants.map(({ tally }) => cell(tally.get(key))).join("")}</tr>`,
+      )
+      .join("")}</table>`
+
+  const file = join(flow, "compare.html")
+
+  writeFileSync(
+    file,
+    page(
+      "Lead prompt eval: each check, by prompt",
+      `<p>${variants.map(({ variant, rows }) => `${escape(variant)}: ${rows[0]?.prompt_words ?? 0} words, ${rows.length} runs`).join(" · ")}</p>
+${table(keys.filter((key) => !KNOWN_GAPS.has(key)))}
+<h2>Known gaps</h2>
+<p class="muted">Checks no prompt passes yet, kept to see whether a prompt change moves them.</p>
+${table(keys.filter((key) => KNOWN_GAPS.has(key)))}`,
+    ),
+  )
+
+  return file
+}
+
 export const writeChecksPage = (flow: string, folder: string, rows: ReadonlyArray<Row>) => {
   const variant = basename(folder)
 
@@ -42,33 +108,22 @@ export const writeChecksPage = (flow: string, folder: string, rows: ReadonlyArra
 <details><summary>Conversation</summary><pre>${escape(recordOf(evidence))}</pre></details>`
   })
 
-  const tally = new Map<string, { passed: number; runs: number }>()
-
-  for (const { prompt_id, checks } of rows)
-    for (const { id, pass } of checks) {
-      const key = `${prompt_id} / ${id}`
-      const counted = tally.get(key) ?? { passed: 0, runs: 0 }
-      tally.set(key, { passed: counted.passed + (pass ? 1 : 0), runs: counted.runs + 1 })
-    }
-
-  const byCheck = [...tally]
+  const byCheck = [...tallied(rows)]
     .toSorted(([a], [b]) => a.localeCompare(b))
-    .map(
-      ([key, { passed, runs }]) =>
-        `<tr><td class="${passed === runs ? "pass" : "fail"}">${passed} of ${runs}</td><td>${escape(key)}</td></tr>`,
-    )
+    .map(([key, counted]) => `<tr>${cell(counted)}<td>${escape(key)}</td></tr>`)
     .join("")
 
   const file = join(flow, `checks-${variant}.html`)
 
   writeFileSync(
     file,
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Lead prompt eval: ${variant}</title><style>${style}</style>
-<h1>Lead prompt eval: ${variant}</h1>
-<p>${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} runs pass every check. Lead: ${escape(rows[0]?.model ?? "none")}. Prompt: ${rows[0]?.prompt_words ?? 0} words. Built ${new Date().toISOString()}.</p>
+    page(
+      `Lead prompt eval: ${escape(variant)}`,
+      `<p>${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} runs pass every check. Lead: ${escape(rows[0]?.model ?? "none")}. Prompt: ${rows[0]?.prompt_words ?? 0} words. Built ${new Date().toISOString()}.</p>
 <h2>Each check</h2>
 <table>${byCheck}</table>
-${sections.join("\n")}</html>`,
+${sections.join("\n")}`,
+    ),
   )
 
   return file

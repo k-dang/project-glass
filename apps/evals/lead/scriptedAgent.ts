@@ -55,6 +55,8 @@ export type ScriptedTurn = typeof ScriptedTurn.Type
 
 export const Reported = Schema.Struct({ problem: Schema.String })
 
+export const Steered = Schema.Struct({ thread: Schema.String, message: Schema.String })
+
 const decodeSteps = Schema.decodeUnknownSync(Schema.Array(Step))
 
 export const isLead = (instructions: string) => instructions.includes(leadInstructions)
@@ -177,18 +179,27 @@ const open = (
             fiber: yield* perform(turnId, message).pipe(Effect.forkIn(scope)),
           }
         }),
-      steer: (message) =>
-        running === null
-          ? notRunning
-          : Effect.asVoid(
-              report(
-                PartSet.make({
-                  turnId: running.id,
-                  index: parts++,
-                  part: SteerPart.make(withContextOf(message)),
-                }),
-              ),
+      steer: (message) => {
+        if (running === null) return notRunning
+
+        const turnId = running.id
+
+        return post(`${runner}/steer`, {
+          thread,
+          message: message.message,
+        } satisfies typeof Steered.Type).pipe(
+          Effect.andThen(
+            report(
+              PartSet.make({
+                turnId,
+                index: parts++,
+                part: SteerPart.make(withContextOf(message)),
+              }),
             ),
+          ),
+          Effect.asVoid,
+        )
+      },
       stopBackgroundTask: () => Effect.fail(new HostThreadError({ message: "No such task." })),
       stopTurn: (turnId) =>
         Effect.gen(function* () {

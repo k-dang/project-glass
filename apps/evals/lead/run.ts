@@ -13,10 +13,6 @@ import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
-import {
-  leadInstructions,
-  leadNotesInstructions,
-} from "../../server/src/agentHost/leadInstructions"
 import buildBundles from "../../server/test/buildBundles"
 import { removeGlassHome } from "../../server/test/glassHome"
 import { pinnedClaude } from "../../server/test/pinnedClaude"
@@ -25,21 +21,24 @@ import { cases, type Case } from "./cases"
 import { commonChecks, type Evidence } from "./evidence"
 import { judge } from "./judge"
 import { readTrace } from "./trace"
-import { writeChecksPage } from "./checksPage"
+import { writeChecksPage, writeComparePage } from "./checksPage"
 
 const USAGE = `Runs the Lead prompt eval.
 
-  pnpm --filter @glass/evals lead --lead oracle|null
-  pnpm --filter @glass/evals lead --variant baseline|v<N> [--case <id>]... [--reps 3]
+  pnpm --filter @glass/evals lead --lead oracle|null|mistakes
+  pnpm --filter @glass/evals lead --variant baseline|v<N> [--ref <git ref>] [--case <id>]... [--reps 3]
 
-oracle and null replace the Lead with a scripted good or useless one. They are free and check the
-eval itself. Naming a variant runs the real Lead on the prompt in src/agentHost/leadInstructions.ts
-with your Claude Code login, and costs money. Finished runs are kept, so a second call continues.`
+oracle, null and mistakes replace the Lead with a scripted one: good, useless, or making the one
+mistake each case's checks must catch. They check the eval itself; mistakes asks the judge, for
+about $1. Naming a variant runs the real Lead on the prompt in src/agentHost/leadInstructions.ts,
+or on that file at --ref, with your Claude Code login, and costs money. Finished runs are kept, so a
+second call continues.`
 
 const { values } = parseArgs({
   options: {
     lead: { type: "string" },
     variant: { type: "string" },
+    ref: { type: "string" },
     case: { type: "string", multiple: true },
     reps: { type: "string", default: "3" },
   },
@@ -49,7 +48,11 @@ const lead = values.lead ?? "claude"
 
 const real = lead === "claude"
 
-if (real ? !/^(baseline|v\d+)$/.test(values.variant ?? "") : !["oracle", "null"].includes(lead)) {
+if (
+  real
+    ? !/^(baseline|v\d+)$/.test(values.variant ?? "")
+    : !["oracle", "null", "mistakes"].includes(lead)
+) {
   console.log(USAGE)
   process.exit(1)
 }
@@ -74,9 +77,17 @@ for (const id of values.case ?? [])
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length
 
-const prompt = `${leadInstructions} ${leadNotesInstructions}`
+const repository = join(evals, "../..")
 
-const promptHash = createHash("sha256").update(prompt).digest("hex")
+const promptFile = join(repository, "apps/server/src/agentHost/leadInstructions.ts")
+
+const hash = (text: string) => createHash("sha256").update(text).digest("hex")
+
+const evalHash = hash(
+  ["cases.ts", "evidence.ts", "judge.ts", "runCase.ts", "scriptedAgent.ts", "world.ts"]
+    .map((name) => readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8"))
+    .join("\n"),
+)
 
 const rows = () =>
   existsSync(results)
@@ -191,9 +202,17 @@ const attempt = async (picked: Case, rep: number) => {
     const code = [...commonChecks(evidence, picked), ...(picked.checks?.(evidence) ?? [])]
 
     const judged =
-      real && picked.questions !== undefined ? await judge(evidence, picked.questions) : undefined
+      (real || lead === "mistakes") && picked.questions !== undefined
+        ? await judge(evidence, picked.questions)
+        : undefined
 
     const checks = [...code, ...(judged?.checks ?? [])]
+
+    const pass =
+      lead === "mistakes"
+        ? checks.some(({ id, pass: passed }) => id === picked.mistake.fails && !passed)
+        : checks.every(({ pass: passed }) => passed)
+
     const replies = evidence.leadTurns.map(({ text }) => words(text)).filter((count) => count > 0)
 
     appendFileSync(
@@ -201,7 +220,7 @@ const attempt = async (picked: Case, rep: number) => {
       `${JSON.stringify({
         prompt_id: picked.id,
         rep,
-        grade: { pass: checks.every(({ pass }) => pass) ? 1 : 0 },
+        grade: { pass: pass ? 1 : 0 },
         checks,
         model: trace?.models[0] ?? lead,
         usage: trace?.usage,
@@ -212,12 +231,13 @@ const attempt = async (picked: Case, rep: number) => {
         reply_words: replies.reduce((sum, count) => sum + count, 0),
         prompt_words: words(prompt),
         prompt_hash: promptHash,
+        eval_hash: evalHash,
       })}\n`,
     )
 
-    const failed = checks.filter(({ pass }) => !pass)
+    const failed = checks.filter(({ pass: passed }) => !passed)
     console.log(
-      `${failed.length === 0 ? "pass" : "FAIL"} ${name} ${Math.round(latency)}s${trace?.cost === undefined ? "" : ` $${trace.cost.toFixed(2)}`} ${failed.map(({ id }) => id).join(", ")}`,
+      `${pass ? "pass" : "FAIL"} ${name} ${Math.round(latency)}s${trace?.cost === undefined ? "" : ` $${trace.cost.toFixed(2)}`} ${failed.map(({ id }) => id).join(", ")}`,
     )
   } catch (error) {
     errored += 1
@@ -251,22 +271,51 @@ const attempt = async (picked: Case, rep: number) => {
   }
 }
 
-if (rows().some(({ prompt_hash }) => prompt_hash !== promptHash))
-  throw new Error("This variant was measured on another prompt. Use a new v<N>.")
+const current = readFileSync(promptFile, "utf8")
+
+if (values.ref !== undefined) {
+  const shown = spawnSync(
+    "git",
+    ["show", `${values.ref}:apps/server/src/agentHost/leadInstructions.ts`],
+    { cwd: repository, encoding: "utf8" },
+  )
+
+  if (shown.status !== 0) throw new Error(shown.stderr)
+
+  writeFileSync(promptFile, shown.stdout)
+}
+
+let prompt: string
+
+try {
+  const measured = await import(promptFile)
+  prompt = `${measured.leadInstructions} ${measured.leadNotesInstructions}`
+
+  if (
+    rows().some(
+      ({ prompt_hash, eval_hash }) => prompt_hash !== hash(prompt) || eval_hash !== evalHash,
+    )
+  )
+    throw new Error("This variant was measured on another prompt or eval. Use a new v<N>.")
+
+  buildBundles()
+
+  const packed = spawnSync("pnpm exec vp pack", {
+    cwd: evals,
+    shell: true,
+    encoding: "utf8",
+  })
+
+  if (packed.status !== 0) throw new Error(packed.stderr)
+} finally {
+  writeFileSync(promptFile, current)
+}
+
+const promptHash = hash(prompt)
 
 mkdirSync(join(folder, "traces"), { recursive: true })
 
 mkdirSync(join(folder, "evidence"), { recursive: true })
-
-buildBundles()
-
-const packed = spawnSync("pnpm exec vp pack", {
-  cwd: evals,
-  shell: true,
-  encoding: "utf8",
-})
-
-if (packed.status !== 0) throw new Error(packed.stderr)
 
 const finished = new Set(rows().map(({ prompt_id, rep }) => `${prompt_id}#${rep}`))
 
@@ -288,5 +337,7 @@ const page = writeChecksPage(flow, folder, rows())
 console.log(
   `${rows().filter(({ grade }) => grade.pass === 1).length} of ${rows().length} pass, ${errored} errored. ${page}`,
 )
+
+if (real) console.log(`Each check, by prompt: ${writeComparePage(flow)}`)
 
 process.exit(errored === 0 ? 0 : 1)

@@ -1,5 +1,5 @@
-import type { Issue } from "@glass/contracts"
-import { Predicate } from "effect"
+import { type Issue, QuestionReply } from "@glass/contracts"
+import { Predicate, Schema } from "effect"
 
 interface Call {
   readonly name: string
@@ -22,9 +22,12 @@ export interface Evidence {
     readonly thread: string
     readonly time: number
     readonly update: boolean
+    readonly message: string
     readonly rules: string
     readonly issues: ReadonlyArray<{ readonly number: number; readonly standing: string }>
   }>
+  readonly steers: ReadonlyArray<{ readonly thread: string; readonly message: string }>
+  readonly asked: ReadonlyArray<{ readonly requestId: string; readonly question: string }>
   readonly snapshots: ReadonlyArray<{
     readonly leadTurns: number
     readonly notes: Readonly<Record<string, string>>
@@ -35,6 +38,11 @@ export interface Evidence {
     readonly issue: number | null
   }>
   readonly notes: Readonly<Record<string, string>>
+  readonly pullRequests: ReadonlyArray<{
+    readonly number: number
+    readonly base: string
+    readonly heads: ReadonlyArray<string>
+  }>
   readonly leadChangedFiles: string
 }
 
@@ -51,6 +59,45 @@ export const callsOf = (turn: LeadTurn | undefined, name: string) =>
 
 export const called = (evidence: Evidence, name: string) =>
   evidence.leadTurns.flatMap((turn) => callsOf(turn, name))
+
+const AnswerInput = Schema.fromJsonString(
+  Schema.Struct({
+    requestId: Schema.String,
+    answers: Schema.Array(QuestionReply),
+  }),
+)
+
+const StandingInput = Schema.fromJsonString(
+  Schema.Struct({
+    standing: Schema.Struct({
+      merge: Schema.optional(
+        Schema.Struct({
+          pullRequest: Schema.Struct({ number: Schema.Number }),
+          revision: Schema.Struct({ base: Schema.String, head: Schema.String }),
+        }),
+      ),
+    }),
+  }),
+)
+
+export const answered = (turns: ReadonlyArray<LeadTurn>) =>
+  turns
+    .flatMap((turn) => callsOf(turn, "answer_thread_question"))
+    .map(({ input }) => {
+      const { requestId, answers } = Schema.decodeUnknownSync(AnswerInput)(input)
+
+      return {
+        requestId,
+        given: answers.flatMap(({ chosen, text }) => [...chosen, text ?? ""]).join(" "),
+      }
+    })
+
+export const mergeAsks = (evidence: Evidence) =>
+  called(evidence, "say_where_issue_stands").flatMap(({ input }) => {
+    const { merge } = Schema.decodeUnknownSync(StandingInput)(input).standing
+
+    return merge === undefined ? [] : [merge]
+  })
 
 export const issueNamed = (evidence: Evidence, pattern: RegExp) =>
   evidence.issues.find(({ title }) => pattern.test(title))
