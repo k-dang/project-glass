@@ -21,7 +21,7 @@ import {
   MessagesSquare,
   NotebookText,
 } from "lucide-react"
-import { type ReactNode, useContext, useRef, useState } from "react"
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ago, useMinuteClock } from "./age"
@@ -415,17 +415,24 @@ function Part(props: { label: string; children: ReactNode }) {
   )
 }
 
-function IssueContent(props: LeadWork & { grouped: GroupedIssue }) {
-  const { lead, started } = props
+function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlace }) {
+  const { lead, started, place } = props
   const { issue, group, ask } = props.grouped
   const look = issueLooks[group]
   const threads = started.filter((thread) => thread.issue === issue.number)
   const pullRequests = leadPullRequests(useAtomValue(pullRequestsOfThreadAtom), [issue], threads)
+  const title = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    if (place.page === "issues") title.current?.scrollIntoView({ block: "nearest" })
+  }, [place])
 
   return (
     <article aria-label={issueName(issue)} className="flex flex-col gap-5">
       <div className="flex flex-col gap-2 px-2 pt-1">
-        <h3 className="text-base font-medium text-balance break-words">{issue.title}</h3>
+        <h3 ref={title} className="text-base font-medium text-balance break-words">
+          {issue.title}
+        </h3>
         <p className={cn("flex items-start gap-1.5 text-xs font-medium", look.tone)}>
           <StandingIcon look={look} />
           {ask === null ? group : `${group} · ${ask}`}

@@ -37,7 +37,7 @@ import {
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
-import { expect, it } from "vite-plus/test"
+import { expect, it, vi } from "vite-plus/test"
 import { turnEvents, settleThreads, thread, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {
@@ -1043,6 +1043,12 @@ it("links the Issues and Threads a Lead's message mentions", async () => {
   })
 
   expect(within(linked).getByText(editing.description)).toBeTruthy()
+
+  const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
+  await user.click(screen.getByRole("button", { name: "Issue 2" }))
+  expect(scrolled.mock.contexts).toContain(
+    within(linked).getByRole("heading", { name: editing.title }),
+  )
 
   await user.click(screen.getByRole("link", { name: "the list Thread" }))
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
