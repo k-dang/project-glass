@@ -37,18 +37,20 @@ type Placed = ReadonlyMap<string, PlacedFile>
 const targetOf = (call: typeof ToolCallPart.Type) =>
   (acceptedPinOf(call) ?? acceptedUnpinOf(call))?.target
 
-const filesNamedIn = (calls: Calls) => [
-  ...new Set(
-    calls.flatMap((call) => {
-      const target = targetOf(call)
+export const filesNamedIn = (calls: Calls, also: ReadonlyArray<string>) =>
+  [
+    ...new Set([
+      ...also,
+      ...calls.toReversed().flatMap((call) => {
+        const target = targetOf(call)
 
-      return [
-        ...(target === undefined || isWebAddress(target) ? [] : [target]),
-        ...filesCreatedBy(call),
-      ]
-    }),
-  ),
-]
+        return [
+          ...(target === undefined || isWebAddress(target) ? [] : [target]),
+          ...filesCreatedBy(call).filter((path) => readable.test(path)),
+        ]
+      }),
+    ]),
+  ].slice(0, MAX_FOUND_FILES)
 
 const keyIn = (placed: Placed) => (target: string) =>
   isWebAddress(target) ? (URL.parse(target)?.href ?? target) : (placed.get(target)?.path ?? target)
@@ -126,7 +128,7 @@ export class Highlights extends Context.Service<
             )
 
       const highlightsNow = (threadId: string, calls: Calls, also: ReadonlyArray<string> = []) =>
-        Effect.map(placedIn(threadId, [...filesNamedIn(calls), ...also]), (placed) => ({
+        Effect.map(placedIn(threadId, filesNamedIn(calls, also)), (placed) => ({
           placed,
           highlights: highlightsOf(calls, placed),
         }))

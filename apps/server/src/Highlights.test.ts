@@ -10,7 +10,7 @@ import { rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { callsFrom, glassCall, settled, threadsFixture } from "../test/threadsFixture"
 import { until } from "../test/until"
-import { highlightsOf } from "./Highlights"
+import { filesNamedIn, highlightsOf } from "./Highlights"
 
 const call = (name: string, input: Schema.JsonObject, status: "done" | "failed" = "done") =>
   ToolCallPart.make({
@@ -103,6 +103,24 @@ describe("highlightsOf", () => {
       pinned: [{ title: "Mockup", note: "Look.", target: "plan.md" }],
       files: [],
     })
+  })
+})
+
+describe("filesNamedIn", () => {
+  it("asks the host about pins and documents only, newest first, within its limit", () => {
+    const calls = [
+      pin({ target: "old.md" }),
+      call("write", { path: "src/greet.ts", content: "" }),
+      ...Array.from({ length: 600 }, (_, n) =>
+        call("write", { path: `notes-${n}.md`, content: "" }),
+      ),
+    ]
+
+    const named = filesNamedIn(calls, ["notes-599.md"])
+
+    assert.lengthOf(named, 500)
+    assert.deepStrictEqual(named.slice(0, 2), ["notes-599.md", "notes-598.md"])
+    assert.notInclude(named, "src/greet.ts")
   })
 })
 
