@@ -32,7 +32,7 @@ import {
   type IssueGroup,
   leadRequestsAtom,
   pickedRequestAtom,
-  requestsOpenAtom,
+  minimisedAtom,
   shownIssuesAtom,
 } from "./leadRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
@@ -177,7 +177,7 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
   const { lead } = props
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(lead.id))
   const [picked, pick] = useAtom(pickedRequestAtom(lead.id))
-  const setRequestsOpen = useAtomSet(requestsOpenAtom(lead.id))
+  const setMinimised = useAtomSet(minimisedAtom(lead.id))
 
   if (asks.length === 0) return null
 
@@ -206,7 +206,7 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
             className={cn(leadRow, "items-start aria-current:bg-accent")}
             onClick={() => {
               pick(key)
-              setRequestsOpen(true)
+              setMinimised(false)
             }}
           >
             <StandingIcon look={waitingLook} className="mt-0.5" />
