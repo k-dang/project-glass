@@ -25,6 +25,7 @@ import {
 } from "../../test/testBackend"
 import { threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
+import { minimisedKey } from "./leadRequests"
 
 const lead = new Thread({
   ...threadFields,
@@ -118,7 +119,7 @@ it("puts the next request in a merged one's place on press, and says it merged o
   await user.click(await mergeIn(dock))
 
   expect(dock.getByRole("button", { name: /Greet in Welsh/ })).toBeTruthy()
-  expect(dock.getByText("2 of 3")).toBeTruthy()
+  expect(dock.getByText("2/3")).toBeTruthy()
 
   const needsYou = within(screen.getByRole("region", { name: "Needs you" }))
   expect(needsYou.queryByText("Greet in Dutch")).toBeNull()
@@ -173,7 +174,7 @@ it("moves to the request after the merged one when an earlier one has already le
       Effect.andThen(client.ListPullRequests()),
     ),
   )
-  await dock.findByText("1 of 3")
+  await dock.findByText("1/3")
   expect(dock.getByRole("button", { name: /Greet in Dutch/ })).toBeTruthy()
 
   await user.click(await mergeIn(dock))
@@ -196,6 +197,28 @@ it("selects a request whose merge failed while its Lead was closed", async () =>
 
   window.history.back()
   await dockOf(/Greet in Dutch/)
+})
+
+it("stays minimised for its Lead after you leave, and opens on the request you left", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => localStorage.removeItem(minimisedKey(lead.id)))
+  const { user, dock } = await mountHolding()
+  await user.click(dock.getByRole("button", { name: "Next request" }))
+  await user.click(dock.getByRole("button", { name: "Needs you" }))
+  expect(dock.queryByRole("button", { name: /Greet in Dutch/ })).toBeNull()
+  expect(localStorage.getItem(minimisedKey(lead.id))).toBe("true")
+
+  await user.click(screen.getByRole("link", { name: "Dashboard" }))
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull())
+  window.history.back()
+
+  const again = within(await screen.findByRole("region", { name: "Lead requests" }))
+  expect(again.getByText("2/4")).toBeTruthy()
+  expect(again.queryByRole("button", { name: /Greet in Dutch/ })).toBeNull()
+
+  await user.click(again.getByRole("button", { name: "Needs you" }))
+  expect(await again.findByRole("button", { name: /Greet in Dutch/ })).toBeTruthy()
 })
 
 it("says auto-merge is on without taking the request for merged", async () => {

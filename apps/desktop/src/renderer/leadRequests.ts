@@ -2,11 +2,18 @@ import { InboxIssue, InboxThread, type InboxItems, Issue, IssueInProgress } from
 import { Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { watchedInboxAtom } from "./inboxArea"
+import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
 import { waitingRequests } from "./standing"
 import { leadIssuesAtom } from "./threadsArea"
 
 export const pickedRequestAtom = Atom.family((_leadId: string) =>
   Atom.make<string | null>(null).pipe(Atom.keepAlive),
+)
+
+export const minimisedKey = (leadId: string) => `glass.leadRequestsMinimised.${leadId}`
+
+export const minimisedAtom = Atom.family((leadId: string) =>
+  localStorageBooleanAtom(minimisedKey(leadId)),
 )
 
 export const leadRequestsAtom = Atom.family((leadId: string) =>
