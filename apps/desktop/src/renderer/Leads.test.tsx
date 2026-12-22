@@ -542,13 +542,20 @@ it("names its Lead and the Issue in a started Thread's title, linking to the Lea
   expect(await screen.findByRole("complementary", { name: "Lead pane" })).toBeTruthy()
 })
 
-const issueOf = (number: number, title: string, standing: IssueStanding, daysAgo: number) =>
+const issueOf = (
+  number: number,
+  title: string,
+  standing: IssueStanding,
+  daysAgo: number,
+  pullRequests: ReadonlyArray<PullRequestRef> = [],
+) =>
   new Issue({
     leadId: lead.id,
     number,
     title,
     description: `${title}, as the user asked.`,
     standing,
+    pullRequests,
     changedAt: DateTime.subtract(DateTime.nowUnsafe(), { days: daysAgo }),
   })
 
@@ -987,27 +994,63 @@ it("links the Issues and Threads a Lead's message mentions", async () => {
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
 })
 
-it("keeps a Lead's Settled Thread under its Issue in the Overview's Done group and the Issues tab", async () => {
+const greeter = (number: number) =>
+  new PullRequestRef({ owner: "glass-demo", repo: "greeter", number })
+
+const twoPullRequests = issueOf(1, "List every Schedule", IssueDone.make({}), 1, [
+  greeter(512),
+  greeter(513),
+])
+
+it("shows a Done Issue as one line whose PRs open their reviews and whose title opens it in the Issues tab", async () => {
   const { user } = mount(
     {
-      seed: Effect.all([
-        leadThreads,
-        seedIssues([issueOf(1, "List every Schedule", IssueDone.make({}), 1)]),
-        settleThreads([working.id]),
-      ]),
+      seed: Effect.all([leadThreads, seedIssues([twoPullRequests]), settleThreads([working.id])]),
       handlers: agentHost,
     },
     `/threads/${lead.id}`,
   )
 
   const pane = await screen.findByRole("complementary", { name: "Lead pane" })
-  const done = await within(pane).findByRole("region", { name: "Done" })
-  expect(await within(done).findByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
+  const done = within(await within(pane).findByRole("region", { name: "Done" }))
+  expect(done.getByRole("article").textContent).toBe("List every Schedule#512#5131d")
+  expect(
+    done.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["#512", "/#/reviews/glass-demo/greeter/512"],
+    ["#513", "/#/reviews/glass-demo/greeter/513"],
+  ])
+  expect(done.queryByRole("button", { name: "All done Issues" })).toBeNull()
 
-  await user.click(within(pane).getByRole("tab", { name: "Issues" }))
-  const issue = await within(pane).findByRole("article", { name: "Issue 1: List every Schedule" })
-  await user.click(within(issue).getByRole("button", { name: /Issue 1/ }))
-  expect(within(issue).getByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
+  await user.click(done.getByRole("button", { name: "List every Schedule" }))
+
+  const issue = within(
+    await within(pane).findByRole("article", {
+      name: "Issue 1: List every Schedule",
+      current: true,
+    }),
+  )
+
+  expect(issue.getByRole("button", { name: /Issue 1.*#512, #513$/ })).toBeTruthy()
+  expect(issue.getByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
+})
+
+it("links to the Issues tab from the Overview's Done group when older Done Issues are left out", async () => {
+  const { user } = mount(
+    { seed: Effect.all([leadThreads, seedIssues([naming, restarting])]), handlers: agentHost },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const done = within(await within(pane).findByRole("region", { name: "Done" }))
+  expect(issueNames(done.getAllByRole("article"))).toEqual([
+    "Issue 3: Keep Schedules across a restart",
+  ])
+
+  await user.click(done.getByRole("button", { name: "All done Issues" }))
+  expect(
+    await within(pane).findByRole("article", { name: "Issue 4: Name the Schedules" }),
+  ).toBeTruthy()
 })
 
 const noteOf = (name: string, text: string, changedBy: string | null) =>

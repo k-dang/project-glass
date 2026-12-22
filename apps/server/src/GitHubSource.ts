@@ -5,6 +5,7 @@ import {
   PullRequestSubject,
   referenceKey,
   referenceText,
+  sameReference,
   type SettingsError,
   ThreadError,
 } from "@glass/contracts"
@@ -73,7 +74,7 @@ export class GitHubSource extends Context.Service<
             (pullRequest) =>
               !seen.has(referenceKey(pullRequest)) && leftTheMirror(mirrored, pullRequest),
           ),
-          (a, b) => referenceKey(a) === referenceKey(b),
+          sameReference,
         )
 
         if (gone.length === 0) return

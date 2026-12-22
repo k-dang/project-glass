@@ -53,7 +53,7 @@ export const shownIssuesAtom = Atom.family((leadId: string) =>
     )
 
     return issues.map((issue) => {
-      const { number, title, description, standing, changedAt } = issue
+      const { number, standing } = issue
 
       const mergeHidden =
         Predicate.isTagged(standing, "NeedsYou") &&
@@ -61,14 +61,8 @@ export const shownIssuesAtom = Atom.family((leadId: string) =>
         !listed.has(number)
 
       return mergeHidden
-        ? Issue.make({
-            leadId,
-            number,
-            title,
-            description,
-            standing: IssueInProgress.make({}),
-            changedAt,
-          })
+        ? // oxlint-disable-next-line typescript/no-misused-spread -- The fields go straight back into Issue.
+          Issue.make({ ...issue, standing: IssueInProgress.make({}) })
         : issue
     })
   }),

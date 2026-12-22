@@ -46,6 +46,7 @@ const mergeAsk = (number: number, title: string) =>
         revision: new Revision({ base: "b0", head: `h${number}` }),
       },
     }),
+    pullRequests: [],
     changedAt: DateTime.makeUnsafe(`2026-10-26T12:0${number}:00Z`),
   })
 

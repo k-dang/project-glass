@@ -11,6 +11,7 @@ import {
   MergeWhenReady,
   Revision,
   listValues,
+  sameReference,
 } from "@glass/contracts"
 import { Deferred, Effect, Predicate, Ref, Stream } from "effect"
 import {
@@ -412,7 +413,7 @@ hold:lead`,
   )
 
   it.live(
-    "returns a changed PR to its Lead, merges at the asked Revision, and marks the Issue done once the PR merges, even a PR opened before its Thread",
+    "returns a changed PR to its Lead, merges at the asked Revision, and marks the Issue done and keeps the PR once it merges, even a PR opened before its Thread",
     () =>
       Effect.gen(function* () {
         const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest({
@@ -478,7 +479,10 @@ hold:lead`,
 
         yield* until(f.client.WatchIssues().pipe(listValues), (listed) =>
           listed.some(
-            ({ number, standing }) => number === 1 && Predicate.isTagged(standing, "Done"),
+            ({ number, standing, pullRequests }) =>
+              number === 1 &&
+              Predicate.isTagged(standing, "Done") &&
+              pullRequests.some((kept) => sameReference(kept, ask.pullRequest.ref)),
           ),
         )
 

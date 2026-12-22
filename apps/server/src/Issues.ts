@@ -6,10 +6,12 @@ import {
   type PullRequestRef,
   type IssueReview,
   referenceKey,
+  sameReference,
   type Thread,
   ThreadError,
 } from "@glass/contracts"
 import {
+  Array as Arr,
   Context,
   DateTime,
   Effect,
@@ -24,14 +26,23 @@ import { SqlClient, type Statement } from "effect/sql"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 
+const StoredPullRequests = Schema.fromJsonString(Issue.fields.pullRequests)
+
 const StoredIssue = Schema.Struct({
   ...Issue.fields,
   standing: Schema.fromJsonString(IssueStanding),
+  pullRequests: StoredPullRequests,
 })
 
 const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredIssue))
 
 const encodeStanding = Schema.encodeSync(Schema.fromJsonString(IssueStanding))
+
+const encodePullRequests = Schema.encodeSync(StoredPullRequests)
+
+const issueWith = (issue: Issue, change: Partial<typeof Issue.Type>) =>
+  // oxlint-disable-next-line typescript/no-misused-spread -- The fields go straight back into Issue.
+  new Issue({ ...issue, ...change })
 
 const issuesLock = WriteLock.single("Issues.write")
 
@@ -50,6 +61,10 @@ export const askedMerge = (standing: IssueStanding): PullRequestRef | undefined 
 export interface PendingReview {
   readonly issue: Issue
   readonly review: IssueReview
+}
+
+export interface IssuePullRequest extends Pick<Issue, "leadId" | "number"> {
+  readonly pullRequest: PullRequestRef
 }
 
 export interface IssueWording {
@@ -86,6 +101,9 @@ export class Issues extends Context.Service<
     readonly completeMerged: (
       merged: ReadonlyArray<PullRequestRef>,
     ) => Effect.Effect<void, ThreadError>
+    readonly keepPullRequests: (
+      found: ReadonlyArray<IssuePullRequest>,
+    ) => Effect.Effect<void, ThreadError>
     readonly forNewThread: (
       starter: Thread | null,
       issue: number | null,
@@ -102,7 +120,8 @@ export class Issues extends Context.Service<
       const sql = yield* SqlClient.SqlClient
 
       const rows = yield* sql`
-        SELECT lead_id AS leadId, number, title, description, standing, changed_at AS changedAt
+        SELECT lead_id AS leadId, number, title, description, standing,
+          pull_requests AS pullRequests, changed_at AS changedAt
         FROM issue
       `.pipe(
         Effect.flatMap(decodeStored),
@@ -140,11 +159,12 @@ export class Issues extends Context.Service<
             title: issue.title,
             description: issue.description,
             standing,
+            pull_requests: encodePullRequests(issue.pullRequests),
             changed_at: changedAt,
           })}
           ON CONFLICT (lead_id, number) DO UPDATE SET title = excluded.title,
             description = excluded.description, standing = excluded.standing,
-            changed_at = excluded.changed_at
+            pull_requests = excluded.pull_requests, changed_at = excluded.changed_at
         `
       }
 
@@ -161,10 +181,23 @@ export class Issues extends Context.Service<
           ),
         )
 
-      const persist = (issue: Issue) =>
-        underIssues(writeRow(issue).pipe(stored("save an Issue"), Effect.as(issue)))
+      const persistAll = (updates: ReadonlyArray<Issue>) =>
+        underIssues(
+          updates.length === 0
+            ? Effect.void
+            : sql
+                .withTransaction(
+                  Effect.forEach(updates, writeRow, { concurrency: 1, discard: true }),
+                )
+                .pipe(stored("save an Issue")),
+        )
 
-      const publish = (issue: Issue) => underIssues(mirror([issue]).pipe(Effect.as(issue)))
+      const publishAll = (updates: ReadonlyArray<Issue>) =>
+        underIssues(updates.length === 0 ? Effect.void : mirror(updates))
+
+      const persist = (issue: Issue) => persistAll([issue]).pipe(Effect.as(issue))
+
+      const publish = (issue: Issue) => publishAll([issue]).pipe(Effect.as(issue))
 
       const nextNumber = (leadId: string) =>
         SubscriptionRef.get(issues).pipe(
@@ -196,11 +229,7 @@ export class Issues extends Context.Service<
 
             if (current?.standing !== issue.standing) return undefined
 
-            return new Issue({
-              leadId: current.leadId,
-              number: current.number,
-              title: current.title,
-              description: current.description,
+            return issueWith(current, {
               standing: IssueInProgress.make({ review: { ...merge, pending: true } }),
               changedAt: yield* DateTime.now,
             })
@@ -222,12 +251,7 @@ export class Issues extends Context.Service<
                   if (!current.includes(issue)) return []
 
                   return [
-                    new Issue({
-                      leadId: issue.leadId,
-                      number: issue.number,
-                      title: issue.title,
-                      description: issue.description,
-                      changedAt: issue.changedAt,
+                    issueWith(issue, {
                       standing: IssueInProgress.make({
                         review: { ...review, pending: false },
                       }),
@@ -259,6 +283,7 @@ export class Issues extends Context.Service<
                 title,
                 description,
                 standing: IssueInProgress.make({}),
+                pullRequests: [],
                 changedAt: yield* DateTime.now,
               })
             }),
@@ -274,12 +299,9 @@ export class Issues extends Context.Service<
 
               const found = yield* find(leadId, number)
 
-              return new Issue({
-                leadId,
-                number,
+              return issueWith(found, {
                 title: title ?? found.title,
                 description: description ?? found.description,
-                standing: found.standing,
                 changedAt: yield* DateTime.now,
               })
             }),
@@ -292,14 +314,7 @@ export class Issues extends Context.Service<
             check: Effect.gen(function* () {
               const found = yield* find(leadId, number)
 
-              return new Issue({
-                leadId: found.leadId,
-                number: found.number,
-                title: found.title,
-                description: found.description,
-                standing,
-                changedAt: yield* DateTime.now,
-              })
+              return issueWith(found, { standing, changedAt: yield* DateTime.now })
             }),
             save: persist,
             apply: publish,
@@ -316,30 +331,35 @@ export class Issues extends Context.Service<
 
                 if (asked === undefined || !keys.has(referenceKey(asked))) return []
 
-                return [
-                  new Issue({
-                    leadId: issue.leadId,
-                    number: issue.number,
-                    title: issue.title,
-                    description: issue.description,
-                    standing: IssueDone.make({}),
-                    changedAt,
-                  }),
-                ]
+                return [issueWith(issue, { standing: IssueDone.make({}), changedAt })]
               })
             }),
-            save: (updates) =>
-              updates.length === 0
-                ? underIssues(Effect.succeed(updates))
-                : underIssues(
-                    sql
-                      .withTransaction(
-                        Effect.forEach(updates, writeRow, { concurrency: 1, discard: true }),
-                      )
-                      .pipe(stored("save an Issue"), Effect.as(updates)),
-                  ),
-            apply: (updates) =>
-              updates.length === 0 ? underIssues(Effect.void) : underIssues(mirror(updates)),
+            save: persistAll,
+            apply: publishAll,
+          })
+        }),
+        keepPullRequests: Effect.fn("Issues.keepPullRequests")(function* (found) {
+          yield* issuesLock.step({
+            check: SubscriptionRef.get(issues).pipe(
+              Effect.map((current) =>
+                current.flatMap((issue) => {
+                  const ofIssue = found.flatMap(({ leadId, number, pullRequest }) =>
+                    leadId === issue.leadId && number === issue.number ? [pullRequest] : [],
+                  )
+
+                  const pullRequests = Arr.dedupeWith(
+                    [...issue.pullRequests, ...ofIssue],
+                    sameReference,
+                  )
+
+                  return pullRequests.length === issue.pullRequests.length
+                    ? []
+                    : [issueWith(issue, { pullRequests })]
+                }),
+              ),
+            ),
+            save: persistAll,
+            apply: publishAll,
           })
         }),
         forNewThread: Effect.fnUntraced(function* (starter, issue) {

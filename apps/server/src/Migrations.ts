@@ -55,6 +55,7 @@ import threadCleanup from "./migrations/0054_thread_cleanup"
 import removeSkillPacks from "./migrations/0055_remove_skill_packs"
 import threadWithoutRepository from "./migrations/0056_thread_without_repository"
 import threadPullRequests from "./migrations/0057_thread_pull_requests"
+import issuePullRequests from "./migrations/0058_issue_pull_requests"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -113,6 +114,7 @@ const migrations = {
   "0055_remove_skill_packs": removeSkillPacks,
   "0056_thread_without_repository": threadWithoutRepository,
   "0057_thread_pull_requests": threadPullRequests,
+  "0058_issue_pull_requests": issuePullRequests,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)
