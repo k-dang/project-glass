@@ -12,10 +12,10 @@ import {
   type ToolCallPart,
 } from "@glass/contracts"
 import { Context, Effect, Layer, Option, Schema, Stream } from "effect"
-import { posix, win32 } from "node:path"
 import { fileCreatingTools, filesCreatedBy } from "./agentHost/toolCalls"
 import { warn } from "./diagnosticLog"
 import { Threads } from "./Threads"
+import type { PlacedFile } from "./agentHost/protocol"
 import { Transcripts } from "./Transcripts"
 
 export class HighlightRefused extends Schema.TaggedError<HighlightRefused>()("HighlightRefused", {
@@ -30,32 +30,40 @@ const highlightingTools = [PIN_HIGHLIGHT_TOOL, UNPIN_HIGHLIGHT_TOOL, ...fileCrea
 
 const readable = /\.(?:md|markdown|html?|png|jpe?g|gif|webp|svg)$/i
 
-const pathInFolder = (folder: string, path: string) => {
-  const windows = /^(?:[a-z]:|\\\\)/i.test(folder)
-  const host = windows ? win32 : posix
-  const file = host.resolve(folder, path)
-  const inside = host.relative(folder, file)
-  const shown = inside.startsWith("..") ? file : inside
+type Calls = ReadonlyArray<typeof ToolCallPart.Type>
 
-  return windows ? shown.replaceAll("\\", "/") : shown
-}
+type Placed = ReadonlyMap<string, PlacedFile>
 
-const targetKey = (folder: string, target: string) =>
-  isWebAddress(target) ? (URL.parse(target)?.href ?? target) : pathInFolder(folder, target)
+const targetOf = (call: typeof ToolCallPart.Type) =>
+  (acceptedPinOf(call) ?? acceptedUnpinOf(call))?.target
 
-export const highlightsOf = (
-  folder: string,
-  calls: ReadonlyArray<typeof ToolCallPart.Type>,
-): ThreadHighlights => {
+const filesNamedIn = (calls: Calls) => [
+  ...new Set(
+    calls.flatMap((call) => {
+      const target = targetOf(call)
+
+      return [
+        ...(target === undefined || isWebAddress(target) ? [] : [target]),
+        ...filesCreatedBy(call),
+      ]
+    }),
+  ),
+]
+
+const keyIn = (placed: Placed) => (target: string) =>
+  isWebAddress(target) ? (URL.parse(target)?.href ?? target) : (placed.get(target)?.path ?? target)
+
+export const highlightsOf = (calls: Calls, placed: Placed): ThreadHighlights => {
+  const keyOf = keyIn(placed)
   const pins = new Map<string, Pin>()
   const created = new Set<string>()
 
   for (const call of calls) {
     const pin = acceptedPinOf(call)
-    const target = (pin ?? acceptedUnpinOf(call))?.target
+    const target = targetOf(call)
 
     if (target !== undefined) {
-      const key = targetKey(folder, target)
+      const key = keyOf(target)
 
       pins.delete(key)
 
@@ -63,7 +71,9 @@ export const highlightsOf = (
     }
 
     for (const written of filesCreatedBy(call)) {
-      const path = pathInFolder(folder, written)
+      if (placed.get(written)?.found === false) continue
+
+      const path = keyOf(written)
 
       created.delete(path)
       created.add(path)
@@ -100,21 +110,32 @@ export class Highlights extends Context.Service<
       const threads = yield* Threads
       const transcripts = yield* Transcripts
 
-      const stillThere = (threadId: string, files: ReadonlyArray<string>) =>
-        files.length === 0
-          ? Effect.succeed(files)
-          : threads.existingFiles(threadId, files).pipe(
+      const placedIn = (threadId: string, paths: ReadonlyArray<string>) =>
+        paths.length === 0
+          ? Effect.succeed<Placed>(new Map())
+          : threads.placedFiles(threadId, paths).pipe(
               Effect.timeout("3 seconds"),
+              Effect.map(
+                (placed): Placed => new Map(placed.map((path, at) => [paths[at] ?? "", path])),
+              ),
               Effect.catch((cause) =>
-                warn("Couldn't check a Thread's written files", cause).pipe(Effect.as(files)),
+                warn("Couldn't place a Thread's highlighted files", cause).pipe(
+                  Effect.as<Placed>(new Map()),
+                ),
               ),
             )
+
+      const highlightsNow = (threadId: string, calls: Calls, also: ReadonlyArray<string> = []) =>
+        Effect.map(placedIn(threadId, [...filesNamedIn(calls), ...also]), (placed) => ({
+          placed,
+          highlights: highlightsOf(calls, placed),
+        }))
 
       return Highlights.of({
         checkPin: Effect.fn("Highlights.checkPin")(function* (threadId, target) {
           const opens = isWebAddress(target)
             ? URL.canParse(target)
-            : (yield* threads.existingFiles(threadId, [target])).length > 0
+            : (yield* threads.placedFiles(threadId, [target]))[0]?.found === true
 
           if (!opens)
             return yield* new HighlightRefused({
@@ -124,14 +145,13 @@ export class Highlights extends Context.Service<
           return undefined
         }),
         checkUnpin: Effect.fn("Highlights.checkUnpin")(function* (threadId, target) {
-          const folder = yield* threads.folderOf(threadId)
-
           const calls = yield* transcripts
             .watchDoneCalls(threadId, highlightingTools)
             .pipe(Stream.runHead, Effect.map(Option.getOrElse(() => [])))
 
-          const { pinned } = highlightsOf(folder, calls)
-          const key = targetKey(folder, target)
+          const { placed, highlights } = yield* highlightsNow(threadId, calls, [target])
+          const { pinned } = highlights
+          const key = keyIn(placed)(target)
 
           if (!pinned.some((pin) => pin.target === key))
             return yield* new HighlightRefused({
@@ -145,19 +165,13 @@ export class Highlights extends Context.Service<
           return undefined
         }),
         watch: (threadId) =>
-          Stream.unwrap(
-            Effect.map(threads.folderOf(threadId), (folder) =>
-              transcripts.watchDoneCalls(threadId, highlightingTools).pipe(
-                Stream.map((calls) => highlightsOf(folder, calls)),
-                Stream.mapEffect(({ pinned, files }) =>
-                  Effect.map(stillThere(threadId, files), (existing) => ({
-                    pinned,
-                    files: existing,
-                  })),
-                ),
+          transcripts
+            .watchDoneCalls(threadId, highlightingTools)
+            .pipe(
+              Stream.mapEffect((calls) =>
+                Effect.map(highlightsNow(threadId, calls), ({ highlights }) => highlights),
               ),
             ),
-          ),
       })
     }),
   )

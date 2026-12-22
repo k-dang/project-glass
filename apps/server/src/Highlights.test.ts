@@ -26,29 +26,53 @@ const call = (name: string, input: Schema.JsonObject, status: "done" | "failed" 
 const pin = (input: Readonly<Record<string, string>>, status?: "failed") =>
   call(PIN_HIGHLIGHT_TOOL, { title: "Mockup", note: "Look.", ...input }, status)
 
+const found = (path: string) => ({ path, found: true })
+
 describe("highlightsOf", () => {
-  it("lists the documents each harness created, newest first, without code, edits or failed writes", () => {
-    const { files } = highlightsOf("/work/app", [
-      call("Write", { file_path: "/work/app/docs/plan.md", content: "" }),
-      call("write", { path: "./chart.svg", content: "" }),
-      call("write", { path: "src/greet.ts", content: "" }),
-      call("write", { path: "failed.md", content: "" }, "failed"),
-      call("apply_patch", { path: "a.html, README.md", added: ["/work/app/a.html"] }),
-      call("Write", { file_path: "docs/plan.md", content: "" }),
+  it("lists the documents each harness created, newest first, without code, edits, failed writes or deleted files", () => {
+    const placed = new Map([
+      ["/work/app/docs/plan.md", found("docs/plan.md")],
+      ["./chart.svg", found("chart.svg")],
+      ["src/greet.ts", found("src/greet.ts")],
+      ["gone.md", { path: "gone.md", found: false }],
+      ["/work/app/a.html", found("a.html")],
+      ["docs/plan.md", found("docs/plan.md")],
     ])
+
+    const { files } = highlightsOf(
+      [
+        call("Write", { file_path: "/work/app/docs/plan.md", content: "" }),
+        call("write", { path: "./chart.svg", content: "" }),
+        call("write", { path: "src/greet.ts", content: "" }),
+        call("write", { path: "failed.md", content: "" }, "failed"),
+        call("write", { path: "gone.md", content: "" }),
+        call("apply_patch", { path: "a.html, README.md", added: ["/work/app/a.html"] }),
+        call("Write", { file_path: "docs/plan.md", content: "" }),
+      ],
+      placed,
+    )
 
     assert.deepStrictEqual(files, ["docs/plan.md", "a.html", "chart.svg"])
   })
 
   it("keeps the latest pin of a file or page on top, and leaves pinned files out of the written ones", () => {
-    const { pinned, files } = highlightsOf("C:\\work\\app", [
-      call("Write", { file_path: "C:\\work\\app\\mock.html", content: "" }),
-      pin({ target: "mock.html", note: "First." }),
-      pin({ target: "http://localhost:4321" }),
-      pin({ target: "https://example.com" }, "failed"),
-      pin({ target: "c:\\work\\app\\mock.html", note: "Second." }),
-      pin({ target: "http://localhost:4321/", note: "Again." }),
+    const placed = new Map([
+      ["C:\\work\\app\\mock.html", found("mock.html")],
+      ["mock.html", found("mock.html")],
+      ["c:\\work\\app\\mock.html", found("mock.html")],
     ])
+
+    const { pinned, files } = highlightsOf(
+      [
+        call("Write", { file_path: "C:\\work\\app\\mock.html", content: "" }),
+        pin({ target: "mock.html", note: "First." }),
+        pin({ target: "http://localhost:4321" }),
+        pin({ target: "https://example.com" }, "failed"),
+        pin({ target: "c:\\work\\app\\mock.html", note: "Second." }),
+        pin({ target: "http://localhost:4321/", note: "Again." }),
+      ],
+      placed,
+    )
 
     assert.deepStrictEqual(pinned, [
       { title: "Mockup", note: "Again.", target: "http://localhost:4321/" },
@@ -60,6 +84,11 @@ describe("highlightsOf", () => {
   it("drops an unpinned file or page, listing a document it wrote again, until it is pinned anew", () => {
     const unpin = (input: Readonly<Record<string, string>>) => call(UNPIN_HIGHLIGHT_TOOL, input)
 
+    const placed = new Map([
+      ["plan.md", found("plan.md")],
+      ["/work/app/plan.md", found("plan.md")],
+    ])
+
     const calls = [
       call("write", { path: "plan.md", content: "" }),
       pin({ target: "plan.md" }),
@@ -68,9 +97,9 @@ describe("highlightsOf", () => {
       unpin({ target: "http://localhost:4321" }),
     ]
 
-    assert.deepStrictEqual(highlightsOf("/work/app", calls), { pinned: [], files: ["plan.md"] })
+    assert.deepStrictEqual(highlightsOf(calls, placed), { pinned: [], files: ["plan.md"] })
 
-    assert.deepStrictEqual(highlightsOf("/work/app", [...calls, pin({ target: "plan.md" })]), {
+    assert.deepStrictEqual(highlightsOf([...calls, pin({ target: "plan.md" })], placed), {
       pinned: [{ title: "Mockup", note: "Look.", target: "plan.md" }],
       files: [],
     })

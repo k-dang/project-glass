@@ -344,6 +344,7 @@ const stallableHost = (calls: {
             UseBranch: () => Effect.die("This test does not call UseBranch"),
             SearchFiles: () => Effect.die("This test does not call SearchFiles"),
             ExistingFiles: () => Effect.die("This test does not call ExistingFiles"),
+            PlacedFiles: () => Effect.die("This test does not call PlacedFiles"),
             ReadFile: () => Effect.die("This test does not call ReadFile"),
             WatchJournal: () => Stream.die("This test does not call WatchJournal"),
             Acknowledge: () => Effect.die("This test does not call Acknowledge"),

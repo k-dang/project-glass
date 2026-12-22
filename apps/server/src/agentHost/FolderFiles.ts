@@ -1,7 +1,7 @@
 import { BinaryFile, type ThreadFile, FileTooLarge, ImageFile, TextFile } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer } from "effect"
 import { extname, isAbsolute, relative, resolve, sep } from "node:path"
-import { failure, type HostThreadError } from "./protocol"
+import { failure, type HostThreadError, type PlacedFile } from "./protocol"
 
 export const MAX_FILE_BYTES = 10_000_000
 
@@ -32,6 +32,8 @@ export const isInside = (root: string, path: string) => {
   return inside !== "" && inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)
 }
 
+const shown = (root: string, file: string) => relative(root, file).split(sep).join("/")
+
 export class FolderFiles extends Context.Service<
   FolderFiles,
   {
@@ -39,6 +41,10 @@ export class FolderFiles extends Context.Service<
       folder: string,
       paths: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<string>, HostThreadError>
+    readonly placed: (
+      folder: string,
+      paths: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyArray<PlacedFile>, HostThreadError>
     readonly read: (folder: string, path: string) => Effect.Effect<ThreadFile, HostThreadError>
   }
 >()("@glass/server/agentHost/FolderFiles") {
@@ -59,23 +65,35 @@ export class FolderFiles extends Context.Service<
         return { file, size: info.size }
       })
 
+      const placed = (folder: string, paths: ReadonlyArray<string>) =>
+        fs.realPath(folder).pipe(
+          Effect.flatMap((root) =>
+            Effect.forEach(
+              paths,
+              (path) =>
+                fileIn(root, path).pipe(
+                  Effect.map(({ file }) => ({ path: shown(root, file), found: true })),
+                  Effect.orElseSucceed(() => {
+                    const file = resolve(folder, path)
+
+                    return {
+                      path: isInside(folder, file) ? shown(folder, file) : path,
+                      found: false,
+                    }
+                  }),
+                ),
+              { concurrency: 16 },
+            ),
+          ),
+          failure("Couldn't look for files in the Thread's folder."),
+        )
+
       return FolderFiles.of({
         existing: (folder, paths) =>
-          fs.realPath(folder).pipe(
-            Effect.flatMap((root) =>
-              Effect.forEach(
-                paths,
-                (path) =>
-                  fileIn(root, path).pipe(
-                    Effect.as(true),
-                    Effect.orElseSucceed(() => false),
-                  ),
-                { concurrency: 16 },
-              ),
-            ),
-            Effect.map((found) => paths.filter((_, index) => found[index])),
-            failure("Couldn't look for files in the Thread's folder."),
+          Effect.map(placed(folder, paths), (found) =>
+            paths.filter((_, index) => found[index]?.found === true),
           ),
+        placed,
         read: (folder, path) =>
           Effect.gen(function* () {
             const { file, size } = yield* fileIn(yield* fs.realPath(folder), path)

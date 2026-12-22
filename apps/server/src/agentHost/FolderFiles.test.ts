@@ -2,7 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { BinaryFile, ImageFile, TextFile } from "@glass/contracts"
 import { Effect, FileSystem, Layer } from "effect"
-import { symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { wideEvents } from "../wideEvents"
 import { FolderFiles } from "./FolderFiles"
@@ -19,6 +19,8 @@ it.effect("finds and reads a folder's files by kind, refusing paths that leave i
     writeFileSync(join(folder, "artifact.html"), "<h1>Hi</h1>\n")
     writeFileSync(join(folder, "chart.png"), png)
     writeFileSync(join(folder, "data.bin"), Uint8Array.of(1, 0, 2))
+    mkdirSync(join(folder, "docs"))
+    writeFileSync(join(folder, "docs", "plan.md"), "# Plan\n")
     symlinkSync(join(outside, "secret.txt"), join(folder, "linked.txt"))
 
     const files = yield* FolderFiles
@@ -35,6 +37,21 @@ it.effect("finds and reads a folder's files by kind, refusing paths that leave i
     assert.deepStrictEqual(
       yield* files.existing(folder, ["chart.png", "missing.md", "linked.txt", "artifact.html"]),
       ["chart.png", "artifact.html"],
+    )
+
+    assert.deepStrictEqual(
+      yield* files.placed(folder, [
+        join(folder, "docs", "plan.md"),
+        "./chart.png",
+        join(folder, "missing.md"),
+        "linked.txt",
+      ]),
+      [
+        { path: "docs/plan.md", found: true },
+        { path: "chart.png", found: true },
+        { path: "missing.md", found: false },
+        { path: "linked.txt", found: false },
+      ],
     )
 
     const lines: Array<string> = []
