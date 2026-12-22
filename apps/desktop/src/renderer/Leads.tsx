@@ -5,7 +5,6 @@ import {
   type IssueStanding,
   type Lead,
   type Note,
-  repositoryKey,
   type Thread,
   type ThreadPullRequest,
 } from "@glass/contracts"
@@ -23,6 +22,7 @@ import { ago, useMinuteClock } from "./age"
 import { Mark, MarkPicker } from "./leadMark"
 import { leadRequestsAtom, shownIssuesAtom } from "./leadRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
+import { usePullRequestLabel } from "./pullRequestLabel"
 import { daysBetween } from "./recency"
 import { SidePanel } from "./SidePanel"
 import { finishedLook, StandingIcon, standingLooksAtom, waitingLook, workingLook } from "./standing"
@@ -33,6 +33,7 @@ import {
   leadIssuesAtom,
   leadPaneAtom,
   removeThread,
+  repositoryName,
   type ShownIssue,
   threadsAtom,
 } from "./threadsArea"
@@ -62,7 +63,7 @@ export function LeadTitle(props: { thread: LeadThread }) {
       <span className="truncate font-medium">{thread.name}</span>
       <span className="flex min-w-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">
         <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
-        <span className="truncate">{repositoryKey(thread.repository)}</span>
+        <span className="truncate">{repositoryName(thread.checkout?.repository)}</span>
       </span>
     </h1>
   )
@@ -108,6 +109,7 @@ const overviewRow =
 
 function ThreadLine(props: { thread: Thread; look: Look }) {
   const pullRequest = useThreadPullRequest(props.thread.id)
+  const label = usePullRequestLabel(props.thread.startedBy)
 
   return (
     <Link
@@ -120,28 +122,29 @@ function ThreadLine(props: { thread: Thread; look: Look }) {
       <span className="min-w-0 flex-1 truncate">{props.thread.name}</span>
       {pullRequest !== undefined && (
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-          #{pullRequest.ref.number}
+          {label(pullRequest.ref)}
         </span>
       )}
     </Link>
   )
 }
 
-function PullRequestLine(props: { pullRequest: ThreadPullRequest }) {
+function PullRequestLine(props: { leadId: string; pullRequest: ThreadPullRequest }) {
   const { ref, title, state } = props.pullRequest
+  const label = usePullRequestLabel(props.leadId)(ref)
 
   return (
     <Link
       to="/reviews/$owner/$repo/$number"
       params={ref}
-      aria-label={`#${ref.number} ${title}`}
+      aria-label={`${label} ${title}`}
       className={overviewRow}
     >
       {Predicate.isTagged(state, "Open") && (
         <StatusIcon status={checksLabels[state.checks]} className="size-3.5 shrink-0" />
       )}
       <span className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">#{ref.number}</span>
+      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{label}</span>
     </Link>
   )
 }
@@ -171,7 +174,7 @@ function Retire(props: { thread: Thread }) {
       <ConfirmationDialog
         open={confirming}
         title={`Retire ${thread.name}?`}
-        description="Glass removes its transcript and its copy of the repository, with any work there that isn't pushed. The Threads it started stay as they are."
+        description={`Glass removes its transcript and ${thread.checkout === null ? "its folder, with any files it left there" : "its copy of the repository, with any work there that isn't pushed"}. The Threads it started stay as they are.`}
         confirmLabel="Retire Lead"
         onConfirm={retireNow}
         onCancel={() => setConfirming(false)}
@@ -260,12 +263,13 @@ function IssueFold(props: {
   const row = useRef<HTMLDivElement>(null)
   const threads = useIssueThreads(issue.leadId, issue.number)
   const pullRequests = useThreadPullRequests()
+  const label = usePullRequestLabel(issue.leadId)
 
-  const numbers = new Set(
+  const labels = new Set(
     threads.flatMap(({ id }) => {
       const pullRequest = pullRequests.get(id)
 
-      return pullRequest === undefined ? [] : [`#${pullRequest.ref.number}`]
+      return pullRequest === undefined ? [] : [label(pullRequest.ref)]
     }),
   )
 
@@ -285,7 +289,7 @@ function IssueFold(props: {
     >
       <CollapsibleTrigger className={cn(overviewRow, "items-start")}>
         <StandingIcon look={look} className="mt-0.5 w-4" />
-        <IssueSummary issue={issue} now={props.now} pullRequests={[...numbers].join(", ")} />
+        <IssueSummary issue={issue} now={props.now} pullRequests={[...labels].join(", ")} />
       </CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-1.5 pb-1.5 pl-6">
         <p className="px-2 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
@@ -386,7 +390,7 @@ function Overview(props: LeadWork) {
         <ul className="flex flex-col">
           {open.map((pullRequest) => (
             <li key={pullRequest.threadId}>
-              <PullRequestLine pullRequest={pullRequest} />
+              <PullRequestLine leadId={lead.id} pullRequest={pullRequest} />
             </li>
           ))}
         </ul>

@@ -26,6 +26,7 @@ import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { Mark } from "./leadMark"
 import { ago } from "./age"
 import { turnEndingLooks } from "./status"
+import { repositoryName } from "./threadsArea"
 
 export const groupLooks: Record<InboxGroup, { readonly label: string; readonly tone: string }> = {
   waiting: { label: "Waiting on you", tone: "text-muted-foreground" },
@@ -182,7 +183,7 @@ export const titleOf = (item: InboxItem) =>
 export const contextOf = (item: InboxItem) =>
   Match.valueTags(item, {
     Thread: ({ thread }) =>
-      `${thread.repository.owner}/${thread.repository.repo} · ${harnessDefinitions[thread.harness].name}`,
+      `${repositoryName(thread.checkout?.repository)} · ${harnessDefinitions[thread.harness].name}`,
     Issue: ({ lead, number }) => `${lead.name} · Issue ${number}`,
     AgentInput: ({ askedBy }) => `Asked by ${askedBy}`,
     CheckIn: ({ askedBy, folder }) => `${folder} · Asked by ${askedBy}`,

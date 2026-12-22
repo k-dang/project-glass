@@ -151,8 +151,7 @@ const run = Effect.gen(function* () {
   yield* client.FollowRepository({ input: `${OWNER}/${REPO}` })
 
   const thread = yield* client.CreateLead({
-    repository,
-    baseBranch: "main",
+    checkout: { repository, baseBranch: "main" },
     harness: "claude-code",
     model: LEAD_MODEL,
     effort: LEAD_EFFORT,

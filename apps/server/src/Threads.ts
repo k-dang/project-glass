@@ -220,7 +220,7 @@ type Purpose = Data.TaggedEnum<{
   }
 }>
 
-type ThreadSetup = Omit<NewThread, "permissionMode" | "message" | "images">
+type ThreadSetup = Omit<NewLead, "permissionMode" | "name" | "mark">
 
 type FirstMessage = MessageInput & { readonly context: typeof StartedByLead.Type | null }
 
@@ -630,12 +630,16 @@ export class Threads extends Context.Service<
         })
 
       const chooseBranch = Effect.fnUntraced(function* (threadId: string, suggested: string) {
-        const { thread } = yield* find(threadId)
-        const { repository } = thread
+        const { place, checkout } = (yield* find(threadId)).thread
+
+        if (checkout === null)
+          return yield* new ThreadError({ message: "This Thread has no repository to branch in." })
+
+        const { repository } = checkout
 
         const taken = [
-          ...(yield* placementFor(thread.place).takenBranches(repository, suggested)),
-          ...branchesHeldBesides(thread, yield* SubscriptionRef.get(rows)),
+          ...(yield* placementFor(place).takenBranches(repository, suggested)),
+          ...branchesHeldBesides(threadId, repository, yield* SubscriptionRef.get(rows)),
         ]
 
         return yield* firstFreeBranch(suggested, taken).pipe(
@@ -827,14 +831,16 @@ export class Threads extends Context.Service<
       ) {
         const row = yield* find(threadId)
 
-        if (row.forReview) return Option.none<ThreadHead>()
+        const { checkout } = row.thread
+
+        if (row.forReview || checkout === null) return Option.none<ThreadHead>()
 
         const hosting = hostingOf(row)
         const host = yield* hostOf(hosting, row)
 
         if (Option.isNone(host)) return Option.none<ThreadHead>()
 
-        const baseRef = yield* hosting.baseRef(row)
+        const baseRef = yield* hosting.baseRef(checkout)
 
         return yield* branchLock.exclusive(
           threadId,
@@ -868,7 +874,7 @@ export class Threads extends Context.Service<
         purpose: Purpose,
         discard: Effect.Effect<void> = Effect.void,
       ) {
-        const { id, place, repository } = placed.thread
+        const { id, place, checkout } = placed.thread
 
         const purposed = Purpose.$match(purpose, {
           Work: ({ first, lead, naming }) => ({
@@ -901,9 +907,9 @@ export class Threads extends Context.Service<
             id,
             name: thread.name,
             sandbox_provider: sandboxProviderOf(place),
-            owner: repository.owner,
-            repo: repository.repo,
-            base_branch: thread.baseBranch,
+            owner: checkout?.repository.owner ?? null,
+            repo: checkout?.repository.repo ?? null,
+            base_branch: checkout?.baseBranch ?? null,
             branch: thread.branch,
             harness: thread.harness,
             model: thread.model,
@@ -968,8 +974,13 @@ export class Threads extends Context.Service<
           id: input.id,
           name: input.name,
           place: localPlace,
-          repository: new FollowedRepository({ owner: pullRequest.owner, repo: pullRequest.repo }),
-          baseBranch: revision.base,
+          checkout: {
+            repository: new FollowedRepository({
+              owner: pullRequest.owner,
+              repo: pullRequest.repo,
+            }),
+            baseBranch: revision.base,
+          },
           branch: null,
           harness: input.harness,
           model: input.model,
@@ -1016,20 +1027,20 @@ export class Threads extends Context.Service<
           readonly about: string
         },
       ) {
-        const { repository, baseBranch, harness, model, effort, place } = input
+        const { checkout, harness, model, effort, place } = input
         const placement = yield* placementRunning(place, harness)
 
         const id = newId(about)
-        const branch = placeholderBranch(id)
-        const { folder, discard } = yield* placement.place(repository, baseBranch, branch)
+        const placeholder = placeholderBranch(id)
+
+        const { folder, discard } = yield* placement.place(id, checkout, placeholder)
 
         const thread = new Thread({
           id,
-          name: lead?.name ?? branch,
+          name: lead?.name ?? placeholder,
           place,
-          repository,
-          baseBranch,
-          branch,
+          checkout,
+          branch: checkout === null ? null : placeholder,
           harness,
           model,
           effort,
@@ -1042,7 +1053,8 @@ export class Threads extends Context.Service<
           issue,
         })
 
-        const naming = Naming.make({ placeholder: branch, request: about })
+        const naming =
+          checkout === null ? Named.make({}) : Naming.make({ placeholder, request: about })
 
         const created = yield* insert(
           { thread, folder, forReview: false },
@@ -1056,7 +1068,7 @@ export class Threads extends Context.Service<
           ThreadStarted.make({
             threadId: thread.id,
             name: thread.name,
-            repository,
+            repository: checkout?.repository ?? null,
             machine: place._tag,
             harness: thread.harness,
             message: about,
@@ -1323,13 +1335,17 @@ export class Threads extends Context.Service<
 
       const changes = Effect.fn("Threads.changes")(function* (threadId: string) {
         const row = yield* find(threadId)
+        const { checkout } = row.thread
+
+        if (checkout === null) return changesOf([])
+
         const hosting = hostingOf(row)
 
         const host = yield* hosting.hostIfPrepared(row)
 
         if (Option.isNone(host)) return changesOf([])
 
-        const baseRef = yield* hosting.baseRef(row)
+        const baseRef = yield* hosting.baseRef(checkout)
 
         return yield* host.value
           .GetChanges({ folder: row.folder, baseRef })
@@ -1384,9 +1400,11 @@ export class Threads extends Context.Service<
       )
 
       const searchFiles = (threadId: string, query: string) =>
-        listedByHost(threadId, (host, row) => host.SearchFiles({ folder: row.folder, query })).pipe(
-          Effect.withSpan("Threads.searchFiles"),
-        )
+        listedByHost(threadId, (host, row) =>
+          row.thread.checkout === null
+            ? Effect.succeed([])
+            : host.SearchFiles({ folder: row.folder, query }),
+        ).pipe(Effect.withSpan("Threads.searchFiles"))
 
       const existingFiles = (threadId: string, paths: ReadonlyArray<string>) =>
         listedByHost(threadId, (host, row) =>

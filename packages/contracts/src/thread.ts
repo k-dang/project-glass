@@ -180,12 +180,18 @@ export const Lead = Schema.Struct({ mark: LeadMark })
 
 export type Lead = typeof Lead.Type
 
+export const ThreadCheckout = Schema.Struct({
+  repository: FollowedRepository,
+  baseBranch: Schema.String,
+})
+
+export type ThreadCheckout = typeof ThreadCheckout.Type
+
 export class Thread extends Schema.Class<Thread>("Thread")({
   id: Schema.String,
   name: Schema.String,
   place: ThreadPlace,
-  repository: FollowedRepository,
-  baseBranch: Schema.String,
+  checkout: Schema.NullOr(ThreadCheckout),
   branch: Schema.NullOr(Schema.String),
   harness: AgentHarness,
   ...ModelChoice.fields,
@@ -853,8 +859,6 @@ export const SteerDelivery = Schema.Literals(["steered", ...MessageDelivery.lite
 export type SteerDelivery = typeof SteerDelivery.Type
 
 const threadSetupFields = {
-  repository: FollowedRepository,
-  baseBranch: Schema.String,
   harness: AgentHarness,
   ...ModelChoice.fields,
   permissionMode: Schema.NullOr(PermissionMode),
@@ -862,9 +866,14 @@ const threadSetupFields = {
   localSkills: Schema.Boolean,
 }
 
-export const NewThread = Schema.Struct({ ...threadSetupFields, ...MessageInput.fields })
+export const NewThread = Schema.Struct({
+  checkout: ThreadCheckout,
+  ...threadSetupFields,
+  ...MessageInput.fields,
+})
 
 export const NewLead = Schema.Struct({
+  checkout: Schema.NullOr(ThreadCheckout),
   ...threadSetupFields,
   name: MessageText,
   ...Lead.fields,

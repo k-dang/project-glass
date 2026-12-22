@@ -50,6 +50,7 @@ export function NewLeadDialog() {
 
   const close = () => {
     setOpen(false)
+    setRepository(undefined)
     setStart(drafting)
   }
 
@@ -65,10 +66,11 @@ export function NewLeadDialog() {
           <DialogTitle>New Lead</DialogTitle>
           <DialogDescription>
             A Thread you keep for one area of your work. It starts Threads for what you ask and
-            tells you only what needs you. Tell it what to look after in your first message.
+            tells you only what needs you. Tell it what to look after, and in which repositories, in
+            your first message.
           </DialogDescription>
         </DialogHeader>
-        <ThreadSetup repository={repository} onRepositoryChange={setRepository}>
+        <ThreadSetup repository={repository} onRepositoryChange={setRepository} repositoryOptional>
           {(setup) => <Fields setup={setup} start={start} onStart={setStart} onClose={close} />}
         </ThreadSetup>
       </DialogContent>
@@ -150,7 +152,7 @@ function Fields(props: {
             Cancel
           </Button>
           <Button
-            disabled={starting || setup.blocked || setup.input === null || name.trim() === ""}
+            disabled={starting || setup.input === null || name.trim() === ""}
             onClick={() => void startLead()}
           >
             Start Lead

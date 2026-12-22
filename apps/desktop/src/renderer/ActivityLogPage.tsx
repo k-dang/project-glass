@@ -6,7 +6,6 @@ import {
   type ActivityPage,
   type ActivityPullRequest,
   type LoggedActivity,
-  repositoryKey,
   type ReviewDecision,
 } from "@glass/contracts"
 import { cn } from "cn"
@@ -29,7 +28,7 @@ import { Button } from "@/components/ui/button"
 import { Backend, backendRuntime } from "./backend"
 import { Empty, LoadMore } from "./Lists"
 import { plural } from "./plural"
-import { placeNames } from "./threadsArea"
+import { placeNames, repositoryName } from "./threadsArea"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf } from "./problems"
 import { dayOf } from "./recency"
@@ -143,7 +142,7 @@ const describe = (activity: Activity): Described =>
       verb: "Started Thread",
       icon: Sparkles,
       subject: name,
-      where: `${repositoryKey(repository)} on ${placeNames[machine]}`,
+      where: `${repositoryName(repository)} on ${placeNames[machine]}`,
       written: unlessBlank(message),
     }),
   })

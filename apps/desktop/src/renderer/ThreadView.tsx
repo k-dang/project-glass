@@ -12,7 +12,6 @@ import {
   type PullRequestRef,
   type QueuedMessage,
   referenceKey,
-  repositoryKey,
   type RequestPart,
   type SentMessage,
   sentOf,
@@ -388,14 +387,18 @@ const OpenThread = memo(function OpenThread(props: {
             open: () => setPane({ kind: "overview" }),
           },
         ]),
-    {
-      id: "changes",
-      label: "Changes",
-      icon: FileDiff,
-      key: "d",
-      detail: <ThreadLineCounts changes={changes} />,
-      open: openChanges,
-    },
+    ...(thread.checkout === null
+      ? []
+      : [
+          {
+            id: "changes",
+            label: "Changes",
+            icon: FileDiff,
+            key: "d",
+            detail: <ThreadLineCounts changes={changes} />,
+            open: openChanges,
+          },
+        ]),
     { id: "browser", label: "Browser", icon: Globe, key: "b", open: showBrowser },
     ...(pullRequest === undefined
       ? []
@@ -454,9 +457,8 @@ const OpenThread = memo(function OpenThread(props: {
           pinnable={pane === null}
           details={{
             place: thread.place,
-            repository: repositoryKey(thread.repository),
+            checkout: thread.checkout,
             branch: thread.branch ?? undefined,
-            baseBranch: thread.baseBranch,
             pullRequest,
             subscriptions: <ThreadSubscriptions threadId={thread.id} />,
             localSkills: thread.localSkills,

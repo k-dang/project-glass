@@ -245,7 +245,7 @@ it("caps mounted PR and Thread options for large jump lists and ranks best match
       id: `thread-${number}`,
       name: number === 420 ? "session" : `scale/session-timeout-${number}`,
       branch: `branch/session-${number}`,
-      repository: repo,
+      checkout: { ...threadFields.checkout, repository: repo },
     })
   })
 
@@ -314,7 +314,10 @@ it("matches PRs and Threads by keyword and keeps keyboard navigation working acr
       id: "thread-kw",
       name: "Investigate flaky test",
       branch: "feat/nebula-77",
-      repository: new FollowedRepository({ owner: "octo", repo: "service" }),
+      checkout: {
+        ...threadFields.checkout,
+        repository: new FollowedRepository({ owner: "octo", repo: "service" }),
+      },
     }),
   ]
 

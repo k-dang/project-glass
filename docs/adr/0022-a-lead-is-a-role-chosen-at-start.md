@@ -12,6 +12,18 @@ The Threads a Lead starts are ordinary Threads, titled by Glass like any other. 
 Lead started each and which Issue it works on. Since no tool starts a Lead, a Thread a Lead started
 is never a Lead.
 
+An area can span several repositories, so a Lead belongs to none by default. The user can start it in
+one, which gives it a worktree there like any Thread; otherwise it works in a plain folder of its own
+under Glass's data folder, with no branch and no Changes. A Lead in a Sandbox needs a repository, since
+a Sandbox provider builds one from it. Either way the Mandate lists the repositories the area covers,
+as exact names with what each is for, and the Lead sends each Thread to the one its work belongs in, or
+asks the user when the Mandate doesn't settle it. Glass doesn't check a Thread's repository against the
+Mandate; a Thread on this device is refused only where the user linked no Local checkout. Each Thread
+still works in one repository, so a change across several is an Issue and a Thread for each, with what
+they must agree on in a Note. Glass reads the
+PRs of every repository a Thread works in, Followed or not, so their Issues move when those PRs do; the
+PR lists still show only Followed repositories.
+
 A Lead says where each Issue stands, and Glass derives nothing: no list of conditions for done, and
 no recorded ruling on a Thread's work. What "done" means is the Lead's judgement, stated in its own
 words when it tells the user an Issue needs them. The one thing Glass changes is an answered merge
@@ -107,6 +119,13 @@ replacing that Doc.
   already states.
 - **Notes as a folder on disk, or a git repository per Lead**: simple for Threads on this device,
   out of reach for Threads in a Sandbox.
+- **A saved list of repositories on each Lead**: Glass could refuse a Thread outside it, but the user
+  would keep the list and the Mandate in step, and the Mandate has to say what each repository is for
+  anyway. Worth adding if Leads pick the wrong repository from the Mandate.
+- **One Thread across several repositories**: one agent would see the whole change, but a Thread's
+  branch, Changes, Report and PR all belong to one repository, and an Issue is done when one PR merges.
+- **Asking for a repository the Lead calls home**: the user often can't say which, and it made the other
+  repositories look out of bounds.
 - **Leaving every Question to the user**: the user would answer what the Lead already knows, such
   as a licence its Notes name, and a Question the user answered in the Lead's Thread would still
   need answering again on the Thread.

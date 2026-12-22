@@ -50,7 +50,8 @@ const list = Command.make(
     const items = threads.flatMap((thread) => {
       if (thread.forReview) return []
       const status = byId.get(thread.id) ?? "Unknown"
-      const { id, name, repository, branch, harness, place } = thread
+      const { id, name, checkout, branch, harness, place } = thread
+      const repository = checkout?.repository ?? null
 
       return [
         { id, name, repository, branch, harness, place, status, waiting: status === "Waiting" },
@@ -61,7 +62,7 @@ const list = Command.make(
       rows(
         all.map(
           ({ id, status, repository, name }) =>
-            `${id}  ${status.padEnd(12)}  ${repositoryKey(repository)}  ${name}`,
+            `${id}  ${status.padEnd(12)}  ${repository === null ? "No repository" : repositoryKey(repository)}  ${name}`,
         ),
         "No Threads.",
       ),
@@ -198,10 +199,9 @@ const start = Command.make(
       return yield* new CliProblem({ message: harnessProblem(harness, status) })
 
     const created = yield* client.CreateThread({
-      repository: target,
+      checkout: { repository: target, baseBranch },
       place,
       harness,
-      baseBranch,
       message: task,
       images: [],
       model: null,

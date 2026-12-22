@@ -1,11 +1,11 @@
-import { harnessDefinitions, repositoryKey } from "@glass/contracts"
+import { harnessDefinitions } from "@glass/contracts"
 import { FolderGit2 } from "lucide-react"
 import type { ReactNode } from "react"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { Mark } from "./leadMark"
 import type { LeadThread } from "./Leads"
 import { LeadName } from "./LeadUpdates"
-import { placeIcons, placeNames } from "./threadsArea"
+import { placeIcons, placeNames, repositoryName } from "./threadsArea"
 import { ThreadMarkdown } from "./TurnParts"
 
 const greeting = (
@@ -14,9 +14,9 @@ const greeting = (
 
 What should I look after, and what do you want to start on? A few things I can pick up right away:
 
-- **Look after an area**: tell me what it covers and how you like the work done, and I'll keep it in my Mandate.
+- **Look after an area**: tell me what it covers, including which repositories, and how you like the work done, and I'll keep it in my Mandate.
 - **Make a change**: describe it, and I'll follow a Thread through to a PR and bring it back for you to merge.
-- **Answer a question**: ask where work stands or what \`${repositoryKey(lead.repository)}\` holds.`
+- **Answer a question**: ask where work stands or what ${lead.checkout === null ? "one of your repositories" : `\`${repositoryName(lead.checkout.repository)}\``} holds.`
 
 function Fact(props: { icon: ReactNode; text: string }) {
   return (
@@ -37,7 +37,10 @@ export function LeadIntro(props: { lead: LeadThread }) {
         <Mark mark={lead.lead.mark} className="size-16 rounded-xl [&>svg]:size-8" />
         <h2 className="text-xl font-semibold">{lead.name}</h2>
         <div className="flex max-w-full flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <Fact icon={<FolderGit2 aria-hidden />} text={repositoryKey(lead.repository)} />
+          <Fact
+            icon={<FolderGit2 aria-hidden />}
+            text={repositoryName(lead.checkout?.repository)}
+          />
           <Fact icon={<PlaceIcon aria-hidden />} text={placeNames[lead.place._tag]} />
           <Fact
             icon={<AgentHarnessIcon harness={lead.harness} />}

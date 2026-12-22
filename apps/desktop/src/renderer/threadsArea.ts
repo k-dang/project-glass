@@ -726,6 +726,9 @@ export const removeSettledThreads = async (
   return exit.value
 }
 
+export const repositoryName = (repository: FollowedRepository | null | undefined) =>
+  repository ? repositoryKey(repository) : "No repository"
+
 const groupOrder: ReadonlyArray<PlaceTag> = ["local", "sandbox"]
 
 export const groupThreads = (
@@ -739,7 +742,9 @@ export const groupThreads = (
 
     if (onMachine.length === 0 && startingHere.length === 0) return []
 
-    const byRepository = Map.groupBy(onMachine, (thread) => repositoryKey(thread.repository))
+    const byRepository = Map.groupBy(onMachine, ({ checkout }) =>
+      repositoryName(checkout?.repository),
+    )
 
     return [{ machine, starting: startingHere, threads: [...byRepository.values()].flat() }]
   })
