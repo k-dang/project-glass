@@ -15,6 +15,7 @@ import { type BranchNaming, BranchNamingJson } from "./threadBranchNaming"
 export interface ThreadRow extends PlacedThread {
   readonly branchNaming: BranchNaming
   readonly head: ThreadHead | null
+  readonly visited: ReadonlyArray<string>
 }
 
 const StoredThread = Schema.Struct({
@@ -40,6 +41,7 @@ const StoredThread = Schema.Struct({
   branchNaming: BranchNamingJson,
   head: Schema.NullOr(Schema.String),
   changed: Schema.BooleanFromBit,
+  visited: Schema.fromJsonString(Schema.Array(Schema.String)),
 })
 
 export const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredThread))
@@ -54,6 +56,7 @@ export const toRow = ({
   branchNaming,
   head,
   changed,
+  visited,
   ...thread
 }: Omit<typeof StoredThread.Type, "removing">): ThreadRow => ({
   thread: new Thread({
@@ -69,6 +72,7 @@ export const toRow = ({
   forReview,
   branchNaming,
   head: head === null ? null : { commit: head, changed },
+  visited,
 })
 
 export const branchesHeldBesides = (thread: Thread, rows: ReadonlyArray<ThreadRow>) =>

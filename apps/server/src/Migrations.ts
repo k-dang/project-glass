@@ -53,6 +53,7 @@ import subscriptionUserComments from "./migrations/0052_subscription_user_commen
 import threadSubscribedThrough from "./migrations/0053_thread_subscribed_through"
 import threadCleanup from "./migrations/0054_thread_cleanup"
 import removeSkillPacks from "./migrations/0055_remove_skill_packs"
+import threadPullRequests from "./migrations/0056_thread_pull_requests"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -109,6 +110,7 @@ const migrations = {
   "0053_thread_subscribed_through": threadSubscribedThrough,
   "0054_thread_cleanup": threadCleanup,
   "0055_remove_skill_packs": removeSkillPacks,
+  "0056_thread_pull_requests": threadPullRequests,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

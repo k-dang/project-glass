@@ -3,14 +3,13 @@ import type { ThreadPullRequest, ThreadPullRequestState, PullRequestRef } from "
 import { useNavigate } from "@tanstack/react-router"
 import { mergeProps } from "@ui-sdk/react/primitive"
 import { cn } from "cn"
-import { Equal, Match, Option } from "effect"
+import { Array as Arr, Equal, Match, Predicate } from "effect"
 import { type ComponentProps, createContext, use } from "react"
-import { AsyncResult, Atom } from "effect/reactivity"
+import { Atom } from "effect/reactivity"
 import { buttonVariants } from "@/components/ui/button"
-import { noPullRequests } from "./standing"
-import { threadPullRequestsAtom } from "./threadsArea"
 import { usePreloadOnHover } from "./preloadPullRequest"
 import { checksLabels, closedLabel, mergedLabel, StatusIcon, type StatusLabel } from "./status"
+import { pullRequestsOfThreadAtom } from "./threadsArea"
 
 export const PullRequestPanes = createContext<((pullRequest: PullRequestRef) => void) | null>(null)
 
@@ -24,17 +23,19 @@ export const useOpenPullRequest = () => {
       : openPane(pullRequest)
 }
 
-const threadPullRequestAtom = Atom.family((threadId: string) =>
-  Atom.make((get) =>
-    Option.getOrUndefined(AsyncResult.value(get(threadPullRequestsAtom)))?.get(threadId),
-  ).pipe(Atom.withEquality(Equal.equals)),
+const threadPullRequestsOfAtom = Atom.family((threadId: string) =>
+  Atom.make((get) => get(pullRequestsOfThreadAtom)(threadId)).pipe(
+    Atom.withEquality(Arr.makeEquivalence(Equal.asEquivalence())),
+  ),
 )
 
-export const useThreadPullRequest = (threadId: string) =>
-  useAtomValue(threadPullRequestAtom(threadId))
+export const useThreadPullRequests = (threadId: string) =>
+  useAtomValue(threadPullRequestsOfAtom(threadId))
 
-export const useThreadPullRequests = () =>
-  Option.getOrElse(AsyncResult.value(useAtomValue(threadPullRequestsAtom)), () => noPullRequests)
+export const isOpen = ({ state }: ThreadPullRequest) => Predicate.isTagged(state, "Open")
+
+export const currentPullRequest = (pullRequests: ReadonlyArray<ThreadPullRequest>) =>
+  pullRequests.findLast(isOpen) ?? pullRequests.at(-1)
 
 const statusOf = (state: ThreadPullRequestState): StatusLabel =>
   Match.valueTags(state, {
@@ -46,8 +47,8 @@ const statusOf = (state: ThreadPullRequestState): StatusLabel =>
     Closed: () => ({ ...closedLabel, label: "closed" }),
   })
 
-const pullRequestLabel = ({ ref, state }: ThreadPullRequest) =>
-  `PR #${ref.number}, ${statusOf(state).label}`
+export const pullRequestLabel = ({ ref, state }: ThreadPullRequest, others = 0) =>
+  `PR #${ref.number}, ${statusOf(state).label}${others === 0 ? "" : `, and ${others} more`}`
 
 const capCentered = "[text-box:trim-both_cap_alphabetic]"
 
@@ -88,38 +89,56 @@ export function PullRequestLink({
   )
 }
 
-export function ThreadPullRequestLink(props: { pullRequest: ThreadPullRequest }) {
-  const { pullRequest } = props
+function PullRequestNumber(props: { pullRequest: ThreadPullRequest; others: number }) {
+  return (
+    <span aria-hidden className={capCentered}>
+      #{props.pullRequest.ref.number}
+      {props.others > 0 && <span className="text-muted-foreground"> +{props.others}</span>}
+    </span>
+  )
+}
+
+export function ThreadPullRequestLink(props: { pullRequests: ReadonlyArray<ThreadPullRequest> }) {
+  const current = currentPullRequest(props.pullRequests)
+
+  if (current === undefined) return null
+
+  const others = props.pullRequests.length - 1
 
   return (
     <PullRequestLink
-      href={pullRequest.url}
-      pullRequest={pullRequest.ref}
-      aria-label={`Open ${pullRequestLabel(pullRequest)}`}
+      href={current.url}
+      pullRequest={current.ref}
+      aria-label={`Open ${pullRequestLabel(current, others)}`}
       className={cn(
         buttonVariants({ variant: "ghost", size: "sm" }),
         "shrink-0 gap-1.5 tabular-nums",
       )}
     >
-      <PullRequestStatusIcon state={pullRequest.state} className="size-3.5" />
-      <span className={capCentered}>#{pullRequest.ref.number}</span>
+      <PullRequestStatusIcon state={current.state} className="size-3.5" />
+      <PullRequestNumber pullRequest={current} others={others} />
     </PullRequestLink>
   )
 }
 
-export function ThreadPullRequestBadge(props: { id?: string; pullRequest: ThreadPullRequest }) {
-  const { pullRequest } = props
+export function ThreadPullRequestBadge(props: {
+  id?: string
+  pullRequests: ReadonlyArray<ThreadPullRequest>
+}) {
+  const current = currentPullRequest(props.pullRequests)
+
+  if (current === undefined) return null
+
+  const others = props.pullRequests.length - 1
 
   return (
     <span
       id={props.id}
       className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
     >
-      <PullRequestStatusIcon state={pullRequest.state} className="size-3" />
-      <span aria-hidden className={capCentered}>
-        #{pullRequest.ref.number}
-      </span>
-      <span className="sr-only">{pullRequestLabel(pullRequest)}</span>
+      <PullRequestStatusIcon state={current.state} className="size-3" />
+      <PullRequestNumber pullRequest={current} others={others} />
+      <span className="sr-only">{pullRequestLabel(current, others)}</span>
     </span>
   )
 }

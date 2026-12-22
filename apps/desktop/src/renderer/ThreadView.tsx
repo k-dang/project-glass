@@ -47,7 +47,7 @@ import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIss
 import { IssueLinks } from "./glassLinks"
 import { LeadDock } from "./LeadDock"
 import { LeadIntro } from "./LeadIntro"
-import { PullRequestPanes, useThreadPullRequest } from "./ThreadPullRequest"
+import { currentPullRequest, PullRequestPanes, useThreadPullRequests } from "./ThreadPullRequest"
 import { SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
@@ -374,7 +374,8 @@ const OpenThread = memo(function OpenThread(props: {
     setPane({ kind: "changes", wide: false })
   }
 
-  const pullRequest = useThreadPullRequest(thread.id)
+  const pullRequests = useThreadPullRequests(thread.id)
+  const pullRequest = currentPullRequest(pullRequests)
 
   const paneChoices: ReadonlyArray<PaneChoice> = [
     ...(thread.lead === null
@@ -457,7 +458,7 @@ const OpenThread = memo(function OpenThread(props: {
             repository: repositoryKey(thread.repository),
             branch: thread.branch ?? undefined,
             baseBranch: thread.baseBranch,
-            pullRequest,
+            pullRequests,
             subscriptions: <ThreadSubscriptions threadId={thread.id} />,
             localSkills: thread.localSkills,
             actions: paneChoices.map(({ id, label, icon: Icon, detail, open }) => (

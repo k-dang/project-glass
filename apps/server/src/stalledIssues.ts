@@ -1,12 +1,12 @@
-import { FollowedRepository, type Issue, type TurnEnd } from "@glass/contracts"
-import { Array as Arr, DateTime, Effect, Predicate, Schema, Stream } from "effect"
+import type { Issue, TurnEnd } from "@glass/contracts"
+import { Array as Arr, DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { wakes } from "./cutOffTurns"
 import { EventLog } from "./EventLog"
 import { endedOnce } from "./GlassSource"
 import { Issues } from "./Issues"
-import { type Mirror, mirrorOf, PullRequestMirror } from "./PullRequestMirror"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
+import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 import { endsWhenDue, isTelling } from "./updateDelivery"
@@ -31,12 +31,7 @@ const IssueThread = Schema.Struct({
   id: Schema.String,
   leadId: Schema.String,
   number: Schema.Int,
-  owner: Schema.String,
-  repo: Schema.String,
-  branch: Schema.NullOr(Schema.String),
 })
-
-type IssueThread = typeof IssueThread.Type
 
 const decodeIssues = Schema.decodeUnknownEffect(Schema.Array(InProgressIssue))
 
@@ -46,14 +41,6 @@ const sameStalled = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schem
 
 const threadOf = (state: SubscriptionState) =>
   Predicate.isTagged(state.subject, "Thread") ? [state.subject.threadId] : []
-
-const hasOpenPullRequest = (mirror: Mirror | undefined, { owner, repo, branch }: IssueThread) =>
-  branch !== null &&
-  mirror !== undefined &&
-  (mirrorOf(mirror, new FollowedRepository({ owner, repo }))?.pullRequests.some(
-    ({ headBranch }) => headBranch === branch,
-  ) ??
-    false)
 
 const stalledSince = (
   issue: InProgressIssue,
@@ -77,7 +64,7 @@ export const stalledIssues = Effect.gen(function* () {
   const subscriptions = yield* Subscriptions
   const eventLog = yield* EventLog
   const issues = yield* Issues
-  const pullRequestMirror = yield* PullRequestMirror
+  const threadPullRequests = yield* ThreadPullRequests
 
   const owesUpdate = Effect.fnUntraced(function* (
     leadId: string,
@@ -121,10 +108,18 @@ export const stalledIssues = Effect.gen(function* () {
   const read = Effect.gen(function* () {
     const waiting = yield* transcripts.waitingNow
 
+    const opened = yield* threadPullRequests
+      .watch()
+      .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+
+    const withOpenPullRequest = new Set(
+      opened.flatMap(({ threadId, state }) =>
+        Predicate.isTagged(state, "Open") ? [threadId] : [],
+      ),
+    )
+
     return yield* sql.withTransaction(
       Effect.gen(function* () {
-        const mirror = yield* pullRequestMirror.saved
-
         const inProgress = yield* sql`
           SELECT i.lead_id AS leadId, i.number, i.changed_at AS changedAt, json_extract(i.standing, '$.review.pending') AS reviewPending
           FROM issue i JOIN lead l ON l.thread_id = i.lead_id
@@ -132,7 +127,7 @@ export const stalledIssues = Effect.gen(function* () {
         `.pipe(Effect.flatMap(decodeIssues))
 
         const issueThreads = yield* sql`
-          SELECT id, started_by AS leadId, issue AS number, owner, repo, branch
+          SELECT id, started_by AS leadId, issue AS number
           FROM thread WHERE started_by IS NOT NULL AND issue IS NOT NULL AND removing = 0
         `.pipe(Effect.flatMap(decodeIssueThreads))
 
@@ -151,7 +146,7 @@ export const stalledIssues = Effect.gen(function* () {
             !onIssue(issue).some(
               (thread) =>
                 busy(thread.id) ||
-                (issue.reviewPending === null && hasOpenPullRequest(mirror, thread)),
+                (issue.reviewPending === null && withOpenPullRequest.has(thread.id)),
             ),
         )
 
@@ -186,7 +181,7 @@ export const stalledIssues = Effect.gen(function* () {
   })
 
   return changed([
-    pullRequestMirror.changes,
+    threadPullRequests.watch(),
     threads.watch(),
     issues.watch(),
     transcripts.running,

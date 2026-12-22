@@ -1,6 +1,7 @@
-import { Effect, Layer, Predicate, Schema, Stream } from "effect"
+import { Array as Arr, Effect, Layer, Schema, Stream } from "effect"
 import { withUnit } from "./wideEvents"
 import { ThreadPullRequests } from "./ThreadPullRequests"
+import { pullRequestsFinishedAt } from "./threadStanding"
 import { LinkedCompletion, ToDos } from "./ToDos"
 import { warn } from "./diagnosticLog"
 
@@ -8,13 +9,17 @@ const sameMerged = Schema.toEquivalence(Schema.Array(LinkedCompletion))
 
 export const CompleteToDosOnMerge = Layer.effectDiscard(
   Effect.gen(function* () {
-    const pullRequests = yield* ThreadPullRequests
+    const threadPullRequests = yield* ThreadPullRequests
     const toDos = yield* ToDos
 
-    yield* pullRequests.watch().pipe(
+    yield* threadPullRequests.watch().pipe(
       Stream.map((listed) =>
-        listed.flatMap(({ threadId, state }) =>
-          Predicate.isTagged(state, "Merged") ? [{ threadId, completedAt: state.mergedAt }] : [],
+        Object.entries(Arr.groupBy(listed, ({ threadId }) => threadId)).flatMap(
+          ([threadId, pullRequests]) => {
+            const completedAt = pullRequestsFinishedAt(pullRequests.map(({ state }) => state))
+
+            return completedAt === undefined ? [] : [{ threadId, completedAt }]
+          },
         ),
       ),
       Stream.filter((merged) => merged.length > 0),

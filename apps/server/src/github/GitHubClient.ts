@@ -316,7 +316,7 @@ export class GitHubClient extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<LookedUpPullRequest | null>, ConnectionError>
     readonly endedBranchPullRequests: (
       branches: ReadonlyArray<Branch>,
-    ) => Effect.Effect<ReadonlyArray<EndedPullRequest | null>, ConnectionError>
+    ) => Effect.Effect<ReadonlyArray<ReadonlyArray<EndedPullRequest> | null>, ConnectionError>
     readonly reviewRequests: (
       pullRequestId: string,
       after: string,

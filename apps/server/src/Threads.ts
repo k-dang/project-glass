@@ -150,6 +150,10 @@ const changesOf = (files: ReadonlyArray<ChangedFile>) =>
     files,
   })
 
+const sameVisited = Schema.toEquivalence(
+  Schema.ReadonlyMap(Schema.String, Schema.Array(Schema.String)),
+)
+
 const sameHeads = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.NullOr(ThreadHead)))
 
 const decodeMoments = Schema.decodeUnknownEffect(
@@ -469,6 +473,7 @@ export class Threads extends Context.Service<
     readonly refreshBranch: (
       threadId: string,
     ) => Effect.Effect<Option.Option<ThreadHead>, ThreadNotFound | ThreadError>
+    readonly visitedBranches: () => Stream.Stream<ReadonlyMap<string, ReadonlyArray<string>>>
     readonly heads: () => Stream.Stream<ReadonlyMap<string, ThreadHead | null>>
     readonly whenIdle: (typeof ThreadTurns.Service)["whenIdle"]
   }
@@ -498,7 +503,8 @@ export class Threads extends Context.Service<
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
           t.started_by AS startedBy, t.issue, t.branch_naming AS branchNaming,
-          l.mark AS leadMark, t.removing, t.head, t.changed
+          l.mark AS leadMark, t.removing, t.head, t.changed,
+          t.visited_branches AS visited
         FROM thread t LEFT JOIN lead l ON l.thread_id = t.id
         ORDER BY t.created_at DESC
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
@@ -808,14 +814,14 @@ export class Threads extends Context.Service<
           )
         })
 
-      const saveHead = (threadId: string, head: ThreadHead) =>
+      const saveHead = (threadId: string, head: ThreadHead, visited: ReadonlyArray<string>) =>
         threadRowsLock.step({
           check: find(threadId),
           save: () =>
-            sql`UPDATE thread SET ${sql.update({ head: head.commit, changed: head.changed ? 1 : 0 })} WHERE id = ${threadId}`.pipe(
+            sql`UPDATE thread SET ${sql.update({ head: head.commit, changed: head.changed ? 1 : 0, visited_branches: JSON.stringify(visited) })} WHERE id = ${threadId}`.pipe(
               stored("save the head of a Thread's branch"),
             ),
-          apply: (found) => replaceRow({ ...found, head }),
+          apply: (found) => replaceRow({ ...found, head, visited }),
         })
 
       const readBranch = Effect.fnUntraced(function* (
@@ -839,14 +845,14 @@ export class Threads extends Context.Service<
         return yield* branchLock.exclusive(
           threadId,
           Effect.gen(function* () {
-            const { branch, ...head } = yield* boundHostCall(
+            const { branch, visited, ...head } = yield* boundHostCall(
               host.value.ReadBranch({ folder: row.folder, baseRef }),
             ).pipe(Effect.mapError(asThreadError))
 
             if (branch !== (yield* find(threadId)).thread.branch)
               yield* saveBranch(threadId, { branch })
 
-            yield* saveHead(threadId, head)
+            yield* saveHead(threadId, head, visited)
 
             return Option.some(head)
           }),
@@ -932,7 +938,7 @@ export class Threads extends Context.Service<
           Effect.gen(function* () {
             committed = true
             yield* SubscriptionRef.update(rows, (current) => [
-              { ...placed, thread, branchNaming: purposed.naming, head: null },
+              { ...placed, thread, branchNaming: purposed.naming, head: null, visited: [] },
               ...current,
             ])
             yield* setKeptGoing(id, thread.createdAt)
@@ -1668,6 +1674,13 @@ export class Threads extends Context.Service<
         }),
         settle,
         watch: () => placed.pipe(Stream.map((current) => current.map(({ thread }) => thread))),
+        visitedBranches: () =>
+          rowChanges.pipe(
+            Stream.map(
+              (current) => new Map(current.map(({ thread, visited }) => [thread.id, visited])),
+            ),
+            Stream.changesWith(sameVisited),
+          ),
         heads: () =>
           rowChanges.pipe(
             Stream.map((current) => new Map(current.map(({ thread, head }) => [thread.id, head]))),

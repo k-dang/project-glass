@@ -9,14 +9,14 @@ import {
   type ThreadStanding,
   type TurnEnd,
 } from "@glass/contracts"
-import { DateTime, Predicate } from "effect"
+import { Array as Arr, DateTime, Predicate } from "effect"
 
 export interface SettlementFacts {
   readonly thread: Pick<Thread, "lead" | "forReview">
   readonly waiting: boolean
   readonly running: boolean
   readonly backgrounded: boolean
-  readonly pullRequest: ThreadPullRequest["state"] | undefined
+  readonly pullRequests: ReadonlyArray<ThreadPullRequest["state"]>
   readonly issueDoneAt: DateTime.Utc | undefined
   readonly keptGoing: DateTime.Utc | undefined
   readonly settledByHand: DateTime.Utc | undefined
@@ -27,11 +27,18 @@ export interface StandingFacts extends SettlementFacts {
   readonly lastEndUnseen: boolean
 }
 
-const finishedOnItsOwnAt = ({ pullRequest, issueDoneAt }: SettlementFacts) => {
-  if (pullRequest === undefined) return issueDoneAt
+export const pullRequestsFinishedAt = (pullRequests: ReadonlyArray<ThreadPullRequest["state"]>) => {
+  if (pullRequests.some(Predicate.isTagged("Open"))) return undefined
 
-  return Predicate.isTagged(pullRequest, "Merged") ? pullRequest.mergedAt : undefined
+  const merged = pullRequests.flatMap((state) =>
+    Predicate.isTagged(state, "Merged") ? [state.mergedAt] : [],
+  )
+
+  return Arr.isReadonlyArrayNonEmpty(merged) ? Arr.max(merged, DateTime.Order) : undefined
 }
+
+const finishedOnItsOwnAt = ({ pullRequests, issueDoneAt }: SettlementFacts) =>
+  pullRequests.length === 0 ? issueDoneAt : pullRequestsFinishedAt(pullRequests)
 
 const finishedAt = (facts: SettlementFacts) => {
   const onItsOwn = finishedOnItsOwnAt(facts)

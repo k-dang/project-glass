@@ -11,9 +11,9 @@ work starts. A Started work update is an Update like any other, and it moves the
 The `glass` Source has two subjects: a Thread and the Agent review of a PR. A Thread reports
 `ThreadFinished`, `ThreadFailed` with the reason, `ThreadAsked` with the Question's text and choices
 when its agent asks a Question, `ThreadWaiting` when it waits on a Permission request, and
-`ThreadPullRequestMerged` or `ThreadPullRequestClosed` when the Thread's PR ends, once for each PR.
+`ThreadPullRequestMerged` or `ThreadPullRequestClosed` when one of the Thread's PRs ends, once for each PR.
 These name the Thread rather than repeat GitHub's `PullRequestMerged` and `PullRequestClosed`: the
-starter subscribes to the Thread, whose PR isn't known when the work starts and can change, and the
+starter subscribes to the Thread, whose PRs aren't known when the work starts, and the
 PR's end is what settles its Issue. A Turn the user stopped reports nothing. A finish reports
 `ThreadFinished` only when it carries news: it is the Thread's first, the Thread wrote a new report
 or its branch moved past its report since the last one reported, or a Turn someone sent it ran

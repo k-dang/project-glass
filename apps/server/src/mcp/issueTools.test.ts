@@ -8,6 +8,7 @@ import {
   listValues,
 } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
+import { VIEWER } from "../../test/fakePullRequest"
 import { issuePullRequestFor } from "../../test/threadWithPullRequest"
 import {
   calledBy,
@@ -172,6 +173,7 @@ describe("A Lead's Issues", () => {
       const pullRequest = f.github.seedPullRequest({
         owner: "glass-demo",
         repo: "greeter",
+        author: VIEWER.login,
         number: 7,
         headBranch: thread.branch!,
         base: { sha: "b0", files: {} },

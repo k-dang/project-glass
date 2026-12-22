@@ -1,8 +1,8 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
-import { type ThreadPlace, type ThreadPullRequest } from "@glass/contracts"
+import { referenceKey, type ThreadPlace, type ThreadPullRequest } from "@glass/contracts"
 import { cn } from "cn"
-import { Predicate } from "effect"
-import { FolderGit2, GitBranch, GitPullRequest, Package, PanelTop } from "lucide-react"
+import { Array as Arr, Result } from "effect"
+import { ChevronDown, ChevronUp, FolderGit2, GitBranch, Package, PanelTop } from "lucide-react"
 import {
   createContext,
   type ReactNode,
@@ -14,9 +14,17 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { InBackground } from "./inBackground"
-import { ThreadPullRequestLink, PullRequestLink, PullRequestStatusIcon } from "./ThreadPullRequest"
+import {
+  currentPullRequest,
+  isOpen,
+  pullRequestLabel,
+  PullRequestLink,
+  PullRequestStatusIcon,
+  ThreadPullRequestLink,
+} from "./ThreadPullRequest"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { threadDetailsPinnedAtom, placeIcons, placeNames } from "./threadsArea"
 
@@ -96,7 +104,7 @@ export interface Details {
   repository: string | undefined
   branch: string | undefined
   baseBranch: string | null
-  pullRequest: ThreadPullRequest | undefined
+  pullRequests: ReadonlyArray<ThreadPullRequest>
   subscriptions: ReactNode
   localSkills: boolean
   actions: ReactNode
@@ -125,9 +133,7 @@ export function ThreadFrame(props: {
   const header = (
     <header className="flex min-w-0 flex-auto items-center gap-2 pr-3 pl-2 text-sm">
       <div className="flex min-w-0 flex-1 items-center gap-2">{props.heading}</div>
-      {details?.pullRequest !== undefined && (
-        <ThreadPullRequestLink pullRequest={details.pullRequest} />
-      )}
+      {details !== null && <ThreadPullRequestLink pullRequests={details.pullRequests} />}
       {details !== null &&
         (pins ? (
           <Button
@@ -212,9 +218,7 @@ function ThreadDetails(props: Details) {
             {props.branch !== undefined && <span className="truncate">{props.branch}</span>}
             <span className="ml-auto shrink-0 text-muted-foreground">from {props.baseBranch}</span>
           </div>
-          {props.pullRequest !== undefined && (
-            <DetailsPullRequestLink pullRequest={props.pullRequest} />
-          )}
+          <DetailsPullRequests pullRequests={props.pullRequests} />
         </>
       )}
       {props.subscriptions}
@@ -229,6 +233,36 @@ function ThreadDetails(props: Details) {
   )
 }
 
+const detailsRow = (pullRequest: ThreadPullRequest) => (
+  <DetailsPullRequestLink key={referenceKey(pullRequest.ref)} pullRequest={pullRequest} />
+)
+
+function DetailsPullRequests(props: { pullRequests: ReadonlyArray<ThreadPullRequest> }) {
+  const [showsAll, setShowsAll] = useState(false)
+  const current = currentPullRequest(props.pullRequests)
+
+  const [shown, folded] = Arr.partition(props.pullRequests, (pullRequest) =>
+    isOpen(pullRequest) || pullRequest === current
+      ? Result.succeed(pullRequest)
+      : Result.fail(pullRequest),
+  )
+
+  return (
+    <>
+      {shown.map(detailsRow)}
+      {folded.length > 0 && (
+        <Collapsible open={showsAll} onOpenChange={setShowsAll}>
+          <CollapsibleContent>{folded.map(detailsRow)}</CollapsibleContent>
+          <CollapsibleTrigger className={cn(fact, actionRow, "text-muted-foreground")}>
+            {showsAll ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+            {showsAll ? "Show less" : `Show ${folded.length} more`}
+          </CollapsibleTrigger>
+        </Collapsible>
+      )}
+    </>
+  )
+}
+
 function DetailsPullRequestLink(props: { pullRequest: ThreadPullRequest }) {
   const close = use(ClosePopover)
   const { pullRequest } = props
@@ -238,13 +272,10 @@ function DetailsPullRequestLink(props: { pullRequest: ThreadPullRequest }) {
       href={pullRequest.url}
       pullRequest={pullRequest.ref}
       onClick={close}
+      aria-label={`${pullRequest.title}, ${pullRequestLabel(pullRequest)}`}
       className={cn(fact, actionRow)}
     >
-      {Predicate.isTagged(pullRequest.state, "Open") ? (
-        <GitPullRequest aria-hidden className="text-muted-foreground" />
-      ) : (
-        <PullRequestStatusIcon state={pullRequest.state} className="size-3.5" />
-      )}
+      <PullRequestStatusIcon state={pullRequest.state} className="size-3.5" />
       <span className="truncate">{pullRequest.title}</span>
       <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">
         #{pullRequest.ref.number}

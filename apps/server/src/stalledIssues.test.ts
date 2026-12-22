@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
 import {
   EverySchedule,
-  FollowedRepository,
   OnceSchedule,
+  PullRequestOpen,
   PullRequestRef,
   ScheduleSubject,
   ThreadFinishedEvent,
+  ThreadPullRequest,
   ThreadSubject,
   TurnDone,
   TurnEnded,
@@ -19,9 +20,9 @@ import { until } from "../test/until"
 import { EventLog } from "./EventLog"
 import { endedOnce } from "./GlassSource"
 import { Issues } from "./Issues"
-import { type Mirror, PullRequestMirror } from "./PullRequestMirror"
 import { issueKey, type Stalled, stalledIssues } from "./stalledIssues"
 import { Subscriptions } from "./Subscriptions"
+import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 import { deliveredOf, GIVES_UP_AFTER } from "./updateDelivery"
@@ -31,44 +32,16 @@ const LEAD = "thread"
 
 const WORKER = "worker"
 
-const BRANCH = "feature/french"
-
 const at = DateTime.makeUnsafe("2026-11-28T17:00:00Z")
 
-const mirrorWithOpenPullRequest = (headBranch: string): Mirror => ({
-  viewer: "kevin",
-  teams: [],
-  repositories: [
-    {
-      repository: new FollowedRepository({ owner: "glass-demo", repo: "greeter" }),
-      fullyReadAt: at,
-      syncedAt: at,
-      pullRequests: [
-        {
-          id: "PR_7",
-          ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 }),
-          url: "https://github.com/glass-demo/greeter/pull/7",
-          title: "Greet in French",
-          author: "kevin",
-          isDraft: false,
-          createdAt: at,
-          updatedAt: at,
-          base: "b0",
-          head: "h7",
-          headBranch,
-          checks: "passing",
-          attention: null,
-          details: null,
-          viewerIsAuthor: true,
-          viewerHasDrafts: false,
-          viewerHasSubmittedReview: false,
-          requestedUsers: [],
-          requestedTeams: [],
-        },
-      ],
-    },
-  ],
-})
+const openPullRequestOf = (threadId: string) =>
+  new ThreadPullRequest({
+    threadId,
+    ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 }),
+    url: "https://github.com/glass-demo/greeter/pull/7",
+    title: "Greet in French",
+    state: PullRequestOpen.make({ checks: "passing" }),
+  })
 
 const issueFiledInALeadsTurn = Effect.gen(function* () {
   yield* TestClock.setTime(DateTime.toEpochMillis(at))
@@ -76,17 +49,14 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
   const sql = Context.get(database, SqlClient.SqlClient)
   yield* sql`INSERT INTO lead ${sql.insert({ thread_id: LEAD, mark: "compass" })}`
 
-  const mirror = yield* SubscriptionRef.make<Mirror | undefined>(undefined)
+  const pullRequests = yield* SubscriptionRef.make<ReadonlyArray<ThreadPullRequest>>([])
 
   const services = yield* Layer.build(
     Layer.mergeAll(
       subscriptionServices,
       Issues.layer,
       Layer.mock(Threads)({ watch: () => Stream.succeed([]) }),
-      Layer.mock(PullRequestMirror)({
-        saved: SubscriptionRef.get(mirror),
-        changes: SubscriptionRef.changes(mirror),
-      }),
+      Layer.mock(ThreadPullRequests)({ watch: () => SubscriptionRef.changes(pullRequests) }),
     ).pipe(Layer.provideMerge(Layer.succeedContext(database))),
   )
 
@@ -131,7 +101,6 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
     owner: "glass-demo",
     repo: "greeter",
     base_branch: "main",
-    branch: BRANCH,
     harness: "pi",
     folder: WORKER,
     started_by: LEAD,
@@ -183,8 +152,8 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
     loseLeadsTurn: transcripts
       .advance(LEAD, leadsTurn!, { type: "handOver" })
       .pipe(Effect.andThen(transcripts.advanceThreads([LEAD], { type: "notOnHost" }))),
-    openPullRequestOn: (headBranch: string) =>
-      SubscriptionRef.set(mirror, mirrorWithOpenPullRequest(headBranch)),
+    openPullRequestBy: (threadId: string) =>
+      SubscriptionRef.set(pullRequests, [openPullRequestOf(threadId)]),
     stalledNow: until(stalled).pipe(Effect.map(isStalled)),
     becomesStalled: until(
       SubscriptionRef.changes(latest),
@@ -280,14 +249,14 @@ describe("an Issue in progress", () => {
     Effect.gen(function* () {
       const f = yield* issueFiledInALeadsTurn
       yield* f.startWorker
-      yield* f.openPullRequestOn(BRANCH)
+      yield* f.openPullRequestBy(WORKER)
       yield* f.endTurn(LEAD)
       yield* f.recordFinish(yield* f.endTurn(WORKER))
       yield* f.startLeadsUpdate
       yield* f.endTurn(LEAD)
       assert.isFalse(yield* f.stalledNow)
 
-      yield* f.openPullRequestOn("feature/german")
+      yield* f.openPullRequestBy("another")
       yield* f.becomesStalled
     }),
   )

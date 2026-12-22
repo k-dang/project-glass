@@ -6,11 +6,11 @@ import {
   type ThreadStanding,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Match, Option, Predicate } from "effect"
+import { Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { CircleCheck, CircleDashed, CircleHelp, GitPullRequest } from "lucide-react"
 import { mergedLabel, type StatusLabel, turnEndingLooks } from "./status"
-import { threadPullRequestsAtom, threadStandingsAtom } from "./threadsArea"
+import { pullRequestsOfThreadAtom, threadStandingsAtom } from "./threadsArea"
 
 export const waitingLook: StatusLabel = {
   label: "Waiting on you",
@@ -34,18 +34,18 @@ const pullRequestOpenLook: StatusLabel = {
   tone: "text-added",
 }
 
-export const pullRequestLook = (state: ThreadPullRequest["state"] | undefined) =>
-  Match.value(state).pipe(
-    Match.when(Predicate.isTagged("Merged"), () => mergedLook),
-    Match.when(Predicate.isTagged("Open"), () => pullRequestOpenLook),
-    Match.orElse(() => finishedLook),
-  )
+export const pullRequestsLook = (pullRequests: ReadonlyArray<ThreadPullRequest>) => {
+  const some = (tag: ThreadPullRequest["state"]["_tag"]) =>
+    pullRequests.some(({ state }) => Predicate.isTagged(state, tag))
+
+  if (some("Open")) return pullRequestOpenLook
+
+  return some("Merged") ? mergedLook : finishedLook
+}
 
 const noStandings: ReadonlyMap<string, ThreadStanding> = new Map()
 
 const idle = StandingIdle.make({ ended: null, unseen: false })
-
-export const noPullRequests: ReadonlyMap<string, ThreadPullRequest> = new Map()
 
 export const waitingRequests = (waiting: InboxThread | undefined): ReadonlyArray<RequestPart> =>
   waiting?.reasons.flatMap((reason) =>
@@ -88,8 +88,8 @@ export const activeLookOf = (standing: ThreadStanding): StatusLabel | null => {
 
 export const lookOf = (
   standing: ThreadStanding,
-  pullRequest: ThreadPullRequest["state"] | undefined,
-): StatusLabel => activeLookOf(standing) ?? pullRequestLook(pullRequest)
+  pullRequests: ReadonlyArray<ThreadPullRequest>,
+): StatusLabel => activeLookOf(standing) ?? pullRequestsLook(pullRequests)
 
 const standingMapAtom = Atom.make((get) =>
   Option.getOrElse(AsyncResult.value(get(threadStandingsAtom)), () => noStandings),
@@ -115,13 +115,9 @@ export const settledThreadsAtom = Atom.make(
 
 export const standingLooksAtom = Atom.make((get) => {
   const standingOf = get(standingsAtom)
+  const pullRequestsOf = get(pullRequestsOfThreadAtom)
 
-  const pullRequests = Option.getOrElse(
-    AsyncResult.value(get(threadPullRequestsAtom)),
-    () => noPullRequests,
-  )
-
-  return (threadId: string) => lookOf(standingOf(threadId), pullRequests.get(threadId)?.state)
+  return (threadId: string) => lookOf(standingOf(threadId), pullRequestsOf(threadId))
 })
 
 export function StandingIcon(props: { look: StatusLabel; className?: string }) {

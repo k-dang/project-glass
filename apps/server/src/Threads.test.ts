@@ -49,6 +49,9 @@ import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
 import { gitIn } from "../test/gitRepositories"
 import { isolatedHome } from "../test/harness"
 import { watchSettledIds, watchWorkingIds } from "../test/standings"
+import { moveBranch } from "../test/syntheticCheckout"
+import { greeterPullRequest, threadWithPullRequest } from "../test/threadWithPullRequest"
+import { minutesFromNow } from "../test/pullRequestUpdates"
 import { until } from "../test/until"
 
 const settledIds = (
@@ -497,6 +500,7 @@ it.live("finds a Thread's PR from the branch its agent left checked out, not a f
     const fromBranch = {
       owner: "glass-demo",
       repo: "greeter",
+      author: VIEWER.login,
       headBranch: "feature/greeting",
       base: { sha: "b0", files: {} },
       head: { sha: "h1", files: {} },
@@ -576,6 +580,7 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
     const merged = {
       owner: "glass-demo",
       repo: "greeter",
+      author: VIEWER.login,
       state: "MERGED",
       base: { sha: "b0", files: {} },
       head: { sha: "h1", files: {} },
@@ -628,6 +633,116 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
     yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (found) =>
       found.some(({ threadId, ref }) => threadId === later.id && ref.number === 10),
     )
+  }),
+)
+
+it.live(
+  "tracks every PR a Thread opens in one Turn, and settles it once all ended and one merged",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsWithGit
+      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+      const thread = yield* f.start("hold:first")
+      yield* f.transcript(thread.id, holding)
+
+      const open = Effect.fnUntraced(function* (number: number, author: string = VIEWER.login) {
+        const headBranch = `feature/part-${number}`
+        gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", headBranch)
+
+        return f.github.seedPullRequest({
+          ...greeterPullRequest(number, headBranch),
+          author,
+          createdAt: yield* minutesFromNow(number),
+        })
+      })
+
+      yield* open(6, "colleague")
+      const first = yield* open(7)
+      const second = yield* open(8)
+      const third = yield* open(9)
+      f.github.seedPullRequest({
+        ...greeterPullRequest(10, "feature/part-9"),
+        createdAt: yield* minutesFromNow(10),
+        state: "MERGED",
+      })
+      yield* f.release("first")
+
+      const states = (client: typeof f.client, ...expected: ReadonlyArray<string>) =>
+        until(
+          client.WatchThreadPullRequests().pipe(
+            listValues,
+            Stream.map((listed) => listed.map(({ ref, state }) => `${ref.number} ${state._tag}`)),
+          ),
+          (listed) => listed.join() === expected.join(),
+          expected.join(),
+        )
+
+      yield* states(f.client, "7 Open", "8 Open", "9 Open", "10 Merged")
+      yield* until(
+        f.client.WatchSubscriptions({ subscriber: thread.id }),
+        (subscriptions) => subscriptions.length === 3,
+        "a Subscription to each PR",
+      )
+
+      third.edit({ state: "MERGED" })
+      yield* f.client.ListPullRequests()
+      yield* states(f.client, "7 Open", "8 Open", "9 Merged", "10 Merged")
+      assert.notInclude(yield* until(watchSettledIds(f.client)), thread.id)
+
+      first.edit({ state: "MERGED" })
+      second.edit({ state: "CLOSED" })
+      yield* f.client.ListPullRequests()
+      yield* states(f.client, "7 Merged", "8 Closed", "9 Merged", "10 Merged")
+      yield* settledIds(f, (ids) => ids.includes(thread.id))
+
+      yield* states(yield* f.restart, "7 Merged", "8 Closed", "9 Merged", "10 Merged")
+    }),
+)
+
+it.live("keeps a branch's merged PR beside the next one opened from it", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+    f.pullRequest.edit({ state: "MERGED" })
+    yield* f.client.ListPullRequests()
+    yield* settledIds(f, (ids) => ids.includes(f.thread.id))
+
+    f.github.seedPullRequest(greeterPullRequest(8, f.thread.branch!))
+    yield* f.client.ListPullRequests()
+
+    const listed = yield* until(
+      f.client.WatchThreadPullRequests().pipe(listValues),
+      (found) => found.length === 2,
+    )
+
+    assert.deepStrictEqual(
+      listed.map(({ ref, state }) => [ref.number, state._tag]),
+      [
+        [7, "Merged"],
+        [8, "Open"],
+      ],
+    )
+    yield* settledIds(f, (ids) => !ids.includes(f.thread.id))
+  }),
+)
+
+it.live("settles a Thread whose PR merged after its branch was renamed", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+    moveBranch(f.worktree(f.thread.id), { branch: "feature/renamed" })
+    yield* f.client.SendMessage({
+      threadId: f.thread.id,
+      message: "Carry on",
+      images: [],
+      feedback: [],
+    })
+    yield* f.transcript(f.thread.id, settled(2))
+    yield* until(f.client.WatchThreads().pipe(threadLists), (threads) =>
+      threads.some(({ id, branch }) => id === f.thread.id && branch === "feature/renamed"),
+    )
+
+    f.pullRequest.edit({ state: "MERGED" })
+    yield* f.client.ListPullRequests()
+    yield* settledIds(f, (ids) => ids.includes(f.thread.id))
   }),
 )
 
@@ -739,6 +854,7 @@ ${toDoMention({ id: 1, title: "Fix spacing" })}`)
     const pr = f.github.seedPullRequest({
       owner: "glass-demo",
       repo: "greeter",
+      author: VIEWER.login,
       number: 7,
       headBranch: thread.branch!,
       base: { sha: "b0", files: {} },
@@ -780,6 +896,7 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
     const pr = f.github.seedPullRequest({
       owner: "glass-demo",
       repo: "greeter",
+      author: VIEWER.login,
       number: 7,
       headBranch: thread.branch!,
       base: { sha: "b0", files: {} },
@@ -932,6 +1049,7 @@ it.live("never settles a Lead, though its PR merged", () =>
         return f.github.seedPullRequest({
           owner: "glass-demo",
           repo: "greeter",
+          author: VIEWER.login,
           number,
           headBranch: branch!,
           base: { sha: "b0", files: {} },
@@ -979,6 +1097,7 @@ it.live(
         const pr = f.github.seedPullRequest({
           owner: "glass-demo",
           repo: "greeter",
+          author: VIEWER.login,
           number,
           headBranch: thread.branch!,
           base: { sha: "b0", files: {} },

@@ -1,12 +1,14 @@
 import {
-  type PullRequestRef,
-  type Thread,
-  ThreadPullRequest,
+  PullRequestEnded,
   PullRequestOpen,
+  PullRequestRef,
   referenceKey,
   repositoryKey,
+  type Thread,
+  ThreadPullRequest,
 } from "@glass/contracts"
 import {
+  Array as Arr,
   Context,
   DateTime,
   Effect,
@@ -15,16 +17,25 @@ import {
   Ref,
   Schema,
   Stream,
+  Struct,
   SubscriptionRef,
 } from "effect"
+import { SqlClient } from "effect/sql"
 import type { Branch, EndedPullRequest } from "./github/branchPullRequests"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { Threads } from "./Threads"
 import { PullRequestLists } from "./PullRequestLists"
-import { type Mirror, mirrorOf, PullRequestMirror } from "./PullRequestMirror"
+import {
+  leftTheMirror,
+  type Mirror,
+  mirroredPullRequest,
+  mirrorOf,
+  PullRequestMirror,
+} from "./PullRequestMirror"
 import { Transcripts } from "./Transcripts"
 import { annotateUnit, withUnit } from "./wideEvents"
+import { WriteLock } from "./writeLock"
 import { warn } from "./diagnosticLog"
 
 export const issueThreadPullRequests = (
@@ -44,116 +55,228 @@ export const issueThreadPullRequests = (
   )
 }
 
+const SavedPullRequest = Schema.Struct({
+  threadId: Schema.String,
+  ref: PullRequestRef,
+  branch: Schema.String,
+  url: Schema.String,
+  title: Schema.String,
+  openedAt: Schema.DateTimeUtcFromString,
+  ended: Schema.NullOr(PullRequestEnded),
+})
+
+type SavedPullRequest = typeof SavedPullRequest.Type
+
+const StoredPullRequest = Schema.Struct({
+  ...Struct.omit(SavedPullRequest.fields, ["ref", "ended"]),
+  ...PullRequestRef.fields,
+  ended: Schema.NullOr(Schema.fromJsonString(PullRequestEnded)),
+})
+
+const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredPullRequest))
+
+const encodeEnded = Schema.encodeSync(Schema.fromJsonString(PullRequestEnded))
+
+const sameSaved = Schema.toEquivalence(SavedPullRequest)
+
 const sameList = Schema.toEquivalence(Schema.Array(ThreadPullRequest))
 
-type Ended = ReadonlyMap<string, EndedPullRequest>
+const savedLock = WriteLock.single("ThreadPullRequests.save")
+
+type Visited = ReadonlyMap<string, ReadonlyArray<string>>
+
+type Saved = ReadonlyMap<string, SavedPullRequest>
+
+type Ended = ReadonlyMap<string, ReadonlyArray<EndedPullRequest>>
 
 const branchKey = ({ repository, branch }: Branch) => `${repositoryKey(repository)}#${branch}`
 
-const branchOf = ({ repository, branch }: Thread): Branch | undefined =>
-  branch === null ? undefined : { repository, branch }
+export const threadPullRequestKey = ({
+  threadId,
+  ref,
+}: Pick<SavedPullRequest, "threadId" | "ref">) => `${threadId}:${referenceKey(ref)}`
 
-const openPullRequestOf = (mirror: Mirror, { repository, branch }: Branch) =>
+const byKey = (pullRequests: ReadonlyArray<SavedPullRequest>): Saved =>
+  new Map(pullRequests.map((pullRequest) => [threadPullRequestKey(pullRequest), pullRequest]))
+
+const branchesOf = (
+  { id, repository, branch, baseBranch }: Thread,
+  visited: Visited,
+  known: ReadonlyArray<SavedPullRequest>,
+): ReadonlyArray<Branch> =>
+  Arr.dedupe([
+    ...(branch === null ? [] : [branch]),
+    ...(visited.get(id) ?? []),
+    ...known.map((pullRequest) => pullRequest.branch),
+  ])
+    .filter((name) => name !== baseBranch)
+    .map((name) => ({ repository, branch: name }))
+
+const byThread = (saved: Saved) => Arr.groupBy(saved.values(), ({ threadId }) => threadId)
+
+const openOn = (mirror: Mirror, { repository, branch }: Branch) =>
   mirrorOf(mirror, repository)?.pullRequests.find((pr) => pr.headBranch === branch)
 
-export const pullRequestsOpenedBy = (threads: ReadonlyArray<Thread>, mirror: Mirror | undefined) =>
-  threads.flatMap((thread) => {
-    const branch = branchOf(thread)
-
-    const open =
-      mirror === undefined || branch === undefined ? undefined : openPullRequestOf(mirror, branch)
-
-    return open !== undefined && DateTime.isGreaterThanOrEqualTo(open.createdAt, thread.createdAt)
-      ? [{ threadId: thread.id, pullRequest: open.ref, openedAt: open.createdAt }]
-      : []
-  })
-
 interface Lookup extends Branch {
-  readonly since: DateTime.Utc
+  readonly threadId: string
 }
+
+const lookupKey = (lookup: Lookup) => `${lookup.threadId}:${branchKey(lookup)}`
 
 const endedLookups = (
   threads: ReadonlyArray<Thread>,
-  mirror: Mirror | undefined,
+  visited: Visited,
+  mirror: Mirror,
+  saved: Saved,
 ): ReadonlyArray<Lookup> => {
-  if (mirror === undefined) return []
+  const savedOf = byThread(saved)
 
-  const lookups = new Map<string, Lookup>()
+  return threads
+    .filter(({ repository }) => mirrorOf(mirror, repository) !== undefined)
+    .flatMap((thread) => {
+      const ofThread = savedOf[thread.id] ?? []
 
-  for (const thread of threads) {
-    const branch = branchOf(thread)
+      return branchesOf(thread, visited, ofThread)
+        .filter((branch) => {
+          const known = ofThread.filter((pullRequest) => pullRequest.branch === branch.branch)
 
-    if (
-      branch !== undefined &&
-      branch.branch !== thread.baseBranch &&
-      mirrorOf(mirror, branch.repository) !== undefined &&
-      openPullRequestOf(mirror, branch) === undefined
-    ) {
-      const since = lookups.get(branchKey(branch))?.since ?? thread.createdAt
-
-      lookups.set(branchKey(branch), { ...branch, since: DateTime.max(since, thread.createdAt) })
-    }
-  }
-
-  return [...lookups.values()]
+          return (
+            known.length === 0 ||
+            branch.branch === thread.branch ||
+            known.some(({ ref, ended }) => ended === null && leftTheMirror(mirror, ref))
+          )
+        })
+        .map((branch) => ({ ...branch, threadId: thread.id }))
+    })
 }
 
-const endedSince = (since: DateTime.Utc, ended: EndedPullRequest | undefined) =>
-  ended !== undefined && DateTime.isGreaterThanOrEqualTo(ended.createdAt, since) ? ended : undefined
+const pullRequestsToSave = (
+  threads: ReadonlyArray<Thread>,
+  visited: Visited,
+  mirror: Mirror,
+  ended: Ended,
+  saved: Saved,
+): ReadonlyArray<SavedPullRequest> => {
+  const savedOf = byThread(saved)
 
-const pullRequestsOf = (
+  return threads
+    .flatMap((thread) =>
+      branchesOf(thread, visited, savedOf[thread.id] ?? []).flatMap((branch) => {
+        const open = openOn(mirror, branch)
+
+        const found = [
+          ...(ended.get(branchKey(branch)) ?? []),
+          ...(open === undefined ? [] : [{ ...open, state: null }]),
+        ]
+
+        return found.flatMap(({ ref, url, title, createdAt, viewerIsAuthor, state }) =>
+          viewerIsAuthor && DateTime.isGreaterThanOrEqualTo(createdAt, thread.createdAt)
+            ? {
+                threadId: thread.id,
+                ref,
+                branch: branch.branch,
+                url,
+                title,
+                openedAt: createdAt,
+                ended: state,
+              }
+            : [],
+        )
+      }),
+    )
+    .filter((pullRequest) => {
+      const before = saved.get(threadPullRequestKey(pullRequest))
+
+      return before === undefined || !sameSaved(before, pullRequest)
+    })
+}
+
+const listOf = (
   threads: ReadonlyArray<Thread>,
   mirror: Mirror | undefined,
-  ended: Ended,
-): ReadonlyArray<ThreadPullRequest> =>
-  mirror === undefined
-    ? []
-    : threads.flatMap((thread) => {
-        const branch = branchOf(thread)
+  saved: Saved,
+): ReadonlyArray<ThreadPullRequest> => {
+  const savedOf = byThread(saved)
 
-        if (branch === undefined) return []
+  return threads.flatMap(({ id: threadId, repository, branch }) => {
+    const kept = (savedOf[threadId] ?? []).map(({ ref, url, title, openedAt, ended }) => {
+      const open = mirror === undefined ? undefined : mirroredPullRequest(mirror, ref)
 
-        const open = openPullRequestOf(mirror, branch)
+      return {
+        ref,
+        url,
+        title,
+        openedAt,
+        state: ended ?? PullRequestOpen.make({ checks: open?.checks ?? "unavailable" }),
+      }
+    })
 
-        const found =
-          open === undefined
-            ? endedSince(thread.createdAt, ended.get(branchKey(branch)))
-            : { ...open, state: PullRequestOpen.make({ checks: open.checks }) }
+    const current =
+      mirror === undefined || branch === null ? undefined : openOn(mirror, { repository, branch })
 
-        return found === undefined
-          ? []
-          : [
-              new ThreadPullRequest({
-                threadId: thread.id,
-                ref: found.ref,
-                url: found.url,
-                title: found.title,
-                state: found.state,
-              }),
-            ]
-      })
+    const passing =
+      current === undefined || saved.has(threadPullRequestKey({ threadId, ref: current.ref }))
+        ? []
+        : [
+            {
+              ...current,
+              openedAt: current.createdAt,
+              state: PullRequestOpen.make({ checks: current.checks }),
+            },
+          ]
+
+    return Arr.sortWith([...kept, ...passing], ({ openedAt }) => openedAt, DateTime.Order).map(
+      ({ ref, url, title, state }) => new ThreadPullRequest({ threadId, ref, url, title, state }),
+    )
+  })
+}
 
 export class ThreadPullRequests extends Context.Service<
   ThreadPullRequests,
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<ThreadPullRequest>>
-    readonly forThread: (threadId: string) => Effect.Effect<ThreadPullRequest | undefined>
+    readonly ofThread: (threadId: string) => Effect.Effect<ReadonlyArray<ThreadPullRequest>>
   }
 >()("@glass/server/ThreadPullRequests") {
   static readonly layer = Layer.effect(
     ThreadPullRequests,
     Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
       const threads = yield* Threads
       const mirror = yield* PullRequestMirror
       const lists = yield* PullRequestLists
       const transcripts = yield* Transcripts
       const github = yield* GitHubClient
-      const listed = yield* SubscriptionRef.make<ReadonlyArray<ThreadPullRequest>>([])
-      const ended = yield* Ref.make<Ended>(new Map())
 
-      const asked = yield* Ref.make<{ readonly mirrored: Mirror; readonly keys: string } | null>(
-        null,
+      const stored = yield* sql`
+        SELECT thread_id AS threadId, owner, repo, number, branch, url, title,
+          opened_at AS openedAt, ended
+        FROM thread_pull_request
+      `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
+
+      const saved = yield* Ref.make(
+        byKey(
+          stored.map(({ owner, repo, number, ...pullRequest }) => ({
+            ...pullRequest,
+            ref: new PullRequestRef({ owner, repo, number }),
+          })),
+        ),
       )
+
+      const atStart = yield* threads.watch().pipe(Stream.runHead, Effect.orDie)
+
+      const listed = yield* SubscriptionRef.make(
+        listOf(
+          Option.getOrElse(atStart, () => []),
+          yield* mirror.saved,
+          yield* Ref.get(saved),
+        ),
+      )
+
+      const asked = yield* Ref.make<{
+        readonly mirrored: Mirror
+        readonly keys: ReadonlySet<string>
+      } | null>(null)
 
       const afterTurn = (threadId: string) =>
         threads.followBranch(threadId).pipe(
@@ -168,57 +291,98 @@ export class ThreadPullRequests extends Context.Service<
         Effect.forkScoped,
       )
 
-      const lookUpEnded = Effect.fnUntraced(function* (branches: ReadonlyArray<Lookup>) {
-        const known = yield* Ref.get(ended)
+      const lookUpEnded = Effect.fnUntraced(function* (lookups: ReadonlyArray<Lookup>) {
+        const branches = Arr.dedupeWith(lookups, (a, b) => branchKey(a) === branchKey(b))
+        yield* annotateUnit({ ended_lookups: branches.length })
+        const answers = yield* github.endedBranchPullRequests(branches)
 
-        const cached = (lookup: Lookup) => endedSince(lookup.since, known.get(branchKey(lookup)))
-
-        const unknown = branches.filter((branch) => cached(branch) === undefined)
-        yield* annotateUnit({ ended_lookups: unknown.length })
-        const answers = yield* github.endedBranchPullRequests(unknown)
-        const found = new Map(unknown.map((branch, index) => [branchKey(branch), answers[index]]))
-
-        yield* Ref.set(
-          ended,
-          new Map(
-            branches.flatMap((branch) => {
-              const key = branchKey(branch)
-              const pullRequest = cached(branch) ?? found.get(key)
-
-              return pullRequest == null ? [] : [[key, pullRequest] as const]
-            }),
-          ),
-        )
+        return new Map(branches.map((branch, index) => [branchKey(branch), answers[index] ?? []]))
       })
+
+      const save = (
+        current: ReadonlyArray<Thread>,
+        visited: Visited,
+        mirrored: Mirror,
+        ended: Ended,
+      ) =>
+        savedLock.step({
+          check: Ref.get(saved).pipe(
+            Effect.map((before) => pullRequestsToSave(current, visited, mirrored, ended, before)),
+          ),
+          save: (found) =>
+            Effect.when(
+              sql.withTransaction(
+                Effect.forEach(
+                  found,
+                  ({ threadId, ref, branch, url, title, openedAt, ended: end }) => {
+                    const opened = DateTime.formatIso(openedAt)
+
+                    return sql`
+                    INSERT INTO thread_pull_request
+                      (thread_id, owner, repo, number, branch, url, title, opened_at, ended, subscribed)
+                    SELECT id, ${ref.owner}, ${ref.repo}, ${ref.number}, ${branch}, ${url}, ${title},
+                      ${opened}, ${end === null ? null : encodeEnded(end)},
+                      COALESCE(subscribed_through >= ${opened}, 0)
+                    FROM thread WHERE id = ${threadId}
+                    ON CONFLICT DO UPDATE
+                    SET branch = excluded.branch, url = excluded.url, title = excluded.title,
+                      ended = excluded.ended
+                  `
+                  },
+                  { concurrency: 1, discard: true },
+                ),
+              ),
+              Effect.succeed(found.length > 0),
+            ),
+          apply: (found) =>
+            savedLock.held.pipe(
+              Effect.andThen(
+                Ref.update(saved, (before): Saved => new Map([...before, ...byKey(found)])),
+              ),
+            ),
+        })
 
       const publish = Effect.fnUntraced(function* (
         current: ReadonlyArray<Thread>,
+        visited: Visited,
         mirrored: Mirror | undefined,
       ) {
-        const branches = endedLookups(current, mirrored)
+        if (mirrored !== undefined) {
+          const last = yield* Ref.get(asked)
+          const before = last?.mirrored === mirrored ? last.keys : new Set<string>()
 
-        const keys = branches
-          .map((branch) => `${branchKey(branch)}@${DateTime.formatIso(branch.since)}`)
-          .join()
+          const lookups = endedLookups(current, visited, mirrored, yield* Ref.get(saved)).filter(
+            (lookup) => !before.has(lookupKey(lookup)),
+          )
 
-        const last = yield* Ref.get(asked)
+          const ended =
+            lookups.length === 0
+              ? new Map()
+              : yield* lookUpEnded(lookups).pipe(
+                  Effect.provideService(BackgroundGitHubRequest, true),
+                  Effect.catch((error) =>
+                    warn("Couldn't read the Threads' merged and closed PRs", error).pipe(
+                      Effect.as(null),
+                    ),
+                  ),
+                  withUnit("ThreadPullRequests.lookUpEnded"),
+                )
 
-        if (mirrored !== undefined && (last?.mirrored !== mirrored || last.keys !== keys)) {
-          yield* lookUpEnded(branches).pipe(
-            Effect.andThen(Ref.set(asked, { mirrored, keys })),
-            Effect.provideService(BackgroundGitHubRequest, true),
-            Effect.catch((error) =>
-              warn("Couldn't read the Threads' merged and closed PRs", error),
-            ),
-            withUnit("ThreadPullRequests.lookUpEnded"),
+          const keys = new Set([...before, ...lookups.map(lookupKey)])
+
+          yield* save(current, visited, mirrored, ended ?? new Map()).pipe(
+            Effect.andThen(ended === null ? Effect.void : Ref.set(asked, { mirrored, keys })),
+            Effect.catch((error) => warn("Couldn't save the Threads' PRs", error)),
           )
         }
 
-        yield* SubscriptionRef.set(listed, pullRequestsOf(current, mirrored, yield* Ref.get(ended)))
+        yield* SubscriptionRef.set(listed, listOf(current, mirrored, yield* Ref.get(saved)))
       })
 
-      yield* Stream.zipLatest(threads.watch(), mirror.changes).pipe(
-        Stream.switchMap(([current, mirrored]) => Stream.fromEffect(publish(current, mirrored))),
+      yield* Stream.zipLatestAll(threads.watch(), threads.visitedBranches(), mirror.changes).pipe(
+        Stream.switchMap(([current, visited, mirrored]) =>
+          Stream.fromEffect(publish(current, visited, mirrored)),
+        ),
         Stream.runDrain,
         Effect.catchCause((cause) => warn("Stopped following the Threads' PRs", cause)),
         Effect.forkScoped,
@@ -226,9 +390,10 @@ export class ThreadPullRequests extends Context.Service<
 
       return ThreadPullRequests.of({
         watch: () => SubscriptionRef.changes(listed).pipe(Stream.changesWith(sameList)),
-        forThread: Effect.fnUntraced(function* (threadId) {
-          return (yield* SubscriptionRef.get(listed)).find((pr) => pr.threadId === threadId)
-        }),
+        ofThread: (threadId) =>
+          SubscriptionRef.get(listed).pipe(
+            Effect.map((all) => all.filter((pr) => pr.threadId === threadId)),
+          ),
       })
     }),
   )

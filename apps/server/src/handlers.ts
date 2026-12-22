@@ -13,7 +13,7 @@ import { ActivityLog } from "./ActivityLog"
 import { CliAccess } from "./access"
 import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
-import { ThreadPullRequests } from "./ThreadPullRequests"
+import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
 import { Reports } from "./Reports"
 import { Threads } from "./Threads"
 import { Issues } from "./Issues"
@@ -50,7 +50,7 @@ const standingChanges = listChanges(ListedStanding, ({ threadId }) => threadId)
 
 const issueChanges = listChanges(Issue, issueKey)
 
-const associationChanges = listChanges(ThreadPullRequest, ({ threadId }) => threadId)
+const associationChanges = listChanges(ThreadPullRequest, threadPullRequestKey)
 
 const toDoChanges = listChanges(ToDo, ({ id }) => id)
 

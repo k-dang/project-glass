@@ -43,6 +43,7 @@ import { EventLog } from "./EventLog"
 import { Subscriptions } from "./Subscriptions"
 import { Continues } from "./updateDelivery"
 import { watchSettledIds } from "../test/standings"
+import { moveBranch } from "../test/syntheticCheckout"
 import { until } from "../test/until"
 
 type Fixture = Effect.Success<typeof threadsFixture>
@@ -90,6 +91,22 @@ it.live(
       assert.deepStrictEqual(yield* subscriptionsOf(f, f.thread.id, () => true), [])
       assert.deepStrictEqual(yield* subscriptionsOf(f, earlier.thread.id, () => true), [])
     }),
+)
+
+it.live("subscribes a Thread to a PR it finds after a newer one", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+    yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 1)
+
+    f.github.seedPullRequest({
+      ...greeterPullRequest(6, "feature/earlier"),
+      createdAt: DateTime.formatIso(f.thread.createdAt),
+    })
+    moveBranch(f.worktree(f.thread.id), { visited: ["feature/earlier"] })
+    yield* f.send(f.thread.id, "Go on")
+
+    yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 2)
+  }),
 )
 
 it.live("ends a Thread's Subscriptions when the user settles it", () =>

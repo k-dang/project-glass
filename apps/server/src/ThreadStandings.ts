@@ -3,10 +3,12 @@ import {
   KeptThread,
   type Thread,
   type ThreadPullRequest,
+  ThreadPullRequestState,
   ThreadsRemoved,
   type ThreadStandingList,
 } from "@glass/contracts"
 import {
+  Array as Arr,
   Context,
   type DateTime,
   Effect,
@@ -44,13 +46,15 @@ const doneIssues = (issues: ReadonlyArray<Issue>): DoneIssues => {
   return done
 }
 
-const statesByThread = (listed: ReadonlyArray<ThreadPullRequest>) =>
-  new Map(listed.map(({ threadId, state }) => [threadId, state] as const))
+const pullRequestsByThread = (listed: ReadonlyArray<ThreadPullRequest>) =>
+  Arr.groupBy(listed, ({ threadId }) => threadId)
 
 interface StandingRow {
   readonly facts: StandingFacts
   readonly listed: ThreadStandingList[number]
 }
+
+const sameStates = Schema.toEquivalence(Schema.Array(ThreadPullRequestState))
 
 const sameFacts = (a: StandingFacts, b: StandingFacts) =>
   a.thread.lead === b.thread.lead &&
@@ -60,7 +64,7 @@ const sameFacts = (a: StandingFacts, b: StandingFacts) =>
   a.backgrounded === b.backgrounded &&
   a.lastEnd === b.lastEnd &&
   a.lastEndUnseen === b.lastEndUnseen &&
-  a.pullRequest === b.pullRequest &&
+  sameStates(a.pullRequests, b.pullRequests) &&
   a.issueDoneAt === b.issueDoneAt &&
   a.keptGoing === b.keptGoing &&
   a.settledByHand === b.settledByHand
@@ -87,7 +91,7 @@ export class ThreadStandings extends Context.Service<
 
       const standings = Stream.zipLatestAll(
         threads.watch().pipe(Stream.orDie),
-        pullRequests.watch().pipe(Stream.map(statesByThread)),
+        pullRequests.watch().pipe(Stream.map(pullRequestsByThread)),
         issues.watch().pipe(Stream.map(doneIssues)),
         transcripts.running,
         transcripts.backgrounded,
@@ -127,7 +131,7 @@ export class ThreadStandings extends Context.Service<
                 backgrounded: backgrounded.has(id),
                 lastEnd: unseen.get(id) ?? ended.get(id),
                 lastEndUnseen: unseen.has(id),
-                pullRequest: states.get(id),
+                pullRequests: (states[id] ?? []).map(({ state }) => state),
                 issueDoneAt:
                   startedBy === null || issue === null
                     ? undefined
@@ -171,10 +175,10 @@ export class ThreadStandings extends Context.Service<
         if (history === undefined) return false
 
         const { thread, keptGoing, settledByHand } = history
-        const pullRequest = yield* pullRequests.forThread(threadId)
+        const opened = yield* pullRequests.ofThread(threadId)
 
         const linked =
-          pullRequest === undefined && thread.startedBy !== null && thread.issue !== null
+          opened.length === 0 && thread.startedBy !== null && thread.issue !== null
             ? yield* issues.lookup(thread.startedBy, thread.issue)
             : undefined
 
@@ -183,7 +187,7 @@ export class ThreadStandings extends Context.Service<
           waiting: (yield* transcripts.waitingNow).has(threadId),
           running: (yield* transcripts.runningNow).has(threadId),
           backgrounded: (yield* transcripts.backgroundedNow).has(threadId),
-          pullRequest: pullRequest?.state,
+          pullRequests: opened.map(({ state }) => state),
           issueDoneAt: linked === undefined ? undefined : doneAt(linked),
           keptGoing,
           settledByHand,

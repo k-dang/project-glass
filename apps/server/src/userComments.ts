@@ -37,6 +37,9 @@ export const withoutAgentComments = Effect.map(SqlClient.SqlClient, (sql) => {
         WHERE owner = ${pullRequest.owner} COLLATE NOCASE
           AND repo = ${pullRequest.repo} COLLATE NOCASE
           AND branch = ${headBranch}
+        UNION SELECT thread_id FROM thread_pull_request
+        WHERE owner = ${pullRequest.owner} AND repo = ${pullRequest.repo}
+          AND number = ${pullRequest.number}
       )
       SELECT EXISTS (SELECT 1 FROM following WHERE created_at <= ${posted})
         AND NOT EXISTS (

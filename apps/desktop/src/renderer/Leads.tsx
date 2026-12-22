@@ -27,11 +27,12 @@ import { daysBetween } from "./recency"
 import { SidePanel } from "./SidePanel"
 import { finishedLook, StandingIcon, standingLooksAtom, waitingLook, workingLook } from "./standing"
 import { checksLabels, StatusIcon } from "./status"
-import { useThreadPullRequest, useThreadPullRequests } from "./ThreadPullRequest"
+import { currentPullRequest, isOpen, useThreadPullRequests } from "./ThreadPullRequest"
 import {
   changeLeadAtom,
   leadIssuesAtom,
   leadPaneAtom,
+  pullRequestsOfThreadAtom,
   removeThread,
   type ShownIssue,
   threadsAtom,
@@ -107,7 +108,8 @@ const overviewRow =
   "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
 
 function ThreadLine(props: { thread: Thread; look: Look }) {
-  const pullRequest = useThreadPullRequest(props.thread.id)
+  const pullRequests = useThreadPullRequests(props.thread.id)
+  const current = currentPullRequest(pullRequests)
 
   return (
     <Link
@@ -118,9 +120,10 @@ function ThreadLine(props: { thread: Thread; look: Look }) {
     >
       <StandingIcon look={props.look} />
       <span className="min-w-0 flex-1 truncate">{props.thread.name}</span>
-      {pullRequest !== undefined && (
+      {current !== undefined && (
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-          #{pullRequest.ref.number}
+          #{current.ref.number}
+          {pullRequests.length > 1 && ` +${pullRequests.length - 1}`}
         </span>
       )}
     </Link>
@@ -259,14 +262,10 @@ function IssueFold(props: {
   const look = issueLooks[issue.standing._tag]
   const row = useRef<HTMLDivElement>(null)
   const threads = useIssueThreads(issue.leadId, issue.number)
-  const pullRequests = useThreadPullRequests()
+  const pullRequestsOf = useAtomValue(pullRequestsOfThreadAtom)
 
   const numbers = new Set(
-    threads.flatMap(({ id }) => {
-      const pullRequest = pullRequests.get(id)
-
-      return pullRequest === undefined ? [] : [`#${pullRequest.ref.number}`]
-    }),
+    threads.flatMap(({ id }) => pullRequestsOf(id).map(({ ref }) => `#${ref.number}`)),
   )
 
   useEffect(() => {
@@ -329,15 +328,8 @@ function Overview(props: LeadWork) {
   const { lead, issues, started, now } = props
   const { requests, issues: asked, asks } = useAtomValue(leadRequestsAtom(lead.id))
 
-  const pullRequests = useThreadPullRequests()
-
-  const open = started.flatMap(({ id }) => {
-    const pullRequest = pullRequests.get(id)
-
-    return pullRequest !== undefined && Predicate.isTagged(pullRequest.state, "Open")
-      ? [pullRequest]
-      : []
-  })
+  const pullRequestsOf = useAtomValue(pullRequestsOfThreadAtom)
+  const open = started.flatMap(({ id }) => pullRequestsOf(id).filter(isOpen))
 
   const going = issues.filter(
     ({ standing, number }) =>

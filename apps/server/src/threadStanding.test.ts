@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import {
+  PullRequestClosed,
   PullRequestMerged,
   PullRequestOpen,
   StandingBackgrounded,
@@ -25,13 +26,17 @@ const resting: StandingFacts = {
   backgrounded: false,
   lastEnd: undefined,
   lastEndUnseen: false,
-  pullRequest: undefined,
+  pullRequests: [],
   issueDoneAt: undefined,
   keptGoing: at("09:00"),
   settledByHand: undefined,
 }
 
 const merged = PullRequestMerged.make({ mergedAt: at("11:00") })
+
+const open = PullRequestOpen.make({ checks: "passing" })
+
+const closed = PullRequestClosed.make({ closedAt: at("11:30") })
 
 const idle = StandingIdle.make({ ended: null, unseen: false })
 
@@ -59,9 +64,9 @@ it("keeps the unseen end of a Thread whose background task still runs", () => {
 
 it("is Idle until it finished after it last kept going", () => {
   assert.deepStrictEqual(standingOf(resting), idle)
-  assert.deepStrictEqual(standingOf({ ...resting, pullRequest: merged }), settled)
+  assert.deepStrictEqual(standingOf({ ...resting, pullRequests: [merged] }), settled)
   assert.deepStrictEqual(
-    standingOf({ ...resting, pullRequest: merged, keptGoing: at("12:00") }),
+    standingOf({ ...resting, pullRequests: [merged], keptGoing: at("12:00") }),
     idle,
   )
   assert.deepStrictEqual(
@@ -74,10 +79,16 @@ it("settles a Thread with no PR once its Issue is done, but never one with an op
   const issueDone = { ...resting, issueDoneAt: at("11:00") }
 
   assert.deepStrictEqual(standingOf(issueDone), settled)
-  assert.deepStrictEqual(
-    standingOf({ ...issueDone, pullRequest: PullRequestOpen.make({ checks: "passing" }) }),
-    idle,
-  )
+  assert.deepStrictEqual(standingOf({ ...issueDone, pullRequests: [open] }), idle)
+})
+
+const withPullRequests = (...pullRequests: StandingFacts["pullRequests"]) =>
+  standingOf({ ...resting, pullRequests })
+
+it("settles a Thread once all its PRs ended and at least one merged", () => {
+  assert.deepStrictEqual(withPullRequests(merged, open), idle)
+  assert.deepStrictEqual(withPullRequests(closed), idle)
+  assert.deepStrictEqual(withPullRequests(merged, closed), settled)
 })
 
 it("never settles a Lead", () => {

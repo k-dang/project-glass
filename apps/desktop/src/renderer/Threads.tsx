@@ -70,7 +70,7 @@ import {
 } from "./threadsArea"
 import { watchedInboxAtom } from "./inboxArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
-import { ThreadPullRequestBadge, useThreadPullRequest } from "./ThreadPullRequest"
+import { ThreadPullRequestBadge, useThreadPullRequests } from "./ThreadPullRequest"
 import { Age } from "./age"
 import { SettledRemovalDialog, settledRemovalAtom } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
@@ -90,7 +90,7 @@ import {
   isBusy,
   isWaitingOnYou,
   markerOf,
-  pullRequestLook,
+  pullRequestsLook,
   settledThreadsAtom,
   StandingIcon,
   standingsAtom,
@@ -764,9 +764,9 @@ function LeadRow(
 
 const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Thread }) {
   const { thread } = props
-  const pullRequest = useThreadPullRequest(thread.id)
+  const pullRequests = useThreadPullRequests(thread.id)
   const active = useAtomValue(standingsAtom, (standingOf) => activeLookOf(standingOf(thread.id)))
-  const look = active ?? pullRequestLook(pullRequest?.state)
+  const look = active ?? pullRequestsLook(pullRequests)
   const standingId = useId()
   const detailsId = useId()
   const PlaceIcon = placeIcons[thread.place._tag]
@@ -811,7 +811,7 @@ const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Th
         <span id={detailsId} className="flex min-w-0 items-center gap-1.5">
           <PlaceIcon aria-hidden className="mr-auto size-3.5 shrink-0" />
           <span className="sr-only">{placeNames[thread.place._tag]}</span>
-          {pullRequest !== undefined && <ThreadPullRequestBadge pullRequest={pullRequest} />}
+          <ThreadPullRequestBadge pullRequests={pullRequests} />
           <AgentHarnessIcon harness={thread.harness} className="size-3 shrink-0" />
           <span className="sr-only">{harnessDefinitions[thread.harness].name}</span>
         </span>
@@ -879,7 +879,7 @@ const ThreadRow = memo(function ThreadRow(
   const originId = useId()
   const harnessId = useId()
   const pullRequestId = useId()
-  const pullRequest = useThreadPullRequest(thread.id)
+  const pullRequests = useThreadPullRequests(thread.id)
 
   const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(thread.id)))
 
@@ -913,7 +913,7 @@ const ThreadRow = memo(function ThreadRow(
         repositoryId,
         ...(marker === null ? [] : [markerId]),
         originId,
-        ...(pullRequest === undefined ? [] : [pullRequestId]),
+        ...(pullRequests.length === 0 ? [] : [pullRequestId]),
         harnessId,
       ].join(" ")}
       className={cn(
@@ -980,9 +980,7 @@ const ThreadRow = memo(function ThreadRow(
           </span>
         )}
         <span className="flex shrink-0 items-center gap-1.5">
-          {pullRequest !== undefined && (
-            <ThreadPullRequestBadge id={pullRequestId} pullRequest={pullRequest} />
-          )}
+          <ThreadPullRequestBadge id={pullRequestId} pullRequests={pullRequests} />
           <AgentHarnessIcon harness={thread.harness} className="size-3" />
           <span id={harnessId} className="sr-only">
             {harnessDefinitions[thread.harness].name}

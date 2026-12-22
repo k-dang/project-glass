@@ -65,7 +65,7 @@ it.live(
                   return []
                 }),
               ),
-            forThread: () => Effect.succeed(undefined),
+            ofThread: () => Effect.succeed([]),
           }),
         ),
       )
