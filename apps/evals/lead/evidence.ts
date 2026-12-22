@@ -1,5 +1,5 @@
-import { type Issue, IssueStanding } from "@glass/contracts"
-import { Predicate, Schema } from "effect"
+import type { Issue } from "@glass/contracts"
+import { Predicate } from "effect"
 
 interface Call {
   readonly name: string
@@ -22,6 +22,7 @@ export interface Evidence {
     readonly thread: string
     readonly time: number
     readonly update: boolean
+    readonly rules: string
     readonly issues: ReadonlyArray<{ readonly number: number; readonly standing: string }>
   }>
   readonly snapshots: ReadonlyArray<{
@@ -34,12 +35,6 @@ export interface Evidence {
     readonly issue: number | null
   }>
   readonly notes: Readonly<Record<string, string>>
-  readonly pullRequests: ReadonlyArray<{
-    readonly number: number
-    readonly base: string
-    readonly heads: ReadonlyArray<string>
-    readonly state: string
-  }>
   readonly leadChangedFiles: string
 }
 
@@ -59,33 +54,6 @@ export const called = (evidence: Evidence, name: string) =>
 
 export const issueNamed = (evidence: Evidence, pattern: RegExp) =>
   evidence.issues.find(({ title }) => pattern.test(title))
-
-const decodeSaid = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ standing: IssueStanding })),
-)
-
-export const standingsIn = (turn: LeadTurn | undefined) =>
-  callsOf(turn, "say_where_issue_stands").map(({ input }) => decodeSaid(input).standing)
-
-export const asksForMerge = (evidence: Evidence) =>
-  evidence.leadTurns
-    .flatMap(standingsIn)
-    .flatMap((standing) =>
-      Predicate.isTagged(standing, "NeedsYou") && standing.merge !== undefined
-        ? [standing.merge]
-        : [],
-    )
-
-export const mergeAskFor = (evidence: Evidence, number: number, headIndex: number) => {
-  const pr = evidence.pullRequests.find((opened) => opened.number === number)
-
-  return asksForMerge(evidence).find(
-    ({ pullRequest, revision }) =>
-      pullRequest.number === number &&
-      revision.base === pr?.base &&
-      revision.head === pr.heads[headIndex],
-  )
-}
 
 type Count = number | { readonly atMost: number }
 

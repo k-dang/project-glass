@@ -42,6 +42,23 @@ export const writeChecksPage = (flow: string, folder: string, rows: ReadonlyArra
 <details><summary>Conversation</summary><pre>${escape(recordOf(evidence))}</pre></details>`
   })
 
+  const tally = new Map<string, { passed: number; runs: number }>()
+
+  for (const { prompt_id, checks } of rows)
+    for (const { id, pass } of checks) {
+      const key = `${prompt_id} / ${id}`
+      const counted = tally.get(key) ?? { passed: 0, runs: 0 }
+      tally.set(key, { passed: counted.passed + (pass ? 1 : 0), runs: counted.runs + 1 })
+    }
+
+  const byCheck = [...tally]
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(
+      ([key, { passed, runs }]) =>
+        `<tr><td class="${passed === runs ? "pass" : "fail"}">${passed} of ${runs}</td><td>${escape(key)}</td></tr>`,
+    )
+    .join("")
+
   const file = join(flow, `checks-${variant}.html`)
 
   writeFileSync(
@@ -49,6 +66,8 @@ export const writeChecksPage = (flow: string, folder: string, rows: ReadonlyArra
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Lead prompt eval: ${variant}</title><style>${style}</style>
 <h1>Lead prompt eval: ${variant}</h1>
 <p>${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} runs pass every check. Lead: ${escape(rows[0]?.model ?? "none")}. Prompt: ${rows[0]?.prompt_words ?? 0} words. Built ${new Date().toISOString()}.</p>
+<h2>Each check</h2>
+<table>${byCheck}</table>
 ${sections.join("\n")}</html>`,
   )
 

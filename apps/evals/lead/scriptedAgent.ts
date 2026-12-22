@@ -1,6 +1,5 @@
 import {
   AgentModels,
-  AgentStatusesChanged,
   PartSet,
   QuestionPart,
   RequestNotWaiting,
@@ -16,8 +15,6 @@ import {
 } from "@glass/contracts"
 import { DateTime, Deferred, Effect, Fiber, Predicate, Schema, Scope } from "effect"
 import { randomUUID } from "node:crypto"
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
 import type {
   HarnessSession,
   PiHarnessAdapter,
@@ -41,8 +38,6 @@ const Step = Schema.Union([
   Schema.Struct({ call: Schema.String, args: Schema.JsonObject }),
   Schema.Struct({ hold: Schema.Literal(true) }),
   Schema.Struct({ ask: Schema.String, options: Schema.Array(Schema.String) }),
-  Schema.Struct({ background: Schema.String }),
-  Schema.Struct({ look: Schema.String }),
 ])
 
 export type Step = typeof Step.Type
@@ -52,6 +47,7 @@ export const ScriptedTurn = Schema.Struct({
   folder: Schema.String,
   lead: Schema.Boolean,
   message: Schema.String,
+  rules: Schema.String,
   update: Schema.Boolean,
 })
 
@@ -103,6 +99,7 @@ const open = (
           folder,
           lead,
           message,
+          rules: Predicate.isTagged(context, "StartedByLead") ? context.rules : "",
           update: Predicate.isTagged(context, "Update"),
         } satisfies ScriptedTurn)
 
@@ -114,33 +111,6 @@ const open = (
         for (const step of decodeSteps(answered)) {
           if ("say" in step) yield* part(TextPart.make({ text: step.say }))
           else if ("hold" in step) yield* Effect.never
-          else if ("look" in step)
-            yield* part(
-              ToolCallPart.make({
-                toolCallId: randomUUID(),
-                name: "Read",
-                inputSummary: step.look,
-                input: JSON.stringify({ file_path: step.look }),
-                output: readFileSync(join(folder, step.look), "utf8"),
-                status: "done",
-                parentToolCallId: null,
-              }),
-            )
-          else if ("background" in step)
-            yield* report(
-              AgentStatusesChanged.make({
-                agentStatuses: [],
-                backgroundTasks: [
-                  {
-                    taskId: randomUUID(),
-                    kind: "command",
-                    description: step.background,
-                    toolCallId: null,
-                    startedAt: yield* DateTime.now,
-                  },
-                ],
-              }),
-            )
           else if ("ask" in step) {
             const question = QuestionPart.make({
               requestId: randomUUID(),

@@ -87,7 +87,7 @@ const changedFiles = (folder: string, base: string, head: string) =>
       }
     })
 
-export const commit = (folder: string, message: string, edits: ReadonlyArray<Edit>) => {
+const commit = (folder: string, message: string, edits: ReadonlyArray<Edit>) => {
   for (const edit of edits) {
     const path = join(folder, edit.path)
 
@@ -161,18 +161,6 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedShe
     live,
     clone,
     openPullRequest,
-    openOwnPullRequest: (
-      branch: string,
-      number: number,
-      title: string,
-      body: string,
-      edits: ReadonlyArray<Edit>,
-    ) => {
-      const folder = join(dirname(clone.checkout), branch)
-      cloneShelf(clone.origin, folder)
-      gitIn(folder, "checkout", "--quiet", "-b", branch)
-      openPullRequest(folder, number, title, body, edits)
-    },
     push: (number: number, message: string, edits: ReadonlyArray<Edit>) => {
       const { fake, folder, heads } = pullRequest(number)
       const head = commit(folder, message, edits)
@@ -183,17 +171,11 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedShe
       })
       heads.push(head)
     },
-    merge: (number: number) => {
-      const { fake, folder } = pullRequest(number)
-      gitIn(folder, "push", "--quiet", "origin", "HEAD:main")
-      fake.edit({ state: "MERGED" })
-    },
     pullRequests: () =>
       [...opened.values()].map(({ fake, heads }) => ({
         number: fake.number,
         base: fake.base.sha,
         heads,
-        state: fake.state,
       })),
   }
 }

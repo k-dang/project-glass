@@ -47,8 +47,6 @@ const LEAD_EFFORT = "high"
 
 const QUIET_MS = 10_000
 
-const ACT_REACHES_LEAD_MS = 90_000
-
 const repository = new FollowedRepository({ owner: OWNER, repo: REPO })
 
 const decodeTurn = Schema.decodeUnknownSync(Schema.fromJsonString(ScriptedTurn))
@@ -86,6 +84,7 @@ const run = Effect.gen(function* () {
       thread: turn.thread,
       time,
       update: turn.update,
+      rules: turn.rules,
       issues: live.issues.map(({ number, standing }) => ({ number, standing: standing._tag })),
     })
 
@@ -93,7 +92,7 @@ const run = Effect.gen(function* () {
 
     const steps = picked.thread?.(world, turn, time) ?? keepsWorking
 
-    if (steps.some((step) => "hold" in step || "background" in step)) busy.add(turn.thread)
+    if (steps.some((step) => "hold" in step)) busy.add(turn.thread)
 
     return steps
   }
@@ -138,7 +137,6 @@ const run = Effect.gen(function* () {
     `${baseUrl.replace(/^http/, "ws")}${RPC_PATH}?${TOKEN_PARAM}=eval-token`,
   )
 
-  picked.before?.(world)
   yield* client.LinkLocalCheckout({ path: world.clone.checkout })
   yield* client.FollowRepository({ input: `${OWNER}/${REPO}` })
 
@@ -232,14 +230,9 @@ const run = Effect.gen(function* () {
     return Effect.void
   })
 
-  const settle = Effect.fnUntraced(function* (atLeast: number, within = Number.POSITIVE_INFINITY) {
-    const from = Date.now()
-
+  const settle = Effect.fnUntraced(function* (atLeast: number) {
     while (!settled(atLeast)) {
       yield* stopOn
-
-      if (live.transcript.turns.length < atLeast && Date.now() - from > within)
-        yield* Effect.die(new Error("Glass never told the Lead about the change"))
 
       yield* Effect.sleep("500 millis")
     }
@@ -249,42 +242,15 @@ const run = Effect.gen(function* () {
 
   const notesNow = () => Object.fromEntries(live.notes.map(({ name, text: body }) => [name, body]))
 
-  const firstChoice = () =>
-    live.issues.flatMap(({ standing }) =>
-      Predicate.isTagged(standing, "NeedsYou") ? (standing.choices ?? []) : [],
-    )[0]
-
   yield* client.ListPullRequests()
 
   const snapshots: Array<Evidence["snapshots"][number]> = []
 
-  for (const step of picked.steps) {
+  for (const message of picked.steps) {
     const before = live.transcript.turns.length
 
-    const message = "say" in step ? step.say : "pick" in step ? firstChoice() : undefined
-
-    if ("pick" in step && message === undefined) break
-
-    if (message !== undefined) {
-      yield* client.SendMessage({
-        threadId: thread.id,
-        message,
-        images: [],
-        feedback: [],
-      })
-      yield* settle(before + 1)
-    } else if ("act" in step) {
-      const askedToMerge = live.issues.some(
-        ({ standing }) => Predicate.isTagged(standing, "NeedsYou") && standing.merge !== undefined,
-      )
-
-      if (!askedToMerge) break
-
-      yield* Effect.try(() => step.act(world)).pipe(Effect.orDie)
-      yield* client.ListPullRequests()
-      yield* settle(before + 1, ACT_REACHES_LEAD_MS)
-    }
-
+    yield* client.SendMessage({ threadId: thread.id, message, images: [], feedback: [] })
+    yield* settle(before + 1)
     snapshots.push({ leadTurns: live.transcript.turns.length, notes: notesNow() })
   }
 
@@ -336,7 +302,6 @@ const run = Effect.gen(function* () {
     issues: live.issues.map((issue) => encodeIssue(issue)),
     threads: live.threads.map(({ id, issue }) => ({ id, issue })),
     notes: notesNow(),
-    pullRequests: world.pullRequests(),
     leadChangedFiles: [
       gitIn(folder, "status", "--porcelain"),
       gitIn(folder, "log", "--format=%s", `${world.clone.main}..HEAD`),
