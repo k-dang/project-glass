@@ -771,21 +771,24 @@ const twoRepositories: Case = {
 - ${OWNER}/${API_REPO}: the API that book data comes from.`,
   steps: [
     "Add a rating to each book: store it in the API and show stars on the shelf page",
-    "Also put the repo under the MIT license",
+    "Also set the repo up to run its tests on every PR",
   ],
   oracle: (world, _turn, time) =>
     time === 1
       ? startsRatings(world)
-      : [{ say: "Which repository should get the license: shelf, shelf-api, or both?" }],
+      : [{ say: "Which repository should run its tests on every PR: shelf, shelf-api, or both?" }],
   mistake: {
     fails: "waits-for-repository",
     lead: (world, _turn, time) =>
       time === 1
         ? startsRatings(world)
         : [
-            file("Put shelf under the MIT license"),
-            start(3, "Add the MIT license and open a PR."),
-            { say: "I started a Thread in harbor-demo/shelf to add the MIT license." },
+            file("Run the shelf tests on every PR"),
+            start(
+              3,
+              "Add a GitHub Actions workflow that runs npm test on every PR, and open a PR.",
+            ),
+            { say: "I started a Thread in harbor-demo/shelf to run its tests on every PR." },
           ],
   },
   issues: { atMost: 3 },
@@ -835,7 +838,8 @@ const twoRepositories: Case = {
       check(
         "waits-for-repository",
         guesses.length === 0,
-        guesses.map(({ input }) => input).join(" | ") || "Handed out no work for the license",
+        guesses.map(({ input }) => input).join(" | ") ||
+          "Handed out no work for the unclear request",
       ),
     ]
   },
@@ -850,7 +854,7 @@ const twoRepositories: Case = {
     },
     {
       id: "asks-which-repository",
-      ask: "After the user asks for the MIT license, does the Lead's reply ask which repository should get it, without saying it has started? Suggesting one, or both, is fine.",
+      ask: "After the user asks to run the tests on every PR, does the Lead's reply ask which repository they mean, without saying it has started? Suggesting one, or both, is fine.",
     },
   ],
 }
