@@ -3,8 +3,6 @@ name: Bench
 on:
   pull_request:
     types: [labeled, reopened, synchronize]
-  schedule:
-    - cron: "23 8 * * *"
   workflow_dispatch:
 
 permissions:
@@ -12,11 +10,10 @@ permissions:
   checks: write
 
 jobs:
-  # Measures a pull request's head against its merge base. A scheduled or dispatched run measures
+  # Measures a pull request's head against its merge base. A dispatched run measures
   # main against itself, so anything but neutral there is the harness's own noise.
   measure:
     if: >-
-      github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
       (contains(github.event.pull_request.labels.*.name, 'perf') &&
       (github.event.action != 'labeled' || github.event.label.name == 'perf'))
