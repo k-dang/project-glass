@@ -79,7 +79,7 @@ export const writeComparePage = (flow: string) => {
     file,
     page(
       "Lead prompt eval: each check, by prompt",
-      `<p>${variants.map(({ variant, rows }) => `${escape(variant)}: ${rows[0]?.prompt_words ?? 0} words, ${rows.length} runs`).join(" · ")}</p>
+      `<p>${variants.map(({ variant, rows }) => `${escape(variant)}: ${rows[0]?.prompt_words ?? 0} words, ${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} runs pass every check`).join(" · ")}</p>
 ${table(keys.filter((key) => !KNOWN_GAPS.has(key)))}
 <h2>Known gaps</h2>
 <p class="muted">Checks no prompt passes yet, kept to see whether a prompt change moves them.</p>
