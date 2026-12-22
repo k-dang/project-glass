@@ -102,7 +102,6 @@ import {
 } from "../../test/testBackend"
 import { Gone } from "../../../server/test/desktopTests"
 import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
-import { loadHighlighter } from "./lib/highlighter"
 import { useThreadCommands } from "./thread"
 import { InBackground } from "./inBackground"
 import { threadFileAddress } from "./browserAddress"
@@ -2538,16 +2537,14 @@ it("keeps code readable before it scrolls into view and highlights it on arrival
     },
   )
 
-  const highlighter = await loadHighlighter("ts")
-  const highlight = vi.spyOn(highlighter!, "highlight")
-  onTestFinished(() => highlight.mockRestore())
   const code = "const answer = 42"
   mount({ seed: replied("```ts\n" + code + "\n```") })
   const block = (await screen.findByText(code)).closest("pre")!
-  expect(highlight).not.toHaveBeenCalled()
+  const tokens = () => block.querySelectorAll("[data-slot=code-block-line-content] span")
+  expect(tokens()).toHaveLength(0)
 
   reveal.get(block)!()
-  await waitFor(() => expect(highlight).toHaveBeenCalled())
+  await waitFor(() => expect(tokens().length).toBeGreaterThan(0))
   expect(block.textContent).toBe(code)
 })
 
