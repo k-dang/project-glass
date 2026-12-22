@@ -202,8 +202,8 @@ _Avoid_: Scheduled task (a To-do is not a task), reminder, timer, cron job, wake
 
 **To-do**:
 Something the user means to do, written down in Glass, open until they mark it done. A To-do
-mentioned in a Thread's first message is marked done when that Thread's PR merges,
-unless the user marked it done first.
+mentioned in a Thread's first message is marked done once that Thread's PRs have all merged or
+closed and at least one merged, unless the user marked it done first.
 _Avoid_: Task, action item
 
 ### Threads
@@ -222,7 +222,9 @@ is not a Session, which is one stretch of the Global chat.
 _Avoid_: Conversation, chat, bot, box
 
 **Thread's PR**:
-The PR whose head is the branch the Thread's folder has checked out.
+A PR the user's account opened since the Thread began, from any branch the Thread's folder has had
+checked out. A Thread can have several, and keeps each once Glass finds it. The open PR of the
+branch checked out now also counts while it stays checked out, whoever opened it and when.
 _Avoid_: Linked PR, agent PR
 
 **Standing**:
@@ -233,14 +235,14 @@ Cut off or Interrupted ending until its next Turn. An Issue has a standing of it
 _Avoid_: Status, state, activity
 
 **Settled**:
-A Thread whose PR merged after the user last wrote to it, with no Turn or background task running
-and nothing waiting on the user. A Thread a Lead started that has no PR is Settled once its Issue is
-done, and the user can settle any other Thread by hand, which stops its Turn and background tasks
-and ends its Subscriptions, dropping any Update still to tell. A Thread that settles on its own
-hears only that a PR it follows merged or closed: each Subscription ends at its next Event, telling
-the Thread only that news.
-A Lead is never Settled. Glass lists it apart from the Threads still going, and it stops being
-Settled when the user writes to it again or brings it back.
+A Thread whose PRs have all merged or closed, at least one merging after the user last wrote to it,
+with no Turn or background task running and nothing waiting on the user. A Thread a Lead started
+that has no PR is Settled once its Issue is done, and the user can settle any other Thread by hand,
+which stops its Turn and background tasks and ends its Subscriptions, dropping any Update still to
+tell. A Thread that settles on its own hears only that a PR it follows merged or closed: each
+Subscription ends at its next Event, telling the Thread only that news. A Lead is never Settled.
+Glass lists it apart from the Threads still going, and it stops being Settled when the user writes
+to it again or brings it back.
 _Avoid_: Archived, done, finished, closed
 
 **Global chat**:
@@ -257,7 +259,7 @@ _Avoid_: Past chat, Past conversation, history, archived chat
 **Started work update**:
 An Update carrying the Events of work the Global chat or a Thread started: it finished with news
 (a new report, its branch moved past its report, or a Turn someone sent it), failed, asks a
-Question, its PR merged or closed, or, unless the starter is a Lead, it waits on a Permission
+Question, one of its PRs merged or closed, or, unless the starter is a Lead, it waits on a Permission
 request. A Turn that ends with background tasks still running isn't a finish unless it wrote a new
 Report.
 _Avoid_: Global chat update, notification, event, wake-up

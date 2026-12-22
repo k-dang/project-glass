@@ -65,7 +65,8 @@ it.live(
                   return []
                 }),
               ),
-            forThread: () => Effect.succeed(undefined),
+            saves: () => Stream.empty,
+            ofThread: () => Effect.succeed([]),
           }),
         ),
       )

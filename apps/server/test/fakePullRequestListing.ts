@@ -358,6 +358,7 @@ const endedBranchPullRequests = (
             state: pr.state,
             isCrossRepository: pr.isCrossRepository,
             createdAt: pr.createdAt,
+            viewerDidAuthor: pr.author === VIEWER.login,
             mergedAt: pr.mergedAt,
             closedAt: pr.closedAt,
           }))

@@ -1,6 +1,6 @@
 import { listValues, type Thread } from "@glass/contracts"
 import { Effect } from "effect"
-import type { FakePullRequestSeed } from "./fakePullRequest"
+import { type FakePullRequestSeed, VIEWER } from "./fakePullRequest"
 import {
   type callsFrom,
   createdBy,
@@ -16,6 +16,7 @@ export const greeterPullRequest = (number: number, headBranch: string) => ({
   owner: "glass-demo",
   repo: "greeter",
   number,
+  author: VIEWER.login,
   headBranch,
   base: { sha: "b0", files: {} },
   head: { sha: `h${number}`, files: {} },

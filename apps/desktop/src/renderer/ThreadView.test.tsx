@@ -20,7 +20,11 @@ import {
   type PageState,
   PageText,
   PartSet,
+  PullRequestClosed,
+  PullRequestMerged,
+  PullRequestOpen,
   PullRequestRef,
+  ThreadPullRequest,
   KeptThread,
   ThreadsRemoved,
   type ResumableDestination,
@@ -977,6 +981,42 @@ it("links the Thread's PR from its header, its details, and its row in the list"
   const pane = await screen.findByRole("complementary", { name: "Pull request" })
   expect(await within(pane).findByRole("heading", { name: /Greet by name/ })).toBeTruthy()
   expect(loads).toEqual([])
+})
+
+const listedPullRequest = (number: number, title: string, state: ThreadPullRequest["state"]) =>
+  new ThreadPullRequest({
+    threadId: thread.id,
+    ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number }),
+    url: `https://github.com/glass-demo/greeter/pull/${number}`,
+    title,
+    state,
+  })
+
+it("shows each open PR of a Thread, and folds the ended ones", async () => {
+  const at = DateTime.makeUnsafe("2026-12-01T10:00:00Z")
+
+  const { user } = mount({
+    handlers: {
+      WatchThreadPullRequests: () =>
+        Stream.succeed([
+          listedPullRequest(264, "Add contracts", PullRequestMerged.make({ mergedAt: at })),
+          listedPullRequest(265, "Track it", PullRequestOpen.make({ checks: "failing" })),
+          listedPullRequest(266, "Show it", PullRequestOpen.make({ checks: "passing" })),
+          listedPullRequest(267, "Try it", PullRequestClosed.make({ closedAt: at })),
+        ]),
+    },
+  })
+
+  await screen.findByRole("link", { name: "Open PR #266, checks passing, and 3 more" })
+  await user.click(screen.getByRole("button", { name: "Details" }))
+
+  await screen.findByRole("link", { name: "Track it, PR #265, checks failing" })
+  screen.getByRole("link", { name: "Show it, PR #266, checks passing" })
+  expect(screen.queryByRole("link", { name: /^Add contracts|^Try it/ })).toBeNull()
+
+  await user.click(screen.getByRole("button", { name: "Show 2 more" }))
+  await screen.findByRole("link", { name: "Add contracts, PR #264, merged" })
+  screen.getByRole("link", { name: "Try it, PR #267, closed" })
 })
 
 it("loads the Thread's PR again when its pane opens after the early load failed", async () => {

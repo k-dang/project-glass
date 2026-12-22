@@ -29,6 +29,7 @@ const row = (
   forReview: false,
   branchNaming,
   head: null,
+  visited: [],
 })
 
 it("counts the name a Lead chose but hasn't renamed its branch to yet", () => {

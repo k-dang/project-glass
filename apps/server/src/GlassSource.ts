@@ -25,7 +25,7 @@ import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
 import { Reports } from "./Reports"
 import { StartedWork } from "./StartedWork"
 import { Subscriptions } from "./Subscriptions"
-import { ThreadPullRequests } from "./ThreadPullRequests"
+import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { type EndedUpdate, Transcripts } from "./Transcripts"
 import { warn } from "./diagnosticLog"
@@ -371,7 +371,7 @@ export const GlassSource = Layer.effectDiscard(
                         ({ threadId, state }) =>
                           ofThreads.has(threadId) && !Predicate.isTagged(state, "Open"),
                       )
-                      .map(({ threadId, ref }) => `${threadId}:${referenceKey(ref)}`)
+                      .map(threadPullRequestKey)
                       .join(),
                   ),
                   Stream.changes,

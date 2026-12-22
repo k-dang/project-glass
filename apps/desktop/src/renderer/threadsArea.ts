@@ -36,7 +36,17 @@ import {
   ThreadError,
 } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
-import { Cause, Data, DateTime, Effect, Exit, Option, Predicate, Stream } from "effect"
+import {
+  Array as Arr,
+  Cause,
+  Data,
+  DateTime,
+  Effect,
+  Exit,
+  Option,
+  Predicate,
+  Stream,
+} from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { Cloud, Laptop, type LucideIcon } from "lucide-react"
 import { useContext } from "react"
@@ -140,11 +150,19 @@ export const threadPullRequestsAtom = watchBackend((backend) =>
   backend.WatchThreadPullRequests().pipe(
     listValues,
     Stream.map(
-      (listed): ReadonlyMap<string, ThreadPullRequest> =>
-        new Map(listed.map((pullRequest) => [pullRequest.threadId, pullRequest])),
+      (listed): ReadonlyMap<string, ReadonlyArray<ThreadPullRequest>> =>
+        new Map(Object.entries(Arr.groupBy(listed, ({ threadId }) => threadId))),
     ),
   ),
 ).pipe(Atom.keepAlive)
+
+const noPullRequests: ReadonlyArray<ThreadPullRequest> = []
+
+export const pullRequestsOfThreadAtom = Atom.make((get) => {
+  const all = Option.getOrUndefined(AsyncResult.value(get(threadPullRequestsAtom)))
+
+  return (threadId: string) => all?.get(threadId) ?? noPullRequests
+})
 
 export const transcriptOf = <E, R>(updates: Stream.Stream<TranscriptUpdate, E, R>) =>
   updates.pipe(

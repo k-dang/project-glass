@@ -19,6 +19,7 @@ export interface EndedPullRequest {
   readonly title: string
   readonly state: PullRequestEnded
   readonly createdAt: DateTime.Utc
+  readonly viewerIsAuthor: boolean
 }
 
 const endedFields = {
@@ -27,6 +28,7 @@ const endedFields = {
   title: Schema.String,
   isCrossRepository: Schema.Boolean,
   createdAt: Schema.DateTimeUtcFromString,
+  viewerDidAuthor: Schema.Boolean,
 }
 
 const GitHubEndedPullRequest = Schema.Union([
@@ -50,7 +52,7 @@ export const EndedBranchPullRequests = aliasedLookup({
   selection: (index) =>
     `repository(owner: $owner${index}, name: $name${index}) { pullRequests(headRefName: $branch${index}, states: [MERGED, CLOSED], first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...EndedPullRequest } } }`,
   fragment: `fragment EndedPullRequest on PullRequest {
-  number url title state isCrossRepository createdAt mergedAt closedAt
+  number url title state isCrossRepository createdAt viewerDidAuthor mergedAt closedAt
 }`,
   variables: ({ repository, branch }: Branch, index) => [
     [`owner${index}`, repository.owner],
@@ -60,24 +62,22 @@ export const EndedBranchPullRequests = aliasedLookup({
   answer: Schema.Struct({
     pullRequests: Schema.Struct({ nodes: Schema.Array(GitHubEndedPullRequest) }),
   }),
-  decode: ({ pullRequests }, { repository }): EndedPullRequest | null => {
-    const node = pullRequests.nodes.find((pr) => !pr.isCrossRepository)
-
-    return node === undefined
-      ? null
-      : {
-          ref: new PullRequestRef({
-            owner: repository.owner,
-            repo: repository.repo,
-            number: node.number,
-          }),
-          url: node.url,
-          title: node.title,
-          createdAt: node.createdAt,
-          state:
-            node.state === "MERGED"
-              ? PullRequestMerged.make({ mergedAt: node.mergedAt })
-              : PullRequestClosed.make({ closedAt: node.closedAt }),
-        }
-  },
+  decode: ({ pullRequests }, { repository }): ReadonlyArray<EndedPullRequest> =>
+    pullRequests.nodes
+      .filter((pr) => !pr.isCrossRepository)
+      .map((node) => ({
+        ref: new PullRequestRef({
+          owner: repository.owner,
+          repo: repository.repo,
+          number: node.number,
+        }),
+        url: node.url,
+        title: node.title,
+        createdAt: node.createdAt,
+        viewerIsAuthor: node.viewerDidAuthor,
+        state:
+          node.state === "MERGED"
+            ? PullRequestMerged.make({ mergedAt: node.mergedAt })
+            : PullRequestClosed.make({ closedAt: node.closedAt }),
+      })),
 })

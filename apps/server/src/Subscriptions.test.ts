@@ -7,7 +7,10 @@ import {
   PullRequestSubject,
   type Subscription,
 } from "@glass/contracts"
-import { Context, DateTime, Effect, Layer, Predicate } from "effect"
+import { Context, DateTime, Deferred, Effect, Layer, Predicate, Stream } from "effect"
+import { SqlClient } from "effect/sql"
+import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { VIEWER } from "../test/fakePullRequest"
 import {
   fail,
@@ -40,9 +43,12 @@ import {
   threadWithPullRequest,
 } from "../test/threadWithPullRequest"
 import { EventLog } from "./EventLog"
+import { SubscribeToOpenedPullRequests } from "./SubscribeToOpenedPullRequests"
 import { Subscriptions } from "./Subscriptions"
+import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Continues } from "./updateDelivery"
 import { watchSettledIds } from "../test/standings"
+import { moveBranch } from "../test/syntheticCheckout"
 import { until } from "../test/until"
 
 type Fixture = Effect.Success<typeof threadsFixture>
@@ -90,6 +96,37 @@ it.live(
       assert.deepStrictEqual(yield* subscriptionsOf(f, f.thread.id, () => true), [])
       assert.deepStrictEqual(yield* subscriptionsOf(f, earlier.thread.id, () => true), [])
     }),
+)
+
+it.live("subscribes a Thread to a PR it finds after a newer one", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+    yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 1)
+
+    f.github.seedPullRequest({
+      ...greeterPullRequest(6, "feature/earlier"),
+      createdAt: DateTime.formatIso(f.thread.createdAt),
+    })
+    moveBranch(f.worktree(f.thread.id), { visited: ["feature/earlier"] })
+    yield* f.send(f.thread.id, "Go on")
+
+    yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 2)
+  }),
+)
+
+it.live("subscribes a Thread to a PR Glass quit before saving", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+    yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 1)
+    yield* f.quit
+
+    const database = new DatabaseSync(join(f.home, ".project-glass", "glass.db"))
+    database.exec("DELETE FROM thread_pull_request; DELETE FROM subscription")
+    database.close()
+
+    const client = yield* f.restart
+    yield* subscriptionsOf({ ...f, client }, f.thread.id, (all) => all.length === 1)
+  }),
 )
 
 it.live("ends a Thread's Subscriptions when the user settles it", () =>
@@ -205,6 +242,49 @@ const greeterSeven = {
   kinds: ["ChecksFailed" as const],
   note: "Keep it green",
 }
+
+it.effect("subscribes no Thread that was removed while Glass subscribed another", () =>
+  Effect.gen(function* () {
+    const database = yield* databaseWithAThread
+    const sql = Context.get(database, SqlClient.SqlClient)
+    const followed: string[] = []
+    const last = yield* Deferred.make<void>()
+
+    for (const [index, threadId] of ["first", "removed", "last"].entries())
+      yield* sql`
+        INSERT INTO thread_pull_request ${sql.insert({
+          thread_id: threadId,
+          ...greeter(7),
+          branch: "feature/greet",
+          url: "https://github.com/glass-demo/greeter/pull/7",
+          title: "Greet by name",
+          opened_at: `2026-12-01T10:0${index}:00.000Z`,
+          subscribed: 0,
+        })}
+      `
+
+    yield* Layer.build(
+      SubscribeToOpenedPullRequests.pipe(
+        Layer.provide([
+          Layer.succeedContext(database),
+          Layer.mock(ThreadPullRequests)({ saves: () => Stream.make(undefined) }),
+          Layer.mock(Subscriptions)({
+            follow: (threadId) =>
+              Effect.gen(function* () {
+                followed.push(threadId)
+                yield* sql`DELETE FROM thread_pull_request WHERE thread_id = 'removed'`
+
+                if (threadId === "last") yield* Deferred.succeed(last, undefined)
+              }).pipe(Effect.orDie),
+          }),
+        ]),
+      ),
+    )
+
+    yield* Deferred.await(last)
+    assert.deepStrictEqual(followed, ["first", "last"])
+  }),
+)
 
 it.effect("refuses a Subscription asked for by a Turn Glass has no record of", () =>
   Effect.gen(function* () {

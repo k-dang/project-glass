@@ -135,7 +135,21 @@ const filePatch = (summary: Summary, patch: string): FilePatch => {
   return hunks.length > MAX_PATCH_CHARS ? PatchTooLarge.make({}) : TextPatch.make({ hunks })
 }
 
-const branchOf = (status: string, committed: boolean): ThreadBranch => {
+const DETACHED = /^(HEAD|origin\/.*|[0-9a-f]{7,40})$|[~^:]|@\{/
+
+const visitedBranches = (reflog: string) =>
+  Arr.dedupe(
+    reflog.split("\n").flatMap((entry) => {
+      const moved = /^checkout: moving from (\S+) to (\S+)$/.exec(entry)
+      const renamed = /^Branch: renamed \S+ to refs\/heads\/(\S+)$/.exec(entry)
+
+      return [...(moved?.slice(1) ?? []), ...(renamed?.slice(1) ?? [])]
+    }),
+  )
+    .filter((name) => !DETACHED.test(name))
+    .toSorted()
+
+const branchOf = (status: string, committed: boolean): Omit<ThreadBranch, "visited"> => {
   const lines = status.split("\n")
 
   const header = (key: string) =>
@@ -284,10 +298,16 @@ export class Changes extends Context.Service<
                   Effect.map((files) => files !== ""),
                   Effect.orElseSucceed(() => false),
                 ),
+              git
+                .run(folder, ["log", "--walk-reflogs", "--format=%gs", "HEAD", "--"])
+                .pipe(Effect.map(visitedBranches)),
             ],
             { concurrency: "unbounded" },
           ).pipe(
-            Effect.map(([status, committed]) => branchOf(status, committed)),
+            Effect.map(([status, committed, visited]) => ({
+              ...branchOf(status, committed),
+              visited,
+            })),
             failed,
             // WARNING: Interrupting Git on Windows can kill whichever process reused its ID.
             Effect.uninterruptible,

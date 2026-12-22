@@ -134,6 +134,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
         sql`DELETE FROM lead_note WHERE lead_id = ${threadId}`,
         sql`DELETE FROM lead WHERE thread_id = ${threadId}`,
         sql`DELETE FROM thread_report WHERE thread_id = ${threadId}`,
+        sql`DELETE FROM thread_pull_request WHERE thread_id = ${threadId}`,
         sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`,
         sql`INSERT INTO thread_cleanup (thread_id) VALUES (${threadId})`,
         sql`DELETE FROM thread WHERE id = ${threadId}`,

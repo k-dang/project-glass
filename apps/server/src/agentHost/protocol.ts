@@ -59,7 +59,7 @@ export const JournalEntry = Schema.Struct({
 
 export type JournalEntry = typeof JournalEntry.Type
 
-export const HOST_PROTOCOL = 21
+export const HOST_PROTOCOL = 22
 
 export class HostReplaced extends Schema.TaggedError<HostReplaced>()("HostReplaced", {}) {}
 
@@ -183,6 +183,7 @@ export type ThreadHead = typeof ThreadHead.Type
 
 export const ThreadBranch = Schema.Struct({
   branch: Schema.NullOr(Schema.String),
+  visited: Schema.Array(Schema.String),
   ...ThreadHead.fields,
 })
 

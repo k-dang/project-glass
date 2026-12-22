@@ -30,7 +30,7 @@ The user's own comments on a subscribed PR are Events too: a comment on the PR, 
 thread, or a review's summary. Agents post through the same GitHub account, so GitHub can't say who
 wrote one. The GitHub Source decides by time. A comment is the user's when it was posted after a
 Subscription to the PR began and while none of the PR's agents had a Turn running. Those are its
-subscribers and the Thread whose PR it is. The Source compares GitHub's time of posting with the saved
+subscribers and each Thread whose PR it is. The Source compares GitHub's time of posting with the saved
 Turns, so a comment it first reads after the Turn ended, or after a restart, gets the same answer. A
 Turn counts for 10 seconds past its end, in case GitHub's clock runs ahead of the device's. Leaving
 every subscriber's comments out, rather than only a subscriber's own, keeps two agents on one PR from
@@ -41,9 +41,13 @@ A user's comment counts as the user having written to the subscriber, so it lets
 gave up try again. Delivery knows this from the kind of Event, as it knows which kinds end a
 Subscription.
 
-Glass subscribes a Thread to each PR opened from its branch after the Thread began. Leaving that to
-the agent wasn't dependable, as Claude Code's Auto mode can refuse the tool call. Glass does it once
-per PR, so a Subscription the agent ended stays ended.
+Glass subscribes a Thread to each PR opened after the Thread began from a branch its folder has had
+checked out. Leaving that to the agent wasn't dependable, as Claude Code's Auto mode can refuse the
+tool call. Git's reflog for the folder's `HEAD` names those branches, so Glass finds every PR of a
+Turn that opened several, without reading the agent's commands and their output for them. It misses a
+PR from a branch the folder never had checked out, such as one from a subagent's own worktree. Glass
+saves each PR it finds with the Thread and subscribes once per PR, so a Subscription the agent ended
+stays ended.
 
 ## Considered options
 

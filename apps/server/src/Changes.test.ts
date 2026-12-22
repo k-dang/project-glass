@@ -172,20 +172,42 @@ it.effect("reads a folder's branch, its head, and whether it changed anything si
     gitIn(folder, "commit", "--quiet", "--allow-empty", "-m", "Nothing")
     const read = changes.readBranch(folder, "main")
     const commit = gitIn(folder, "rev-parse", "HEAD")
+    const visited = ["main", "work"]
 
-    assert.deepStrictEqual(yield* read, { branch: "work", commit, changed: false })
+    assert.deepStrictEqual(yield* read, { branch: "work", visited, commit, changed: false })
 
     writeFileSync(join(folder, "draft.md"), "draft\n")
-    assert.deepStrictEqual(yield* read, { branch: "work", commit, changed: true })
+    assert.deepStrictEqual(yield* read, { branch: "work", visited, commit, changed: true })
 
     gitIn(folder, "add", ".")
     gitIn(folder, "commit", "--quiet", "-m", "Draft")
     gitIn(folder, "switch", "--quiet", "--detach")
     assert.deepStrictEqual(yield* read, {
       branch: null,
+      visited,
       commit: gitIn(folder, "rev-parse", "HEAD"),
       changed: true,
     })
+  }).pipe(Effect.provide(ChangesLive)),
+)
+
+it.effect("lists each branch a worktree had checked out, but not the main checkout's", () =>
+  Effect.gen(function* () {
+    const folder = yield* temporaryFolder
+    const worktree = join(folder, "worktree")
+    const changes = yield* Changes
+    gitIn(folder, "init", "--quiet", "--initial-branch=main")
+    gitIn(folder, "commit", "--quiet", "--allow-empty", "-m", "Start")
+    gitIn(folder, "switch", "--quiet", "-c", "elsewhere")
+    gitIn(folder, "worktree", "add", "--quiet", "-b", "placeholder", worktree, "main")
+    gitIn(worktree, "branch", "-m", "placeholder", "part-1")
+    gitIn(worktree, "switch", "--quiet", "-c", "part-2")
+    gitIn(worktree, "switch", "--quiet", "--detach")
+    gitIn(worktree, "switch", "--quiet", "-c", "part-3")
+
+    const { visited } = yield* changes.readBranch(worktree, "main")
+
+    assert.deepStrictEqual(visited, ["part-1", "part-2", "part-3"])
   }).pipe(Effect.provide(ChangesLive)),
 )
 
@@ -209,7 +231,7 @@ it.effect("lets Git finish reading a branch nobody waits for any more", () => {
     yield* Deferred.succeed(exiting, "")
     yield* Fiber.join(stopping)
 
-    assert.equal(finished, 2)
+    assert.equal(finished, 3)
   }).pipe(Effect.provide(Changes.layer.pipe(Layer.provide(git), Layer.provide(NodeServices.layer))))
 })
 
