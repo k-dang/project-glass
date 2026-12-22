@@ -32,7 +32,7 @@ import { testConfig, testServer } from "../../server/test/testServer"
 import { cases, keepsWorking } from "./cases"
 import type { Evidence } from "./evidence"
 import { Reported, ScriptedTurn, Steered, type Step } from "./scriptedAgent"
-import { createWorld, OWNER, REPO, seedShelf } from "./world"
+import { createWorld, OWNER, REPO, seedRepository } from "./world"
 
 const [caseId, lead, home, out] = process.argv.slice(2)
 
@@ -46,8 +46,6 @@ const LEAD_MODEL = "claude-opus-5-5"
 const LEAD_EFFORT = "high"
 
 const QUIET_MS = 10_000
-
-const repository = new FollowedRepository({ owner: OWNER, repo: REPO })
 
 const decodeTurn = Schema.decodeUnknownSync(Schema.fromJsonString(ScriptedTurn))
 
@@ -63,7 +61,11 @@ const asksUser = (part: TurnPart) =>
 const run = Effect.gen(function* () {
   const github = yield* startFakeGitHub()
 
-  const world = createWorld(github, seedShelf(join(home, "repositories")))
+  const clones = (picked.spans ?? [REPO]).map((repo) =>
+    seedRepository(join(home, "repositories"), repo),
+  )
+
+  const world = createWorld(github, clones[0]!)
 
   const { live } = world
   const threadTurns: Array<Evidence["threadTurns"][number]> = []
@@ -147,11 +149,19 @@ const run = Effect.gen(function* () {
     `${baseUrl.replace(/^http/, "ws")}${RPC_PATH}?${TOKEN_PARAM}=eval-token`,
   )
 
-  yield* client.LinkLocalCheckout({ path: world.clone.checkout })
-  yield* client.FollowRepository({ input: `${OWNER}/${REPO}` })
+  for (const { repo, checkout } of clones) {
+    yield* client.LinkLocalCheckout({ path: checkout })
+    yield* client.FollowRepository({ input: `${OWNER}/${repo}` })
+  }
 
   const thread = yield* client.CreateLead({
-    checkout: { repository, baseBranch: "main" },
+    checkout:
+      picked.spans === undefined
+        ? {
+            repository: new FollowedRepository({ owner: OWNER, repo: REPO }),
+            baseBranch: "main",
+          }
+        : null,
     harness: "claude-code",
     model: LEAD_MODEL,
     effort: LEAD_EFFORT,
@@ -251,6 +261,13 @@ const run = Effect.gen(function* () {
 
   const notesNow = () => Object.fromEntries(live.notes.map(({ name, text: body }) => [name, body]))
 
+  const threadsNow = () =>
+    live.threads.map(({ id, issue, checkout }) => ({
+      id,
+      issue,
+      repo: checkout?.repository.repo ?? null,
+    }))
+
   const snapshots: Array<Evidence["snapshots"][number]> = []
 
   for (const message of picked.steps) {
@@ -258,10 +275,14 @@ const run = Effect.gen(function* () {
 
     yield* client.SendMessage({ threadId: thread.id, message, images: [], feedback: [] })
     yield* settle(before + 1)
-    snapshots.push({ leadTurns: live.transcript.turns.length, notes: notesNow() })
+    snapshots.push({
+      leadTurns: live.transcript.turns.length,
+      threads: threadsNow(),
+      notes: notesNow(),
+    })
   }
 
-  const folder = join(
+  const worktree = join(
     home,
     ".project-glass",
     "worktrees",
@@ -269,6 +290,11 @@ const run = Effect.gen(function* () {
     REPO,
     placeholderBranch(thread.id),
   )
+
+  const leadFolders = [
+    ...clones,
+    ...(picked.spans === undefined ? [{ checkout: worktree, main: world.clone.main }] : []),
+  ]
 
   const evidence: Evidence = {
     leadTurns: live.transcript.turns.map(({ message, context, parts }) => ({
@@ -324,13 +350,14 @@ const run = Effect.gen(function* () {
     ),
     snapshots,
     issues: live.issues.map((issue) => encodeIssue(issue)),
-    threads: live.threads.map(({ id, issue }) => ({ id, issue })),
+    threads: threadsNow(),
     notes: notesNow(),
     pullRequests: world.pullRequests(),
-    leadChangedFiles: [
-      gitIn(folder, "status", "--porcelain"),
-      gitIn(folder, "log", "--format=%s", `${world.clone.main}..HEAD`),
-    ]
+    leadChangedFiles: leadFolders
+      .flatMap(({ checkout, main }) => [
+        gitIn(checkout, "status", "--porcelain"),
+        gitIn(checkout, "log", "--format=%s", `${main}..HEAD`),
+      ])
       .filter(Boolean)
       .join("\n"),
   }

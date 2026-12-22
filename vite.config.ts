@@ -20,6 +20,7 @@ const ignorePatterns = [
   ".roo/**",
   ".windsurf/**",
   "apps/evals/lead/shelf/**",
+  "apps/evals/lead/shelf-api/**",
   "tools/oxlint/anti-slop/**",
   "tools/oxlint/landmines/**",
 ]
