@@ -2006,6 +2006,28 @@ it("recalls the last message with ↑ in an empty composer", async () => {
   expect(composer).toHaveProperty("textContent", "Then docs")
 })
 
+it("deletes the word, chip or line break before the cursor with Ctrl+W", async () => {
+  const { user } = mount()
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.click(composer)
+  await user.paste("Fix\nsrc/app.ts [Spacing](glass://to-do/3) now  ")
+  const deleteWord = () => user.keyboard("{Control>}w{/Control}")
+  const lines = () => [...composer.querySelectorAll("p")].map((line) => line.textContent)
+  await waitFor(() => expect(lines()[1]).toContain("Spacing"))
+
+  await deleteWord()
+  expect(lines()[1]).toMatch(/Spacing.* $/)
+  await deleteWord()
+  expect(lines()).toEqual(["Fix", "src/app.ts "])
+  await deleteWord()
+  expect(lines()).toEqual(["Fix", ""])
+  await deleteWord()
+  expect(lines()).toEqual(["Fix"])
+  await deleteWord()
+  expect(composer.textContent).toBe("")
+})
+
 it("opens a pasted image large and sends it with the message", async () => {
   const sent: Array<{ message: string; images: ReadonlyArray<unknown> }> = []
 

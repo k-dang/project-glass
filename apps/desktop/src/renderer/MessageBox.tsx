@@ -26,7 +26,7 @@ import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { threadColumn } from "./threadColumn"
 import { noCommands, type FileSource } from "./threadsArea"
 import { CommandHighlight, useCommandSource } from "./Commands"
-import { pastedSlice, toContent, Mention, toMessage } from "./composerDocument"
+import { CHIP, pastedSlice, toContent, Mention, toMessage } from "./composerDocument"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { imageFiles, imageSrc, readImages } from "./pastedImages"
 import { MarkdownStyling } from "./markdownStyling"
@@ -89,6 +89,8 @@ const extensions = [
 
 export type ComposerSuggestion = { label: string; prompt: string }
 
+const lastWord = new RegExp(`(?:${CHIP}|[^\\s${CHIP}]*)\\s*$`)
+
 const takeText = (view: EditorView, data: DataTransfer | null, from: number, to = from) => {
   const text = data?.getData("text/plain") ?? ""
 
@@ -102,6 +104,19 @@ const takeText = (view: EditorView, data: DataTransfer | null, from: number, to 
 
   return true
 }
+
+const deletePreviousWord = (editor: Editor) =>
+  editor.commands.first(({ commands, state }) => {
+    const { $from, from } = state.selection
+    const before = $from.parent.textBetween(0, $from.parentOffset, "", CHIP)
+    const wordStart = $from.start() + before.search(lastWord)
+
+    return [
+      () => commands.deleteSelection(),
+      () => before !== "" && commands.deleteRange({ from: wordStart, to: from }),
+      () => commands.joinBackward(),
+    ]
+  })
 
 const composerEditor = (content: Content) =>
   new Editor({
@@ -258,6 +273,15 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
       event.preventDefault()
       const { recall } = props
       setComposed(() => recall)
+    } else if (
+      event.key.toLowerCase() === "w" &&
+      event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
+      event.preventDefault()
+      deletePreviousWord(editor)
     } else return false
 
     return true
