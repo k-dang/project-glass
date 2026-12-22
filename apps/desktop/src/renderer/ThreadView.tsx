@@ -41,11 +41,13 @@ import { ThreadDetailsAction, ThreadDetailsIsland, ThreadFrame } from "./ThreadF
 import { highlightCount, HighlightsPane, useHighlights } from "./HighlightsPane"
 import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
-import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
+import { LeadPane } from "./LeadPane"
+import { isLead, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
 import { IssueLinks } from "./glassLinks"
 import { LeadDock } from "./LeadDock"
 import { LeadIntro } from "./LeadIntro"
 import { currentPullRequest, PullRequestPanes, useThreadPullRequests } from "./ThreadPullRequest"
+import { requestNames } from "./standing"
 import { SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
@@ -95,7 +97,7 @@ type SidePane =
       | { kind: "file"; path: string }
       | { kind: "browser"; address: string | null }
       | { kind: "pullRequest"; pullRequest: PullRequestRef }
-      | { kind: "overview" }
+      | { kind: "lead" }
     ) & { openedFrom?: string })
   | null
 
@@ -321,7 +323,7 @@ const OpenThread = memo(function OpenThread(props: {
 
   useMountWatch("OpenThread", thread.id)
 
-  const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "overview" })
+  const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "lead" })
 
   const closePane = () =>
     setPane((current) =>
@@ -369,8 +371,8 @@ const OpenThread = memo(function OpenThread(props: {
     ? pendingChanges
     : threadChangesAtom(new ThreadChangesKey({ threadId: thread.id, lastEnded: ended.lastEnded }))
 
-  const openOverview = () => setPane({ kind: "overview" })
-  const openIssue = useOpenIssue(thread.id, openOverview)
+  const openLead = () => setPane({ kind: "lead" })
+  const openIssue = useOpenIssue(thread.id, openLead)
 
   const openChanges = () => {
     registry.refresh(changes)
@@ -385,11 +387,11 @@ const OpenThread = memo(function OpenThread(props: {
       ? []
       : [
           {
-            id: "overview",
-            label: "Overview",
+            id: "lead",
+            label: "Lead",
             icon: LayoutList,
-            key: "o",
-            open: () => setPane({ kind: "overview" }),
+            key: "l",
+            open: openLead,
           },
         ]),
     ...(thread.checkout === null
@@ -502,7 +504,7 @@ const OpenThread = memo(function OpenThread(props: {
               </FileLinks>
             </SidePanelMain>
             {pane?.kind === "picker" && <PanePicker choices={paneChoices} onClose={closePane} />}
-            {pane?.kind === "overview" && isLead(thread) && (
+            {pane?.kind === "lead" && isLead(thread) && (
               <LeadPane lead={thread} onClose={closePane} />
             )}
             {pane?.kind === "changes" && (
@@ -712,17 +714,12 @@ function ReplyBox() {
   )
 }
 
-const waitingNames = {
-  PermissionRequest: "Permission request",
-  Question: "Question",
-} as const
-
 const composerPlaceholder = (
   running: boolean,
   waiting: RequestPart | undefined,
   idle = "Message the Thread",
 ) => {
-  if (waiting !== undefined) return `Answer the ${waitingNames[waiting._tag]} above first`
+  if (waiting !== undefined) return `Answer the ${requestNames[waiting._tag]} above first`
 
   return running ? "Queue a message, or Steer the agent with ⌘Enter" : idle
 }
@@ -737,7 +734,7 @@ function WaitingNotice(props: { waiting: RequestPart }) {
 
   return (
     <p className="flex items-center gap-2 text-sm text-muted-foreground">
-      The Thread waits on your answer to its {waitingNames[waiting._tag]}.
+      The Thread waits on your answer to its {requestNames[waiting._tag]}.
       <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={show}>
         Show it
       </Button>
