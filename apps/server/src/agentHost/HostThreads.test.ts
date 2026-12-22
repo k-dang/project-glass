@@ -14,7 +14,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { TestClock } from "effect/testing"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { HarnessSession, PiHarnessAdapter, SessionStart, StartedSession } from "./adapter"
@@ -24,7 +24,13 @@ import { until } from "../../test/until"
 import { HostGlassTools } from "./HostGlassTools"
 import { HostHarnesses } from "./HostHarnesses"
 import { Journal, JournalBudget } from "./Journal"
-import { HostThreadError, type ThreadStart, type HostEvent, type StartOutcome } from "./protocol"
+import {
+  HostThreadError,
+  type ThreadStart,
+  type HostEvent,
+  type SkillSource,
+  type StartOutcome,
+} from "./protocol"
 import type { DeliveredTurn } from "./deliveredMessage"
 import { Input, machine } from "./piTurn"
 import { runTurns } from "./turnLoop"
@@ -98,6 +104,7 @@ const hosted = Effect.gen(function* () {
   let opened = 0
   let live = 0
   let peak = 0
+  let listed = 0
 
   const startSession = () =>
     Effect.gen(function* () {
@@ -129,7 +136,12 @@ const hosted = Effect.gen(function* () {
 
   const adapter = {
     models: Effect.never,
-    commands: () => Effect.succeed([{ name: "fresh", description: "" }]),
+    commands: () =>
+      Effect.sync(() => {
+        listed += 1
+
+        return [{ name: "fresh", description: "" }]
+      }),
     start: startSession,
     startReview: startSession,
     startGlobalChat: startSession,
@@ -152,6 +164,7 @@ const hosted = Effect.gen(function* () {
     offer: (next: Handshake) => Queue.offer(pending, next).pipe(Effect.asVoid),
     opened: () => opened,
     peak: () => peak,
+    listed: () => listed,
   }
 })
 
@@ -207,6 +220,182 @@ it.live("lists a running Thread's commands from its own Agent harness, not a fre
 
     yield* Deferred.succeed(running.exit, undefined)
     assert.deepStrictEqual(yield* listed("a"), ["fresh"])
+  }),
+)
+
+const greetPack = (contents: string): SkillSource => ({
+  name: "team",
+  skills: [
+    {
+      name: "greet",
+      files: [
+        { path: "SKILL.md", executable: false, contents: new TextEncoder().encode(contents) },
+      ],
+    },
+  ],
+})
+
+it.live(
+  "reuses a fresh command listing until the harness, folder, skills, skill files, or extension files change",
+  () =>
+    Effect.gen(function* () {
+      const host = yield* hosted
+      const folder = request("a").folder
+      const other = request("b").folder
+      mkdirSync(folder, { recursive: true })
+      mkdirSync(other, { recursive: true })
+
+      const listed = (
+        harness: "pi" | "claude-code",
+        skills: ReadonlyArray<SkillSource> = [],
+        listedFolder = folder,
+      ) =>
+        host.threads
+          .commands({ harness, folder: listedFolder, skills, threadId: null })
+          .pipe(Effect.map((commands) => commands.map(({ name }) => name)))
+
+      assert.deepStrictEqual(yield* listed("pi"), ["fresh"])
+      assert.equal(host.listed(), 1)
+
+      assert.deepStrictEqual(yield* listed("pi"), ["fresh"])
+      assert.equal(host.listed(), 1)
+
+      assert.deepStrictEqual(yield* listed("pi", [greetPack("hello")]), ["fresh"])
+      assert.equal(host.listed(), 2)
+
+      assert.deepStrictEqual(yield* listed("pi", [greetPack("hello")]), ["fresh"])
+      assert.equal(host.listed(), 2)
+
+      assert.deepStrictEqual(yield* listed("pi", [greetPack("hello")], other), ["fresh"])
+      assert.equal(host.listed(), 3)
+
+      assert.deepStrictEqual(yield* listed("claude-code"), ["fresh"])
+      assert.equal(host.listed(), 4)
+
+      mkdirSync(join(folder, ".agents", "skills", "notes"), { recursive: true })
+      writeFileSync(
+        join(folder, ".agents", "skills", "notes", "SKILL.md"),
+        "---\nname: notes\ndescription: Take notes.\n---\n",
+      )
+
+      assert.deepStrictEqual(yield* listed("pi"), ["fresh"])
+      assert.equal(host.listed(), 5)
+
+      mkdirSync(join(folder, ".pi", "extensions"), { recursive: true })
+      writeFileSync(join(folder, ".pi", "extensions", "hello.ts"), "export default () => {}\n")
+
+      assert.deepStrictEqual(yield* listed("pi"), ["fresh"])
+      assert.equal(host.listed(), 6)
+    }),
+)
+
+it.live("lists a fresh harness again after a configured pi extension file changes", () =>
+  Effect.gen(function* () {
+    const host = yield* hosted
+    const folder = request("configured").folder
+    const custom = join(folder, "custom-command.ts")
+    mkdirSync(join(folder, ".pi"), { recursive: true })
+    writeFileSync(custom, "export default () => {}\n")
+    writeFileSync(join(folder, ".pi", "settings.json"), JSON.stringify({ extensions: [custom] }))
+
+    const listed = () =>
+      host.threads
+        .commands({ harness: "pi", folder, skills: [], threadId: null })
+        .pipe(Effect.map((commands) => commands.map(({ name }) => name)))
+
+    assert.deepStrictEqual(yield* listed(), ["fresh"])
+    assert.equal(host.listed(), 1)
+
+    assert.deepStrictEqual(yield* listed(), ["fresh"])
+    assert.equal(host.listed(), 1)
+
+    writeFileSync(custom, "export default () => { /* edited */ }\n")
+
+    assert.deepStrictEqual(yield* listed(), ["fresh"])
+    assert.equal(host.listed(), 2)
+  }),
+)
+
+it.live("lists a fresh harness again after a local pi package index changes", () =>
+  Effect.gen(function* () {
+    const host = yield* hosted
+    const folder = request("local-package").folder
+    const local = join(folder, "custom-extension")
+    mkdirSync(join(folder, ".pi"), { recursive: true })
+    mkdirSync(local, { recursive: true })
+    writeFileSync(join(local, "index.ts"), "export default () => {}\n")
+    writeFileSync(join(folder, ".pi", "settings.json"), JSON.stringify({ packages: [local] }))
+
+    const listed = () =>
+      host.threads
+        .commands({ harness: "pi", folder, skills: [], threadId: null })
+        .pipe(Effect.map((commands) => commands.map(({ name }) => name)))
+
+    assert.deepStrictEqual(yield* listed(), ["fresh"])
+    assert.equal(host.listed(), 1)
+
+    assert.deepStrictEqual(yield* listed(), ["fresh"])
+    assert.equal(host.listed(), 1)
+
+    writeFileSync(join(local, "index.ts"), "export default () => { /* edited */ }\n")
+
+    assert.deepStrictEqual(yield* listed(), ["fresh"])
+    assert.equal(host.listed(), 2)
+  }),
+)
+
+it.live("lists a fresh harness again after its adapter is remade", () =>
+  Effect.gen(function* () {
+    let listed = 0
+
+    const adapter = (): PiHarnessAdapter => ({
+      models: Effect.never,
+      commands: () =>
+        Effect.sync(() => {
+          listed += 1
+
+          return [{ name: `fresh-${listed}`, description: "" }]
+        }),
+      start: () => Effect.die("This test does not start Threads"),
+      startReview: () => Effect.die("This test does not start reviews"),
+      startGlobalChat: () => Effect.die("This test does not start the global chat"),
+    })
+
+    const context = yield* Layer.build(
+      HostThreads.layer.pipe(
+        Layer.provideMerge(
+          HostHarnesses.make(
+            () =>
+              Effect.sync(() => ({ "claude-code": adapter(), pi: adapter(), codex: adapter() })),
+            defaultHarnessSettings,
+          ),
+        ),
+        Layer.provideMerge(HostGlassTools.layer),
+        Layer.provideMerge(Journal.layer),
+        Layer.provide(NodeFileSystem.layer),
+      ),
+    )
+
+    const threads = yield* HostThreads.pipe(Effect.provideContext(context))
+    const harnesses = Context.get(context, HostHarnesses)
+    yield* Context.get(context, HostGlassTools).listening(0)
+
+    const listing = () =>
+      threads
+        .commands({ harness: "pi", folder: request("a").folder, skills: [], threadId: null })
+        .pipe(Effect.map((commands) => commands.map(({ name }) => name)))
+
+    assert.deepStrictEqual(yield* listing(), ["fresh-1"])
+    assert.deepStrictEqual(yield* listing(), ["fresh-1"])
+    assert.equal(listed, 1)
+
+    yield* harnesses.configure(
+      { ...defaultHarnessSettings, pi: { enabled: true, command: "other-pi" } },
+      "changed",
+    )
+
+    assert.deepStrictEqual(yield* listing(), ["fresh-2"])
+    assert.equal(listed, 2)
   }),
 )
 
