@@ -5,6 +5,7 @@ import { withUnit } from "./wideEvents"
 import { Subscriptions } from "./Subscriptions"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { warn } from "./diagnosticLog"
+import { WriteLock } from "./writeLock"
 
 const decodeUnsubscribed = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -15,6 +16,8 @@ const decodeUnsubscribed = Schema.decodeUnknownEffect(
     }),
   ),
 )
+
+const subscribeLock = WriteLock.single("SubscribeToOpenedPullRequests.subscribe")
 
 export const SubscribeToOpenedPullRequests = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -37,11 +40,15 @@ export const SubscribeToOpenedPullRequests = Layer.effectDiscard(
       openedAt,
     }: Effect.Success<typeof unsubscribed>[number]) =>
       Effect.gen(function* () {
-        yield* sql`
+        const claimed = yield* sql`
           UPDATE thread_pull_request SET subscribed = 1
           WHERE thread_id = ${threadId} AND owner = ${owner} AND repo = ${repo}
             AND number = ${number}
+          RETURNING thread_id
         `
+
+        if (claimed.length === 0) return
+
         yield* subscriptions.follow(
           threadId,
           PullRequestSubject.make({ pullRequest: new PullRequestRef({ owner, repo, number }) }),
@@ -56,11 +63,16 @@ export const SubscribeToOpenedPullRequests = Layer.effectDiscard(
 
     yield* pullRequests.saves().pipe(
       Stream.runForEach(() =>
-        unsubscribed.pipe(
-          Effect.flatMap(Effect.forEach(subscribe, { concurrency: 1, discard: true })),
-          Effect.catch((error) => warn("Couldn't read the PRs to subscribe Threads to", error)),
-          withUnit("SubscribeToOpenedPullRequests"),
-        ),
+        subscribeLock
+          .step({
+            check: unsubscribed,
+            save: Effect.forEach(subscribe, { concurrency: 1, discard: true }),
+            apply: () => subscribeLock.held,
+          })
+          .pipe(
+            Effect.catch((error) => warn("Couldn't read the PRs to subscribe Threads to", error)),
+            withUnit("SubscribeToOpenedPullRequests"),
+          ),
       ),
       Effect.forkScoped,
     )
