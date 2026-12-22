@@ -1,14 +1,14 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { type InboxIssue } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Exit, Predicate } from "effect"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
-import { use, useState } from "react"
+import { type ReactNode, use, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { IssueLinks } from "./glassLinks"
-import { leadRequestsAtom, pickedRequestAtom } from "./leadRequests"
+import { askOf, leadRequestsAtom, pickedRequestAtom, requestsOpenAtom } from "./leadRequests"
 import { InboxMerge } from "./InboxMerge"
 import { PauseAfterMerge } from "./PauseAfterMerge"
 import { usePullRequestLabel } from "./pullRequestLabel"
@@ -90,7 +90,7 @@ function IssueAsk({ issue, onMergeFailed }: { issue: InboxIssue; onMergeFailed: 
           Issue {number} · {title}
         </Button>
         {Predicate.isTagged(reason, "NeedsYou") && (
-          <p className="text-muted-foreground break-words">{reason.what}</p>
+          <p className="text-muted-foreground break-words">{askOf(issue)}</p>
         )}
         {Predicate.isTagged(reason, "NeedsYou") &&
           !reason.merge &&
@@ -107,11 +107,7 @@ function IssueAsk({ issue, onMergeFailed }: { issue: InboxIssue; onMergeFailed: 
           ))}
         {Predicate.isTagged(reason, "Stalled") && reason.review && (
           <>
-            <p className="text-muted-foreground">
-              {reason.review.closed
-                ? "PR closed without merging."
-                : "The review ended without a decision."}
-            </p>
+            <p className="text-muted-foreground">{askOf(issue)}.</p>
             <IssueReplies
               key={DateTime.toEpochMillis(issue.since)}
               issue={issue}
@@ -134,6 +130,24 @@ function IssueAsk({ issue, onMergeFailed }: { issue: InboxIssue; onMergeFailed: 
   )
 }
 
+function RequestsFold({ leadId, children }: { leadId: string; children: ReactNode }) {
+  const [open, setOpen] = useAtom(requestsOpenAtom(leadId))
+
+  useEffect(() => () => setOpen(true), [setOpen])
+
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className={cn(threadColumn, "rounded-xl border bg-card")}
+      render={<section />}
+      aria-label="Lead requests"
+    >
+      {children}
+    </Collapsible>
+  )
+}
+
 export function LeadDock({ leadId }: { leadId: string }) {
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(leadId))
   const keys = asks.map((ask) => ask.key)
@@ -147,12 +161,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
 
   return (
     <div className="shrink-0 px-6 pt-2">
-      <Collapsible
-        defaultOpen
-        className={cn(threadColumn, "rounded-xl border bg-card")}
-        render={<section />}
-        aria-label="Lead requests"
-      >
+      <RequestsFold leadId={leadId}>
         <div className="flex items-center gap-1 px-3 py-1.5 text-xs">
           <CollapsibleTrigger className="group flex flex-1 items-center gap-2 font-medium">
             <ChevronDown aria-hidden className="size-3.5 -rotate-90 group-data-open:rotate-0" />
@@ -213,7 +222,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
             )}
           </PauseAfterMerge>
         </CollapsibleContent>
-      </Collapsible>
+      </RequestsFold>
     </div>
   )
 }

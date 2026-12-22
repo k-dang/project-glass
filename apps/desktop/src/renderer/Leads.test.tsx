@@ -24,6 +24,7 @@ import {
   ThreadFinishedEvent,
   ThreadPullRequestMergedEvent,
   NoReport,
+  StandingBackgrounded,
   StandingIdle,
   StandingWaiting,
   StandingWorking,
@@ -36,7 +37,7 @@ import {
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
-import { expect, it, vi } from "vite-plus/test"
+import { expect, it } from "vite-plus/test"
 import { turnEvents, settleThreads, thread, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {
@@ -131,6 +132,18 @@ const question = QuestionPart.make({
   status: "waiting",
   answers: null,
 })
+
+const openPage = async (
+  user: ReturnType<typeof mount>["user"],
+  pane: HTMLElement,
+  name: "Issues" | "Pull requests" | "Threads" | "Notes",
+) => {
+  const more = await within(pane).findByRole("region", { name: "More" })
+  await user.click(within(more).getByRole("button", { name: new RegExp(`^${name}`) }))
+  await within(pane).findByRole("heading", { name })
+
+  return pane
+}
 
 const waitingOn = (...threads: ReadonlyArray<Thread>) =>
   Stream.make(
@@ -445,7 +458,7 @@ it("keeps the New Lead dialog open with why a Lead couldn't start, and forgets i
   expect(within(reopened).queryByRole("alert")).toBeNull()
 })
 
-it("opens a Lead beside its Overview, answering its Thread's Question above the composer and opening a PR in the PR workspace", async () => {
+it("opens a Lead beside its pane, answering its Thread's Question above the composer and opening a PR in the PR workspace", async () => {
   const answers: Array<{ threadId: string; answer: RequestAnswer }> = []
 
   const { user } = mount(
@@ -461,7 +474,7 @@ it("opens a Lead beside its Overview, answering its Thread's Question above the 
     `/threads/${lead.id}`,
   )
 
-  const overview = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
 
   const needsYou = await screen.findByRole("region", { name: "Lead requests" })
   const card = within(needsYou).getByRole("region", { name: "The Thread asks" })
@@ -477,15 +490,17 @@ it("opens a Lead beside its Overview, answering its Thread's Question above the 
     ]),
   )
 
-  const pullRequests = await within(overview).findByRole("region", { name: "Pull requests" })
+  const pullRequests = await openPage(user, pane, "Pull requests")
   await user.click(
-    await within(pullRequests).findByRole("link", { name: "#512 List every Schedule in Settings" }),
+    await within(pullRequests).findByRole("link", {
+      name: /^#512 List every Schedule in Settings, checks /,
+    }),
   )
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/glass-demo/greeter/512"))
 })
 
 it("names the repository of each PR of a Lead without one", async () => {
-  mount(
+  const { user } = mount(
     {
       seed: Effect.andThen(listingPullRequest, seedThreads([homeless, asking, working])),
       setup: (client) => client.FollowRepository({ input: "glass-demo/greeter" }),
@@ -494,11 +509,11 @@ it("names the repository of each PR of a Lead without one", async () => {
     `/threads/${lead.id}`,
   )
 
-  const overview = await screen.findByRole("complementary", { name: "Lead pane" })
-  const pullRequests = await within(overview).findByRole("region", { name: "Pull requests" })
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pullRequests = await openPage(user, pane, "Pull requests")
   expect(
     await within(pullRequests).findByRole("link", {
-      name: "greeter#512 List every Schedule in Settings",
+      name: /^greeter#512 List every Schedule in Settings, /,
     }),
   ).toBeTruthy()
   expect(
@@ -567,9 +582,6 @@ const editing = issueOf(2, "Edit a Schedule's note", IssueInProgress.make({}), 0
 const restarting = issueOf(3, "Keep Schedules across a restart", IssueDone.make({}), 2)
 
 const naming = issueOf(4, "Name the Schedules", IssueDone.make({}), 30)
-
-const issueNames = (articles: ReadonlyArray<HTMLElement>) =>
-  articles.map((article) => article.getAttribute("aria-label"))
 
 it("attributes a Report snapshot to the renamed Thread and opens its evidence in the Lead", async () => {
   const report = new Report({
@@ -824,15 +836,15 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
   await waitFor(() => expect(replies).toEqual([asking.id]))
 })
 
-it("groups a Lead's Overview by Issue, leaving out empty groups and saying what an Issue needs from you", async () => {
-  mount(
+const rowsOf = (group: HTMLElement) =>
+  within(group)
+    .getAllByRole("button")
+    .map((row) => row.textContent)
+
+it("shows only live work on the Lead pane's Home, bringing up a request in the card above the composer", async () => {
+  const { user } = mount(
     {
-      seed: Effect.all([
-        listingPullRequest,
-        leadThreads,
-        seedIssues([naming, listing, restarting]),
-      ]),
-      setup: (client) => client.FollowRepository({ input: "glass-demo/greeter" }),
+      seed: Effect.all([leadThreads, seedIssues([listing, editing, restarting])]),
       handlers: { ...agentHost, WatchInbox: () => withListing(asking) },
     },
     `/threads/${lead.id}`,
@@ -840,18 +852,68 @@ it("groups a Lead's Overview by Issue, leaving out empty groups and saying what 
 
   const pane = await screen.findByRole("complementary", { name: "Lead pane" })
   const needsYou = await within(pane).findByRole("region", { name: "Needs you" })
-  const listed = await within(needsYou).findByRole("article", { name: /^Issue 1:/ })
-  expect(within(listed).getByText(/merge #512/)).toBeTruthy()
-  expect(await within(listed).findByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
-  expect(
-    within(needsYou).getByRole("link", { name: `${asking.name}, Waiting on you` }),
-  ).toBeTruthy()
+  await waitFor(() =>
+    expect(rowsOf(needsYou)).toEqual([
+      `${asking.name}Question · ${editing.title}`,
+      `${listing.title}merge #512 · Issue 1`,
+    ]),
+  )
 
-  expect(await within(pane).findByRole("region", { name: "Pull requests" })).toBeTruthy()
+  const running = await within(pane).findByRole("region", { name: "Working" })
   expect(
-    issueNames(within(within(pane).getByRole("region", { name: "Done" })).getAllByRole("article")),
-  ).toEqual(["Issue 3: Keep Schedules across a restart"])
-  expect(within(pane).queryByRole("region", { name: "In progress" })).toBeNull()
+    within(running)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual([`${working.name}${listing.title}`])
+  expect(within(pane).queryByText(restarting.title)).toBeNull()
+  expect(within(pane).getByRole("button", { name: "Issues 2 open" })).toBeTruthy()
+
+  const card = await screen.findByRole("region", { name: "Lead requests" })
+  await user.click(within(card).getByRole("button", { name: /^Needs you/ }))
+  await user.click(within(needsYou).getByRole("button", { name: /merge #512/ }))
+  expect(
+    within(card).getByRole("button", { name: "Needs you 2 of 2", expanded: true }),
+  ).toBeTruthy()
+  expect(within(card).getByRole("button", { name: `Issue 1 · ${listing.title}` })).toBeTruthy()
+})
+
+it("lists a Thread still running in the background as Working even when its last Turn failed", async () => {
+  const running = StandingBackgrounded.make({
+    ended: { at: since, ending: TurnFailed.make({ reason: "It broke." }) },
+    unseen: true,
+  })
+
+  mount(
+    {
+      seed: leadThreads,
+      handlers: { WatchThreadStandings: () => Stream.make([standingOf(working, running)]) },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const group = await within(pane).findByRole("region", { name: "Working" })
+  expect(within(group).getByRole("link", { name: new RegExp(working.name) })).toBeTruthy()
+})
+
+it("shows the Lead's request card unfolded again after leaving Threads with it folded", async () => {
+  const { user } = mount({ seed: leadThreads, handlers: agentHost }, `/threads/${lead.id}`)
+
+  const card = await screen.findByRole("region", { name: "Lead requests" })
+  await user.click(within(card).getByRole("button", { name: /^Needs you/, expanded: true }))
+  expect(within(card).getByRole("button", { name: /^Needs you/, expanded: false })).toBeTruthy()
+
+  await user.click(screen.getByRole("link", { name: "Inbox" }))
+  await waitFor(() => expect(card.isConnected).toBe(false))
+  await user.click(screen.getByRole("link", { name: "Threads" }))
+  await user.click(await screen.findByRole("link", { name: lead.name }))
+
+  expect(
+    within(await screen.findByRole("region", { name: "Lead requests" })).getByRole("button", {
+      name: /^Needs you/,
+      expanded: true,
+    }),
+  ).toBeTruthy()
 })
 
 const merging = issueOf(
@@ -874,12 +936,9 @@ it("shows an Issue as in progress while the Inbox hides its merge request", asyn
   )
 
   const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  await openPage(user, pane, "Issues")
   const inProgress = await within(pane).findByRole("region", { name: "In progress" })
-  expect(within(inProgress).getByRole("article", { name: /^Issue 1:/ })).toBeTruthy()
-  expect(within(pane).queryByText(/merge #512/)).toBeNull()
-
-  await user.click(within(pane).getByRole("tab", { name: "Issues" }))
-  expect(await within(pane).findByRole("article", { name: /^Issue 1:/ })).toBeTruthy()
+  expect(within(inProgress).getByRole("button", { name: /Issue 1/ })).toBeTruthy()
   expect(within(pane).queryByText(/merge #512/)).toBeNull()
 })
 
@@ -893,11 +952,11 @@ it("keeps an Issue's merge request in the Lead pane until the Inbox arrives", as
   )
 
   const pane = await screen.findByRole("complementary", { name: "Lead pane" })
-  await user.click(within(pane).getByRole("tab", { name: "Issues" }))
+  await openPage(user, pane, "Issues")
   expect(await within(pane).findByText(/merge #512/)).toBeTruthy()
 })
 
-it("lists every Issue in a Lead's Issues tab, newest change first, each unfolding to its description and Threads", async () => {
+it("groups every Issue on the Issues page, counting one whose Thread asks as needing you, and opens one with a way back", async () => {
   const { user } = mount(
     {
       seed: Effect.all([
@@ -917,30 +976,34 @@ it("lists every Issue in a Lead's Issues tab, newest change first, each unfoldin
   )
 
   const pane = await screen.findByRole("complementary", { name: "Lead pane" })
-  await user.click(within(pane).getByRole("tab", { name: "Issues" }))
+  await openPage(user, pane, "Issues")
+  await within(pane).findByRole("button", { name: /Issue 1.*#512/ })
 
+  const group = (name: string) => rowsOf(within(pane).getByRole("region", { name }))
   await waitFor(() =>
-    expect(issueNames(within(pane).getAllByRole("article"))).toEqual([
-      "Issue 2: Edit a Schedule's note",
-      "Issue 1: List every Schedule",
-      "Issue 3: Keep Schedules across a restart",
-      "Issue 4: Name the Schedules",
-    ]),
+    expect(group("Needs you")).toEqual([`${editing.title}Issue 21 Thread asksnow`]),
   )
-  const [edited] = within(pane).getAllByRole("article")
-  const row = within(edited!).getByRole("button", { name: /Issue 2/ })
-  expect(within(edited!).queryByText(editing.description)).toBeNull()
-  expect(within(edited!).queryByRole("link")).toBeNull()
-  expect(await within(pane).findByRole("button", { name: /Issue 1.*#512$/ })).toBeTruthy()
+  expect(group("In progress")).toEqual(["List every ScheduleIssue 1#5121d"])
+  expect(group("Done")).toEqual([
+    "Keep Schedules across a restartIssue 32d",
+    expect.stringMatching(/^Name the SchedulesIssue 4/),
+  ])
 
-  await user.click(row)
-  expect(within(edited!).getByText(editing.description)).toBeTruthy()
+  await user.click(within(pane).getByRole("button", { name: /Issue 1/ }))
+
+  const issue = within(
+    await within(pane).findByRole("article", { name: "Issue 1: List every Schedule" }),
+  )
+
+  expect(issue.getByText("List every Schedule, as the user asked.")).toBeTruthy()
   expect(
-    await within(edited!).findByRole("link", { name: `${asking.name}, Waiting on you` }),
+    issue.getByRole("link", { name: /^#512 List every Schedule in Settings, checks / }),
   ).toBeTruthy()
+  expect(await issue.findByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
 
-  await user.click(row)
-  expect(within(edited!).queryByText(editing.description)).toBeNull()
+  await user.click(within(pane).getByRole("button", { name: "Back to Issues" }))
+  await user.click(within(pane).getByRole("button", { name: "Back to Home" }))
+  expect(within(pane).getByRole("region", { name: "More" })).toBeTruthy()
 })
 
 it("links the Issues and Threads a Lead's message mentions", async () => {
@@ -977,19 +1040,9 @@ it("links the Issues and Threads a Lead's message mentions", async () => {
 
   const linked = await within(pane).findByRole("article", {
     name: "Issue 2: Edit a Schedule's note",
-    current: true,
   })
 
   expect(within(linked).getByText(editing.description)).toBeTruthy()
-
-  await user.click(within(linked).getByRole("button", { name: /Issue 2/ }))
-  expect(within(linked).queryByText(editing.description)).toBeNull()
-  await user.click(screen.getByRole("button", { name: "Issue 2" }))
-  expect(within(linked).getByText(editing.description)).toBeTruthy()
-
-  const scrolled = vi.spyOn(linked, "scrollIntoView")
-  await user.click(screen.getByRole("button", { name: "Issue 2" }))
-  expect(scrolled).toHaveBeenCalledOnce()
 
   await user.click(screen.getByRole("link", { name: "the list Thread" }))
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
@@ -1003,77 +1056,41 @@ const twoPullRequests = issueOf(1, "List every Schedule", IssueDone.make({}), 1,
   greeter(513),
 ])
 
-it("shows a Done Issue as one line whose PRs open their reviews and whose title opens it in the Issues tab", async () => {
+it("keeps the PRs of an Issue whose Threads are gone, on its page and among the Lead's Pull requests", async () => {
   const { user } = mount(
-    {
-      seed: Effect.all([leadThreads, seedIssues([twoPullRequests]), settleThreads([working.id])]),
-      handlers: agentHost,
-    },
+    { seed: Effect.all([seedThreads([lead]), seedIssues([twoPullRequests])]), handlers: agentHost },
     `/threads/${lead.id}`,
   )
 
   const pane = await screen.findByRole("complementary", { name: "Lead pane" })
-  const done = within(await within(pane).findByRole("region", { name: "Done" }))
-  expect(done.getByRole("article").textContent).toBe("List every Schedule#512#5131d")
-  expect(
-    done.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]),
-  ).toEqual([
-    ["#512", "/#/reviews/glass-demo/greeter/512"],
-    ["#513", "/#/reviews/glass-demo/greeter/513"],
-  ])
-  expect(done.queryByRole("button", { name: "All done Issues" })).toBeNull()
 
-  await user.click(done.getByRole("button", { name: "List every Schedule" }))
+  const links = () =>
+    within(pane)
+      .getAllByRole("link")
+      .map((link) => [link.getAttribute("aria-label"), link.getAttribute("href")])
 
-  const issue = within(
-    await within(pane).findByRole("article", {
-      name: "Issue 1: List every Schedule",
-      current: true,
-    }),
-  )
+  const kept = [
+    ["#512 List every Schedule", "/#/reviews/glass-demo/greeter/512"],
+    ["#513 List every Schedule", "/#/reviews/glass-demo/greeter/513"],
+  ]
 
-  expect(issue.getByRole("button", { name: /Issue 1.*#512, #513$/ })).toBeTruthy()
-  expect(issue.getByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
-})
+  await openPage(user, pane, "Pull requests")
+  expect(links()).toEqual(kept)
 
-it("keeps the Overview's Done group, with its link to the Issues tab, when every Done Issue is older", async () => {
-  mount(
-    { seed: Effect.all([leadThreads, seedIssues([naming])]), handlers: agentHost },
-    `/threads/${lead.id}`,
-  )
-
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
-  const done = within(await within(pane).findByRole("region", { name: "Done" }))
-  expect(done.queryByRole("article")).toBeNull()
-  expect(done.getByRole("button", { name: "All done Issues" })).toBeTruthy()
-})
-
-it("links to the Issues tab from the Overview's Done group when older Done Issues are left out", async () => {
-  const { user } = mount(
-    { seed: Effect.all([leadThreads, seedIssues([naming, restarting])]), handlers: agentHost },
-    `/threads/${lead.id}`,
-  )
-
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
-  const done = within(await within(pane).findByRole("region", { name: "Done" }))
-  expect(issueNames(done.getAllByRole("article"))).toEqual([
-    "Issue 3: Keep Schedules across a restart",
-  ])
-
-  await user.click(done.getByRole("button", { name: "All done Issues" }))
-  expect(
-    await within(pane).findByRole("article", { name: "Issue 4: Name the Schedules" }),
-  ).toBeTruthy()
+  await user.click(within(pane).getByRole("button", { name: "Back to Home" }))
+  await openPage(user, pane, "Issues")
+  await user.click(await within(pane).findByRole("button", { name: /Issue 1/ }))
+  expect(links()).toEqual(kept)
 })
 
 const noteOf = (name: string, text: string, changedBy: string | null) =>
   new Note({ name, text, changedBy, changedAt: since, version: 1 })
 
-const notesTab = async (user: ReturnType<typeof mount>["user"], count: number) => {
+const notesPage = async (user: ReturnType<typeof mount>["user"], count: number) => {
   const pane = await screen.findByRole("complementary", { name: "Lead pane" })
-  await user.click(await within(pane).findByRole("tab", { name: `Notes ${count}` }))
+  await within(pane).findByRole("button", { name: `Notes ${count}` })
 
-  return pane
+  return openPage(user, pane, "Notes")
 }
 
 const openNote = async (
@@ -1103,7 +1120,7 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
     `/threads/${lead.id}`,
   )
 
-  const pane = await notesTab(user, 3)
+  const pane = await notesPage(user, 3)
   const listed = within(pane).getByRole("list", { name: "Notes" })
 
   const rows = () =>
@@ -1149,7 +1166,7 @@ it("previews a Lead's Notes and Issue descriptions as Markdown, and edits a prev
     `/threads/${lead.id}`,
   )
 
-  const pane = await notesTab(user, 1)
+  const pane = await notesPage(user, 1)
   const mandate = within(pane).getByRole("region", { name: "Mandate" })
   expect(within(mandate).getByText("## Scope")).toBeTruthy()
 
@@ -1159,7 +1176,8 @@ it("previews a Lead's Notes and Issue descriptions as Markdown, and edits a prev
   await user.click(within(mandate).getByRole("button", { name: "Edit" }))
   expect(within(mandate).getByRole("textbox")).toHaveProperty("value", "## Scope")
 
-  await user.click(within(pane).getByRole("tab", { name: "Issues" }))
+  await user.click(within(pane).getByRole("button", { name: "Back to Home" }))
+  await openPage(user, pane, "Issues")
   await user.click(await within(pane).findByRole("button", { name: /Issue 2/ }))
   expect(await within(pane).findByRole("heading", { name: "Goal" })).toBeTruthy()
 
@@ -1181,7 +1199,7 @@ it("suggests a fresh check for the Rules, adds it to the draft, and suggests it 
     `/threads/${lead.id}`,
   )
 
-  const pane = await notesTab(user, 2)
+  const pane = await notesPage(user, 2)
   const pill = { name: "Fresh check before PRs" }
   expect(within(pane).queryByRole("button", pill)).toBeNull()
 
@@ -1226,7 +1244,7 @@ it("keeps a refused save's reason on the Note it was for", async () => {
     `/threads/${lead.id}`,
   )
 
-  const pane = await notesTab(user, 2)
+  const pane = await notesPage(user, 2)
   const rules = await openNote(user, pane, "Rules")
   const text = within(rules).getByRole("textbox", { name: "Text of Rules" })
   await user.clear(text)
@@ -1252,7 +1270,7 @@ it("shows when a Note changed under the user's draft, and saves the draft only o
     `/threads/${lead.id}`,
   )
 
-  const pane = await notesTab(user, 2)
+  const pane = await notesPage(user, 2)
   const rules = await openNote(user, pane, "Rules")
   await user.type(within(rules).getByRole("textbox", { name: "Text of Rules" }), " Keep PRs small.")
 
