@@ -3,12 +3,12 @@ import { type InboxIssue } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Exit, Predicate } from "effect"
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
-import { type ReactNode, use, useEffect, useState } from "react"
+import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp } from "lucide-react"
+import { use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { IssueLinks } from "./glassLinks"
-import { askOf, leadRequestsAtom, pickedRequestAtom, requestsOpenAtom } from "./leadRequests"
+import { askOf, leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
 import { InboxMerge } from "./InboxMerge"
 import { PauseAfterMerge } from "./PauseAfterMerge"
 import { usePullRequestLabel } from "./pullRequestLabel"
@@ -130,66 +130,62 @@ function IssueAsk({ issue, onMergeFailed }: { issue: InboxIssue; onMergeFailed: 
   )
 }
 
-function RequestsFold({ leadId, children }: { leadId: string; children: ReactNode }) {
-  const [open, setOpen] = useAtom(requestsOpenAtom(leadId))
-
-  useEffect(() => () => setOpen(true), [setOpen])
-
-  return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
-      className={cn(threadColumn, "rounded-xl border bg-card")}
-      render={<section />}
-      aria-label="Lead requests"
-    >
-      {children}
-    </Collapsible>
-  )
-}
-
 export function LeadDock({ leadId }: { leadId: string }) {
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(leadId))
+  const [minimised, setMinimised] = useAtom(minimisedAtom(leadId))
   const keys = asks.map((ask) => ask.key)
   const [selectedKey, select] = useSelectedKey(pickedRequestAtom(leadId), keys)
   const index = asks.findIndex((ask) => ask.key === selectedKey)
   const current = asks[index]
 
+  const canStep = !minimised && asks.length > 1
   const step = (by: number) => select(keys[(index + by + keys.length) % keys.length] ?? null)
 
   if (!current) return null
 
   return (
-    <div className="shrink-0 px-6 pt-2">
-      <RequestsFold leadId={leadId}>
-        <div className="flex items-center gap-1 px-3 py-1.5 text-xs">
-          <CollapsibleTrigger className="group flex flex-1 items-center gap-2 font-medium">
-            <ChevronDown aria-hidden className="size-3.5 -rotate-90 group-data-open:rotate-0" />
-            Needs you
-            <span aria-live="polite" className="text-muted-foreground tabular-nums">
-              {index + 1} of {asks.length}
-            </span>
-          </CollapsibleTrigger>
-          {asks.length > 1 && (
-            <>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Previous request"
-                onClick={() => step(-1)}
-              >
-                <ChevronLeft />
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Next request"
-                onClick={() => step(1)}
-              >
-                <ChevronRight />
-              </Button>
-            </>
+    <div className="-mb-px px-6">
+      <Collapsible
+        open={!minimised}
+        onOpenChange={(open) => setMinimised(!open)}
+        className={cn(threadColumn, "rounded-t-xl border bg-card")}
+        render={<section />}
+        aria-label="Lead requests"
+      >
+        <div className="relative flex h-9 items-center gap-1 px-3 text-xs text-muted-foreground">
+          {minimised && <CircleHelp aria-hidden className="mr-1 size-3.5 text-modified" />}
+          <span className="flex-1 font-medium">Needs you</span>
+          {canStep && (
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              className="z-10"
+              aria-label="Previous request"
+              onClick={() => step(-1)}
+            >
+              <ChevronLeft />
+            </Button>
           )}
+          <span aria-live="polite" className="tabular-nums">
+            {index + 1}/{asks.length}
+          </span>
+          {canStep && (
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              className="z-10"
+              aria-label="Next request"
+              onClick={() => step(1)}
+            >
+              <ChevronRight />
+            </Button>
+          )}
+          <CollapsibleTrigger
+            aria-label="Needs you"
+            className="group flex size-6 items-center justify-center rounded-t-xl outline-none after:absolute after:inset-0 after:rounded-t-xl hover:text-foreground focus-visible:after:ring-2 focus-visible:after:ring-ring"
+          >
+            <ChevronDown aria-hidden className="size-3.5 rotate-180 group-data-open:rotate-0" />
+          </CollapsibleTrigger>
         </div>
         <CollapsibleContent
           keepMounted
@@ -209,7 +205,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
                   {thread.issue !== null && <span>Issue {thread.issue}</span>}
                 </div>
                 <ThreadAtomsContext value={threadAtoms(thread.id)}>
-                  <RequestCard part={part} className="min-h-0" />
+                  <RequestCard part={part} flat className="min-h-0" />
                 </ThreadAtomsContext>
               </div>
             ))}
@@ -222,7 +218,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
             )}
           </PauseAfterMerge>
         </CollapsibleContent>
-      </RequestsFold>
+      </Collapsible>
     </div>
   )
 }

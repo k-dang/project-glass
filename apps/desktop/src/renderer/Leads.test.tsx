@@ -871,9 +871,8 @@ it("shows only live work on the Lead pane's Home, bringing up a request in the c
   const card = await screen.findByRole("region", { name: "Lead requests" })
   await user.click(within(card).getByRole("button", { name: /^Needs you/ }))
   await user.click(within(needsYou).getByRole("button", { name: /merge #512/ }))
-  expect(
-    within(card).getByRole("button", { name: "Needs you 2 of 2", expanded: true }),
-  ).toBeTruthy()
+  expect(within(card).getByRole("button", { name: "Needs you", expanded: true })).toBeTruthy()
+  expect(within(card).getByText("2/2")).toBeTruthy()
   expect(within(card).getByRole("button", { name: `Issue 1 · ${listing.title}` })).toBeTruthy()
 })
 
@@ -894,26 +893,6 @@ it("lists a Thread still running in the background as Working even when its last
   const pane = await screen.findByRole("complementary", { name: "Lead pane" })
   const group = await within(pane).findByRole("region", { name: "Working" })
   expect(within(group).getByRole("link", { name: new RegExp(working.name) })).toBeTruthy()
-})
-
-it("shows the Lead's request card unfolded again after leaving Threads with it folded", async () => {
-  const { user } = mount({ seed: leadThreads, handlers: agentHost }, `/threads/${lead.id}`)
-
-  const card = await screen.findByRole("region", { name: "Lead requests" })
-  await user.click(within(card).getByRole("button", { name: /^Needs you/, expanded: true }))
-  expect(within(card).getByRole("button", { name: /^Needs you/, expanded: false })).toBeTruthy()
-
-  await user.click(screen.getByRole("link", { name: "Inbox" }))
-  await waitFor(() => expect(card.isConnected).toBe(false))
-  await user.click(screen.getByRole("link", { name: "Threads" }))
-  await user.click(await screen.findByRole("link", { name: lead.name }))
-
-  expect(
-    within(await screen.findByRole("region", { name: "Lead requests" })).getByRole("button", {
-      name: /^Needs you/,
-      expanded: true,
-    }),
-  ).toBeTruthy()
 })
 
 const merging = issueOf(

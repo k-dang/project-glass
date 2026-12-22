@@ -31,7 +31,7 @@ Feedback notes, from step 3's Changes:
 Sending feedback, from a note added in Changes:
 
 1. `wait --text "attached to this message"`. Type an instruction in Message, screenshot, and click `Send`. `wait --text "glass_feedback"`: the demo Thread's reply quotes the `<glass_feedback>` block it received, with the note's code, and the note is gone from Changes and from the message.
-2. Send `Please work slowly` (about 17s of reply), then at once add another note in Changes and click `Send`. `wait --text "Starts when the agent finishes"` and screenshot the Queued message. `wait --text "All done"`, then the queued feedback starts its own Turn.
+2. Send `Please work slowly` (about 17s of reply), then at once add another note in Changes and click `Send`. `wait --text "Queued · Starts when the agent finishes"` and screenshot the Queued message. `wait --text "All done"`, then the queued feedback starts its own Turn.
 3. To cancel it in time, queue it behind two slow messages: send `Please work slowly`, then `Please work slowly again`, then add a note and click `Send`. Type something in Message and click `Cancel: Feedback notes without a message`: the typed text stays. The note is back on the message and under its line in Changes; `Edit` it and click `Send`. The reply quotes the edited note.
 
 ## Gotchas
