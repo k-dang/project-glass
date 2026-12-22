@@ -5,6 +5,7 @@ import { History, MessageSquarePlus, PenLine, Trash2, X } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Kbd } from "@/components/ui/kbd"
 import { Textarea } from "@/components/ui/textarea"
 import { isOlder, rangeLabel } from "./feedbackLines"
@@ -156,62 +157,72 @@ export function AttachedFeedback(props: {
 
   return (
     <section aria-label="Feedback attached to this message" className="py-1 text-left">
-      <details>
-        <summary className="cursor-pointer text-xs text-muted-foreground">
-          {plural(props.notes.length, "Feedback note")} attached to this message
-        </summary>
-        <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto pt-2">
-          {props.notes.map((note) => (
-            <li key={note.id}>
-              {editing?.id === note.id ? (
-                <FeedbackEditor
-                  place={viewOf(note).place}
-                  about={viewOf(note).about}
-                  olderCode={null}
-                  saved
-                  draft={editing.draft}
-                  onDraftChange={(draft) => setEditing({ id: note.id, draft })}
-                  onSave={async (text) => {
-                    const problem = await props.onSave(withText(note, text))
+      <Collapsible>
+        <CollapsibleTrigger
+          render={
+            <summary>{`${plural(props.notes.length, "Feedback note")} attached to this message`}</summary>
+          }
+          className="cursor-pointer list-inside text-xs text-muted-foreground [list-style-type:disclosure-closed] data-open:[list-style-type:disclosure-open]"
+        />
+        <CollapsibleContent keepMounted>
+          <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto pt-2">
+            {props.notes.map((note) => (
+              <li key={note.id}>
+                {editing?.id === note.id ? (
+                  <FeedbackEditor
+                    place={viewOf(note).place}
+                    about={viewOf(note).about}
+                    olderCode={null}
+                    saved
+                    draft={editing.draft}
+                    onDraftChange={(draft) => setEditing({ id: note.id, draft })}
+                    onSave={async (text) => {
+                      const problem = await props.onSave(withText(note, text))
 
-                    if (problem === null) setEditing(null)
+                      if (problem === null) setEditing(null)
 
-                    return problem
-                  }}
-                  onCancel={() => setEditing(null)}
-                />
-              ) : (
-                <FeedbackNoteCard
-                  note={note}
-                  snippet="current"
-                  location={viewOf(note).location}
-                  onShow={null}
-                  onEdit={
-                    editing === null ? () => setEditing({ id: note.id, draft: note.text }) : null
-                  }
-                  onRemove={() => props.onRemove(note.id)}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
-      </details>
+                      return problem
+                    }}
+                    onCancel={() => setEditing(null)}
+                  />
+                ) : (
+                  <FeedbackNoteCard
+                    note={note}
+                    snippet="current"
+                    location={viewOf(note).location}
+                    onShow={null}
+                    onEdit={
+                      editing === null ? () => setEditing({ id: note.id, draft: note.text }) : null
+                    }
+                    onRemove={() => props.onRemove(note.id)}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
     </section>
   )
 }
 
 export function SentFeedback(props: { feedback: ReadonlyArray<FeedbackNote>; className?: string }) {
   return (
-    <details className={cn("rounded-lg border bg-background px-3 py-2 text-sm", props.className)}>
-      <summary className="cursor-pointer text-xs text-muted-foreground">
-        {plural(props.feedback.length, "Feedback note")}
-      </summary>
-      <ul className="flex flex-col gap-3 pt-2">
-        {props.feedback.map((note) => (
-          <SentNote key={note.id} note={note} />
-        ))}
-      </ul>
-    </details>
+    <Collapsible
+      className={cn("rounded-lg border bg-background px-3 py-2 text-sm", props.className)}
+    >
+      <CollapsibleTrigger
+        render={<summary>{plural(props.feedback.length, "Feedback note")}</summary>}
+        className="cursor-pointer list-inside text-xs text-muted-foreground [list-style-type:disclosure-closed] data-open:[list-style-type:disclosure-open]"
+      />
+      <CollapsibleContent keepMounted>
+        <ul className="flex flex-col gap-3 pt-2">
+          {props.feedback.map((note) => (
+            <SentNote key={note.id} note={note} />
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 

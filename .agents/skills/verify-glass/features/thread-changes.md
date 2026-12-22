@@ -26,7 +26,7 @@ Feedback notes, from step 3's Changes:
 1. `click --role StaticText --name "hello from the agent"`, `press --key ArrowDown --shift`, `wait --text "New line 1"`. Click `Add feedback`, `type --role textbox --name "Feedback on selected code" --text ...`, click `Add note`, and `wait` for the text. Snapshot: `article "Feedback on notes.txt New line 1"` under the line, and `region "Feedback attached to this message"` above Message, collapsed to `1 Feedback note attached to this message`. The pane has no file list or Feedback tab: files without notes start collapsed and notes sit under their lines.
 2. Click `Edit`, type new text, click `Save changes`, `wait` for it.
 3. Run `kill-backend` four times, each once `doctor` shows Backend health OK again, then `wait --text "keeps stopping"` and click `Relaunch Glass`. Reopen the Thread's Changes: notes.txt starts expanded because it has a note, and the edited note is under its line, without an Older version label.
-4. Run step 4 above, then `Show latest`. The note leaves the Changes pane; clicking `DisclosureTriangle "1 Feedback note attached to this message"` above Message shows it with `hello from the agent` as its code. Click its `Remove`; the attachment disappears.
+4. Run step 4 above, then `Show latest`. The note leaves the Changes pane; clicking `button "1 Feedback note attached to this message"` above Message shows it with `hello from the agent` as its code. Click its `Remove`; the attachment disappears.
 
 Sending feedback, from a note added in Changes:
 

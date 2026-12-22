@@ -86,11 +86,11 @@ it("adds, edits, completes, reopens, and deletes to-dos", async () => {
   expect(await within(open).findByText("After CI passes")).toBeTruthy()
 
   await user.click(within(open).getByRole("checkbox", { name: "Follow up on #42" }))
-  const done = await within(page).findByRole("list", { name: "Done to-dos" })
-  expect(within(page).getByText("Done (1)")).toBeTruthy()
+  expect(await within(page).findByText("Done (1)")).toBeTruthy()
   expect(within(page).getByText("Nothing to do.")).toBeTruthy()
 
   await user.click(within(page).getByText("Done (1)"))
+  const done = within(page).getByRole("list", { name: "Done to-dos" })
   await user.click(within(done).getByRole("checkbox", { name: "Follow up on #42" }))
   await within(page).findByRole("list", { name: "Open to-dos" })
   expect(within(page).queryByText("Done (1)")).toBeNull()
@@ -393,16 +393,16 @@ it("keeps finished to-dos collapsed and in the order the server sent", async () 
   })
 
   const page = await screen.findByRole("main", { name: "To-dos" })
-  const done = (await within(page).findByText("Done (2)")).closest("details")
-  expect(done instanceof HTMLDetailsElement && done.open).toBe(false)
+  const fold = await within(page).findByText("Done (2)")
+  expect(fold.getAttribute("aria-expanded")).toBe("false")
+
+  await user.click(fold)
+  expect(fold.getAttribute("aria-expanded")).toBe("true")
   expect(
     within(page)
       .getAllByRole("checkbox")
       .map((box) => box.getAttribute("aria-label")),
   ).toEqual(["Newer errand", "Older errand", "Finished just now", "Finished earlier"])
-
-  await user.click(within(page).getByText("Done (2)"))
-  expect(done instanceof HTMLDetailsElement && done.open).toBe(true)
 })
 
 it("pastes an image onto an existing to-do, opens it, and removes it", async () => {

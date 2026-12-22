@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
@@ -267,12 +268,15 @@ function DoneToDos(props: { toDos: ReadonlyArray<ToDo> }) {
   if (props.toDos.length === 0) return null
 
   return (
-    <details>
-      <summary className="cursor-pointer text-sm text-muted-foreground select-none">
-        Done ({props.toDos.length})
-      </summary>
-      <ToDoItems label="Done to-dos" toDos={props.toDos} className="mt-2" />
-    </details>
+    <Collapsible>
+      <CollapsibleTrigger
+        render={<summary>{`Done (${props.toDos.length})`}</summary>}
+        className="cursor-pointer list-inside text-sm text-muted-foreground select-none [list-style-type:disclosure-closed] data-open:[list-style-type:disclosure-open]"
+      />
+      <CollapsibleContent keepMounted>
+        <ToDoItems label="Done to-dos" toDos={props.toDos} className="mt-2" />
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 

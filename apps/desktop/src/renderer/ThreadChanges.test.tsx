@@ -150,10 +150,10 @@ afterEach(() => {
 
 const openAttachment = async (user: ReturnType<typeof userEvent.setup>) => {
   const attached = await screen.findByRole("region", { name: "Feedback attached to this message" })
-  const details = attached.querySelector("details")!
-  expect(details.open).toBe(false)
-  await user.click(within(attached).getByText(/attached to this message/))
-  expect(details.open).toBe(true)
+  const fold = within(attached).getByText(/attached to this message/)
+  expect(fold.getAttribute("aria-expanded")).toBe("false")
+  await user.click(fold)
+  expect(fold.getAttribute("aria-expanded")).toBe("true")
 
   return attached
 }
