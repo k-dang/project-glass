@@ -19,6 +19,7 @@ import { registerGlassTools } from "./GlassToolRelay"
 import { IssueToolHandlers, IssueTools } from "./issueTools"
 import { NoteToolHandlers, NoteTools } from "./noteTools"
 import { QuestionToolHandlers, QuestionTools } from "./questionTools"
+import { HighlightToolHandlers, HighlightTools } from "./highlightTools"
 import { ReportToolHandlers, ReportTools } from "./reportTools"
 import { SubscriptionToolHandlers, SubscriptionTools } from "./subscriptionTools"
 import { VisualizationToolHandlers, VisualizationTools } from "./visualizationTools"
@@ -154,6 +155,7 @@ export const McpRoutes = Layer.merge(
 export const GlassMcpTools = registerGlassTools(
   Toolkit.merge(
     ReportTools,
+    HighlightTools,
     QuestionTools,
     IssueTools,
     GlassTools,
@@ -168,6 +170,7 @@ export const GlassMcpTools = registerGlassTools(
   Layer.provide(
     Layer.mergeAll(
       ReportToolHandlers,
+      HighlightToolHandlers,
       QuestionToolHandlers,
       IssueToolHandlers,
       GlassToolHandlers,

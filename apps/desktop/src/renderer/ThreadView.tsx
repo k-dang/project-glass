@@ -26,6 +26,7 @@ import {
   GitPullRequest,
   Globe,
   LayoutList,
+  Pin,
   PanelRightClose,
   PanelRightOpen,
   X,
@@ -40,6 +41,7 @@ import { sentFrom } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadDetailsIsland, ThreadFrame } from "./ThreadFrame"
+import { highlightCount, HighlightsPane, useHighlights } from "./HighlightsPane"
 import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
 import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
@@ -100,12 +102,15 @@ import { useWindowFocused } from "./useWindowFocused"
 import { InBackground, KeptView } from "./inBackground"
 
 type SidePane =
-  | { kind: "picker" }
-  | { kind: "changes"; wide: boolean }
-  | { kind: "file"; path: string }
-  | { kind: "browser"; address: string | null }
-  | { kind: "pullRequest"; pullRequest: PullRequestRef }
-  | { kind: "overview" }
+  | ((
+      | { kind: "picker" }
+      | { kind: "changes"; wide: boolean }
+      | { kind: "highlights"; returnedFrom: string | null }
+      | { kind: "file"; path: string }
+      | { kind: "browser"; address: string | null }
+      | { kind: "pullRequest"; pullRequest: PullRequestRef }
+      | { kind: "overview" }
+    ) & { openedFrom?: string })
   | null
 
 const KEPT_THREADS = 8
@@ -332,9 +337,14 @@ const OpenThread = memo(function OpenThread(props: {
 
   const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "overview" })
 
-  if (background && pane?.kind === "browser") setPane(null)
+  const closePane = () =>
+    setPane((current) =>
+      current?.openedFrom === undefined
+        ? null
+        : { kind: "highlights", returnedFrom: current.openedFrom },
+    )
 
-  const closePane = () => setPane(null)
+  if (background && pane?.kind === "browser") closePane()
 
   const browserPane = useRef<BrowserPaneHandle>(null)
 
@@ -358,6 +368,14 @@ const OpenThread = memo(function OpenThread(props: {
 
   const openPullRequestPane = (pullRequest: PullRequestRef) =>
     setPane({ kind: "pullRequest", pullRequest })
+
+  const highlights = useHighlights(thread.id)
+  const highlighted = highlightCount(highlights)
+
+  const rememberHighlight = (openedFrom: string) =>
+    setPane((current) =>
+      current === null || current.kind === "highlights" ? current : { ...current, openedFrom },
+    )
 
   const registry = use(RegistryContext)
 
@@ -400,6 +418,20 @@ const OpenThread = memo(function OpenThread(props: {
             open: openChanges,
           },
         ]),
+    ...(highlighted === 0
+      ? []
+      : [
+          {
+            id: "highlights",
+            label: "Highlights",
+            icon: Pin,
+            key: "h",
+            detail: (
+              <span className="ml-auto text-muted-foreground tabular-nums">{highlighted}</span>
+            ),
+            open: () => setPane({ kind: "highlights", returnedFrom: null }),
+          },
+        ]),
     { id: "browser", label: "Browser", icon: Globe, key: "b", open: showBrowser },
     ...(pullRequest === undefined
       ? []
@@ -421,7 +453,7 @@ const OpenThread = memo(function OpenThread(props: {
       group: "Thread",
       icon: pane === null ? PanelRightOpen : PanelRightClose,
       shortcut: { key: "d", mod: true, allowInEditable: true },
-      run: () => setPane((current) => (current === null ? { kind: "picker" } : null)),
+      run: () => (pane === null ? setPane({ kind: "picker" }) : closePane()),
     },
     ...paneChoices.map(({ id, label, icon, open }): Action => ({
       id: `thread-pane-${id}`,
@@ -499,6 +531,17 @@ const OpenThread = memo(function OpenThread(props: {
                 }
                 onClose={closePane}
               />
+            )}
+            {pane?.kind === "highlights" && (
+              <BrowserLinks value={browserLinks}>
+                <HighlightsPane
+                  highlights={highlights}
+                  returnedFrom={pane.returnedFrom}
+                  openFile={openFile}
+                  onOpened={rememberHighlight}
+                  onClose={closePane}
+                />
+              </BrowserLinks>
             )}
             {pane?.kind === "file" && (
               <FilePane

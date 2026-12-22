@@ -25,6 +25,7 @@ import {
   Turn,
   TurnEnd,
   TurnEnded,
+  type ToolCallPart,
   type TurnEnding,
   TurnContext,
   QueuedContext,
@@ -327,6 +328,14 @@ interface WrittenStep {
   readonly handsBackSteers: boolean
 }
 
+const mayChangeDoneCalls = (update: TranscriptUpdate, names: ReadonlyArray<string>) =>
+  Predicate.isTagged(update, "Snapshot") ||
+  Predicate.isTagged(update, "TurnEnded") ||
+  (Predicate.isTagged(update, "PartSet") &&
+    Predicate.isTagged(update.part, "ToolCall") &&
+    update.part.status === "done" &&
+    names.includes(update.part.name))
+
 const publishNoClear = (_threadId: string): Effect.Effect<void> => Effect.void
 
 export class Transcripts extends Context.Service<
@@ -338,6 +347,10 @@ export class Transcripts extends Context.Service<
       journal?: SavedThrough,
     ) => Effect.Effect<void, ThreadError>
     readonly watch: (threadId: string) => Stream.Stream<TranscriptUpdate, ThreadError>
+    readonly watchDoneCalls: (
+      threadId: string,
+      names: ReadonlyArray<string>,
+    ) => Stream.Stream<ReadonlyArray<typeof ToolCallPart.Type>, ThreadError>
     readonly read: (threadId: string, turns?: number) => Effect.Effect<Transcript, ThreadError>
     readonly loadEarlier: (threadId: string, before: string) => Effect.Effect<void, ThreadError>
     readonly advance: (
@@ -1320,6 +1333,25 @@ export class Transcripts extends Context.Service<
         })
       })
 
+      const doneCalls = (threadId: string, names: ReadonlyArray<string>) =>
+        sql`
+          SELECT p.turn_id AS turnId, p.part AS part
+          FROM thread_turn_part p JOIN thread_turn t ON t.id = p.turn_id
+          WHERE ${sql.and([
+            sql`t.thread_id = ${threadId}`,
+            "json_extract(p.part, '$._tag') = 'ToolCall'",
+            sql`json_extract(p.part, '$.name') IN ${sql.in(names)}`,
+            "json_extract(p.part, '$.status') = 'done'",
+          ])}
+          ORDER BY t.rowid, p.position
+        `.pipe(
+          Effect.flatMap(decodeParts),
+          Effect.map((rows) =>
+            rows.flatMap(({ part }) => (Predicate.isTagged(part, "ToolCall") ? [part] : [])),
+          ),
+          stored("read a Thread's tool calls"),
+        )
+
       publishCleared = (threadId) =>
         snapshot(threadId).pipe(
           Effect.flatMap((update) => PubSub.publish(published, { threadId, update })),
@@ -1381,6 +1413,20 @@ export class Transcripts extends Context.Service<
                 )
               }),
             ).pipe(stored("read a transcript")),
+          ),
+        watchDoneCalls: (threadId, names) =>
+          Stream.unwrap(
+            Effect.map(PubSub.subscribe(published), (live) =>
+              Stream.fromSubscription(live).pipe(
+                Stream.filter(
+                  ({ threadId: changed, update }) =>
+                    changed === threadId && mayChangeDoneCalls(update, names),
+                ),
+                Stream.buffer({ capacity: 1, strategy: "sliding" }),
+                Stream.mapEffect(() => doneCalls(threadId, names)),
+                (changed) => Stream.concat(Stream.fromEffect(doneCalls(threadId, names)), changed),
+              ),
+            ),
           ),
         read: (threadId, turns) =>
           stored("read a transcript")(withThread(threadId, snapshot(threadId, turns))),

@@ -16,6 +16,12 @@ interface LeadTurn {
   readonly calls: ReadonlyArray<Call>
 }
 
+interface StartedThread {
+  readonly id: string
+  readonly issue: number | null
+  readonly repo: string | null
+}
+
 export interface Evidence {
   readonly leadTurns: ReadonlyArray<LeadTurn>
   readonly threadTurns: ReadonlyArray<{
@@ -30,13 +36,11 @@ export interface Evidence {
   readonly asked: ReadonlyArray<{ readonly requestId: string; readonly question: string }>
   readonly snapshots: ReadonlyArray<{
     readonly leadTurns: number
+    readonly threads: ReadonlyArray<StartedThread>
     readonly notes: Readonly<Record<string, string>>
   }>
   readonly issues: ReadonlyArray<typeof Issue.Encoded>
-  readonly threads: ReadonlyArray<{
-    readonly id: string
-    readonly issue: number | null
-  }>
+  readonly threads: ReadonlyArray<StartedThread>
   readonly notes: Readonly<Record<string, string>>
   readonly pullRequests: ReadonlyArray<{
     readonly number: number

@@ -116,7 +116,7 @@ import { Sandboxes } from "./Sandboxes"
 import { Subscriptions } from "./Subscriptions"
 import { LocalPlacement } from "./LocalPlacement"
 import { NewId } from "./NewId"
-import { ReviewBrief, ThreadHead } from "./agentHost/protocol"
+import { type PlacedFile, ReviewBrief, ThreadHead } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { ToDos } from "./ToDos"
 import { Issues } from "./Issues"
@@ -344,6 +344,10 @@ export class Threads extends Context.Service<
       threadId: string,
       query: string,
     ) => Effect.Effect<ReadonlyArray<string>, ThreadNotFound | ThreadError>
+    readonly placedFiles: (
+      threadId: string,
+      paths: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyArray<PlacedFile>, ThreadNotFound | ThreadError>
     readonly existingFiles: (
       threadId: string,
       paths: ReadonlyArray<string>,
@@ -1412,6 +1416,11 @@ export class Threads extends Context.Service<
             : host.SearchFiles({ folder: row.folder, query }),
         ).pipe(Effect.withSpan("Threads.searchFiles"))
 
+      const placedFiles = (threadId: string, paths: ReadonlyArray<string>) =>
+        listedByHost(threadId, (host, row) => host.PlacedFiles({ folder: row.folder, paths })).pipe(
+          Effect.withSpan("Threads.placedFiles"),
+        )
+
       const existingFiles = (threadId: string, paths: ReadonlyArray<string>) =>
         listedByHost(threadId, (host, row) =>
           host.ExistingFiles({ folder: row.folder, paths }),
@@ -1734,6 +1743,7 @@ export class Threads extends Context.Service<
         searchNewThreadFiles: (place, repository, baseBranch, query) =>
           searchBranch({ place, repository, baseBranch }, query),
         searchFiles,
+        placedFiles,
         existingFiles,
         file,
         placeOf,

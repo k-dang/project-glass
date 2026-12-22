@@ -56,6 +56,7 @@ export const AgentHostHandlers = AgentHostRpcs.toLayer(
           .searchFiles(folder, query)
           .pipe(failure("Couldn't list the files in the Thread's folder.")),
       ExistingFiles: ({ folder, paths }) => folderFiles.existing(folder, paths),
+      PlacedFiles: ({ folder, paths }) => folderFiles.placed(folder, paths),
       ReadFile: ({ folder, path }) => folderFiles.read(folder, path),
       WatchJournal: ({ host, after }) => journal.watch(host, after),
       Acknowledge: ({ host, through }) => journal.acknowledge(host, through),

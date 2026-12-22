@@ -9,6 +9,7 @@ An agent's files open beside its Thread. Paths the agent names in inline code or
 - Inline image in a reply, which opens in the image viewer on click.
 - A Mermaid block drawn inline in the chat.
 - Attached images: a thumbnail above the user's message that opens the image viewer.
+- Highlights: a pane listing what the agent pinned with a note, then the documents, pages and pictures it wrote. Closing a pane opened from a row returns to the list.
 
 ## How to get to it (user POV)
 
@@ -26,6 +27,7 @@ In the everyday demo, the seeded pi Thread `Write up the rate limit plan` covers
    - `chart.svg`: screenshot the chart in the File pane.
    - The inline image `Requests per minute`: screenshot the chart in the image viewer, then `press --key Escape`.
 3. Click `Open attachment 1`, which scrolls it into view. Screenshot: the image viewer.
+4. Click `Details`, or use the pinned details, and click `Highlights 4`. Check `Pinned` lists `The rate limit plan` above `Secondary rate limits`, and `Files it wrote` lists `chart.svg` and `notes.md` without `plan.html` or `bucket.ts`. Click `notes.md`, then `Close the File`: the list is back with `notes.md` focused.
 
 ## Gotchas
 
