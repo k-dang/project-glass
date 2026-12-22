@@ -241,6 +241,7 @@ export class ThreadPullRequests extends Context.Service<
   ThreadPullRequests,
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<ThreadPullRequest>>
+    readonly saves: () => Stream.Stream<void>
     readonly ofThread: (threadId: string) => Effect.Effect<ReadonlyArray<ThreadPullRequest>>
   }
 >()("@glass/server/ThreadPullRequests") {
@@ -260,7 +261,7 @@ export class ThreadPullRequests extends Context.Service<
         FROM thread_pull_request
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
-      const saved = yield* Ref.make(
+      const saved = yield* SubscriptionRef.make(
         byKey(
           stored.map(({ owner, repo, number, ...pullRequest }) => ({
             ...pullRequest,
@@ -275,7 +276,7 @@ export class ThreadPullRequests extends Context.Service<
         listOf(
           Option.getOrElse(atStart, () => []),
           yield* mirror.saved,
-          yield* Ref.get(saved),
+          yield* SubscriptionRef.get(saved),
         ),
       )
 
@@ -312,7 +313,7 @@ export class ThreadPullRequests extends Context.Service<
         ended: Ended,
       ) =>
         savedLock.step({
-          check: Ref.get(saved).pipe(
+          check: SubscriptionRef.get(saved).pipe(
             Effect.map((before) => pullRequestsToSave(current, visited, mirrored, ended, before)),
           ),
           save: (found) =>
@@ -343,7 +344,12 @@ export class ThreadPullRequests extends Context.Service<
           apply: (found) =>
             savedLock.held.pipe(
               Effect.andThen(
-                Ref.update(saved, (before): Saved => new Map([...before, ...byKey(found)])),
+                found.length === 0
+                  ? Effect.void
+                  : SubscriptionRef.update(
+                      saved,
+                      (before): Saved => new Map([...before, ...byKey(found)]),
+                    ),
               ),
             ),
         })
@@ -357,9 +363,12 @@ export class ThreadPullRequests extends Context.Service<
           const last = yield* Ref.get(asked)
           const before = last?.mirrored === mirrored ? last.keys : new Set<string>()
 
-          const lookups = endedLookups(current, visited, mirrored, yield* Ref.get(saved)).filter(
-            (lookup) => !before.has(lookupKey(lookup)),
-          )
+          const lookups = endedLookups(
+            current,
+            visited,
+            mirrored,
+            yield* SubscriptionRef.get(saved),
+          ).filter((lookup) => !before.has(lookupKey(lookup)))
 
           const ended =
             lookups.length === 0
@@ -382,7 +391,10 @@ export class ThreadPullRequests extends Context.Service<
           )
         }
 
-        yield* SubscriptionRef.set(listed, listOf(current, mirrored, yield* Ref.get(saved)))
+        yield* SubscriptionRef.set(
+          listed,
+          listOf(current, mirrored, yield* SubscriptionRef.get(saved)),
+        )
       })
 
       yield* Stream.zipLatestAll(threads.watch(), threads.visitedBranches(), mirror.changes).pipe(
@@ -396,6 +408,7 @@ export class ThreadPullRequests extends Context.Service<
 
       return ThreadPullRequests.of({
         watch: () => SubscriptionRef.changes(listed).pipe(Stream.changesWith(sameList)),
+        saves: () => SubscriptionRef.changes(saved).pipe(Stream.map(() => undefined)),
         ofThread: (threadId) =>
           SubscriptionRef.get(listed).pipe(
             Effect.map((all) => all.filter((pr) => pr.threadId === threadId)),

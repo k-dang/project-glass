@@ -4,6 +4,7 @@ import {
   ChecksFailedEvent,
   ChecksPassedEvent,
   CronSchedule,
+  defaultSubscriptionKinds,
   EverySchedule,
   type Event,
   LoggedEvent,
@@ -37,7 +38,7 @@ const ownSubscription = new Subscription({
   subscriber: thread.id,
   source: "github",
   subject: PullRequestSubject.make({ pullRequest: own }),
-  kinds: ["ChecksFailed", "ReviewFeedback", "ChangesRequested", "MergeConflict"],
+  kinds: defaultSubscriptionKinds,
   note: "Keep it green",
 })
 
@@ -94,7 +95,7 @@ const shownSubscriptions = async () => {
     .map((item) => item.textContent)
 }
 
-it("shows a Thread's Subscriptions in its details: each PR with the kinds it asks for, and each Schedule with its note's first line, how it repeats, and when it is next due", async () => {
+it("shows a Thread's Subscriptions in its details: each PR with any kinds it asks for besides the usual, and each Schedule with its note's first line, how it repeats, and when it is next due", async () => {
   const { user } = mountSubscribed([
     ownSubscription,
     dependency,
@@ -107,12 +108,17 @@ it("shows a Thread's Subscriptions in its details: each PR with the kinds it ask
 
   await waitFor(async () => expect(await shownSubscriptions()).toHaveLength(5))
   expect(await shownSubscriptions()).toEqual([
-    "glass-demo/greeter#264failing checks, review feedback, changes requested, a merge conflict",
+    "glass-demo/greeter#264",
     "glass-demo/greeter#7merged",
     expect.stringMatching(/^Check whether CI is throughDue Nov 28, 9:20\b/),
     expect.stringMatching(/^Check the deployEvery 1h 30m · Due Nov 28, 10:30\b/),
     expect.stringMatching(/^Go through my PRsCron 0 9 \* \* 1-5 · Due Nov 29, 9:00\b/),
   ])
+
+  await user.hover(screen.getByText("glass-demo/greeter#264"))
+  await screen.findByText(
+    "failing checks, review feedback, user comments, changes requested, a merge conflict",
+  )
 })
 
 it("ends a Subscription from the Thread's details", async () => {

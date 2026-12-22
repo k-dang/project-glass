@@ -54,7 +54,7 @@ export const SubscribeToOpenedPullRequests = Layer.effectDiscard(
         Effect.catch((error) => warn("Couldn't subscribe a Thread to the PR it opened", error)),
       )
 
-    yield* pullRequests.watch().pipe(
+    yield* pullRequests.saves().pipe(
       Stream.runForEach(() =>
         unsubscribed.pipe(
           Effect.flatMap(Effect.forEach(subscribe, { concurrency: 1, discard: true })),

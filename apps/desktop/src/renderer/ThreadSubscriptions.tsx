@@ -1,9 +1,15 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { eventKindWords, referenceText, type Subscription } from "@glass/contracts"
-import { Match, Option } from "effect"
+import {
+  defaultSubscriptionKinds,
+  eventKindWords,
+  referenceText,
+  type Subscription,
+} from "@glass/contracts"
+import { Array as Arr, Match, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AlarmClock, BellRing, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { scheduleText } from "./scheduleText"
 import { endSubscriptionAtom, subscriptionsAtom } from "./threadsArea"
 
@@ -11,9 +17,14 @@ interface Shown {
   readonly subscription: Subscription
   readonly label: string
   readonly detail: string
+  readonly folded: boolean
   readonly endLabel: string
   readonly icon: typeof BellRing
 }
+
+const hasDefaultKinds = ({ kinds }: Subscription) =>
+  kinds.length === defaultSubscriptionKinds.length &&
+  Arr.difference(kinds, defaultSubscriptionKinds).length === 0
 
 const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
   Match.valueTags(subscription.subject, {
@@ -25,6 +36,7 @@ const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
           subscription,
           label,
           detail: subscription.kinds.map((kind) => eventKindWords[kind]).join(", "),
+          folded: hasDefaultKinds(subscription),
           endLabel: `End the Subscription to ${label}`,
           icon: BellRing,
         },
@@ -37,7 +49,16 @@ const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
         subscription.nextDue,
       )
 
-      return [{ subscription, label, detail: details.join(" · "), endLabel, icon: AlarmClock }]
+      return [
+        {
+          subscription,
+          label,
+          detail: details.join(" · "),
+          folded: false,
+          endLabel,
+          icon: AlarmClock,
+        },
+      ]
     },
     Thread: () => [],
     AgentReview: () => [],
@@ -58,12 +79,21 @@ export function ThreadSubscriptions(props: { threadId: string }) {
     <>
       <div className="-mx-1 my-1 border-t" />
       <ul aria-label="Subscriptions">
-        {shown.map(({ subscription, label, detail, endLabel, icon: Icon }) => (
+        {shown.map(({ subscription, label, detail, folded, endLabel, icon: Icon }) => (
           <li key={subscription.id} className="flex items-start gap-2 px-2 py-1 text-xs">
             <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">
-              <div className="truncate">{label}</div>
-              <div className="text-muted-foreground">{detail}</div>
+              {folded ? (
+                <Tooltip>
+                  <TooltipTrigger render={<div className="truncate" />}>{label}</TooltipTrigger>
+                  <TooltipContent>{detail}</TooltipContent>
+                </Tooltip>
+              ) : (
+                <>
+                  <div className="truncate">{label}</div>
+                  <div className="text-muted-foreground">{detail}</div>
+                </>
+              )}
             </div>
             <Button
               variant="ghost"

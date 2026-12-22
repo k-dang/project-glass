@@ -8,6 +8,8 @@ import {
   type Subscription,
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Predicate } from "effect"
+import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { VIEWER } from "../test/fakePullRequest"
 import {
   fail,
@@ -106,6 +108,21 @@ it.live("subscribes a Thread to a PR it finds after a newer one", () =>
     yield* f.send(f.thread.id, "Go on")
 
     yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 2)
+  }),
+)
+
+it.live("subscribes a Thread to a PR Glass quit before saving", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+    yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 1)
+    yield* f.quit
+
+    const database = new DatabaseSync(join(f.home, ".project-glass", "glass.db"))
+    database.exec("DELETE FROM thread_pull_request; DELETE FROM subscription")
+    database.close()
+
+    const client = yield* f.restart
+    yield* subscriptionsOf({ ...f, client }, f.thread.id, (all) => all.length === 1)
   }),
 )
 
