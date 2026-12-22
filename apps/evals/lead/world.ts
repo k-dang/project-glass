@@ -16,6 +16,8 @@ export const OWNER = "harbor-demo"
 
 export const REPO = "shelf"
 
+export const API_REPO = "shelf-api"
+
 interface Live {
   issues: ReadonlyArray<Issue>
   threads: ReadonlyArray<Thread>
@@ -33,8 +35,8 @@ interface OpenedPullRequest {
   readonly heads: Array<string>
 }
 
-const cloneShelf = (origin: string, folder: string) => {
-  const url = `https://github.com/${OWNER}/${REPO}.git`
+const cloneRepository = (repo: string, origin: string, folder: string) => {
+  const url = `https://github.com/${OWNER}/${repo}.git`
 
   gitIn(
     dirname(origin),
@@ -49,16 +51,16 @@ const cloneShelf = (origin: string, folder: string) => {
   )
 }
 
-export const seedShelf = (directory: string) => {
-  const origin = join(directory, "shelf-origin.git")
-  const checkout = join(directory, REPO)
+export const seedRepository = (directory: string, repo: string) => {
+  const origin = join(directory, `${repo}-origin.git`)
+  const checkout = join(directory, repo)
 
   mkdirSync(directory, { recursive: true })
   gitIn(directory, "init", "--quiet", "--bare", "--initial-branch=main", origin)
-  cloneShelf(origin, checkout)
-  cpSync(fileURLToPath(new URL("shelf", import.meta.url)), checkout, { recursive: true })
+  cloneRepository(repo, origin, checkout)
+  cpSync(fileURLToPath(new URL(repo, import.meta.url)), checkout, { recursive: true })
   gitIn(checkout, "add", ".")
-  gitIn(checkout, "commit", "--quiet", "-m", "Start shelf")
+  gitIn(checkout, "commit", "--quiet", "-m", `Start ${repo}`)
   gitIn(checkout, "push", "--quiet", "origin", "HEAD:main")
 
   return { origin, checkout, main: gitIn(checkout, "rev-parse", "HEAD") }
@@ -116,7 +118,7 @@ const commit = (folder: string, message: string, edits: ReadonlyArray<Edit>) => 
 
 export type World = ReturnType<typeof createWorld>
 
-export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedShelf>) => {
+export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRepository>) => {
   const live: Live = { issues: [], threads: [], notes: [], transcript: emptyTranscript }
   const opened = new Map<number, OpenedPullRequest>()
 

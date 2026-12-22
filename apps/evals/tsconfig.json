@@ -2,5 +2,5 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "types": ["node"] },
   "include": ["lead", "vite.config.ts"],
-  "exclude": ["lead/shelf"]
+  "exclude": ["lead/shelf", "lead/shelf-api"]
 }

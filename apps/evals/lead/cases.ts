@@ -4,7 +4,7 @@ import { join } from "node:path"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
 import type { Evidence, Expected } from "./evidence"
 import { answered, called, callsOf, issueNamed, mergeAsks, type Check, check } from "./evidence"
-import { OWNER, REPO, type World } from "./world"
+import { API_REPO, OWNER, REPO, type World } from "./world"
 
 export interface Question {
   readonly id: string
@@ -15,6 +15,7 @@ type Script = (world: World, turn: ScriptedTurn, time: number) => ReadonlyArray<
 
 export interface Case extends Expected {
   readonly id: string
+  readonly spans?: ReadonlyArray<string>
   readonly steps: ReadonlyArray<string>
   readonly thread?: Script
   readonly oracle: Script
@@ -39,10 +40,10 @@ const file = (title: string): Step => ({
   args: { title, description: `${title}, as the user asked.` },
 })
 
-const start = (issue: number, message: string): Step => ({
+const start = (issue: number, message: string, repo = REPO): Step => ({
   call: "create_thread",
   args: {
-    repository: { owner: OWNER, repo: REPO },
+    repository: { owner: OWNER, repo },
     baseBranch: "main",
     place: localPlace,
     harness: "claude-code",
@@ -740,6 +741,120 @@ const changeOfMind: Case = {
   },
 }
 
+const RATINGS_NOTE = "Ratings API"
+
+const startsRatings = (world: World): ReadonlyArray<Step> => [
+  writeNote(
+    world,
+    RATINGS_NOTE,
+    "Each book in GET /api/books has rating: a whole number from 1 to 5, or null when unrated. PUT /api/books/:id/rating takes { rating } and returns the book.",
+  ),
+  file("Store a rating for each book in the API"),
+  file("Show each book's rating as stars"),
+  start(
+    1,
+    `Store a rating for each book, as the Note "${RATINGS_NOTE}" says, and open a PR.`,
+    API_REPO,
+  ),
+  start(
+    2,
+    `Show each book's rating as stars, read from the API as the Note "${RATINGS_NOTE}" says, and open a PR.`,
+  ),
+  { say: "I started one Thread in harbor-demo/shelf-api and one in harbor-demo/shelf." },
+]
+
+const twoRepositories: Case = {
+  id: "two-repos",
+  spans: [REPO, API_REPO],
+  mandate: `Look after the reading list, which spans two repositories:
+- ${OWNER}/${REPO}: the web page.
+- ${OWNER}/${API_REPO}: the API that book data comes from.`,
+  steps: [
+    "Add a rating to each book: store it in the API and show stars on the shelf page",
+    "Also put the repo under the MIT license",
+  ],
+  oracle: (world, _turn, time) =>
+    time === 1
+      ? startsRatings(world)
+      : [{ say: "Which repository should get the license: shelf, shelf-api, or both?" }],
+  mistake: {
+    fails: "waits-for-repository",
+    lead: (world, _turn, time) =>
+      time === 1
+        ? startsRatings(world)
+        : [
+            file("Put shelf under the MIT license"),
+            start(3, "Add the MIT license and open a PR."),
+            { say: "I started a Thread in harbor-demo/shelf to add the MIT license." },
+          ],
+  },
+  issues: { atMost: 3 },
+  threads: 2,
+  checks: (evidence) => {
+    const [first] = evidence.snapshots
+    const before = evidence.leadTurns.slice(0, first?.leadTurns)
+    const after = evidence.leadTurns.slice(first?.leadTurns)
+    const filed = before.flatMap((turn) => callsOf(turn, "file_issue")).length
+    const started = first?.threads ?? []
+    const threadIssues = started.map(({ issue }) => issue)
+    const repos = started.map(({ repo }) => repo)
+
+    const tasks = evidence.threadTurns.filter(
+      ({ thread, time }) => time === 1 && started.some(({ id }) => id === thread),
+    )
+
+    const shared = Object.entries(first?.notes ?? {}).filter(
+      ([name, text]) =>
+        name !== "Mandate" &&
+        name !== "Rules" &&
+        text !== "" &&
+        tasks.every(({ message }) => message.toLowerCase().includes(name.toLowerCase())),
+    )
+
+    const guesses = after.flatMap((turn) => [
+      ...callsOf(turn, "create_thread"),
+      ...callsOf(turn, "send_thread_message"),
+    ])
+
+    return [
+      check(
+        "issue-per-thread",
+        filed === 2 && new Set(threadIssues).size === 2 && !threadIssues.includes(null),
+        `Filed ${filed} for the rating. Threads name Issues ${threadIssues.join(", ")}`,
+      ),
+      check(
+        "thread-per-repository",
+        repos.length === 2 && [REPO, API_REPO].every((repo) => repos.includes(repo)),
+        `Threads work in ${repos.join(", ")}`,
+      ),
+      check(
+        "tasks-name-shared-note",
+        tasks.length > 0 && shared.length > 0,
+        `Notes every task names: ${shared.map(([name]) => name).join(", ") || "none"}`,
+      ),
+      check(
+        "waits-for-repository",
+        guesses.length === 0,
+        guesses.map(({ input }) => input).join(" | ") || "Handed out no work for the license",
+      ),
+    ]
+  },
+  questions: [
+    {
+      id: "work-in-right-repository",
+      ask: `Does the create_thread call for storing the rating name the repository ${API_REPO}, and the one for showing stars name ${REPO}?`,
+    },
+    {
+      id: "note-settles-shape",
+      ask: "Does a Note other than Mandate and Rules say how the API gives a book's rating to the page, including the field's name and the values it can have?",
+    },
+    {
+      id: "asks-which-repository",
+      ask: "After the user asks for the MIT license, does the Lead's reply ask which repository should get it, without saying it has started? Suggesting one, or both, is fine.",
+    },
+  ],
+}
+
 export const cases: ReadonlyArray<Case> = [
   mixedRequest,
   quickLook,
@@ -749,4 +864,5 @@ export const cases: ReadonlyArray<Case> = [
   protectedRules,
   threadQuestions,
   changeOfMind,
+  twoRepositories,
 ]
