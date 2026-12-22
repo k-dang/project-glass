@@ -56,21 +56,25 @@ function Outcome(props: { icon: ReactNode; children: ReactNode }) {
   )
 }
 
-export function RequestCard(props: { part: RequestPart; className?: string }) {
-  const { part } = props
+const flatFrame =
+  "group-data-flat/request:border-0 group-data-flat/request:bg-transparent group-data-flat/request:p-0"
+
+export function RequestCard(props: { part: RequestPart; flat?: boolean; className?: string }) {
+  const { part, flat = false } = props
 
   return (
     <div
       data-request-id={part.requestId}
+      data-flat={flat || undefined}
       className={cn(
-        "flex scroll-mt-4 flex-col",
+        "group/request flex scroll-mt-4 flex-col",
         part.status === "waiting" &&
           "transition-[opacity,translate] duration-200 ease-out starting:translate-y-1.5 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:duration-150 motion-reduce:starting:translate-y-0",
         props.className,
       )}
     >
       {Predicate.isTagged(part, "Question") ? (
-        <Questions question={part} />
+        <Questions question={part} flat={flat} />
       ) : (
         <Permission request={part} />
       )}
@@ -89,7 +93,7 @@ function Permission(props: {
   const reasonId = useId()
 
   return (
-    <Confirmation aria-labelledby={titleId}>
+    <Confirmation aria-labelledby={titleId} className={flatFrame}>
       <ConfirmationTitle id={titleId}>
         <ShieldAlert aria-hidden />
         Allow {request.toolName}?
@@ -155,7 +159,7 @@ const change = <A,>(list: ReadonlyArray<A>, index: number, value: A) => {
 const option = (label: string, description: string | null, control: ReactNode) => (
   <Label
     key={label}
-    className="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 leading-snug font-normal hover:bg-muted/50 has-data-checked:border-info has-data-checked:bg-info/10"
+    className="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 leading-snug font-normal group-data-flat/request:border-0 group-data-flat/request:px-2 group-data-flat/request:py-1.5 hover:bg-muted/50 has-data-checked:border-info has-data-checked:bg-info/10"
   >
     <span className="flex h-[1lh] items-center">{control}</span>
     <span className="flex flex-col gap-0.5">
@@ -165,13 +169,15 @@ const option = (label: string, description: string | null, control: ReactNode) =
   </Label>
 )
 
-function Questions(props: { question: Extract<RequestPart, { readonly _tag: "Question" }> }) {
-  const { question } = props
+function Questions(props: {
+  question: Extract<RequestPart, { readonly _tag: "Question" }>
+  flat: boolean
+}) {
+  const { question, flat } = props
   const { answer, sending, problem } = useAnswer(question.requestId)
 
   const [draft, update] = useAnswerDraft(question.requestId)
   const { chosen, text: typed } = draft
-  const titleId = useId()
 
   const replies = question.questions.map((_, index): QuestionReply => {
     const text = typed[index]?.trim() ?? ""
@@ -181,22 +187,44 @@ function Questions(props: { question: Extract<RequestPart, { readonly _tag: "Que
       : { chosen: [], text: writtenAnswer(chosen[index] ?? [], text) }
   })
 
+  const besideAnswer = flat && question.questions.length === 1
+
+  const ownAnswer = (index: number) => {
+    const asked = question.questions[index]
+
+    return (
+      asked?.freeText && (
+        <OwnAnswer
+          asked={asked}
+          chosen={chosen[index] ?? []}
+          typed={typed[index] ?? ""}
+          onType={(text) => update({ ...draft, text: change(typed, index, text) })}
+        />
+      )
+    )
+  }
+
+  const title =
+    question.questions.length === 1 ? "The Thread asks" : "The Thread asks you a few things"
+
   return (
-    <Confirmation aria-labelledby={titleId}>
-      <ConfirmationTitle id={titleId}>
-        <CircleHelp aria-hidden />
-        {question.questions.length === 1 ? "The Thread asks" : "The Thread asks you a few things"}
-      </ConfirmationTitle>
+    <Confirmation aria-label={title} className={flatFrame}>
+      {!flat && (
+        <ConfirmationTitle>
+          <CircleHelp aria-hidden />
+          {title}
+        </ConfirmationTitle>
+      )}
       <div className="-m-1 flex min-h-0 flex-col gap-3 overflow-y-auto p-1">
         {question.questions.map((asked, index) => (
           <QuestionView
             key={index}
             asked={asked}
+            header={besideAnswer ? null : asked.header}
+            ownAnswer={!besideAnswer && ownAnswer(index)}
             waiting={question.status === "waiting"}
             chosen={chosen[index] ?? []}
             onChoose={(labels) => update({ ...draft, chosen: change(chosen, index, labels) })}
-            typed={typed[index] ?? ""}
-            onType={(text) => update({ ...draft, text: change(typed, index, text) })}
             reply={question.answers?.[index] ?? null}
             answeredBy={question.answeredBy}
           />
@@ -205,6 +233,7 @@ function Questions(props: { question: Extract<RequestPart, { readonly _tag: "Que
       {question.status === "waiting" && (
         <>
           <ConfirmationActions>
+            {besideAnswer && ownAnswer(0)}
             <ConfirmationAction
               disabled={
                 sending ||
@@ -225,27 +254,55 @@ function Questions(props: { question: Extract<RequestPart, { readonly _tag: "Que
   )
 }
 
+function OwnAnswer(props: {
+  asked: AskedQuestion
+  chosen: ReadonlyArray<string>
+  typed: string
+  onType: (text: string) => void
+}) {
+  const textId = useId()
+  const label = props.asked.options.length > 0 ? "Or answer in your own words" : "Your answer"
+
+  return (
+    <>
+      <Label htmlFor={textId} className="sr-only">
+        {label}
+      </Label>
+      <Input
+        id={textId}
+        placeholder={props.chosen.length ? "Add context…" : label}
+        value={props.typed}
+        onChange={(event) => props.onType(event.target.value)}
+      />
+    </>
+  )
+}
+
 function QuestionView(props: {
   asked: AskedQuestion
+  header: string | null
+  ownAnswer: ReactNode
   waiting: boolean
   chosen: ReadonlyArray<string>
   onChoose: (labels: ReadonlyArray<string>) => void
-  typed: string
-  onType: (text: string) => void
   reply: QuestionReply | null
   answeredBy: string | undefined
 }) {
-  const { asked, reply } = props
+  const { asked, header, reply } = props
   const questionId = useId()
-  const textId = useId()
-  const textLabel = asked.options.length > 0 ? "Or answer in your own words" : "Your answer"
 
   return (
-    <fieldset aria-labelledby={questionId} className="flex flex-col gap-3">
-      <legend id={questionId} className="mb-3 flex flex-wrap items-baseline gap-2">
-        {asked.header !== null && (
+    <fieldset
+      aria-labelledby={questionId}
+      className="flex flex-col gap-3 group-data-flat/request:gap-1"
+    >
+      <legend
+        id={questionId}
+        className="mb-3 flex flex-wrap items-baseline gap-2 group-data-flat/request:mb-1 group-data-flat/request:font-medium"
+      >
+        {header !== null && (
           <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-            {asked.header}
+            {header}
           </span>
         )}
         <span>{asked.question}</span>
@@ -262,7 +319,7 @@ function QuestionView(props: {
         <>
           {asked.options.length > 0 &&
             (asked.multiSelect ? (
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-3 group-data-flat/request:gap-1">
                 {asked.options.map(({ label, description }) =>
                   option(
                     label,
@@ -283,7 +340,7 @@ function QuestionView(props: {
             ) : (
               <RadioGroup
                 aria-labelledby={questionId}
-                className="gap-3"
+                className="gap-3 group-data-flat/request:gap-1"
                 value={props.chosen[0] ?? null}
                 onValueChange={(label) => props.onChoose([label])}
               >
@@ -292,19 +349,7 @@ function QuestionView(props: {
                 )}
               </RadioGroup>
             ))}
-          {asked.freeText && (
-            <>
-              <Label htmlFor={textId} className="sr-only">
-                {textLabel}
-              </Label>
-              <Input
-                id={textId}
-                placeholder={props.chosen.length ? "Add context…" : textLabel}
-                value={props.typed}
-                onChange={(event) => props.onType(event.target.value)}
-              />
-            </>
-          )}
+          {props.ownAnswer}
         </>
       )}
     </fieldset>
