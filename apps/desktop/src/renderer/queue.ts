@@ -18,6 +18,7 @@ import {
 } from "./backend"
 import { describeError, problemOf, problemText, streamProblem } from "./problems"
 import { documentVisibleAtom } from "./documentVisible"
+import { pullRequestRowId, recentAtom, withRecent } from "./recentRows"
 
 export const savedQueueAtom = watchBackend((backend) => backend.WatchQueue()).pipe(Atom.keepAlive)
 
@@ -75,8 +76,16 @@ export const watchedQueueAtom = Atom.make((get) => {
   return get(savedQueueAtom)
 })
 
-export const addToQueueAtom = backendRuntime.fn((references: ReadonlyArray<PullRequestRef>) =>
-  Backend.use((backend) => backend.AddToQueue({ references })),
+const rememberLastAdded = (registry: AtomRegistry.AtomRegistry, { added }: QueueAddition) => {
+  const last = added.at(-1)
+
+  if (last !== undefined) registry.update(recentAtom, withRecent(pullRequestRowId(last)))
+}
+
+export const addToQueueAtom = backendRuntime.fn((references: ReadonlyArray<PullRequestRef>, get) =>
+  Backend.use((backend) => backend.AddToQueue({ references })).pipe(
+    Effect.tap((addition) => Effect.sync(() => rememberLastAdded(get.registry, addition))),
+  ),
 )
 
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" })
@@ -133,6 +142,8 @@ export const addToQueue = async (
   )
 
   if (addition === null) return
+
+  rememberLastAdded(registry, addition)
 
   const title = queuedTitle(addition)
   const note = describeAddition(addition)
