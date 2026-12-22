@@ -60,7 +60,7 @@ const seedPullRequest = Effect.map(FakeGitHub, (github) =>
 const mount = (backend: TestBackend = {}) => mountApp(backend)
 
 beforeEach(() => {
-  window.history.replaceState(null, "", "#/reviews")
+  window.history.replaceState(null, "", "#/reviews?list=needs-review")
 })
 
 afterEach(() => {
