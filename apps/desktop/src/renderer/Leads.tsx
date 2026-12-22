@@ -23,6 +23,7 @@ import { ago, useMinuteClock } from "./age"
 import { Mark, MarkPicker } from "./leadMark"
 import { leadRequestsAtom, shownIssuesAtom } from "./leadRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
+import { LeadText, PreviewToggle } from "./LeadText"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { daysBetween } from "./recency"
 import { SidePanel } from "./SidePanel"
@@ -322,9 +323,12 @@ function IssueFold(props: {
         />
       </CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-1.5 pb-1.5 pl-6">
-        <p className="px-2 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
-          {issue.description}
-        </p>
+        <div className="flex items-start gap-2 px-2 text-muted-foreground">
+          <div className="min-w-0 flex-1">
+            <LeadText text={issue.description} className="text-xs" />
+          </div>
+          <PreviewToggle />
+        </div>
         <IssueThreads leadId={issue.leadId} number={issue.number} />
       </CollapsibleContent>
     </Collapsible>
