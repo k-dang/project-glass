@@ -5,6 +5,7 @@ from the base branch fetched through the user's own git config and credentials. 
 belong in the user's repository, where they can push them and keep working. Agent tasks do the
 opposite and use Glass's cached clones and its token (ADR 0005), as do Threads that only read a
 Revision, such as an Agent review's Follow-ups (ADR 0010).
+A Lead without a repository has nothing to commit, so it gets a plain folder instead (ADR 0022).
 
 ## Considered options
 

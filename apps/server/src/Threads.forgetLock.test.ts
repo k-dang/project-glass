@@ -94,8 +94,10 @@ const leadWithIssue = Effect.gen(function* () {
   const { threads, sql, issues } = yield* threadServicesFixture
 
   const lead = yield* threads.createLead({
-    repository: new FollowedRepository({ owner: "glass-test", repo: "greeter" }),
-    baseBranch: "main",
+    checkout: {
+      repository: new FollowedRepository({ owner: "glass-test", repo: "greeter" }),
+      baseBranch: "main",
+    },
     harness: "pi",
     model: null,
     effort: null,

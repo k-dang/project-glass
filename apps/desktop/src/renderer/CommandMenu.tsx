@@ -4,7 +4,6 @@ import {
   parsePullRequestReference,
   type PullRequestRef,
   referenceKey,
-  repositoryKey,
   referenceText,
 } from "@glass/contracts"
 import { fuzzyScore } from "@ui-sdk/core/text-match"
@@ -34,7 +33,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Kbd } from "@/components/ui/kbd"
 import { type Action, actionGroups, mountedActions, shortcutKeys } from "./actions"
-import { threadsAtom } from "./threadsArea"
+import { repositoryName, threadsAtom } from "./threadsArea"
 import { knownPullRequestsAtom } from "./pullRequestLists"
 import { addToQueue } from "./queue"
 import { refusedHeldEscape } from "./refusedHeldEscape"
@@ -391,10 +390,10 @@ function useJumps(onOpen: Destinations["onOpen"], onOpenThread: Destinations["on
 
   const threadRows: Array<Row> = []
 
-  for (const { id, name, branch, repository, forReview } of threads) {
+  for (const { id, name, branch, checkout, forReview } of threads) {
     if (forReview) continue
 
-    const repoKey = repositoryKey(repository)
+    const repoKey = repositoryName(checkout?.repository)
 
     threadRows.push({
       id: `thread:${id}`,

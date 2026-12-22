@@ -162,6 +162,11 @@ export class Reports extends Context.Service<
             message: "A review Thread writes no Report: it reviews a PR and changes no files.",
           })
 
+        if (thread?.checkout === null)
+          return yield* new ReportRefused({
+            message: "You work in no repository, so you have no changes to report.",
+          })
+
         const paths = [
           ...new Set(
             input.checked

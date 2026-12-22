@@ -10,7 +10,7 @@ import {
   type HarnessStatuses,
   type LocalCheckout,
   type ModelChoice,
-  type NewThread,
+  type NewLead,
   type PermissionMode,
   repositoryKey,
   SandboxPlace,
@@ -34,6 +34,7 @@ import {
   placeIcons,
   placeKey,
   placeOfKey,
+  repositoryName,
 } from "./threadsArea"
 import type { BackendError } from "./backend"
 import { chip, ChipSelect, minorChip } from "./chips"
@@ -74,9 +75,8 @@ export interface Setup {
   readonly baseBranch: string | null
   readonly harness: AgentHarness
   readonly localSkills: boolean
-  readonly blocked: boolean
   readonly problem: Problem | null
-  readonly input: Omit<NewThread, "message" | "images"> | null
+  readonly input: Omit<NewLead, "name" | "mark"> | null
   readonly pickers: ReactNode
   readonly chips: ReactNode
 }
@@ -122,6 +122,8 @@ const defaultPlace = (
     : SandboxPlace.make({ providerId: first.id })
 }
 
+const NO_REPOSITORY = "none"
+
 const noDefaultBranch: Atom.Atom<AsyncResult.AsyncResult<string | null, BackendError>> = Atom.make(
   AsyncResult.success(null),
 )
@@ -132,6 +134,7 @@ const unlistedBranches: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<string>,
 interface SetupProps {
   readonly repository: string | undefined
   readonly onRepositoryChange: (key: string) => void
+  readonly repositoryOptional?: boolean | undefined
   readonly children: (setup: Setup) => ReactNode
 }
 
@@ -160,7 +163,7 @@ export function ThreadSetup(props: SetupProps & { resetKey?: number }) {
         providers={providers}
         followed={followed}
         newest={Option.getOrElse(AsyncResult.value(threads), () => []).find(
-          (thread) => !thread.forReview,
+          (thread) => !thread.forReview && thread.checkout !== null,
         )}
       />
     ))
@@ -235,7 +238,12 @@ function ChoosePlace(
   const [harnesses, setHarnesses] = useState<Readonly<Record<string, AgentHarness>>>({})
   const [harnessChoices, setHarnessChoices] = useState<Readonly<Record<string, HarnessChoice>>>({})
   const [bases, setBases] = useState<Readonly<Record<string, string>>>({})
-  const place = chosenPlace ?? defaultPlace(newest, providers, props.checkouts.length > 0)
+
+  const place =
+    chosenPlace ??
+    (props.repositoryOptional
+      ? localPlace
+      : defaultPlace(newest, providers, props.checkouts.length > 0))
 
   const provider = Predicate.isTagged(place, "sandbox")
     ? providers.find(({ id }) => id === place.providerId)
@@ -315,6 +323,7 @@ function ChoosePlace(
         key={props.resetKey}
         repository={props.repository}
         onRepositoryChange={props.onRepositoryChange}
+        repositoryOptional={props.repositoryOptional}
         {...choices}
         repositories={repositories}
       >
@@ -332,10 +341,18 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
   const find = (key: string | undefined) =>
     props.repositories.find(({ repository }) => repositoryKey(repository) === key)?.repository
 
+  const sandbox = Predicate.isTagged(where.place, "sandbox")
+  const optional = props.repositoryOptional === true && !sandbox
+
+  const usual = newest?.checkout?.repository
+
   const repository =
     find(props.repository) ??
-    find(newest === undefined ? undefined : repositoryKey(newest.repository)) ??
-    props.repositories[0]?.repository
+    (optional
+      ? undefined
+      : (find(usual && repositoryKey(usual)) ?? props.repositories[0]?.repository))
+
+  const withoutRepository = optional && repository === undefined
 
   const key = repository === undefined ? undefined : repositoryKey(repository)
   const branchContext = JSON.stringify([placeKey(where.place), key])
@@ -358,7 +375,6 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
 
   const localSkillsId = useId()
   const [sendLocalSkills, setSendLocalSkills] = useAtom(lastLocalSkillsAtom)
-  const sandbox = Predicate.isTagged(where.place, "sandbox")
   const localSkills = sandbox && sendLocalSkills
   const defaultBranch = AsyncResult.value(defaults)
   const listed = Option.getOrNull(AsyncResult.value(branches))
@@ -407,25 +423,21 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
 
   const harnessChoice = { options: props.offered, onChange: chooseHarness }
 
+  const checkout =
+    repository === undefined || baseBranch === null ? null : { repository, baseBranch }
+
+  const blocked =
+    props.noHarness !== null || awaitingModels || (checkout === null && !withoutRepository)
+
   return props.children({
     where,
     localSkills,
     repository,
     baseBranch,
     harness: choice.harness,
-    blocked: props.noHarness !== null || baseBranch === null || awaitingModels,
     problem:
       props.noHarness ?? settledProblem(defaults) ?? settledProblem(branches) ?? folder.problem,
-    input:
-      props.noHarness !== null || repository === undefined || baseBranch === null || awaitingModels
-        ? null
-        : {
-            repository,
-            baseBranch,
-            place: where.place,
-            localSkills,
-            ...choice,
-          },
+    input: blocked ? null : { checkout, place: where.place, localSkills, ...choice },
     pickers: (
       <>
         <ModelPicker
@@ -470,12 +482,15 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
         <ChipSelect
           label="Repository"
           icon={<FolderGit2 aria-hidden />}
-          value={key ?? null}
-          items={props.repositories.map((choosable) => ({
-            value: repositoryKey(choosable.repository),
-            label: repositoryKey(choosable.repository),
-            title: choosable.title,
-          }))}
+          value={withoutRepository ? NO_REPOSITORY : (key ?? null)}
+          items={[
+            ...(optional ? [{ value: NO_REPOSITORY, label: repositoryName(null) }] : []),
+            ...props.repositories.map((choosable) => ({
+              value: repositoryKey(choosable.repository),
+              label: repositoryKey(choosable.repository),
+              title: choosable.title,
+            })),
+          ]}
           onValueChange={props.onRepositoryChange}
           placeholder="No repositories"
           action={
@@ -489,22 +504,24 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
               : undefined
           }
         />
-        <ChipSelect
-          key={branchContext}
-          label="Base branch"
-          icon={<GitBranch aria-hidden />}
-          className={minorChip}
-          value={baseBranch}
-          items={(listed ?? (baseBranch === null ? [] : [baseBranch])).map((branch) => ({
-            value: branch,
-            label: branch,
-          }))}
-          onOpenChange={(open) => open && setBrowsed(branchContext)}
-          onValueChange={(branch) => key !== undefined && props.setBase(branchContext, branch)}
-          placeholder={key === undefined ? "No branches" : "Loading branches…"}
-          disabled={Option.isNone(defaultBranch) || key === undefined}
-          busy={defaults.waiting || branches.waiting}
-        />
+        {!withoutRepository && (
+          <ChipSelect
+            key={branchContext}
+            label="Base branch"
+            icon={<GitBranch aria-hidden />}
+            className={minorChip}
+            value={baseBranch}
+            items={(listed ?? (baseBranch === null ? [] : [baseBranch])).map((branch) => ({
+              value: branch,
+              label: branch,
+            }))}
+            onOpenChange={(open) => open && setBrowsed(branchContext)}
+            onValueChange={(branch) => key !== undefined && props.setBase(branchContext, branch)}
+            placeholder={key === undefined ? "No branches" : "Loading branches…"}
+            disabled={Option.isNone(defaultBranch) || key === undefined}
+            busy={defaults.waiting || branches.waiting}
+          />
+        )}
         {sandbox && (
           <label
             htmlFor={localSkillsId}

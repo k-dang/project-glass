@@ -11,6 +11,7 @@ import { IssueLinks } from "./glassLinks"
 import { leadRequestsAtom, pickedRequestAtom } from "./leadRequests"
 import { InboxMerge } from "./InboxMerge"
 import { PauseAfterMerge } from "./PauseAfterMerge"
+import { usePullRequestLabel } from "./pullRequestLabel"
 import { RequestCard } from "./RequestCard"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
@@ -70,6 +71,7 @@ export function IssueReplies({
 }
 
 function IssueAsk({ issue, onMergeFailed }: { issue: InboxIssue; onMergeFailed: () => void }) {
+  const label = usePullRequestLabel(issue.lead.id)
   const open = use(IssueLinks)
   const { merge, reason, number, title } = issue
 
@@ -123,7 +125,7 @@ function IssueAsk({ issue, onMergeFailed }: { issue: InboxIssue; onMergeFailed: 
             params={ref}
             className="text-xs text-info hover:underline"
           >
-            {merge ? "Review" : "Open"} #{ref.number}
+            {merge ? "Review" : "Open"} {label(ref)}
           </Link>
         )}
       </div>

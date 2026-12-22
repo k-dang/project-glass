@@ -42,6 +42,7 @@ import { FollowedRepositories } from "./FollowedRepositories"
 import { GitHubClient } from "./github/GitHubClient"
 import { PullRequestLists } from "./PullRequestLists"
 import { type Mirror, type MirroredPullRequest, PullRequestMirror } from "./PullRequestMirror"
+import { TrackedRepositories } from "./TrackedRepositories"
 
 const base = { sha: "b0", files: {} }
 
@@ -806,6 +807,7 @@ describe("Watching", () => {
                 list: () => Effect.succeed([repository]),
                 changes: SubscriptionRef.changes(writes),
               }),
+              Layer.mock(TrackedRepositories)({ list: Effect.succeed([repository]) }),
               Layer.mock(GitHubClient)({ viewer: Effect.never }),
               Layer.mock(ActivityLog)({
                 touchedPullRequests,

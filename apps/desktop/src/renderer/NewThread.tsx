@@ -98,7 +98,9 @@ function Draft(props: { setup: Setup }) {
   const left = useLeft()
 
   const send = async (message: MessageInput) => {
-    if (input === null) return false
+    if (input === null || input.checkout === null) return false
+
+    const { checkout } = input
 
     await startViewTransition({
       types: ["start-thread"],
@@ -107,14 +109,14 @@ function Draft(props: { setup: Setup }) {
           setStart(
             Start.Starting({
               sent: message,
-              key: repositoryKey(input.repository),
-              baseBranch: input.baseBranch,
+              key: repositoryKey(checkout.repository),
+              baseBranch: checkout.baseBranch,
             }),
           ),
         ),
     }).updateCallbackDone
 
-    const exit = await createThread(registry, { ...input, ...message })
+    const exit = await createThread(registry, { ...input, checkout, ...message })
 
     if (Exit.isFailure(exit)) {
       const problem = problemOf(exit.cause)
@@ -178,7 +180,7 @@ function Draft(props: { setup: Setup }) {
         setComposed={setComposed}
         label="Message"
         placeholder="What should the agent do?"
-        blocked={starting !== null || props.setup.blocked}
+        blocked={starting !== null || input === null}
         problem={(Start.$is("Failed")(start) ? start.problem : null) ?? props.setup.problem}
         send={send}
         steer={null}

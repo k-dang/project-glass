@@ -191,8 +191,10 @@ it.live("offers a Sandbox only the Agent harnesses its provider runs", () =>
 
     const refused = yield* threads
       .create({
-        repository: new FollowedRepository({ owner: "glass-test", repo: "greeter" }),
-        baseBranch: "main",
+        checkout: {
+          repository: new FollowedRepository({ owner: "glass-test", repo: "greeter" }),
+          baseBranch: "main",
+        },
         message: "Start",
         images: [],
         harness: "claude-code",

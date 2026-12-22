@@ -63,6 +63,15 @@ const lead = new Thread({
   lead: { mark: "compass" },
 })
 
+const homeless = new Thread({
+  ...threadFields,
+  id: lead.id,
+  name: lead.name,
+  lead: lead.lead,
+  checkout: null,
+  branch: null,
+})
+
 const asking = new Thread({
   ...threadFields,
   id: "asking-1",
@@ -87,7 +96,10 @@ const leadThreads = seedThreads([lead, asking, working])
 
 const seedNotes = (...notes: ReadonlyArray<Note>) => seedLeadNotes(lead.id, notes)
 
-const withCheckout = combined({ seed: leadThreads }, linkedCheckout(threadFields.repository))
+const withCheckout = combined(
+  { seed: leadThreads },
+  linkedCheckout(threadFields.checkout.repository),
+)
 
 const listingPullRequest = Effect.map(FakeGitHub, (github) =>
   github.seedPullRequest({
@@ -327,11 +339,7 @@ it("starts a Lead with a name and asks what to look after in the ordinary compos
   await user.click(start)
 
   const created = await next(creating)
-  expect(created.payload).toMatchObject({
-    name: "Greeter",
-    mark: "anchor",
-    baseBranch: "main",
-  })
+  expect(created.payload).toMatchObject({ name: "Greeter", mark: "anchor", checkout: null })
   expect(created.payload).not.toHaveProperty("message")
   expect(created.payload).not.toHaveProperty("mandate")
   created.proceed()
@@ -340,6 +348,7 @@ it("starts a Lead with a name and asks what to look after in the ordinary compos
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "New Lead" })).toBeNull())
   const intro = await screen.findByRole("region", { name: "Meet Greeter" })
   expect(within(intro).getByRole("heading", { name: "Greeter" })).toBeTruthy()
+  within(intro).getByText("No repository")
   await within(intro).findByText(/What should I look after/)
   const composer = screen.getByRole("textbox", { name: "Message" })
   expect(composer.getAttribute("aria-placeholder")).toBe("What should Greeter look after?")
@@ -349,6 +358,33 @@ it("starts a Lead with a name and asks what to look after in the ordinary compos
   const sent = await next(sending)
   expect(sent.payload).toMatchObject({ message: purpose })
   sent.proceed()
+})
+
+it("starts a Lead in a repository once one is chosen", async () => {
+  const creating: Array<HeldCall<"CreateLead">> = []
+
+  const { user } = mount(
+    combined(withCheckout, { handlers: { CreateLead: hold(creating) } }),
+    "/threads",
+  )
+
+  await user.click(await screen.findByRole("button", { name: "New Lead" }))
+  const dialog = await screen.findByRole("dialog", { name: "New Lead" })
+  const chosen = await within(dialog).findByRole("combobox", { name: "Repository" })
+  expect(chosen.textContent).toBe("No repository")
+  expect(within(dialog).queryByRole("combobox", { name: "Base branch" })).toBeNull()
+
+  await user.click(chosen)
+  await user.click(await screen.findByRole("option", { name: "glass-demo/greeter" }))
+  await user.type(within(dialog).getByRole("textbox", { name: "Lead name" }), "Greeter")
+
+  const start = within(dialog).getByRole("button", { name: "Start Lead" })
+  await waitFor(() => expect(start).toHaveProperty("disabled", false))
+  await user.click(start)
+
+  const created = await next(creating)
+  expect(created.payload.checkout).toEqual(threadFields.checkout)
+  created.proceed()
 })
 
 const numberedTurn = (index: number) =>
@@ -446,6 +482,28 @@ it("opens a Lead beside its Overview, answering its Thread's Question above the 
     await within(pullRequests).findByRole("link", { name: "#512 List every Schedule in Settings" }),
   )
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/glass-demo/greeter/512"))
+})
+
+it("names the repository of each PR of a Lead without one", async () => {
+  mount(
+    {
+      seed: Effect.andThen(listingPullRequest, seedThreads([homeless, asking, working])),
+      setup: (client) => client.FollowRepository({ input: "glass-demo/greeter" }),
+      handlers: agentHost,
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const overview = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pullRequests = await within(overview).findByRole("region", { name: "Pull requests" })
+  expect(
+    await within(pullRequests).findByRole("link", {
+      name: "greeter#512 List every Schedule in Settings",
+    }),
+  ).toBeTruthy()
+  expect(
+    screen.getByRole("link", { name: working.name, description: /PR greeter#512,/ }),
+  ).toBeTruthy()
 })
 
 it("changes a Lead's mark, and retires it", async () => {

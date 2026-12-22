@@ -155,7 +155,7 @@ export function Transcript(props: {
                     {"reply" in row ? (
                       <LeadReply turn={row.reply} lead={row.lead} />
                     ) : (
-                      <BackgroundUpdates turns={row.background} />
+                      <BackgroundUpdates leadId={row.lead.id} turns={row.background} />
                     )}
                   </MessageScrollerItem>
                 )
@@ -209,7 +209,7 @@ function TurnMessage(props: { turn: Turn; lead: LeadThread | null }) {
 
   if (Predicate.isTagged(turn.context, "Update"))
     return props.lead ? (
-      <LeadUpdate {...turn.context} />
+      <LeadUpdate {...turn.context} leadId={props.lead.id} />
     ) : (
       <UpdateMessage subscriptions={turn.context.subscriptions} />
     )

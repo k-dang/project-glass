@@ -10,7 +10,6 @@ import {
 } from "@glass/contracts"
 import { Array as Arr, Context, Effect, Layer, Predicate, Ref, Stream } from "effect"
 import { EventLog } from "./EventLog"
-import { FollowedRepositories } from "./FollowedRepositories"
 import { endedEvent, recorded, standingEvents } from "./gitHubEvents"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
@@ -22,6 +21,7 @@ import {
   PullRequestMirror,
 } from "./PullRequestMirror"
 import { Subscriptions } from "./Subscriptions"
+import { TrackedRepositories } from "./TrackedRepositories"
 import { warn } from "./diagnosticLog"
 
 const refuse = (message: string) => Effect.fail(new ThreadError({ message }))
@@ -42,7 +42,7 @@ export class GitHubSource extends Context.Service<
     GitHubSource,
     Effect.gen(function* () {
       const subscriptions = yield* Subscriptions
-      const followed = yield* FollowedRepositories
+      const tracked = yield* TrackedRepositories
       const github = yield* GitHubClient
       const mirror = yield* PullRequestMirror
       const events = yield* EventLog
@@ -116,9 +116,9 @@ export class GitHubSource extends Context.Service<
 
       return GitHubSource.of({
         subject: Effect.fnUntraced(function* (pullRequest) {
-          if (!(yield* followed.list()).some(isRepositoryOf(pullRequest)))
+          if (!(yield* tracked.list).some(isRepositoryOf(pullRequest)))
             return yield* refuse(
-              `Glass only knows PRs in the repositories the user follows, and ${pullRequest.owner}/${pullRequest.repo} isn't one. Ask the user to follow it in Glass.`,
+              `Glass only knows PRs in the repositories the user follows or a Thread works in, and ${pullRequest.owner}/${pullRequest.repo} is neither. Ask the user to follow it in Glass.`,
             )
 
           const [found] = yield* lookUp([pullRequest])
