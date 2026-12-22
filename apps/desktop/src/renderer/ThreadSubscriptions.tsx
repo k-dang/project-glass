@@ -5,6 +5,7 @@ import {
   referenceText,
   type Subscription,
 } from "@glass/contracts"
+import { cn } from "cn"
 import { Array as Arr, Match, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AlarmClock, BellRing, X } from "lucide-react"
@@ -80,8 +81,17 @@ export function ThreadSubscriptions(props: { threadId: string }) {
       <div className="-mx-1 my-1 border-t" />
       <ul aria-label="Subscriptions">
         {shown.map(({ subscription, label, detail, folded, endLabel, icon: Icon }) => (
-          <li key={subscription.id} className="flex items-start gap-2 px-2 py-1 text-xs">
-            <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+          <li
+            key={subscription.id}
+            className={cn(
+              "flex gap-2 px-2 text-xs",
+              folded ? "h-7 items-center" : "items-start py-1",
+            )}
+          >
+            <Icon
+              aria-hidden
+              className={cn("size-3.5 shrink-0 text-muted-foreground", !folded && "mt-0.5")}
+            />
             <div className="min-w-0 flex-1">
               {folded ? (
                 <Tooltip>
