@@ -47,8 +47,6 @@ const LEAD_EFFORT = "high"
 
 const QUIET_MS = 10_000
 
-const repositories = picked.spans ?? [REPO]
-
 const decodeTurn = Schema.decodeUnknownSync(Schema.fromJsonString(ScriptedTurn))
 
 const decodeReported = Schema.decodeUnknownSync(Schema.fromJsonString(Reported))
@@ -63,7 +61,9 @@ const asksUser = (part: TurnPart) =>
 const run = Effect.gen(function* () {
   const github = yield* startFakeGitHub()
 
-  const clones = repositories.map((repo) => seedRepository(join(home, "repositories"), repo))
+  const clones = (picked.spans ?? [REPO]).map((repo) =>
+    seedRepository(join(home, "repositories"), repo),
+  )
 
   const world = createWorld(github, clones[0]!)
 
@@ -149,9 +149,10 @@ const run = Effect.gen(function* () {
     `${baseUrl.replace(/^http/, "ws")}${RPC_PATH}?${TOKEN_PARAM}=eval-token`,
   )
 
-  for (const { checkout } of clones) yield* client.LinkLocalCheckout({ path: checkout })
-
-  for (const repo of repositories) yield* client.FollowRepository({ input: `${OWNER}/${repo}` })
+  for (const { repo, checkout } of clones) {
+    yield* client.LinkLocalCheckout({ path: checkout })
+    yield* client.FollowRepository({ input: `${OWNER}/${repo}` })
+  }
 
   const thread = yield* client.CreateLead({
     checkout:
@@ -290,8 +291,10 @@ const run = Effect.gen(function* () {
     placeholderBranch(thread.id),
   )
 
-  const leadFolders =
-    picked.spans === undefined ? [worktree] : clones.map(({ checkout }) => checkout)
+  const leadFolders = [
+    ...clones,
+    ...(picked.spans === undefined ? [{ checkout: worktree, main: world.clone.main }] : []),
+  ]
 
   const evidence: Evidence = {
     leadTurns: live.transcript.turns.map(({ message, context, parts }) => ({
@@ -351,9 +354,9 @@ const run = Effect.gen(function* () {
     notes: notesNow(),
     pullRequests: world.pullRequests(),
     leadChangedFiles: leadFolders
-      .flatMap((folder, index) => [
-        gitIn(folder, "status", "--porcelain"),
-        gitIn(folder, "log", "--format=%s", `${clones[index]!.main}..HEAD`),
+      .flatMap(({ checkout, main }) => [
+        gitIn(checkout, "status", "--porcelain"),
+        gitIn(checkout, "log", "--format=%s", `${main}..HEAD`),
       ])
       .filter(Boolean)
       .join("\n"),

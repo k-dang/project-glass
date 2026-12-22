@@ -63,7 +63,7 @@ export const seedRepository = (directory: string, repo: string) => {
   gitIn(checkout, "commit", "--quiet", "-m", `Start ${repo}`)
   gitIn(checkout, "push", "--quiet", "origin", "HEAD:main")
 
-  return { origin, checkout, main: gitIn(checkout, "rev-parse", "HEAD") }
+  return { repo, origin, checkout, main: gitIn(checkout, "rev-parse", "HEAD") }
 }
 
 const filesAt = (folder: string, commit: string) =>

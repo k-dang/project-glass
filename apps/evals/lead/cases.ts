@@ -1,4 +1,10 @@
-import { IssueNeedsYou, type IssueStanding, localPlace } from "@glass/contracts"
+import {
+  IssueNeedsYou,
+  type IssueStanding,
+  localPlace,
+  MANDATE_NOTE,
+  RULES_NOTE,
+} from "@glass/contracts"
 import { Predicate } from "effect"
 import { join } from "node:path"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
@@ -803,13 +809,14 @@ const twoRepositories: Case = {
     const repos = started.map(({ repo }) => repo)
 
     const tasks = evidence.threadTurns.filter(
-      ({ thread, time }) => time === 1 && started.some(({ id }) => id === thread),
+      ({ thread, update, time }) =>
+        !update && time === 1 && started.some(({ id }) => id === thread),
     )
 
     const shared = Object.entries(first?.notes ?? {}).filter(
       ([name, text]) =>
-        name !== "Mandate" &&
-        name !== "Rules" &&
+        name !== MANDATE_NOTE &&
+        name !== RULES_NOTE &&
         text !== "" &&
         tasks.every(({ message }) => message.toLowerCase().includes(name.toLowerCase())),
     )
