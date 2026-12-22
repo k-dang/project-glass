@@ -252,8 +252,6 @@ const run = Effect.gen(function* () {
 
   const notesNow = () => Object.fromEntries(live.notes.map(({ name, text: body }) => [name, body]))
 
-  yield* client.ListPullRequests()
-
   const snapshots: Array<Evidence["snapshots"][number]> = []
 
   for (const message of picked.steps) {
