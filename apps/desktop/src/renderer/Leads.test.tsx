@@ -548,12 +548,13 @@ const issueOf = (
   standing: IssueStanding,
   daysAgo: number,
   pullRequests: ReadonlyArray<PullRequestRef> = [],
+  description = `${title}, as the user asked.`,
 ) =>
   new Issue({
     leadId: lead.id,
     number,
     title,
-    description: `${title}, as the user asked.`,
+    description,
     standing,
     pullRequests,
     changedAt: DateTime.subtract(DateTime.nowUnsafe(), { days: daysAgo }),
@@ -1134,6 +1135,36 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
   await user.click(within(mandate).getByRole("button", { name: "Save" }))
 
   expect(await within(mandate).findByText("Only Settings.", { selector: "p" })).toBeTruthy()
+})
+
+it("previews a Lead's Notes and Issue descriptions as Markdown, and edits a previewed Note as text", async () => {
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        leadThreads,
+        seedNotes(noteOf("Mandate", "## Scope", null)),
+        seedIssues([issueOf(2, "Edit a note", IssueInProgress.make({}), 0, [], "## Goal")]),
+      ]),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await notesTab(user, 1)
+  const mandate = within(pane).getByRole("region", { name: "Mandate" })
+  expect(within(mandate).getByText("## Scope")).toBeTruthy()
+
+  await user.click(within(mandate).getByRole("button", { name: "Preview" }))
+  expect(await within(mandate).findByRole("heading", { name: "Scope" })).toBeTruthy()
+
+  await user.click(within(mandate).getByRole("button", { name: "Edit" }))
+  expect(within(mandate).getByRole("textbox")).toHaveProperty("value", "## Scope")
+
+  await user.click(within(pane).getByRole("tab", { name: "Issues" }))
+  await user.click(await within(pane).findByRole("button", { name: /Issue 2/ }))
+  expect(await within(pane).findByRole("heading", { name: "Goal" })).toBeTruthy()
+
+  await user.click(within(pane).getByRole("button", { name: "Preview" }))
+  expect(within(pane).getByText("## Goal")).toBeTruthy()
 })
 
 it("suggests a fresh check for the Rules, adds it to the draft, and suggests it again once the user removes it", async () => {
