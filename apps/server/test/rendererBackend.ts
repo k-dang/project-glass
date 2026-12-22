@@ -4,7 +4,7 @@ import {
   Activity,
   AgentReview,
   type FollowedRepository,
-  type Issue,
+  Issue,
   IssueStanding,
   type Note,
   type PullRequestRef,
@@ -171,6 +171,8 @@ export const seedPullRequestJob = (
 
 const encodeStanding = Schema.encodeSync(Schema.fromJsonString(IssueStanding))
 
+const encodePullRequests = Schema.encodeSync(Schema.fromJsonString(Issue.fields.pullRequests))
+
 export const seedIssues = (issues: ReadonlyArray<Issue>) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     Effect.forEach(
@@ -182,6 +184,7 @@ export const seedIssues = (issues: ReadonlyArray<Issue>) =>
           title: issue.title,
           description: issue.description,
           standing: encodeStanding(issue.standing),
+          pull_requests: encodePullRequests(issue.pullRequests),
           changed_at: DateTime.formatIso(issue.changedAt),
         })}`,
       { discard: true },

@@ -24,6 +24,7 @@ import { SqlClient } from "effect/sql"
 import type { Branch, EndedPullRequest } from "./github/branchPullRequests"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
+import { type IssuePullRequest, Issues } from "./Issues"
 import { Threads } from "./Threads"
 import { PullRequestLists } from "./PullRequestLists"
 import {
@@ -237,6 +238,21 @@ const listOf = (
   })
 }
 
+const issuePullRequests = (
+  threads: ReadonlyArray<Thread>,
+  found: ReadonlyArray<ThreadPullRequest>,
+): ReadonlyArray<IssuePullRequest> => {
+  const threadsById = new Map(threads.map((thread) => [thread.id, thread]))
+
+  return found.flatMap(({ threadId, ref }) => {
+    const { startedBy = null, issue = null } = threadsById.get(threadId) ?? {}
+
+    return startedBy === null || issue === null
+      ? []
+      : [{ leadId: startedBy, number: issue, pullRequest: ref }]
+  })
+}
+
 export class ThreadPullRequests extends Context.Service<
   ThreadPullRequests,
   {
@@ -250,6 +266,7 @@ export class ThreadPullRequests extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const threads = yield* Threads
+      const issues = yield* Issues
       const mirror = yield* PullRequestMirror
       const lists = yield* PullRequestLists
       const transcripts = yield* Transcripts
@@ -272,13 +289,20 @@ export class ThreadPullRequests extends Context.Service<
 
       const atStart = yield* threads.watch().pipe(Stream.runHead, Effect.orDie)
 
-      const listed = yield* SubscriptionRef.make(
-        listOf(
-          Option.getOrElse(atStart, () => []),
-          yield* mirror.saved,
-          yield* SubscriptionRef.get(saved),
-        ),
+      const threadsAtStart = Option.getOrElse(atStart, () => [])
+
+      const foundAtStart = listOf(
+        threadsAtStart,
+        yield* mirror.saved,
+        yield* SubscriptionRef.get(saved),
       )
+
+      // WARNING: list only once kept; a listed PR can settle its Thread, which can then be removed.
+      yield* issues
+        .keepPullRequests(issuePullRequests(threadsAtStart, foundAtStart))
+        .pipe(Effect.orDie)
+
+      const listed = yield* SubscriptionRef.make(foundAtStart)
 
       const asked = yield* Ref.make<{
         readonly mirrored: Mirror
@@ -391,10 +415,16 @@ export class ThreadPullRequests extends Context.Service<
           )
         }
 
-        yield* SubscriptionRef.set(
-          listed,
-          listOf(current, mirrored, yield* SubscriptionRef.get(saved)),
+        const found = listOf(current, mirrored, yield* SubscriptionRef.get(saved))
+
+        const kept = yield* issues.keepPullRequests(issuePullRequests(current, found)).pipe(
+          Effect.as(true),
+          Effect.catch((error) =>
+            warn("Couldn't save the Issues' PRs", error).pipe(Effect.as(false)),
+          ),
         )
+
+        if (kept) yield* SubscriptionRef.set(listed, found)
       })
 
       yield* Stream.zipLatestAll(threads.watch(), threads.visitedBranches(), mirror.changes).pipe(

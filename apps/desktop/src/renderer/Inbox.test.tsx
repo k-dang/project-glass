@@ -205,6 +205,7 @@ const filed = (
     title,
     description: `${title}, as the user asked.`,
     standing,
+    pullRequests: [],
     changedAt,
   })
 

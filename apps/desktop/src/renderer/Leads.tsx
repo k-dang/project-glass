@@ -193,7 +193,7 @@ const issueLooks: Record<IssueStanding["_tag"], Look> = {
   Done: { ...finishedLook, label: "Done" },
 }
 
-export const useOpenIssue = (leadId: string, openPane: () => void) => {
+export const useOpenIssue = (leadId: string, openPane?: () => void) => {
   const registry = useContext(RegistryContext)
 
   return (number: number) => {
@@ -202,7 +202,7 @@ export const useOpenIssue = (leadId: string, openPane: () => void) => {
       shownIssue: { number },
       unfoldedIssues: new Set([...unfoldedIssues, number]),
     }))
-    openPane()
+    openPane?.()
   }
 }
 
@@ -250,6 +250,38 @@ function OverviewIssue(props: { issue: Issue; now: Date }) {
   )
 }
 
+function DoneIssue(props: { issue: Issue; now: Date }) {
+  const { issue, now } = props
+  const openIssue = useOpenIssue(issue.leadId)
+  const label = usePullRequestLabel(issue.leadId)
+
+  return (
+    <article aria-label={issueName(issue)} className={cn(overviewRow, "relative")}>
+      <StandingIcon look={issueLooks.Done} />
+      <Button
+        variant="bare"
+        onClick={() => openIssue(issue.number)}
+        className="min-w-0 flex-1 truncate text-left font-medium text-muted-foreground outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring"
+      >
+        {issue.title}
+      </Button>
+      {issue.pullRequests.map((ref) => (
+        <Link
+          key={referenceKey(ref)}
+          to="/reviews/$owner/$repo/$number"
+          params={ref}
+          className="relative shrink-0 rounded-sm text-xs text-muted-foreground tabular-nums underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {label(ref)}
+        </Link>
+      ))}
+      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+        {ago(DateTime.toDateUtc(issue.changedAt), now)}
+      </span>
+    </article>
+  )
+}
+
 const useIssueThreads = (leadId: string, number: number) =>
   Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).filter(
     ({ startedBy, issue }) => startedBy === leadId && issue === number,
@@ -265,13 +297,7 @@ function IssueFold(props: {
   const { issue, shown } = props
   const look = issueLooks[issue.standing._tag]
   const row = useRef<HTMLDivElement>(null)
-  const threads = useIssueThreads(issue.leadId, issue.number)
-  const pullRequestsOf = useAtomValue(pullRequestsOfThreadAtom)
   const label = usePullRequestLabel(issue.leadId)
-
-  const labels = new Set(
-    threads.flatMap(({ id }) => pullRequestsOf(id).map(({ ref }) => label(ref))),
-  )
 
   useEffect(() => {
     if (shown !== null) row.current?.scrollIntoView({ block: "nearest" })
@@ -289,7 +315,11 @@ function IssueFold(props: {
     >
       <CollapsibleTrigger className={cn(overviewRow, "items-start")}>
         <StandingIcon look={look} className="mt-0.5 w-4" />
-        <IssueSummary issue={issue} now={props.now} pullRequests={[...labels].join(", ")} />
+        <IssueSummary
+          issue={issue}
+          now={props.now}
+          pullRequests={issue.pullRequests.map(label).join(", ")}
+        />
       </CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-1.5 pb-1.5 pl-6">
         <p className="px-2 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
@@ -332,6 +362,7 @@ interface LeadWork {
 function Overview(props: LeadWork) {
   const { lead, issues, started, now } = props
   const { requests, issues: asked, asks } = useAtomValue(leadRequestsAtom(lead.id))
+  const setPane = useAtomSet(leadPaneAtom(lead.id))
 
   const pullRequestsOf = useAtomValue(pullRequestsOfThreadAtom)
   const open = started.flatMap(({ id }) => pullRequestsOf(id).filter(isOpen))
@@ -342,12 +373,11 @@ function Overview(props: LeadWork) {
       !asked.some(({ issue }) => issue.number === number),
   )
 
-  const done = issues.filter(
-    ({ standing, changedAt }) =>
-      Predicate.isTagged(standing, "Done") && daysBetween(DateTime.toDateUtc(changedAt), now) < 7,
-  )
+  const allDone = issues.filter(({ standing }) => Predicate.isTagged(standing, "Done"))
 
-  const row = (issue: Issue) => <OverviewIssue key={issue.number} issue={issue} now={now} />
+  const done = allDone.filter(
+    ({ changedAt }) => daysBetween(DateTime.toDateUtc(changedAt), now) < 7,
+  )
 
   return (
     <>
@@ -368,6 +398,7 @@ function Overview(props: LeadWork) {
                       ? "PR closed without merging"
                       : "Review stalled",
                   }),
+              pullRequests: [],
             })}
             now={now}
           />
@@ -377,7 +408,9 @@ function Overview(props: LeadWork) {
         ))}
       </Group>
       <Group label="In progress" count={going.length}>
-        {going.map(row)}
+        {going.map((issue) => (
+          <OverviewIssue key={issue.number} issue={issue} now={now} />
+        ))}
       </Group>
       <Group label="Pull requests" count={open.length}>
         <ul className="flex flex-col">
@@ -388,8 +421,20 @@ function Overview(props: LeadWork) {
           ))}
         </ul>
       </Group>
-      <Group label="Done" count={done.length}>
-        {done.map(row)}
+      <Group label="Done" count={allDone.length}>
+        {done.map((issue) => (
+          <DoneIssue key={issue.number} issue={issue} now={now} />
+        ))}
+        {allDone.length > done.length && (
+          <Button
+            variant="link"
+            size="sm"
+            className="self-start px-2"
+            onClick={() => setPane((pane) => ({ ...pane, tab: "issues", shownIssue: null }))}
+          >
+            All done Issues
+          </Button>
+        )}
       </Group>
       {issues.length === 0 && started.length === 0 && (
         <p className="px-2 text-sm text-muted-foreground">
