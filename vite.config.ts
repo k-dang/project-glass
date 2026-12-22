@@ -19,6 +19,7 @@ const ignorePatterns = [
   ".pi/**",
   ".roo/**",
   ".windsurf/**",
+  "apps/evals/lead/shelf/**",
   "tools/oxlint/anti-slop/**",
   "tools/oxlint/landmines/**",
 ]
@@ -146,6 +147,10 @@ export default defineConfig({
           "typescript/no-non-null-assertion": "off",
           "anti-slop-effect/throw-in-effect-gen": "off",
         },
+      },
+      {
+        files: ["apps/evals/lead/**"],
+        rules: { "typescript/no-non-null-assertion": "off" },
       },
       {
         files: ["apps/desktop/src/renderer/components/message-scroller/**"],
