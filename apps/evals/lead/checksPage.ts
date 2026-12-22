@@ -14,6 +14,7 @@ interface Row {
   readonly tool_calls: number
   readonly reply_words: number
   readonly prompt_words: number
+  readonly eval_hash: string
 }
 
 const escape = (text: string) =>
@@ -63,15 +64,25 @@ export const writeComparePage = (flow: string) => {
     return [{ variant, rows, tally: tallied(rows) }]
   })
 
-  const keys = [...new Set(variants.flatMap(({ tally }) => [...tally.keys()]))].toSorted()
+  const versions = Map.groupBy(variants, ({ rows }) => rows[0]?.eval_hash ?? "")
 
-  const table = (shown: ReadonlyArray<string>) =>
-    `<table><tr><td></td>${variants.map(({ variant }) => `<td>${escape(variant)}</td>`).join("")}</tr>${shown
-      .map(
-        (key) =>
-          `<tr><td>${escape(key)}</td>${variants.map(({ tally }) => cell(tally.get(key))).join("")}</tr>`,
-      )
-      .join("")}</table>`
+  const section = (group: typeof variants) => {
+    const keys = [...new Set(group.flatMap(({ tally }) => [...tally.keys()]))].toSorted()
+
+    const table = (shown: ReadonlyArray<string>) =>
+      `<table><tr><td></td>${group.map(({ variant }) => `<td>${escape(variant)}</td>`).join("")}</tr>${shown
+        .map(
+          (key) =>
+            `<tr><td>${escape(key)}</td>${group.map(({ tally }) => cell(tally.get(key))).join("")}</tr>`,
+        )
+        .join("")}</table>`
+
+    return `<p>${group.map(({ variant, rows }) => `${escape(variant)}: ${rows[0]?.prompt_words ?? 0} words, ${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} runs pass every check`).join(" · ")}</p>
+${table(keys.filter((key) => !KNOWN_GAPS.has(key)))}
+<h3>Known gaps</h3>
+<p class="muted">Checks no prompt passes yet, kept to see whether a prompt change moves them.</p>
+${table(keys.filter((key) => KNOWN_GAPS.has(key)))}`
+  }
 
   const file = join(flow, "compare.html")
 
@@ -79,11 +90,10 @@ export const writeComparePage = (flow: string) => {
     file,
     page(
       "Lead prompt eval: each check, by prompt",
-      `<p>${variants.map(({ variant, rows }) => `${escape(variant)}: ${rows[0]?.prompt_words ?? 0} words, ${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} runs pass every check`).join(" · ")}</p>
-${table(keys.filter((key) => !KNOWN_GAPS.has(key)))}
-<h2>Known gaps</h2>
-<p class="muted">Checks no prompt passes yet, kept to see whether a prompt change moves them.</p>
-${table(keys.filter((key) => KNOWN_GAPS.has(key)))}`,
+      `<p class="muted">Only prompts measured on the same cases and graders are compared; each eval version gets its own table.</p>
+${[...versions]
+  .map(([hash, group]) => `<h2>Eval ${escape(hash.slice(0, 8))}</h2>\n${section(group)}`)
+  .join("\n")}`,
     ),
   )
 
