@@ -36,7 +36,7 @@ const decodeMessage = Schema.decodeUnknownOption(VisualizationMessage)
 
 const fitted = (height: number) => Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(height)))
 
-const useOpenLink = () => {
+export const useOpenLink = () => {
   const browserLinks = use(BrowserLinks)
   const openPullRequest = useOpenPullRequest()
 

@@ -76,6 +76,32 @@ const run = (
 const ending = (events: ReadonlyArray<AgentEvent>) =>
   events.findLast((event) => Predicate.isTagged(event, "TurnEnded"))?.ended.ending
 
+it("says which files a Codex patch created, apart from those it edited", () => {
+  const patch = {
+    type: "fileChange" as const,
+    id: "patch-1",
+    status: "completed",
+    changes: [
+      { path: "/work/plan.md", kind: { type: "add" }, diff: "# Plan" },
+      { path: "/work/README.md", kind: { type: "update" }, diff: "+See plan.md" },
+    ],
+  }
+
+  const { events } = run([turnStarted, started(patch), completed(patch)])
+
+  const calls = events.flatMap((event) =>
+    Predicate.isTagged(event, "PartSet") && Predicate.isTagged(event.part, "ToolCall")
+      ? [event.part]
+      : [],
+  )
+
+  assert.equal(calls.at(-1)?.status, "done")
+  assert.deepStrictEqual(JSON.parse(calls.at(-1)?.input ?? ""), {
+    path: "/work/plan.md, /work/README.md",
+    added: ["/work/plan.md"],
+  })
+})
+
 it("streams Codex's reasoning, replies and commands into parts, ending done when its turn completes", () => {
   const command = {
     type: "commandExecution" as const,

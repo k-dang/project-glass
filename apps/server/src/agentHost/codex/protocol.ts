@@ -181,7 +181,13 @@ const KnownItem = Schema.Union([
     type: Schema.Literal("fileChange"),
     id: Schema.String,
     status: Schema.String,
-    changes: Schema.Array(Schema.Struct({ path: Schema.String, diff: Schema.String })),
+    changes: Schema.Array(
+      Schema.Struct({
+        path: Schema.String,
+        kind: Schema.Struct({ type: Schema.String }),
+        diff: Schema.String,
+      }),
+    ),
   }),
   Schema.Struct({
     type: Schema.Literal("mcpToolCall"),

@@ -355,6 +355,12 @@ An HTML page a Thread's agent or the Global chat shows inline in its reply, such
 or mockup, kept as it was when shown.
 _Avoid_: Artifact, render, HTML page, preview
 
+**Highlights**:
+What a Thread has for the user to open, listed in a pane beside it: the files and web pages its
+agent pinned, each with a note on why, then the documents, pages and pictures the agent wrote in
+its folder. A file opens as it is now, not as it was when pinned.
+_Avoid_: Pins (for the whole list), artifacts, bookmarks, files changed
+
 **File pane**:
 A file from a Thread's folder shown beside the Thread, opened from a path the agent
 named. An HTML file opens in the Browser pane instead.

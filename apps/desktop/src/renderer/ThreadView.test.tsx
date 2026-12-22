@@ -2406,6 +2406,82 @@ it("links the files a Turn named once it ends, and opens HTML in the Browser pan
   await waitFor(() => expect(loaded).toEqual([threadFileAddress(thread.id, "docs/explainer.html")]))
 })
 
+it("lists a Thread's Highlights, opens each where it belongs, and returns to its row on close", async () => {
+  const { user } = mount({
+    handlers: {
+      WatchHighlights: () =>
+        Stream.make({
+          pinned: [
+            { title: "Mockup", note: "Is the headline too long?", target: "mock.html" },
+            {
+              title: "Preview",
+              note: "Try it by keyboard.",
+              target: "http://localhost:4321/pricing",
+            },
+          ],
+          files: ["docs/plan.md"],
+        }).pipe(Stream.concat(Stream.never)),
+      GetThreadFile: () => Effect.succeed(TextFile.make({ text: "# The plan" })),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  await user.click(await screen.findByRole("button", { name: "Highlights 3" }))
+
+  const pane = await screen.findByRole("complementary", { name: "Highlights" })
+  const pinned = within(within(pane).getByRole("region", { name: "Pinned" }))
+  expect(pinned.getAllByRole("button").map(({ textContent }) => textContent)).toEqual([
+    "MockupIs the headline too long?mock.html",
+    "PreviewTry it by keyboard.localhost:4321/pricing",
+  ])
+
+  await user.click(within(pane).getByRole("button", { name: /plan\.md/ }))
+  const file = await screen.findByRole("complementary", { name: "File" })
+  expect(await within(file).findByRole("heading", { name: "The plan" })).toBeTruthy()
+
+  await user.keyboard("{Control>}d{/Control}")
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /plan\.md/ })),
+  )
+
+  await user.click(screen.getByRole("button", { name: /Preview/ }))
+  await screen.findByRole("complementary", { name: "Browser" })
+  const { loaded } = attachPage()
+  await waitFor(() => expect(loaded).toEqual(["http://localhost:4321/pricing"]))
+})
+
+it("leaves the message box focused when a pin arrives while Highlights is open", async () => {
+  const arrives = Deferred.makeUnsafe<void>()
+  const first = { title: "Mockup", note: "Too long?", target: "mock.html" }
+  const second = { title: "Findings", note: "Start here.", target: "findings.md" }
+
+  const { user } = mount({
+    handlers: {
+      WatchHighlights: () =>
+        Stream.make({ pinned: [first], files: [] }).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(arrives).pipe(Effect.as({ pinned: [second, first], files: [] })),
+            ),
+          ),
+          Stream.concat(Stream.never),
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  await user.click(await screen.findByRole("button", { name: "Highlights 1" }))
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Mockup/ })),
+  )
+
+  const composer = screen.getByRole("textbox", { name: "Message" })
+  await user.click(composer)
+  Deferred.doneUnsafe(arrives, Exit.void)
+  await screen.findByRole("button", { name: /Findings/ })
+  expect(document.activeElement).toBe(composer)
+})
+
 it("keeps code readable before it scrolls into view and highlights it on arrival", async () => {
   const reveal = new Map<Element, () => void>()
   vi.stubGlobal(

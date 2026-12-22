@@ -99,6 +99,7 @@ import { Revision, RevisionSide, StaleRevision } from "./revision"
 import { ResumableDestination, SavedPlace, SavedPlaceError } from "./savedPlace"
 import { SettingsError } from "./settings"
 import { ThreadReport } from "./report"
+import { Highlights } from "./highlight"
 import { StorageError, StorageItem } from "./storage"
 import { ListedSchedule, Subscription } from "./subscription"
 import { ToDo, ToDoError, ToDoImageSize, ToDoImageUploads, ToDoTitle } from "./toDo"
@@ -402,6 +403,12 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("WatchThreadReport", {
     payload: { threadId: Schema.String },
     success: Schema.NullOr(ThreadReport),
+    stream: true,
+  }),
+  Rpc.make("WatchHighlights", {
+    payload: { threadId: Schema.String },
+    success: Highlights,
+    error: Schema.Union([ThreadNotFound, ThreadError]),
     stream: true,
   }),
   Rpc.make("ReadReportPicture", {

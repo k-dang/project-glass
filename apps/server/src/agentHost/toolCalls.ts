@@ -1,4 +1,4 @@
-import { PermissionRequestPart, ToolCallPart } from "@glass/contracts"
+import { acceptedCallInput, PermissionRequestPart, ToolCallPart } from "@glass/contracts"
 import { Predicate, Schema } from "effect"
 
 export const GLASS_MCP_SERVER = "glass"
@@ -53,6 +53,38 @@ export const runningToolCall = (
     status: "running",
     parentToolCallId,
   })
+
+const creator = <S extends Schema.Decoder<unknown>>(
+  name: string,
+  input: S,
+  created: (input: S["Type"]) => ReadonlyArray<string>,
+) => {
+  const accepted = acceptedCallInput(name, input)
+
+  return {
+    name,
+    createdBy: (call: typeof ToolCallPart.Type) => {
+      const written = accepted(call)
+
+      return written === null ? [] : created(written)
+    },
+  }
+}
+
+const creators = [
+  creator("Write", Schema.Struct({ file_path: Schema.String }), ({ file_path }) => [file_path]),
+  creator("write", Schema.Struct({ path: Schema.String }), ({ path }) => [path]),
+  creator(
+    "apply_patch",
+    Schema.Struct({ added: Schema.Array(Schema.String) }),
+    ({ added }) => added,
+  ),
+]
+
+export const fileCreatingTools = creators.map(({ name }) => name)
+
+export const filesCreatedBy = (call: typeof ToolCallPart.Type) =>
+  creators.flatMap(({ createdBy }) => createdBy(call))
 
 export const permissionRequest = (requestId: string, toolName: string, input: ToolInput) =>
   PermissionRequestPart.make({

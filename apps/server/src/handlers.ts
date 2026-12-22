@@ -15,6 +15,7 @@ import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Reports } from "./Reports"
+import { Highlights } from "./Highlights"
 import { Threads } from "./Threads"
 import { Issues } from "./Issues"
 import { GitHubClient } from "./github/GitHubClient"
@@ -122,6 +123,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const inbox = yield* Inbox
     const threadPullRequests = yield* ThreadPullRequests
     const reports = yield* Reports
+    const highlights = yield* Highlights
     const standings = yield* ThreadStandings
     const subscriptions = yield* Subscriptions
     const scheduleList = yield* ScheduleList
@@ -267,6 +269,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         threadPullRequests.watch().pipe(associationChanges),
       ),
       WatchThreadReport: tracingValues(({ threadId }) => reports.watchThread(threadId)),
+      WatchHighlights: tracingValues(({ threadId }) => highlights.watch(threadId)),
       ReadReportPicture: ({ id }) => reports.picture(id),
       WatchThreadStandings: tracingValues(() => standings.watch().pipe(standingChanges)),
       WatchSubscriptions: tracingValues(({ subscriber }) => subscriptions.watch(subscriber)),

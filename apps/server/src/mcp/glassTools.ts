@@ -59,6 +59,7 @@ import { type Starter, StartedItem, StartedWork } from "../StartedWork"
 import { PullRequestLists } from "../PullRequestLists"
 import { Queue } from "../Queue"
 import type { ReportRefused } from "../Reports"
+import type { HighlightRefused } from "../Highlights"
 import { ToDos } from "../ToDos"
 
 export class GlassToolFailure extends Schema.TaggedError<GlassToolFailure>()("GlassToolFailure", {
@@ -345,6 +346,7 @@ type ServiceFailure =
   | NoteChanged
   | NoteRefused
   | ReportRefused
+  | HighlightRefused
   | PullRequestAccessDenied
   | PullRequestNotFound
   | QueueError
@@ -354,14 +356,14 @@ type ServiceFailure =
   | StaleRevision
   | ToDoError
 
-export const callingLead = (threads: Threads["Service"], notALead: GlassToolFailure) =>
+export const callingThread = (notAThread: GlassToolFailure) =>
   callingThreadId.pipe(
-    Effect.flatMap(
-      Option.match({
-        onNone: () => Effect.fail(notALead),
-        onSome: (threadId) => threads.findLead(threadId).pipe(Effect.mapError(() => notALead)),
-      }),
-    ),
+    Effect.flatMap(Option.match({ onNone: () => Effect.fail(notAThread), onSome: Effect.succeed })),
+  )
+
+export const callingLead = (threads: Threads["Service"], notALead: GlassToolFailure) =>
+  callingThread(notALead).pipe(
+    Effect.flatMap((threadId) => threads.findLead(threadId).pipe(Effect.mapError(() => notALead))),
   )
 
 export const explained = (error: ServiceFailure) =>
@@ -393,6 +395,7 @@ export const explained = (error: ServiceFailure) =>
         DocError: ({ message }) => message,
         NoteRefused: ({ message }) => message,
         ReportRefused: ({ message }) => message,
+        HighlightRefused: ({ message }) => message,
         NoteChanged: ({ name }) =>
           `"${name}" isn't at the version you wrote from: it changed since you read it. Read it again, then write your change into its text with the version it has now.`,
       }),

@@ -1,6 +1,9 @@
+import { PIN_HIGHLIGHT_TOOL, type Pin } from "@glass/contracts"
 import { MAX_FILE_BYTES } from "../src/agentHost/FolderFiles"
 import { readDemoImage } from "./demoImages"
-import { bash, lines, scriptedThread, write } from "./demoScript"
+import { bash, glassTool, lines, scriptedThread, write } from "./demoScript"
+
+const pin = (input: Pin) => glassTool(PIN_HIGHLIGHT_TOOL, input)
 
 const page = [
   "<!doctype html><html><body>",
@@ -80,6 +83,21 @@ export const artifactsThread = scriptedThread({
             bash(
               `printf '\\0\\1\\2\\3' > limits.bin && dd if=/dev/zero of=poller.log bs=1 count=0 seek=${MAX_FILE_BYTES + 1} 2>/dev/null`,
             ),
+          ],
+        },
+        {
+          tools: [
+            pin({
+              title: "Secondary rate limits",
+              note: "GitHub's own numbers, which the plan's burst of 20 stays under.",
+              target:
+                "https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api",
+            }),
+            pin({
+              title: "The rate limit plan",
+              note: "Is a refill of five a minute enough for your busiest Connection?",
+              target: "plan.html",
+            }),
           ],
         },
         {

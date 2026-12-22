@@ -107,7 +107,10 @@ const toolCallOf = (item: ThreadItem) => {
     case "fileChange":
       return {
         name: "apply_patch",
-        input: { path: item.changes.map(({ path }) => path).join(", ") },
+        input: {
+          path: item.changes.map(({ path }) => path).join(", "),
+          added: item.changes.flatMap(({ path, kind }) => (kind.type === "add" ? [path] : [])),
+        },
       }
     case "mcpToolCall":
       return { name: `mcp__${item.server}__${item.tool}`, input: inputOf(item.arguments) }
