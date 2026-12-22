@@ -22,6 +22,7 @@ import { GitHubSource } from "../GitHubSource"
 import { PullRequestMirror } from "../PullRequestMirror"
 import { SettingsStore } from "../SettingsStore"
 import { Subscriptions } from "../Subscriptions"
+import { TrackedRepositories } from "../TrackedRepositories"
 import { SubscriptionToolHandlers, SubscriptionTools } from "./subscriptionTools"
 
 type Tools = typeof SubscriptionTools.tools
@@ -38,6 +39,7 @@ const followingGreeter = Effect.gen(function* () {
   const running = yield* Layer.build(
     SubscriptionToolHandlers.pipe(
       Layer.provide(GitHubSource.layer),
+      Layer.provide(TrackedRepositories.layer),
       Layer.provideMerge(PullRequestMirror.layer),
       Layer.provideMerge(subscriptionServices),
       Layer.provideMerge(FollowedRepositories.layer),
@@ -136,7 +138,7 @@ it.live(
       )
 
       assert.deepStrictEqual(refusals, [
-        "Glass only knows PRs in the repositories the user follows, and glass-demo/other isn't one. Ask the user to follow it in Glass.",
+        "Glass only knows PRs in the repositories the user follows or a Thread works in, and glass-demo/other is neither. Ask the user to follow it in Glass.",
         "GitHub has no PR glass-demo/greeter#99, or the user's GitHub login can't see it.",
         "PR glass-demo/greeter#7 has already merged, so there's nothing left to tell you about.",
         "PR glass-demo/greeter#8 has already closed, so there's nothing left to tell you about.",

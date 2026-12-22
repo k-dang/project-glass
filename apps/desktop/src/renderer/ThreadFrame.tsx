@@ -1,5 +1,10 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
-import { referenceKey, type ThreadPlace, type ThreadPullRequest } from "@glass/contracts"
+import {
+  referenceKey,
+  type ThreadCheckout,
+  type ThreadPlace,
+  type ThreadPullRequest,
+} from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, Result } from "effect"
 import { ChevronDown, ChevronUp, FolderGit2, GitBranch, Package, PanelTop } from "lucide-react"
@@ -26,7 +31,7 @@ import {
   ThreadPullRequestLink,
 } from "./ThreadPullRequest"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
-import { threadDetailsPinnedAtom, placeIcons, placeNames } from "./threadsArea"
+import { threadDetailsPinnedAtom, placeIcons, placeNames, repositoryName } from "./threadsArea"
 
 const fact =
   "flex h-7 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-xs [&_svg]:size-3.5 [&_svg]:shrink-0"
@@ -101,9 +106,8 @@ export function ThreadDetailsIsland(props: { children: ReactNode }) {
 
 export interface Details {
   place: ThreadPlace
-  repository: string | undefined
+  checkout: ThreadCheckout | null
   branch: string | undefined
-  baseBranch: string | null
   pullRequests: ReadonlyArray<ThreadPullRequest>
   subscriptions: ReactNode
   localSkills: boolean
@@ -208,15 +212,17 @@ function ThreadDetails(props: Details) {
       </div>
       <div className={fact}>
         <FolderGit2 aria-hidden className="text-muted-foreground" />
-        <span className="truncate">{props.repository ?? "No repository"}</span>
+        <span className="truncate">{repositoryName(props.checkout?.repository)}</span>
       </div>
-      {props.baseBranch !== null && (
+      {props.checkout !== null && (
         <>
           <div className="-mx-1 my-1 border-t" />
           <div className={fact}>
             <GitBranch aria-hidden className="text-muted-foreground" />
             {props.branch !== undefined && <span className="truncate">{props.branch}</span>}
-            <span className="ml-auto shrink-0 text-muted-foreground">from {props.baseBranch}</span>
+            <span className="ml-auto shrink-0 text-muted-foreground">
+              from {props.checkout.baseBranch}
+            </span>
           </div>
           <DetailsPullRequests pullRequests={props.pullRequests} />
         </>

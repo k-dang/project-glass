@@ -16,8 +16,7 @@ const row = (
     id,
     ...fields,
     place: localPlace,
-    repository,
-    baseBranch: "main",
+    checkout: { repository, baseBranch: "main" },
     harness: "pi",
     model: null,
     effort: null,
@@ -49,8 +48,8 @@ it("counts the name a Lead chose but hasn't renamed its branch to yet", () => {
     new FollowedRepository({ owner: "glass-demo", repo: "other" }),
   )
 
-  assert.sameMembers(branchesHeldBesides(choosing.thread, [choosing, lead, elsewhere]), [
-    "agent/1a2b3c4d",
-    "fix/greeting",
-  ])
+  assert.sameMembers(
+    branchesHeldBesides(choosing.thread.id, greeter, [choosing, lead, elsewhere]),
+    ["agent/1a2b3c4d", "fix/greeting"],
+  )
 })

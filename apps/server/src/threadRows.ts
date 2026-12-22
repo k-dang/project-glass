@@ -22,9 +22,9 @@ const StoredThread = Schema.Struct({
   id: Thread.fields.id,
   name: Thread.fields.name,
   sandboxProvider: Schema.NullOr(Schema.String),
-  owner: FollowedRepository.fields.owner,
-  repo: FollowedRepository.fields.repo,
-  baseBranch: Thread.fields.baseBranch,
+  owner: Schema.NullOr(FollowedRepository.fields.owner),
+  repo: Schema.NullOr(FollowedRepository.fields.repo),
+  baseBranch: Schema.NullOr(Schema.String),
   branch: Thread.fields.branch,
   harness: Thread.fields.harness,
   model: Thread.fields.model,
@@ -49,6 +49,7 @@ export const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredThread
 export const toRow = ({
   owner,
   repo,
+  baseBranch,
   folder,
   sandboxProvider,
   forReview,
@@ -65,7 +66,10 @@ export const toRow = ({
     lead: leadMark === null ? null : { mark: leadMark },
     place:
       sandboxProvider === null ? localPlace : SandboxPlace.make({ providerId: sandboxProvider }),
-    repository: new FollowedRepository({ owner, repo }),
+    checkout:
+      owner === null || repo === null || baseBranch === null
+        ? null
+        : { repository: new FollowedRepository({ owner, repo }), baseBranch },
     sandbox: null,
   }),
   folder,
@@ -75,9 +79,15 @@ export const toRow = ({
   visited,
 })
 
-export const branchesHeldBesides = (thread: Thread, rows: ReadonlyArray<ThreadRow>) =>
+export const branchesHeldBesides = (
+  threadId: string,
+  repository: FollowedRepository,
+  rows: ReadonlyArray<ThreadRow>,
+) =>
   rows.flatMap(({ thread: other, branchNaming }) =>
-    other.id !== thread.id && repositoryKey(other.repository) === repositoryKey(thread.repository)
+    other.id !== threadId &&
+    other.checkout !== null &&
+    repositoryKey(other.checkout.repository) === repositoryKey(repository)
       ? [
           ...(other.branch === null ? [] : [other.branch]),
           ...(Predicate.isTagged(branchNaming, "Renaming") ? [branchNaming.branch] : []),

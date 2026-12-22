@@ -63,6 +63,7 @@ import {
   placeIcons,
   placeNames,
   removeThread,
+  repositoryName,
   settledOpenAtom,
   type StartingThread,
   startingThreadsAtom,
@@ -70,6 +71,7 @@ import {
 } from "./threadsArea"
 import { watchedInboxAtom } from "./inboxArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
+import { usePullRequestLabel } from "./pullRequestLabel"
 import { ThreadPullRequestBadge, useThreadPullRequests } from "./ThreadPullRequest"
 import { Age } from "./age"
 import { SettledRemovalDialog, settledRemovalAtom } from "./SettledRemoval"
@@ -765,6 +767,7 @@ function LeadRow(
 const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Thread }) {
   const { thread } = props
   const pullRequests = useThreadPullRequests(thread.id)
+  const nameOf = usePullRequestLabel(thread.startedBy)
   const active = useAtomValue(standingsAtom, (standingOf) => activeLookOf(standingOf(thread.id)))
   const look = active ?? pullRequestsLook(pullRequests)
   const standingId = useId()
@@ -811,7 +814,7 @@ const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Th
         <span id={detailsId} className="flex min-w-0 items-center gap-1.5">
           <PlaceIcon aria-hidden className="mr-auto size-3.5 shrink-0" />
           <span className="sr-only">{placeNames[thread.place._tag]}</span>
-          <ThreadPullRequestBadge pullRequests={pullRequests} />
+          <ThreadPullRequestBadge pullRequests={pullRequests} nameOf={nameOf} />
           <AgentHarnessIcon harness={thread.harness} className="size-3 shrink-0" />
           <span className="sr-only">{harnessDefinitions[thread.harness].name}</span>
         </span>
@@ -834,7 +837,7 @@ function StartingRow(props: { starting: StartingThread }) {
     >
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{repositoryKey(input.repository)}</span>
+        <span className="min-w-0 flex-1 truncate">{repositoryKey(input.checkout.repository)}</span>
         <span className={cn("flex shrink-0 items-center gap-1 font-medium", workingLook.tone)}>
           <LoaderCircle
             aria-hidden
@@ -846,7 +849,7 @@ function StartingRow(props: { starting: StartingThread }) {
       <span className="truncate text-sm font-semibold text-muted-foreground">{input.message}</span>
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <GitBranch aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">from {input.baseBranch}</span>
+        <span className="min-w-0 flex-1 truncate">from {input.checkout.baseBranch}</span>
         <AgentHarnessIcon harness={input.harness} className="size-3 shrink-0" />
         <span className="sr-only">{harnessDefinitions[input.harness].name}</span>
       </span>
@@ -936,7 +939,7 @@ const ThreadRow = memo(function ThreadRow(
         )}
         <span id={repositoryId} className="min-w-0 flex-1 truncate">
           {selected && <span className="sr-only">Selected </span>}
-          {repositoryKey(thread.repository)}
+          {repositoryName(thread.checkout?.repository)}
         </span>
         <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
           {marker === null ? (
@@ -968,7 +971,7 @@ const ThreadRow = memo(function ThreadRow(
           <>
             <GitBranch aria-hidden className="size-3.5 shrink-0" />
             <span id={originId} className="min-w-0 flex-1 truncate">
-              from {thread.baseBranch}
+              from {thread.checkout?.baseBranch}
             </span>
           </>
         ) : (

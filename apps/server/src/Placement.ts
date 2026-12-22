@@ -1,5 +1,6 @@
 import {
   type Thread,
+  type ThreadCheckout,
   type AgentCommand,
   type AgentHarness,
   ThreadError,
@@ -51,7 +52,7 @@ export interface ThreadHosting {
     placed: PlacedThread,
   ) => Effect.Effect<Option.Option<HostClient>, ThreadError>
   readonly connectedHost: (placed: PlacedThread) => Effect.Effect<Option.Option<HostClient>>
-  readonly baseRef: (placed: PlacedThread) => Effect.Effect<string, ThreadError>
+  readonly baseRef: (checkout: ThreadCheckout) => Effect.Effect<string, ThreadError>
   readonly remove: (placed: PlacedThread) => Effect.Effect<void, ThreadError>
 }
 
@@ -74,8 +75,8 @@ export interface Placement extends ThreadHosting {
     baseBranch: string,
   ) => Effect.Effect<ReadonlyArray<string>, InvalidLocalCheckout | ThreadError>
   readonly place: (
-    repository: FollowedRepository,
-    baseBranch: string,
+    threadId: string,
+    checkout: ThreadCheckout | null,
     branch: string,
   ) => Effect.Effect<Placed, InvalidLocalCheckout | ThreadError>
   readonly takenBranches: (

@@ -159,7 +159,7 @@ export class PullRequestMirror extends Context.Service<
     readonly readInDetail: (which: InDetail) => Effect.Effect<void>
     readonly sync: (
       viewer: string,
-      followed: ReadonlyArray<FollowedRepository>,
+      repositories: ReadonlyArray<FollowedRepository>,
       shown: (mirror: Mirror) => ReadonlyArray<MirroredPullRequest>,
     ) => Effect.Effect<Synced, ConnectionError>
   }
@@ -402,7 +402,7 @@ export class PullRequestMirror extends Context.Service<
       const sync = Effect.fn("PullRequestMirror.sync")(
         (
           viewer: string,
-          followed: ReadonlyArray<FollowedRepository>,
+          tracked: ReadonlyArray<FollowedRepository>,
           shown: (mirror: Mirror) => ReadonlyArray<MirroredPullRequest>,
         ) =>
           mirrorLock.step(mirrorKey, {
@@ -413,7 +413,7 @@ export class PullRequestMirror extends Context.Service<
               const previous =
                 current?.viewer.toLowerCase() === viewer.toLowerCase() ? current : undefined
 
-              const plans = followed.map((repository) => {
+              const plans = tracked.map((repository) => {
                 const before = previous === undefined ? undefined : mirrorOf(previous, repository)
 
                 const full =

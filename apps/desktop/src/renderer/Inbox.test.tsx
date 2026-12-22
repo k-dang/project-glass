@@ -843,7 +843,10 @@ it("shows the Report of the Thread whose PR a Lead asks to merge in the same car
     ...threadFields,
     id: "restart-1",
     name: "agent/keep-schedules",
-    repository: new FollowedRepository({ owner: "octo-org", repo: "glass" }),
+    checkout: {
+      ...threadFields.checkout,
+      repository: new FollowedRepository({ owner: "octo-org", repo: "glass" }),
+    },
     branch: "agent/8357",
     startedBy: serverLead.id,
     issue: 1,

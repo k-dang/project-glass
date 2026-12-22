@@ -47,8 +47,11 @@ const statusOf = (state: ThreadPullRequestState): StatusLabel =>
     Closed: () => ({ ...closedLabel, label: "closed" }),
   })
 
-export const pullRequestLabel = ({ ref, state }: ThreadPullRequest, others = 0) =>
-  `PR #${ref.number}, ${statusOf(state).label}${others === 0 ? "" : `, and ${others} more`}`
+export const pullRequestLabel = (
+  { ref, state }: ThreadPullRequest,
+  others = 0,
+  name = `#${ref.number}`,
+) => `PR ${name}, ${statusOf(state).label}${others === 0 ? "" : `, and ${others} more`}`
 
 const capCentered = "[text-box:trim-both_cap_alphabetic]"
 
@@ -89,10 +92,10 @@ export function PullRequestLink({
   )
 }
 
-function PullRequestNumber(props: { pullRequest: ThreadPullRequest; others: number }) {
+function PullRequestNumber(props: { name: string; others: number }) {
   return (
     <span aria-hidden className={capCentered}>
-      #{props.pullRequest.ref.number}
+      {props.name}
       {props.others > 0 && <span className="text-muted-foreground"> +{props.others}</span>}
     </span>
   )
@@ -116,7 +119,7 @@ export function ThreadPullRequestLink(props: { pullRequests: ReadonlyArray<Threa
       )}
     >
       <PullRequestStatusIcon state={current.state} className="size-3.5" />
-      <PullRequestNumber pullRequest={current} others={others} />
+      <PullRequestNumber name={`#${current.ref.number}`} others={others} />
     </PullRequestLink>
   )
 }
@@ -124,12 +127,14 @@ export function ThreadPullRequestLink(props: { pullRequests: ReadonlyArray<Threa
 export function ThreadPullRequestBadge(props: {
   id?: string
   pullRequests: ReadonlyArray<ThreadPullRequest>
+  nameOf?: (pullRequest: PullRequestRef) => string
 }) {
   const current = currentPullRequest(props.pullRequests)
 
   if (current === undefined) return null
 
   const others = props.pullRequests.length - 1
+  const name = props.nameOf?.(current.ref) ?? `#${current.ref.number}`
 
   return (
     <span
@@ -137,8 +142,8 @@ export function ThreadPullRequestBadge(props: {
       className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
     >
       <PullRequestStatusIcon state={current.state} className="size-3" />
-      <PullRequestNumber pullRequest={current} others={others} />
-      <span className="sr-only">{pullRequestLabel(current, others)}</span>
+      <PullRequestNumber name={name} others={others} />
+      <span className="sr-only">{pullRequestLabel(current, others, name)}</span>
     </span>
   )
 }

@@ -1,5 +1,6 @@
 import {
   type Event,
+  type PullRequestRef,
   type Turn,
   type TurnEnd,
   type TurnPart,
@@ -14,6 +15,7 @@ import { TurnParts } from "./TurnParts"
 import { eventText, subjectText } from "./UpdateMessage"
 import { elapsed } from "./turnDuration"
 import { plural } from "./plural"
+import { usePullRequestLabel } from "./pullRequestLabel"
 import { useAtomValue } from "@effect/atom-react"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { threadsAtom } from "./threadsArea"
@@ -33,8 +35,12 @@ const showsNews = ({ cutOff, mergeReviews, subscriptions }: Update) =>
   cutOff !== undefined || mergeReviews !== undefined || subscriptions.length > 0
 
 export function LeadUpdate(
-  props: Pick<Update, "subscriptions" | "mergeReviews" | "cutOff"> & { compact?: boolean },
+  props: Pick<Update, "subscriptions" | "mergeReviews" | "cutOff"> & {
+    leadId: string
+    compact?: boolean
+  },
 ) {
+  const label = usePullRequestLabel(props.leadId)
   const participants = useAtomValue(participantsAtom)
 
   return (
@@ -59,7 +65,7 @@ export function LeadUpdate(
               params={pullRequest}
               className="font-medium hover:underline"
             >
-              #{pullRequest.number}
+              {label(pullRequest)}
             </Link>{" "}
             {closed ? "closed" : "changed"} · Issue {number} returned to the Lead for review
           </li>
@@ -148,7 +154,7 @@ type CompletedUpdate = {
 type Row =
   | { chain: Chain }
   | { reply: CompletedUpdate; lead: LeadThread }
-  | { background: Arr.NonEmptyArray<CompletedUpdate> }
+  | { background: Arr.NonEmptyArray<CompletedUpdate>; lead: LeadThread }
 
 const isMerge = Predicate.or(
   Predicate.isTagged("ThreadPullRequestMerged"),
@@ -241,7 +247,7 @@ export function transcriptRows(
     const previous = rows.at(-1)
 
     if (previous && "background" in previous) previous.background.push(folded)
-    else rows.push({ background: [folded] })
+    else rows.push({ background: [folded], lead })
   }
 
   return rows
@@ -267,18 +273,25 @@ export function LeadReply({ turn, lead }: { turn: CompletedUpdate; lead: LeadThr
           <TurnParts parts={reply} />
         </>
       )}
-      {showsNews(turn.context) && <LeadUpdate {...turn.context} compact />}
+      {showsNews(turn.context) && <LeadUpdate {...turn.context} leadId={lead.id} compact />}
       {(steps.length > 0 || turn.background.length > 0) && (
-        <BackgroundUpdates turns={[turn]} duration={elapsed(turn.sentAt, turn.ended)} />
+        <BackgroundUpdates
+          leadId={lead.id}
+          turns={[turn]}
+          duration={elapsed(turn.sentAt, turn.ended)}
+        />
       )}
     </div>
   )
 }
 
-function backgroundTitle(subscriptions: UpdatedSubscription[]) {
+function backgroundTitle(
+  subscriptions: UpdatedSubscription[],
+  label: (ref: PullRequestRef) => string,
+) {
   const merges = subscriptions.flatMap((sub) =>
     sub.events.flatMap(({ event }) =>
-      isMerge(event) ? [`#${event.pullRequest.number} merged`] : [],
+      isMerge(event) ? [`${label(event.pullRequest)} merged`] : [],
     ),
   )
 
@@ -288,25 +301,30 @@ function backgroundTitle(subscriptions: UpdatedSubscription[]) {
 }
 
 export function BackgroundUpdates({
+  leadId,
   turns,
   duration,
 }: {
+  leadId: string
   turns: CompletedUpdate[]
   duration?: ReactNode
 }) {
   const events = turns.flatMap((turn) => turn.background)
+  const label = usePullRequestLabel(leadId)
 
   return (
     <Collapsible className={duration ? "" : "border-t pt-3"}>
       <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
         <ChevronRight aria-hidden className="size-3.5 group-data-open:rotate-90" />
-        {events.length ? backgroundTitle(events) : "Turn details"}
+        {events.length ? backgroundTitle(events, label) : "Turn details"}
         {duration && <> · {duration}</>}
       </CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-3 pt-3">
         {turns.map((turn) => (
           <div key={turn.id}>
-            {turn.background.length > 0 && <LeadUpdate subscriptions={turn.background} compact />}
+            {turn.background.length > 0 && (
+              <LeadUpdate leadId={leadId} subscriptions={turn.background} compact />
+            )}
             <TurnParts parts={turn.steps} />
           </div>
         ))}

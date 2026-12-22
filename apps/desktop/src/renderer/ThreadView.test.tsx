@@ -900,7 +900,7 @@ it("lists a Thread Glass couldn't remove with the reason, and removes it again",
   )
 
   const failed = await screen.findByRole("region", { name: "Couldn't remove" })
-  within(failed).getByText("Couldn't remove agent/swift-otter's worktree. Try again.")
+  within(failed).getByText("Couldn't remove agent/swift-otter's folder. Try again.")
   expect(within(failed).queryByRole("link")).toBeNull()
 
   await user.click(within(failed).getByRole("button", { name: "Remove agent/swift-otter again" }))
@@ -1224,7 +1224,10 @@ it("lists a Sandbox Thread under Sandboxes, and shows the step its Sandbox is at
     ...threadFields,
     id: "agent-3",
     name: "agent/quick-wren",
-    repository: new FollowedRepository({ owner: "glass-demo", repo: "lamp" }),
+    checkout: {
+      ...threadFields.checkout,
+      repository: new FollowedRepository({ owner: "glass-demo", repo: "lamp" }),
+    },
   })
 
   const later = new Thread({

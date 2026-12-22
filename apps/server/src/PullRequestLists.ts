@@ -20,6 +20,7 @@ import { Clock, Context, Duration, Effect, Layer, Predicate, Stream, Subscriptio
 import { withUnit } from "./wideEvents"
 import { ActivityLog } from "./ActivityLog"
 import { FollowedRepositories } from "./FollowedRepositories"
+import { TrackedRepositories } from "./TrackedRepositories"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import {
@@ -160,6 +161,7 @@ export class PullRequestLists extends Context.Service<
     PullRequestLists,
     Effect.gen(function* () {
       const repositories = yield* FollowedRepositories
+      const trackedRepositories = yield* TrackedRepositories
       const github = yield* GitHubClient
       const activity = yield* ActivityLog
       const pullRequests = yield* PullRequestMirror
@@ -190,7 +192,10 @@ export class PullRequestLists extends Context.Service<
 
         if (
           mirror === undefined ||
-          (failures.size === 0 && !followed.some((repository) => mirrorOf(mirror, repository)))
+          !followed.some(
+            (repository) =>
+              failures.has(repositoryKey(repository)) || mirrorOf(mirror, repository) !== undefined,
+          )
         ) {
           return problem === null ? null : ListFailed.make({ problem })
         }
@@ -220,15 +225,15 @@ export class PullRequestLists extends Context.Service<
 
             yield* SubscriptionRef.update(pace, (current) => ({ ...current, syncedAt: startedAt }))
 
-            const followed = yield* repositories.list()
+            const tracked = yield* trackedRepositories.list
 
-            if (followed.length === 0) return { kind: "empty" as const }
+            if (tracked.length === 0) return { kind: "empty" as const }
 
             const { login } = yield* github.viewer
             const touched = yield* touchedBy(login)
 
-            const { failures } = yield* pullRequests.sync(login, followed, (synced) =>
-              shownIn(classify(synced, followed, viewerOf(synced, login, touched.touched))),
+            const { failures } = yield* pullRequests.sync(login, tracked, (synced) =>
+              shownIn(classify(synced, tracked, viewerOf(synced, login, touched.touched))),
             )
 
             return { kind: "synced" as const, failures }

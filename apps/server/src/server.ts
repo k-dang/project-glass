@@ -67,6 +67,7 @@ import { LocalSkills } from "./LocalSkills"
 import { StartedWork } from "./StartedWork"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
+import { TrackedRepositories } from "./TrackedRepositories"
 import { AgentRunners } from "./agentRunners"
 import { ThreadNames } from "./ThreadNames"
 import { Tours } from "./Tours"
@@ -188,6 +189,7 @@ const services = (
       ),
       Layer.provideMerge(Layer.merge(StartedWork.layer, ScheduleList.layer)),
       Layer.provide(PullRequestLists.layer),
+      Layer.provide(TrackedRepositories.layer),
       Layer.provide(PullRequestMirror.layer),
       Layer.provide(ToDos.layer),
       Layer.provide(SavedPlaces.layer),

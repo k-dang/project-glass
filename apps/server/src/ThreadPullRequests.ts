@@ -100,17 +100,19 @@ const byKey = (pullRequests: ReadonlyArray<SavedPullRequest>): Saved =>
   new Map(pullRequests.map((pullRequest) => [threadPullRequestKey(pullRequest), pullRequest]))
 
 const branchesOf = (
-  { id, repository, branch, baseBranch }: Thread,
+  { id, checkout, branch }: Thread,
   visited: Visited,
   known: ReadonlyArray<SavedPullRequest>,
 ): ReadonlyArray<Branch> =>
-  Arr.dedupe([
-    ...(branch === null ? [] : [branch]),
-    ...(visited.get(id) ?? []),
-    ...known.map((pullRequest) => pullRequest.branch),
-  ])
-    .filter((name) => name !== baseBranch)
-    .map((name) => ({ repository, branch: name }))
+  checkout === null
+    ? []
+    : Arr.dedupe([
+        ...(branch === null ? [] : [branch]),
+        ...(visited.get(id) ?? []),
+        ...known.map((pullRequest) => pullRequest.branch),
+      ])
+        .filter((name) => name !== checkout.baseBranch)
+        .map((name) => ({ repository: checkout.repository, branch: name }))
 
 const byThread = (saved: Saved) => Arr.groupBy(saved.values(), ({ threadId }) => threadId)
 
@@ -132,7 +134,9 @@ const endedLookups = (
   const savedOf = byThread(saved)
 
   return threads
-    .filter(({ repository }) => mirrorOf(mirror, repository) !== undefined)
+    .filter(
+      ({ checkout }) => checkout !== null && mirrorOf(mirror, checkout.repository) !== undefined,
+    )
     .flatMap((thread) => {
       const ofThread = savedOf[thread.id] ?? []
 
@@ -198,7 +202,7 @@ const listOf = (
 ): ReadonlyArray<ThreadPullRequest> => {
   const savedOf = byThread(saved)
 
-  return threads.flatMap(({ id: threadId, repository, branch }) => {
+  return threads.flatMap(({ id: threadId, checkout, branch }) => {
     const kept = (savedOf[threadId] ?? []).map(({ ref, url, title, openedAt, ended }) => {
       const open = mirror === undefined ? undefined : mirroredPullRequest(mirror, ref)
 
@@ -212,7 +216,9 @@ const listOf = (
     })
 
     const current =
-      mirror === undefined || branch === null ? undefined : openOn(mirror, { repository, branch })
+      mirror === undefined || checkout === null || branch === null
+        ? undefined
+        : openOn(mirror, { repository: checkout.repository, branch })
 
     const passing =
       current === undefined || saved.has(threadPullRequestKey({ threadId, ref: current.ref }))

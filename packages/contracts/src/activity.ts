@@ -51,7 +51,7 @@ export const ToDoDone = Schema.TaggedStruct("ToDoDone", { toDo: ActivityToDo })
 export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   threadId: Schema.String,
   name: Schema.String,
-  repository: FollowedRepository,
+  repository: Schema.NullOr(FollowedRepository),
   machine: PlaceTag,
   harness: AgentHarness,
   message: Schema.String,

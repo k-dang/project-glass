@@ -334,7 +334,7 @@ export const threadServicesFixture = Effect.gen(function* () {
         defaultBranch: () => Effect.succeed(null),
         branches: () => Effect.succeed([]),
         files: () => Effect.succeed([]),
-        place: (_repository, _baseBranch, branch) =>
+        place: (_threadId, _checkout, branch) =>
           Effect.succeed({
             folder: join(home, branch),
             discard: Effect.sync(() => {
@@ -534,8 +534,10 @@ export const threadServicesFixture = Effect.gen(function* () {
       localSkills = false,
     ) =>
       running.threads.create({
-        repository: new FollowedRepository({ owner: "glass-test", repo: "greeter" }),
-        baseBranch: "main",
+        checkout: {
+          repository: new FollowedRepository({ owner: "glass-test", repo: "greeter" }),
+          baseBranch: "main",
+        },
         message: "Start",
         images: [],
         localSkills,

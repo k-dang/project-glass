@@ -14,8 +14,10 @@ export const threadFields = {
   id: "agent-1",
   name: "agent/swift-otter",
   place: localPlace,
-  repository: new FollowedRepository({ owner: "glass-demo", repo: "greeter" }),
-  baseBranch: "main",
+  checkout: {
+    repository: new FollowedRepository({ owner: "glass-demo", repo: "greeter" }),
+    baseBranch: "main",
+  },
   branch: "agent/swift-otter",
   harness: "pi",
   model: null,

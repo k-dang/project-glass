@@ -39,7 +39,7 @@ import {
 } from "../../test/testBackend"
 import { checkoutPath, linkedCheckout } from "../../test/checkouts"
 
-const greeter = thread.repository
+const greeter = threadFields.checkout.repository
 
 const lamp = new FollowedRepository({ owner: "glass-demo", repo: "lamp" })
 
@@ -201,8 +201,7 @@ it("starts a Thread from its first message, on the repository's default branch",
   await send(user, "Fix the bug")
 
   expect(await created(creating)).toEqual({
-    repository: greeter,
-    baseBranch: "main",
+    checkout: { repository: greeter, baseBranch: "main" },
     harness: "claude-code",
     model: null,
     effort: null,
@@ -664,7 +663,7 @@ it("keeps local branch, harness, model, effort, and unsent work when exploring a
   await send(user)
   expect(await created(creating)).toMatchObject({
     place: localPlace,
-    baseBranch: "develop",
+    checkout: { baseBranch: "develop" },
     harness: "pi",
     model: "glass-test/thinker",
     effort: "high",
@@ -760,7 +759,9 @@ it("keeps branches per repository and falls back when a remembered branch disapp
   await select("Where the Thread runs", "Local")
   await baseBranchShows("main")
   await send(user, "Fix it")
-  expect(await created(creating)).toMatchObject({ repository: greeter, baseBranch: "main" })
+  expect(await created(creating)).toMatchObject({
+    checkout: { repository: greeter, baseBranch: "main" },
+  })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
@@ -864,8 +865,7 @@ it("starts a Sandbox Thread on the default branch, listing other branches only w
   await send(user, "Fix the bug")
 
   expect(await created(creating)).toMatchObject({
-    repository: lamp,
-    baseBranch: "release",
+    checkout: { repository: lamp, baseBranch: "release" },
     place: SandboxPlace.make({ providerId: "fake" }),
     permissionMode: null,
   })

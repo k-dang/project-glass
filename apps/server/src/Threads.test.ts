@@ -33,6 +33,11 @@ import { existsSync } from "node:fs"
 import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import {
+  callsFrom,
+  createdBy,
+  filing,
+  forIssue,
+  glassCall,
   threadsFixture,
   threadsWithGit,
   threadsFixtureWith,
@@ -43,11 +48,12 @@ import {
 } from "../test/threadsFixture"
 import { SqlStepGate, threadServicesFixture } from "../test/threadServicesFixture"
 import { AgentRunners } from "./agentRunners"
-import type { ThreadNameAnswer } from "./ThreadNames"
+import { placeholderBranch, type ThreadNameAnswer } from "./ThreadNames"
 import { fakeAgentRunners } from "../test/fakeAgentRunners"
 import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
 import { gitIn } from "../test/gitRepositories"
 import { isolatedHome } from "../test/harness"
+import { pullRequestFor } from "../test/threadWithPullRequest"
 import { watchSettledIds, watchWorkingIds } from "../test/standings"
 import { moveBranch } from "../test/syntheticCheckout"
 import { greeterPullRequest, threadWithPullRequest } from "../test/threadWithPullRequest"
@@ -153,8 +159,8 @@ it.live(
 
       assert.equal(newest?.id, other.id)
       assert.deepStrictEqual(
-        { id: listed?.id, place: listed?.place, repository: listed?.repository },
-        { id: thread.id, place: localPlace, repository },
+        { id: listed?.id, place: listed?.place, checkout: listed?.checkout },
+        { id: thread.id, place: localPlace, checkout: { repository, baseBranch: "main" } },
       )
 
       const { activities } = yield* f.client.ListActivity({ limit: 10 })
@@ -533,6 +539,21 @@ it.live("finds a Thread's PR from the branch its agent left checked out, not a f
 
     assert.equal(listed?.branch, "feature/greeting")
   }),
+)
+
+it.live(
+  "finds the PR of a Thread in a repository the user doesn't follow, listing it nowhere",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const { thread } = yield* pullRequestFor(f, 7, undefined, { author: VIEWER.login })
+
+      const [found] = yield* until(f.client.WatchThreadPullRequests().pipe(listValues))
+      assert.deepStrictEqual([found?.threadId, found?.ref.number], [thread.id, 7])
+
+      const listings = yield* f.client.ListPullRequests()
+      assert.deepStrictEqual(listings["my-prs"], [])
+    }),
 )
 
 it.live("shows a Thread's PR as merged before GitHub's search catches up on the merge", () =>
@@ -1029,6 +1050,34 @@ it.live("names a Lead's branch but keeps the Lead's own name", () =>
 
     assert.equal(named?.name, "Greeter")
     assert.equal(gitIn(f.worktree(lead.id), "branch", "--show-current"), named?.branch)
+  }),
+)
+
+it.live("runs a Lead without a repository in a folder of its own, deleted once retired", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const lead = yield* f.startLead("The greeting.", undefined, null)
+    const folder = join(f.home, ".project-glass", "leads", lead.id)
+    const fromLead = callsFrom(f, lead.id)
+
+    yield* fromLead(filing("Greet in French"))
+    const child = createdBy(yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1))))
+
+    assert.deepStrictEqual(
+      [lead, child].map(({ checkout, branch }) => [checkout, branch]),
+      [
+        [null, null],
+        [{ repository, baseBranch: "main" }, placeholderBranch(child.id)],
+      ],
+    )
+
+    const { files } = yield* f.client.GetThreadChanges({ threadId: lead.id })
+    assert.deepStrictEqual(files, [])
+    assert.isTrue(existsSync(folder))
+
+    yield* f.client.RemoveThread({ threadId: lead.id })
+    assert.isFalse(existsSync(folder))
+    assert.isTrue(existsSync(f.worktree(child.id)))
   }),
 )
 

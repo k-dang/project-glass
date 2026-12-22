@@ -37,7 +37,8 @@ Pull requests from Followed repositories, listed in Reviews, from which the user
 workspace.
 
 **Followed repository**:
-A repository the user selects as a source for Glass's PR lists.
+A repository the user selects as a source for Glass's PR lists. Glass also reads the PRs of the
+repositories Threads work in, but lists only those of Followed repositories.
 _Avoid_: Watched repository
 
 **Needs review**:
@@ -209,8 +210,8 @@ _Avoid_: Task, action item
 
 **Thread**:
 The named, lasting history of the user's work with one agent from Glass, run by an Agent harness
-and a model and working in one place: a worktree on this device, a Sandbox, or a checkout of an
-Agent review's Revision. The user starts one, or the Global chat or another
+and a model and working in one place: a worktree on this device, a Sandbox, a checkout of an
+Agent review's Revision, or, for a Lead without a repository, a plain folder on this device. The user starts one, or the Global chat or another
 Thread's agent does for them. Any Thread can create and message other Threads through Glass's
 tools, but never one that asks the user less than it does, and never itself; one in a Sandbox can
 reach only Threads in a Sandbox. A Thread it creates gets its own Permission mode, or the broadest
@@ -264,15 +265,16 @@ Report.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:
-A Thread the user keeps for one area of their work, such as a repository or a product surface,
-with a name and a mark of its own. It takes what the user asks for within its Mandate, files an
+A Thread the user keeps for one area of their work, such as a product surface or a project that spans
+repositories, with a name and a mark of its own. It can start without a repository, and its Threads can
+work in any that its Mandate covers. It takes what the user asks for within its Mandate, files an
 Issue for each piece, starts Threads to do the work, and tells the user only what needs them. A
 Thread is a Lead from its start, by the user's choice alone, and stays until the user retires
 it, which removes it with its Issues and Notes.
 _Avoid_: Captain, orchestrator, manager, parent Thread
 
 **Mandate**:
-A Lead's purpose and standing instructions. The Lead keeps this Note current from what the user
+A Lead's purpose and standing instructions, including which repositories its area covers. The Lead keeps this Note current from what the user
 tells it in chat and reads it every Turn. The user can edit it directly. Only the user can revise
 text they saved in Notes.
 _Avoid_: Scope, role, system prompt, instructions

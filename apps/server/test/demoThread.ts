@@ -609,8 +609,7 @@ const connectDemo = Effect.fnUntraced(function* (
       name,
       message,
       client.CreateThread({
-        repository: demoRepository,
-        baseBranch: "main",
+        checkout: { repository: demoRepository, baseBranch: "main" },
         harness,
         model: null,
         effort: null,
@@ -910,8 +909,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       name,
       name,
       client.CreateLead({
-        repository: demoRepository,
-        baseBranch: "main",
+        checkout: { repository: demoRepository, baseBranch: "main" },
         harness: "pi",
         model: null,
         effort: null,

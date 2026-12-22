@@ -1,4 +1,4 @@
-import { ThreadError, type FollowedRepository } from "@glass/contracts"
+import { ThreadError, type FollowedRepository, type ThreadCheckout } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { removeFolder } from "./removeFolder"
 import { join } from "node:path"
@@ -9,6 +9,11 @@ import { LocalCheckouts } from "./LocalCheckouts"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
 import { ServerConfig } from "./ServerConfig"
 import { warn } from "./diagnosticLog"
+import { storedOr } from "./storedOr"
+
+const stored = storedOr(
+  () => new ThreadError({ message: "Couldn't make the Lead's folder. Try again." }),
+)
 
 export class LocalPlacement extends Context.Service<
   LocalPlacement,
@@ -26,11 +31,25 @@ export class LocalPlacement extends Context.Service<
       const checkouts = yield* LocalCheckouts
       const host = yield* LocalAgentHost
 
+      const placeFolder = Effect.fnUntraced(function* (threadId: string) {
+        const folder = join(config.dataDirectory, "leads", threadId)
+
+        yield* fs.makeDirectory(folder, { recursive: true }).pipe(stored("make a Lead's folder"))
+
+        return {
+          folder,
+          discard: Effect.tryPromise(() => removeFolder(folder, 10)).pipe(Effect.ignore),
+        }
+      })
+
       const place = Effect.fn("LocalPlacement.place")(function* (
-        repository: FollowedRepository,
-        baseBranch: string,
+        threadId: string,
+        from: ThreadCheckout | null,
         branch: string,
       ) {
+        if (from === null) return yield* placeFolder(threadId)
+
+        const { repository, baseBranch } = from
         const checkout = yield* checkouts.get(repository)
 
         const folder = join(
@@ -75,22 +94,27 @@ export class LocalPlacement extends Context.Service<
         return `${local}\n${remote}`.split("\n").map((line) => line.replace(/^.*refs\/heads\//, ""))
       })
 
-      const baseRef = Effect.fn("LocalPlacement.baseRef")(function* ({ thread }: PlacedThread) {
-        const checkout = yield* checkoutOf(thread.repository)
+      const baseRef = Effect.fn("LocalPlacement.baseRef")(function* ({
+        repository,
+        baseBranch,
+      }: ThreadCheckout) {
+        const { remote } = yield* checkoutOf(repository)
 
-        return `refs/remotes/${checkout.remote}/${thread.baseBranch}`
+        return `refs/remotes/${remote}/${baseBranch}`
       })
 
       const remove = Effect.fn("LocalPlacement.remove")(function* (placed: PlacedThread) {
         yield* host.unhost(placed.thread.id)
-        const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
+        const message = `Couldn't remove ${placed.thread.name}'s folder. Try again.`
 
         yield* Effect.tryPromise(() => removeFolder(placed.folder, 10)).pipe(
-          Effect.tapError((cause) => warn("Couldn't remove the Thread's worktree", cause)),
+          Effect.tapError((cause) => warn("Couldn't remove the Thread's folder", cause)),
           Effect.mapError(() => new ThreadError({ message })),
         )
 
-        const checkout = yield* checkouts.get(placed.thread.repository).pipe(Effect.option)
+        if (placed.thread.checkout === null) return
+
+        const checkout = yield* checkouts.get(placed.thread.checkout.repository).pipe(Effect.option)
 
         if (Option.isSome(checkout))
           yield* pruneWorktrees(git, checkout.value.path).pipe(gitFailure(message))
