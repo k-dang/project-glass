@@ -3,13 +3,13 @@ import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { Cause, ConfigProvider, Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseLive, databaseFile } from "../src/Database"
 import { EventLoopStalls } from "../src/eventLoopStalls"
-import { GlassRpcs, TOKEN_PARAM, InputPending, referenceKey } from "@glass/contracts"
+import { GlassRpcs, TOKEN_PARAM, InputPending } from "@glass/contracts"
 import { connectRpcClient } from "../src/rpcSocket"
 import { signIn } from "./outsideAgent"
 import { connectMcp, decodeStructured } from "./mcpClient"
@@ -27,7 +27,8 @@ import {
   backdateDemoHistory,
   demoThreadNames,
   mergeDemoPullRequests,
-  startDemoHistory,
+  linkDemoCheckout,
+  seedDemoHistory,
   seedDemoLeads,
   seedDemoReview,
   scriptDocsChoices,
@@ -76,12 +77,10 @@ const seedDemoSettings = (dataDirectory: string) => {
   )
 }
 
-const COUNTED_ID_TAIL = "-0000-4000-8000-000000000000"
+const idOf = (subject: string) => {
+  const digest = createHash("sha256").update(subject).digest("hex")
 
-const countedIds = () => {
-  let count = 0
-
-  return () => `${(++count).toString(16).padStart(8, "0")}${COUNTED_ID_TAIL}`
+  return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-4${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`
 }
 
 const providerOf = (environment: Record<string, string | undefined>) =>
@@ -181,7 +180,6 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   )
 
   const database = databaseOf(configured)
-  const nextId = countedIds()
 
   yield* Effect.gen(function* () {
     if (galleryReplay) yield* seedReplayedThreads(galleryReplay.transcripts, checkout)
@@ -189,38 +187,24 @@ const seedSettledDemo = Effect.fnUntraced(function* (
     yield* seedScaledThreads(scale, checkout)
   }).pipe(
     Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(database))),
-    Effect.provideService(NewId, nextId),
+    Effect.provideService(NewId, idOf),
   )
 
   const { port } = config
   const token = Redacted.value(config.token)
 
-  const fixtures = demoHistory(showcase)
-  const subjects = [referenceKey(reviewed), ...fixtures.map(({ opening }) => opening)]
-
-  const reserved = new Map(subjects.map((subject) => [subject, nextId()]))
-
-  const serverId = (subject: string) => {
-    const id = reserved.get(subject)
-    reserved.delete(subject)
-
-    return id ?? nextId()
-  }
-
   const seedThreads = Effect.gen(function* () {
-    const [creationTime, finishHistory] = yield* Effect.timed(
-      startDemoHistory(port, token, checkout, threadNames.named, fixtures),
-    )
+    yield* linkDemoCheckout(port, token, checkout)
 
-    const [[remainingTime, history], [leadTime]] = yield* Effect.all(
+    const [[leadTime], [historyTime, history]] = yield* Effect.all(
       [
-        Effect.timed(finishHistory),
         Effect.timed(seedDemoLeads(port, token, threadNames, showcase)),
+        Effect.timed(seedDemoHistory(port, token, threadNames.named, demoHistory(showcase))),
       ],
       { concurrency: "unbounded" },
     )
 
-    return { history, creationTime, remainingTime, leadTime }
+    return { history, historyTime, leadTime }
   })
 
   const [seeded, [reviewTime]] = yield* Effect.gen(function* () {
@@ -234,7 +218,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
       ],
       { concurrency: "unbounded" },
     )
-  }).pipe(Effect.provideService(NewId, serverId), Effect.scoped)
+  }).pipe(Effect.provideService(NewId, idOf), Effect.scoped)
 
   const settled = yield* Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
@@ -256,7 +240,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
       )
     : "snapshot skipped because a Turn was running or queued"
 
-  return `cold seed, Git checkout ${ms(gitTime)}, Agent review ${ms(reviewTime)} overlapping history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads ${ms(seeded.leadTime)}, ${outcome}`
+  return `cold seed, Git checkout ${ms(gitTime)}, Agent review ${ms(reviewTime)} alongside history ${ms(seeded.historyTime)} and Leads ${ms(seeded.leadTime)}, ${outcome}`
 })
 
 const prepareDemo = Effect.gen(function* () {

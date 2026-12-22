@@ -22,6 +22,7 @@ import {
   type Revision,
   RPC_PATH,
   localPlace,
+  subjectKey,
   TOKEN_PARAM,
   threadLists,
   listValues,
@@ -641,6 +642,33 @@ const untilTurnsEnd = Effect.fnUntraced(function* (
   )
 })
 
+const untilLeadHears = (
+  client: Effect.Success<ReturnType<typeof connectDemo>>["client"],
+  { id, name }: { readonly id: string; readonly name: string },
+  started: ReadonlyArray<string>,
+) =>
+  until(
+    client
+      .WatchTranscript({ threadId: id })
+      .pipe(Stream.scan(() => emptyTranscript, applyTranscriptUpdate)),
+    ({ queued, turns }) => {
+      const heard = new Set(
+        turns.flatMap(({ context }) =>
+          Predicate.isTagged(context, "Update")
+            ? context.subscriptions.map(({ subject }) => subjectKey(subject))
+            : [],
+        ),
+      )
+
+      return (
+        queued.length === 0 &&
+        turns.every(({ ended }) => ended !== null) &&
+        started.every((threadId) => heard.has(threadId))
+      )
+    },
+    `${name} to hear from every Thread it started`,
+  )
+
 export const demoHistory = (showcase: DemoShowcase) => [
   {
     name: "Look around the repository",
@@ -662,50 +690,52 @@ export const demoHistory = (showcase: DemoShowcase) => [
   })),
 ]
 
-export const startDemoHistory = Effect.fnUntraced(function* (
+export const linkDemoCheckout = Effect.fnUntraced(function* (
   port: number,
   token: string,
   checkout: string,
+) {
+  const client = yield* demoClient(port, token)
+
+  yield* client.LinkLocalCheckout({ path: checkout })
+})
+
+export const seedDemoHistory = Effect.fnUntraced(function* (
+  port: number,
+  token: string,
   named: ReturnType<typeof demoThreadNames>["named"],
   history: ReturnType<typeof demoHistory>,
 ) {
   const { client, thread } = yield* connectDemo(port, token, named)
 
-  yield* client.LinkLocalCheckout({ path: checkout })
-
-  const started = yield* Effect.forEach(
-    history,
-    ({ name, opening, images, followUps }) =>
-      thread(name, "pi", opening, images).pipe(
-        Effect.tap(({ id }) =>
-          Effect.forEach(
-            followUps,
-            (message) => client.SendMessage({ threadId: id, message, images: [], feedback: [] }),
-            { discard: true },
-          ),
+  const started = yield* Effect.forEach(history, ({ name, opening, images, followUps }) =>
+    thread(name, "pi", opening, images).pipe(
+      Effect.tap(({ id }) =>
+        Effect.forEach(
+          followUps,
+          (message) => client.SendMessage({ threadId: id, message, images: [], feedback: [] }),
+          { discard: true },
         ),
-        Effect.map(({ id, createdAt }) => ({ id, name, createdAt, turns: 1 + followUps.length })),
       ),
-    { concurrency: "unbounded" },
+      Effect.map(({ id, createdAt }) => ({ id, name, createdAt, turns: 1 + followUps.length })),
+    ),
   )
 
-  return Effect.gen(function* () {
-    yield* Effect.forEach(started, (one) => untilTurnsEnd(client, one, one.turns), {
-      concurrency: "unbounded",
-      discard: true,
-    })
-
-    yield* until(
-      client.WatchThreads().pipe(threadLists),
-      (threads) =>
-        started.every(({ id, name }) =>
-          threads.some((listed) => listed.id === id && listed.name === name),
-        ),
-      "every history Thread to get its name",
-    )
-
-    return started
+  yield* Effect.forEach(started, (one) => untilTurnsEnd(client, one, one.turns), {
+    concurrency: "unbounded",
+    discard: true,
   })
+
+  yield* until(
+    client.WatchThreads().pipe(threadLists),
+    (threads) =>
+      started.every(({ id, name }) =>
+        threads.some((listed) => listed.id === id && listed.name === name),
+      ),
+    "every history Thread to get its name",
+  )
+
+  return started
 })
 
 const HISTORY_SPACING_MINUTES = 90
@@ -870,6 +900,8 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
           }),
         ]
 
+  const awaited = standalone.map(([name]): string => name)
+
   const startedBy = Effect.fnUntraced(function* (
     {
       name,
@@ -932,12 +964,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       feedback: [],
     })
 
-    for (const [index, one] of asked.entries())
-      yield* until(
-        client.WatchThreads().pipe(threadLists),
-        (threads) => threads.filter((started) => started.startedBy === lead.id).length > index,
-        `${name} to start ${one.name}`,
-      )
+    awaited.push(...asked.map((one) => one.name))
 
     return lead
   })
@@ -1058,7 +1085,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
     client.WatchThreads().pipe(threadLists),
     (threads) =>
       threads.every(({ startedBy: starter, name }) => starter === null || chosen(name)) &&
-      standalone.every(([name]) => threads.some((t) => t.name === name)),
+      awaited.every((name) => threads.some((t) => t.name === name)),
     "every Lead's Threads and every standalone Thread to get its name",
   )
 
@@ -1084,6 +1111,13 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
 
         if (resumable.has(name) && !Predicate.isTagged(turns[0]?.ended?.ending, "Done"))
           yield* new DemoTurnFailed({ message: "Could not prepare " + name })
+
+        if (leadIds.has(id))
+          yield* untilLeadHears(
+            client,
+            { id, name },
+            listed.flatMap((one) => (one.startedBy === id ? [one.id] : [])),
+          )
       }),
     {
       concurrency: "unbounded",
