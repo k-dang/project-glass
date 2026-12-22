@@ -14,7 +14,10 @@ it("leaves the open list and PR alone when a link is only hovered", async () => 
   const router = createAppRouter(registry)
   await router.load()
 
-  await router.preloadRoute({ to: "/reviews", search: { ...defaultListSearch, list: "queue" } })
+  await router.preloadRoute({
+    to: "/reviews",
+    search: { ...defaultListSearch, list: "needs-review" },
+  })
   await router.preloadRoute({
     to: "/reviews/$owner/$repo/$number",
     params: { owner: "octo-org", repo: "glass", number: 42 },

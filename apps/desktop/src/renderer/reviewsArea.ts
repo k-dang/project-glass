@@ -34,7 +34,7 @@ const withFallback = <A extends string>(schema: Schema.Codec<A>, value: NoInfer<
   )
 
 export const ListSearch = Schema.Struct({
-  list: withFallback(Schema.Literals([...PullRequestList.literals, "queue"]), "needs-review"),
+  list: withFallback(Schema.Literals([...PullRequestList.literals, "queue"]), "queue"),
   view: withFallback(Schema.Literals(["recent", "repository"]), "recent"),
 })
 
