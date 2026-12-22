@@ -1,10 +1,7 @@
 import { appendFileSync, copyFileSync, existsSync, readdirSync } from "node:fs"
-import { createRequire } from "node:module"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import { seedClone } from "../../server/test/gitRepositories"
 import { expect, test } from "./glass"
-
-const electronPath: string = createRequire(import.meta.url)("electron")
 
 test.use({ piModel: { output: "Done." } })
 
@@ -39,10 +36,8 @@ test("removes a Thread whose worktree has Electron installed", async ({ app, hom
 
   if (name === undefined) throw new Error("The Thread has no worktree")
   const worktree = join(worktrees, name)
-  copyFileSync(
-    join(dirname(electronPath), "resources", "default_app.asar"),
-    join(worktree, "default_app.asar"),
-  )
+  const resources = await app.evaluate(() => process.resourcesPath)
+  copyFileSync(join(resources, "default_app.asar"), join(worktree, "default_app.asar"))
 
   await window.getByRole("button", { name: /^Settle agent\// }).click()
   await window.getByRole("button", { name: "Remove Settled Threads" }).click()
