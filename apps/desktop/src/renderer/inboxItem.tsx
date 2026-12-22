@@ -25,6 +25,7 @@ import { fileName } from "./fileName"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { Mark } from "./leadMark"
 import { ago } from "./age"
+import { requestNames } from "./standing"
 import { turnEndingLooks } from "./status"
 import { repositoryName } from "./threadsArea"
 
@@ -71,11 +72,10 @@ const labels: Record<InputType, string> = {
 
 const icons = { question: CircleHelp, approval: ClipboardCheck, review: FileText, action: Hand }
 
-const requestReason = (part: RequestPart): Reason =>
-  Match.valueTags(part, {
-    PermissionRequest: () => ({ label: "Permission request", tone: "text-modified" }),
-    Question: () => ({ label: "Question", tone: "text-modified" }),
-  })
+const requestReason = ({ _tag }: RequestPart): Reason => ({
+  label: requestNames[_tag],
+  tone: "text-modified",
+})
 
 const reasonsOf = (item: InboxItem): ReadonlyArray<Reason> =>
   Arr.dedupeWith(

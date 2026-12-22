@@ -8,7 +8,7 @@ import { use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { IssueLinks } from "./glassLinks"
-import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
+import { askOf, leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
 import { InboxMerge } from "./InboxMerge"
 import { PauseAfterMerge } from "./PauseAfterMerge"
 import { usePullRequestLabel } from "./pullRequestLabel"
@@ -90,7 +90,7 @@ function IssueAsk({ issue, onMergeFailed }: { issue: InboxIssue; onMergeFailed: 
           Issue {number} · {title}
         </Button>
         {Predicate.isTagged(reason, "NeedsYou") && (
-          <p className="text-muted-foreground break-words">{reason.what}</p>
+          <p className="text-muted-foreground break-words">{askOf(issue)}</p>
         )}
         {Predicate.isTagged(reason, "NeedsYou") &&
           !reason.merge &&
@@ -107,11 +107,7 @@ function IssueAsk({ issue, onMergeFailed }: { issue: InboxIssue; onMergeFailed: 
           ))}
         {Predicate.isTagged(reason, "Stalled") && reason.review && (
           <>
-            <p className="text-muted-foreground">
-              {reason.review.closed
-                ? "PR closed without merging."
-                : "The review ended without a decision."}
-            </p>
+            <p className="text-muted-foreground">{askOf(issue)}.</p>
             <IssueReplies
               key={DateTime.toEpochMillis(issue.since)}
               issue={issue}
