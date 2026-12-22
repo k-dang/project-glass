@@ -289,12 +289,25 @@ export class ThreadPullRequests extends Context.Service<
 
       const atStart = yield* threads.watch().pipe(Stream.runHead, Effect.orDie)
 
+      const keptBy = (current: ReadonlyArray<Thread>, found: ReadonlyArray<ThreadPullRequest>) =>
+        issues.keepPullRequests(issuePullRequests(current, found)).pipe(
+          Effect.as(true),
+          Effect.catch((error) =>
+            warn("Couldn't save the Issues' PRs", error).pipe(Effect.as(false)),
+          ),
+        )
+
+      const threadsAtStart = Option.getOrElse(atStart, () => [])
+
+      const foundAtStart = listOf(
+        threadsAtStart,
+        yield* mirror.saved,
+        yield* SubscriptionRef.get(saved),
+      )
+
+      // WARNING: list only once kept; a listed PR can settle its Thread, which can then be removed.
       const listed = yield* SubscriptionRef.make(
-        listOf(
-          Option.getOrElse(atStart, () => []),
-          yield* mirror.saved,
-          yield* SubscriptionRef.get(saved),
-        ),
+        (yield* keptBy(threadsAtStart, foundAtStart)) ? foundAtStart : [],
       )
 
       const asked = yield* Ref.make<{
@@ -410,15 +423,7 @@ export class ThreadPullRequests extends Context.Service<
 
         const found = listOf(current, mirrored, yield* SubscriptionRef.get(saved))
 
-        // WARNING: list only once kept; a listed PR can settle its Thread, which can then be removed.
-        const kept = yield* issues.keepPullRequests(issuePullRequests(current, found)).pipe(
-          Effect.as(true),
-          Effect.catch((error) =>
-            warn("Couldn't save the Issues' PRs", error).pipe(Effect.as(false)),
-          ),
-        )
-
-        if (kept) yield* SubscriptionRef.set(listed, found)
+        if (yield* keptBy(current, found)) yield* SubscriptionRef.set(listed, found)
       })
 
       yield* Stream.zipLatestAll(threads.watch(), threads.visitedBranches(), mirror.changes).pipe(

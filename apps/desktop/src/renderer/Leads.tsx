@@ -421,7 +421,7 @@ function Overview(props: LeadWork) {
           ))}
         </ul>
       </Group>
-      <Group label="Done" count={done.length}>
+      <Group label="Done" count={allDone.length}>
         {done.map((issue) => (
           <DoneIssue key={issue.number} issue={issue} now={now} />
         ))}

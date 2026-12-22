@@ -1035,6 +1035,18 @@ it("shows a Done Issue as one line whose PRs open their reviews and whose title 
   expect(issue.getByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
 })
 
+it("keeps the Overview's Done group, with its link to the Issues tab, when every Done Issue is older", async () => {
+  mount(
+    { seed: Effect.all([leadThreads, seedIssues([naming])]), handlers: agentHost },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const done = within(await within(pane).findByRole("region", { name: "Done" }))
+  expect(done.queryByRole("article")).toBeNull()
+  expect(done.getByRole("button", { name: "All done Issues" })).toBeTruthy()
+})
+
 it("links to the Issues tab from the Overview's Done group when older Done Issues are left out", async () => {
   const { user } = mount(
     { seed: Effect.all([leadThreads, seedIssues([naming, restarting])]), handlers: agentHost },
