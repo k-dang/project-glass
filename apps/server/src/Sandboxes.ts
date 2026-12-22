@@ -418,9 +418,9 @@ export class Sandboxes extends Context.Service<
 
             if (Predicate.isTagged(left, "Building")) yield* discard(provider, thread.id, left)
 
-            const branch =
-              thread.branch ??
-              (yield* new ThreadError({ message: "This Thread has no branch to work on." }))
+            const noBranch = new ThreadError({ message: "This Thread has no branch to work on." })
+            const branch = thread.branch ?? (yield* noBranch)
+            const checkout = thread.checkout ?? (yield* noBranch)
 
             const token = newHostToken()
             let recorded: SandboxState | undefined
@@ -430,11 +430,11 @@ export class Sandboxes extends Context.Service<
               threadId: thread.id,
               harness: thread.harness,
               repository: {
-                owner: thread.repository.owner,
-                repo: thread.repository.repo,
+                owner: checkout.repository.owner,
+                repo: checkout.repository.repo,
               },
               branch,
-              baseBranch: thread.baseBranch,
+              baseBranch: checkout.baseBranch,
               folder,
               hostPort,
             }
@@ -709,7 +709,10 @@ export class Sandboxes extends Context.Service<
                 () => new ThreadError({ message: `Couldn't list the files on ${baseBranch}.` }),
               ),
             ),
-          place: (repository) => Effect.succeed({ folder: repository.repo, discard: Effect.void }),
+          place: (_threadId, checkout) =>
+            checkout === null
+              ? Effect.fail(new ThreadError({ message: "A Lead in a Sandbox needs a repository." }))
+              : Effect.succeed({ folder: checkout.repository.repo, discard: Effect.void }),
           takenBranches: (repository, prefix) =>
             github.repositoryBranches(repository, prefix).pipe(
               Effect.tapError((cause) => warn("Couldn't list a repository's branches", cause)),
@@ -735,7 +738,7 @@ export class Sandboxes extends Context.Service<
                   : Effect.succeedNone,
               ),
             ),
-          baseRef: ({ thread }) => Effect.succeed(`refs/remotes/origin/${thread.baseBranch}`),
+          baseRef: ({ baseBranch }) => Effect.succeed(`refs/remotes/origin/${baseBranch}`),
           remove: ({ thread }) =>
             Effect.gen(function* () {
               const { following } = yield* knownOf(thread.id)

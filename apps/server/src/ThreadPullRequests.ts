@@ -50,8 +50,8 @@ type Ended = ReadonlyMap<string, EndedPullRequest>
 
 const branchKey = ({ repository, branch }: Branch) => `${repositoryKey(repository)}#${branch}`
 
-const branchOf = ({ repository, branch }: Thread): Branch | undefined =>
-  branch === null ? undefined : { repository, branch }
+const branchOf = ({ checkout, branch }: Thread): Branch | undefined =>
+  checkout === null || branch === null ? undefined : { repository: checkout.repository, branch }
 
 const openPullRequestOf = (mirror: Mirror, { repository, branch }: Branch) =>
   mirrorOf(mirror, repository)?.pullRequests.find((pr) => pr.headBranch === branch)
@@ -85,7 +85,7 @@ const endedLookups = (
 
     if (
       branch !== undefined &&
-      branch.branch !== thread.baseBranch &&
+      branch.branch !== thread.checkout?.baseBranch &&
       mirrorOf(mirror, branch.repository) !== undefined &&
       openPullRequestOf(mirror, branch) === undefined
     ) {

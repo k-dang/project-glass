@@ -155,10 +155,13 @@ const seedReview = (review: AgentReview, turns: ReadonlyArray<Turn>) =>
         ...threadFields,
         id: review.threadId,
         name: "Agent review",
-        repository: new FollowedRepository({
-          owner: pullRequestRef.owner,
-          repo: pullRequestRef.repo,
-        }),
+        checkout: {
+          ...threadFields.checkout,
+          repository: new FollowedRepository({
+            owner: pullRequestRef.owner,
+            repo: pullRequestRef.repo,
+          }),
+        },
         forReview: true,
       }),
     ])

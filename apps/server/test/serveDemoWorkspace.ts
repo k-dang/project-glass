@@ -26,8 +26,7 @@ const requestPermission = Effect.fnUntraced(function* (checkout: string, address
   const { repository } = yield* client.LinkLocalCheckout({ path: checkout })
 
   const thread = yield* client.CreateThread({
-    repository,
-    baseBranch: "main",
+    checkout: { repository, baseBranch: "main" },
     place: localPlace,
     harness: "claude-code",
     model: null,

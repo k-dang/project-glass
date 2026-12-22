@@ -20,6 +20,7 @@ import {
   type SandboxStatus,
   localPlace,
   Thread,
+  type ThreadCheckout,
   type Turn,
   threadLists,
 } from "@glass/contracts"
@@ -201,8 +202,7 @@ export const threadsFixtureWith = ({
       client.LinkLocalCheckout({ path: clone.checkout }).pipe(
         Effect.andThen(
           client.CreateThread({
-            repository,
-            baseBranch: "main",
+            checkout: { repository, baseBranch: "main" },
             message,
             images,
             permissionMode: null,
@@ -219,12 +219,12 @@ export const threadsFixtureWith = ({
         harness: "pi",
         permissionMode: null,
       },
+      checkout: ThreadCheckout | null = { repository, baseBranch: "main" },
     ) {
       yield* client.LinkLocalCheckout({ path: clone.checkout })
 
       const lead = yield* client.CreateLead({
-        repository,
-        baseBranch: "main",
+        checkout,
         model: null,
         effort: null,
         place: localPlace,
@@ -255,8 +255,7 @@ export const threadsFixtureWith = ({
       },
     ) =>
       client.CreateThread({
-        repository,
-        baseBranch: "main",
+        checkout: { repository, baseBranch: "main" },
         message,
         images: [],
         permissionMode: null,

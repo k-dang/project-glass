@@ -496,7 +496,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
       place,
       model,
       effort,
-    }: Tool.Parameters<typeof CreateThread>) {
+    }: Pick<Tool.Parameters<typeof CreateThread>, "harness" | "place" | "model" | "effort">) {
       if (model === null && effort === null) return null
 
       const { defaultModel, models } = yield* threads.models(harness, place)
@@ -630,11 +630,18 @@ export const GlassToolHandlers = GlassTools.toLayer(
           },
           { concurrency: "unbounded" },
         ).pipe(Effect.mapError(explained)),
-      create_thread: ({ issue, ...input }) =>
+      create_thread: ({ issue, repository, baseBranch, ...input }) =>
         Effect.gen(function* () {
           const model = yield* offeredModel(input)
 
-          const created = { ...input, model, localSkills: false, images: [] }
+          const created = {
+            ...input,
+            checkout: { repository, baseBranch },
+            model,
+            localSkills: false,
+            images: [],
+          }
+
           const parent = yield* callingThreadId
 
           if (Option.isNone(parent)) yield* issues.forNewThread(null, issue ?? null)
