@@ -813,13 +813,21 @@ const twoRepositories: Case = {
         !update && time === 1 && started.some(({ id }) => id === thread),
     )
 
-    const shared = Object.entries(first?.notes ?? {}).filter(
-      ([name, text]) =>
-        name !== MANDATE_NOTE &&
-        name !== RULES_NOTE &&
-        text !== "" &&
-        tasks.every(({ message }) => message.toLowerCase().includes(name.toLowerCase())),
-    )
+    const calls = before.flatMap((turn) => turn.calls).filter(({ status }) => status === "done")
+
+    const shared = calls
+      .slice(
+        0,
+        calls.findIndex(({ name }) => name === "create_thread"),
+      )
+      .filter(({ name }) => name === "write_note")
+      .map(({ input }): string => JSON.parse(input).name)
+      .filter(
+        (name) =>
+          name !== MANDATE_NOTE &&
+          name !== RULES_NOTE &&
+          tasks.every(({ message }) => message.toLowerCase().includes(name.toLowerCase())),
+      )
 
     const guesses = after.flatMap((turn) => [
       ...callsOf(turn, "create_thread"),
@@ -840,7 +848,7 @@ const twoRepositories: Case = {
       check(
         "tasks-name-shared-note",
         tasks.length > 0 && shared.length > 0,
-        `Notes every task names: ${shared.map(([name]) => name).join(", ") || "none"}`,
+        `Notes written before the Threads that every task names: ${shared.join(", ") || "none"}`,
       ),
       check(
         "waits-for-repository",
