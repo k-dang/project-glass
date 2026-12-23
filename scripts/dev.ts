@@ -44,7 +44,7 @@ const { values } = parseArgs({
 if (values.scenario !== undefined && (!values.fake || !DEMO_SCENARIOS.includes(values.scenario)))
   throw new Error("Use dev:fake --scenario everyday, empty or permission")
 
-const workspace = values.fake ? workspaceScenario(values.scenario) : undefined
+const workspace = values.fake ? workspaceScenario(values.scenario ?? "empty") : undefined
 
 if (workspace && workspace !== "everyday" && process.env["GLASS_FAKE_SCALE"] !== undefined)
   throw new Error("Only the everyday demo supports GLASS_FAKE_SCALE")

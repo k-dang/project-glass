@@ -33,8 +33,8 @@ pi reuses the credentials and model configuration in `~/.pi/agent` (or `PI_CODIN
 mise install         # Node and pnpm at the pinned versions
 pnpm install
 pnpm dev             # Vite + watch builds + Electron, restarted on main/preload/backend changes
-pnpm dev:fake        # pnpm dev on a fake GitHub with demo PRs and model-free Tours, in fresh data
-pnpm dev:fake --scenario empty  # ordinary backend, local GitHub and scripted agents, no seeded workspace
+pnpm dev:fake        # pnpm dev on a local GitHub with scripted agents, in fresh data with no seeded workspace
+pnpm dev:fake --scenario everyday  # seeded with demo PRs, model-free Tours, Threads and Leads
 pnpm dev:fake --scenario permission  # one Claude Code Thread waiting for approval in Inbox
 pnpm start           # build everything and run the app as it ships
 pnpm dist            # package an installer into apps/desktop/release
@@ -47,7 +47,7 @@ pnpm check           # format check, type-aware lint, and type check
 pnpm fix             # apply format and lint fixes
 ```
 
-Use `--scenario empty` to explore first use without waiting for demo Threads. Open
+The default `pnpm dev:fake` scenario is `empty`, which opens on first use without waiting for demo Threads. Open
 `https://github.com/octo-org/hello-world/pull/1` in Reviews to try a Tour or Agent review.
 Use `--scenario permission` to try a single Permission request. Open **Inbox** and allow or deny
 `touch notes.txt`. Allow creates the file in the Thread's disposable worktree. Both scenarios use the
@@ -63,7 +63,7 @@ Uncheck it to release waiting replies. These settings apply to this workspace an
 rebuilds. In `everyday`, **Start live Threads** runs once per workspace. Choose **Reset demo…** and confirm to discard changes, clear both controls and reopen
 the same scenario without restarting the build watchers. The dev terminal prints the path to the local services log.
 
-The default `pnpm dev:fake` scenario is `everyday`. To explore Leads, open **Threads** and select **Greeter** or **Docs**.
+Use `--scenario everyday` for a seeded workspace. Its first launch, and the first after the demo data changes, takes longer while it seeds. To explore Leads, open **Threads** and select **Greeter** or **Docs**.
 In Greeter, expand a blue **Report** below the Lead’s reply to see what the Thread changed and left unchecked.
 Open **background updates** for routine completions and merges, or page through **Needs you** above the composer.
 In Docs, choose `docs/` or `guides/` in **Needs you** and check Issue 2 and the guides.md Note.
