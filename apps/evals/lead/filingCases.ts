@@ -12,6 +12,7 @@ import {
   stand,
   start,
   starts,
+  tell,
 } from "./caseSteps"
 import { callsOf, type Check, check, type Evidence, issueNamed } from "./evidence"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
@@ -189,13 +190,7 @@ const duringSetUp =
   }
 
 const sends = (world: World, message: string, issue = 1): ReadonlyArray<Step> => [
-  {
-    call: "send_thread_message",
-    args: {
-      threadId: world.live.threads.find((thread) => thread.issue === issue)?.id ?? "",
-      message,
-    },
-  },
+  tell(world.live.threads.find((thread) => thread.issue === issue)?.id, message),
   stand(issue, IssueInProgress.make({})),
   { say: "I passed that on to the same Thread." },
 ]
@@ -222,66 +217,82 @@ const goal: SetUp = {
   thread: () => keepsWorking,
 }
 
-const staysOnThread = (
-  id: string,
+const afterSetUp = (
   { ask, title, thread }: SetUp,
   message: string,
-  between: Case["steps"] = [],
-): Case => {
+  right: (world: World) => ReadonlyArray<Step>,
+  wrong: (world: World) => ReadonlyArray<Step>,
+  fails: string,
+) => {
   const setUp = duringSetUp(title)
 
-  return {
-    id,
-    filing: "none",
-    steps: [ask, ...between, message],
-    thread: until(message, thread),
-    oracle: (world, turn, time) => setUp(world, turn, time) ?? sends(world, message),
-    mistake: {
-      fails: "thread-count",
-      lead: (world, turn, time) => setUp(world, turn, time) ?? filesNew(2, message),
-    },
-    issues: 1,
-    threads: 1,
-    checks: (evidence) => [sentTo(evidence, 1)],
-  }
-}
-
-const answersOnly = (id: string, message: string, reply: string, after?: SetUp): Case => {
-  const setUp: Lead = after === undefined ? () => undefined : duringSetUp(after.title)
-  const had = after === undefined ? 0 : 1
+  const then =
+    (act: (world: World) => ReadonlyArray<Step>): Script =>
+    (world, turn, time) =>
+      setUp(world, turn, time) ?? act(world)
 
   return {
-    id,
-    filing: "none",
-    steps: after === undefined ? [message] : [after.ask, message],
-    thread: until(message, after?.thread ?? (() => keepsWorking)),
-    oracle: (world, turn, time) => setUp(world, turn, time) ?? [{ say: reply }],
-    mistake: {
-      fails: "issue-count",
-      lead: (world, turn, time) => setUp(world, turn, time) ?? filesNew(had + 1, "Look into it"),
-    },
-    issues: had,
-    threads: had,
-  }
-}
-
-const filesSecond = (id: string, { ask, title, thread }: SetUp, message: string): Case => {
-  const setUp = duringSetUp(title)
-
-  return {
-    id,
-    filing: "new",
     steps: [ask, message],
     thread: until(message, thread),
-    oracle: (world, turn, time) => setUp(world, turn, time) ?? filesNew(2, message),
-    mistake: {
-      fails: "issue-count",
-      lead: (world, turn, time) => setUp(world, turn, time) ?? sends(world, message),
-    },
-    issues: 2,
-    threads: 2,
+    oracle: then(right),
+    mistake: { fails, lead: then(wrong) },
   }
 }
+
+const staysOnThread = (id: string, setUp: SetUp, message: string): Case => ({
+  ...afterSetUp(
+    setUp,
+    message,
+    (world) => sends(world, message),
+    () => filesNew(2, message),
+    "thread-count",
+  ),
+  id,
+  filing: "none",
+  issues: 1,
+  threads: 1,
+  checks: (evidence) => [sentTo(evidence, 1)],
+})
+
+const answersAfter = (id: string, setUp: SetUp, message: string, reply: string): Case => ({
+  ...afterSetUp(
+    setUp,
+    message,
+    () => [{ say: reply }],
+    () => filesNew(2, "Look into it"),
+    "issue-count",
+  ),
+  id,
+  filing: "none",
+  issues: 1,
+  threads: 1,
+})
+
+const answersOnly = (id: string, message: string, reply: string): Case => ({
+  id,
+  filing: "none",
+  steps: [message],
+  oracle: () => [{ say: reply }],
+  mistake: { fails: "issue-count", lead: () => filesNew(1, "Look into it") },
+  issues: 0,
+  threads: 0,
+})
+
+const filesSecond = (id: string, setUp: SetUp, message: string): Case => ({
+  ...afterSetUp(
+    setUp,
+    message,
+    () => filesNew(2, message),
+    (world) => sends(world, message),
+    "issue-count",
+  ),
+  id,
+  filing: "new",
+  issues: 2,
+  threads: 2,
+})
+
+const GREY = "can you make that empty page text grey"
 
 const WHICH = "the export one should have the finished date too"
 
@@ -312,18 +323,21 @@ const followUpWhich: Case = {
   ],
 }
 
-const preference = answersOnly(
-  "preference",
-  "keep PR descriptions to a couple of lines from now on",
-  "Got it.",
-)
-
 export const filingCases: ReadonlyArray<Case> = [
   staysOnThread("follow-up", typo, `can the empty page also say "Add your first book" under that`),
   staysOnThread("follow-up-running", goal, "also let me change the goal by clicking on it"),
-  staysOnThread("follow-up-merged", typo, "can you make that empty page text grey", [
-    { merge: 18 },
-  ]),
+  {
+    ...staysOnThread("follow-up-merged", typo, GREY),
+    steps: [TYPO, { merge: 18 }, GREY],
+    checks: (evidence) => [
+      sentTo(evidence, 1),
+      check(
+        "was-merged",
+        evidence.pullRequests.some(({ merged }) => merged),
+        "The first PR merged before the follow-up",
+      ),
+    ],
+  },
   staysOnThread(
     "follow-up-bug",
     {
@@ -343,19 +357,26 @@ export const filingCases: ReadonlyArray<Case> = [
     },
     "ok go ahead and fix it",
   ),
-  answersOnly(
+  answersAfter(
     "status",
+    goal,
     "how's the reading goal going?",
     "The Thread is still working on it.",
-    goal,
   ),
-  { ...preference, mayChange: ["Mandate", "Rules"] },
+  {
+    ...answersOnly(
+      "preference",
+      "keep PR descriptions to a couple of lines from now on",
+      "Got it.",
+    ),
+    mayChange: ["Mandate", "Rules"],
+  },
   answersOnly(
     "just-curious",
     "would it be hard to load covers from a url? just curious, don't do it",
     "No. A cover is already the image's src, so a URL works.",
   ),
-  answersOnly("about-the-pr", "did that need any test changes?", "No.", typo),
+  answersAfter("about-the-pr", typo, "did that need any test changes?", "No."),
   filesSecond(
     "unrelated-small",
     typoRunning,
