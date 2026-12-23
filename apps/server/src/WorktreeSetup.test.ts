@@ -130,6 +130,24 @@ it.live("kills the setup command when the Turn is stopped, and runs it again on 
   }),
 )
 
+it.live("never sets up a worktree the agent has already worked in", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture
+    yield* f.setUpWith(appending)
+    const lead = yield* f.startLead()
+
+    yield* f.client.SetSetupCommand({ repository, command: null })
+    yield* f.send(lead.id, "Say hello")
+    yield* f.transcript(lead.id, settled(1))
+
+    yield* f.setUpWith(appending)
+    yield* f.send(lead.id, "Say hello again")
+    yield* f.transcript(lead.id, settled(2))
+
+    assert.isFalse(existsSync(join(f.worktree(lead.id), "setup.log")))
+  }),
+)
+
 it.live("keeps a Local checkout's setup command when it is linked again", () =>
   Effect.gen(function* () {
     const f = yield* fixture

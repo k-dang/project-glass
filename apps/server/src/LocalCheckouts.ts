@@ -12,6 +12,9 @@ import { SqlClient } from "effect/sql"
 import { defaultBranchOf, Git, topLevelOf } from "./git"
 import { storedOr } from "./storedOr"
 import { warn } from "./diagnosticLog"
+import { WriteLock } from "./writeLock"
+
+const checkoutLock = WriteLock.keyed("LocalCheckouts.checkout")
 
 const LinkedCheckout = Schema.Struct({
   path: Schema.String,
@@ -98,11 +101,18 @@ export class LocalCheckouts extends Context.Service<
         const { remote, repository } = found
         const { owner, repo } = repository
 
-        const [{ setupCommand }] = yield* sql`
-          INSERT INTO local_checkout ${sql.insert({ owner, repo, path: top, remote })}
-          ON CONFLICT (owner, repo) DO UPDATE SET path = excluded.path, remote = excluded.remote
-          RETURNING setup_command AS setupCommand
-        `.pipe(Effect.flatMap(decodeSetupCommand), stored("save a Local checkout"))
+        const [{ setupCommand }] = yield* checkoutLock
+          .step(repositoryKey(repository), {
+            check: Effect.void,
+            save: () =>
+              sql`
+                INSERT INTO local_checkout ${sql.insert({ owner, repo, path: top, remote })}
+                ON CONFLICT (owner, repo) DO UPDATE SET path = excluded.path, remote = excluded.remote
+                RETURNING setup_command AS setupCommand
+              `.pipe(Effect.flatMap(decodeSetupCommand)),
+            apply: (_, saved) => Effect.succeed(saved),
+          })
+          .pipe(stored("save a Local checkout"))
 
         return new LocalCheckout({ repository, path: top, setupCommand })
       })
@@ -160,10 +170,16 @@ export class LocalCheckouts extends Context.Service<
         link,
         setSetupCommand: Effect.fn("LocalCheckouts.setSetupCommand")(
           function* (repository, command) {
-            yield* sql`
-              UPDATE local_checkout SET setup_command = ${command}
-              WHERE owner = ${repository.owner} AND repo = ${repository.repo}
-            `.pipe(stored("save a setup command"))
+            yield* checkoutLock
+              .step(repositoryKey(repository), {
+                check: Effect.void,
+                save: () => sql`
+                  UPDATE local_checkout SET setup_command = ${command}
+                  WHERE owner = ${repository.owner} AND repo = ${repository.repo}
+                `,
+                apply: () => Effect.void,
+              })
+              .pipe(stored("save a setup command"))
           },
         ),
         get,

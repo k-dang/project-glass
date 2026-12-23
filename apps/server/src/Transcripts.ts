@@ -1777,21 +1777,27 @@ export class Transcripts extends Context.Service<
         setStatus,
         setup: (threadId) => stored("read a worktree's setup")(savedSetup(threadId)),
         showSetup: (threadId, running) =>
-          withThread(
-            threadId,
-            Effect.suspend(() => {
-              runningSetups.set(threadId, running)
+          threadLock.step(threadId, {
+            check: Effect.void,
+            save: () => Effect.void,
+            apply: () =>
+              Effect.suspend(() => {
+                runningSetups.set(threadId, running)
 
-              return publishSetup(threadId, running)
-            }),
-          ).pipe(Effect.asVoid),
+                return publishSetup(threadId, running).pipe(Effect.asVoid)
+              }),
+          }),
         dropSetup: (threadId) =>
-          withThread(
-            threadId,
-            Effect.suspend(() =>
-              runningSetups.delete(threadId) ? publishSetup(threadId, null) : Effect.void,
-            ),
-          ).pipe(Effect.asVoid),
+          threadLock.step(threadId, {
+            check: Effect.void,
+            save: () => Effect.void,
+            apply: () =>
+              Effect.suspend(() =>
+                runningSetups.delete(threadId)
+                  ? publishSetup(threadId, null).pipe(Effect.asVoid)
+                  : Effect.void,
+              ),
+          }),
         saveSetup: (threadId, finished) =>
           threadLock
             .step(threadId, {

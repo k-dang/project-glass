@@ -127,9 +127,9 @@ export class WorktreeSetup extends Context.Service<
             Effect.gen(function* () {
               const setup = yield* transcripts.setup(threadId)
 
-              if (setup === null) return null
+              if (setup === null || setup.agentStarted) return null
 
-              if (setup.run !== null) return setup.agentStarted ? null : failureIn(setup.run)
+              if (setup.run !== null) return failureIn(setup.run)
 
               const checkout = yield* checkouts
                 .get(repository)
