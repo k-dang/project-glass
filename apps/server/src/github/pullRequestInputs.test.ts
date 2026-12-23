@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { GitHubUnavailable, PullRequestRef, Revision, StaleRevision } from "@glass/contracts"
-import { Deferred, Effect, Fiber, Schema } from "effect"
+import { DateTime, Deferred, Effect, Fiber, Schema } from "effect"
 import { startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
 import { clientWith, fakeAuth } from "../../test/gitHubClient"
@@ -31,8 +31,12 @@ const startRelay = Effect.gen(function* () {
   const requests: Array<string> = []
   const arrivals = new Map<string, Deferred.Deferred<void>>()
   const holds = new Map<string, Deferred.Deferred<void>>()
-  const fileResponse = Deferred.makeUnsafe<void>()
-  let holdNextFiles: Deferred.Deferred<void> | undefined
+
+  const heldResponses = new Map<
+    string,
+    { readonly ready: Deferred.Deferred<void>; readonly release: Deferred.Deferred<void> }
+  >()
+
   const failing = new Map<string, number>()
 
   const arrival = (kind: string) => {
@@ -81,11 +85,12 @@ const startRelay = Effect.gen(function* () {
       signal: request.signal,
     })
 
-    if (kind === FILES && holdNextFiles !== undefined) {
-      const waiting = holdNextFiles
-      holdNextFiles = undefined
-      Deferred.doneUnsafe(fileResponse, Effect.void)
-      await Effect.runPromise(Deferred.await(waiting))
+    const held = heldResponses.get(kind)
+
+    if (held !== undefined) {
+      heldResponses.delete(kind)
+      Deferred.doneUnsafe(held.ready, Effect.void)
+      await Effect.runPromise(Deferred.await(held.release))
     }
 
     return response
@@ -98,13 +103,12 @@ const startRelay = Effect.gen(function* () {
     ref: new PullRequestRef({ owner: "acme", repo: "api", number: 42 }),
     revision: new Revision({ base: "b0", head: "h1" }),
     requests,
-    holdFilesResponse: () => {
-      holdNextFiles = Deferred.makeUnsafe<void>()
+    holdNextResponse: (kind: string) => {
+      const ready = Deferred.makeUnsafe<void>()
+      const release = Deferred.makeUnsafe<void>()
+      heldResponses.set(kind, { ready, release })
 
-      return {
-        ready: Deferred.await(fileResponse),
-        release: Deferred.succeed(holdNextFiles, undefined),
-      }
+      return { ready: Deferred.await(ready), release: Deferred.succeed(release, undefined) }
     },
     arrived: (kind: string) => Deferred.await(arrival(kind)),
     failNext: (kind: string, status: number) => {
@@ -168,8 +172,8 @@ describe("Reading Tour and Agent review inputs", () => {
 
   it.live("a new Revision cannot inherit an in-flight files page from an earlier read", () =>
     Effect.gen(function* () {
-      const { client, pr, ref, holdFilesResponse } = yield* startRelay
-      const { ready, release } = holdFilesResponse()
+      const { client, pr, ref, holdNextResponse } = yield* startRelay
+      const { ready, release } = holdNextResponse(FILES)
       const earlier = yield* Effect.forkChild(client.pullRequest(ref))
       yield* ready
       pr.push({
@@ -217,6 +221,63 @@ describe("Reading Tour and Agent review inputs", () => {
 
       assert.notInstanceOf(error, GitHubUnavailable)
       assert.instanceOf(error, StaleRevision)
+    }),
+  )
+})
+
+describe("Opening a PR that changes while it loads", () => {
+  for (const [when, held] of [
+    ["the files are read", FILES],
+    ["the last Revision check", "PullRequestRevision"],
+  ] as const) {
+    it.live(`a push after ${when} but before the details reads the files again`, () =>
+      Effect.gen(function* () {
+        const { client, pr, ref, hold, holdNextResponse } = yield* startRelay
+        const releaseDetails = hold("PullRequest")
+        const { ready, release } = holdNextResponse(held)
+        const opening = yield* Effect.forkChild(client.pullRequest(ref))
+
+        yield* ready
+        pr.push({
+          head: { sha: "h2", files: { "new.ts": "new\n" } },
+          changedFiles: [{ path: "new.ts", status: "added", additions: 1 }],
+        })
+        yield* releaseDetails
+        yield* release
+
+        const workspace = yield* Fiber.join(opening)
+
+        assert.deepStrictEqual(workspace.revision, new Revision({ base: "b0", head: "h2" }))
+        assert.deepStrictEqual(
+          workspace.files.map(({ path }) => path),
+          ["new.ts"],
+        )
+      }),
+    )
+  }
+
+  it.live("a comment the read missed is newer than the PR it returns", () =>
+    Effect.gen(function* () {
+      const { client, pr, ref, hold, holdNextResponse } = yield* startRelay
+      const releaseDetails = hold("PullRequest")
+      const comments = holdNextResponse("PullRequestComments")
+      const opening = yield* Effect.forkChild(client.pullRequest(ref))
+
+      yield* comments.ready
+
+      const missed = pr.addComment({
+        author: "alice",
+        bodyHtml: "One more thing",
+        createdAt: "2999-01-01T00:00:00.000Z",
+      })
+
+      yield* releaseDetails
+      yield* comments.release
+
+      const workspace = yield* Fiber.join(opening)
+
+      assert.deepStrictEqual(workspace.timeline, [])
+      assert.isTrue(DateTime.isLessThan(workspace.updatedAt, DateTime.makeUnsafe(missed.createdAt)))
     }),
   )
 })
