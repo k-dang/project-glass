@@ -7,7 +7,7 @@ import {
   type TurnPart,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Array as Arr, Match, Predicate } from "effect"
+import { Array as Arr, type Equivalence, Match, Predicate } from "effect"
 import { Bot, Brain, Layers, Wrench } from "lucide-react"
 import { type ComponentProps, memo, type ReactNode, use, useContext, useState } from "react"
 import {
@@ -78,6 +78,10 @@ interface NestedPart {
 }
 
 const NOTHING_NESTED: ReadonlyArray<NestedPart> = []
+
+const sameNestedParts: Equivalence.Equivalence<ReadonlyArray<NestedPart>> = Arr.makeEquivalence(
+  (a, b) => a.part === b.part && a.index === b.index && sameNestedParts(a.nested, b.nested),
+)
 
 const nestParts = (parts: ReadonlyArray<TurnPart>): ReadonlyArray<NestedPart> => {
   const calls = new Set(
@@ -247,35 +251,38 @@ export function TurnParts(props: { parts: ReadonlyArray<TurnPart>; streaming?: b
   })
 }
 
-function PartGroup(props: { kind: GroupKind; items: ReadonlyArray<NestedPart> }) {
-  const group = partGroups[props.kind]
-  const parts = props.items.map(({ part }) => part)
-  const calls = use(BackgroundToolCalls)
-  const source = hasDoneToolCall(parts) ? calls : emptyBackgroundToolCallsAtom
-  const title = useAtomValue(source, (inBackground) => group.title(parts, inBackground))
+const PartGroup = memo(
+  function PartGroup(props: { kind: GroupKind; items: ReadonlyArray<NestedPart> }) {
+    const group = partGroups[props.kind]
+    const parts = props.items.map(({ part }) => part)
+    const calls = use(BackgroundToolCalls)
+    const source = hasDoneToolCall(parts) ? calls : emptyBackgroundToolCallsAtom
+    const title = useAtomValue(source, (inBackground) => group.title(parts, inBackground))
 
-  const running = useAtomValue(source, (inBackground) =>
-    toolCallsOf(parts).some((call) => group.running(call, inBackground)),
-  )
+    const running = useAtomValue(source, (inBackground) =>
+      toolCallsOf(parts).some((call) => group.running(call, inBackground)),
+    )
 
-  return (
-    <Trace>
-      <TraceCollapsible>
-        <TraceCollapsibleTrigger>
-          <TraceLine status={running ? "running" : undefined}>
-            <TraceIcon>{group.icon}</TraceIcon>
-            <TraceTitle>{title}</TraceTitle>
-          </TraceLine>
-        </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent className="flex flex-col gap-2">
-          {props.items.map(({ part, index, nested }) => (
-            <PartView key={index} part={part} nested={nested} />
-          ))}
-        </TraceCollapsibleContent>
-      </TraceCollapsible>
-    </Trace>
-  )
-}
+    return (
+      <Trace>
+        <TraceCollapsible>
+          <TraceCollapsibleTrigger>
+            <TraceLine status={running ? "running" : undefined}>
+              <TraceIcon>{group.icon}</TraceIcon>
+              <TraceTitle>{title}</TraceTitle>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent className="flex flex-col gap-2">
+            {props.items.map(({ part, index, nested }) => (
+              <PartView key={index} part={part} nested={nested} />
+            ))}
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </Trace>
+    )
+  },
+  (before, after) => before.kind === after.kind && sameNestedParts(before.items, after.items),
+)
 
 function FencedCode(props: { code: string; language: string }) {
   const { setElement, visible } = useWhenVisible()
@@ -489,41 +496,47 @@ function ToolCallPartView(props: {
   )
 }
 
-export const PartView = memo(function PartView(props: {
-  streaming?: boolean
-  part: TurnPart
-  nested: ReadonlyArray<NestedPart>
-}) {
-  return Match.value(props.part).pipe(
-    Match.tagsExhaustive({
-      Text: ({ text }) => <ThreadMarkdown text={text} streaming={props.streaming === true} />,
-      Steer: ({ message, images, context }) => (
-        <UserMessage
-          label={["Steered", sentFrom(context)].filter(Predicate.isString).join(" · ")}
-          message={message}
-          images={images}
-        />
-      ),
-      Thinking: ({ text }) => (
-        <Trace>
-          <TraceCollapsible>
-            <TraceCollapsibleTrigger>
-              <TraceLine>
-                <TraceIcon>
-                  <Brain />
-                </TraceIcon>
-                <TraceTitle>Thinking</TraceTitle>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent className="whitespace-pre-wrap">
-              {text}
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-        </Trace>
-      ),
-      ToolCall: (call) => <ToolCallPartView call={call} nested={props.nested} />,
-      PermissionRequest: (request) => <RequestCard part={request} />,
-      Question: (question) => <RequestCard part={question} />,
-    }),
-  )
-})
+export const PartView = memo(
+  function PartView(props: {
+    streaming?: boolean
+    part: TurnPart
+    nested: ReadonlyArray<NestedPart>
+  }) {
+    return Match.value(props.part).pipe(
+      Match.tagsExhaustive({
+        Text: ({ text }) => <ThreadMarkdown text={text} streaming={props.streaming === true} />,
+        Steer: ({ message, images, context }) => (
+          <UserMessage
+            label={["Steered", sentFrom(context)].filter(Predicate.isString).join(" · ")}
+            message={message}
+            images={images}
+          />
+        ),
+        Thinking: ({ text }) => (
+          <Trace>
+            <TraceCollapsible>
+              <TraceCollapsibleTrigger>
+                <TraceLine>
+                  <TraceIcon>
+                    <Brain />
+                  </TraceIcon>
+                  <TraceTitle>Thinking</TraceTitle>
+                </TraceLine>
+              </TraceCollapsibleTrigger>
+              <TraceCollapsibleContent className="whitespace-pre-wrap">
+                {text}
+              </TraceCollapsibleContent>
+            </TraceCollapsible>
+          </Trace>
+        ),
+        ToolCall: (call) => <ToolCallPartView call={call} nested={props.nested} />,
+        PermissionRequest: (request) => <RequestCard part={request} />,
+        Question: (question) => <RequestCard part={question} />,
+      }),
+    )
+  },
+  (before, after) =>
+    before.part === after.part &&
+    before.streaming === after.streaming &&
+    sameNestedParts(before.nested, after.nested),
+)
