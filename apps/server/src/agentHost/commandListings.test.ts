@@ -1,7 +1,7 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, it } from "@effect/vitest"
-import { Effect } from "effect"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { Effect, FileSystem } from "effect"
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { commandFingerprint, skillsHash } from "./commandListings"
@@ -136,4 +136,24 @@ it.live(
         rmSync(folder, { recursive: true, force: true })
       }
     }).pipe(Effect.provide(NodeFileSystem.layer)),
+)
+
+it.live("follows linked skill folders into a command fingerprint, stopping at a link loop", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const home = yield* fs.makeTempDirectoryScoped({ prefix: "glass-command-home-" })
+    const folder = yield* fs.makeTempDirectoryScoped({ prefix: "glass-command-folder-" })
+    const notes = join(home, "shared", "notes")
+    const skills = join(folder, ".claude", "skills")
+    mkdirSync(notes, { recursive: true })
+    mkdirSync(skills, { recursive: true })
+    writeFileSync(join(notes, "SKILL.md"), "Take notes.")
+    symlinkSync(notes, join(skills, "notes"), "junction")
+    symlinkSync(skills, join(notes, "loop"), "junction")
+
+    const before = yield* commandFingerprint("claude-code", folder, home)
+    writeFileSync(join(notes, "SKILL.md"), "Take short notes.")
+
+    assert.notEqual(before, yield* commandFingerprint("claude-code", folder, home))
+  }).pipe(Effect.provide(NodeFileSystem.layer)),
 )
