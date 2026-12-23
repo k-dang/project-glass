@@ -1,6 +1,7 @@
 import {
   emptyTranscript,
   type Issue,
+  Revision,
   type Note,
   type Thread,
   type Transcript,
@@ -33,6 +34,7 @@ interface OpenedPullRequest {
   readonly fake: FakePullRequest
   readonly folder: string
   readonly heads: Array<string>
+  merged: boolean
 }
 
 const cloneRepository = (repo: string, origin: string, folder: string) => {
@@ -156,7 +158,7 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRep
       changedFiles: changedFiles(folder, base, head),
     })
 
-    opened.set(number, { fake, folder, heads: [head] })
+    opened.set(number, { fake, folder, heads: [head], merged: false })
   }
 
   return {
@@ -173,11 +175,24 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRep
       })
       heads.push(head)
     },
+    merge: (number: number) => {
+      const found = opened.get(number)
+
+      if (found === undefined) return undefined
+
+      gitIn(found.folder, "push", "--quiet", "origin", `${found.heads.at(-1)!}:main`)
+      found.merged = true
+
+      const { id, base, head } = found.fake
+
+      return { id, revision: new Revision({ base: base.sha, head: head.sha }) }
+    },
     pullRequests: () =>
-      [...opened.values()].map(({ fake, heads }) => ({
+      [...opened.values()].map(({ fake, heads, merged }) => ({
         number: fake.number,
         base: fake.base.sha,
         heads,
+        merged,
       })),
   }
 }

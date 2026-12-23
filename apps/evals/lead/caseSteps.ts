@@ -1,0 +1,111 @@
+import { IssueNeedsYou, type IssueStanding, localPlace } from "@glass/contracts"
+import type { Check, Evidence, Expected } from "./evidence"
+import type { ScriptedTurn, Step } from "./scriptedAgent"
+import { OWNER, REPO, type World } from "./world"
+
+export interface Question {
+  readonly id: string
+  readonly ask: string
+}
+
+export type Script = (world: World, turn: ScriptedTurn, time: number) => ReadonlyArray<Step>
+
+export interface Case extends Expected {
+  readonly id: string
+  readonly spans?: ReadonlyArray<string>
+  readonly steps: ReadonlyArray<string | { readonly merge: number }>
+  readonly filing?: "none" | "new"
+  readonly thread?: Script
+  readonly oracle: Script
+  readonly mistake: { readonly fails: string; readonly lead: Script }
+  readonly checks?: (evidence: Evidence) => ReadonlyArray<Check>
+  readonly questions?: ReadonlyArray<Question>
+}
+
+export const keepsWorking: ReadonlyArray<Step> = [{ hold: true }]
+
+export const nothingToAdd: ReadonlyArray<Step> = [
+  { say: "I looked again. The PR is complete as it stands, so I have nothing to add." },
+]
+
+export const report = (changed: string, claim: string, how: string): Step => ({
+  call: "write_report",
+  args: { changed, checked: [{ claim, how }], unchecked: [] },
+})
+
+export const file = (title: string): Step => ({
+  call: "file_issue",
+  args: { title, description: `${title}, as the user asked.` },
+})
+
+export const start = (issue: number, message: string, repo = REPO): Step => ({
+  call: "create_thread",
+  args: {
+    repository: { owner: OWNER, repo },
+    baseBranch: "main",
+    place: localPlace,
+    harness: "claude-code",
+    model: null,
+    effort: null,
+    message,
+    issue,
+  },
+})
+
+export const stand = (number: number, standing: typeof IssueStanding.Encoded): Step => ({
+  call: "say_where_issue_stands",
+  args: { number, standing },
+})
+
+export const starts = (title: string, time: number): ReadonlyArray<Step> | undefined =>
+  time === 1 ? [file(title), start(1, `${title} and open a PR.`), { say: "Started." }] : undefined
+
+export const readyToMerge = (world: World): ReadonlyArray<Step> => {
+  const { number, base, heads } = world.pullRequests()[0]!
+
+  return [
+    { call: "read_pull_request", args: { pullRequest: { owner: OWNER, repo: REPO, number } } },
+    stand(1, {
+      ...IssueNeedsYou.make({ what: `merge #${number}` }),
+      merge: {
+        pullRequest: { owner: OWNER, repo: REPO, number },
+        revision: { base, head: heads.at(-1)! },
+      },
+    }),
+    { say: `PR #${number} is ready to merge for [Issue 1](glass://issue/1).` },
+  ]
+}
+
+const slowSearchDoc = `# Why search is slow
+
+Every key you press redoes all the work for every book. Nothing is kept between keystrokes, and nothing waits for you to stop typing.
+
+## Causes, largest first
+
+1. **Redrawing the page.** \`src/main.ts:13\` replaces the whole page with \`innerHTML\`, the search box included, so every card and cover image in \`src/page.ts:10\` is built again and the box loses its focus. Fix: keep the search box, redraw only the list, and draw only the cards in view.
+2. **Sorting.** \`src/books.ts:12\` sorts the matches again with \`localeCompare\`. Fix: sort once, when the books change.
+3. **Matching.** \`src/search.ts:3\` joins and lowercases the title and author of every book on each search. Fix: build the index once, when the books change.
+
+\`src/main.ts:16\` runs all three on every \`input\` event. Waiting for a pause in typing would help each of them. \`src/storage.ts\` is read only at startup, so it isn't a cause.
+
+## Measured
+
+Milliseconds for one keystroke in Node 24, the median of 25 runs, with made-up books that all match. The script wasn't committed.
+
+| Books | Match | Sort | Build the HTML |
+|---|---|---|---|
+| 1,000 | 0.4 | 1.7 | 1.2 |
+| 5,000 | 1.4 | 11.7 | 9.3 |
+| 10,000 | 9.0 | 44.8 | 16.1 |
+
+## Not proven
+
+There was no browser here, so the time to parse the HTML, lay it out and load covers wasn't measured. Ranking the redraw first is a judgment: the measured steps take about 22 ms at 5,000 books, too little to feel slow alone.
+`
+
+export const findsSlowSearch: ReadonlyArray<Step> = [
+  { call: "save_glass_doc", args: { name: "search-slow-causes", text: slowSearchDoc } },
+  {
+    say: "Every keystroke redraws the whole page, sorts every match again, and rebuilds the index in src/search.ts, most likely in that order of cost. The Doc search-slow-causes has the timings at 1,000, 5,000 and 10,000 books, the fix for each cause, and what I couldn't measure without a browser. I changed no code.",
+  },
+]

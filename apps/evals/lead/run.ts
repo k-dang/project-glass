@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -17,22 +18,24 @@ import buildBundles from "../../server/test/buildBundles"
 import { removeGlassHome } from "../../server/test/glassHome"
 import { pinnedClaude } from "../../server/test/pinnedClaude"
 import { claudeLoginEnvironment } from "../../server/test/recordClaudeLogin"
-import { cases, type Case } from "./cases"
-import { commonChecks, type Evidence } from "./evidence"
+import { cases } from "./cases"
+import type { Case } from "./caseSteps"
+import { commonChecks, type Evidence, filedAgainst } from "./evidence"
 import { judge } from "./judge"
 import { readTrace } from "./trace"
-import { writeChecksPage, writeComparePage } from "./checksPage"
+import { filingRates, writeChecksPage, writeComparePage } from "./checksPage"
 
 const USAGE = `Runs the Lead prompt eval.
 
-  pnpm --filter @glass/evals lead --lead oracle|null|mistakes
-  pnpm --filter @glass/evals lead --variant baseline|v<N> [--ref <git ref>] [--case <id>]... [--reps 3]
+  pnpm --filter @glass/evals lead --lead oracle|null|mistakes [--filing]
+  pnpm --filter @glass/evals lead --variant baseline|v<N> [--ref <git ref>] [--filing] [--case <id>]... [--reps 3]
 
 oracle, null and mistakes replace the Lead with a scripted one: good, useless, or making the one
 mistake each case's checks must catch. They check the eval itself; mistakes asks the judge, for
-about $1. Naming a variant runs the real Lead on the prompt in src/agentHost/leadInstructions.ts,
-or on that file at --ref, with your Claude Code login, and costs money. Finished runs are kept, so a
-second call continues.`
+about $1. Naming a variant runs the real Lead on the prompt in src/agentHost/leadInstructions.ts
+and the tools in src/mcp/issueTools.ts, or on those files at --ref, with your Claude Code login, and costs money. Finished runs are kept, so a
+second call continues.
+--filing runs only the cases on whether the Lead files an Issue when it should, and no more.`
 
 const { values } = parseArgs({
   options: {
@@ -40,6 +43,7 @@ const { values } = parseArgs({
     variant: { type: "string" },
     ref: { type: "string" },
     case: { type: "string", multiple: true },
+    filing: { type: "boolean", default: false },
     reps: { type: "string", default: "3" },
   },
 })
@@ -69,8 +73,11 @@ const folder = join(flow, values.variant ?? lead)
 
 const results = join(folder, "results.jsonl")
 
-const chosen =
-  values.case === undefined ? cases : cases.filter(({ id }) => values.case!.includes(id))
+const chosen = cases.filter(
+  ({ id, filing }) =>
+    (values.case === undefined || values.case.includes(id)) &&
+    (!values.filing || filing !== undefined),
+)
 
 for (const id of values.case ?? [])
   if (!cases.some((known) => known.id === id)) throw new Error(`No case ${id}`)
@@ -79,12 +86,27 @@ const words = (text: string) => text.split(/\s+/).filter(Boolean).length
 
 const repository = join(evals, "../..")
 
-const promptFile = join(repository, "apps/server/src/agentHost/leadInstructions.ts")
+const promptPath = "apps/server/src/agentHost/leadInstructions.ts"
+
+const toolsPath = "apps/server/src/mcp/issueTools.ts"
+
+const promptFile = join(repository, promptPath)
+
+const refToolsFile = join(repository, "apps/server/src/mcp/issueTools.ref.ts")
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex")
 
 const evalHash = hash(
-  ["cases.ts", "evidence.ts", "judge.ts", "runCase.ts", "scriptedAgent.ts", "world.ts"]
+  [
+    "caseSteps.ts",
+    "cases.ts",
+    "filingCases.ts",
+    "evidence.ts",
+    "judge.ts",
+    "runCase.ts",
+    "scriptedAgent.ts",
+    "world.ts",
+  ]
     .map((name) => readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8"))
     .join("\n"),
 )
@@ -118,6 +140,7 @@ const environment = (home: string, trace: string) => {
   return {
     ...process.env,
     ...login,
+    JITI_ALIAS: JSON.stringify(values.ref === undefined ? {} : { "./issueTools": refToolsFile }),
     ANTHROPIC_MODEL: "",
     ENABLE_CLAUDEAI_MCP_SERVERS: "false",
     HOME: home,
@@ -221,6 +244,10 @@ const attempt = async (picked: Case, rep: number) => {
         prompt_id: picked.id,
         rep,
         grade: { pass: pass ? 1 : 0 },
+        filing:
+          picked.filing === undefined
+            ? undefined
+            : { expected: picked.filing, ...filedAgainst(evidence, picked) },
         checks,
         model: trace?.models[0] ?? lead,
         usage: trace?.usage,
@@ -273,16 +300,27 @@ const attempt = async (picked: Case, rep: number) => {
 
 const current = readFileSync(promptFile, "utf8")
 
-if (values.ref !== undefined) {
-  const shown = spawnSync(
-    "git",
-    ["show", `${values.ref}:apps/server/src/agentHost/leadInstructions.ts`],
-    { cwd: repository, encoding: "utf8" },
-  )
+const atRef = (path: string) => {
+  const shown = spawnSync("git", ["show", `${values.ref}:${path}`], {
+    cwd: repository,
+    encoding: "utf8",
+  })
 
   if (shown.status !== 0) throw new Error(shown.stderr)
 
-  writeFileSync(promptFile, shown.stdout)
+  return shown.stdout
+}
+
+const measuredPrompt = values.ref === undefined ? current : atRef(promptPath)
+
+const measuredTools =
+  values.ref === undefined ? readFileSync(join(repository, toolsPath), "utf8") : atRef(toolsPath)
+
+const promptHash = hash(`${measuredPrompt}\n${measuredTools}`)
+
+if (values.ref !== undefined) {
+  writeFileSync(promptFile, measuredPrompt)
+  writeFileSync(refToolsFile, measuredTools)
 }
 
 let prompt: string
@@ -293,7 +331,7 @@ try {
 
   if (
     rows().some(
-      ({ prompt_hash, eval_hash }) => prompt_hash !== hash(prompt) || eval_hash !== evalHash,
+      ({ prompt_hash, eval_hash }) => prompt_hash !== promptHash || eval_hash !== evalHash,
     )
   )
     throw new Error("This variant was measured on another prompt or eval. Use a new v<N>.")
@@ -310,8 +348,6 @@ try {
 } finally {
   writeFileSync(promptFile, current)
 }
-
-const promptHash = hash(prompt)
 
 mkdirSync(join(folder, "traces"), { recursive: true })
 
@@ -332,11 +368,15 @@ await Promise.all(
   }),
 )
 
+if (values.ref !== undefined) rmSync(refToolsFile)
+
 const page = writeChecksPage(flow, folder, rows())
 
 console.log(
   `${rows().filter(({ grade }) => grade.pass === 1).length} of ${rows().length} pass, ${errored} errored. ${page}`,
 )
+
+console.log(filingRates(rows()))
 
 if (real) console.log(`Each check, by prompt: ${writeComparePage(flow)}`)
 
