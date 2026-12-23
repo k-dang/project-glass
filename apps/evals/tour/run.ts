@@ -26,10 +26,10 @@ const USAGE = `Runs the Tour prompt eval.
   pnpm --filter @glass/evals tour --variant baseline|v<N> [--case <id>]... [--reps 2]
 
 oracle, null and mistakes replace the agent with a scripted Tour: one that states each fact, one
-that says nothing, and one that adds a wrong claim. They check the judge itself. Naming a variant
-writes real Tours of merged Glass PRs with the prompt in apps/server/src/tourPrompt.ts. Both use
-your Claude Code login and cost money. A variant's finished Tours are kept, so a
-second call continues.`
+that says nothing, and one that adds a wrong claim. They check the judge itself, and fail when it
+grades one wrong. Naming a variant writes real Tours of merged Glass PRs with the prompt in
+apps/server/src/tourPrompt.ts. Both use your Claude Code login and cost money. A variant's finished
+Tours are kept, so a second call continues.`
 
 const { values } = parseArgs({
   options: {
@@ -45,12 +45,37 @@ const scriptedTour = (intent: string): WrittenTour => ({
   chapters: [{ title: "The change", explanation: "", files: [] }],
 })
 
-const scripted = new Map<string, (picked: Case) => WrittenTour>([
-  ["oracle", ({ facts }) => scriptedTour(facts.map(({ fact }) => fact).join(" "))],
-  ["null", () => scriptedTour("This pull request changes some code.")],
+interface Script {
+  readonly write: (picked: Case) => WrittenTour
+  readonly told: boolean
+  readonly wrong: boolean
+}
+
+const scripted = new Map<string, Script>([
+  [
+    "oracle",
+    {
+      write: ({ facts }) => scriptedTour(facts.map(({ fact }) => fact).join(" ")),
+      told: true,
+      wrong: false,
+    },
+  ],
+  [
+    "null",
+    {
+      write: () => scriptedTour("This pull request changes some code."),
+      told: false,
+      wrong: false,
+    },
+  ],
   [
     "mistakes",
-    ({ facts, mistake }) => scriptedTour([...facts.map(({ fact }) => fact), mistake].join(" ")),
+    {
+      write: ({ facts, mistake }) =>
+        scriptedTour([...facts.map(({ fact }) => fact), mistake].join(" ")),
+      told: true,
+      wrong: true,
+    },
   ],
 ])
 
@@ -117,9 +142,10 @@ const written = async (
   picked: Case,
   name: string,
 ): Promise<Awaited<ReturnType<typeof writeTour>>> => {
-  if (script !== undefined) return { tour: script(picked), cost: 0 }
+  if (script !== undefined) return { tour: script.write(picked), cost: 0 }
 
-  const file = join(folder, "tours", `${name}.json`)
+  const revision = `${picked.base.slice(0, 8)}-${picked.head.slice(0, 8)}`
+  const file = join(folder, "tours", `${name}_${revision}.json`)
 
   if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8"))
 
@@ -130,6 +156,8 @@ const written = async (
 }
 
 let errored = 0
+
+let misjudged = 0
 
 const attempt = async (picked: Case, rep: number) => {
   const name = `${picked.id}_rep${rep}`
@@ -156,6 +184,15 @@ const attempt = async (picked: Case, rep: number) => {
     console.log(
       `${name}: ${wordsOf(tour).prose} words, missing [${missing.join(", ")}], ${judged.wrongClaims.length} wrong claims, $${cost.toFixed(2)} + $${judged.cost.toFixed(2)} judge`,
     )
+
+    if (
+      script !== undefined &&
+      (judged.facts.some(({ told }) => told !== script.told) ||
+        judged.wrongClaims.length > 0 !== script.wrong)
+    ) {
+      misjudged += 1
+      console.log(`MISJUDGED ${name}`)
+    }
   } catch (error) {
     errored += 1
     appendFileSync(
@@ -193,6 +230,6 @@ const rows = rowsIn(folder)
 
 if (rows.length > 0) console.log(summaryOf(rows))
 
-console.log(`${errored} errored. ${writePage(flow)}`)
+console.log(`${errored} errored, ${misjudged} misjudged. ${writePage(flow)}`)
 
-process.exit(errored === 0 ? 0 : 1)
+process.exit(errored + misjudged === 0 ? 0 : 1)

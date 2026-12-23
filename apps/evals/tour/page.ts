@@ -41,6 +41,16 @@ export const summaryOf = (rows: ReadonlyArray<Row>) => {
 const cells = (tag: "td" | "th", values: ReadonlyArray<string | number>) =>
   `<tr>${values.map((value) => `<${tag}>${escape(String(value))}</${tag}>`).join("")}</tr>`
 
+const shared = (
+  group: ReadonlyArray<{ readonly rows: ReadonlyArray<Row> }>,
+  rows: ReadonlyArray<Row>,
+) =>
+  rows.filter((row) =>
+    group.every((other) =>
+      other.rows.some(({ prompt_id, rep }) => prompt_id === row.prompt_id && rep === row.rep),
+    ),
+  )
+
 export const writePage = (flow: string) => {
   const variants = readdirSync(flow)
     .map((name) => ({ name, rows: rowsIn(join(flow, name)) }))
@@ -51,7 +61,9 @@ export const writePage = (flow: string) => {
   const tables = versions.map(
     ([hash, group]) => `<h2>Eval ${escape(hash.slice(0, 8))}</h2>
 <table>${cells("th", ["", "Tours", "Prose words per Tour", "Overview", "Per Chapter", "Other words per Tour", "Facts told", "Tours with no wrong claim"])}${group
-      .map(({ name, rows }) => cells("td", [name, ...Object.values(summaryOf(rows))]))
+      .map(({ name, rows }) =>
+        cells("td", [name, ...Object.values(summaryOf(shared(group, rows)))]),
+      )
       .join("")}</table>
 <table>${cells("th", ["Prose words by PR", ...group.map(({ name }) => name)])}${cases
       .map(({ id }) =>
@@ -92,7 +104,7 @@ export const writePage = (flow: string) => {
     file,
     page(
       "Tour prompt eval",
-      `<p class="muted">Fewer prose words is better, as long as the facts are still told and nothing is wrong. Other words are Chapter titles, callouts, file summaries and visuals. Only prompts measured on the same cases and judge share a table.</p>
+      `<p class="muted">Fewer prose words is better, as long as the facts are still told and nothing is wrong. Other words are Chapter titles, callouts, file summaries and visuals. Only prompts measured by the same eval share a table, and the averages cover only the runs that all of them have.</p>
 ${tables.join("\n")}
 ${tours.join("\n")}`,
     ),
