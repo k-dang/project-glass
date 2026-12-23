@@ -21,7 +21,6 @@ import { cn } from "cn"
 import { Exit, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
-  ArrowUp,
   FileDiff,
   GitPullRequest,
   Globe,
@@ -29,7 +28,6 @@ import {
   Pin,
   PanelRightClose,
   PanelRightOpen,
-  X,
 } from "lucide-react"
 import { memo, type ReactNode, use, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -37,32 +35,24 @@ import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
 import { Transcript } from "./Transcript"
 import { BackgroundToolCalls, emptyBackgroundCalls } from "./toolCalls"
-import { sentFrom } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadDetailsIsland, ThreadFrame } from "./ThreadFrame"
 import { highlightCount, HighlightsPane, useHighlights } from "./HighlightsPane"
 import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
-import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
+import { LeadPane } from "./LeadPane"
+import { isLead, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
 import { IssueLinks } from "./glassLinks"
 import { LeadDock } from "./LeadDock"
 import { LeadIntro } from "./LeadIntro"
 import { currentPullRequest, PullRequestPanes, useThreadPullRequests } from "./ThreadPullRequest"
+import { requestNames } from "./standing"
 import { SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
 import { type PaneChoice, PanePicker } from "./PanePicker"
 import { PreloadPullRequest } from "./preloadPullRequest"
-import {
-  QueueItem,
-  QueueItemAction,
-  QueueItemActions,
-  QueueItemAttachment,
-  QueueItemContent,
-  QueueItemRow,
-  QueueList,
-} from "@/components/ui/queue"
 import {
   pendingChanges,
   threadChangesAtom,
@@ -82,13 +72,11 @@ import {
   useThreadCommands,
   useThreadAtoms,
 } from "./thread"
-import { MessageText, readableText } from "./Mentions"
-import { createImageViewer, ImageViewer } from "./ImageViewer"
-import { Attachment, type ComposerSuggestion, MessageBox } from "./MessageBox"
-import { SentFeedback } from "./FeedbackNotes"
+import { type ComposerSuggestion, MessageBox } from "./MessageBox"
 import { ModelPicker } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
 import { ProblemAlert } from "./ProblemAlert"
+import { QueuedMessages } from "./QueuedMessages"
 import { type Problem, problemText, settledProblem, streamProblem } from "./problems"
 import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
@@ -109,7 +97,7 @@ type SidePane =
       | { kind: "file"; path: string }
       | { kind: "browser"; address: string | null }
       | { kind: "pullRequest"; pullRequest: PullRequestRef }
-      | { kind: "overview" }
+      | { kind: "lead" }
     ) & { openedFrom?: string })
   | null
 
@@ -335,7 +323,7 @@ const OpenThread = memo(function OpenThread(props: {
 
   useMountWatch("OpenThread", thread.id)
 
-  const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "overview" })
+  const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "lead" })
 
   const closePane = () =>
     setPane((current) =>
@@ -383,8 +371,8 @@ const OpenThread = memo(function OpenThread(props: {
     ? pendingChanges
     : threadChangesAtom(new ThreadChangesKey({ threadId: thread.id, lastEnded: ended.lastEnded }))
 
-  const openOverview = () => setPane({ kind: "overview" })
-  const openIssue = useOpenIssue(thread.id, openOverview)
+  const openLead = () => setPane({ kind: "lead" })
+  const openIssue = useOpenIssue(thread.id, openLead)
 
   const openChanges = () => {
     registry.refresh(changes)
@@ -399,11 +387,11 @@ const OpenThread = memo(function OpenThread(props: {
       ? []
       : [
           {
-            id: "overview",
-            label: "Overview",
+            id: "lead",
+            label: "Lead",
             icon: LayoutList,
-            key: "o",
-            open: () => setPane({ kind: "overview" }),
+            key: "l",
+            open: openLead,
           },
         ]),
     ...(thread.checkout === null
@@ -516,7 +504,7 @@ const OpenThread = memo(function OpenThread(props: {
               </FileLinks>
             </SidePanelMain>
             {pane?.kind === "picker" && <PanePicker choices={paneChoices} onClose={closePane} />}
-            {pane?.kind === "overview" && isLead(thread) && (
+            {pane?.kind === "lead" && isLead(thread) && (
               <LeadPane lead={thread} onClose={closePane} />
             )}
             {pane?.kind === "changes" && (
@@ -661,9 +649,12 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
   const backgroundCalls = backgroundToolCallsAtom(activeTranscript)
-  const lead = isLead(thread) ? thread : null
   const reach = thread.sandbox?.reach
   const readOnly = isGone(reach) ? goneExplanation(reach) : null
+
+  const dock = props.place === "thread" && isLead(thread) && (
+    <LeadDock key={thread.id} leadId={thread.id} />
+  )
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -674,26 +665,26 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
         ref={props.place === "thread" ? measureComposer : undefined}
         className={
           props.place === "thread"
-            ? "absolute inset-x-6 bottom-4 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md [&>form]:p-0"
+            ? "absolute inset-x-6 bottom-4 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0"
             : "contents"
         }
       >
         {props.place === "thread" && <ThreadReportChip threadId={thread.id} />}
         <ThreadAgentStatuses threadId={thread.id} />
-        {props.place === "thread" && lead !== null && (
-          <LeadDock key={thread.id} leadId={thread.id} />
-        )}
         {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
         {readOnly !== null ? (
-          <output
-            className={cn(threadColumn, "block w-full px-6 py-4 text-sm text-muted-foreground")}
-          >
-            {readOnly}
-          </output>
+          <>
+            {dock && <div className="pt-2">{dock}</div>}
+            <output
+              className={cn(threadColumn, "block w-full px-6 py-4 text-sm text-muted-foreground")}
+            >
+              {readOnly}
+            </output>
+          </>
         ) : props.place === "inbox" ? (
           <InboxReplyBox />
         ) : (
-          <Composer thread={thread} />
+          <Composer thread={thread} dock={dock} />
         )}
       </div>
     </div>
@@ -723,17 +714,12 @@ function ReplyBox() {
   )
 }
 
-const waitingNames = {
-  PermissionRequest: "Permission request",
-  Question: "Question",
-} as const
-
 const composerPlaceholder = (
   running: boolean,
   waiting: RequestPart | undefined,
   idle = "Message the Thread",
 ) => {
-  if (waiting !== undefined) return `Answer the ${waitingNames[waiting._tag]} above first`
+  if (waiting !== undefined) return `Answer the ${requestNames[waiting._tag]} above first`
 
   return running ? "Queue a message, or Steer the agent with ⌘Enter" : idle
 }
@@ -748,7 +734,7 @@ function WaitingNotice(props: { waiting: RequestPart }) {
 
   return (
     <p className="flex items-center gap-2 text-sm text-muted-foreground">
-      The Thread waits on your answer to its {waitingNames[waiting._tag]}.
+      The Thread waits on your answer to its {requestNames[waiting._tag]}.
       <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={show}>
         Show it
       </Button>
@@ -779,7 +765,7 @@ function UnreachableNotice({ threadId }: { threadId: string }) {
   )
 }
 
-function Composer(props: { thread: Thread }) {
+function Composer(props: { thread: Thread; dock: ReactNode }) {
   const { thread } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
@@ -801,6 +787,7 @@ function Composer(props: { thread: Thread }) {
       queued={state.queued}
       recall={state.recall}
       feedback={feedback}
+      dock={props.dock}
       idlePlaceholder={
         isLead(thread) && state.empty ? `What should ${thread.name} look after?` : placeholder
       }
@@ -859,6 +846,7 @@ function ThreadComposerView(props: {
   waiting: RequestPart | undefined
   queued: ReadonlyArray<QueuedMessage>
   recall: SentMessage | null
+  dock?: ReactNode
   label?: string
   idlePlaceholder?: string
   textOnly?: boolean
@@ -911,6 +899,7 @@ function ThreadComposerView(props: {
           null
         }
         {...feedback}
+        dock={props.dock}
         recall={props.recall}
         onStop={running ? () => stop() : null}
         beam={props.beam ?? false}
@@ -921,75 +910,5 @@ function ThreadComposerView(props: {
         suggestions={props.suggestions ?? []}
       />
     </>
-  )
-}
-
-function QueuedMessages(props: { queued: ReadonlyArray<QueuedMessage>; running: boolean }) {
-  const atoms = useThreadAtoms()
-  const cancel = useAtomSet(atoms.cancelQueued)
-  const sendNow = useAtomSet(atoms.sendQueued)
-  const [viewer] = useState(createImageViewer)
-
-  return (
-    <section aria-label="Queued messages" className={cn(threadColumn, "flex flex-col gap-1 pt-2")}>
-      <p className="text-xs text-muted-foreground">
-        {props.running ? "Starts when the agent finishes" : "Waiting until you send them"}
-      </p>
-      <QueueList>
-        {props.queued.map((queued) => {
-          const feedbackOnly = queued.message === ""
-
-          const readable = feedbackOnly
-            ? "Feedback notes without a message"
-            : readableText(queued.message)
-
-          return (
-            <QueueItem key={queued.id} aria-label={readable}>
-              <QueueItemRow>
-                <QueueItemContent>
-                  {feedbackOnly ? readable : <MessageText text={queued.message} />}
-                  {queued.context !== null && (
-                    <span className="block text-xs text-muted-foreground">
-                      {sentFrom(queued.context)}
-                    </span>
-                  )}
-                </QueueItemContent>
-                <QueueItemActions>
-                  {!props.running && (
-                    <QueueItemAction
-                      aria-label={`Send now: ${readable}`}
-                      onClick={() => sendNow(queued.id)}
-                    >
-                      <ArrowUp />
-                    </QueueItemAction>
-                  )}
-                  <QueueItemAction
-                    aria-label={`Cancel: ${readable}`}
-                    onClick={() => cancel(queued.id)}
-                  >
-                    <X />
-                  </QueueItemAction>
-                </QueueItemActions>
-              </QueueItemRow>
-              {queued.feedback.length > 0 && <SentFeedback feedback={queued.feedback} />}
-              {queued.images.length > 0 && (
-                <QueueItemAttachment>
-                  {queued.images.map((_, index) => (
-                    <Attachment
-                      key={index}
-                      images={queued.images}
-                      index={index}
-                      viewer={viewer}
-                      className="size-8 rounded border object-cover"
-                    />
-                  ))}
-                </QueueItemAttachment>
-              )}
-            </QueueItem>
-          )
-        })}
-      </QueueList>
-      <ImageViewer controller={viewer} />
-    </section>
   )
 }
