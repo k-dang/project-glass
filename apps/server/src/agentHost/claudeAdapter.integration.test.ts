@@ -177,7 +177,7 @@ it.live(
       const session = yield* f.open(threadId)
 
       yield* session.send(
-        "Use the Agent tool with run_in_background set to true to start a general-purpose subagent with this prompt: " +
+        "Use the Agent tool with run_in_background set to true and the description `Write numbers 1 to 400` to start a general-purpose subagent with this prompt: " +
           "`Without using any tools, write out every number from 1 to 400, separated by spaces.` " +
           "Then, without waiting for it, reply with exactly: STARTED. " +
           "When its result comes back, reply with exactly: PONG",

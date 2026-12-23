@@ -11,7 +11,7 @@ import {
 } from "@glass/contracts"
 import { Array as Arr, Context, Effect, Layer, Predicate, Ref, Stream } from "effect"
 import { EventLog } from "./EventLog"
-import { endedEvent, recorded, standingEvents } from "./gitHubEvents"
+import { endedEvent, lastToldIds, recorded, standingEvents } from "./gitHubEvents"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import {
@@ -37,6 +37,9 @@ export class GitHubSource extends Context.Service<
       ThreadError | SettingsError | ConnectionError
     >
     readonly standing: (pullRequest: PullRequestRef) => Effect.Effect<ReadonlyArray<Event> | null>
+    readonly cursorBeforeStanding: (
+      pullRequest: PullRequestRef,
+    ) => Effect.Effect<number, Effect.Error<EventLog["Service"]["latestId"]>>
   }
 >()("@glass/server/GitHubSource") {
   static readonly layer = Layer.effect(
@@ -115,6 +118,16 @@ export class GitHubSource extends Context.Service<
         ),
       )
 
+      const standing = (pullRequest: PullRequestRef) =>
+        mirror.afterSync.pipe(
+          Effect.map((mirrored) => {
+            const pr =
+              mirrored === undefined ? undefined : mirroredPullRequest(mirrored, pullRequest)
+
+            return pr === undefined ? null : standingEvents(pr)
+          }),
+        )
+
       return GitHubSource.of({
         subject: Effect.fnUntraced(function* (pullRequest) {
           if (!(yield* tracked.list).some(isRepositoryOf(pullRequest)))
@@ -136,15 +149,25 @@ export class GitHubSource extends Context.Service<
 
           return PullRequestSubject.make({ pullRequest: found.summary.ref })
         }),
-        standing: (pullRequest) =>
-          mirror.afterSync.pipe(
-            Effect.map((mirrored) => {
-              const pr =
-                mirrored === undefined ? undefined : mirroredPullRequest(mirrored, pullRequest)
+        standing,
+        cursorBeforeStanding: Effect.fnUntraced(function* (pullRequest) {
+          // WARNING: read the latest id first, or an Event logged during the other reads is never told.
+          const latest = yield* events.latestId
+          const stands = (yield* standing(pullRequest)) ?? []
 
-              return pr === undefined ? null : standingEvents(pr)
-            }),
-          ),
+          const logged = (yield* events.after([
+            { source: "github", subject: referenceKey(pullRequest), after: 0 },
+          ])).map((found) => found.logged)
+
+          const told = stands.map((event) => ({ event, ids: lastToldIds(event, logged) }))
+
+          yield* events.record(
+            "github",
+            recorded(told.flatMap(({ event, ids }) => (ids === null ? [event] : []))),
+          )
+
+          return Math.min(latest, ...told.flatMap(({ ids }) => ids ?? []).map((id) => id - 1))
+        }),
       })
     }),
   )

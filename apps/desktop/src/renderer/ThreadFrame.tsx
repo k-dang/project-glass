@@ -30,6 +30,7 @@ import {
   PullRequestStatusIcon,
   ThreadPullRequestLink,
 } from "./ThreadPullRequest"
+import { PullRequestSubscriptionToggle } from "./ThreadSubscriptions"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { threadDetailsPinnedAtom, placeIcons, placeNames, repositoryName } from "./threadsArea"
 
@@ -240,7 +241,10 @@ function ThreadDetails(props: Details) {
 }
 
 const detailsRow = (pullRequest: ThreadPullRequest) => (
-  <DetailsPullRequestLink key={referenceKey(pullRequest.ref)} pullRequest={pullRequest} />
+  <div key={referenceKey(pullRequest.ref)} className="flex items-center">
+    <DetailsPullRequestLink pullRequest={pullRequest} />
+    {isOpen(pullRequest) && <PullRequestSubscriptionToggle pullRequest={pullRequest} />}
+  </div>
 )
 
 function DetailsPullRequests(props: { pullRequests: ReadonlyArray<ThreadPullRequest> }) {

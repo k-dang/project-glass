@@ -201,7 +201,7 @@ const subjectWords = (subject: SubscriptionSubject, subscriptionId: string) =>
   Match.valueTags(subject, {
     PullRequest: ({ pullRequest }) => ({
       label: `PR ${referenceText(pullRequest)}`,
-      noteIntro: "The note you left with this Subscription:",
+      noteIntro: "The note on this Subscription:",
       trailer: [],
     }),
     Thread: ({ threadId }) => ({

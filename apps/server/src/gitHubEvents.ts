@@ -2,6 +2,8 @@ import {
   ChangesRequestedEvent,
   ChecksFailedEvent,
   ChecksPassedEvent,
+  type Event,
+  type LoggedEvent,
   type PullRequestEvent,
   MergeConflictClearedEvent,
   MergeConflictEvent,
@@ -124,6 +126,30 @@ const changesOf = (was: Detailed | undefined, now: Detailed) => [
 
 export const standingEvents = (pr: MirroredPullRequest): ReadonlyArray<PullRequestEvent> | null =>
   isDetailed(pr) ? changesOf(undefined, pr) : null
+
+const toldItems = (event: Event): ReadonlyArray<string> => {
+  if (Predicate.isTagged(event, "ChecksFailed"))
+    return [[event.head, ...event.checks.map(({ name, url }) => `${name} ${url}`)].join("\n")]
+
+  if (Predicate.isTagged(event, "ReviewFeedback"))
+    return event.reviewThreads.flatMap(({ comments }) => comments.map(({ id }) => id))
+
+  return Predicate.isTagged(event, "ChangesRequested") ? event.reviewers : [event._tag]
+}
+
+export const lastToldIds = (
+  standing: PullRequestEvent,
+  logged: ReadonlyArray<LoggedEvent>,
+): ReadonlyArray<number> | null => {
+  const ids = toldItems(standing).map(
+    (item) =>
+      logged.findLast(
+        ({ event }) => event._tag === standing._tag && toldItems(event).includes(item),
+      )?.id,
+  )
+
+  return ids.every(Predicate.isNotUndefined) ? ids : null
+}
 
 const pullRequestsOf = (mirror: Mirror) =>
   mirror.repositories.flatMap(({ pullRequests }) => pullRequests)
