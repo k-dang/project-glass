@@ -46,6 +46,7 @@ import {
   flow,
   Layer,
   Option,
+  Predicate,
   Redacted,
   Result,
   Schema,
@@ -509,22 +510,25 @@ export class GitHubClient extends Context.Service<
         lastViewer === null ? viewer : Effect.succeed(lastViewer),
       )
 
-      const pullRequest = Effect.fn("GitHubClient.pullRequest")(function* (ref: PullRequestRef) {
-        for (let attempt = 1; ; attempt++) {
-          const workspace = yield* readPullRequest(ref)
-
-          if (yield* isCurrent(workspace.pullRequest.id, workspace.revision)) return workspace
-
-          if (attempt === MAX_OPEN_ATTEMPTS) {
-            return yield* new GitHubUnavailable({
-              message: "The pull request kept changing while Glass read it. Try again in a moment.",
-            })
-          }
-        }
-      })
+      const pullRequest = Effect.fn("GitHubClient.pullRequest")((ref: PullRequestRef) =>
+        readPullRequest(ref).pipe(
+          Effect.retry({
+            while: Predicate.isTagged("StaleRevision"),
+            times: MAX_OPEN_ATTEMPTS - 1,
+          }),
+          Effect.catchTag("StaleRevision", () =>
+            Effect.fail(
+              new GitHubUnavailable({
+                message:
+                  "The pull request kept changing while Glass read it. Try again in a moment.",
+              }),
+            ),
+          ),
+        ),
+      )
 
       const readPullRequest = Effect.fnUntraced(function* (ref: PullRequestRef) {
-        const data = yield* graphql({
+        const details = graphql({
           name: "PullRequest",
           query: PULL_REQUEST_QUERY,
           variables: { owner: ref.owner, name: ref.repo, number: ref.number },
@@ -532,32 +536,25 @@ export class GitHubClient extends Context.Service<
           domainError: inaccessible(ref),
         })
 
+        const [contents, data] = yield* Effect.all([pullRequestContents(ref), details], {
+          concurrency: "unbounded",
+        })
+
         const pr = data.repository?.pullRequest
 
         if (pr == null) return yield* new PullRequestNotFound({ ref })
 
-        const canonical = new PullRequestRef({
-          owner: pr.repository.owner.login,
-          repo: pr.repository.name,
-          number: pr.number,
-        })
-
-        const [gitHubFiles, [reviewThreads, comments, reviews], viewedFiles] = yield* Effect.all(
-          [
-            changedFiles(canonical),
-            publishedCommentNodes(pr.id),
-            allNodes("PullRequestViewedFiles", VIEWED_FILES_QUERY, GitHubViewedFile, pr.id),
-          ],
-          { concurrency: "unbounded" },
-        )
-
-        const files = gitHubFiles.map(toChangedFile)
+        if (!Equal.equals(revisionOf(pr), contents.revision)) return yield* new StaleRevision()
 
         return new PullRequestWorkspace({
           viewer: new Viewer(data.viewer),
           pullRequest: new PullRequest({
             id: pr.id,
-            ref: canonical,
+            ref: new PullRequestRef({
+              owner: pr.repository.owner.login,
+              repo: pr.repository.name,
+              number: pr.number,
+            }),
             url: pr.url,
             title: pr.title,
             author: login(pr.author),
@@ -568,19 +565,38 @@ export class GitHubClient extends Context.Service<
             viewerIsAuthor: pr.viewerDidAuthor,
             ...toPullRequestStatus(pr),
           }),
-          revision: new Revision({ base: pr.baseRefOid, head: pr.headRefOid }),
-          updatedAt: pr.updatedAt,
+          ...contents,
+        })
+      })
+
+      const pullRequestContents = Effect.fnUntraced(function* (ref: PullRequestRef) {
+        // WARNING: Contents carry no Revision, so read one before and after them, not only after.
+        const before = yield* pullRequestInput(ref, undefined)
+
+        const [gitHubFiles, [reviewThreads, comments, reviews], viewedFiles] = yield* Effect.all(
+          [
+            changedFiles(ref),
+            publishedCommentNodes(before.id),
+            allNodes("PullRequestViewedFiles", VIEWED_FILES_QUERY, GitHubViewedFile, before.id),
+          ],
+          { concurrency: "unbounded" },
+        )
+
+        yield* requireRevision(before.id, before.revision)
+
+        const files = gitHubFiles.map(toChangedFile)
+
+        return {
+          revision: before.revision,
+          // WARNING: The details' time can postdate a comment this read missed, hiding it.
+          updatedAt: before.updatedAt,
           files,
           viewedPaths: viewedFiles.flatMap((file) =>
             file.viewerViewedState === "VIEWED" ? [file.path] : [],
           ),
           ...toReviewThreadsAndTimeline(files, reviewThreads, comments, reviews),
           drafts: toDrafts(files, reviewThreads),
-        })
-      })
-
-      const isCurrent = Effect.fnUntraced(function* (pullRequestId: string, revision: Revision) {
-        return Equal.equals(revisionOf(yield* currentRevision(pullRequestId)), revision)
+        }
       })
 
       const pullRequestStatus = Effect.fn("GitHubClient.pullRequestStatus")(function* (
@@ -742,7 +758,7 @@ export class GitHubClient extends Context.Service<
       ) {
         const [pr, files] = yield* alongsideChangedFiles(ref, pullRequestInput(ref, revision))
 
-        if (!(yield* isCurrent(pr.id, revision))) return yield* new StaleRevision()
+        yield* requireRevision(pr.id, revision)
 
         return { title: pr.title, body: pr.body, files }
       })
@@ -768,7 +784,7 @@ export class GitHubClient extends Context.Service<
           }),
         )
 
-        if (!(yield* isCurrent(pr.id, pinned))) return yield* new StaleRevision()
+        yield* requireRevision(pr.id, pinned)
 
         return {
           title: pr.title,
