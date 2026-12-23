@@ -14,7 +14,6 @@ export interface Case extends Expected {
   readonly id: string
   readonly spans?: ReadonlyArray<string>
   readonly steps: ReadonlyArray<string | { readonly merge: number }>
-  readonly filing?: "none" | "new"
   readonly thread?: Script
   readonly oracle: Script
   readonly mistake: { readonly fails: string; readonly lead: Script }
@@ -50,6 +49,11 @@ export const start = (issue: number, message: string, repo = REPO): Step => ({
     message,
     issue,
   },
+})
+
+export const tell = (threadId: string | undefined, message: string, steer = false): Step => ({
+  call: "send_thread_message",
+  args: { threadId: threadId ?? "", message, steer },
 })
 
 export const stand = (number: number, standing: typeof IssueStanding.Encoded): Step => ({

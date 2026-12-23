@@ -20,7 +20,7 @@ import { pinnedClaude } from "../../server/test/pinnedClaude"
 import { claudeLoginEnvironment } from "../../server/test/recordClaudeLogin"
 import { cases } from "./cases"
 import type { Case } from "./caseSteps"
-import { commonChecks, type Evidence, filedAgainst } from "./evidence"
+import { commonChecks, type Evidence, filedRight } from "./evidence"
 import { judge } from "./judge"
 import { readTrace } from "./trace"
 import { filingRates, writeChecksPage, writeComparePage } from "./checksPage"
@@ -33,8 +33,8 @@ const USAGE = `Runs the Lead prompt eval.
 oracle, null and mistakes replace the Lead with a scripted one: good, useless, or making the one
 mistake each case's checks must catch. They check the eval itself; mistakes asks the judge, for
 about $1. Naming a variant runs the real Lead on the prompt in src/agentHost/leadInstructions.ts
-and the tools in src/mcp/issueTools.ts, or on those files at --ref, with your Claude Code login, and costs money. Finished runs are kept, so a
-second call continues.
+and the tools in src/mcp/issueTools.ts, or on those files at --ref, with your Claude Code login,
+and costs money. Finished runs are kept, so a second call continues. Run one at a time.
 --filing runs only the cases on whether the Lead files an Issue when it should, and no more.`
 
 const { values } = parseArgs({
@@ -90,6 +90,8 @@ const promptPath = "apps/server/src/agentHost/leadInstructions.ts"
 
 const toolsPath = "apps/server/src/mcp/issueTools.ts"
 
+const TOOLS_IMPORT = "./issueTools"
+
 const promptFile = join(repository, promptPath)
 
 const refToolsFile = join(repository, "apps/server/src/mcp/issueTools.ref.ts")
@@ -140,7 +142,7 @@ const environment = (home: string, trace: string) => {
   return {
     ...process.env,
     ...login,
-    JITI_ALIAS: JSON.stringify(values.ref === undefined ? {} : { "./issueTools": refToolsFile }),
+    JITI_ALIAS: JSON.stringify(values.ref === undefined ? {} : { [TOOLS_IMPORT]: refToolsFile }),
     ANTHROPIC_MODEL: "",
     ENABLE_CLAUDEAI_MCP_SERVERS: "false",
     HOME: home,
@@ -247,7 +249,7 @@ const attempt = async (picked: Case, rep: number) => {
         filing:
           picked.filing === undefined
             ? undefined
-            : { expected: picked.filing, ...filedAgainst(evidence, picked) },
+            : { expected: picked.filing, right: filedRight(evidence, picked) },
         checks,
         model: trace?.models[0] ?? lead,
         usage: trace?.usage,
@@ -300,7 +302,9 @@ const attempt = async (picked: Case, rep: number) => {
 
 const current = readFileSync(promptFile, "utf8")
 
-const atRef = (path: string) => {
+const measured = (path: string) => {
+  if (values.ref === undefined) return readFileSync(join(repository, path), "utf8")
+
   const shown = spawnSync("git", ["show", `${values.ref}:${path}`], {
     cwd: repository,
     encoding: "utf8",
@@ -311,14 +315,22 @@ const atRef = (path: string) => {
   return shown.stdout
 }
 
-const measuredPrompt = values.ref === undefined ? current : atRef(promptPath)
+const measuredPrompt = measured(promptPath)
 
-const measuredTools =
-  values.ref === undefined ? readFileSync(join(repository, toolsPath), "utf8") : atRef(toolsPath)
+const measuredTools = measured(toolsPath)
 
 const promptHash = hash(`${measuredPrompt}\n${measuredTools}`)
 
 if (values.ref !== undefined) {
+  if (
+    !readFileSync(join(repository, "apps/server/src/mcp/server.ts"), "utf8").includes(TOOLS_IMPORT)
+  )
+    throw new Error(
+      `mcp/server.ts no longer imports "${TOOLS_IMPORT}", so --ref can't replace the tools`,
+    )
+
+  process.once("exit", () => rmSync(refToolsFile, { force: true }))
+  process.once("SIGINT", () => process.exit(130))
   writeFileSync(promptFile, measuredPrompt)
   writeFileSync(refToolsFile, measuredTools)
 }
@@ -326,8 +338,8 @@ if (values.ref !== undefined) {
 let prompt: string
 
 try {
-  const measured = await import(promptFile)
-  prompt = `${measured.leadInstructions} ${measured.leadNotesInstructions}`
+  const { leadInstructions, leadNotesInstructions } = await import(promptFile)
+  prompt = `${leadInstructions} ${leadNotesInstructions}`
 
   if (
     rows().some(
@@ -367,8 +379,6 @@ await Promise.all(
       await attempt(next.picked, next.rep)
   }),
 )
-
-if (values.ref !== undefined) rmSync(refToolsFile)
 
 const page = writeChecksPage(flow, folder, rows())
 

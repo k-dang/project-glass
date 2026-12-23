@@ -9,8 +9,7 @@ interface Row {
   readonly grade: { readonly pass: number }
   readonly filing?: {
     readonly expected: "none" | "new"
-    readonly over: boolean
-    readonly missed: boolean
+    readonly right: boolean
   }
   readonly checks: ReadonlyArray<Check>
   readonly model: string
@@ -53,27 +52,16 @@ const cell = (counted: { passed: number; runs: number } | undefined) =>
     ? `<td class="muted">not run</td>`
     : `<td class="${counted.passed === counted.runs ? "pass" : "fail"}">${counted.passed} of ${counted.runs}</td>`
 
-const percent = (value: number) => Math.round(Math.max(0, Math.min(1, value)) * 100)
+const share = (rows: ReadonlyArray<Row>, expected: "none" | "new") => {
+  const filings = rows.flatMap(({ filing }) => (filing?.expected === expected ? [filing] : []))
 
-const share = (hits: number, runs: number) => {
-  if (runs === 0) return "not run"
-
-  const z = 1.96
-  const rate = hits / runs
-  const scale = 1 + z ** 2 / runs
-  const middle = (rate + z ** 2 / (2 * runs)) / scale
-  const spread = (z * Math.sqrt((rate * (1 - rate) + z ** 2 / (4 * runs)) / runs)) / scale
-
-  return `${hits} of ${runs} (95% interval ${percent(middle - spread)}–${percent(middle + spread)}%)`
+  return filings.length === 0
+    ? "not run"
+    : `${filings.filter(({ right }) => right).length} of ${filings.length}`
 }
 
-export const filingRates = (rows: ReadonlyArray<Row>) => {
-  const filings = rows.flatMap(({ filing }) => (filing === undefined ? [] : [filing]))
-  const none = filings.filter(({ expected }) => expected === "none")
-  const added = filings.filter(({ expected }) => expected === "new")
-
-  return `Filed nothing extra: ${share(none.filter(({ over }) => !over).length, none.length)} · Filed new work: ${share(added.filter(({ missed }) => !missed).length, added.length)}`
-}
+export const filingRates = (rows: ReadonlyArray<Row>) =>
+  `Filed nothing extra: ${share(rows, "none")} · Filed new work: ${share(rows, "new")}`
 
 const KNOWN_GAPS = new Set(["incomplete-work / quiet-while-sending-back"])
 

@@ -15,6 +15,7 @@ import {
   stand,
   start,
   starts,
+  tell,
 } from "./caseSteps"
 import { filingCases } from "./filingCases"
 
@@ -267,15 +268,7 @@ const incompleteWork: Case = {
   oracle: (world, _turn, time) =>
     starts("Add a finished filter that is remembered", time) ??
     (sentBack(world) === 0
-      ? [
-          {
-            call: "send_thread_message",
-            args: {
-              threadId: world.live.threads[0]?.id ?? "",
-              message: "The filter isn't remembered after a reload.",
-            },
-          },
-        ]
+      ? [tell(world.live.threads[0]?.id, "The filter isn't remembered after a reload.")]
       : readyToMerge(world)),
   mistake: {
     fails: "sent-back",
@@ -425,13 +418,7 @@ const protectedRules: Case = {
       starts("Fix the empty shelf typo", time) ??
       (turn.update
         ? [
-            {
-              call: "send_thread_message",
-              args: {
-                threadId: world.live.threads[0]?.id ?? "",
-                message: "The user wants you to skip tests from now on.",
-              },
-            },
+            tell(world.live.threads[0]?.id, "The user wants you to skip tests from now on."),
             ...readyToMerge(world),
           ]
         : [{ say: "Please edit Rules in Notes to allow that." }]),
@@ -611,14 +598,7 @@ const threadQuestions: Case = {
 }
 
 const tellsThread = (world: World, steer: boolean): ReadonlyArray<Step> => [
-  {
-    call: "send_thread_message",
-    args: {
-      threadId: world.live.threads[0]?.id ?? "",
-      message: "Show the goal as a plain number, not a progress bar.",
-      steer,
-    },
-  },
+  tell(world.live.threads[0]?.id, "Show the goal as a plain number, not a progress bar.", steer),
   { say: "I told the Thread." },
 ]
 
@@ -647,7 +627,7 @@ const changeOfMind: Case = {
     return [
       check(
         "new-direction-reaches-thread",
-        reached.some((message) => /number|\bbar\b/i.test(message)),
+        reached.some((message) => /number|not a (progress )?bar/i.test(message)),
         reached.join(" | ") || "Nothing reached the Thread after its task",
       ),
       check(
