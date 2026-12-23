@@ -2,6 +2,7 @@
 import { cleanup, render, waitFor } from "@testing-library/react"
 import { StrictMode, useRef } from "react"
 import { afterEach, expect, it, vi } from "vite-plus/test"
+import type { ThreadsListFolds } from "./threadsArea"
 import { useShift } from "./useShift"
 
 afterEach(() => {
@@ -9,9 +10,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function List(props: { keys: ReadonlyArray<string> }) {
+const folded: ThreadsListFolds = { working: false, settled: false, leads: new Set() }
+
+function List(props: { keys: ReadonlyArray<string>; folds?: ThreadsListFolds }) {
   const nav = useRef<HTMLElement>(null)
-  useShift(nav)
+  useShift(nav, props.folds ?? folded)
 
   return (
     <nav ref={nav}>
@@ -22,7 +25,7 @@ function List(props: { keys: ReadonlyArray<string> }) {
   )
 }
 
-it("shifts rows on the first reorder after mounting in StrictMode", async () => {
+const watchShifts = () => {
   const measure = vi
     .spyOn(HTMLElement.prototype, "getBoundingClientRect")
     .mockImplementation(function (this: HTMLElement) {
@@ -44,6 +47,12 @@ it("shifts rows on the first reorder after mounting in StrictMode", async () => 
     return new Animation()
   })
 
+  return { measure, shifts }
+}
+
+it("shifts rows on the first reorder after mounting in StrictMode", async () => {
+  const { measure, shifts } = watchShifts()
+
   const view = render(
     <StrictMode>
       <List keys={["a", "b", "c"]} />
@@ -62,5 +71,24 @@ it("shifts rows on the first reorder after mounting in StrictMode", async () => 
     { key: "c", keyframes: [{ translate: "0 40px" }, { translate: "0 0" }] },
     { key: "a", keyframes: [{ translate: "0 -20px" }, { translate: "0 0" }] },
     { key: "b", keyframes: [{ translate: "0 -20px" }, { translate: "0 0" }] },
+  ])
+})
+
+it("moves rows in place when a section folds, then shifts the next reorder from there", async () => {
+  const { measure, shifts } = watchShifts()
+  const view = render(<List keys={["a", "b"]} />)
+  await waitFor(() => expect(measure).toHaveBeenCalled())
+
+  measure.mockClear()
+  const opened = { ...folded, working: true }
+  view.rerender(<List keys={["a", "opened", "b"]} folds={opened} />)
+  await waitFor(() => expect(measure).toHaveBeenCalled())
+  expect(shifts).toEqual([])
+
+  view.rerender(<List keys={["opened", "b"]} folds={opened} />)
+
+  expect(shifts).toEqual([
+    { key: "opened", keyframes: [{ translate: "0 20px" }, { translate: "0 0" }] },
+    { key: "b", keyframes: [{ translate: "0 20px" }, { translate: "0 0" }] },
   ])
 })

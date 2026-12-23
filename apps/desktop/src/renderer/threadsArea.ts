@@ -66,11 +66,25 @@ export const threadsPanelOpenAtom = Atom.make(true)
 
 export const threadDetailsPinnedAtom = Atom.make(true).pipe(Atom.keepAlive)
 
+export const workingOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
+
 export const settledOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
 
 export const foldedLeadsAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(
   Atom.keepAlive,
 )
+
+export interface ThreadsListFolds {
+  readonly working: boolean
+  readonly settled: boolean
+  readonly leads: ReadonlySet<string>
+}
+
+export const threadsListFoldsAtom = Atom.make((get): ThreadsListFolds => ({
+  working: get(workingOpenAtom),
+  settled: get(settledOpenAtom),
+  leads: get(foldedLeadsAtom),
+}))
 
 export type LeadPage = "issues" | "pullRequests" | "threads" | "notes"
 

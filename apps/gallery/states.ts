@@ -69,7 +69,14 @@ const fileTab = async (window: Page, tab: string | RegExp) => {
 export const threadsList = async (window: Page) => {
   await area(window, "Threads")
 
-  return window.getByRole("navigation", { name: "Threads list" })
+  const list = window.getByRole("navigation", { name: "Threads list" })
+  await list.getByRole("link").first().waitFor()
+
+  const foldedWorking = list.getByRole("button", { name: /^Working/, expanded: false })
+
+  if ((await foldedWorking.count()) > 0) await foldedWorking.click()
+
+  return list
 }
 
 const demoRows = (list: Locator) => list.getByRole("link").filter({ hasNotText: REPLAYED_PREFIX })
@@ -107,7 +114,6 @@ async function* threadPages(window: Page) {
   const list = await threadsList(window)
   const viewport = list.locator("..")
 
-  await list.getByRole("link").first().waitFor()
   await viewport.evaluate((pane) => pane.scrollTo(0, 0))
 
   for (;;) {

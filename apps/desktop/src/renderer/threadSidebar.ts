@@ -2,14 +2,19 @@ import { useAtomValue } from "@effect/atom-react"
 import { threadsPanelOpenAtom } from "./threadsArea"
 import { isLead } from "./Leads"
 import { useParams } from "@tanstack/react-router"
-import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { Thread } from "@glass/contracts"
 
-export const sidebarGroups = (shown: ReadonlyArray<Thread>, settledIds: ReadonlySet<string>) => {
+export const sidebarGroups = (
+  shown: ReadonlyArray<Thread>,
+  workingIds: ReadonlySet<string>,
+  settledIds: ReadonlySet<string>,
+) => {
   const leads = shown.filter(isLead)
   const leadsById = new Map(leads.map((lead) => [lead.id, lead]))
   const startedByLead = new Map(leads.map(({ id }) => [id, new Array<Thread>()]))
   const ordinary: Array<Thread> = []
+  const working: Array<Thread> = []
   const settled: Array<Thread> = []
 
   for (const thread of shown) {
@@ -19,10 +24,24 @@ export const sidebarGroups = (shown: ReadonlyArray<Thread>, settledIds: Readonly
 
     if (settledIds.has(thread.id)) settled.push(thread)
     else if (started !== undefined) started.push(thread)
+    else if (workingIds.has(thread.id)) working.push(thread)
     else ordinary.push(thread)
   }
 
-  return { leads, leadsById, startedByLead, ordinary, settled }
+  return { leads, leadsById, startedByLead, ordinary, working, settled }
+}
+
+export function useRevealOpenThread(nav: RefObject<HTMLElement | null>) {
+  const open = useParams({ strict: false }).threadId
+  const panelOpen = useAtomValue(threadsPanelOpenAtom)
+  const revealed = useRef<string | undefined>(undefined)
+
+  useLayoutEffect(() => {
+    if (!panelOpen || revealed.current === open) return
+
+    revealed.current = open
+    nav.current?.querySelector('a[aria-current="page"]')?.scrollIntoView({ block: "nearest" })
+  }, [nav, panelOpen, open])
 }
 
 const gap = 2
@@ -59,18 +78,6 @@ export function useThreadWindow<T extends Thread>(
 
   const current = open ? (positions.indices.get(open) ?? -1) : -1
   const focus = focused ? (positions.indices.get(focused) ?? -1) : -1
-  const selected = threads[current]?.id === open ? open : undefined
-  const panelOpen = useAtomValue(threadsPanelOpenAtom)
-  const revealed = useRef<string | undefined>(undefined)
-
-  useLayoutEffect(() => {
-    if (!panelOpen || revealed.current === selected) return
-
-    revealed.current = selected
-
-    if (selected)
-      list.current?.querySelector('a[aria-current="page"]')?.scrollIntoView({ block: "nearest" })
-  }, [panelOpen, selected])
 
   useLayoutEffect(() => {
     const ul = list.current
