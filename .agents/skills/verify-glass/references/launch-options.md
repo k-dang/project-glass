@@ -13,7 +13,7 @@ node $V launch --real-agents                    # your Claude Code and pi; may i
 node $V launch --github fake --fake-mode 401    # fake GitHub: ok | 401 | 500 | down | busy-500
 node $V launch --no-credentials                 # no token env vars, gh hidden from PATH
 node $V launch --github fake --fail-backend-start  # the backend exits as it starts
-node $V launch --demo                           # pnpm dev:fake's workspace with its live Threads started
+node $V launch --demo                           # dev:fake --scenario everyday with its live Threads started
                                                 # Claude Code runs the pinned claude on a fake Anthropic API
                                                 # Codex runs your installed codex on a fake Responses API
 node $V launch --demo --scenario empty          # ordinary server, fresh workspace, local providers
