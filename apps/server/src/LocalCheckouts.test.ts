@@ -52,7 +52,8 @@ it.effect(
       const git = Git.of({
         run: (path, args) =>
           Effect.gen(function* () {
-            log.push([path, ...args.slice(0, args[0] === "fetch" ? 1 : 2)].join(" "))
+            const command = args[0] === "-c" ? args.slice(2) : args
+            log.push([path, ...command.slice(0, command[0] === "fetch" ? 1 : 2)].join(" "))
 
             if (args[0] === "fetch") {
               yield* Deferred.succeed(fetched, undefined)
