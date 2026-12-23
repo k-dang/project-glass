@@ -109,14 +109,19 @@ export const standingsAtom = Atom.make((get) => {
 const sameIds = (one: ReadonlySet<string>, other: ReadonlySet<string>) =>
   one.size === other.size && Array.from(one).every((id) => other.has(id))
 
-export const settledThreadsAtom = Atom.make(
-  (get): ReadonlySet<string> =>
-    new Set(
-      Array.from(get(standingMapAtom)).flatMap(([threadId, standing]) =>
-        Predicate.isTagged(standing, "Settled") ? [threadId] : [],
+const threadIdsWhere = (matches: (standing: ThreadStanding) => boolean) =>
+  Atom.make(
+    (get): ReadonlySet<string> =>
+      new Set(
+        Array.from(get(standingMapAtom)).flatMap(([threadId, standing]) =>
+          matches(standing) ? [threadId] : [],
+        ),
       ),
-    ),
-).pipe(Atom.withEquality(sameIds))
+  ).pipe(Atom.withEquality(sameIds))
+
+export const settledThreadsAtom = threadIdsWhere(Predicate.isTagged("Settled"))
+
+export const workingThreadsAtom = threadIdsWhere((standing) => markerOf(standing) === workingLook)
 
 export const standingLooksAtom = Atom.make((get) => {
   const standingOf = get(standingsAtom)

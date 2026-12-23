@@ -44,9 +44,11 @@ import {
   ToolCallPart,
   ToolCallStatusSet,
   TranscriptSnapshot,
+  StandingBackgrounded,
   StandingSettled,
   StandingWaiting,
   StandingWorking,
+  type ThreadStanding,
   TurnDone,
   TurnEnded,
   TurnFailed,
@@ -68,7 +70,7 @@ import {
   within,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { DateTime, Deferred, Effect, Equal, Exit, Hash, Stream } from "effect"
+import { DateTime, Deferred, Effect, Equal, Exit, Hash, Stream, SubscriptionRef } from "effect"
 import { Atom, AtomRegistry } from "effect/reactivity"
 import { Profiler } from "react"
 import { RegistryProvider } from "../../test/registry"
@@ -91,6 +93,7 @@ import {
   next,
   passThroughStream,
   recording,
+  run,
   seedAgentReview,
   seedFailedRemoval,
   seedSandboxRecord,
@@ -307,6 +310,65 @@ it("lists Settled Threads apart from the ones still going, in a section that sta
 
   const local = await screen.findByRole("region", { name: "Local" })
   expect(within(local).getByRole("link", { name: thread.name })).toBeTruthy()
+})
+
+it("folds Threads under Working while they work, and lists each again once it stops", async () => {
+  const ended = { at: sentAt, ending: TurnDone.make({}) }
+
+  const standingsWith = (unseen: boolean) => [
+    { threadId: thread.id, standing: StandingWorking.make({}) },
+    { threadId: otherThread.id, standing: StandingBackgrounded.make({ ended, unseen }) },
+  ]
+
+  const standings = Effect.runSync(SubscriptionRef.make(standingsWith(false)))
+
+  const { user } = mount(
+    {
+      seed: seedThreads([otherThread]),
+      handlers: { WatchThreadStandings: () => SubscriptionRef.changes(standings) },
+    },
+    "/threads",
+  )
+
+  const section = await screen.findByRole("region", { name: "Working" })
+  expect(within(section).queryByRole("link")).toBeNull()
+  expect(screen.queryByRole("region", { name: "Local" })).toBeNull()
+
+  await user.click(within(section).getByRole("button", { name: "Working 2" }))
+  expect(await within(section).findAllByRole("link")).toHaveLength(2)
+
+  await run(SubscriptionRef.set(standings, standingsWith(true)))
+
+  const local = await screen.findByRole("region", { name: "Local" })
+  expect(within(local).getByRole("link", { name: otherThread.name })).toBeTruthy()
+  expect(within(section).getByRole("button", { name: "Working 1" })).toBeTruthy()
+  expect(within(section).getByRole("link", { name: thread.name })).toBeTruthy()
+})
+
+it("scrolls the Threads list to the open Thread once, not again as it starts and stops working", async () => {
+  const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
+  onTestFinished(() => scrolled.mockRestore())
+
+  const standings = Effect.runSync(
+    SubscriptionRef.make<ReadonlyArray<{ threadId: string; standing: ThreadStanding }>>([]),
+  )
+
+  mount({ handlers: { WatchThreadStandings: () => SubscriptionRef.changes(standings) } })
+
+  const reveals = () =>
+    scrolled.mock.contexts.filter((element) => element instanceof HTMLAnchorElement)
+
+  await screen.findByRole("region", { name: "Local" })
+  expect(reveals()).toHaveLength(1)
+
+  await run(
+    SubscriptionRef.set(standings, [{ threadId: thread.id, standing: StandingWorking.make({}) }]),
+  )
+  await screen.findByRole("region", { name: "Working" })
+  await run(SubscriptionRef.set(standings, []))
+  await screen.findByRole("region", { name: "Local" })
+
+  expect(reveals()).toHaveLength(1)
 })
 
 it("windows the Local list while retaining the open Thread and keyboard focus", async () => {
@@ -931,6 +993,7 @@ it("stops and settles working Threads from their rows, the second while the firs
     },
   })
 
+  await user.click(await screen.findByRole("button", { name: "Working 2" }))
   await user.click(await screen.findByRole("button", { name: "Settle agent/swift-otter" }))
   const first = await next(settles)
   await user.click(screen.getByRole("button", { name: "Settle agent/calm-heron" }))

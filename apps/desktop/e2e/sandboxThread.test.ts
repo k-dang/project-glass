@@ -149,11 +149,9 @@ test("shows localhost from a Sandbox Thread's own Sandbox, with sign-ins kept ap
   await expect(pane.getByRole("heading")).toHaveText("Live from the Sandbox, no sign-in")
 
   await sandboxes.killHost(second)
-  await expect(
-    window
-      .getByRole("navigation", { name: "Threads list" })
-      .getByRole("link", { description: /Can't reach its Sandbox/ }),
-  ).toBeVisible()
+  const list = window.getByRole("navigation", { name: "Threads list" })
+  await list.getByRole("button", { name: /^Working/ }).click()
+  await expect(list.getByRole("link", { description: /Can't reach its Sandbox/ })).toBeVisible()
   await pane.getByRole("button", { name: "Reload" }).click()
 
   await expect(pane.getByText("This Thread's Sandbox is stopped")).toBeVisible()
