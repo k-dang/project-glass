@@ -1,9 +1,11 @@
 import type { ResourceProcess, ResourceUsage } from "@glass/contracts/desktop"
 import type { MemoryInfo, ProcessMetric } from "electron"
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
 
-interface Metric extends Pick<ProcessMetric, "type" | "name" | "cpu"> {
-  readonly memory?: MemoryInfo
-}
+type Metric = Pick<ProcessMetric, "pid" | "type" | "name" | "cpu">
+
+type MemoryBytes = ReadonlyMap<ProcessMetric["pid"], number>
 
 const processNames = ["Main", "Renderer", "Backend", "GPU", "Other"] as const
 
@@ -19,7 +21,10 @@ function processName(metric: Metric): ResourceProcess {
   return "Other"
 }
 
-export function summarizeResourceUsage(metrics: ReadonlyArray<Metric>): ResourceUsage {
+export function summarizeResourceUsage(
+  metrics: ReadonlyArray<Metric>,
+  memory: MemoryBytes | null,
+): ResourceUsage {
   const groups: Record<ResourceProcess, { cpuPercent: number; memoryBytes: number | null }> = {
     Main: { cpuPercent: 0, memoryBytes: 0 },
     Renderer: { cpuPercent: 0, memoryBytes: 0 },
@@ -33,9 +38,9 @@ export function summarizeResourceUsage(metrics: ReadonlyArray<Metric>): Resource
 
     group.cpuPercent += metric.cpu.percentCPUUsage
     group.memoryBytes =
-      metric.memory === undefined || group.memoryBytes === null
+      memory === null || group.memoryBytes === null
         ? null
-        : group.memoryBytes + (metric.memory.privateBytes ?? metric.memory.workingSetSize) * 1024
+        : group.memoryBytes + (memory.get(metric.pid) ?? 0)
   }
 
   const processes = processNames.map((name) => ({ name, ...groups[name] }))
@@ -50,3 +55,65 @@ export function summarizeResourceUsage(metrics: ReadonlyArray<Metric>): Resource
     processes,
   }
 }
+
+// WARNING: Electron leaves out `memory` on Linux, although its types say it is always there.
+interface ElectronMemory extends Pick<ProcessMetric, "pid"> {
+  readonly memory?: MemoryInfo
+}
+
+export const electronMemory = (metrics: ReadonlyArray<ElectronMemory>): MemoryBytes | null => {
+  const bytes = new Map<number, number>()
+
+  for (const { pid, memory } of metrics) {
+    if (memory === undefined) return null
+
+    bytes.set(pid, (memory.privateBytes ?? memory.workingSetSize) * 1024)
+  }
+
+  return bytes
+}
+
+const RUSAGE_INFO_V0 = { flavor: 0, size: 96, physFootprintOffset: 72 }
+
+const readRusage = `
+ObjC.import("Foundation")
+ObjC.bindFunction("proc_pid_rusage", ["int", ["int", "int", "void *"]])
+
+function run(pids) {
+  return JSON.stringify(pids.map(Number).flatMap((pid) => {
+    const usage = $.NSMutableData.dataWithLength(${RUSAGE_INFO_V0.size})
+    const failed = $.proc_pid_rusage(pid, ${RUSAGE_INFO_V0.flavor}, usage.mutableBytes)
+
+    if (failed) return []
+
+    const footprint = Ref("unsigned long long")
+    usage.getBytesRange(footprint, $.NSMakeRange(${RUSAGE_INFO_V0.physFootprintOffset}, 8))
+
+    return [[pid, Number(footprint[0])]]
+  }))
+}
+`
+
+const execFileAsync = promisify(execFile)
+
+export const readFootprints = async (pids: ReadonlyArray<number>): Promise<MemoryBytes> => {
+  const { stdout } = await execFileAsync("/usr/bin/osascript", [
+    "-l",
+    "JavaScript",
+    "-e",
+    readRusage,
+    ...pids.map(String),
+  ])
+
+  const footprints: ReadonlyArray<readonly [number, number]> = JSON.parse(stdout)
+
+  return new Map(footprints)
+}
+
+export const readResourceUsage = async (metrics: ReadonlyArray<ProcessMetric>) =>
+  summarizeResourceUsage(
+    metrics,
+    process.platform === "darwin"
+      ? await readFootprints(metrics.map(({ pid }) => pid)).catch(() => null)
+      : electronMemory(metrics),
+  )

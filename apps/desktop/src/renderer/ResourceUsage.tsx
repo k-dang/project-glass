@@ -259,7 +259,7 @@ function ResourceUsagePanel(props: { usage: Usage | null }) {
       )}
       <p className="text-2xs leading-relaxed text-muted-foreground">
         CPU is a share of this computer’s total capacity. RAM leaves out memory shared between
-        processes on Windows, but can include it elsewhere. External agents aren’t included.
+        processes. External agents aren’t included.
       </p>
     </>
   )
