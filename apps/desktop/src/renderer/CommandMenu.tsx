@@ -3,7 +3,6 @@ import {
   findPullRequestReferences,
   parsePullRequestReference,
   type PullRequestRef,
-  referenceKey,
   referenceText,
 } from "@glass/contracts"
 import { fuzzyScore } from "@ui-sdk/core/text-match"
@@ -36,16 +35,13 @@ import { type Action, actionGroups, mountedActions, shortcutKeys } from "./actio
 import { repositoryName, threadsAtom } from "./threadsArea"
 import { knownPullRequestsAtom } from "./pullRequestLists"
 import { addToQueue } from "./queue"
+import { pullRequestRowId, recentAtom, withRecent } from "./recentRows"
 import { refusedHeldEscape } from "./refusedHeldEscape"
 import { sameRef } from "./reviewsArea"
 import { shortcutLabel } from "./shortcutLabel"
 import { useShortcuts } from "./useShortcuts"
 
 const commandMenuOpenAtom = Atom.make(false)
-
-const recentAtom = Atom.make<ReadonlyArray<string>>([]).pipe(Atom.keepAlive)
-
-const RECENT_LIMIT = 5
 
 export const JUMP_LIMIT = 20
 
@@ -314,10 +310,7 @@ function MenuBody({
 
     if (entry === undefined) return
 
-    if (byId.has(entry.row.id))
-      setRecent((ids) =>
-        [entry.row.id, ...ids.filter((id) => id !== entry.row.id)].slice(0, RECENT_LIMIT),
-      )
+    if (byId.has(entry.row.id)) setRecent(withRecent(entry.row.id))
 
     onRun(entry.row)
   }
@@ -379,7 +372,7 @@ function useJumps(onOpen: Destinations["onOpen"], onOpenThread: Destinations["on
     const refText = referenceText(ref)
 
     pullRequestRows.push({
-      id: `pr:${referenceKey(ref)}`,
+      id: pullRequestRowId(ref),
       title,
       detail: refText,
       icon: GitPullRequest,

@@ -40,6 +40,7 @@ import { Sandboxes } from "./Sandboxes"
 import { SavedPlaces } from "./SavedPlaces"
 import { ThreadStandings } from "./ThreadStandings"
 import { ScheduleList } from "./ScheduleList"
+import { subscribeThreadToPullRequest } from "./subscribeThreadToPullRequest"
 import { Subscriptions } from "./Subscriptions"
 import { issueKey } from "./stalledIssues"
 import { Storage } from "./Storage"
@@ -126,6 +127,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const highlights = yield* Highlights
     const standings = yield* ThreadStandings
     const subscriptions = yield* Subscriptions
+    const subscribeToPullRequest = yield* subscribeThreadToPullRequest
     const scheduleList = yield* ScheduleList
     const agentInputs = yield* AgentInputs
     const checkIns = yield* CheckIns
@@ -273,6 +275,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ReadReportPicture: ({ id }) => reports.picture(id),
       WatchThreadStandings: tracingValues(() => standings.watch().pipe(standingChanges)),
       WatchSubscriptions: tracingValues(({ subscriber }) => subscriptions.watch(subscriber)),
+      SubscribeToPullRequest: ({ threadId, pullRequest }) =>
+        subscribeToPullRequest(threadId, pullRequest),
       EndSubscription: ({ subscriber, subscriptionId }) =>
         subscriptions.end(subscriber, subscriptionId).pipe(Effect.asVoid),
       WatchSchedules: tracingValues(() => scheduleList.watch),

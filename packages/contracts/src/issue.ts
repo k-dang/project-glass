@@ -64,5 +64,6 @@ export class Issue extends Schema.Class<Issue>("Issue")({
   title: IssueTitle,
   description: IssueDescription,
   standing: IssueStanding,
+  pullRequests: Schema.Array(PullRequestRef),
   changedAt: Schema.DateTimeUtcFromString,
 }) {}

@@ -109,7 +109,12 @@ const WORKLOADS: ReadonlyArray<Workload> = [
   {
     name: "pr-changes",
     steps: [
-      { selector: rail("Reviews"), ready: someWith("li button", WIDE_PR) },
+      { selector: rail("Reviews"), ready: someWith('[role="tab"]', "Needs review") },
+      {
+        selector: '[role="tab"]',
+        text: "Needs review",
+        ready: someWith("li button", WIDE_PR),
+      },
       { selector: "li button", text: WIDE_PR, ready: someWith('[role="tab"]', "Changes") },
       {
         selector: '[role="tab"]',

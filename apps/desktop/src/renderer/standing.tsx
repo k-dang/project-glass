@@ -47,6 +47,11 @@ const noStandings: ReadonlyMap<string, ThreadStanding> = new Map()
 
 const idle = StandingIdle.make({ ended: null, unseen: false })
 
+export const requestNames: Record<RequestPart["_tag"], string> = {
+  PermissionRequest: "Permission request",
+  Question: "Question",
+}
+
 export const waitingRequests = (waiting: InboxThread | undefined): ReadonlyArray<RequestPart> =>
   waiting?.reasons.flatMap((reason) =>
     Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],

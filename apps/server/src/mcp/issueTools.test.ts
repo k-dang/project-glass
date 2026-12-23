@@ -6,6 +6,7 @@ import {
   IssueNeedsYou,
   type ThreadPullRequest,
   listValues,
+  referenceText,
 } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { VIEWER } from "../../test/fakePullRequest"
@@ -40,6 +41,15 @@ const settledIds = (f: Fixture, arrived: (ids: ReadonlyArray<string>) => boolean
   until(watchSettledIds(f.client), arrived)
 
 const greeterPullRequest = { owner: "glass-demo", repo: "greeter", number: 7 }
+
+const kept = (issues: ReadonlyArray<Issue>) =>
+  issues
+    .map(({ number, changedAt, pullRequests }) => ({
+      number,
+      changedAt,
+      pullRequests: pullRequests.map(referenceText),
+    }))
+    .toSorted((a, b) => a.number - b.number)
 
 describe("A Lead's Issues", () => {
   it.live("are filed, changed and said to stand by their own Lead alone", () =>
@@ -200,6 +210,41 @@ describe("A Lead's Issues", () => {
         (yield* issuesWhere(f, () => true)).map(({ standing }) => standing),
         [IssueInProgress.make({})],
       )
+    }),
+  )
+
+  it.live("keep the PRs of their Threads once those Threads are removed", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+      const lead = yield* f.startLead("The greeting.")
+      const fromLead = callsFrom(f, lead.id)
+      yield* fromLead(filing("Greet in French"))
+      yield* fromLead(filing("Greet in German"))
+      const { thread, pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7)
+      yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
+
+      const before = yield* issuesWhere(f, () => true)
+
+      pullRequest.edit({ state: "MERGED" })
+      yield* f.client.ListPullRequests()
+      yield* settledIds(f, (ids) => ids.includes(thread.id))
+
+      const { removed } = yield* f.client.RemoveSettledThreads({
+        threadIds: [thread.id],
+        force: true,
+      })
+
+      assert.deepStrictEqual(removed, [thread.id])
+
+      const restarted = yield* f.restart
+      const after = kept(yield* until(restarted.WatchIssues().pipe(listValues)))
+
+      assert.deepStrictEqual(
+        after.map(({ pullRequests }) => pullRequests),
+        [["glass-demo/greeter#7"], []],
+      )
+      assert.deepStrictEqual(after, kept(before))
     }),
   )
 

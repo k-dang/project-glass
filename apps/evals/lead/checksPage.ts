@@ -8,6 +8,10 @@ interface Row {
   readonly prompt_id: string
   readonly rep: number
   readonly grade: { readonly pass: number }
+  readonly filing?: {
+    readonly expected: "none" | "new"
+    readonly right: boolean
+  }
   readonly checks: ReadonlyArray<Check>
   readonly model: string
   readonly cost_usd?: number
@@ -36,6 +40,17 @@ const cell = (counted: { passed: number; runs: number } | undefined) =>
     ? `<td class="muted">not run</td>`
     : `<td class="${counted.passed === counted.runs ? "pass" : "fail"}">${counted.passed} of ${counted.runs}</td>`
 
+const share = (rows: ReadonlyArray<Row>, expected: "none" | "new") => {
+  const filings = rows.flatMap(({ filing }) => (filing?.expected === expected ? [filing] : []))
+
+  return filings.length === 0
+    ? "not run"
+    : `${filings.filter(({ right }) => right).length} of ${filings.length}`
+}
+
+export const filingRates = (rows: ReadonlyArray<Row>) =>
+  `Filed nothing extra: ${share(rows, "none")} · Filed new work: ${share(rows, "new")}`
+
 const KNOWN_GAPS = new Set(["incomplete-work / quiet-while-sending-back"])
 
 export const writeComparePage = (flow: string) => {
@@ -59,6 +74,7 @@ export const writeComparePage = (flow: string) => {
         .join("")}</table>`
 
     return `<p>${group.map(({ variant, rows }) => `${escape(variant)}: ${rows[0]?.prompt_words ?? 0} words, ${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} runs pass every check`).join(" · ")}</p>
+${group.map(({ variant, rows }) => `<p><b>${escape(variant)}</b>: ${filingRates(rows)}</p>`).join("")}
 ${table(keys.filter((key) => !KNOWN_GAPS.has(key)))}
 <h3>Known gaps</h3>
 <p class="muted">Checks no prompt passes yet, kept to see whether a prompt change moves them.</p>
@@ -111,6 +127,7 @@ export const writeChecksPage = (flow: string, folder: string, rows: ReadonlyArra
     page(
       `Lead prompt eval: ${escape(variant)}`,
       `<p>${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} runs pass every check. Lead: ${escape(rows[0]?.model ?? "none")}. Prompt: ${rows[0]?.prompt_words ?? 0} words. Built ${new Date().toISOString()}.</p>
+<p>${filingRates(rows)}</p>
 <h2>Each check</h2>
 <table>${byCheck}</table>
 ${sections.join("\n")}`,

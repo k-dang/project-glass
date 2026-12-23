@@ -219,7 +219,7 @@ const notReached = "GitHub had a problem answering (HTTP 503). Try again in a mo
 type Opens = Array<HeldCall<"LoadPullRequest">>
 
 beforeEach(() => {
-  window.history.replaceState(null, "", "#/reviews")
+  window.history.replaceState(null, "", "#/reviews?list=needs-review")
 })
 
 afterEach(() => {
@@ -237,7 +237,7 @@ const listNotRefreshed = async (detail: string) =>
     `Not refreshed: Couldn't reach GitHub. ${detail}`,
   )
 
-it("starts on Needs review with PRs from every repository in one list, newest first", async () => {
+it("lists PRs that need review from every repository in one list, newest first", async () => {
   mount()
 
   const list = await screen.findByRole("tabpanel", { name: "Needs review" })
@@ -1185,9 +1185,11 @@ it("waits for the discard choice before reloading unsaved Drafts and unlocks the
   expect(screen.getByText("Private feedback")).toBeTruthy()
 })
 
-it("switches between the PR lists, opens a PR from each, and Back to PRs returns to its list", async () => {
+it("starts on the Queue, switches between the PR lists, opens a PR from each, and Back to PRs returns to its list", async () => {
   const opens: Array<{ pullRequest: PullRequestRef }> = []
   const subscriptions: Array<void> = []
+
+  window.history.replaceState(null, "", "#/reviews")
 
   const { user } = mount({
     handlers: {
@@ -1198,12 +1200,13 @@ it("switches between the PR lists, opens a PR from each, and Back to PRs returns
 
   const tabs = await screen.findAllByRole("tab")
   expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([
-    ["Queue", "false"],
-    ["Needs review", "true"],
+    ["Queue", "true"],
+    ["Needs review", "false"],
     ["My PRs", "false"],
     ["Reviewing", "false"],
   ])
 
+  await user.click(screen.getByRole("tab", { name: "Needs review" }))
   await rowFor("Greet the world")
   const loaded = subscriptions.length
   await user.click(screen.getByRole("tab", { name: "My PRs" }))

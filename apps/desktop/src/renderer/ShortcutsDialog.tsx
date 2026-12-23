@@ -73,6 +73,7 @@ const groups: ReadonlyArray<ShortcutGroup> = [
     shortcuts: [
       { label: "Show or hide the Threads panel", keys: ["Mod", "B"] },
       { label: "Open the pane picker, or close the open pane", keys: ["Mod", "D"] },
+      { label: "Delete the previous word in a message", keys: ["Ctrl", "W"] },
     ],
   },
   {

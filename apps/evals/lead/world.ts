@@ -1,6 +1,7 @@
 import {
   emptyTranscript,
   type Issue,
+  Revision,
   type Note,
   type Thread,
   type Transcript,
@@ -173,11 +174,23 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRep
       })
       heads.push(head)
     },
+    merge: (number: number) => {
+      const found = opened.get(number)
+
+      if (found === undefined) return undefined
+
+      gitIn(found.folder, "push", "--quiet", "origin", `${found.heads.at(-1)!}:main`)
+
+      const { id, base, head } = found.fake
+
+      return { id, revision: new Revision({ base: base.sha, head: head.sha }) }
+    },
     pullRequests: () =>
       [...opened.values()].map(({ fake, heads }) => ({
         number: fake.number,
         base: fake.base.sha,
         heads,
+        merged: fake.state === "MERGED",
       })),
   }
 }

@@ -396,3 +396,37 @@ it.live(
       assert.deepStrictEqual(handedBack(yield* Fiber.join(exiting)), [])
     }).pipe(Effect.scoped),
 )
+
+it.live("adds a model's version to its name only when the name lacks one and its ID has one", () =>
+  Effect.gen(function* () {
+    const listed = [
+      ["Opus", "claude-opus-5", "Opus 5"],
+      ["Opus", "claude-opus-4-20250514", "Opus 4"],
+      ["Opus (1M context)", "claude-opus-5-5[1m]", "Opus 5.5 (1M context)"],
+      ["Opus 5.5", "claude-opus-5-5", "Opus 5.5"],
+      ["Opus", undefined, "Opus"],
+      ["Custom", "my-gateway/opus", "Custom"],
+    ] as const
+
+    const { models } = yield* claudeAdapter("claude-test", {
+      query: () =>
+        idleQuery({
+          initializationResult: async () => ({
+            models: listed.map(([displayName, resolvedModel], index) => ({
+              value: `model-${index}`,
+              displayName,
+              description: "",
+              ...(resolvedModel !== undefined && { resolvedModel }),
+            })),
+            commands: [],
+          }),
+        }),
+      getSessionInfo: async () => undefined,
+    }).models
+
+    assert.deepStrictEqual(
+      models.map(({ name }) => name),
+      listed.map(([, , expected]) => expected),
+    )
+  }),
+)

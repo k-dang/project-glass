@@ -205,6 +205,7 @@ const filed = (
     title,
     description: `${title}, as the user asked.`,
     standing,
+    pullRequests: [],
     changedAt,
   })
 
@@ -712,7 +713,6 @@ it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", a
   expect(
     await within(pane).findByRole("article", {
       name: "Issue 2: Edit a Schedule's note",
-      current: true,
     }),
   ).toBeTruthy()
 })

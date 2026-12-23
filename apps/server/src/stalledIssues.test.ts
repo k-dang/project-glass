@@ -108,13 +108,12 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
     created_at: DateTime.formatIso(at),
   })}`.pipe(
     Effect.andThen(
-      subscriptions.follow(
-        LEAD,
-        ThreadSubject.make({ threadId: WORKER }),
-        ["ThreadFinished"],
-        "",
-        at,
-      ),
+      subscriptions.follow(LEAD, {
+        subject: ThreadSubject.make({ threadId: WORKER }),
+        kinds: ["ThreadFinished"],
+        note: "",
+        since: at,
+      }),
     ),
     Effect.andThen(startTurn(WORKER)),
   )

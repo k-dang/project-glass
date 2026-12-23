@@ -32,6 +32,7 @@ if (phase)
         readyToShow: null,
         backend: null,
         ...(seeds && { seeding: null }),
+        loaded: null,
         paint: null,
       }
 
@@ -166,7 +167,7 @@ if (phase)
 
       const showPaintedDashboard = async () => {
         try {
-          const { dashboardPainted, demoSeeded, markDashboardPainted } =
+          const { dashboardLoaded, demoSeeded, framePainted, markDashboardPainted } =
             await import("./demoHome.ts")
 
           const endpoint = track("backend", readEndpoint())
@@ -181,7 +182,7 @@ if (phase)
             Promise.all([
               endpoint,
               seeds && track("seeding", seed()),
-              track("paint", window.webContents.executeJavaScript(dashboardPainted(scenario))),
+              track("loaded", window.webContents.executeJavaScript(dashboardLoaded(scenario))),
             ]).then(() => null),
           ])
 
@@ -189,11 +190,17 @@ if (phase)
 
           if (failure) return fail(`${failure.message}. See ${failure.logFile}`)
 
+          // WARNING: Chromium draws a hidden window once a second, so show it before waiting for a frame.
           if (controls) {
             window.show = show
             window.showInactive()
-            window.webContents.setBackgroundThrottling(true)
           }
+
+          await track("paint", window.webContents.executeJavaScript(framePainted))
+
+          if (controls) window.webContents.setBackgroundThrottling(true)
+
+          if (finished) return
 
           markDashboardPainted(home)
 

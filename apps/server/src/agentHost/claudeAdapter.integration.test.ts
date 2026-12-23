@@ -114,12 +114,12 @@ it.live("lists Claude Code's models and efforts, naming its default after the mo
     const listed = yield* f.adapter.models
     const efforts = ["low", "medium", "high", "xhigh", "max"]
 
-    assert.deepStrictEqual(listed.defaultModel, { id: "default", name: "Opus", efforts })
+    assert.deepStrictEqual(listed.defaultModel, { id: "default", name: "Opus 5.5", efforts })
     assert.deepStrictEqual(listed.models, [
-      { id: "opus", name: "Opus", efforts },
-      { id: "fable", name: "Fable", efforts },
-      { id: "sonnet", name: "Sonnet", efforts },
-      { id: "haiku", name: "Haiku", efforts },
+      { id: "opus", name: "Opus 5.5", efforts },
+      { id: "fable", name: "Fable 5.2", efforts },
+      { id: "sonnet", name: "Sonnet 5.5", efforts },
+      { id: "haiku", name: "Haiku 5.5", efforts },
     ])
   }).pipe(Effect.scoped),
 )
@@ -177,7 +177,7 @@ it.live(
       const session = yield* f.open(threadId)
 
       yield* session.send(
-        "Use the Agent tool with run_in_background set to true to start a general-purpose subagent with this prompt: " +
+        "Use the Agent tool with run_in_background set to true and the description `Write numbers 1 to 400` to start a general-purpose subagent with this prompt: " +
           "`Without using any tools, write out every number from 1 to 400, separated by spaces.` " +
           "Then, without waiting for it, reply with exactly: STARTED. " +
           "When its result comes back, reply with exactly: PONG",
