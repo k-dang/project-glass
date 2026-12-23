@@ -99,6 +99,14 @@ export interface AskedIn {
   readonly turnId: string | null
 }
 
+interface Following {
+  readonly subject: StartedWorkSubject | typeof PullRequestSubject.Type
+  readonly kinds: ReadonlyArray<EventKind>
+  readonly note: string
+  readonly since: DateTime.Utc
+  readonly deliveredThrough?: number
+}
+
 export const subscriptionOf = (state: SubscriptionState) => {
   const fields = Struct.pick(state, ["id", "subscriber", "source", "subject", "kinds", "note"])
 
@@ -123,13 +131,7 @@ export class Subscriptions extends Context.Service<
       askedIn: AskedIn,
       input: NewSubscription<E>,
     ) => Effect.Effect<Subscription, ThreadError | E>
-    readonly follow: (
-      subscriber: string,
-      subject: StartedWorkSubject | typeof PullRequestSubject.Type,
-      kinds: ReadonlyArray<EventKind>,
-      note: string,
-      since: DateTime.Utc,
-    ) => Effect.Effect<void, ThreadError>
+    readonly follow: (subscriber: string, following: Following) => Effect.Effect<void, ThreadError>
     readonly list: (subscriber: string) => Effect.Effect<ReadonlyArray<Subscription>, ThreadError>
     readonly watch: (subscriber: string) => Stream.Stream<ReadonlyArray<Subscription>, ThreadError>
     readonly end: (
@@ -217,12 +219,10 @@ export class Subscriptions extends Context.Service<
 
       const follow = Effect.fn("Subscriptions.follow")(function* (
         subscriber: string,
-        subject: StartedWorkSubject | typeof PullRequestSubject.Type,
-        kinds: ReadonlyArray<EventKind>,
-        note: string,
-        since: DateTime.Utc,
+        { subject, kinds, note, since, deliveredThrough }: Following,
       ) {
-        const deliveredThrough = yield* eventLog.latestId.pipe(Effect.mapError(noEvents))
+        const cursor =
+          deliveredThrough ?? (yield* eventLog.latestId.pipe(Effect.mapError(noEvents)))
 
         yield* sql`
           INSERT INTO subscription ${sql.insert({
@@ -233,7 +233,7 @@ export class Subscriptions extends Context.Service<
             subject_key: subjectKey(subject),
             kinds: encodeKinds(kinds),
             note,
-            delivered_through: deliveredThrough,
+            delivered_through: cursor,
             created_at: DateTime.formatIso(since),
           })}
           ON CONFLICT (subscriber, source, subject_key) DO NOTHING

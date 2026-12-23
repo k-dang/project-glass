@@ -699,11 +699,6 @@ it.live(
         )
 
       yield* states(f.client, "7 Open", "8 Open", "9 Open", "10 Merged")
-      yield* until(
-        f.client.WatchSubscriptions({ subscriber: thread.id }),
-        (subscriptions) => subscriptions.length === 3,
-        "a Subscription to each PR",
-      )
 
       third.edit({ state: "MERGED" })
       yield* f.client.ListPullRequests()

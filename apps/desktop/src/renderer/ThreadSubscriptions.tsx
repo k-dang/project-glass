@@ -2,17 +2,25 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   defaultSubscriptionKinds,
   eventKindWords,
+  type PullRequestRef,
   referenceText,
+  sameReference,
   type Subscription,
+  type ThreadPullRequest,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Array as Arr, Match, Option } from "effect"
+import { Array as Arr, Exit, Match, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { AlarmClock, BellRing, X } from "lucide-react"
+import { AlarmClock, BellOff, BellRing, X } from "lucide-react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { Toggle } from "@/components/ui/toggle"
+import { toast } from "@/components/ui/toast"
+import { Tooltip, TooltipContent, TooltipHint, TooltipTrigger } from "@/components/ui/tooltip"
 import { scheduleText } from "./scheduleText"
-import { endSubscriptionAtom, subscriptionsAtom } from "./threadsArea"
+import { problemOf, problemText } from "./problems"
+import { isOpen } from "./ThreadPullRequest"
+import { endSubscriptionAtom, subscribeToPullRequestAtom, subscriptionsAtom } from "./threadsArea"
 
 interface Shown {
   readonly subscription: Subscription
@@ -27,6 +35,9 @@ const hasDefaultKinds = ({ kinds }: Subscription) =>
   kinds.length === defaultSubscriptionKinds.length &&
   Arr.difference(kinds, defaultSubscriptionKinds).length === 0
 
+const kindWords = (kinds: Subscription["kinds"]) =>
+  kinds.map((kind) => eventKindWords[kind]).join(", ")
+
 const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
   Match.valueTags(subscription.subject, {
     PullRequest: ({ pullRequest }) => {
@@ -36,7 +47,7 @@ const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
         {
           subscription,
           label,
-          detail: subscription.kinds.map((kind) => eventKindWords[kind]).join(", "),
+          detail: kindWords(subscription.kinds),
           folded: hasDefaultKinds(subscription),
           endLabel: `End the Subscription to ${label}`,
           icon: BellRing,
@@ -65,14 +76,74 @@ const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
     AgentReview: () => [],
   })
 
-export function ThreadSubscriptions(props: { threadId: string }) {
-  const subscriptions = Option.getOrUndefined(
-    AsyncResult.value(useAtomValue(subscriptionsAtom(props.threadId))),
+const useSubscriptions = (threadId: string): ReadonlyArray<Subscription> | undefined =>
+  Option.getOrUndefined(AsyncResult.value(useAtomValue(subscriptionsAtom(threadId))))
+
+const isAbout = ({ subject }: Subscription, pullRequest: PullRequestRef) =>
+  Predicate.isTagged(subject, "PullRequest") && sameReference(subject.pullRequest, pullRequest)
+
+export function PullRequestSubscriptionToggle(props: { pullRequest: ThreadPullRequest }) {
+  const { threadId, ref } = props.pullRequest
+  const subscriptions = useSubscriptions(threadId)
+  const subscription = subscriptions?.find((candidate) => isAbout(candidate, ref))
+  const subscribe = useAtomSet(subscribeToPullRequestAtom(threadId), { mode: "promiseExit" })
+  const end = useAtomSet(endSubscriptionAtom(threadId), { mode: "promiseExit" })
+  const [saving, setSaving] = useState(false)
+  const Icon = subscription === undefined ? BellOff : BellRing
+
+  const change = async () => {
+    setSaving(true)
+    const exit = await (subscription === undefined ? subscribe(ref) : end(subscription.id))
+    setSaving(false)
+
+    if (Exit.isFailure(exit))
+      toast({
+        type: "error",
+        title: `Couldn't change the Subscription to #${ref.number}`,
+        description: problemText(problemOf(exit.cause)),
+      })
+  }
+
+  return (
+    <TooltipHint
+      content={
+        subscription === undefined
+          ? `Tell this Thread about ${kindWords(defaultSubscriptionKinds)}`
+          : `Tells this Thread about ${kindWords(subscription.kinds)}`
+      }
+    >
+      <Toggle
+        size="sm"
+        className="min-w-7 shrink-0 px-0 text-muted-foreground aria-pressed:bg-transparent aria-pressed:text-foreground"
+        aria-label={`Subscribe this Thread to #${ref.number}`}
+        pressed={subscription !== undefined}
+        disabled={saving || subscriptions === undefined}
+        onPressedChange={() => void change()}
+      >
+        <Icon aria-hidden />
+      </Toggle>
+    </TooltipHint>
   )
+}
+
+const toggleSaysItAll = (
+  subscription: Subscription,
+  pullRequests: ReadonlyArray<ThreadPullRequest>,
+) =>
+  hasDefaultKinds(subscription) &&
+  pullRequests.some((pullRequest) => isOpen(pullRequest) && isAbout(subscription, pullRequest.ref))
+
+export function ThreadSubscriptions(props: {
+  threadId: string
+  pullRequests: ReadonlyArray<ThreadPullRequest>
+}) {
+  const subscriptions = useSubscriptions(props.threadId) ?? []
 
   const end = useAtomSet(endSubscriptionAtom(props.threadId))
 
-  const shown = (subscriptions ?? []).flatMap(shownAs)
+  const shown = subscriptions
+    .filter((subscription) => !toggleSaysItAll(subscription, props.pullRequests))
+    .flatMap(shownAs)
 
   if (shown.length === 0) return null
 
