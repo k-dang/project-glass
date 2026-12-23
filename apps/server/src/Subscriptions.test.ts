@@ -128,18 +128,18 @@ it.live("tells a Thread each review thread still open, though Glass logged them 
   }),
 )
 
-it.live("tells a Thread what stands on its PR even if Glass never logged it", () =>
+it.live("tells a Thread every check failing on its PR, though Glass logged only the first", () =>
   Effect.gen(function* () {
     const f = yield* watchedPullRequest
-    fail(f.pullRequest)
-    yield* f.client.ListPullRequests()
     fail(f.pullRequest, failed("lint"))
+    yield* f.client.ListPullRequests()
+    fail(f.pullRequest, failed("lint"), failed("test"))
     yield* f.client.ListPullRequests()
 
     yield* f.client.SubscribeToPullRequest({ threadId: f.thread.id, pullRequest: greeter(7) })
     const [, update] = yield* f.transcript(f.thread.id, settled(2))
 
-    assert.deepStrictEqual(failedRuns(update), ["https://ci.test/lint/1"])
+    assert.deepStrictEqual(failedRuns(update), ["https://ci.test/lint/1", "https://ci.test/test/1"])
   }),
 )
 
