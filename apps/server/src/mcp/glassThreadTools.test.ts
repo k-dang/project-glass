@@ -66,6 +66,10 @@ const decodeCreated = decodeStructured(Schema.Struct({ thread: Thread }))
 
 const decodeStarted = decodeStructured(Schema.Struct({ items: Schema.Array(StartedItem) }))
 
+const decodeActivity = decodeStructured(
+  Schema.Struct({ turns: Schema.Array(Schema.Struct({ activity: Schema.Array(Schema.String) })) }),
+)
+
 describe("Glass's Thread tools over MCP", () => {
   it.live(
     "uses the harness default for its listed model id and ignores a request to make a Lead",
@@ -206,6 +210,21 @@ describe("Glass's Thread tools over MCP", () => {
           ["finished"],
         )
       }),
+  )
+
+  it.live("keeps the end of a long reply in the transcript it reads", () =>
+    Effect.gen(function* () {
+      const f = yield* startGlass()
+      const thread = yield* f.start(`${"Long answer. ".repeat(500)}Seed the fixtures first.`)
+      yield* f.transcript(thread.id, settled(1))
+
+      const read = yield* f.call("read_thread_transcript", { threadId: thread.id, turns: 1 })
+
+      const [turn] = decodeActivity(read).turns
+      const reply = turn!.activity.find((text) => text.startsWith("Reply to: "))!
+      assert.include(reply, "(cut short)")
+      assert.isTrue(reply.endsWith("Seed the fixtures first."))
+    }),
   )
 
   it.live("refuses a message while the Thread waits for the user's answer", () =>
