@@ -73,6 +73,7 @@ import { AgentRunners } from "./agentRunners"
 import { ThreadNames } from "./ThreadNames"
 import { Tours } from "./Tours"
 import { Transcripts } from "./Transcripts"
+import { WorktreeSetup } from "./WorktreeSetup"
 import { ScheduleList } from "./ScheduleList"
 import { Subscriptions } from "./Subscriptions"
 import { Updates } from "./Updates"
@@ -147,6 +148,7 @@ const followReattachedHost = Layer.effectDiscard(
 const ThreadsLive = followReattachedHost.pipe(
   Layer.provideMerge(Layer.merge(Threads.layer, GlobalChat.layer)),
   Layer.provide(LocalPlacement.layer),
+  Layer.provide(WorktreeSetup.layer),
   Layer.provideMerge(Sandboxes.layer),
   Layer.provide(ThreadTurns.layer),
   Layer.provide(FeedbackNotes.layer),

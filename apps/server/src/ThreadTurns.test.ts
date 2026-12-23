@@ -170,6 +170,7 @@ const harness = (
       ensureStarted,
       settings: { model: null, effort: null, permissionMode: null },
       mandate: Effect.succeed(null),
+      setUp: () => Effect.succeed(null),
       prepareHost: Effect.succeed(client),
       connectedHost: Effect.succeedNone,
     }
@@ -214,6 +215,7 @@ const scripted = (scripts: { readonly [id: string]: Script }) =>
         ensureStarted: () => Effect.void,
         settings: { model: null, effort: null, permissionMode: null },
         mandate: Effect.succeed(null),
+        setUp: () => Effect.succeed(null),
         prepareHost: Effect.succeed(client),
         connectedHost: script.running ? Effect.succeed(Option.some(client)) : Effect.succeedNone,
       })

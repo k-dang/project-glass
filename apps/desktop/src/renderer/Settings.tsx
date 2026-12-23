@@ -4,6 +4,7 @@ import { AppearanceSettings } from "./AppearanceSettings"
 import { useConnection } from "./connection"
 import { FollowedRepositoriesSettings } from "./FollowedRepositories"
 import { HarnessSettings } from "./HarnessSettings"
+import { LocalCheckoutsSettings } from "./LocalCheckoutsSettings"
 import { ProblemAlert } from "./ProblemAlert"
 import { describeSource, problemOf } from "./problems"
 import { SettingsSection } from "./SettingsSection"
@@ -51,6 +52,7 @@ export function Settings() {
         <ConnectionDetails />
       </SettingsSection>
       <FollowedRepositoriesSettings />
+      <LocalCheckoutsSettings />
       <OutsideAgentsSettings />
       <SchedulesSettings />
       <AppearanceSettings />

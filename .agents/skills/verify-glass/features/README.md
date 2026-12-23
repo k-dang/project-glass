@@ -59,4 +59,4 @@ Each feature file has an H1 title, one paragraph of user-visible behavior, then 
 - [Outside agents and Check-ins](./outside-agents.md): approving or denying an outside app's connection, reading the changes it asks about in a folder, answering with Feedback notes or an approval, and disconnecting it in Settings.
 - [Schedules](./schedules.md): a set time a Thread's agent adds for itself, seen in the Thread and in Settings, coming due as an Update, and ended by the user.
 - [Global chat](./global-chat.md): opening it over any Area, sending with the PR in view, answering its Question, Start fresh, Earlier Sessions, and a Thread it starts.
-- [Settings: Appearance and Storage](./settings.md): the Color scheme and Theme, CPU and memory in the rail, and what Glass's database takes up.
+- [Settings: Appearance, Storage and Local checkouts](./settings.md): the Color scheme and Theme, CPU and memory in the rail, a Local checkout's Setup command, and what Glass's database takes up.

@@ -57,6 +57,7 @@ import threadWithoutRepository from "./migrations/0056_thread_without_repository
 import threadPullRequests from "./migrations/0057_thread_pull_requests"
 import issuePullRequests from "./migrations/0058_issue_pull_requests"
 import dropOpenedPullRequestSubscriptions from "./migrations/0059_drop_opened_pull_request_subscriptions"
+import worktreeSetup from "./migrations/0060_worktree_setup"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -117,6 +118,7 @@ const migrations = {
   "0057_thread_pull_requests": threadPullRequests,
   "0058_issue_pull_requests": issuePullRequests,
   "0059_drop_opened_pull_request_subscriptions": dropOpenedPullRequestSubscriptions,
+  "0060_worktree_setup": worktreeSetup,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

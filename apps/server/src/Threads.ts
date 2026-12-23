@@ -115,6 +115,7 @@ import {
 import { Sandboxes } from "./Sandboxes"
 import { Subscriptions } from "./Subscriptions"
 import { LocalPlacement } from "./LocalPlacement"
+import { WorktreeSetup } from "./WorktreeSetup"
 import { NewId } from "./NewId"
 import { type PlacedFile, ReviewBrief, ThreadHead } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
@@ -495,6 +496,7 @@ export class Threads extends Context.Service<
       const sql = yield* SqlClient.SqlClient
       const transcripts = yield* Transcripts
       const localPlacement = yield* LocalPlacement
+      const worktreeSetup = yield* WorktreeSetup
       const sandboxes = yield* Sandboxes
       const activityLog = yield* ActivityLog
       const turns = yield* ThreadTurns
@@ -755,7 +757,8 @@ export class Threads extends Context.Service<
 
       const threadOf = (row: PlacedThread): ClaimedThread => {
         const hosting = hostingOf(row)
-        const { id, name, harness, model, effort, permissionMode, lead } = row.thread
+
+        const { id, name, checkout, harness, model, effort, permissionMode, lead } = row.thread
 
         return {
           id,
@@ -787,6 +790,15 @@ export class Threads extends Context.Service<
             lead === null
               ? Effect.succeed(null)
               : leadNotes.text(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
+          setUp: (turnId) =>
+            checkout === null
+              ? Effect.succeed(null)
+              : runHostWork(id, "preparing", ({ folder }) =>
+                  worktreeSetup.run(
+                    { threadId: id, repository: checkout.repository, folder },
+                    turnId,
+                  ),
+                ).pipe(Effect.catchTag("ThreadNotFound", threadRemoved)),
           prepareHost: prepareHostOf(id).pipe(Effect.catchTag("ThreadNotFound", threadRemoved)),
           connectedHost: hosting.connectedHost(row),
         }
@@ -903,6 +915,15 @@ export class Threads extends Context.Service<
                     Effect.andThen(leadNotes.start(id, placed.thread.createdAt)),
                   ),
             columns: { review_brief: null, reviewed_revision: null },
+            awaitSetup:
+              checkout === null || inSandbox(place)
+                ? Effect.void
+                : sql`
+                    INSERT INTO worktree_setup (thread_id)
+                    SELECT ${id} FROM local_checkout
+                    WHERE owner = ${checkout.repository.owner} AND repo = ${checkout.repository.repo}
+                      AND setup_command IS NOT NULL
+                  `,
             linked:
               first === null ? Effect.void : toDos.linkThread(id, mentionedToDoIds(first.message)),
             firstTurn: first,
@@ -911,6 +932,7 @@ export class Threads extends Context.Service<
             naming: Named.make({}),
             startLead: Effect.void,
             columns: reviewColumns(brief, reviewed),
+            awaitSetup: Effect.void,
             linked: Effect.void,
             firstTurn: { ...first, context: AgentReviewTurn.make({}) },
           }),
@@ -945,6 +967,8 @@ export class Threads extends Context.Service<
           yield* purposed.startLead
 
           yield* purposed.linked
+
+          yield* purposed.awaitSetup
 
           return thread
         }).pipe(stored("save a Thread"))

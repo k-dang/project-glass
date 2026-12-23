@@ -28,6 +28,9 @@ import {
   ThreadPullRequest,
   KeptThread,
   ThreadsRemoved,
+  SetupChanged,
+  type SetupRun,
+  type TranscriptUpdate,
   type ResumableDestination,
   ThreadError,
   SandboxPlace,
@@ -70,7 +73,17 @@ import {
   within,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { DateTime, Deferred, Effect, Equal, Exit, Hash, Stream, SubscriptionRef } from "effect"
+import {
+  DateTime,
+  Deferred,
+  Effect,
+  Equal,
+  Exit,
+  Hash,
+  Queue,
+  Stream,
+  SubscriptionRef,
+} from "effect"
 import { Atom, AtomRegistry } from "effect/reactivity"
 import { Profiler } from "react"
 import { RegistryProvider } from "../../test/registry"
@@ -672,6 +685,86 @@ it("shows the statuses the Thread's extensions set while no Turn runs, until the
 
   Deferred.doneUnsafe(cleared, Exit.void)
   await waitFor(() => expect(screen.queryByRole("status", { name: "Agent statuses" })).toBeNull())
+})
+
+it("shows the setup command while it runs, folds it once it finished, and leaves a failure open", async () => {
+  const updates = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
+
+  const running: SetupRun = {
+    turnId: "setting-up",
+    command: "pnpm install",
+    startedAt: sentAt,
+    output: "one\ntwo\nthree\nfour\nfive",
+    ended: null,
+  }
+
+  const turn: Turn = { ...runningTurn, id: running.turnId }
+  const at = DateTime.add(sentAt, { seconds: 14 })
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({ turns: [turn], queued: [], status: null, setup: running }),
+        ).pipe(Stream.concat(Stream.fromQueue(updates))),
+    },
+  })
+
+  const output = await screen.findByLabelText("Setup command output")
+  expect(output.textContent).toBe("two\nthree\nfour\nfive")
+  expect(screen.queryByText("Working…")).toBeNull()
+
+  Queue.offerUnsafe(
+    updates,
+    SetupChanged.make({ setup: { ...running, ended: { at, failure: null } } }),
+  )
+
+  const ran = await screen.findByRole("button", { name: "Ran pnpm install 14s" })
+  expect(ran.getAttribute("aria-expanded")).toBe("false")
+  expect(screen.getByText("Working…")).toBeTruthy()
+  await user.click(ran)
+  expect((await screen.findByLabelText("Setup command output")).textContent).toBe(running.output)
+
+  Queue.offerUnsafe(
+    updates,
+    SetupChanged.make({
+      setup: { ...running, ended: { at, failure: "failed with exit code 1" } },
+    }),
+  )
+
+  const failed = await screen.findByRole("button", {
+    name: "pnpm install failed with exit code 1 14s",
+  })
+
+  expect(failed.getAttribute("aria-expanded")).toBe("true")
+
+  Queue.offerUnsafe(
+    updates,
+    PartSet.make({
+      turnId: turn.id,
+      index: 0,
+      part: ToolCallPart.make({
+        toolCallId: "call",
+        name: "Bash",
+        inputSummary: "ls",
+        input: "{}",
+        output: "",
+        status: "done",
+        parentToolCallId: null,
+      }),
+    }),
+  )
+  Queue.offerUnsafe(
+    updates,
+    PartSet.make({ turnId: turn.id, index: 1, part: TextPart.make({ text: "All done" }) }),
+  )
+  Queue.offerUnsafe(
+    updates,
+    TurnEnded.make({ turnId: turn.id, ended: { at, ending: TurnDone.make({}) } }),
+  )
+
+  await screen.findByRole("button", { name: "Worked for 14s" })
+  expect(screen.getByLabelText("Setup command output")).toBeTruthy()
 })
 
 it("sends a message with Enter and clears the composer", async () => {

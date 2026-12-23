@@ -31,6 +31,7 @@ const groupOfItem = new Map<string, StorageGroup>([
   ["lead_note", "threads"],
   ["thread_turn", "threads"],
   ["thread_turn_part", "threads"],
+  ["worktree_setup", "threads"],
   ["visualization", "threads"],
   ["thread_report", "threads"],
   ["thread_pull_request", "threads"],

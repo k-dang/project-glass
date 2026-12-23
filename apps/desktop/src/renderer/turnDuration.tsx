@@ -1,7 +1,7 @@
 import type { TurnEnd } from "@glass/contracts"
 import { DateTime } from "effect"
 
-export const elapsed = (sentAt: DateTime.Utc, ended: TurnEnd) => {
+export const elapsed = (sentAt: DateTime.Utc, ended: Pick<TurnEnd, "at">) => {
   const seconds = Math.round(
     (DateTime.toEpochMillis(ended.at) - DateTime.toEpochMillis(sentAt)) / 1000,
   )

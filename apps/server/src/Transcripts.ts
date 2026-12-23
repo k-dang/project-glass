@@ -18,6 +18,8 @@ import {
   type RequestPart,
   requestPartTags,
   SentMessage,
+  SetupChanged,
+  SetupRun,
   StatusChanged,
   TranscriptSnapshot,
   type Transcript,
@@ -92,6 +94,16 @@ const underLock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect as Effect.Effect<A, E, TranscriptsLock>
 
 const encodePart = Schema.encodeSync(Schema.fromJsonString(TurnPart))
+
+const SetupJson = Schema.fromJsonString(SetupRun)
+
+const encodeSetup = Schema.encodeSync(SetupJson)
+
+const decodeSetups = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({ run: Schema.NullOr(SetupJson), agentStarted: Schema.BooleanFromBit }),
+  ),
+)
 
 const encodeEnd = Schema.encodeSync(Schema.fromJsonString(TurnEnd))
 
@@ -431,6 +443,16 @@ export class Transcripts extends Context.Service<
     readonly backgroundTasks: (threadId: string) => Effect.Effect<ReadonlyArray<BackgroundTask>>
     readonly markSeen: (threadId: string, endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
     readonly setStatus: (threadId: string, status: string | null) => Effect.Effect<void>
+    readonly turnOver: (threadId: string, turnId: string) => Effect.Effect<void, ThreadError>
+    readonly setup: (
+      threadId: string,
+    ) => Effect.Effect<
+      { readonly run: SetupRun | null; readonly agentStarted: boolean } | null,
+      ThreadError
+    >
+    readonly showSetup: (threadId: string, running: SetupRun) => Effect.Effect<void>
+    readonly saveSetup: (threadId: string, finished: SetupRun) => Effect.Effect<void, ThreadError>
+    readonly dropSetup: (threadId: string) => Effect.Effect<void>
     readonly remove: (
       threadId: string,
       deletes: ReadonlyArray<Statement.Statement<unknown>>,
@@ -459,6 +481,7 @@ export class Transcripts extends Context.Service<
       const redelivered = yield* PubSub.unbounded<StartedTurn>()
       const withThread = threadLock.exclusive
       const statuses = new Map<string, string>()
+      const runningSetups = new Map<string, SetupRun>()
       const agentStatuses = new Map<string, AgentStatusesChanged>()
       const backgroundedThreads = yield* SubscriptionRef.make<ReadonlySet<string>>(new Set())
 
@@ -1323,11 +1346,24 @@ export class Transcripts extends Context.Service<
         }
       })
 
+      const savedSetup = (threadId: string) =>
+        sql`
+          SELECT run, EXISTS (
+            SELECT 1 FROM thread_turn_part p JOIN thread_turn t ON t.id = p.turn_id
+            WHERE t.thread_id = ${threadId}
+          ) AS agentStarted
+          FROM worktree_setup WHERE thread_id = ${threadId}
+        `.pipe(
+          Effect.flatMap(decodeSetups),
+          Effect.map(([found]) => found ?? null),
+        )
+
       const snapshot = Effect.fnUntraced(function* (threadId: string, turns = RECENT_TURNS) {
         return TranscriptSnapshot.make({
           ...(yield* turnPage(threadId, turns)),
           queued: yield* queued(threadId),
           status: statuses.get(threadId) ?? null,
+          setup: runningSetups.get(threadId) ?? (yield* savedSetup(threadId))?.run ?? null,
           agentStatuses: agentStatuses.get(threadId)?.agentStatuses ?? [],
           backgroundTasks: agentStatuses.get(threadId)?.backgroundTasks ?? [],
         })
@@ -1391,28 +1427,44 @@ export class Transcripts extends Context.Service<
           }),
         )
 
+      const publishSetup = (threadId: string, setup: SetupRun | null) =>
+        PubSub.publish(published, { threadId, update: SetupChanged.make({ setup }) })
+
+      const watch = (threadId: string) =>
+        Stream.unwrap(
+          withThread(
+            threadId,
+            Effect.gen(function* () {
+              const live = yield* PubSub.subscribe(published)
+              const first = yield* snapshot(threadId)
+
+              return Stream.succeed<TranscriptUpdate>(first).pipe(
+                Stream.concat(
+                  Stream.fromSubscription(live).pipe(
+                    Stream.filter((entry) => entry.threadId === threadId),
+                    Stream.map(({ update }) => update),
+                  ),
+                ),
+              )
+            }),
+          ).pipe(stored("read a transcript")),
+        )
+
       return Transcripts.of({
         save,
         advance: Effect.fn("Transcripts.advance")(advance),
         advanceThreads,
-        watch: (threadId) =>
-          Stream.unwrap(
-            withThread(
-              threadId,
-              Effect.gen(function* () {
-                const live = yield* PubSub.subscribe(published)
-                const first = yield* snapshot(threadId)
-
-                return Stream.succeed<TranscriptUpdate>(first).pipe(
-                  Stream.concat(
-                    Stream.fromSubscription(live).pipe(
-                      Stream.filter((entry) => entry.threadId === threadId),
-                      Stream.map(({ update }) => update),
-                    ),
-                  ),
-                )
-              }),
-            ).pipe(stored("read a transcript")),
+        watch,
+        turnOver: (threadId, turnId) =>
+          watch(threadId).pipe(
+            Stream.filter(
+              (update) =>
+                Predicate.isTagged(update, "Snapshot") || Predicate.isTagged(update, "TurnEnded"),
+            ),
+            Stream.mapEffect(() => stored("read a running Turn")(runningTurn(threadId))),
+            Stream.filter((running) => running !== turnId),
+            Stream.runHead,
+            Effect.asVoid,
           ),
         watchDoneCalls: (threadId, names) =>
           Stream.unwrap(
@@ -1723,6 +1775,45 @@ export class Transcripts extends Context.Service<
           )
         },
         setStatus,
+        setup: (threadId) => stored("read a worktree's setup")(savedSetup(threadId)),
+        showSetup: (threadId, running) =>
+          threadLock.step(threadId, {
+            check: Effect.void,
+            save: () => Effect.void,
+            apply: () =>
+              Effect.suspend(() => {
+                runningSetups.set(threadId, running)
+
+                return publishSetup(threadId, running).pipe(Effect.asVoid)
+              }),
+          }),
+        dropSetup: (threadId) =>
+          threadLock.step(threadId, {
+            check: Effect.void,
+            save: () => Effect.void,
+            apply: () =>
+              Effect.suspend(() =>
+                runningSetups.delete(threadId)
+                  ? publishSetup(threadId, null).pipe(Effect.asVoid)
+                  : Effect.void,
+              ),
+          }),
+        saveSetup: (threadId, finished) =>
+          threadLock
+            .step(threadId, {
+              check: Effect.void,
+              save: () =>
+                writing(
+                  sql`UPDATE worktree_setup SET run = ${encodeSetup(finished)} WHERE thread_id = ${threadId}`,
+                ),
+              apply: () =>
+                Effect.suspend(() => {
+                  runningSetups.delete(threadId)
+
+                  return publishSetup(threadId, finished).pipe(Effect.asVoid)
+                }),
+            })
+            .pipe(stored("save a worktree's setup")),
         remove: Effect.fn("Transcripts.remove")(function* (threadId, deletes) {
           yield* threadLock.step(threadId, {
             check: Effect.void,
@@ -1735,6 +1826,7 @@ export class Transcripts extends Context.Service<
                 yield* sql`DELETE FROM thread_turn WHERE thread_id = ${threadId}`
                 yield* sql`DELETE FROM thread_queued_message WHERE thread_id = ${threadId}`
                 yield* sql`DELETE FROM visualization WHERE thread_id = ${threadId}`
+                yield* sql`DELETE FROM worktree_setup WHERE thread_id = ${threadId}`
                 yield* Effect.all(deletes, { concurrency: 1, discard: true })
               }).pipe(sql.withTransaction),
             apply: () =>

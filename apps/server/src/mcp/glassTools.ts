@@ -190,7 +190,12 @@ const ListThreadPlaces = Tool.make("list_thread_places", {
   success: Schema.Struct({
     local: Schema.Struct({
       harnesses: Schema.Array(AgentHarness),
-      localCheckouts: Schema.Array(LocalCheckout),
+      localCheckouts: Schema.Array(
+        Schema.Struct({
+          repository: LocalCheckout.fields.repository,
+          path: LocalCheckout.fields.path,
+        }),
+      ),
     }),
     sandboxProviders: Schema.Array(SandboxProviderInfo),
     followedRepositories: Schema.Array(FollowedRepository),

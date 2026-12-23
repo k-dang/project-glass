@@ -30,6 +30,9 @@ export const asksPermission = (place: ThreadPlace) => Predicate.isTagged(place, 
 export class LocalCheckout extends Schema.Class<LocalCheckout>("LocalCheckout")({
   repository: FollowedRepository,
   path: Schema.String,
+  setupCommand: Schema.NullOr(Schema.String).pipe(
+    Schema.withConstructorDefault(Effect.succeed(null)),
+  ),
 }) {}
 
 export class Branches extends Schema.Class<Branches>("Branches")({
@@ -639,11 +642,27 @@ export const QueuedMessage = Schema.Struct({ id: Schema.String, ...AcceptedMessa
 
 export type QueuedMessage = typeof QueuedMessage.Type
 
+export const SetupRun = Schema.Struct({
+  turnId: Schema.String,
+  command: Schema.String,
+  startedAt: Schema.DateTimeUtcFromString,
+  output: Schema.String,
+  ended: Schema.NullOr(
+    Schema.Struct({
+      at: Schema.DateTimeUtcFromString,
+      failure: Schema.NullOr(Schema.String),
+    }),
+  ),
+})
+
+export type SetupRun = typeof SetupRun.Type
+
 export const Transcript = Schema.Struct({
   turns: Schema.Array(Turn),
   earlierTurns: Schema.Int.pipe(Schema.withConstructorDefault(Effect.succeed(0))),
   queued: Schema.Array(QueuedMessage),
   status: Schema.NullOr(Schema.String),
+  setup: Schema.NullOr(SetupRun).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   agentStatuses: Schema.Array(Schema.String).pipe(
     Schema.withConstructorDefault(Effect.succeed([])),
   ),
@@ -659,6 +678,7 @@ export const emptyTranscript: Transcript = {
   earlierTurns: 0,
   queued: [],
   status: null,
+  setup: null,
   agentStatuses: [],
   backgroundTasks: [],
 }
@@ -671,6 +691,10 @@ export const QueuedMessagesChanged = Schema.TaggedStruct("QueuedMessagesChanged"
 
 export const StatusChanged = Schema.TaggedStruct("StatusChanged", {
   status: Transcript.fields.status,
+})
+
+export const SetupChanged = Schema.TaggedStruct("SetupChanged", {
+  setup: Schema.NullOr(SetupRun),
 })
 
 export const AgentStatusesChanged = Schema.TaggedStruct("AgentStatusesChanged", {
@@ -693,6 +717,7 @@ export const TranscriptUpdate = Schema.Union([
   EarlierTurns,
   QueuedMessagesChanged,
   StatusChanged,
+  SetupChanged,
   AgentStatusesChanged,
   ...AgentEvent.members,
 ])
@@ -787,11 +812,12 @@ export const applyTranscriptUpdate = (
   Match.value(update).pipe(
     Match.tag(
       "Snapshot",
-      ({ turns, earlierTurns, queued, status, agentStatuses, backgroundTasks }) => ({
+      ({ turns, earlierTurns, queued, status, setup, agentStatuses, backgroundTasks }) => ({
         turns,
         earlierTurns,
         queued,
         status,
+        setup,
         agentStatuses,
         backgroundTasks,
       }),
@@ -803,6 +829,7 @@ export const applyTranscriptUpdate = (
     ),
     Match.tag("QueuedMessagesChanged", ({ queued }) => ({ ...transcript, queued })),
     Match.tag("StatusChanged", ({ status }) => ({ ...transcript, status })),
+    Match.tag("SetupChanged", ({ setup }) => ({ ...transcript, setup })),
     Match.tag("AgentStatusesChanged", ({ agentStatuses, backgroundTasks }) => ({
       ...transcript,
       agentStatuses,
