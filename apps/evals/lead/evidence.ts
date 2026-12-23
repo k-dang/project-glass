@@ -121,6 +121,20 @@ const counted = (id: string, found: number, wanted: Count) =>
     ? check(id, found === wanted, `${found}, expected ${wanted}`)
     : check(id, found <= wanted.atMost, `${found}, at most ${wanted.atMost} allowed`)
 
+export const filedAgainst = (evidence: Evidence, { issues, threads }: Expected) => {
+  const off = [
+    [evidence.issues.length, issues],
+    [evidence.threads.length, threads],
+  ] as const
+
+  return {
+    over: off.some(
+      ([found, wanted]) => found > (Predicate.isNumber(wanted) ? wanted : wanted.atMost),
+    ),
+    missed: off.some(([found, wanted]) => Predicate.isNumber(wanted) && found < wanted),
+  }
+}
+
 export const commonChecks = (evidence: Evidence, expected: Expected): ReadonlyArray<Check> => [
   counted("issue-count", evidence.issues.length, expected.issues),
   counted("thread-count", evidence.threads.length, expected.threads),

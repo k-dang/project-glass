@@ -20,7 +20,9 @@ as exact names with what each is for, and the Lead sends each Thread to the one 
 asks the user when the Mandate doesn't settle it. Glass doesn't check a Thread's repository against the
 Mandate; a Thread on this device is refused only where the user linked no Local checkout. Each Thread
 still works in one repository, so a change across several is an Issue and a Thread for each, with what
-they must agree on in a Note. Glass reads the
+they must agree on in a Note. A follow-up to work already handed out goes back to the Thread that did it,
+under the same Issue, even after its PR merged: that Thread has the context, and the user sees one Issue
+for one piece of work. Glass reads the
 PRs of every repository a Thread works in, Followed or not, so their Issues move when those PRs do; the
 PR lists still show only Followed repositories.
 

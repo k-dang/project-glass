@@ -9,6 +9,8 @@ import {
   listValues,
   localPlace,
   MANDATE_NOTE,
+  Merge,
+  PullRequestRef,
   RULES_NOTE,
   RPC_PATH,
   threadLists,
@@ -29,7 +31,8 @@ import { VIEWER } from "../../server/test/fakePullRequest"
 import { gitIn } from "../../server/test/gitRepositories"
 import { listenLocally } from "../../server/test/ports"
 import { testConfig, testServer } from "../../server/test/testServer"
-import { cases, keepsWorking } from "./cases"
+import { cases } from "./cases"
+import { keepsWorking } from "./caseSteps"
 import type { Evidence } from "./evidence"
 import { Reported, ScriptedTurn, Steered, type Step } from "./scriptedAgent"
 import { createWorld, OWNER, REPO, seedRepository } from "./world"
@@ -214,6 +217,13 @@ const run = Effect.gen(function* () {
     for (const { threadId, standing } of standings) threadStandings.set(threadId, standing._tag)
   })
 
+  const seenMerged = new Set<number>()
+
+  yield* follow(client.WatchThreadPullRequests().pipe(listValues), (pullRequests) => {
+    for (const { ref, state } of pullRequests)
+      if (Predicate.isTagged(state, "Merged")) seenMerged.add(ref.number)
+  })
+
   const settled = (atLeast: number) =>
     live.transcript.turns.length >= atLeast &&
     live.transcript.turns.every(({ ended, parts }) => ended !== null || parts.some(asksUser)) &&
@@ -227,6 +237,7 @@ const run = Effect.gen(function* () {
     live.issues.every(
       ({ standing }) => !Predicate.isTagged(standing, "InProgress") || !standing.review?.pending,
     ) &&
+    world.pullRequests().every(({ number, merged }) => !merged || seenMerged.has(number)) &&
     Date.now() - changedAt > QUIET_MS
 
   const stopOn = Effect.suspend(() => {
@@ -270,11 +281,31 @@ const run = Effect.gen(function* () {
 
   const snapshots: Array<Evidence["snapshots"][number]> = []
 
-  for (const message of picked.steps) {
+  for (const step of picked.steps) {
     const before = live.transcript.turns.length
 
-    yield* client.SendMessage({ threadId: thread.id, message, images: [], feedback: [] })
-    yield* settle(before + 1)
+    if (Predicate.isString(step)) {
+      yield* client.SendMessage({
+        threadId: thread.id,
+        message: step,
+        images: [],
+        feedback: [],
+      })
+      yield* settle(before + 1)
+    } else {
+      const merging = world.merge(step.merge)
+
+      if (merging !== undefined)
+        yield* client.MergePullRequest({
+          pullRequestId: merging.id,
+          pullRequest: new PullRequestRef({ owner: OWNER, repo: REPO, number: step.merge }),
+          revision: merging.revision,
+          action: Merge.make({ method: "squash" }),
+        })
+
+      yield* settle(before)
+    }
+
     snapshots.push({
       leadTurns: live.transcript.turns.length,
       threads: threadsNow(),
