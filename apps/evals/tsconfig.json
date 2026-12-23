@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["lead", "vite.config.ts"],
+  "include": ["lead", "tour", "report.ts", "vite.config.ts"],
   "exclude": ["lead/shelf", "lead/shelf-api"]
 }
