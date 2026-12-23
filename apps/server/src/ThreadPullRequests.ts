@@ -257,7 +257,6 @@ export class ThreadPullRequests extends Context.Service<
   ThreadPullRequests,
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<ThreadPullRequest>>
-    readonly saves: () => Stream.Stream<void>
     readonly ofThread: (threadId: string) => Effect.Effect<ReadonlyArray<ThreadPullRequest>>
   }
 >()("@glass/server/ThreadPullRequests") {
@@ -278,7 +277,7 @@ export class ThreadPullRequests extends Context.Service<
         FROM thread_pull_request
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
-      const saved = yield* SubscriptionRef.make(
+      const saved = yield* Ref.make(
         byKey(
           stored.map(({ owner, repo, number, ...pullRequest }) => ({
             ...pullRequest,
@@ -291,11 +290,7 @@ export class ThreadPullRequests extends Context.Service<
 
       const threadsAtStart = Option.getOrElse(atStart, () => [])
 
-      const foundAtStart = listOf(
-        threadsAtStart,
-        yield* mirror.saved,
-        yield* SubscriptionRef.get(saved),
-      )
+      const foundAtStart = listOf(threadsAtStart, yield* mirror.saved, yield* Ref.get(saved))
 
       // WARNING: list only once kept; a listed PR can settle its Thread, which can then be removed.
       yield* issues
@@ -337,7 +332,7 @@ export class ThreadPullRequests extends Context.Service<
         ended: Ended,
       ) =>
         savedLock.step({
-          check: SubscriptionRef.get(saved).pipe(
+          check: Ref.get(saved).pipe(
             Effect.map((before) => pullRequestsToSave(current, visited, mirrored, ended, before)),
           ),
           save: (found) =>
@@ -345,21 +340,16 @@ export class ThreadPullRequests extends Context.Service<
               sql.withTransaction(
                 Effect.forEach(
                   found,
-                  ({ threadId, ref, branch, url, title, openedAt, ended: end }) => {
-                    const opened = DateTime.formatIso(openedAt)
-
-                    return sql`
+                  ({ threadId, ref, branch, url, title, openedAt, ended: end }) => sql`
                     INSERT INTO thread_pull_request
-                      (thread_id, owner, repo, number, branch, url, title, opened_at, ended, subscribed)
+                      (thread_id, owner, repo, number, branch, url, title, opened_at, ended)
                     SELECT id, ${ref.owner}, ${ref.repo}, ${ref.number}, ${branch}, ${url}, ${title},
-                      ${opened}, ${end === null ? null : encodeEnded(end)},
-                      COALESCE(subscribed_through >= ${opened}, 0)
+                      ${DateTime.formatIso(openedAt)}, ${end === null ? null : encodeEnded(end)}
                     FROM thread WHERE id = ${threadId}
                     ON CONFLICT DO UPDATE
                     SET branch = excluded.branch, url = excluded.url, title = excluded.title,
                       ended = excluded.ended
-                  `
-                  },
+                  `,
                   { concurrency: 1, discard: true },
                 ),
               ),
@@ -370,10 +360,7 @@ export class ThreadPullRequests extends Context.Service<
               Effect.andThen(
                 found.length === 0
                   ? Effect.void
-                  : SubscriptionRef.update(
-                      saved,
-                      (before): Saved => new Map([...before, ...byKey(found)]),
-                    ),
+                  : Ref.update(saved, (before): Saved => new Map([...before, ...byKey(found)])),
               ),
             ),
         })
@@ -387,12 +374,9 @@ export class ThreadPullRequests extends Context.Service<
           const last = yield* Ref.get(asked)
           const before = last?.mirrored === mirrored ? last.keys : new Set<string>()
 
-          const lookups = endedLookups(
-            current,
-            visited,
-            mirrored,
-            yield* SubscriptionRef.get(saved),
-          ).filter((lookup) => !before.has(lookupKey(lookup)))
+          const lookups = endedLookups(current, visited, mirrored, yield* Ref.get(saved)).filter(
+            (lookup) => !before.has(lookupKey(lookup)),
+          )
 
           const ended =
             lookups.length === 0
@@ -415,7 +399,7 @@ export class ThreadPullRequests extends Context.Service<
           )
         }
 
-        const found = listOf(current, mirrored, yield* SubscriptionRef.get(saved))
+        const found = listOf(current, mirrored, yield* Ref.get(saved))
 
         const kept = yield* issues.keepPullRequests(issuePullRequests(current, found)).pipe(
           Effect.as(true),
@@ -438,7 +422,6 @@ export class ThreadPullRequests extends Context.Service<
 
       return ThreadPullRequests.of({
         watch: () => SubscriptionRef.changes(listed).pipe(Stream.changesWith(sameList)),
-        saves: () => SubscriptionRef.changes(saved).pipe(Stream.map(() => undefined)),
         ofThread: (threadId) =>
           SubscriptionRef.get(listed).pipe(
             Effect.map((all) => all.filter((pr) => pr.threadId === threadId)),

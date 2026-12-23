@@ -21,6 +21,7 @@ import {
   type FeedbackNote,
   type PermissionMode,
   type PlaceTag,
+  type PullRequestRef,
   type RequestAnswer,
   SandboxPlace,
   type SentMessage,
@@ -769,6 +770,12 @@ export const groupThreads = (
 
 export const subscriptionsAtom = Atom.family((subscriber: string) =>
   watchBackend((backend) => backend.WatchSubscriptions({ subscriber })),
+)
+
+export const subscribeToPullRequestAtom = Atom.family((threadId: string) =>
+  backendRuntime.fn((pullRequest: PullRequestRef) =>
+    Backend.use((backend) => backend.SubscribeToPullRequest({ threadId, pullRequest })),
+  ),
 )
 
 export const endSubscriptionAtom = Atom.family((subscriber: string) =>

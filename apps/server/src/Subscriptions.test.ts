@@ -7,18 +7,15 @@ import {
   PullRequestSubject,
   type Subscription,
 } from "@glass/contracts"
-import { Context, DateTime, Deferred, Effect, Layer, Predicate, Stream } from "effect"
-import { SqlClient } from "effect/sql"
-import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
-import { VIEWER } from "../test/fakePullRequest"
+import { Context, DateTime, Effect, Layer, Predicate } from "effect"
 import {
   fail,
   failed,
-  kindsTold,
-  minutesFromNow,
+  failedRuns,
+  pass,
   subscribe,
   subscribeArguments,
+  told,
 } from "../test/pullRequestUpdates"
 import {
   calledBy,
@@ -37,18 +34,11 @@ import {
   startUsersTurn,
   subscriptionServices,
 } from "../test/subscriptionStore"
-import {
-  greeterPullRequest,
-  pullRequestFor,
-  threadWithPullRequest,
-} from "../test/threadWithPullRequest"
+import { greeterPullRequest, threadWithPullRequest } from "../test/threadWithPullRequest"
 import { EventLog } from "./EventLog"
-import { SubscribeToOpenedPullRequests } from "./SubscribeToOpenedPullRequests"
 import { Subscriptions } from "./Subscriptions"
-import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Continues } from "./updateDelivery"
 import { watchSettledIds } from "../test/standings"
-import { moveBranch } from "../test/syntheticCheckout"
 import { until } from "../test/until"
 
 type Fixture = Effect.Success<typeof threadsFixture>
@@ -59,7 +49,8 @@ const subscriptionsOf = (
   arrived: (subscriptions: ReadonlyArray<Subscription>) => boolean,
 ) => until(f.client.WatchSubscriptions({ subscriber: threadId }), arrived)
 
-const greeter = (number: number) => ({ owner: "glass-demo", repo: "greeter", number })
+const greeter = (number: number) =>
+  new PullRequestRef({ owner: "glass-demo", repo: "greeter", number })
 
 const followingGreeter = Effect.gen(function* () {
   const f = yield* threadsFixture
@@ -69,64 +60,111 @@ const followingGreeter = Effect.gen(function* () {
   return f
 })
 
+const watchedPullRequest = Effect.gen(function* () {
+  const f = yield* threadWithPullRequest
+  const watcher = yield* f.start(subscribe("Watch it", f.pullRequest, ["PullRequestMerged"]))
+  yield* f.transcript(watcher.id, settled(1))
+  yield* f.client.ListPullRequests()
+
+  return f
+})
+
+it.live("tells a Thread what stands on its PR once the user subscribes it", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+    fail(f.pullRequest, failed("lint"))
+
+    yield* f.client.SubscribeToPullRequest({ threadId: f.thread.id, pullRequest: greeter(7) })
+    const [, update] = yield* f.transcript(f.thread.id, settled(2))
+
+    assert.deepStrictEqual(failedRuns(update), ["https://ci.test/lint/1"])
+  }),
+)
+
 it.live(
-  "subscribes a Thread once to the PR it opens, so the user's comment there reaches it, but not to one opened before the Thread began",
+  "tells a Thread the user subscribes to a PR Glass already reads what stands on it, and nothing older",
   () =>
     Effect.gen(function* () {
-      const f = yield* threadWithPullRequest
-      const [own] = yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 1)
-
-      f.pullRequest.addComment({
-        author: VIEWER.login,
-        bodyHtml: "Add a test",
-        createdAt: yield* minutesFromNow(1),
-      })
+      const f = yield* watchedPullRequest
+      fail(f.pullRequest, failed("lint", 1))
       yield* f.client.ListPullRequests()
+      pass(f.pullRequest)
+      yield* f.client.ListPullRequests()
+      fail(f.pullRequest, failed("lint", 2))
+      yield* f.client.ListPullRequests()
+
+      yield* f.client.SubscribeToPullRequest({ threadId: f.thread.id, pullRequest: greeter(7) })
       const [, update] = yield* f.transcript(f.thread.id, settled(2))
 
-      yield* f.client.EndSubscription({ subscriber: f.thread.id, subscriptionId: own?.id ?? "" })
-      const earlier = yield* pullRequestFor(f, 8, undefined, { createdAt: "2026-01-01T00:00:00Z" })
-
-      for (const number of [9, 10]) {
-        const { thread } = yield* pullRequestFor(f, number)
-        yield* subscriptionsOf(f, thread.id, (all) => all.length === 1)
-      }
-
-      assert.deepStrictEqual(kindsTold(update), [["greeter#7", "UserComment"]])
-      assert.deepStrictEqual(yield* subscriptionsOf(f, f.thread.id, () => true), [])
-      assert.deepStrictEqual(yield* subscriptionsOf(f, earlier.thread.id, () => true), [])
+      assert.deepStrictEqual(failedRuns(update), ["https://ci.test/lint/2"])
     }),
 )
 
-it.live("subscribes a Thread to a PR it finds after a newer one", () =>
+it.live("tells a Thread each review thread still open, though Glass logged them apart", () =>
   Effect.gen(function* () {
-    const f = yield* threadWithPullRequest
-    yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 1)
+    const f = yield* watchedPullRequest
 
-    f.github.seedPullRequest({
-      ...greeterPullRequest(6, "feature/earlier"),
-      createdAt: DateTime.formatIso(f.thread.createdAt),
-    })
-    moveBranch(f.worktree(f.thread.id), { visited: ["feature/earlier"] })
-    yield* f.send(f.thread.id, "Go on")
+    for (const path of ["src/greet.ts", "README.md"]) {
+      f.pullRequest.addReviewThread({
+        path,
+        line: 3,
+        comments: [{ author: "alice", authorAssociation: "MEMBER", bodyHtml: "<p>Reword.</p>" }],
+      })
+      yield* f.client.ListPullRequests()
+    }
 
-    yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 2)
+    yield* f.client.SubscribeToPullRequest({ threadId: f.thread.id, pullRequest: greeter(7) })
+    const [, update] = yield* f.transcript(f.thread.id, settled(2))
+
+    const paths = told(update)?.flatMap(({ events }) =>
+      events.flatMap((event) =>
+        Predicate.isTagged(event, "ReviewFeedback")
+          ? event.reviewThreads.map(({ path }) => path)
+          : [],
+      ),
+    )
+
+    assert.deepStrictEqual(paths, ["src/greet.ts", "README.md"])
   }),
 )
 
-it.live("subscribes a Thread to a PR Glass quit before saving", () =>
+it.live("tells a Thread what stands on its PR even if Glass never logged it", () =>
   Effect.gen(function* () {
-    const f = yield* threadWithPullRequest
-    yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 1)
-    yield* f.quit
+    const f = yield* watchedPullRequest
+    fail(f.pullRequest)
+    yield* f.client.ListPullRequests()
+    fail(f.pullRequest, failed("lint"))
+    yield* f.client.ListPullRequests()
 
-    const database = new DatabaseSync(join(f.home, ".project-glass", "glass.db"))
-    database.exec("DELETE FROM thread_pull_request; DELETE FROM subscription")
-    database.close()
+    yield* f.client.SubscribeToPullRequest({ threadId: f.thread.id, pullRequest: greeter(7) })
+    const [, update] = yield* f.transcript(f.thread.id, settled(2))
 
-    const client = yield* f.restart
-    yield* subscriptionsOf({ ...f, client }, f.thread.id, (all) => all.length === 1)
+    assert.deepStrictEqual(failedRuns(update), ["https://ci.test/lint/1"])
   }),
+)
+
+it.live(
+  "lets the user subscribe a Thread only to its own open PR, and not once it is Settled",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadWithPullRequest
+
+      const refused = (number: number) =>
+        f.client
+          .SubscribeToPullRequest({ threadId: f.thread.id, pullRequest: greeter(number) })
+          .pipe(
+            Effect.flip,
+            Effect.map(({ message }) => message),
+          )
+
+      const another = yield* refused(8)
+      yield* f.client.SettleThread({ threadId: f.thread.id })
+      const whenSettled = yield* refused(7)
+
+      assert.strictEqual(another, "glass-demo/greeter#8 isn't an open PR of this Thread.")
+      assert.strictEqual(whenSettled, "This Thread is Settled. Bring it back or write to it first.")
+      assert.isEmpty(yield* subscriptionsOf(f, f.thread.id, () => true))
+    }),
 )
 
 it.live("ends a Thread's Subscriptions when the user settles it", () =>
@@ -238,53 +276,10 @@ const storeInAUsersTurn = Effect.gen(function* () {
 const askedIn = (turnId: string | null) => ({ threadId: "thread", turnId })
 
 const greeterSeven = {
-  subject: Effect.succeed(PullRequestSubject.make({ pullRequest: new PullRequestRef(greeter(7)) })),
+  subject: Effect.succeed(PullRequestSubject.make({ pullRequest: greeter(7) })),
   kinds: ["ChecksFailed" as const],
   note: "Keep it green",
 }
-
-it.effect("subscribes no Thread that was removed while Glass subscribed another", () =>
-  Effect.gen(function* () {
-    const database = yield* databaseWithAThread
-    const sql = Context.get(database, SqlClient.SqlClient)
-    const followed: string[] = []
-    const last = yield* Deferred.make<void>()
-
-    for (const [index, threadId] of ["first", "removed", "last"].entries())
-      yield* sql`
-        INSERT INTO thread_pull_request ${sql.insert({
-          thread_id: threadId,
-          ...greeter(7),
-          branch: "feature/greet",
-          url: "https://github.com/glass-demo/greeter/pull/7",
-          title: "Greet by name",
-          opened_at: `2026-12-01T10:0${index}:00.000Z`,
-          subscribed: 0,
-        })}
-      `
-
-    yield* Layer.build(
-      SubscribeToOpenedPullRequests.pipe(
-        Layer.provide([
-          Layer.succeedContext(database),
-          Layer.mock(ThreadPullRequests)({ saves: () => Stream.make(undefined) }),
-          Layer.mock(Subscriptions)({
-            follow: (threadId) =>
-              Effect.gen(function* () {
-                followed.push(threadId)
-                yield* sql`DELETE FROM thread_pull_request WHERE thread_id = 'removed'`
-
-                if (threadId === "last") yield* Deferred.succeed(last, undefined)
-              }).pipe(Effect.orDie),
-          }),
-        ]),
-      ),
-    )
-
-    yield* Deferred.await(last)
-    assert.deepStrictEqual(followed, ["first", "last"])
-  }),
-)
 
 it.effect("refuses a Subscription asked for by a Turn Glass has no record of", () =>
   Effect.gen(function* () {
@@ -342,7 +337,7 @@ it.effect("tells a Subscription made again only the Events from then on", () =>
       {
         subject: "glass-demo/greeter#7",
         event: PullRequestClosedEvent.make({
-          pullRequest: new PullRequestRef(greeter(7)),
+          pullRequest: greeter(7),
           closedAt: DateTime.makeUnsafe("2026-11-20T00:00:00Z"),
         }),
       },

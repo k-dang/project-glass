@@ -431,6 +431,10 @@ export class GlassRpcs extends RpcGroup.make(
     error: ThreadError,
     stream: true,
   }),
+  Rpc.make("SubscribeToPullRequest", {
+    payload: { threadId: Schema.String, pullRequest: PullRequestRef },
+    error: ThreadError,
+  }),
   Rpc.make("EndSubscription", {
     payload: { subscriber: Schema.String, subscriptionId: Schema.String },
     error: ThreadError,

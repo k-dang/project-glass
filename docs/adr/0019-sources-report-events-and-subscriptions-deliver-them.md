@@ -41,13 +41,17 @@ A user's comment counts as the user having written to the subscriber, so it lets
 gave up try again. Delivery knows this from the kind of Event, as it knows which kinds end a
 Subscription.
 
-Glass subscribes a Thread to each PR opened after the Thread began from a branch its folder has had
-checked out. Leaving that to the agent wasn't dependable, as Claude Code's Auto mode can refuse the
-tool call. Git's reflog for the folder's `HEAD` names those branches, so Glass finds every PR of a
-Turn that opened several, without reading the agent's commands and their output for them. It misses a
-PR from a branch the folder never had checked out, such as one from a subagent's own worktree. Glass
-saves each PR it finds with the Thread and subscribes once per PR, so a Subscription the agent ended
-stays ended.
+A Thread follows its own PR only when the user says so, with the toggle on the PR in the Thread's
+details or by asking its agent, so the user decides which PRs start Turns. The toggle subscribes the
+Thread without its agent, as Claude Code's Auto mode can refuse the tool call. If Glass already
+reads the PR, no reply can carry what stands, so the cursor starts before the logged Events that
+last told it, and the first Update can also tell what happened since. Glass logs again what stands
+but is no longer in the log. Otherwise the first read reports it.
+
+Glass finds a Thread's PRs from the branches its folder has had checked out. Git's reflog for the
+folder's `HEAD` names those branches, so Glass finds every PR of a Turn that opened several, without
+reading the agent's commands and their output for them. It misses a PR from a branch the folder never
+had checked out, such as one from a subagent's own worktree.
 
 ## Considered options
 
