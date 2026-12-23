@@ -50,7 +50,6 @@ export const PULL_REQUEST_QUERY = `query PullRequest($owner: String!, $name: Str
       headRefName
       baseRefOid
       headRefOid
-      updatedAt
       bodyHTML
       ${REACTION_GROUPS}
       viewerDidAuthor
@@ -76,7 +75,7 @@ export const PULL_REQUEST_STATUS_QUERY = `query PullRequestStatus($id: ID!) {
 
 export const TOUR_INPUT_QUERY = `query TourInput($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) { id title body baseRefOid headRefOid }
+    pullRequest(number: $number) { id title body baseRefOid headRefOid updatedAt }
   }
 }`
 
@@ -91,6 +90,7 @@ export const TourInputResponse = GraphQLResponse(
             body: Schema.String,
             baseRefOid: Schema.String,
             headRefOid: Schema.String,
+            updatedAt: Schema.DateTimeUtcFromString,
           }),
         ),
       }),
@@ -145,7 +145,6 @@ const PullRequestData = Schema.Struct({
           headRefName: Schema.String,
           baseRefOid: Schema.String,
           headRefOid: Schema.String,
-          updatedAt: Schema.DateTimeUtcFromString,
           bodyHTML: Schema.String,
           reactionGroups: Schema.NullOr(GitHubReactionGroups),
           viewerDidAuthor: Schema.Boolean,

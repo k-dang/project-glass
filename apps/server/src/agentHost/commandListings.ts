@@ -322,13 +322,7 @@ const configuredPiSources = (
 
 const stamp = (fs: FileSystem.FileSystem, path: string, seen: Set<string>): Effect.Effect<string> =>
   Effect.gen(function* () {
-    const real = yield* fs.realPath(path).pipe(Effect.option)
-
-    if (Option.isNone(real) || seen.has(real.value)) return `${path}:missing`
-
-    seen.add(real.value)
-
-    const info = yield* fs.stat(real.value).pipe(Effect.option)
+    const info = yield* fs.stat(path).pipe(Effect.option)
 
     if (Option.isNone(info)) return `${path}:missing`
 
@@ -339,6 +333,12 @@ const stamp = (fs: FileSystem.FileSystem, path: string, seen: Set<string>): Effe
 
     if (info.value.type !== "Directory")
       return `${path}:${info.value.type}:${modified}:${info.value.size}`
+
+    const real = yield* fs.realPath(path).pipe(Effect.option)
+
+    if (Option.isNone(real) || seen.has(real.value)) return `${path}:missing`
+
+    seen.add(real.value)
 
     const entries = yield* fs.readDirectory(real.value).pipe(Effect.orElseSucceed(() => []))
 
