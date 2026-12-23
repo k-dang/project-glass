@@ -20,7 +20,9 @@ or its branch moved past its report since the last one reported, or a Turn someo
 since then. A Thread wakes by itself for an Update or for background work that ended,
 and a finish after only those, with the report as it was, would spend the starter a Turn to learn
 nothing; a Lead that heard about every such finish also gave up on its Thread after three, holding
-back the news that came next. An Agent review reports `AgentReviewFinished` once the review is
+back the news that came next. The Event carries the Thread's Report, or that it wrote none, only when
+that differs from what its last Event to carry one said, so answering messages doesn't tell the same
+Report again. An Agent review reports `AgentReviewFinished` once the review is
 written and `AgentReviewFailed` with the reason, also when Glass quit while it ran, and both end its
 Subscription: reviewing again is new work and gets a Subscription of its own. An Agent review the
 user cancelled reports nothing, even when an earlier review is still saved. A started Thread's

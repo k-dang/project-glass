@@ -101,6 +101,7 @@ export class EventLog extends Context.Service<
       source: EventSource,
       subject: string,
       kind: EventKind,
+      carrying?: string,
     ) => Effect.Effect<Option.Option<Event>, EventLogError>
     readonly changes: Stream.Stream<unknown>
   }
@@ -208,11 +209,16 @@ export class EventLog extends Context.Service<
                   Effect.map((rows) => new Set(rows.map((row) => row.once))),
                 ),
               ),
-        last: (source, subject, kind) =>
+        last: (source, subject, kind, carrying) =>
           unavailable(
             sql`
               SELECT ${columns} FROM event
-              WHERE source = ${source} AND subject = ${subject} AND kind = ${kind}
+              WHERE ${sql.and([
+                sql`source = ${source} AND subject = ${subject} AND kind = ${kind}`,
+                ...(carrying === undefined
+                  ? []
+                  : [sql`json_extract(payload, ${`$.${carrying}`}) IS NOT NULL`]),
+              ])}
               ORDER BY id DESC LIMIT 1
             `.pipe(
               Effect.flatMap(readable),

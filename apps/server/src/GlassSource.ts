@@ -12,7 +12,6 @@ import {
   type ThreadPullRequest,
   ThreadPullRequestClosedEvent,
   ThreadPullRequestMergedEvent,
-  type ThreadReport,
   ThreadWaitingEvent,
   type TurnEnd,
   type TurnEnding,
@@ -22,7 +21,7 @@ import { withUnit } from "./wideEvents"
 import { AgentReviews } from "./AgentReviews"
 import { glassWentAway } from "./cutOffTurns"
 import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
-import { Reports } from "./Reports"
+import { Reports, sameStanding } from "./Reports"
 import { StartedWork } from "./StartedWork"
 import { Subscriptions } from "./Subscriptions"
 import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
@@ -65,11 +64,6 @@ const isTold = (event: Event): event is ToldEvent =>
   Predicate.isTagged(event, "ThreadFinished") ||
   Predicate.isTagged(event, "ThreadFailed") ||
   Predicate.isTagged(event, "AgentReviewFinished")
-
-const reportStanding = (report: ThreadReport | null | undefined) =>
-  report != null && Predicate.isTagged(report, "Written")
-    ? `${DateTime.formatIso(report.report.writtenAt)}:${report.outdated}`
-    : null
 
 const endedPullRequestEvents = (
   { ref: pullRequest, state, threadId }: ThreadPullRequest,
@@ -150,30 +144,31 @@ export const GlassSource = Layer.effectDiscard(
         Effect.andThen(reports.standing(threadId)),
       )
 
+    const lastFinish = (threadId: string, carrying?: "report") =>
+      eventLog
+        .last("glass", threadId, "ThreadFinished", carrying)
+        .pipe(Effect.map(Option.filter((event) => Predicate.isTagged(event, "ThreadFinished"))))
+
     const passedOver = new Map<string, string>()
 
     const finishWithNews = Effect.fnUntraced(function* (
       once: string,
       turn: { readonly threadId: string; readonly name: string; readonly endedAt: DateTime.Utc },
     ) {
-      const [backgrounded, report, last] = yield* Effect.all(
+      const [backgrounded, report, last, lastTold] = yield* Effect.all(
         [
           transcripts.backgroundedNow,
           reportAfter(turn.threadId),
-          eventLog
-            .last("glass", turn.threadId, "ThreadFinished")
-            .pipe(
-              Effect.map(Option.filter((event) => Predicate.isTagged(event, "ThreadFinished"))),
-            ),
+          lastFinish(turn.threadId),
+          lastFinish(turn.threadId, "report"),
         ],
         { concurrency: "unbounded" },
       )
 
-      const reportMoved =
-        Option.isNone(last) || reportStanding(last.value.report) !== reportStanding(report)
-
-      const wroteReport =
-        reportMoved && report !== null && Predicate.isTagged(report, "Written") && !report.outdated
+      const told = Option.getOrNull(lastTold)?.report ?? null
+      const untold = report === null || sameStanding(report, told) ? null : report
+      const reportMoved = untold !== null && Predicate.isTagged(untold, "Written")
+      const wroteReport = reportMoved && !untold.outdated
 
       const waitsOnBackgroundWork = backgrounded.has(turn.threadId) && !wroteReport
 
@@ -192,7 +187,7 @@ export const GlassSource = Layer.effectDiscard(
       return {
         subject: turn.threadId,
         once,
-        event: ThreadFinishedEvent.make(report === null ? turn : { ...turn, report }),
+        event: ThreadFinishedEvent.make(untold === null ? turn : { ...turn, report: untold }),
       }
     })
 

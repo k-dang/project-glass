@@ -63,7 +63,7 @@ export const standingOf = (
 
 const sameStandings = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, ThreadReport))
 
-const sameStanding = Schema.toEquivalence(Schema.NullOr(ThreadReport))
+export const sameStanding = Schema.toEquivalence(Schema.NullOr(ThreadReport))
 
 const ReportJson = Schema.fromJsonString(Report)
 

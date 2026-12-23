@@ -292,6 +292,36 @@ it.live(
     }),
 )
 
+it.live("tells a started Thread's Report once, however many messages it answers after it", () =>
+  Effect.gen(function* () {
+    const f = yield* startedThreadWithPullRequest()
+    const { recorded } = yield* recordedFinishes(f)
+    const { events } = yield* eventsTool(f)
+    const call = callsFrom(f, f.thread.id)
+
+    yield* recorded(1)
+    yield* call(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
+    yield* recorded(2)
+    yield* f.send(f.thread.id, "Why did you settle?")
+    yield* recorded(3)
+    yield* f.send(f.thread.id, "Will it happen again?")
+    yield* recorded(4)
+    yield* call(writingReport({ changed: "Kept it open.", checked: [], unchecked: [] }))
+    yield* recorded(5)
+
+    const finishes = (yield* events()).flatMap((event) =>
+      Predicate.isTagged(event, "ThreadFinished") ? [event] : [],
+    )
+
+    assert.deepStrictEqual(
+      finishes
+        .toSorted((a, b) => DateTime.Order(a.endedAt, b.endedAt))
+        .map(({ report }) => (report?._tag === "Written" ? report.report.changed : report?._tag)),
+      [undefined, "Opened the PR.", undefined, undefined, "Kept it open."],
+    )
+  }),
+)
+
 it.live(
   "passes over a started Thread's finish while its background work runs, until it writes a new report",
   () =>
