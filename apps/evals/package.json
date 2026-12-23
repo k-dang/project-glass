@@ -4,7 +4,8 @@
   "description": "Evals of the prompts Glass gives its agents, run on real models",
   "type": "module",
   "scripts": {
-    "lead": "jiti lead/run.ts"
+    "lead": "jiti lead/run.ts",
+    "tour": "jiti tour/run.ts"
   },
   "devDependencies": {
     "@anthropic-ai/claude-agent-sdk": "catalog:",
