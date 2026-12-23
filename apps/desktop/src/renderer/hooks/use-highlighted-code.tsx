@@ -33,7 +33,13 @@ export function useHighlightedCode(value: string, language: string) {
     let cancelled = false
 
     void loadHighlighter(language)
-      .then((highlighter) => highlighter?.highlight(code))
+      .then((highlighter) => {
+        if (cancelled) {
+          return undefined
+        }
+
+        return highlighter?.highlight(code)
+      })
       .then((highlighted) => {
         if (!cancelled && highlighted !== undefined) {
           setPainted({ language, code, lines: paint(highlighted.lines) })
@@ -51,7 +57,14 @@ export function useHighlightedCode(value: string, language: string) {
   }
 
   if (painted !== undefined && painted.language === language && code.startsWith(painted.code)) {
-    return [...painted.lines, code.slice(painted.code.length)]
+    const extra = code.slice(painted.code.length).split("\n")
+    const last = painted.lines.at(-1)
+
+    if (last === undefined) {
+      return extra
+    }
+
+    return [...painted.lines.slice(0, -1), [last, extra[0]], ...extra.slice(1)]
   }
 
   return code.split("\n")

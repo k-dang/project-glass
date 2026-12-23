@@ -2548,6 +2548,66 @@ it("keeps code readable before it scrolls into view and highlights it on arrival
   expect(block.textContent).toBe(code)
 })
 
+it("keeps streamed code on the same numbered line until a newline arrives", async () => {
+  const reveal = new Map<Element, () => void>()
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly notify: (entries: Array<{ isIntersecting: boolean }>) => void) {}
+      observe(element: Element) {
+        reveal.set(element, () => this.notify([{ isIntersecting: true }]))
+      }
+      unobserve(element: Element) {
+        reveal.delete(element)
+      }
+      disconnect() {}
+    },
+  )
+
+  const chunk = Deferred.makeUnsafe<void>()
+
+  mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [
+              {
+                ...runningTurn,
+                parts: [TextPart.make({ text: "```ts\nconst n = 1" })],
+              },
+            ],
+            queued: [],
+            status: null,
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(chunk).pipe(
+                Effect.as(PartAppended.make({ turnId: runningTurn.id, index: 0, text: "2" })),
+              ),
+            ),
+          ),
+          Stream.concat(Stream.never),
+        ),
+    },
+  })
+
+  const block = (await screen.findByText("const n = 1")).closest("pre")!
+  const lines = () => block.querySelectorAll("[data-slot=code-block-line]")
+  reveal.get(block)!()
+  await waitFor(() =>
+    expect(
+      block.querySelectorAll("[data-slot=code-block-line-content] span").length,
+    ).toBeGreaterThan(0),
+  )
+  expect(lines()).toHaveLength(1)
+
+  Deferred.doneUnsafe(chunk, Exit.void)
+  await waitFor(() => expect(block.textContent).toBe("const n = 12"))
+  expect(lines()).toHaveLength(1)
+})
+
 const fileTurn = (text: string) => {
   const nextEnded = Deferred.makeUnsafe<void>()
   const nextTurn = { ...runningTurn, id: "turn-2" }

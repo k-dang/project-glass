@@ -44,6 +44,15 @@ const getWorker = () => {
         waiter.reject()
       }
     })
+    worker.addEventListener("error", () => {
+      for (const waiter of pending.values()) {
+        waiter.reject()
+      }
+
+      pending.clear()
+      worker?.terminate()
+      worker = undefined
+    })
   }
 
   return worker
