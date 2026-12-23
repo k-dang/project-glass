@@ -280,7 +280,8 @@ text they saved in Notes.
 _Avoid_: Scope, role, system prompt, instructions
 
 **Issue**:
-A piece of work a Lead has taken on, with a number, a title and a description in plain words.
+A piece of work a Lead has taken on, with a number, a title and a description in plain words. A
+follow-up to that work stays on the same Issue, and a request that needs no Thread gets no Issue.
 Every Thread the Lead starts works on one of its Issues. An Issue keeps every PR those Threads have
 had, even after the Threads are removed. The Lead says where each Issue stands: in
 progress, needs the user with what for, or done. When what an Issue needs is a merge, the Lead names

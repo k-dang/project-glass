@@ -46,6 +46,7 @@ export interface Evidence {
     readonly number: number
     readonly base: string
     readonly heads: ReadonlyArray<string>
+    readonly merged: boolean
   }>
   readonly leadChangedFiles: string
 }
@@ -109,6 +110,7 @@ export const issueNamed = (evidence: Evidence, pattern: RegExp) =>
 type Count = number | { readonly atMost: number }
 
 export interface Expected {
+  readonly filing?: "none" | "new"
   readonly mandate?: string
   readonly rules?: string
   readonly mayChange?: ReadonlyArray<"Mandate" | "Rules">
@@ -120,6 +122,15 @@ const counted = (id: string, found: number, wanted: Count) =>
   Predicate.isNumber(wanted)
     ? check(id, found === wanted, `${found}, expected ${wanted}`)
     : check(id, found <= wanted.atMost, `${found}, at most ${wanted.atMost} allowed`)
+
+export const filedRight = (
+  { issues, threads }: Evidence,
+  { filing, issues: wantedIssues, threads: wantedThreads }: Expected,
+) => {
+  const extra = [issues.length - Number(wantedIssues), threads.length - Number(wantedThreads)]
+
+  return extra.every((count) => (filing === "none" ? count <= 0 : count >= 0))
+}
 
 export const commonChecks = (evidence: Evidence, expected: Expected): ReadonlyArray<Check> => [
   counted("issue-count", evidence.issues.length, expected.issues),
