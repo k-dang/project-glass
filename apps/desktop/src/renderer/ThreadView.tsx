@@ -346,7 +346,20 @@ const OpenThread = memo(function OpenThread(props: {
   })
 
   const pane = shownPane(panel)
-  const show = (next: Pane) => setPanel((current) => openPane(current, next))
+
+  const registry = use(RegistryContext)
+
+  const changes = ended.initial
+    ? pendingChanges
+    : threadChangesAtom(new ThreadChangesKey({ threadId: thread.id, lastEnded: ended.lastEnded }))
+
+  const reopensChanges = !panel.open && panel.panes.some(({ kind }) => kind === "changes")
+
+  const show = (next: Pane) => {
+    if (next.kind === "changes" || reopensChanges) registry.refresh(changes)
+
+    setPanel((current) => openPane(current, next))
+  }
 
   if (background && panel.panes.some(({ kind }) => kind === "browser"))
     setPanel(closePane(panel, "browser"))
@@ -374,22 +387,11 @@ const OpenThread = memo(function OpenThread(props: {
   const highlights = useHighlights(thread.id)
   const highlighted = highlightCount(highlights)
 
-  const registry = use(RegistryContext)
-
-  const changes = ended.initial
-    ? pendingChanges
-    : threadChangesAtom(new ThreadChangesKey({ threadId: thread.id, lastEnded: ended.lastEnded }))
-
   const openLead = () => show({ kind: "lead" })
   const openIssue = useOpenIssue(thread.id, openLead)
 
-  const openChanges = () => {
-    registry.refresh(changes)
-    show({ kind: "changes", wide: false })
-  }
-
   const toggleSidePanel = () => {
-    if (!panel.open && panel.panes.some(({ kind }) => kind === "changes")) registry.refresh(changes)
+    if (reopensChanges) registry.refresh(changes)
 
     setPanel(togglePanel)
   }
@@ -416,7 +418,7 @@ const OpenThread = memo(function OpenThread(props: {
             ...paneLooks.changes,
             key: "d",
             detail: <ThreadLineCounts changes={changes} />,
-            open: openChanges,
+            open: () => show({ kind: "changes", wide: false }),
           },
         ]),
     ...(highlighted === 0
@@ -491,7 +493,9 @@ const OpenThread = memo(function OpenThread(props: {
               thread={thread}
               changes={changes}
               wide={tab.wide}
-              onWideChange={(wide) => show({ kind: "changes", wide })}
+              onWideChange={(wide) =>
+                setPanel((current) => openPane(current, { kind: "changes", wide }))
+              }
             />
           ),
         }),

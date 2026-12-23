@@ -446,6 +446,22 @@ it("does not read Changes while pinned Details are hidden, then shows them when 
   expect(await within(region).findByText("1 file changed")).toBeTruthy()
 })
 
+it("rereads Changes when another pane reopens the side panel", async () => {
+  setViewport(1280, 800)
+
+  const { host, user, region } = await openChanges()
+  await within(region).findByText("1 file changed")
+
+  await user.keyboard("{Control>}d{/Control}")
+  await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" })
+  host.changes = twoFiles
+  await user.click(screen.getByRole("button", { name: "Browser" }))
+  await user.click(await screen.findByRole("tab", { name: "Changes" }))
+
+  const reopened = await screen.findByRole("tabpanel", { name: "Changes" })
+  expect(await within(reopened).findByText("2 files changed")).toBeTruthy()
+})
+
 it("does not read Changes when a Turn ends while pinned Details stay hidden", async () => {
   setViewport(1280, 800)
 
