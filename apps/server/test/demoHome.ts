@@ -58,7 +58,7 @@ export const demoSeeded = async (home: string, signal?: AbortSignal) => {
   return readFileSync(join(dataOf(home), DEMO_READY), "utf8")
 }
 
-export const dashboardPainted = (
+export const dashboardLoaded = (
   scenario: WorkspaceScenario | undefined,
 ) => `new Promise((resolve, reject) => {
   const ready = () => {
@@ -68,31 +68,26 @@ export const dashboardPainted = (
     return dashboard.querySelector('ol[aria-label="Queue"]')?.textContent.includes("Agent review ready")
       && dashboard.querySelector('ul[aria-label="Open to-dos"] > li') !== null
   }
-  let frame
   const check = () => {
-    if (!ready()) {
-      if (frame !== undefined) cancelAnimationFrame(frame)
-      frame = undefined
-      return
-    }
-    if (frame !== undefined) return
-    frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        observer.disconnect()
-        clearTimeout(deadline)
-        resolve()
-      })
-    })
+    if (!ready()) return
+    observer.disconnect()
+    clearTimeout(deadline)
+    resolve()
   }
   const observer = new MutationObserver(check)
   const deadline = setTimeout(() => {
     observer.disconnect()
-    if (frame !== undefined) cancelAnimationFrame(frame)
-    reject(new Error("The demo Dashboard did not connect and paint"))
+    reject(new Error("The demo Dashboard did not connect and load"))
   }, ${scenario ? DEMO_MINUTES * 60_000 : 60_000})
   observer.observe(document, { subtree: true, childList: true, characterData: true, attributeFilter: ["data-backend-connected"] })
   check()
 })`
+
+export const framePainted = `new Promise((resolve) =>
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve())))`
+
+export const dashboardPainted = (scenario: WorkspaceScenario | undefined) =>
+  `${dashboardLoaded(scenario)}.then(() => ${framePainted})`
 
 export const demoWindowPreload = join(import.meta.dirname, "demoWindow.cjs")
 

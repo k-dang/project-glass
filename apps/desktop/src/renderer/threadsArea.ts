@@ -21,6 +21,7 @@ import {
   type FeedbackNote,
   type PermissionMode,
   type PlaceTag,
+  type PullRequestRef,
   type RequestAnswer,
   SandboxPlace,
   type SentMessage,
@@ -71,22 +72,14 @@ export const foldedLeadsAtom = Atom.make<ReadonlySet<string>>(new Set<string>())
   Atom.keepAlive,
 )
 
-export interface ShownIssue {
-  readonly number: number
-}
+export type LeadPage = "issues" | "pullRequests" | "threads" | "notes"
 
-export interface LeadPane {
-  readonly tab: string
-  readonly shownIssue: ShownIssue | null
-  readonly unfoldedIssues: ReadonlySet<number>
-}
+export type LeadPlace =
+  | { readonly page: "home" | Exclude<LeadPage, "issues"> }
+  | { readonly page: "issues"; readonly issue?: number }
 
-export const leadPaneAtom = Atom.family((_leadId: string) =>
-  Atom.make<LeadPane>({
-    tab: "overview",
-    shownIssue: null,
-    unfoldedIssues: new Set<number>(),
-  }).pipe(Atom.keepAlive),
+export const leadPlaceAtom = Atom.family((_leadId: string) =>
+  Atom.make<LeadPlace>({ page: "home" }).pipe(Atom.keepAlive),
 )
 
 export const placeKey = (place: ThreadPlace) =>
@@ -769,6 +762,12 @@ export const groupThreads = (
 
 export const subscriptionsAtom = Atom.family((subscriber: string) =>
   watchBackend((backend) => backend.WatchSubscriptions({ subscriber })),
+)
+
+export const subscribeToPullRequestAtom = Atom.family((threadId: string) =>
+  backendRuntime.fn((pullRequest: PullRequestRef) =>
+    Backend.use((backend) => backend.SubscribeToPullRequest({ threadId, pullRequest })),
+  ),
 )
 
 export const endSubscriptionAtom = Atom.family((subscriber: string) =>

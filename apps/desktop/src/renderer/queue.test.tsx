@@ -467,3 +467,28 @@ it("queues PRs pasted into the Command menu in any area: Mod Enter for one, Ente
   const panel = await screen.findByRole("tabpanel", { name: /^Queue/ })
   await waitFor(() => expect(rows(panel)).toHaveLength(3))
 })
+
+it("opens the PR last added to the Queue with Enter in an empty Command menu", async () => {
+  const { user } = mount([greet])
+  const panel = await openQueue(user)
+
+  const lastAdded = async (title: string) => {
+    await waitFor(() => expect(rows(panel).at(-1)).toContain(title))
+    await user.keyboard("{Control>}k{/Control}")
+    const recent = await screen.findByRole("group", { name: "Recent" })
+
+    return within(recent).getAllByRole("option")[0]?.textContent
+  }
+
+  await user.click(field())
+  await user.paste(wave.url)
+  expect(await lastAdded("Wave at the world")).toContain("Wave at the world")
+
+  await user.paste(fibers.url)
+  await user.keyboard("{Control>}{Enter}{/Control}")
+  await findToast("Queued effect-ts/effect#9")
+  expect(await lastAdded("Speed up fibers")).toContain("Speed up fibers")
+
+  await user.keyboard("{Enter}")
+  await waitFor(() => expect(window.location.hash).toContain("/reviews/effect-ts/effect/9"))
+})

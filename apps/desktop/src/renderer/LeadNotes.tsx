@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { Textarea } from "@/components/ui/textarea"
 import { ago, useMinuteClock } from "./age"
+import { LeadText, PreviewToggle } from "./LeadText"
 import { settledProblem } from "./problems"
 import { WarningNote } from "./WarningNote"
 import { LeadNote, leadNotesAtom, threadsAtom, writeNoteAtom } from "./threadsArea"
@@ -87,14 +88,17 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
 
   return (
     <section aria-label={note.name} className="flex flex-col gap-2 rounded-lg border p-3">
-      <p className="text-xs text-muted-foreground">
-        {purposeOf(note.name)} Last changed by {props.changedBy}.
-      </p>
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+          {purposeOf(note.name)} Last changed by {props.changedBy}.
+        </p>
+        {editing === null && note.text.trim() !== "" && <PreviewToggle />}
+      </div>
       {editing === null ? (
         note.text.trim() === "" ? (
           <p className="text-sm text-muted-foreground">Nothing written yet.</p>
         ) : (
-          <p className="text-sm leading-relaxed whitespace-pre-wrap">{note.text}</p>
+          <LeadText text={note.text} className="text-sm" />
         )
       ) : (
         <Textarea

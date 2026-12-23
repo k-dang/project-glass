@@ -1,6 +1,6 @@
 import { query } from "@anthropic-ai/claude-agent-sdk"
 import { Schema } from "effect"
-import type { Question } from "./cases"
+import type { Question } from "./caseSteps"
 import type { Evidence } from "./evidence"
 
 const JUDGE_MODEL = "claude-fable-5-2"

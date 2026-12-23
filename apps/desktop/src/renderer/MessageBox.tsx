@@ -26,7 +26,7 @@ import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { threadColumn } from "./threadColumn"
 import { noCommands, type FileSource } from "./threadsArea"
 import { CommandHighlight, useCommandSource } from "./Commands"
-import { pastedSlice, toContent, Mention, toMessage } from "./composerDocument"
+import { CHIP, pastedSlice, toContent, Mention, toMessage } from "./composerDocument"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { imageFiles, imageSrc, readImages } from "./pastedImages"
 import { MarkdownStyling } from "./markdownStyling"
@@ -89,6 +89,8 @@ const extensions = [
 
 export type ComposerSuggestion = { label: string; prompt: string }
 
+const lastWord = new RegExp(`(?:${CHIP}|[^\\s${CHIP}]*)\\s*$`)
+
 const takeText = (view: EditorView, data: DataTransfer | null, from: number, to = from) => {
   const text = data?.getData("text/plain") ?? ""
 
@@ -102,6 +104,19 @@ const takeText = (view: EditorView, data: DataTransfer | null, from: number, to 
 
   return true
 }
+
+const deletePreviousWord = (editor: Editor) =>
+  editor.commands.first(({ commands, state }) => {
+    const { $from, from } = state.selection
+    const before = $from.parent.textBetween(0, $from.parentOffset, "", CHIP)
+    const wordStart = $from.start() + before.search(lastWord)
+
+    return [
+      () => commands.deleteSelection(),
+      () => before !== "" && commands.deleteRange({ from: wordStart, to: from }),
+      () => commands.joinBackward(),
+    ]
+  })
 
 const composerEditor = (content: Content) =>
   new Editor({
@@ -142,6 +157,7 @@ type MessageBoxProps = {
   holdUntilAccepted?: boolean
   allowEmpty?: boolean
   attachment?: ReactNode
+  dock?: ReactNode
   blocked: boolean
   problem: Problem | null
   notice?: ReactNode
@@ -184,7 +200,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const mentions = useMentionSource(!props.textOnly, props.fileSource)
   const commands = useCommandSource(editor, props.commands ?? noCommands)
   const [picker] = useState(createTriggerMenuController)
-  const [pickerAnchor, setPickerAnchor] = useState<HTMLDivElement | null>(null)
+  const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)
 
   useLayoutEffect(() => {
     if (composed.message === toMessage(editor.state.doc.content)) return
@@ -258,6 +274,15 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
       event.preventDefault()
       const { recall } = props
       setComposed(() => recall)
+    } else if (
+      event.key.toLowerCase() === "w" &&
+      event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
+      event.preventDefault()
+      deletePreviousWord(editor)
     } else return false
 
     return true
@@ -334,13 +359,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
           </div>
         </div>
       )}
-      <form
-        className="px-6 pt-2 pb-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void submit(props.send)
-        }}
-      >
+      <div data-slot="message-box" className="px-6 pt-2 pb-4">
         <div className={cn(threadColumn, "flex flex-col gap-2")}>
           {props.problem !== null && <ProblemAlert problem={props.problem} />}
           {props.notice}
@@ -357,104 +376,113 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
               ))}
             </Suggestions>
           )}
-          <div ref={setPickerAnchor}>
-            <ComposerPicker
-              menu={picker}
-              editor={editor}
-              sources={[mentions, commands]}
-              anchor={pickerAnchor}
-            />
-            <InputGroup className="has-[[data-slot=input-group-control]:focus-visible]:border-foreground/25 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
-              {composed.images.length > 0 && (
-                <InputGroupAddon align="block-start" className="flex-wrap gap-2">
-                  {composed.images.map((_image, index) => (
-                    <span key={index} className="relative">
-                      <Attachment
-                        images={composed.images}
-                        index={index}
-                        viewer={viewer}
-                        className="size-14 rounded-md border object-cover"
+          <div>
+            {props.dock}
+            <form
+              ref={setPickerAnchor}
+              onSubmit={(event) => {
+                event.preventDefault()
+                void submit(props.send)
+              }}
+            >
+              <ComposerPicker
+                menu={picker}
+                editor={editor}
+                sources={[mentions, commands]}
+                anchor={pickerAnchor}
+              />
+              <InputGroup className="has-[[data-slot=input-group-control]:focus-visible]:border-foreground/25 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+                {composed.images.length > 0 && (
+                  <InputGroupAddon align="block-start" className="flex-wrap gap-2">
+                    {composed.images.map((_image, index) => (
+                      <span key={index} className="relative">
+                        <Attachment
+                          images={composed.images}
+                          index={index}
+                          viewer={viewer}
+                          className="size-14 rounded-md border object-cover"
+                        />
+                        <InputGroupButton
+                          size="icon-xs"
+                          variant="secondary"
+                          className="absolute -top-1.5 -right-1.5 rounded-full"
+                          aria-label={`Remove attachment ${index + 1}`}
+                          onClick={() =>
+                            setComposed((current) => ({
+                              ...current,
+                              images: current.images.filter((_, at) => at !== index),
+                            }))
+                          }
+                        >
+                          <X />
+                        </InputGroupButton>
+                      </span>
+                    ))}
+                    <ImageViewer controller={viewer} />
+                  </InputGroupAddon>
+                )}
+                <EditorContent editor={editor} className="w-full min-w-0" />
+                <InputGroupAddon align="block-end" className="min-w-0 items-end gap-1">
+                  {!props.textOnly && (
+                    <>
+                      <input
+                        ref={fileInput}
+                        type="file"
+                        accept={ImageMediaType.literals.join(",")}
+                        multiple
+                        hidden
+                        onChange={(event) => {
+                          addImages(event.currentTarget.files ?? [])
+                          event.currentTarget.value = ""
+                          editor.commands.focus()
+                        }}
                       />
                       <InputGroupButton
-                        size="icon-xs"
-                        variant="secondary"
-                        className="absolute -top-1.5 -right-1.5 rounded-full"
-                        aria-label={`Remove attachment ${index + 1}`}
-                        onClick={() =>
-                          setComposed((current) => ({
-                            ...current,
-                            images: current.images.filter((_, at) => at !== index),
-                          }))
-                        }
+                        size="icon-sm"
+                        className="text-muted-foreground"
+                        aria-label="Attach images"
+                        disabled={awaiting}
+                        onClick={() => fileInput.current?.click()}
                       >
-                        <X />
+                        <Paperclip />
                       </InputGroupButton>
-                    </span>
-                  ))}
-                  <ImageViewer controller={viewer} />
-                </InputGroupAddon>
-              )}
-              <EditorContent editor={editor} className="w-full min-w-0" />
-              <InputGroupAddon align="block-end" className="min-w-0 items-end gap-1">
-                {!props.textOnly && (
-                  <>
-                    <input
-                      ref={fileInput}
-                      type="file"
-                      accept={ImageMediaType.literals.join(",")}
-                      multiple
-                      hidden
-                      onChange={(event) => {
-                        addImages(event.currentTarget.files ?? [])
-                        event.currentTarget.value = ""
-                        editor.commands.focus()
-                      }}
-                    />
-                    <InputGroupButton
-                      size="icon-sm"
-                      className="text-muted-foreground"
-                      aria-label="Attach images"
-                      disabled={awaiting}
-                      onClick={() => fileInput.current?.click()}
-                    >
-                      <Paperclip />
-                    </InputGroupButton>
-                  </>
-                )}
-                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1 [&>button]:min-w-0">
-                  {props.pickers}
-                </div>
-                <div className="ml-auto flex shrink-0 gap-1">
-                  {props.onStop !== null && (
-                    <InputGroupButton
-                      size="icon-sm"
-                      variant="secondary"
-                      className="rounded-full"
-                      aria-label="Stop"
-                      onClick={props.onStop}
-                    >
-                      <Square className="fill-current" />
-                    </InputGroupButton>
+                    </>
                   )}
-                  <InputGroupButton
-                    type="submit"
-                    size="icon-sm"
-                    variant="default"
-                    className="rounded-full"
-                    disabled={blocked || (composed.message.trim() === "" && !props.allowEmpty)}
-                    aria-label="Send"
-                    aria-busy={awaiting}
-                  >
-                    {awaiting ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
-                  </InputGroupButton>
-                </div>
-              </InputGroupAddon>
-              {props.beam === true && <BorderBeam />}
-            </InputGroup>
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1 [&>button]:min-w-0">
+                    {props.pickers}
+                  </div>
+                  <div className="ml-auto flex shrink-0 gap-1">
+                    {props.onStop !== null && (
+                      <InputGroupButton
+                        size="icon-sm"
+                        variant="secondary"
+                        className="rounded-full"
+                        aria-label="Stop"
+                        onClick={props.onStop}
+                      >
+                        <Square className="fill-current" />
+                      </InputGroupButton>
+                    )}
+                    <InputGroupButton
+                      type="submit"
+                      size="icon-sm"
+                      variant="default"
+                      className="rounded-full"
+                      disabled={blocked || (composed.message.trim() === "" && !props.allowEmpty)}
+                      aria-label="Send"
+                      aria-busy={awaiting}
+                    >
+                      {awaiting ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
+                    </InputGroupButton>
+                  </div>
+                </InputGroupAddon>
+                {props.beam === true && <BorderBeam />}
+              </InputGroup>
+            </form>
           </div>
           {props.children}
         </div>
-      </form>
+      </div>
     </>
   )
 }

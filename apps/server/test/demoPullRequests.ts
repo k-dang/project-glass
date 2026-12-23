@@ -304,18 +304,6 @@ export const settledPullRequests: ReadonlyArray<SettledPullRequest> = [
       ]),
     ],
   },
-  {
-    title: "Explain the release steps",
-    body: "Writes down how we cut a release.",
-    files: [
-      added("docs/releasing.md", [
-        "# Releasing",
-        "",
-        "1. Bump the version in package.json.",
-        "2. Tag the commit and push the tag.",
-      ]),
-    ],
-  },
 ]
 
 export const demoBranch = (title: string) => `demo/${slug(title)}`

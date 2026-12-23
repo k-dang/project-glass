@@ -5,7 +5,7 @@ import {
   Revision,
   WRITE_REPORT_TOOL,
 } from "@glass/contracts"
-import { bash, glassTool, lines, scriptedThread, write } from "./demoScript"
+import { bash, glassTool, scriptedThread } from "./demoScript"
 import { pushHealthCheckFollowUp } from "./demoPullRequests"
 import type { FakePullRequest } from "./fakePullRequest"
 
@@ -13,49 +13,6 @@ const commit = (message: string) =>
   `git -c user.name="Demo agent" -c user.email=agent@glass.invalid commit -qm "${message}"`
 
 const report = (input: ReportInput) => glassTool(WRITE_REPORT_TOOL, input)
-
-export const onboardingNoteThread = scriptedThread({
-  name: "Write an onboarding note",
-  turns: [
-    [
-      "Write a short note for whoever picks this repository up next.",
-      [
-        {
-          thinking: "A few lines on where things are is enough.",
-          tools: [
-            write(
-              "NOTES.md",
-              lines(
-                "# Notes for the next person",
-                "",
-                "- The greeting is built in greet.ts; everything else calls it.",
-                "- Run the tests with `npm test` before you open a PR.",
-                "- monalisa reviews README changes.",
-                "",
-              ),
-            ),
-          ],
-        },
-        {
-          tools: [
-            report({
-              changed:
-                "Added NOTES.md with where the greeting is built, how to run the tests, and who reviews README changes.",
-              checked: [
-                {
-                  claim: "NOTES.md holds the three points and nothing else.",
-                  how: "Read the file back after writing it.",
-                },
-              ],
-              unchecked: [],
-            }),
-          ],
-        },
-        { text: "Wrote NOTES.md, and a Report of it." },
-      ],
-    ],
-  ],
-})
 
 const screenshot = (page: string, path: string) => bash(`curl -sfo ${path} ${page}screenshot.png`)
 
@@ -223,7 +180,7 @@ const pickedUp = ({
   reply,
 })
 
-export const README_ISSUE = 2
+const README_ISSUE = 2
 
 export const HEALTH_CHECK_ISSUE = 5
 

@@ -187,13 +187,12 @@ export class StartedWork extends Context.Service<
               VALUES (${startedBy}, ${threadId}, ${askedWith}, ${startedAt})
               ON CONFLICT DO NOTHING
             `.pipe(stored("save a started Thread"))
-            yield* subscriptions.follow(
-              startedBy,
-              ThreadSubject.make({ threadId }),
-              yield* threadKindsFor(startedBy),
-              askedWith ?? "",
-              actedAt,
-            )
+            yield* subscriptions.follow(startedBy, {
+              subject: ThreadSubject.make({ threadId }),
+              kinds: yield* threadKindsFor(startedBy),
+              note: askedWith ?? "",
+              since: actedAt,
+            })
           }),
         startedAgentReview: ({ startedBy, sessionId }, pullRequest, actedAt) =>
           Effect.gen(function* () {
@@ -208,13 +207,12 @@ export class StartedWork extends Context.Service<
               ON CONFLICT DO UPDATE
                 SET asked_with = excluded.asked_with, started_at = excluded.started_at
             `.pipe(stored("save a started Agent review"))
-            yield* subscriptions.follow(
-              startedBy,
-              AgentReviewSubject.make({ pullRequest }),
-              agentReviewEventKinds,
-              askedWith ?? "",
-              actedAt,
-            )
+            yield* subscriptions.follow(startedBy, {
+              subject: AgentReviewSubject.make({ pullRequest }),
+              kinds: agentReviewEventKinds,
+              note: askedWith ?? "",
+              since: actedAt,
+            })
           }),
         list: (startedBy) =>
           Effect.gen(function* () {

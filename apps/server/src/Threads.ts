@@ -296,6 +296,13 @@ export class Threads extends Context.Service<
     readonly settledByHand: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
     readonly settlementHistory: (threadId: string) => Effect.Effect<SettlementHistory | undefined>
     readonly settle: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly saveFor: (
+      threadId: string,
+      write: {
+        readonly check: Effect.Effect<void, ThreadError>
+        readonly save: Effect.Effect<void, ThreadError>
+      },
+    ) => Effect.Effect<void, ThreadError>
     readonly markTurnSeen: (
       threadId: string,
       endedAt: DateTime.Utc,
@@ -1700,6 +1707,15 @@ export class Threads extends Context.Service<
           }
         }),
         settle,
+        saveFor: (threadId, { check, save }) =>
+          threadWriteLock.step(threadId, {
+            check: find(threadId).pipe(
+              Effect.catchTag("ThreadNotFound", threadRemoved),
+              Effect.andThen(check),
+            ),
+            save: () => save,
+            apply: () => Effect.void,
+          }),
         watch: () => placed.pipe(Stream.map((current) => current.map(({ thread }) => thread))),
         visitedBranches: () =>
           rowChanges.pipe(

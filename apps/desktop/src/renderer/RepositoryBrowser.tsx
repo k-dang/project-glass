@@ -218,7 +218,7 @@ function FileText(props: { path: string; text: string }) {
           <FilePath path={path} />
         </CodeCardHeader>
       )}
-      className={cn("my-6 min-h-0 flex-1 overflow-auto px-6", codeCardClassName)}
+      className={cn("my-6 min-h-0 flex-1 overflow-auto px-6 outline-none", codeCardClassName)}
     />
   )
 }

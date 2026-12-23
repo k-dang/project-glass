@@ -75,7 +75,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          Outside demos, Claude Code and pi are off unless you select
                                          --real-agents, which may incur model charges
                                          --demo runs Glass with the same isolated demo
-                                         services and Threads as pnpm dev:fake
+                                         services and Threads as pnpm dev:fake --scenario everyday
                                          --demo --scenario empty starts the ordinary
                                          server with local services and no seeded workspace
                                          --scenario permission seeds one Claude Code request

@@ -11,6 +11,7 @@ import {
   MergeConflictEvent,
   OnceSchedule,
   PullRequestMergedEvent,
+  PullRequestOpen,
   PullRequestRef,
   PullRequestSubject,
   ReviewFeedbackEvent,
@@ -19,11 +20,12 @@ import {
   type ScheduleWhen,
   Subscription,
   TextPart,
+  ThreadPullRequest,
   TurnDone,
   Update,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Duration } from "effect"
+import { DateTime, Duration, Effect, Stream, SubscriptionRef } from "effect"
 import { beforeEach, expect, it, vi } from "vite-plus/test"
 import { turnEvents, thread } from "../../test/thread"
 import { mount } from "../../test/threadApp"
@@ -119,6 +121,45 @@ it("shows a Thread's Subscriptions in its details: each PR with any kinds it ask
   await screen.findByText(
     "failing checks, review feedback, user comments, changes requested, a merge conflict",
   )
+})
+
+it("subscribes the Thread to its open PR, and ends that, with the toggle beside the PR", async () => {
+  const subscriptions = await Effect.runPromise(
+    SubscriptionRef.make<ReadonlyArray<Subscription>>([dependency]),
+  )
+
+  const { user } = mount({
+    handlers: {
+      WatchThreadPullRequests: () =>
+        Stream.succeed([
+          new ThreadPullRequest({
+            threadId: thread.id,
+            ref: own,
+            url: "https://github.com/glass-demo/greeter/pull/264",
+            title: "Greet by name",
+            state: PullRequestOpen.make({ checks: "failing" }),
+          }),
+        ]),
+      WatchSubscriptions: () => SubscriptionRef.changes(subscriptions),
+      SubscribeToPullRequest: () =>
+        SubscriptionRef.set(subscriptions, [dependency, ownSubscription]),
+      EndSubscription: ({ subscriptionId }) =>
+        SubscriptionRef.update(subscriptions, (all) =>
+          all.filter(({ id }) => id !== subscriptionId),
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  const toggle = await screen.findByRole("button", { name: "Subscribe this Thread to #264" })
+  expect(toggle.getAttribute("aria-pressed")).toBe("false")
+
+  await user.click(toggle)
+  await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"))
+  expect(await shownSubscriptions()).toEqual(["glass-demo/greeter#7merged"])
+
+  await user.click(toggle)
+  await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"))
 })
 
 it("ends a Subscription from the Thread's details", async () => {

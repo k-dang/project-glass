@@ -16,6 +16,9 @@ export class PullRequestRef extends Schema.Class<PullRequestRef>("PullRequestRef
 
 export const referenceKey = (ref: PullRequestRef) => `${repositoryKey(ref)}#${ref.number}`
 
+export const sameReference = (a: PullRequestRef, b: PullRequestRef) =>
+  referenceKey(a) === referenceKey(b)
+
 export const referenceText = ({ owner, repo, number }: PullRequestRef) =>
   `${owner}/${repo}#${number}`
 

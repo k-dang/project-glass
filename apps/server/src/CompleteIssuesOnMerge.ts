@@ -1,4 +1,4 @@
-import { type Issue, type IssueMerge, referenceKey } from "@glass/contracts"
+import { type Issue, type IssueMerge, referenceKey, sameReference } from "@glass/contracts"
 import { Array as Arr, Effect, Layer, Stream, Equal, Predicate } from "effect"
 import { withUnit } from "./wideEvents"
 import { GitHubClient } from "./github/GitHubClient"
@@ -74,8 +74,8 @@ export const CompleteIssuesOnMerge = Layer.effectDiscard(
         return askedMerge(standing) ?? []
       })
 
-      const gone = Arr.dedupeWith(asked, (a, b) => referenceKey(a) === referenceKey(b)).filter(
-        (pullRequest) => leftTheMirror(mirrored, pullRequest),
+      const gone = Arr.dedupeWith(asked, sameReference).filter((pullRequest) =>
+        leftTheMirror(mirrored, pullRequest),
       )
 
       if (gone.length === 0) return
