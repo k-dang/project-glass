@@ -32,12 +32,13 @@ const threadPullRequestsOfAtom = Atom.family((threadId: string) =>
 export const useThreadPullRequests = (threadId: string) =>
   useAtomValue(threadPullRequestsOfAtom(threadId))
 
-export const isOpen = ({ state }: ThreadPullRequest) => Predicate.isTagged(state, "Open")
+export const isOpen = ({ state }: { state: ThreadPullRequestState | null }) =>
+  state !== null && Predicate.isTagged(state, "Open")
 
 export const currentPullRequest = (pullRequests: ReadonlyArray<ThreadPullRequest>) =>
   pullRequests.findLast(isOpen) ?? pullRequests.at(-1)
 
-const statusOf = (state: ThreadPullRequestState): StatusLabel =>
+export const pullRequestStatus = (state: ThreadPullRequestState): StatusLabel =>
   Match.valueTags(state, {
     Open: ({ checks }) => ({
       ...checksLabels[checks],
@@ -51,12 +52,12 @@ export const pullRequestLabel = (
   { ref, state }: ThreadPullRequest,
   others = 0,
   name = `#${ref.number}`,
-) => `PR ${name}, ${statusOf(state).label}${others === 0 ? "" : `, and ${others} more`}`
+) => `PR ${name}, ${pullRequestStatus(state).label}${others === 0 ? "" : `, and ${others} more`}`
 
 const capCentered = "[text-box:trim-both_cap_alphabetic]"
 
 export function PullRequestStatusIcon(props: { state: ThreadPullRequestState; className: string }) {
-  return <StatusIcon status={statusOf(props.state)} className={props.className} />
+  return <StatusIcon status={pullRequestStatus(props.state)} className={props.className} />
 }
 
 export function PullRequestLink({

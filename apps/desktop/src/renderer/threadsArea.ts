@@ -72,22 +72,14 @@ export const foldedLeadsAtom = Atom.make<ReadonlySet<string>>(new Set<string>())
   Atom.keepAlive,
 )
 
-export interface ShownIssue {
-  readonly number: number
-}
+export type LeadPage = "issues" | "pullRequests" | "threads" | "notes"
 
-export interface LeadPane {
-  readonly tab: string
-  readonly shownIssue: ShownIssue | null
-  readonly unfoldedIssues: ReadonlySet<number>
-}
+export type LeadPlace =
+  | { readonly page: "home" | Exclude<LeadPage, "issues"> }
+  | { readonly page: "issues"; readonly issue?: number }
 
-export const leadPaneAtom = Atom.family((_leadId: string) =>
-  Atom.make<LeadPane>({
-    tab: "overview",
-    shownIssue: null,
-    unfoldedIssues: new Set<number>(),
-  }).pipe(Atom.keepAlive),
+export const leadPlaceAtom = Atom.family((_leadId: string) =>
+  Atom.make<LeadPlace>({ page: "home" }).pipe(Atom.keepAlive),
 )
 
 export const placeKey = (place: ThreadPlace) =>
