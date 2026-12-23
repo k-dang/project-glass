@@ -1,5 +1,6 @@
 import { type RefObject, useLayoutEffect, useRef } from "react"
 import { easeOut } from "./fadeIn"
+import type { ThreadsListFolds } from "./threadsArea"
 
 const MAX_ROWS_IN_OR_OUT = 40
 
@@ -23,6 +24,12 @@ const measure = (root: HTMLElement, items: ReadonlyArray<{ item: HTMLElement; ke
 const topsOf = (measured: ReadonlyArray<{ key: string; top: number }>) =>
   new Map(measured.map(({ key, top }) => [key, top]))
 
+const itemsIn = (root: HTMLElement) =>
+  [...root.querySelectorAll<HTMLElement>("[data-shift-key]")].map((item) => ({
+    item,
+    key: item.dataset.shiftKey ?? "",
+  }))
+
 const afterPaint = (run: () => void) => {
   let timeout: number | undefined
 
@@ -36,11 +43,12 @@ const afterPaint = (run: () => void) => {
   }
 }
 
-export function useShift(container: RefObject<HTMLElement | null>) {
-  const last = useRef<{ order: string; tops: ReadonlyMap<string, number> | null }>({
-    order: "",
-    tops: null,
-  })
+export function useShift(container: RefObject<HTMLElement | null>, folds: ThreadsListFolds) {
+  const last = useRef<{
+    order: string
+    folds: ThreadsListFolds
+    tops: ReadonlyMap<string, number> | null
+  }>({ order: "", folds, tops: null })
 
   const shifts = useRef(new WeakMap<HTMLElement, Animation>())
   const cancelMeasure = useRef(() => {})
@@ -48,7 +56,7 @@ export function useShift(container: RefObject<HTMLElement | null>) {
   useLayoutEffect(
     () => () => {
       cancelMeasure.current()
-      last.current = { order: "", tops: null }
+      last.current = { ...last.current, order: "", tops: null }
     },
     [],
   )
@@ -58,14 +66,12 @@ export function useShift(container: RefObject<HTMLElement | null>) {
 
     if (root === null) return
 
-    const items = [...root.querySelectorAll<HTMLElement>("[data-shift-key]")].map((item) => ({
-      item,
-      key: item.dataset.shiftKey ?? "",
-    }))
-
+    const items = itemsIn(root)
     const order = items.map(({ key }) => key).join("\n")
 
-    if (order === last.current.order) return
+    const refolded = folds !== last.current.folds
+
+    if (order === last.current.order && !refolded) return
 
     cancelMeasure.current()
 
@@ -73,6 +79,7 @@ export function useShift(container: RefObject<HTMLElement | null>) {
     const shown = new Set(items.map(({ key }) => key))
 
     const still =
+      refolded ||
       before === null ||
       items.filter(({ key }) => !before.has(key)).length +
         [...before.keys()].filter((key) => !shown.has(key)).length >
@@ -80,9 +87,9 @@ export function useShift(container: RefObject<HTMLElement | null>) {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
     if (still) {
-      last.current = { order, tops: null }
+      last.current = { order, folds, tops: null }
       cancelMeasure.current = afterPaint(() => {
-        last.current = { order, tops: topsOf(measure(root, items)) }
+        last.current = { order, folds, tops: topsOf(measure(root, itemsIn(root))) }
       })
 
       return
@@ -114,6 +121,6 @@ export function useShift(container: RefObject<HTMLElement | null>) {
       )
     }
 
-    last.current = { order, tops: topsOf(measured) }
+    last.current = { order, folds, tops: topsOf(measured) }
   })
 }

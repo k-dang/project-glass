@@ -68,6 +68,7 @@ import {
   settledOpenAtom,
   type StartingThread,
   startingThreadsAtom,
+  threadsListFoldsAtom,
   threadStandingsAtom,
   workingOpenAtom,
 } from "./threadsArea"
@@ -288,9 +289,17 @@ function ThreadList() {
     .render()
 }
 
-const noArrivals: RefObject<ReadonlySet<string> | null> = { current: null }
+const PreviousThreads = createContext<RefObject<ReadonlySet<string> | null>>({ current: null })
 
-const PreviousThreads = createContext(noArrivals)
+function Arrivals(props: { threads: ReadonlyArray<Thread>; children: ReactNode }) {
+  const previous = useRef<ReadonlySet<string> | null>(null)
+
+  useEffect(() => {
+    previous.current = new Set(props.threads.map(({ id }) => id))
+  }, [props.threads])
+
+  return <PreviousThreads value={previous}>{props.children}</PreviousThreads>
+}
 
 function useArrival<E extends HTMLElement>(animates: boolean, id?: string) {
   const previous = use(PreviousThreads)
@@ -314,9 +323,8 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
     ({ threadId }) => threadId === null || !listedIds.has(threadId),
   )
 
-  const previous = useRef<ReadonlySet<string> | null>(null)
   const nav = useRef<HTMLElement>(null)
-  useShift(nav)
+  useShift(nav, useAtomValue(threadsListFoldsAtom))
   useRevealOpenThread(nav)
 
   const { leads, leadsById, startedByLead, ordinary, working, settled } = useMemo(
@@ -324,12 +332,8 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
     [shown, workingIds, settledIds],
   )
 
-  useEffect(() => {
-    previous.current = new Set([...leads, ...ordinary].map(({ id }) => id))
-  }, [leads, ordinary])
-
   return (
-    <PreviousThreads value={previous}>
+    <Arrivals threads={[...leads, ...ordinary]}>
       <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
         <FailedRemovals failed={props.failed} />
         <section aria-label="Leads" className="flex flex-col gap-1">
@@ -353,20 +357,20 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
                   ))}
                 </ul>
               )}
-              <ThreadRows threads={onMachine} leads={leadsById} />
+              <ThreadRows section={machine} threads={onMachine} leads={leadsById} />
             </section>
           ),
         )}
         <div className="mt-auto flex flex-col gap-1 empty:hidden">
           {working.length > 0 && (
-            <FoldedSection name="Working" count={working.length} openAtom={workingOpenAtom}>
-              <ThreadRows threads={working} leads={leadsById} />
+            <FoldedSection name="Working" threads={working} openAtom={workingOpenAtom}>
+              <ThreadRows section="working" threads={working} leads={leadsById} />
             </FoldedSection>
           )}
           {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} />}
         </div>
       </nav>
-    </PreviousThreads>
+    </Arrivals>
   )
 }
 
@@ -384,6 +388,8 @@ function GroupHeading(props: { name: string }) {
   )
 }
 
+type ThreadSection = PlaceTag | "working" | "settled"
+
 type SettledSelection = {
   ids: ReadonlySet<string>
   select: (id: string, range: boolean) => void
@@ -391,6 +397,7 @@ type SettledSelection = {
 }
 
 function ThreadRows(props: {
+  section: ThreadSection
   threads: ReadonlyArray<Thread>
   selection?: SettledSelection
   leads: ReadonlyMap<string, LeadThread>
@@ -403,6 +410,7 @@ function ThreadRows(props: {
         <ThreadRow
           {...position}
           key={thread.id}
+          section={props.section}
           thread={thread}
           selection={props.selection}
           startedBy={thread.startedBy === null ? undefined : props.leads.get(thread.startedBy)}
@@ -499,7 +507,12 @@ function SettledRows(props: {
   return (
     <>
       <Menu>
-        <ThreadRows threads={visible} leads={props.leads} selection={{ ids, select, clear }} />
+        <ThreadRows
+          section="settled"
+          threads={visible}
+          leads={props.leads}
+          selection={{ ids, select, clear }}
+        />
         <MenuContent<string> aria-label="Settled Thread actions">
           {({ payload }) => {
             const targets =
@@ -537,18 +550,19 @@ function SettledRows(props: {
 
 function FoldedSection(props: {
   name: string
-  count: number
+  threads: ReadonlyArray<Thread>
   openAtom: Atom.Writable<boolean>
   action?: ReactNode
   children: ReactNode
 }) {
   const [open, setOpen] = useAtom(props.openAtom)
+  const arrival = useArrival<HTMLElement>(true)
 
   return (
     <Collapsible
       open={open}
       onOpenChange={setOpen}
-      render={<section />}
+      render={<section ref={arrival} />}
       aria-label={props.name}
       className="flex flex-col gap-1"
     >
@@ -563,7 +577,7 @@ function FoldedSection(props: {
                 "group-has-[[data-section-action]:is(:focus-visible,:disabled)]/section:opacity-0",
               )}
             >
-              {props.count}
+              {props.threads.length}
             </span>
             <ChevronRight
               aria-hidden
@@ -574,7 +588,7 @@ function FoldedSection(props: {
         {props.action}
       </div>
       <CollapsibleContent className="flex flex-col gap-1">
-        <PreviousThreads value={noArrivals}>{props.children}</PreviousThreads>
+        <Arrivals threads={props.threads}>{props.children}</Arrivals>
       </CollapsibleContent>
     </Collapsible>
   )
@@ -591,7 +605,7 @@ function SettledSection(props: {
   return (
     <FoldedSection
       name="Settled"
-      count={props.threads.length}
+      threads={props.threads}
       openAtom={settledOpenAtom}
       action={
         <Button
@@ -901,6 +915,7 @@ function StartingRow(props: { starting: StartingThread }) {
 
 const ThreadRow = memo(function ThreadRow(
   props: ThreadPosition & {
+    section: ThreadSection
     thread: Thread
     selection: SettledSelection | undefined
     startedBy: LeadThread | undefined
@@ -1039,7 +1054,7 @@ const ThreadRow = memo(function ThreadRow(
     <li
       {...rowAttributes(props, thread.id)}
       ref={arrival}
-      data-shift-key={thread.id}
+      data-shift-key={`${props.section}:${thread.id}`}
       className="group/row relative"
     >
       {selection ? <MenuContextTrigger payload={thread.id} render={link} /> : link}

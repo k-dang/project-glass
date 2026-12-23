@@ -74,6 +74,18 @@ export const foldedLeadsAtom = Atom.make<ReadonlySet<string>>(new Set<string>())
   Atom.keepAlive,
 )
 
+export interface ThreadsListFolds {
+  readonly working: boolean
+  readonly settled: boolean
+  readonly leads: ReadonlySet<string>
+}
+
+export const threadsListFoldsAtom = Atom.make((get): ThreadsListFolds => ({
+  working: get(workingOpenAtom),
+  settled: get(settledOpenAtom),
+  leads: get(foldedLeadsAtom),
+}))
+
 export type LeadPage = "issues" | "pullRequests" | "threads" | "notes"
 
 export type LeadPlace =
