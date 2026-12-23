@@ -58,8 +58,9 @@ type LeadAgent = Pick<NewThread, "harness" | "permissionMode">
 const piAgent: LeadAgent = { harness: "pi", permissionMode: null }
 
 const syntheticGit = Layer.mock(Git)({
-  run: (cwd, args) =>
+  run: (cwd, given) =>
     Effect.sync(() => {
+      const args = given[0] === "-c" ? given.slice(2) : given
       const [command, action] = args
 
       if (command === "rev-parse" && action === "--show-toplevel") return cwd
