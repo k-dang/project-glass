@@ -12,13 +12,14 @@ import {
   type PullRequestRef,
   type QueuedMessage,
   referenceKey,
+  referenceText,
   type RequestPart,
   type SentMessage,
   sentOf,
   type Turn,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Exit, Option, Predicate } from "effect"
+import { Exit, Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
   FileDiff,
@@ -28,6 +29,7 @@ import {
   Pin,
   PanelRightClose,
   PanelRightOpen,
+  Plus,
 } from "lucide-react"
 import { memo, type ReactNode, use, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -48,7 +50,19 @@ import { LeadDock } from "./LeadDock"
 import { LeadIntro } from "./LeadIntro"
 import { currentPullRequest, PullRequestPanes, useThreadPullRequests } from "./ThreadPullRequest"
 import { requestNames } from "./standing"
-import { SidePanelLayout, SidePanelMain } from "./SidePanel"
+import { leadPaneWidthAtom, SidePanelLayout, SidePanelMain, threadPaneWidthAtom } from "./SidePanel"
+import {
+  closePane,
+  openPane,
+  type Pane,
+  paneId,
+  selectPane,
+  shownPane,
+  type SidePanelState,
+  togglePanel,
+} from "./sidePanelState"
+import { type PaneTab, TabbedSidePanel } from "./TabbedSidePanel"
+import { fileName } from "./fileName"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
 import { type PaneChoice, PanePicker } from "./PanePicker"
@@ -81,25 +95,27 @@ import { type Problem, problemText, settledProblem, streamProblem } from "./prob
 import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
-import { BrowserLinks, BrowserPane, type BrowserPaneHandle } from "./BrowserPane"
+import { BrowserLinks, BrowserPane, type BrowserPaneHandle, rememberAddress } from "./BrowserPane"
 import { threadFileAddress } from "./browserAddress"
-import { endedTurnsStateAtom, FileLinks, FilePane, isHtmlFile, useFileLinks } from "./ThreadFiles"
+import {
+  endedTurnsStateAtom,
+  fileIcon,
+  FileLinks,
+  FilePane,
+  isHtmlFile,
+  useFileLinks,
+} from "./ThreadFiles"
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
 import { useWindowFocused } from "./useWindowFocused"
 import { InBackground, KeptView } from "./inBackground"
 
-type SidePane =
-  | ((
-      | { kind: "picker" }
-      | { kind: "changes"; wide: boolean }
-      | { kind: "highlights"; returnedFrom: string | null }
-      | { kind: "file"; path: string }
-      | { kind: "browser"; address: string | null }
-      | { kind: "pullRequest"; pullRequest: PullRequestRef }
-      | { kind: "lead" }
-    ) & { openedFrom?: string })
-  | null
+const paneLooks = {
+  lead: { label: "Lead", icon: LayoutList },
+  changes: { label: "Changes", icon: FileDiff },
+  highlights: { label: "Highlights", icon: Pin },
+  browser: { label: "Browser", icon: Globe },
+}
 
 const KEPT_THREADS = 8
 
@@ -323,47 +339,13 @@ const OpenThread = memo(function OpenThread(props: {
 
   useMountWatch("OpenThread", thread.id)
 
-  const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "lead" })
+  const [panel, setPanel] = useState<SidePanelState>(() => {
+    const closed = { open: false, panes: [], recent: [] }
 
-  const closePane = () =>
-    setPane((current) =>
-      current?.openedFrom === undefined
-        ? null
-        : { kind: "highlights", returnedFrom: current.openedFrom },
-    )
+    return thread.lead === null ? closed : openPane(closed, { kind: "lead" })
+  })
 
-  if (background && pane?.kind === "browser") closePane()
-
-  const browserPane = useRef<BrowserPaneHandle>(null)
-
-  const showBrowser = () =>
-    setPane((current) =>
-      current?.kind === "browser" ? current : { kind: "browser", address: null },
-    )
-
-  const openBrowser = (address: string) => {
-    if (browserPane.current === null) setPane({ kind: "browser", address })
-    else browserPane.current.open(address)
-  }
-
-  const openFile = (path: string) =>
-    isHtmlFile(path)
-      ? openBrowser(threadFileAddress(thread.id, path))
-      : setPane({ kind: "file", path })
-
-  const browserLinks = { open: openBrowser }
-  const fileLinks = useFileLinks(thread.id, ended.endedTurns, ended.loaded, openFile)
-
-  const openPullRequestPane = (pullRequest: PullRequestRef) =>
-    setPane({ kind: "pullRequest", pullRequest })
-
-  const highlights = useHighlights(thread.id)
-  const highlighted = highlightCount(highlights)
-
-  const rememberHighlight = (openedFrom: string) =>
-    setPane((current) =>
-      current === null || current.kind === "highlights" ? current : { ...current, openedFrom },
-    )
+  const pane = shownPane(panel)
 
   const registry = use(RegistryContext)
 
@@ -371,12 +353,47 @@ const OpenThread = memo(function OpenThread(props: {
     ? pendingChanges
     : threadChangesAtom(new ThreadChangesKey({ threadId: thread.id, lastEnded: ended.lastEnded }))
 
-  const openLead = () => setPane({ kind: "lead" })
+  const reopensChanges = !panel.open && panel.panes.some(({ kind }) => kind === "changes")
+
+  const show = (next: Pane) => {
+    if (next.kind === "changes" || reopensChanges) registry.refresh(changes)
+
+    setPanel((current) => openPane(current, next))
+  }
+
+  if (background && panel.panes.some(({ kind }) => kind === "browser"))
+    setPanel(closePane(panel, "browser"))
+
+  const browserPane = useRef<BrowserPaneHandle>(null)
+
+  const openBrowser = (address: string) => {
+    if (browserPane.current === null) rememberAddress(thread.id, address)
+    else browserPane.current.open(address)
+
+    show({ kind: "browser" })
+  }
+
+  const openFile = (path: string) =>
+    isHtmlFile(path)
+      ? openBrowser(threadFileAddress(thread.id, path))
+      : show({ kind: "file", path })
+
+  const browserLinks = { open: openBrowser }
+  const fileLinks = useFileLinks(thread.id, ended.endedTurns, ended.loaded, openFile)
+
+  const openPullRequestPane = (pullRequest: PullRequestRef) =>
+    show({ kind: "pullRequest", pullRequest })
+
+  const highlights = useHighlights(thread.id)
+  const highlighted = highlightCount(highlights)
+
+  const openLead = () => show({ kind: "lead" })
   const openIssue = useOpenIssue(thread.id, openLead)
 
-  const openChanges = () => {
-    registry.refresh(changes)
-    setPane({ kind: "changes", wide: false })
+  const toggleSidePanel = () => {
+    if (reopensChanges) registry.refresh(changes)
+
+    setPanel(togglePanel)
   }
 
   const pullRequests = useThreadPullRequests(thread.id)
@@ -388,8 +405,7 @@ const OpenThread = memo(function OpenThread(props: {
       : [
           {
             id: "lead",
-            label: "Lead",
-            icon: LayoutList,
+            ...paneLooks.lead,
             key: "l",
             open: openLead,
           },
@@ -399,11 +415,10 @@ const OpenThread = memo(function OpenThread(props: {
       : [
           {
             id: "changes",
-            label: "Changes",
-            icon: FileDiff,
+            ...paneLooks.changes,
             key: "d",
             detail: <ThreadLineCounts changes={changes} />,
-            open: openChanges,
+            open: () => show({ kind: "changes", wide: false }),
           },
         ]),
     ...(highlighted === 0
@@ -411,16 +426,20 @@ const OpenThread = memo(function OpenThread(props: {
       : [
           {
             id: "highlights",
-            label: "Highlights",
-            icon: Pin,
+            ...paneLooks.highlights,
             key: "h",
             detail: (
               <span className="ml-auto text-muted-foreground tabular-nums">{highlighted}</span>
             ),
-            open: () => setPane({ kind: "highlights", returnedFrom: null }),
+            open: () => show({ kind: "highlights" }),
           },
         ]),
-    { id: "browser", label: "Browser", icon: Globe, key: "b", open: showBrowser },
+    {
+      id: "browser",
+      ...paneLooks.browser,
+      key: "b",
+      open: () => show({ kind: "browser" }),
+    },
     ...(pullRequest === undefined
       ? []
       : [
@@ -436,12 +455,12 @@ const OpenThread = memo(function OpenThread(props: {
 
   useActions([
     {
-      id: "thread-pane",
-      title: pane === null ? "Open a pane" : "Close the pane",
+      id: "thread-side-panel",
+      title: panel.open ? "Hide side panel" : "Show side panel",
       group: "Thread",
-      icon: pane === null ? PanelRightOpen : PanelRightClose,
+      icon: panel.open ? PanelRightClose : PanelRightOpen,
       shortcut: { key: "d", mod: true, allowInEditable: true },
-      run: () => (pane === null ? setPane({ kind: "picker" }) : closePane()),
+      run: toggleSidePanel,
     },
     ...paneChoices.map(({ id, label, icon, open }): Action => ({
       id: `thread-pane-${id}`,
@@ -453,6 +472,66 @@ const OpenThread = memo(function OpenThread(props: {
   ])
 
   const chatHidden = pane?.kind === "changes" && pane.wide
+
+  const tabOf = (shown: Pane) =>
+    Match.value(shown).pipe(
+      Match.withReturnType<Omit<PaneTab, "id">>(),
+      Match.discriminatorsExhaustive("kind")({
+        picker: () => ({
+          label: "New tab",
+          icon: Plus,
+          content: <PanePicker choices={paneChoices} />,
+        }),
+        lead: () => ({
+          ...paneLooks.lead,
+          content: isLead(thread) && <LeadPane lead={thread} />,
+        }),
+        changes: (tab) => ({
+          ...paneLooks.changes,
+          content: (
+            <ChangesPane
+              thread={thread}
+              changes={changes}
+              wide={tab.wide}
+              onWideChange={(wide) =>
+                setPanel((current) => openPane(current, { kind: "changes", wide }))
+              }
+            />
+          ),
+        }),
+        highlights: () => ({
+          ...paneLooks.highlights,
+          content: (
+            <BrowserLinks value={browserLinks}>
+              <HighlightsPane highlights={highlights} openFile={openFile} />
+            </BrowserLinks>
+          ),
+        }),
+        file: (tab) => ({
+          label: fileName(tab.path),
+          hint: tab.path,
+          icon: fileIcon(tab.path),
+          content: <FilePane threadId={thread.id} path={tab.path} lastEnded={ended.lastEnded} />,
+        }),
+        browser: () => ({
+          ...paneLooks.browser,
+          content: (
+            <BrowserPane
+              threadId={thread.id}
+              sandbox={Predicate.isTagged(thread.place, "sandbox")}
+              lastEnded={ended.lastEnded}
+              ref={browserPane}
+            />
+          ),
+        }),
+        pullRequest: (tab) => ({
+          label: `#${tab.pullRequest.number}`,
+          hint: referenceText(tab.pullRequest),
+          icon: GitPullRequest,
+          content: <PullRequestPane pullRequest={tab.pullRequest} />,
+        }),
+      }),
+    )
 
   return (
     <ThreadAtomsContext value={atoms}>
@@ -475,7 +554,7 @@ const OpenThread = memo(function OpenThread(props: {
               </>
             )
           }
-          pinnable={pane === null}
+          sidePanel={{ open: panel.open, onToggle: toggleSidePanel }}
           details={{
             place: thread.place,
             checkout: thread.checkout,
@@ -503,57 +582,14 @@ const OpenThread = memo(function OpenThread(props: {
                 </BrowserLinks>
               </FileLinks>
             </SidePanelMain>
-            {pane?.kind === "picker" && <PanePicker choices={paneChoices} onClose={closePane} />}
-            {pane?.kind === "lead" && isLead(thread) && (
-              <LeadPane lead={thread} onClose={closePane} />
-            )}
-            {pane?.kind === "changes" && (
-              <ChangesPane
-                thread={thread}
-                changes={changes}
-                wide={pane.wide}
-                onWideChange={(wide) =>
-                  setPane((current) =>
-                    current?.kind === "changes" ? { kind: "changes", wide } : current,
-                  )
-                }
-                onClose={closePane}
-              />
-            )}
-            {pane?.kind === "highlights" && (
-              <BrowserLinks value={browserLinks}>
-                <HighlightsPane
-                  highlights={highlights}
-                  returnedFrom={pane.returnedFrom}
-                  openFile={openFile}
-                  onOpened={rememberHighlight}
-                  onClose={closePane}
-                />
-              </BrowserLinks>
-            )}
-            {pane?.kind === "file" && (
-              <FilePane
-                threadId={thread.id}
-                path={pane.path}
-                lastEnded={ended.lastEnded}
-                onClose={closePane}
-              />
-            )}
-            {pane?.kind === "browser" && (
-              <BrowserPane
-                threadId={thread.id}
-                sandbox={Predicate.isTagged(thread.place, "sandbox")}
-                lastEnded={ended.lastEnded}
-                address={pane.address}
-                onClose={closePane}
-                ref={browserPane}
-              />
-            )}
-            {pane?.kind === "pullRequest" && (
-              <PullRequestPane
-                key={referenceKey(pane.pullRequest)}
-                pullRequest={pane.pullRequest}
-                onClose={closePane}
+            {pane !== undefined && (
+              <TabbedSidePanel
+                tabs={panel.panes.map((tab) => ({ id: paneId(tab), ...tabOf(tab) }))}
+                selected={paneId(pane)}
+                width={thread.lead === null ? threadPaneWidthAtom : leadPaneWidthAtom}
+                onSelect={(id) => setPanel((current) => selectPane(current, id))}
+                onClose={(id) => setPanel((current) => closePane(current, id))}
+                onNewTab={() => show({ kind: "picker" })}
               />
             )}
           </SidePanelLayout>

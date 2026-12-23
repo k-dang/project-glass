@@ -365,6 +365,11 @@ agent pinned, each with a note on why, then the documents, pages and pictures th
 its folder. A file opens as it is now, not as it was when pinned.
 _Avoid_: Pins (for the whole list), artifacts, bookmarks, files changed
 
+**Side panel**:
+The tabs beside a Thread, each holding one pane: its Changes, Highlights, a File pane, the Browser
+pane, a PR, or a Lead's work. Hiding it keeps its tabs. A New tab lists the panes to open.
+_Avoid_: Right panel, drawer, dock
+
 **File pane**:
 A file from a Thread's folder shown beside the Thread, opened from a path the agent
 named. An HTML file opens in the Browser pane instead.

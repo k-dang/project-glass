@@ -15,6 +15,7 @@ import {
   useState,
 } from "react"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
+import { FileText, Globe, Image as ImageIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { AgentReviewMarkdown } from "./AgentReviewMarkdown"
 import { Backend, backendRuntime } from "./backend"
@@ -25,7 +26,6 @@ import { problemOf } from "./problems"
 import { createImageViewer, ImageViewer } from "./ImageViewer"
 import { imageSrc } from "./pastedImages"
 import { FileContentsView } from "./RepositoryBrowser"
-import { SidePanel, threadPaneWidthAtom } from "./SidePanel"
 
 const threadFileAtom = Atom.family((key: FileKey) =>
   backendRuntime.atom(Backend.use((backend) => backend.GetThreadFile(key))),
@@ -334,7 +334,6 @@ export const FilePane = memo(function FilePane(props: {
   threadId: string
   path: string
   lastEnded: string | null
-  onClose: () => void
 }) {
   const atom = threadFileAtom(new FileKey({ threadId: props.threadId, path: props.path }))
 
@@ -342,33 +341,27 @@ export const FilePane = memo(function FilePane(props: {
 
   useRereadWhenTurnEnds(atom, props.lastEnded)
 
-  return (
-    <SidePanel
-      name="File"
-      heading={fileName(props.path)}
-      width={threadPaneWidthAtom}
-      onClose={props.onClose}
-    >
-      {AsyncResult.builder(useAtomValue(atom))
-        .onInitial(() => (
-          <p aria-busy className="p-5 text-sm text-muted-foreground">
-            Loading…
-          </p>
-        ))
-        .onFailure((cause) => (
-          <div className="p-5">
-            <ProblemAlert problem={problemOf(cause)} action={{ label: "Try again", run: retry }} />
-          </div>
-        ))
-        .onSuccess((file) => <FileView path={props.path} file={file} />)
-        .render()}
-    </SidePanel>
-  )
+  return AsyncResult.builder(useAtomValue(atom))
+    .onInitial(() => (
+      <p aria-busy className="p-5 text-sm text-muted-foreground">
+        Loading…
+      </p>
+    ))
+    .onFailure((cause) => (
+      <div className="p-5">
+        <ProblemAlert problem={problemOf(cause)} action={{ label: "Try again", run: retry }} />
+      </div>
+    ))
+    .onSuccess((file) => <FileView path={props.path} file={file} />)
+    .render()
 })
 
 const extension = (path: string) => /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase() ?? ""
 
 export const isHtmlFile = (path: string) => ["html", "htm"].includes(extension(path))
+
+export const fileIcon = (path: string) =>
+  isHtmlFile(path) ? Globe : /\.(?:png|jpe?g|gif|webp|svg)$/i.test(path) ? ImageIcon : FileText
 
 function FileView(props: { path: string; file: ThreadFile }) {
   const { path, file } = props

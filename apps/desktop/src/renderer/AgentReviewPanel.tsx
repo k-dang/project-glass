@@ -10,7 +10,7 @@ import {
 import { cn } from "cn"
 import { Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { Check, Pencil } from "lucide-react"
+import { Check, Pencil, X } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Marker, MarkerContent } from "@/components/ui/marker"
@@ -26,7 +26,7 @@ import { type HotspotLinks, HotspotPoints } from "./Hotspots"
 import { rankHotspots } from "./rankedHotspots"
 import type { ComposerSuggestion } from "./MessageBox"
 import { ProblemAlert } from "./ProblemAlert"
-import { SidePanel } from "./SidePanel"
+import { PaneHeader, SidePanel } from "./SidePanel"
 import { fileName } from "./fileName"
 import { streamProblem } from "./problems"
 import type { AgentReviewControls } from "./useAgentReview"
@@ -252,12 +252,20 @@ const panelWidthAtom = Atom.make(480).pipe(Atom.keepAlive)
 
 export function AgentReviewSidePanel(props: { onClose: () => void; children: ReactNode }) {
   return (
-    <SidePanel
-      name="Agent review"
-      heading="Agent review"
-      width={panelWidthAtom}
-      onClose={props.onClose}
-    >
+    <SidePanel name="Agent review" width={panelWidthAtom}>
+      <PaneHeader
+        heading="Agent review"
+        actions={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Close the Agent review"
+            onClick={props.onClose}
+          >
+            <X aria-hidden />
+          </Button>
+        }
+      />
       {props.children}
     </SidePanel>
   )

@@ -143,7 +143,7 @@ const thread = async (window: Page, name: string) => {
   throw new Error(`No Thread named "${name}" in the sidebar`)
 }
 
-const panePicker = (window: Page) => window.getByRole("complementary", { name: "Pane picker" })
+const panePicker = (window: Page) => window.getByRole("tabpanel", { name: "New tab" })
 
 export const openPanePicker = async (window: Page) => {
   await thread(window, finishedThread)
@@ -157,11 +157,12 @@ export const closePanePicker = async (window: Page) => {
 }
 
 export const paneDivider = (window: Page) =>
-  window.getByRole("separator", { name: "Resize the Pane picker" })
+  window.getByRole("separator", { name: "Resize the Side panel" })
 
 export const focusPaneDivider = async (window: Page) => {
-  await window.keyboard.press("Shift+Tab")
-  await window.keyboard.press("Shift+Tab")
+  for (const _ of ["New tab", "Close New tab", "tab", "divider"])
+    await window.keyboard.press("Shift+Tab")
+
   await paneDivider(window).and(window.locator(":focus-visible")).waitFor()
 }
 
