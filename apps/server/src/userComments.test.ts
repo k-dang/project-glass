@@ -26,13 +26,12 @@ it.effect("leaves out a comment GitHub dates to the second its agent's Turn star
     const database = yield* databaseWithAThread
 
     const kept = yield* Effect.gen(function* () {
-      yield* (yield* Subscriptions).follow(
-        "thread",
-        PullRequestSubject.make({ pullRequest }),
-        ["UserComment"],
-        "",
-        DateTime.makeUnsafe("2026-12-01T09:00:00Z"),
-      )
+      yield* (yield* Subscriptions).follow("thread", {
+        subject: PullRequestSubject.make({ pullRequest }),
+        kinds: ["UserComment"],
+        note: "",
+        since: DateTime.makeUnsafe("2026-12-01T09:00:00Z"),
+      })
       yield* TestClock.setTime(Date.parse("2026-12-01T10:00:00.250Z"))
       yield* startUsersTurn
 
