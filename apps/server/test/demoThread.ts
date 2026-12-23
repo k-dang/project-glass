@@ -437,7 +437,7 @@ const chunkDelay =
 
 const isStructuredOutput = Schema.is(Schema.Struct({ name: Schema.Literal("StructuredOutput") }))
 
-const nameRequest = "Request:\n"
+const nameRequest = /^<request>\n([\s\S]*)\n<\/request>/
 
 const startDemoClaude = Effect.fnUntraced(function* (
   directory: string,
@@ -489,8 +489,9 @@ const startDemoClaude = Effect.fnUntraced(function* (
 
     const words = lastUserWords(request)
 
-    if (words.startsWith(nameRequest) && request.tools?.some(isStructuredOutput)) {
-      const prompt = words.slice(nameRequest.length)
+    const prompt = nameRequest.exec(words)?.[1]
+
+    if (prompt !== undefined && request.tools?.some(isStructuredOutput)) {
       const title = prompt.split(/\s+/).slice(0, 4).join(" ")
       const input = nameFor?.(prompt) ?? { title, branch: `feat/${title}` }
 
