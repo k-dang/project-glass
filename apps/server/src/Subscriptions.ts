@@ -222,7 +222,7 @@ export class Subscriptions extends Context.Service<
         { subject, kinds, note, since, deliveredThrough }: Following,
       ) {
         const cursor =
-          deliveredThrough ?? (yield* eventLog.latestId.pipe(Effect.mapError(noEvents)))
+          deliveredThrough ?? (yield* eventLog.latestIdAt(since).pipe(Effect.mapError(noEvents)))
 
         yield* sql`
           INSERT INTO subscription ${sql.insert({

@@ -6,6 +6,8 @@ import {
   PullRequestRef,
   PullRequestSubject,
   type Subscription,
+  ThreadFinishedEvent,
+  ThreadSubject,
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Predicate } from "effect"
 import {
@@ -34,6 +36,7 @@ import {
   startUsersTurn,
   subscriptionServices,
 } from "../test/subscriptionStore"
+import { TestClock } from "effect/testing"
 import { greeterPullRequest, threadWithPullRequest } from "../test/threadWithPullRequest"
 import { EventLog } from "./EventLog"
 import { Subscriptions } from "./Subscriptions"
@@ -348,5 +351,38 @@ it.effect("tells a Subscription made again only the Events from then on", () =>
 
     assert.strictEqual(again?.note, "Again")
     assert.strictEqual(again?.deliveredThrough, yield* eventLog.latestId)
+  }),
+)
+
+it.effect("follows from the moment asked, though an Event arrives before Glass saves it", () =>
+  Effect.gen(function* () {
+    const { subscriptions, eventLog } = yield* storeInAUsersTurn
+
+    const finish = Effect.gen(function* () {
+      yield* TestClock.adjust("1 second")
+      const endedAt = yield* DateTime.now
+      yield* eventLog.record("glass", [
+        {
+          subject: "started",
+          event: ThreadFinishedEvent.make({ threadId: "started", name: "Started", endedAt }),
+        },
+      ])
+
+      return yield* eventLog.latestId
+    })
+
+    const before = yield* finish
+    const since = yield* DateTime.now
+    yield* finish
+    yield* subscriptions.follow("thread", {
+      subject: ThreadSubject.make({ threadId: "started" }),
+      kinds: ["ThreadFinished"],
+      note: "",
+      since,
+    })
+
+    const [followed] = yield* subscriptions.states("thread")
+
+    assert.strictEqual(followed?.deliveredThrough, before)
   }),
 )

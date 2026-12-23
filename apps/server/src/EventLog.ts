@@ -1,11 +1,4 @@
-import {
-  Event,
-  EventLogError,
-  type EventKind,
-  EventPage,
-  type EventSource,
-  LoggedEvent,
-} from "@glass/contracts"
+import { Event, EventLogError, EventPage, type EventSource, LoggedEvent } from "@glass/contracts"
 import {
   Context,
   DateTime,
@@ -17,7 +10,7 @@ import {
   type Stream,
   SubscriptionRef,
 } from "effect"
-import { SqlClient } from "effect/sql"
+import { SqlClient, type Statement } from "effect/sql"
 import { warn } from "./diagnosticLog"
 
 export const KEPT_FOR = Duration.days(30)
@@ -57,6 +50,14 @@ const decodeLatest = Schema.decodeUnknownEffect(
   Schema.Tuple([Schema.Struct({ latest: Schema.NullOr(Schema.Int) })]),
 )
 
+const latestOf = (rows: Statement.Statement<unknown>) =>
+  unavailable(
+    rows.pipe(
+      Effect.flatMap(decodeLatest),
+      Effect.map(([{ latest }]) => latest ?? 0),
+    ),
+  )
+
 const decodeOnce = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ once: Schema.String })))
 
 export interface NewEvent {
@@ -90,6 +91,7 @@ export class EventLog extends Context.Service<
     readonly record: (source: EventSource, events: ReadonlyArray<NewEvent>) => Effect.Effect<void>
     readonly list: (filter: EventFilter) => Effect.Effect<EventPage, EventLogError>
     readonly latestId: Effect.Effect<number, EventLogError>
+    readonly latestIdAt: (at: DateTime.Utc) => Effect.Effect<number, EventLogError>
     readonly after: (
       cursors: ReadonlyArray<Cursor>,
     ) => Effect.Effect<ReadonlyArray<SubjectEvent>, EventLogError>
@@ -97,11 +99,6 @@ export class EventLog extends Context.Service<
       source: EventSource,
       once: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlySet<string>, EventLogError>
-    readonly last: (
-      source: EventSource,
-      subject: string,
-      kind: EventKind,
-    ) => Effect.Effect<Option.Option<Event>, EventLogError>
     readonly changes: Stream.Stream<unknown>
   }
 >()("@glass/server/EventLog") {
@@ -178,12 +175,11 @@ export class EventLog extends Context.Service<
       return EventLog.of({
         record,
         list,
-        latestId: unavailable(
-          sql`SELECT MAX(id) AS latest FROM event`.pipe(
-            Effect.flatMap(decodeLatest),
-            Effect.map(([{ latest }]) => latest ?? 0),
+        latestId: latestOf(sql`SELECT MAX(id) AS latest FROM event`),
+        latestIdAt: (at) =>
+          latestOf(
+            sql`SELECT MAX(id) AS latest FROM event WHERE occurred_at <= ${DateTime.formatIso(at)}`,
           ),
-        ),
         after: (cursors) =>
           cursors.length === 0
             ? Effect.succeed([])
@@ -208,17 +204,6 @@ export class EventLog extends Context.Service<
                   Effect.map((rows) => new Set(rows.map((row) => row.once))),
                 ),
               ),
-        last: (source, subject, kind) =>
-          unavailable(
-            sql`
-              SELECT ${columns} FROM event
-              WHERE source = ${source} AND subject = ${subject} AND kind = ${kind}
-              ORDER BY id DESC LIMIT 1
-            `.pipe(
-              Effect.flatMap(readable),
-              Effect.map(([found]) => Option.fromNullishOr(found?.logged.event)),
-            ),
-          ),
         changes: SubscriptionRef.changes(recorded),
       })
     }),
