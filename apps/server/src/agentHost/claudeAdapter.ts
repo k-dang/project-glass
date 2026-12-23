@@ -261,9 +261,20 @@ const startClaude = (
     return { session, initialized }
   })
 
+const modelName = ({ displayName, resolvedModel }: ModelInfo): string => {
+  const [, family, major, minor] =
+    /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(resolvedModel ?? "") ?? []
+
+  if (family === undefined || major === undefined) return displayName
+
+  const version = minor === undefined ? major : `${major}.${minor}`
+
+  return displayName.replace(new RegExp(`^${family}\\b(?! \\d)`, "i"), `$& ${version}`)
+}
+
 const toModel = (info: ModelInfo): AgentModel => ({
   id: info.value,
-  name: info.displayName,
+  name: modelName(info),
   efforts: info.supportedEffortLevels ?? [],
 })
 
@@ -587,7 +598,7 @@ export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): Harnes
           ? null
           : {
               ...toModel(defaultModelEntry),
-              name: resolved?.displayName ?? defaultModelEntry.displayName,
+              name: modelName(resolved ?? defaultModelEntry),
             },
       models: others.map(toModel),
     })
