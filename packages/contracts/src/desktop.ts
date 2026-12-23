@@ -25,7 +25,7 @@ export type ResourceProcess = "Main" | "Renderer" | "Backend" | "GPU" | "Other"
 
 interface ResourceMeasurement {
   readonly cpuPercent: number
-  readonly memoryBytes: number | null
+  readonly memoryBytes: number
 }
 
 export interface ResourceUsage extends ResourceMeasurement {

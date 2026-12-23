@@ -37,7 +37,7 @@ import { join, relative } from "node:path"
 import { pathToFileURL } from "node:url"
 import { keepVisualizationsOffThisDevice, setUpBrowserPanes } from "./browserPanes"
 import { dogfoodReportWriter } from "./dogfoodReports"
-import { summarizeResourceUsage } from "./resourceUsage"
+import { readResourceUsage } from "./resourceUsage"
 
 const devServerUrl = process.env["VITE_DEV_SERVER_URL"]
 
@@ -348,7 +348,7 @@ if (runsInTray) {
 void app.whenReady().then(() => {
   ipcMain.handle(BACKEND_ENDPOINT_CHANNEL, () => backendEndpoint.promise)
   ipcMain.handle(BACKEND_FAILURE_CHANNEL, () => backendFailed.promise)
-  ipcMain.handle(RESOURCE_USAGE_CHANNEL, () => summarizeResourceUsage(app.getAppMetrics()))
+  ipcMain.handle(RESOURCE_USAGE_CHANNEL, () => readResourceUsage(app.getAppMetrics()))
   ipcMain.handle(SET_APPEARANCE_CHANNEL, (_event, next: Appearance) => {
     theme = next.theme
     nativeTheme.themeSource = next.colorScheme
