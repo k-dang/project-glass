@@ -80,23 +80,29 @@ const linkProgram = (gl: WebGL2RenderingContext, fragmentShader: string) => {
 const runFrames = (framesPerSecond: number, advance: (seconds: number) => void) => {
   const interval = 1000 / framesPerSecond
   let frame = 0
-  let due = performance.now()
-  let drawn = due
+  let timer = 0
+  let drawn = performance.now()
+  let due = drawn + interval
+
+  const sleep = () => {
+    timer = window.setTimeout(() => {
+      frame = requestAnimationFrame(tick)
+    }, due - performance.now())
+  }
 
   const tick = (now: number) => {
-    frame = requestAnimationFrame(tick)
-    const late = now - due
-
-    if (late < interval) return
-
-    due = now - (late % interval)
+    due = Math.max(due + interval, now)
+    sleep()
     advance(Math.min(now - drawn, 100) / 1000)
     drawn = now
   }
 
-  frame = requestAnimationFrame(tick)
+  sleep()
 
-  return () => cancelAnimationFrame(frame)
+  return () => {
+    window.clearTimeout(timer)
+    cancelAnimationFrame(frame)
+  }
 }
 
 const startSurface = (
