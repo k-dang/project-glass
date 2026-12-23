@@ -31,6 +31,9 @@ const material = Schema.fromJsonString(
 export const decodeMaterial = (prompt: string) =>
   Schema.decodeUnknownSync(material)(prompt.slice(prompt.indexOf("{")).split("\n")[0])
 
+export const requestToName = (prompt: string) =>
+  /^<request>\n([\s\S]*)\n<\/request>/.exec(prompt)?.[1]
+
 export const syntheticTour = (prompt: string): TourAnswer => {
   const { title, files = [] } = decodeMaterial(prompt)
 
@@ -82,8 +85,8 @@ export const fakeAgentRunners = (
                 Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
 
               if (Object.is(task.answer, ThreadNameAnswer)) {
-                const request = task.prompt.split("\n").slice(1).join("\n")
-                const named = nameFor(request)
+                const request = requestToName(task.prompt)
+                const named = request === undefined ? undefined : nameFor(request)
 
                 if (named !== undefined) return decode(named)
               } else if (
