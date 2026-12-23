@@ -1,6 +1,7 @@
 import { ThreadError, type FollowedRepository, type ThreadCheckout } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { removeFolder } from "./removeFolder"
+import { folderRemover } from "./removedFolders"
 import { join } from "node:path"
 import { addWorktree, discardWorktree, gitFailure, pruneWorktrees } from "./checkoutGit"
 import { Git } from "./git"
@@ -30,6 +31,7 @@ export class LocalPlacement extends Context.Service<
       const git = yield* Git
       const checkouts = yield* LocalCheckouts
       const host = yield* LocalAgentHost
+      const removeInBackground = yield* folderRemover(join(config.dataDirectory, "removed"))
 
       const placeFolder = Effect.fnUntraced(function* (threadId: string) {
         const folder = join(config.dataDirectory, "leads", threadId)
@@ -107,7 +109,7 @@ export class LocalPlacement extends Context.Service<
         yield* host.unhost(placed.thread.id)
         const message = `Couldn't remove ${placed.thread.name}'s folder. Try again.`
 
-        yield* Effect.tryPromise(() => removeFolder(placed.folder, 10)).pipe(
+        yield* removeInBackground(placed.folder, placed.thread.id).pipe(
           Effect.tapError((cause) => warn("Couldn't remove the Thread's folder", cause)),
           Effect.mapError(() => new ThreadError({ message })),
         )
