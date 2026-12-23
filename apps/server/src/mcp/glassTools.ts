@@ -416,19 +416,21 @@ const cannotStop = new GlassToolFailure({
   message: "Only a Lead stops the Threads it started, and you aren't one. Ask the user to stop it.",
 })
 
-const textOf = (text: string) =>
-  text.length > MAX_TEXT_CHARS ? `${text.slice(0, MAX_TEXT_CHARS)}… (cut short)` : text
+const withoutLongMiddle = (text: string) =>
+  text.length > MAX_TEXT_CHARS
+    ? `${text.slice(0, MAX_TEXT_CHARS / 2)}… (cut short) …${text.slice(-MAX_TEXT_CHARS / 2)}`
+    : text
 
 const activityOf = (turn: Turn) =>
   turn.parts.map((part) =>
     Match.value(part).pipe(
       Match.tagsExhaustive({
-        Text: ({ text }) => textOf(text),
+        Text: ({ text }) => withoutLongMiddle(text),
         Thinking: () => "(thought)",
         ToolCall: ({ name, inputSummary, status }) =>
           `Tool ${name} ${status}${inputSummary === "" ? "" : `: ${inputSummary}`}`,
         Steer: ({ message, context }) =>
-          `${Predicate.isTagged(context, "AgentMessage") ? `Agent ${context.sender}` : "User"} steered: ${textOf(message)}`,
+          `${Predicate.isTagged(context, "AgentMessage") ? `Agent ${context.sender}` : "User"} steered: ${withoutLongMiddle(message)}`,
         PermissionRequest: ({ toolName, inputSummary, status }) =>
           `Permission request for ${toolName} (${inputSummary}): ${status}`,
         Question: ({ questions, status, answeredBy }) =>
@@ -572,7 +574,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           return {
             items: items.map((item) => ({
               ...item,
-              askedWith: item.askedWith === null ? null : textOf(item.askedWith),
+              askedWith: item.askedWith === null ? null : withoutLongMiddle(item.askedWith),
             })),
           }
         }),
@@ -580,13 +582,13 @@ export const GlassToolHandlers = GlassTools.toLayer(
         threads.readTranscript(threadId, turns).pipe(
           Effect.map((transcript) => ({
             turns: transcript.turns.map((turn) => ({
-              message: textOf(turn.message),
+              message: withoutLongMiddle(turn.message),
               sentAt: turn.sentAt,
               ending: turn.ended?.ending ?? null,
               activity: activityOf(turn),
             })),
             earlierTurns: transcript.earlierTurns,
-            queued: transcript.queued.map(({ message }) => textOf(message)),
+            queued: transcript.queued.map(({ message }) => withoutLongMiddle(message)),
           })),
           Effect.mapError(explained),
         ),

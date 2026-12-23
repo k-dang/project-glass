@@ -402,7 +402,7 @@ const setupBlock = ({ command, output, failure }: FailedSetup) =>
 
 const startedByBlock = ({ lead, rules }: { readonly lead: string; readonly rules: string }) =>
   block("glass_notes", [
-    `The Lead "${withoutBlockTags(lead)}" started you. It keeps Notes, text files Glass stores that it and the Threads it started share: list_notes lists them, read_note reads one, and write_note writes one. Read the Notes that bear on your task before you begin, and when you finish, leave what the Lead needs to keep knowing in a Note if it asked for one. Save finished writing it asked for with save_glass_doc. The Mandate Note says what the Lead covers; only the Lead and the user can change it or the Rules.`,
+    `The Lead "${withoutBlockTags(lead)}" started you. It keeps Notes, text files Glass stores that it and the Threads it started share: list_notes lists them, read_note reads one, and write_note writes one. Read the Notes that bear on your task before you begin, and write to one only when your task or the Rules call for it. The Lead chooses which learnings to keep. If you learned something a later Thread would likely go wrong without and couldn't quickly find in the code, tests, docs or PRs, add it in a sentence at the end of your Report's changed text, or of your reply when you write no Report. Usually there is nothing to add. Save finished writing it asked for with save_glass_doc. The Mandate Note says what the Lead covers; only the Lead and the user can change it or the Rules.`,
     rules.trim() === ""
       ? "The Lead has no Rules yet."
       : `The Lead's Rules, which you follow:\n${withoutBlockTags(rules.trim())}`,

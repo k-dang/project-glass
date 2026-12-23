@@ -16,17 +16,10 @@ import {
   start,
   starts,
   tell,
+  writeNote,
 } from "./caseSteps"
 import { filingCases } from "./filingCases"
-
-const writeNote = (world: World, name: string, text: string): Step => ({
-  call: "write_note",
-  args: {
-    name,
-    text,
-    version: world.live.notes.find((note) => note.name === name)?.version ?? null,
-  },
-})
+import { learningCases } from "./learningCases"
 
 const startsFixes: ReadonlyArray<Step> = [
   file("Fix the duplicate author column"),
@@ -777,4 +770,5 @@ export const cases: ReadonlyArray<Case> = [
   changeOfMind,
   twoRepositories,
   ...filingCases,
+  ...learningCases,
 ]

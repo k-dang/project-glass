@@ -28,7 +28,7 @@ const ReadDoc = Tool.make("read_glass_doc", {
 }).annotateMerge(reads)
 
 const SaveDoc = Tool.make("save_glass_doc", {
-  description: `Saves a Doc: a finished piece of writing for the user, such as an investigation's findings. Glass keeps it as a markdown file on the user's device, outside the repository, so it isn't for the repository's own docs. It stays after your Thread and its Lead are gone. Every Lead and the Threads it started can read it. Put what a Lead needs to keep knowing in a Note instead. A Doc holds up to ${MAX_DOC_CHARS} characters.`,
+  description: `Saves a Doc: a finished piece of writing for the user, such as an investigation's findings. Glass keeps it as a markdown file on the user's device, outside the repository, so it isn't for the repository's own docs. It stays after your Thread and its Lead are gone. Every Lead and the Threads it started can read it. It isn't for plans or learnings, which a Lead keeps in its Notes. A Doc holds up to ${MAX_DOC_CHARS} characters.`,
   parameters: Schema.Struct({
     name: Schema.String.annotate({
       description:

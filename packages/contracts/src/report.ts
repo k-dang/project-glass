@@ -56,7 +56,7 @@ export type UncheckedClaim = typeof UncheckedClaim.Type
 const reportFields = <Claim extends Schema.Top>(claim: Claim) => ({
   changed: Prose.annotate({
     description:
-      "What is different now for whoever uses it, and anything the task asked for that is missing or still failing, in one or two sentences, without the PR's link or how you got there.",
+      "What is different now for whoever uses it, and anything the task asked for that is missing or still failing, in one or two sentences, without the PR's link or how you got there. If a Lead started you, a learning for it may follow in one more sentence.",
   }),
   checked: Schema.Array(claim).annotate({
     description:
