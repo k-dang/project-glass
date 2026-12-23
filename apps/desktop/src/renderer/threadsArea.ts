@@ -14,6 +14,7 @@ import {
   type FollowedRepository,
   type Issue,
   type Lead,
+  LocalCheckout,
   type MessageInput,
   type ModelChoice,
   type NewLead,
@@ -256,9 +257,34 @@ export const noteEditorsAtom = Atom.family((_threadId: string) =>
   Atom.make<ReadonlyArray<NoteEditor>>([]),
 )
 
-export const localCheckoutsAtom = backendRuntime
-  .atom(Backend.use((backend) => backend.ListLocalCheckouts()))
-  .pipe(Atom.keepAlive)
+export const localCheckoutsAtom = Atom.optimistic(
+  backendRuntime.atom(Backend.use((backend) => backend.ListLocalCheckouts())),
+).pipe(Atom.keepAlive)
+
+interface SetupCommandChange {
+  readonly repository: FollowedRepository
+  readonly command: string | null
+}
+
+export const setSetupCommandAtom = localCheckoutsAtom.pipe(
+  Atom.optimisticFn({
+    reducer: (current, change: SetupCommandChange) =>
+      AsyncResult.map(current, (checkouts) =>
+        checkouts.map((checkout) =>
+          repositoryKey(checkout.repository) === repositoryKey(change.repository)
+            ? new LocalCheckout({
+                repository: checkout.repository,
+                path: checkout.path,
+                setupCommand: change.command,
+              })
+            : checkout,
+        ),
+      ),
+    fn: backendRuntime.fn((change: SetupCommandChange) =>
+      Backend.use((backend) => backend.SetSetupCommand(change)),
+    ),
+  }),
+)
 
 class PlaceRepository extends Data.Class<{
   readonly placeKey: string

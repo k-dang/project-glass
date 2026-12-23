@@ -325,6 +325,11 @@ _Avoid_: Thinking level, reasoning budget
 A clone of a repository on this device that the user links in Glass, from which each local
 Thread gets a worktree of its own.
 
+**Setup command**:
+A shell command the user gives a Local checkout, such as `pnpm install`, which Glass runs in each new
+worktree before the Thread's first Turn reaches the agent.
+_Avoid_: Setup script, init script, hook
+
 **Sandbox**:
 The remote machine a Sandbox provider creates for one Thread.
 _Avoid_: Box, computer, devbox, pod

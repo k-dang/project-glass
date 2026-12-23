@@ -66,6 +66,7 @@ import { Issues } from "../src/Issues"
 import { Subscriptions } from "../src/Subscriptions"
 import { EventLog } from "../src/EventLog"
 import { Transcripts } from "../src/Transcripts"
+import { WorktreeSetup } from "../src/WorktreeSetup"
 import { isolatedHome } from "./harness"
 import { inProcessSandboxes } from "./inProcessSandboxes"
 import { reportingTurns } from "./reportingTurns"
@@ -401,6 +402,7 @@ export const threadServicesFixture = Effect.gen(function* () {
           Layer.provide(Subscriptions.layer.pipe(Layer.provide(EventLog.layer))),
           Layer.provideMerge(transcriptsLayer),
           Layer.provide(Layer.succeed(LocalPlacement, placement)),
+          Layer.provide(Layer.mock(WorktreeSetup)({ run: () => Effect.succeed(null) })),
           Layer.provideMerge(ToDos.layer),
           Layer.provideMerge(Issues.layer),
           Layer.provide(

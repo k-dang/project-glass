@@ -40,6 +40,7 @@ const blockTags = [
   "user_comment",
   "glass_mandate",
   "glass_notes",
+  "glass_setup",
   "report",
 ] as const
 
@@ -379,6 +380,26 @@ const mandateBlock = ({ name, mandate }: LeadMandate) =>
       : withoutBlockTags(mandate),
   ])
 
+const SETUP_LINES_TOLD = 50
+
+export interface FailedSetup {
+  readonly command: string
+  readonly output: string
+  readonly failure: string
+}
+
+const setupBlock = ({ command, output, failure }: FailedSetup) =>
+  block("glass_setup", [
+    `Glass ran the user's setup command in this new worktree before you started, and it ${failure}. The worktree may be missing dependencies.`,
+    `Command: ${withoutBlockTags(command)}`,
+    ...(output === ""
+      ? ["It printed nothing."]
+      : [
+          "The end of its output:",
+          withoutBlockTags(output.split("\n").slice(-SETUP_LINES_TOLD).join("\n")),
+        ]),
+  ])
+
 const startedByBlock = ({ lead, rules }: { readonly lead: string; readonly rules: string }) =>
   block("glass_notes", [
     `The Lead "${withoutBlockTags(lead)}" started you. It keeps Notes, text files Glass stores that it and the Threads it started share: list_notes lists them, read_note reads one, and write_note writes one. Read the Notes that bear on your task before you begin, and when you finish, leave what the Lead needs to keep knowing in a Note if it asked for one. Save finished writing it asked for with save_glass_doc. The Mandate Note says what the Lead covers; only the Lead and the user can change it or the Rules.`,
@@ -394,10 +415,12 @@ export const prompt = (
     context = null,
     feedback = [],
     mandate = null,
+    failedSetup = null,
   }: {
     readonly context?: TurnContext | null
     readonly feedback?: ReadonlyArray<FeedbackNote>
     readonly mandate?: LeadMandate | null
+    readonly failedSetup?: FailedSetup | null
   } = {},
 ) => {
   const marked = withMentions(message)
@@ -418,6 +441,7 @@ export const prompt = (
           ...toDos.map(entry),
         ]),
     mandate === null ? null : mandateBlock(mandate),
+    failedSetup === null ? null : setupBlock(failedSetup),
   ]
 
   return [marked === "" ? null : marked, ...blocks].filter((part) => part !== null).join("\n\n")

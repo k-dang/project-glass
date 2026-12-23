@@ -26,7 +26,7 @@ import { boundHostCall, HOST_CONTROL_DEADLINE } from "./hostControl"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 import { type HostCallError, type HostClient, hostFailure, replyLost } from "./Placement"
-import { type LeadMandate, prompt } from "./prompt"
+import { type FailedSetup, type LeadMandate, prompt } from "./prompt"
 import { ToDos } from "./ToDos"
 import {
   encodeImages,
@@ -61,6 +61,7 @@ export interface ClaimedThread {
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError>
   readonly settings: TurnSettings
   readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
+  readonly setUp: (turnId: string) => Effect.Effect<FailedSetup | null, ThreadError>
   readonly prepareHost: Effect.Effect<ThreadHost, ThreadError>
   readonly connectedHost: Effect.Effect<Option.Option<ThreadHost>>
 }
@@ -178,8 +179,11 @@ export class ThreadTurns extends Context.Service<
 
       const delivered = Effect.fnUntraced(function* <Context extends TurnContext>(
         sent: SentMessage & { readonly context: Context | null },
-        feedback: ReadonlyArray<FeedbackNote>,
-        mandate: LeadMandate | null,
+        told: {
+          readonly feedback: ReadonlyArray<FeedbackNote>
+          readonly mandate: LeadMandate | null
+          readonly failedSetup: FailedSetup | null
+        } = { feedback: [], mandate: null, failedSetup: null },
       ) {
         if (Predicate.isTagged(sent.context, "AgentReview"))
           return { ...withContextOf(sent), mentionedImages: [], prompt: sent.message }
@@ -221,7 +225,7 @@ export class ThreadTurns extends Context.Service<
           prompt: prompt(
             sent.message,
             mentioned.map(({ toDo }) => toDo),
-            { context: sent.context, feedback, mandate },
+            { context: sent.context, ...told },
           ),
         }
       })
@@ -320,12 +324,14 @@ export class ThreadTurns extends Context.Service<
             Effect.andThen(settleUndelivered(thread, turnId, error, refused(error), false)),
           )
 
-        const start = (client: ThreadHost) =>
+        const start = (client: ThreadHost, failedSetup: FailedSetup | null) =>
           Effect.all(
             [
               thread.ensureStarted(client),
               thread.mandate.pipe(
-                Effect.flatMap((mandate) => delivered(sent, sent.feedback, mandate)),
+                Effect.flatMap((mandate) =>
+                  delivered(sent, { feedback: sent.feedback, mandate, failedSetup }),
+                ),
               ),
             ],
             { concurrency: "unbounded" },
@@ -335,8 +341,10 @@ export class ThreadTurns extends Context.Service<
             thread.withDelivery,
           )
 
-        return thread.prepareHost.pipe(
-          Effect.flatMap(start),
+        return thread.setUp(turnId).pipe(
+          Effect.flatMap((failedSetup) =>
+            thread.prepareHost.pipe(Effect.flatMap((client) => start(client, failedSetup))),
+          ),
           Effect.catch(failed),
           Effect.tap((delivery) =>
             annotateUnit({ thread_id: thread.id, turn_id: turnId, delivery }),
@@ -413,7 +421,7 @@ export class ThreadTurns extends Context.Service<
 
           if (Option.isNone(running)) return false
 
-          const message = yield* delivered(sent, [], null)
+          const message = yield* delivered(sent)
 
           return yield* boundHostCall(running.value.Steer({ threadId, ...message })).pipe(
             Effect.as(true),
@@ -449,14 +457,7 @@ export class ThreadTurns extends Context.Service<
       })
 
       const turnEnds = (threadId: string, turnId: string) =>
-        transcripts.watch(threadId).pipe(
-          Stream.filter(
-            (update) =>
-              Predicate.isTagged(update, "Snapshot") || Predicate.isTagged(update, "TurnEnded"),
-          ),
-          Stream.mapEffect(() => transcripts.runningTurn(threadId)),
-          Stream.filter((running) => running !== turnId),
-          Stream.runHead,
+        transcripts.turnOver(threadId, turnId).pipe(
           Effect.timeoutOrElse({
             duration: HOST_CONTROL_DEADLINE,
             orElse: () =>

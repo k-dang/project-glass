@@ -13,7 +13,11 @@ import { defaultBranchOf, Git, topLevelOf } from "./git"
 import { storedOr } from "./storedOr"
 import { warn } from "./diagnosticLog"
 
-const LinkedCheckout = Schema.Struct({ path: Schema.String, remote: Schema.String })
+const LinkedCheckout = Schema.Struct({
+  path: Schema.String,
+  remote: Schema.String,
+  setupCommand: LocalCheckout.fields.setupCommand,
+})
 
 const decodeLinked = Schema.decodeUnknownEffect(Schema.Array(LinkedCheckout))
 
@@ -23,8 +27,13 @@ const decodeCheckouts = Schema.decodeUnknownEffect(
       owner: FollowedRepository.fields.owner,
       repo: FollowedRepository.fields.repo,
       path: Schema.String,
+      setupCommand: LocalCheckout.fields.setupCommand,
     }),
   ),
+)
+
+const decodeSetupCommand = Schema.decodeUnknownEffect(
+  Schema.Tuple([Schema.Struct({ setupCommand: LocalCheckout.fields.setupCommand })]),
 )
 
 const stored = storedOr(
@@ -38,6 +47,10 @@ export class LocalCheckouts extends Context.Service<
     readonly link: (
       path: string,
     ) => Effect.Effect<LocalCheckout, InvalidLocalCheckout | ThreadError>
+    readonly setSetupCommand: (
+      repository: FollowedRepository,
+      command: string | null,
+    ) => Effect.Effect<void, ThreadError>
     readonly get: (
       repository: FollowedRepository,
     ) => Effect.Effect<typeof LinkedCheckout.Type, InvalidLocalCheckout | ThreadError>
@@ -54,7 +67,7 @@ export class LocalCheckouts extends Context.Service<
 
       const get = Effect.fn("LocalCheckouts.get")(function* (repository: FollowedRepository) {
         const [found] = yield* sql`
-          SELECT path, remote FROM local_checkout
+          SELECT path, remote, setup_command AS setupCommand FROM local_checkout
           WHERE owner = ${repository.owner} AND repo = ${repository.repo}
         `.pipe(Effect.flatMap(decodeLinked), stored("read a Local checkout"))
 
@@ -85,12 +98,13 @@ export class LocalCheckouts extends Context.Service<
         const { remote, repository } = found
         const { owner, repo } = repository
 
-        yield* sql`
+        const [{ setupCommand }] = yield* sql`
           INSERT INTO local_checkout ${sql.insert({ owner, repo, path: top, remote })}
           ON CONFLICT (owner, repo) DO UPDATE SET path = excluded.path, remote = excluded.remote
-        `.pipe(stored("save a Local checkout"))
+          RETURNING setup_command AS setupCommand
+        `.pipe(Effect.flatMap(decodeSetupCommand), stored("save a Local checkout"))
 
-        return new LocalCheckout({ repository, path: top })
+        return new LocalCheckout({ repository, path: top, setupCommand })
       })
 
       const branches = Effect.fn("LocalCheckouts.branches")(function* (
@@ -130,15 +144,28 @@ export class LocalCheckouts extends Context.Service<
       return LocalCheckouts.of({
         list: Effect.fn("LocalCheckouts.list")(function* () {
           const rows = yield* sql`
-            SELECT owner, repo, path FROM local_checkout ORDER BY owner, repo
+            SELECT owner, repo, path, setup_command AS setupCommand
+            FROM local_checkout ORDER BY owner, repo
           `.pipe(Effect.flatMap(decodeCheckouts), stored("read the Local checkouts"))
 
           return rows.map(
-            ({ owner, repo, path }) =>
-              new LocalCheckout({ repository: new FollowedRepository({ owner, repo }), path }),
+            ({ owner, repo, path, setupCommand }) =>
+              new LocalCheckout({
+                repository: new FollowedRepository({ owner, repo }),
+                path,
+                setupCommand,
+              }),
           )
         }),
         link,
+        setSetupCommand: Effect.fn("LocalCheckouts.setSetupCommand")(
+          function* (repository, command) {
+            yield* sql`
+              UPDATE local_checkout SET setup_command = ${command}
+              WHERE owner = ${repository.owner} AND repo = ${repository.repo}
+            `.pipe(stored("save a setup command"))
+          },
+        ),
         get,
         branches,
       })

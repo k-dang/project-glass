@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type BackgroundWork, type Turn, type TurnEnd, type TurnPart } from "@glass/contracts"
+import {
+  type BackgroundWork,
+  type SetupRun,
+  type Turn,
+  type TurnEnd,
+  type TurnPart,
+} from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, DateTime, Equivalence, Match, Predicate } from "effect"
 import {
@@ -56,12 +62,14 @@ import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
 import { type RailTurn, TurnRail } from "./TurnRail"
 import { firstLine } from "./firstLine"
+import { SetupLine } from "./SetupLine"
 
 export function Transcript(props: {
   turns: ReadonlyArray<Turn>
   earlierTurns: number
   onShowEarlier: (before: string) => void
   status: string | null
+  setup?: SetupRun | null
   above?: ReactNode
   lead?: LeadThread | null
   latestOnly?: boolean
@@ -141,6 +149,11 @@ export function Transcript(props: {
                       latest={latest}
                       hideEnding={latest && props.waitingInInbox === true}
                       status={latest ? props.status : null}
+                      setup={
+                        row.chain.some(({ id }) => id === props.setup?.turnId)
+                          ? (props.setup ?? null)
+                          : null
+                      }
                     />
                   )
                 const id = "reply" in row ? row.reply.id : row.background[0].id
@@ -365,8 +378,10 @@ const TurnChain = memo(
     latest: boolean
     hideEnding: boolean
     status: string | null
+    setup: SetupRun | null
   }) {
-    const { turns } = props
+    const { turns, setup } = props
+    const settingUp = setup?.ended === null
     const first = Arr.headNonEmpty(turns)
     const last = Arr.lastNonEmpty(turns)
     const parts = turns.flatMap((turn) => turn.parts)
@@ -398,12 +413,13 @@ const TurnChain = memo(
                   <LeadName lead={props.lead} />
                 </div>
               )}
+              {setup !== null && <SetupLine run={setup} />}
               {worked === null ? (
                 <>
                   {turns.map((turn) => (
                     <ChainedTurn key={turn.id} turn={turn} last={turn === last} />
                   ))}
-                  {!props.hideEnding && (
+                  {!props.hideEnding && !settingUp && (
                     <Trace>
                       <TurnEnding ending={ending} />
                     </Trace>
@@ -451,6 +467,7 @@ const TurnChain = memo(
     before.latest === after.latest &&
     before.hideEnding === after.hideEnding &&
     before.status === after.status &&
+    before.setup === after.setup &&
     sameTurns(before.turns, after.turns),
 )
 

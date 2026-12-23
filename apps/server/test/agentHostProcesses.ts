@@ -9,7 +9,7 @@ export const hostPidPath = (hostRecord: string) => `${hostRecord}.pid`
 export const runningHost = (home: string) =>
   Number(readFileSync(hostPidPath(hostRecordPath(join(home, ".project-glass"))), "utf8"))
 
-const isRunning = (pid: number) => {
+export const isRunning = (pid: number) => {
   try {
     process.kill(pid, 0)
 

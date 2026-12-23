@@ -511,6 +511,10 @@ export class GlassRpcs extends RpcGroup.make(
     success: LocalCheckout,
     error: Schema.Union([InvalidLocalCheckout, ThreadError]),
   }),
+  Rpc.make("SetSetupCommand", {
+    payload: { repository: FollowedRepository, command: Schema.NullOr(Schema.String) },
+    error: ThreadError,
+  }),
   Rpc.make("GetNewThreadDefaultBranch", {
     payload: { place: ThreadPlace, repository: FollowedRepository },
     success: Schema.NullOr(Schema.String),
