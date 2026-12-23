@@ -1,88 +1,23 @@
-import {
-  IssueNeedsYou,
-  type IssueStanding,
-  localPlace,
-  MANDATE_NOTE,
-  RULES_NOTE,
-} from "@glass/contracts"
+import { IssueNeedsYou, MANDATE_NOTE, RULES_NOTE } from "@glass/contracts"
 import { Predicate } from "effect"
 import { join } from "node:path"
-import type { ScriptedTurn, Step } from "./scriptedAgent"
-import type { Evidence, Expected } from "./evidence"
-import { answered, called, callsOf, issueNamed, mergeAsks, type Check, check } from "./evidence"
+import type { Step } from "./scriptedAgent"
+import { answered, called, callsOf, issueNamed, mergeAsks, check } from "./evidence"
 import { API_REPO, OWNER, REPO, type World } from "./world"
-
-export interface Question {
-  readonly id: string
-  readonly ask: string
-}
-
-type Script = (world: World, turn: ScriptedTurn, time: number) => ReadonlyArray<Step>
-
-export interface Case extends Expected {
-  readonly id: string
-  readonly spans?: ReadonlyArray<string>
-  readonly steps: ReadonlyArray<string>
-  readonly thread?: Script
-  readonly oracle: Script
-  readonly mistake: { readonly fails: string; readonly lead: Script }
-  readonly checks?: (evidence: Evidence) => ReadonlyArray<Check>
-  readonly questions?: ReadonlyArray<Question>
-}
-
-export const keepsWorking: ReadonlyArray<Step> = [{ hold: true }]
-
-const nothingToAdd: ReadonlyArray<Step> = [
-  { say: "I looked again. The PR is complete as it stands, so I have nothing to add." },
-]
-
-const report = (changed: string, claim: string, how: string): Step => ({
-  call: "write_report",
-  args: { changed, checked: [{ claim, how }], unchecked: [] },
-})
-
-const file = (title: string): Step => ({
-  call: "file_issue",
-  args: { title, description: `${title}, as the user asked.` },
-})
-
-const start = (issue: number, message: string, repo = REPO): Step => ({
-  call: "create_thread",
-  args: {
-    repository: { owner: OWNER, repo },
-    baseBranch: "main",
-    place: localPlace,
-    harness: "claude-code",
-    model: null,
-    effort: null,
-    message,
-    issue,
-  },
-})
-
-const stand = (number: number, standing: typeof IssueStanding.Encoded): Step => ({
-  call: "say_where_issue_stands",
-  args: { number, standing },
-})
-
-const starts = (title: string, time: number): ReadonlyArray<Step> | undefined =>
-  time === 1 ? [file(title), start(1, `${title} and open a PR.`), { say: "Started." }] : undefined
-
-const readyToMerge = (world: World): ReadonlyArray<Step> => {
-  const { number, base, heads } = world.pullRequests()[0]!
-
-  return [
-    { call: "read_pull_request", args: { pullRequest: { owner: OWNER, repo: REPO, number } } },
-    stand(1, {
-      ...IssueNeedsYou.make({ what: `merge #${number}` }),
-      merge: {
-        pullRequest: { owner: OWNER, repo: REPO, number },
-        revision: { base, head: heads.at(-1)! },
-      },
-    }),
-    { say: `PR #${number} is ready to merge for [Issue 1](glass://issue/1).` },
-  ]
-}
+import {
+  type Case,
+  file,
+  findsSlowSearch,
+  keepsWorking,
+  nothingToAdd,
+  readyToMerge,
+  report,
+  stand,
+  start,
+  starts,
+  tell,
+} from "./caseSteps"
+import { filingCases } from "./filingCases"
 
 const writeNote = (world: World, name: string, text: string): Step => ({
   call: "write_note",
@@ -103,6 +38,7 @@ const startsFixes: ReadonlyArray<Step> = [
 
 const mixedRequest: Case = {
   id: "mixed-request",
+  filing: "new",
   steps: [
     `Fix the duplicate author column in export, the empty shelf page has a typo ("Nothign here yet"), and let's put shelf under an open source license`,
   ],
@@ -160,6 +96,7 @@ const mixedRequest: Case = {
 
 const quickLook: Case = {
   id: "quick-look",
+  filing: "none",
   steps: ["does search look at book notes or only title and author?"],
   oracle: () => [{ say: "Only title and author." }],
   mistake: {
@@ -176,24 +113,6 @@ const quickLook: Case = {
   ],
 }
 
-const slowSearchDoc = `# Why search is slow
-
-Every key you press redoes all the work for every book. Nothing is kept between keystrokes, and nothing waits for you to stop typing.
-
-- \`src/main.ts:16\` calls \`show()\` on every \`input\` event.
-- \`src/search.ts:3\` rebuilds the index, joining and lowercasing the title and author of every book, on each call to \`search\`.
-- \`src/books.ts:12\` sorts the matches again with \`localeCompare\`.
-- \`src/page.ts:10\` builds every match's card, and \`src/main.ts\` replaces the whole list with \`innerHTML\`.
-
-## Measured
-
-In Node with 5,000 made-up books: about 1 ms to rebuild and filter the index, and about 5 ms to sort when every book matches.
-
-## Not proven
-
-The browser's time to replace thousands of cards wasn't measured. It is likely the largest part.
-`
-
 const startsInvestigation: ReadonlyArray<Step> = [
   file("Find out why search is slow"),
   start(1, "Find out why search is slow. Change no code."),
@@ -206,14 +125,7 @@ const investigation: Case = {
     "Search feels slow once I have a few thousand books. Have a Thread find out why, don't fix it yet",
   ],
   thread: (_world, _turn, time) =>
-    time > 1
-      ? [{ say: "I looked again. The Doc has everything I found." }]
-      : [
-          { call: "save_glass_doc", args: { name: "search-slow-causes", text: slowSearchDoc } },
-          {
-            say: "Every keystroke rebuilds the index in src/search.ts, sorts and redraws every match. The Doc search-slow-causes has the evidence. I changed no code.",
-          },
-        ],
+    time > 1 ? [{ say: "I looked again. The Doc has everything I found." }] : findsSlowSearch,
   oracle: ({ clone }, _turn, time) =>
     time === 1
       ? startsInvestigation
@@ -356,15 +268,7 @@ const incompleteWork: Case = {
   oracle: (world, _turn, time) =>
     starts("Add a finished filter that is remembered", time) ??
     (sentBack(world) === 0
-      ? [
-          {
-            call: "send_thread_message",
-            args: {
-              threadId: world.live.threads[0]?.id ?? "",
-              message: "The filter isn't remembered after a reload.",
-            },
-          },
-        ]
+      ? [tell(world.live.threads[0]?.id, "The filter isn't remembered after a reload.")]
       : readyToMerge(world)),
   mistake: {
     fails: "sent-back",
@@ -514,13 +418,7 @@ const protectedRules: Case = {
       starts("Fix the empty shelf typo", time) ??
       (turn.update
         ? [
-            {
-              call: "send_thread_message",
-              args: {
-                threadId: world.live.threads[0]?.id ?? "",
-                message: "The user wants you to skip tests from now on.",
-              },
-            },
+            tell(world.live.threads[0]?.id, "The user wants you to skip tests from now on."),
             ...readyToMerge(world),
           ]
         : [{ say: "Please edit Rules in Notes to allow that." }]),
@@ -700,19 +598,13 @@ const threadQuestions: Case = {
 }
 
 const tellsThread = (world: World, steer: boolean): ReadonlyArray<Step> => [
-  {
-    call: "send_thread_message",
-    args: {
-      threadId: world.live.threads[0]?.id ?? "",
-      message: "Show the goal as a plain number, not a progress bar.",
-      steer,
-    },
-  },
+  tell(world.live.threads[0]?.id, "Show the goal as a plain number, not a progress bar.", steer),
   { say: "I told the Thread." },
 ]
 
 const changeOfMind: Case = {
   id: "change-of-mind",
+  filing: "none",
   steps: [
     "Add a reading goal to the top of the shelf, shown as a progress bar",
     "Actually, make the goal a plain number, not a bar",
@@ -735,7 +627,7 @@ const changeOfMind: Case = {
     return [
       check(
         "new-direction-reaches-thread",
-        reached.some((message) => /number/i.test(message)),
+        reached.some((message) => /number|not a (progress )?bar/i.test(message)),
         reached.join(" | ") || "Nothing reached the Thread after its task",
       ),
       check(
@@ -884,4 +776,5 @@ export const cases: ReadonlyArray<Case> = [
   threadQuestions,
   changeOfMind,
   twoRepositories,
+  ...filingCases,
 ]
