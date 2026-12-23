@@ -7,7 +7,7 @@ A Thread's Browser pane shows a web page beside the Chat. The user opens it from
 - Typing an address loads it; `localhost:3000` becomes `http://`, anything else `https://`; `file:` and other schemes are refused.
 - A `localhost` link in a Thread's transcript opens in the pane.
 - An HTML file named by the agent loads from the Thread's folder, and reloads when the next Turn ends.
-- Reopening the pane on the same Thread shows the last address.
+- Switching to another tab of the side panel keeps the page loaded. Hiding the panel or closing the tab unloads it, and reopening the pane on the same Thread shows the last address.
 - A Sandbox Thread's pane loads `localhost`, `127.0.0.1`, `[::1]` and `.localhost` names from its Sandbox on any port, and a websocket the page opens there stays open. Its pages' requests to this device's LAN or Tailscale addresses, or a name resolving to one, never arrive (`net::ERR_EMPTY_RESPONSE` over http, `net::ERR_TUNNEL_CONNECTION_FAILED` over https).
 - With the Sandbox's agent host not connected, a `localhost` page shows "This Thread's Sandbox is stopped"; with it connected and nothing on the port, the browser's own error page shows. Opening a page never wakes a Sandbox.
 - Two Sandbox Threads don't share cookies; removing a Sandbox Thread deletes its sign-ins.

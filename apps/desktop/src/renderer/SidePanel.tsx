@@ -2,7 +2,6 @@ import { RegistryContext, useAtomSet } from "@effect/atom-react"
 import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resizable"
 import { cn } from "cn"
 import { Atom } from "effect/reactivity"
-import { X } from "lucide-react"
 import {
   createContext,
   type ReactNode,
@@ -13,9 +12,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import { Button } from "@/components/ui/button"
 
 export const threadPaneWidthAtom = Atom.make(560).pipe(Atom.keepAlive)
+
+export const leadPaneWidthAtom = Atom.make(352).pipe(Atom.keepAlive)
 
 const Layout = createContext<{
   onCommit: (save: () => void) => () => void
@@ -74,10 +74,7 @@ export function SidePanelMain(props: { children: ReactNode }) {
 
 export function SidePanel(props: {
   name: string
-  heading: ReactNode
-  actions?: ReactNode
   width: Atom.Writable<number>
-  onClose: () => void
   children: ReactNode
 }) {
   const registry = use(RegistryContext)
@@ -110,20 +107,17 @@ export function SidePanel(props: {
         render={<aside ref={panel} aria-label={props.name} />}
         className={cn("flex flex-col bg-background", mainHidden ? "grow!" : "border-l")}
       >
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-5">
-          <h2 className="min-w-0 flex-1 truncate font-medium">{props.heading}</h2>
-          {props.actions}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Close the ${props.name}`}
-            onClick={props.onClose}
-          >
-            <X aria-hidden />
-          </Button>
-        </header>
         {props.children}
       </ResizablePanel>
     </>
+  )
+}
+
+export function PaneHeader(props: { heading: ReactNode; actions: ReactNode }) {
+  return (
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b px-5">
+      <h2 className="min-w-0 flex-1 truncate font-medium">{props.heading}</h2>
+      {props.actions}
+    </header>
   )
 }

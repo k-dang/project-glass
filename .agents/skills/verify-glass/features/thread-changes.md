@@ -11,13 +11,13 @@ A local Thread's Changes view shows its worktree diff. The view keeps its Revisi
 
 ## How to get to it (user POV)
 
-Open a Thread and press Ctrl+D (⌘D on macOS), then D, to open the Changes pane beside the Chat. Ctrl+D again closes it. Changes is also in the Thread's Details: on a window at least 1200px wide they float as a card over the Chat's top-right corner while no pane is open; otherwise they sit behind the Details button.
+Open a Thread and press Ctrl+D (⌘D on macOS), then D, to open Changes in a tab of the side panel. Ctrl+D again hides the panel with its tabs, and `Close Changes` closes the tab. Changes is also in the Thread's Details: on a window at least 1200px wide they float as a card over the Chat's top-right corner while the side panel is hidden; otherwise they sit behind the Details button.
 
 ## Driving it with glass-verify
 
 1. `node $V launch --demo`, doctor, and snapshot. Choose the Threads rail link, then `Look around the repository`. `wait --text README`.
 2. Snapshot and screenshot `chat-before`. `type --role textbox --name Message --text "Write a note"`, `press --key Enter`, then `wait --text "Done."`, its whole reply: the Turn has ended, and its bash call is folded behind `button "Worked for <n>s"`. This exact demo message makes the real pi CLI write notes.txt, scripted by the demo model.
-3. In the floating Details, click Changes: its name includes the line counts, so `click --role button --name "Changes 1 line added"` (copy it from the snapshot). Snapshot and screenshot `thread-changes`: `complementary "Changes"` sits beside the Chat with notes.txt collapsed, since it has no note yet; `click --role button --name "Show notes.txt"` and `wait --text "hello from the agent"`. `click --role button --name "Full width"` widens the pane over the Chat; `press --key Escape` returns it.
+3. In the floating Details, click Changes: its name includes the line counts, so `click --role button --name "Changes 1 line added"` (copy it from the snapshot). Snapshot and screenshot `thread-changes`: `tabpanel "Changes"` sits beside the Chat with notes.txt collapsed, since it has no note yet; `click --role button --name "Show notes.txt"` and `wait --text "hello from the agent"`. `click --role button --name "Full width"` widens the pane over the Chat; `press --key Escape` returns it.
 4. Send `Write another` in Message, beside the pane.
 5. `wait --text "changed files since you opened these changes"`. Snapshot and screenshot `held-changes`: more.txt is absent. `click --role button --name "Show latest"`: both files appear, collapsed unless they hold a note. `click --role button --name "Show more.txt"`, `wait --text "a second note"`, then snapshot and screenshot `latest-changes`. Stop.
 
@@ -37,7 +37,7 @@ Sending feedback, from a note added in Changes:
 ## Gotchas
 
 - The demo backend writes files only for messages containing a key of `unscriptedReply` (`apps/server/test/demoThread.ts`), and in its scripted Threads (`apps/server/test/demoLongThread.ts`, `apps/server/test/demoReports.ts`, `apps/server/test/demoArtifacts.ts`). Other demo messages do not write files.
-- These steps need a window at least 1200px wide (`launch` opens one at 1280px), so Details float over the Chat in `complementary "Details"`. They fall back to the `Details` button while any pane is open; `Hide details` in the header hides them.
-- The Changes pane is deliberately pinned while it stays open; closing and reopening it reads the latest changes.
+- These steps need a window at least 1200px wide (`launch` opens one at 1280px), so Details float over the Chat in `complementary "Details"`. They fall back to the `Details` button while the side panel is open; `Hide details` in the header hides them.
+- The Changes pane is deliberately pinned while its tab stays open, even behind another tab; closing the tab or hiding the side panel, then reopening it, reads the latest changes.
 - Line numbers aren't buttons in the accessibility tree, so click a code line to focus the pane, then select with `press --shift`. The selection starts in the file at the top of the pane, whichever file you clicked: with several files open, collapse or scroll past the ones above, and check the `article` names the file you meant.
 - Any change to the Thread's files makes every earlier note older, even on a file that didn't change, so Show latest takes them all off the pane.

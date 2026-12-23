@@ -7,7 +7,16 @@ import {
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, Result } from "effect"
-import { ChevronDown, ChevronUp, FolderGit2, GitBranch, Package, PanelTop } from "lucide-react"
+import {
+  ChevronDown,
+  ChevronUp,
+  FolderGit2,
+  GitBranch,
+  Package,
+  PanelRightClose,
+  PanelRightOpen,
+  PanelTop,
+} from "lucide-react"
 import {
   createContext,
   type ReactNode,
@@ -120,16 +129,16 @@ export function ThreadFrame(props: {
   className?: string
   heading: ReactNode
   details: Details | null
-  pinnable?: boolean
+  sidePanel?: { open: boolean; onToggle: () => void }
   children: ReactNode
 }) {
   const wide = useSyncExternalStore(subscribeToWidth, isWide)
   const [pinned, setPinned] = useAtom(threadDetailsPinnedAtom)
   const island = use(DetailsIsland)
   const background = use(InBackground)
-  const { details } = props
+  const { details, sidePanel } = props
   const rows = island?.rows ?? null
-  const pins = !background && rows !== null && details !== null && wide && props.pinnable === true
+  const pins = !background && rows !== null && details !== null && wide && sidePanel?.open === false
   const pinnedLabel = pinned ? "Hide details" : "Show details"
   const titleSlot = useShellSlotHost(ShellTitleSlot)
 
@@ -154,6 +163,17 @@ export function ThreadFrame(props: {
         ) : (
           <DetailsPopover details={details} />
         ))}
+      {sidePanel !== undefined && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={sidePanel.open ? "Hide side panel" : "Show side panel"}
+          aria-expanded={sidePanel.open}
+          onClick={sidePanel.onToggle}
+        >
+          {sidePanel.open ? <PanelRightClose aria-hidden /> : <PanelRightOpen aria-hidden />}
+        </Button>
+      )}
     </header>
   )
 

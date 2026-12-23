@@ -80,9 +80,9 @@ const openChanges = async (options: Parameters<typeof mountThread>[0] = {}) => {
   const { user } = mounted
   await user.click(await screen.findByRole("textbox", { name: "Message" }))
   await user.keyboard("{Control>}d{/Control}")
-  await screen.findByRole("complementary", { name: "Pane picker" })
+  await screen.findByRole("tabpanel", { name: "New tab" })
   await user.keyboard("d")
-  const region = await screen.findByRole("complementary", { name: "Changes" })
+  const region = await screen.findByRole("tabpanel", { name: "Changes" })
 
   return { ...mounted, region }
 }
@@ -106,7 +106,7 @@ const openFromCount = async () => {
     await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
   )
 
-  const region = await screen.findByRole("complementary", { name: "Changes" })
+  const region = await screen.findByRole("tabpanel", { name: "Changes" })
 
   return { user, region, reread: await next(reads) }
 }
@@ -442,7 +442,7 @@ it("does not read Changes while pinned Details are hidden, then shows them when 
   expect(read).toHaveBeenCalledTimes(1)
 
   await user.click(screen.getByRole("button", { name: "Changes 1 line added, 1 line removed" }))
-  const region = await screen.findByRole("complementary", { name: "Changes" })
+  const region = await screen.findByRole("tabpanel", { name: "Changes" })
   expect(await within(region).findByText("1 file changed")).toBeTruthy()
 })
 

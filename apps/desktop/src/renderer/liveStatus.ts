@@ -1,10 +1,11 @@
-import { useAtomValue } from "@effect/atom-react"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { type PullRequestWorkspace, withStatus, requestedReviewerNames } from "@glass/contracts"
 import { Option, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { useMemo } from "react"
+import { use, useEffect, useMemo, useState } from "react"
 import { Backend, backendRuntime, backendReachableAtom } from "./backend"
 import { documentVisibleAtom } from "./documentVisible"
+import { InBackground } from "./inBackground"
 
 export const refreshStatusAtom = backendRuntime.fn(
   (pullRequestId: string) =>
@@ -25,10 +26,15 @@ const focusAtom = Atom.family((pullRequestId: string) =>
   }).pipe(Atom.setIdleTTL(0)),
 )
 
-const watch = (pullRequestId: string, workspace: PullRequestWorkspace | null) =>
+const watch = (
+  pullRequestId: string,
+  workspace: PullRequestWorkspace | null,
+  shown: Atom.Atom<boolean>,
+) =>
   backendRuntime
     .atom((get) => {
-      if (!get(documentVisibleAtom) || !get(backendReachableAtom)) return Stream.never
+      if (!get(shown) || !get(documentVisibleAtom) || !get(backendReachableAtom))
+        return Stream.never
       get(focusAtom(pullRequestId))
 
       return Stream.unwrap(
@@ -49,14 +55,20 @@ const watch = (pullRequestId: string, workspace: PullRequestWorkspace | null) =>
     })
     .pipe(Atom.setIdleTTL(0))
 
-export const inboxStatusAtom = Atom.family((id: string) => watch(id, null))
+export const inboxStatusAtom = Atom.family((id: string) => watch(id, null, Atom.make(true)))
 
 const empty = Atom.make(AsyncResult.initial())
 
 export function useLiveStatus(workspace: PullRequestWorkspace | null) {
+  const background = use(InBackground)
+  const [shown] = useState(() => Atom.make(!background))
+  const setShown = useAtomSet(shown)
+
+  useEffect(() => setShown(!background), [setShown, background])
+
   const statusAtom = useMemo(
-    () => (workspace === null ? empty : watch(workspace.pullRequest.id, workspace)),
-    [workspace],
+    () => (workspace === null ? empty : watch(workspace.pullRequest.id, workspace, shown)),
+    [workspace, shown],
   )
 
   const latest = Option.getOrNull(AsyncResult.value(useAtomValue(statusAtom)))

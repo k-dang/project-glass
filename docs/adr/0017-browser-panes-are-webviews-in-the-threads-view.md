@@ -2,8 +2,9 @@
 
 A Thread's Browser pane is for the user: a page beside the Thread, such as a dev server or the
 Thread's Sandbox, where the user can also leave Feedback notes on the page. Its page is a
-`<webview>` rendered inside the pane, so it lives exactly as long as the pane: leaving the Thread
-closes the pane and its page, and reopening it loads the Thread's last address again.
+`<webview>` rendered inside the pane. It stays loaded behind another tab of the side panel, and
+hiding the panel unloads it. Leaving the Thread closes the pane and its page. Reopening it loads the
+Thread's last address again.
 
 A Thread's agent has no tools for the pane. An agent that needs a browser runs its own, such as
 headless Playwright, inside its Thread's folder or Sandbox, and attaches the screenshots it saves

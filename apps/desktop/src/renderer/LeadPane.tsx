@@ -10,7 +10,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Option, Predicate } from "effect"
-import { AsyncResult, Atom } from "effect/reactivity"
+import { AsyncResult } from "effect/reactivity"
 import {
   Archive,
   ArrowLeft,
@@ -40,7 +40,7 @@ import { LeadText, PreviewToggle } from "./LeadText"
 import { issueName, issueThreadsLabel, type LeadThread, leadRow, ThreadLines } from "./Leads"
 import { usePreloadOnHover } from "./preloadPullRequest"
 import { usePullRequestLabel } from "./pullRequestLabel"
-import { SidePanel } from "./SidePanel"
+import { PaneHeader } from "./SidePanel"
 import {
   finishedLook,
   isBusy,
@@ -565,9 +565,7 @@ function Retire(props: { thread: Thread }) {
   )
 }
 
-const leadPaneWidthAtom = Atom.make(352).pipe(Atom.keepAlive)
-
-export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
+export function LeadPane(props: { lead: LeadThread }) {
   const { lead } = props
   const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
   const [place, setPlace] = useAtom(leadPlaceAtom(lead.id))
@@ -582,13 +580,8 @@ export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
   }
 
   return (
-    <SidePanel
-      name="Lead pane"
-      heading="Lead"
-      width={leadPaneWidthAtom}
-      actions={<Retire thread={lead} />}
-      onClose={props.onClose}
-    >
+    <>
+      <PaneHeader heading="Lead" actions={<Retire thread={lead} />} />
       <div ref={body} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
         <LeadPlaceView
           place={place}
@@ -600,6 +593,6 @@ export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
           show={show}
         />
       </div>
-    </SidePanel>
+    </>
   )
 }

@@ -69,10 +69,10 @@ const groups: ReadonlyArray<ShortcutGroup> = [
   {
     title: "Threads",
     icon: Bot,
-    note: "In Threads. Panes need an open Thread; the pane picker shows each pane's letter.",
+    note: "In Threads. Panes need an open Thread; a New tab shows each pane's letter.",
     shortcuts: [
       { label: "Show or hide the Threads panel", keys: ["Mod", "B"] },
-      { label: "Open the pane picker, or close the open pane", keys: ["Mod", "D"] },
+      { label: "Show or hide the side panel", keys: ["Mod", "D"] },
       { label: "Delete the previous word in a message", keys: ["Ctrl", "W"] },
     ],
   },
