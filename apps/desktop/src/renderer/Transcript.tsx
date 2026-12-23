@@ -45,7 +45,7 @@ import {
   toolCallsOf,
   useAnyToolCallInBackground,
 } from "./toolCalls"
-import { TurnParts, useReplyStart } from "./TurnParts"
+import { TurnParts, useIsShown } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
 import type { LeadThread } from "./Leads"
@@ -86,8 +86,9 @@ export function Transcript(props: {
     props.lead ? backgroundCallsAtom : emptyBackgroundToolCallsAtom,
   )
 
+  const isShown = useIsShown()
   const shown = collapsed ? chains.slice(-1) : chains
-  const rows = transcriptRows(shown, props.lead, backgroundCalls)
+  const rows = transcriptRows(shown, props.lead, backgroundCalls, isShown)
   const before = props.turns[0]?.id
   const { onShowEarlier } = props
 
@@ -255,6 +256,27 @@ const chainsOf = (turns: ReadonlyArray<Turn>) =>
     return chains
   }, [])
 
+const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
+  const isStep = (part: TurnPart) =>
+    Predicate.isTagged(part, "Thinking") || (Predicate.isTagged(part, "ToolCall") && !isShown(part))
+
+  if (!turns.some(({ parts }) => parts.some(isStep))) return null
+
+  const last = Arr.lastNonEmpty(turns)
+  const lastStep = last.parts.findLastIndex(isStep)
+
+  const inReply = (turn: Turn, part: TurnPart, index: number) =>
+    isShown(part) || (turn === last && index > lastStep)
+
+  return {
+    work: turns.map((turn) => ({
+      turn,
+      steps: turn.parts.filter((part, index) => !inReply(turn, part, index)),
+    })),
+    reply: turns.flatMap((turn) => turn.parts.filter((part, index) => inReply(turn, part, index))),
+  }
+}
+
 const messageLabel = (turn: Turn) => {
   const line = firstLine(turn.message)
 
@@ -391,12 +413,9 @@ const TurnChain = memo(
     )
 
     const ending = endingOf(first.sentAt, last.ended, props.status, stillRunningInBackground)
-    const replyStart = useReplyStart()
+    const isShown = useIsShown()
 
-    const worked =
-      ending.look === "Done" && last.ended !== null && !props.hideEnding && replyStart(parts) > 0
-        ? { duration: elapsed(first.sentAt, last.ended), replyStart: replyStart(last.parts) }
-        : null
+    const worked = ending.look === "Done" && !props.hideEnding ? splitWork(turns, isShown) : null
 
     return (
       <MessageScrollerItem
@@ -414,7 +433,7 @@ const TurnChain = memo(
                 </div>
               )}
               {setup !== null && <SetupLine run={setup} />}
-              {worked === null ? (
+              {worked === null || last.ended === null ? (
                 <>
                   {turns.map((turn) => (
                     <ChainedTurn key={turn.id} turn={turn} last={turn === last} />
@@ -431,27 +450,25 @@ const TurnChain = memo(
                     <TraceCollapsible>
                       <TraceCollapsibleTrigger>
                         <TraceLine>
-                          <TraceTitle>Worked for {worked.duration}</TraceTitle>
+                          <TraceTitle>Worked for {elapsed(first.sentAt, last.ended)}</TraceTitle>
                         </TraceLine>
                       </TraceCollapsibleTrigger>
                       <TraceCollapsibleContent className="flex flex-col gap-2.5">
-                        {turns.map((turn) => (
+                        {worked.work.map(({ turn, steps }) => (
                           <ChainedTurn
                             key={turn.id}
                             turn={turn}
-                            parts={
-                              turn === last ? turn.parts.slice(0, worked.replyStart) : turn.parts
-                            }
+                            parts={steps}
                             last={turn === last}
                           />
                         ))}
                       </TraceCollapsibleContent>
                     </TraceCollapsible>
                   </Trace>
-                  {worked.replyStart < last.parts.length && (
+                  {worked.reply.length > 0 && (
                     <>
                       <hr className="border-border" />
-                      <TurnParts parts={last.parts.slice(worked.replyStart)} />
+                      <TurnParts parts={worked.reply} />
                     </>
                   )}
                 </>
