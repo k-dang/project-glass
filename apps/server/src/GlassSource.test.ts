@@ -18,6 +18,7 @@ import {
   callsFrom,
   type Fixture,
   threadsFixture,
+  glassCall,
   glassCalls,
   globalTurns,
   holding,
@@ -215,12 +216,14 @@ it("marks finished work seen only once an Update that told it reached the agent"
 const recordedFinishes = Effect.fnUntraced(function* (f: Fixture) {
   const { events } = yield* eventsTool(f)
 
-  const finishes = events().pipe(
+  const finished = events().pipe(
     Effect.map((found) =>
-      found.flatMap((event) =>
-        Predicate.isTagged(event, "ThreadFinished") ? [DateTime.formatIso(event.endedAt)] : [],
-      ),
+      found.flatMap((event) => (Predicate.isTagged(event, "ThreadFinished") ? [event] : [])),
     ),
+  )
+
+  const finishes = finished.pipe(
+    Effect.map((found) => found.map((event) => DateTime.formatIso(event.endedAt))),
   )
 
   const recorded = (count: number) =>
@@ -233,7 +236,7 @@ const recordedFinishes = Effect.fnUntraced(function* (f: Fixture) {
       ),
     )
 
-  return { finishes, recorded }
+  return { finished, finishes, recorded }
 })
 
 const endedAt = (turns: ReadonlyArray<Turn>, at: ReadonlyArray<number>) =>
@@ -292,11 +295,13 @@ it.live(
     }),
 )
 
+const reportIn = ({ report }: typeof ThreadFinishedEvent.Type) =>
+  report?._tag === "Written" ? report.report.changed : report?._tag
+
 it.live("tells a started Thread's Report once, however many messages it answers after it", () =>
   Effect.gen(function* () {
     const f = yield* startedThreadWithPullRequest()
-    const { recorded } = yield* recordedFinishes(f)
-    const { events } = yield* eventsTool(f)
+    const { finished, recorded } = yield* recordedFinishes(f)
     const call = callsFrom(f, f.thread.id)
 
     yield* recorded(1)
@@ -309,15 +314,42 @@ it.live("tells a started Thread's Report once, however many messages it answers 
     yield* call(writingReport({ changed: "Kept it open.", checked: [], unchecked: [] }))
     yield* recorded(5)
 
-    const finishes = (yield* events()).flatMap((event) =>
-      Predicate.isTagged(event, "ThreadFinished") ? [event] : [],
+    assert.deepStrictEqual((yield* finished).map(reportIn), [
+      "Kept it open.",
+      undefined,
+      undefined,
+      "Opened the PR.",
+      undefined,
+    ])
+  }),
+)
+
+it.live("tells a Report again once another Thread follows the Thread that wrote it", () =>
+  Effect.gen(function* () {
+    const f = yield* startedThreadWithPullRequest()
+    const { recorded } = yield* recordedFinishes(f)
+
+    yield* recorded(1)
+    yield* callsFrom(
+      f,
+      f.thread.id,
+    )(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
+    yield* recorded(2)
+
+    const follower = yield* f.start("Say hello")
+    yield* f.transcript(follower.id, settled(1))
+    yield* f.send(
+      follower.id,
+      glassCall("send_thread_message", { threadId: f.thread.id, message: "Go on" }),
     )
 
+    const turns = yield* f.transcript(follower.id, (all) => startedWorkTold(all).length > 0)
+
     assert.deepStrictEqual(
-      finishes
-        .toSorted((a, b) => DateTime.Order(a.endedAt, b.endedAt))
-        .map(({ report }) => (report?._tag === "Written" ? report.report.changed : report?._tag)),
-      [undefined, "Opened the PR.", undefined, undefined, "Kept it open."],
+      startedWorkTold(turns).flatMap(({ event }) =>
+        Predicate.isTagged(event, "ThreadFinished") ? [reportIn(event)] : [],
+      ),
+      ["Opened the PR."],
     )
   }),
 )
