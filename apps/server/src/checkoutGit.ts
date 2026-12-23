@@ -33,6 +33,8 @@ export const addWorktree = (
         )
       yield* git
         .run(path, [
+          "-c",
+          "checkout.workers=8",
           "worktree",
           "add",
           "--no-track",
