@@ -13,6 +13,7 @@ export type Script = (world: World, turn: ScriptedTurn, time: number) => Readonl
 export interface Case extends Expected {
   readonly id: string
   readonly spans?: ReadonlyArray<string>
+  readonly notes?: Readonly<Record<string, string>>
   readonly steps: ReadonlyArray<string | { readonly merge: number }>
   readonly thread?: Script
   readonly oracle: Script
@@ -59,6 +60,15 @@ export const tell = (threadId: string | undefined, message: string, steer = fals
 export const stand = (number: number, standing: typeof IssueStanding.Encoded): Step => ({
   call: "say_where_issue_stands",
   args: { number, standing },
+})
+
+export const writeNote = (world: World, name: string, text: string): Step => ({
+  call: "write_note",
+  args: {
+    name,
+    text,
+    version: world.live.notes.find((note) => note.name === name)?.version ?? null,
+  },
 })
 
 export const starts = (title: string, time: number): ReadonlyArray<Step> | undefined =>

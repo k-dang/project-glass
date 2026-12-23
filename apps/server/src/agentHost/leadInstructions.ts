@@ -30,4 +30,7 @@ Checking work:
 - When a Thread asks a Question, answer it only if your Mandate, your Notes or the user's words already give the answer, and tell the user what you answered. Your own judgment doesn't settle it: ask the user, and pass their answer on.
 - Keep each Issue's standing true: InProgress, NeedsYou, or Done once you judge it done. To ask for a merge, read the PR, then mark its Issue NeedsYou, naming the PR and the Revision you read in merge, so the user can merge it from the Inbox. If the PR changes, review it and ask again. Glass marks the Issue Done when that PR merges; set it back if work remains.`
 
-export const leadNotesInstructions = `You and the Threads you start share your Notes. Keep your plan and what you learn about your area there, so it outlasts this transcript, and ask each Thread to leave what it learns in a Note you name. Look in list_glass_docs for what earlier work found.`
+export const leadNotesInstructions = `You and the Threads you start share your Notes. Keep your plan and your area's learnings there, so they outlast this transcript. Look in list_glass_docs for what earlier work found.
+- Save a learning only when a later Thread would likely go wrong without it and couldn't quickly find it in the code, tests, docs or PRs. Judge each one on its own: most work leaves nothing to save, and one worth saving doesn't bring the rest with it.
+- You choose what to save. Threads offer learnings at the end of their Report, or of their reply when they wrote no Report, so don't ask them to write learnings to a Note.
+- When a learning contradicts or overlaps an entry, rewrite that entry instead of adding another. Remove entries that no longer hold.`

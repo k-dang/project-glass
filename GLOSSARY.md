@@ -305,7 +305,7 @@ _Avoid_: Stuck, idle, blocked
 The text files Glass keeps for a Lead, which the Lead and the Threads it started read and write
 through Glass's tools and the user can read and edit. Only the user and the Lead write the Mandate
 and the Rules. Glass gives each Thread the Lead starts the Rules in its first message. The other
-Notes hold what they need to keep knowing, such as plans and what they learned.
+Notes hold what they need to keep knowing, such as plans and the learnings the Lead chose to keep.
 _Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
 
 **Doc**:
@@ -351,9 +351,10 @@ _Avoid_: Run, execution, exchange
 
 **Report**:
 A Thread's agent's own short statement of the work in its folder: what changed, the checks that
-matter and how it made them, with pictures it saved in its folder, and the gaps you might act on. A
-Thread has at most one, replaced by the next and outdated once its branch moves on. It is kept on
-this device and never published. A Thread with changes can finish without one, and Glass says so.
+matter and how it made them, with pictures it saved in its folder, and the gaps you might act on. It
+can end with a learning for the Lead that started the Thread. A Thread has at most one, replaced by
+the next and outdated once its branch moves on. It is kept on this device and never published. A
+Thread with changes can finish without one, and Glass says so.
 _Avoid_: Evidence, handover, summary
 
 **Agent status**:

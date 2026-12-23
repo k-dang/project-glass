@@ -26,7 +26,7 @@ interface Live {
   transcript: Transcript
 }
 
-type Edit =
+export type Edit =
   | { readonly path: string; readonly find: string; readonly replace: string }
   | { readonly path: string; readonly contents: string }
 

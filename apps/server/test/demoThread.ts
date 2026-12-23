@@ -327,7 +327,7 @@ const mapGreeterCode = scriptedThread({
   name: "Map the greeter code",
   turns: [
     [
-      "Show me around the greeter.",
+      "Write down where the greeting is built and tested in a Note.",
       [
         {
           tools: [
@@ -996,8 +996,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       mark: "compass",
       mandate:
         "The greeter repository: its README, its CI and its dependencies. Releases stay with me.",
-      rules:
-        "- Keep each PR to one change.\n- Run the tests before you open a PR.\n- Write down what you learn in a Note named after your work.",
+      rules: "- Keep each PR to one change.\n- Run the tests before you open a PR.",
     },
     [
       {
