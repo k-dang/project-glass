@@ -44,6 +44,13 @@
       "skillPath": "skills/formal-verification/SKILL.md",
       "computedHash": "4ac7cf74f82aa01ff106a0ddbaf4e26d63a64e47dc98f455be1fb80e8b2d045b"
     },
+    "idiomatic-code": {
+      "source": "k-dang/skills",
+      "commit": "8ab4076a0061b15990ae0e1ef542d0a1907990c1",
+      "sourceType": "github",
+      "skillPath": "skills/eng/idiomatic-code/SKILL.md",
+      "computedHash": "3401de820b3b66b828117548d2a834125f40521e20497ea99c1eeaa5fe5f5a79"
+    },
     "improve-animations": {
       "source": "emilkowalski/skill",
       "sourceType": "github",
