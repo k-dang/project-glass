@@ -54,7 +54,9 @@ const compile = (gl: WebGL2RenderingContext, type: GLenum, source: string) => {
   return shader
 }
 
-const linkProgram = (gl: WebGL2RenderingContext, fragmentShader: string) => {
+const linkProgram = async (gl: WebGL2RenderingContext, fragmentShader: string) => {
+  // WARNING: get this before linking, or Chromium blocks when asked for COMPLETION_STATUS_KHR.
+  const parallel = gl.getExtension("KHR_parallel_shader_compile")
   const vertex = compile(gl, gl.VERTEX_SHADER, vertexShader)
   const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentShader)
 
@@ -64,6 +66,13 @@ const linkProgram = (gl: WebGL2RenderingContext, fragmentShader: string) => {
   gl.attachShader(program, vertex)
   gl.attachShader(program, fragment)
   gl.linkProgram(program)
+
+  const linking = () =>
+    parallel !== null && gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR) === false
+
+  do {
+    await new Promise(requestAnimationFrame)
+  } while (linking())
 
   if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) return null
 
@@ -116,36 +125,16 @@ const startSurface = (
 
   if (gl === null) return null
 
-  const program = linkProgram(gl, definition.fragmentShader)
-
-  if (program === null) return null
-
-  host.append(canvas)
-
-  const drawing = definition.setup(
-    {
-      canvas,
-      gl,
-      uniform: (name) => gl.getUniformLocation(program, name),
-      paint: () => {
-        gl.viewport(0, 0, canvas.width, canvas.height)
-        gl.clearColor(0, 0, 0, 0)
-        gl.clear(gl.COLOR_BUFFER_BIT)
-        gl.drawArrays(gl.TRIANGLES, 0, 3)
-      },
-    },
-    host,
-  )
-
+  let drawing: ShaderDrawing | null = null
   let seconds = startSeconds
   let wanted = false
   let shown = false
   let disposed = false
   let stop: (() => void) | null = null
-  const redraw = () => drawing.draw(seconds)
+  const redraw = () => drawing?.draw(seconds)
 
   const restyle = () => {
-    drawing.restyle()
+    drawing?.restyle()
     redraw()
   }
 
@@ -171,7 +160,7 @@ const startSurface = (
 
     if (!shown) return
 
-    drawing.resize({
+    drawing?.resize({
       width: entry.contentRect.width,
       height: entry.contentRect.height,
       deviceWidth: box.inlineSize,
@@ -181,11 +170,9 @@ const startSurface = (
     redraw()
   })
 
-  resized.observe(host, { box: "device-pixel-content-box" })
   const rethemed = new MutationObserver(restyle)
   rethemed.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] })
   darkScheme.addEventListener("change", restyle)
-  drawing.restyle()
 
   const dispose = () => {
     if (disposed) return
@@ -200,6 +187,30 @@ const startSurface = (
   }
 
   canvas.addEventListener("webglcontextlost", dispose)
+
+  void linkProgram(gl, definition.fragmentShader).then((program) => {
+    if (disposed) return
+
+    if (program === null) return dispose()
+
+    host.append(canvas)
+    drawing = definition.setup(
+      {
+        canvas,
+        gl,
+        uniform: (name) => gl.getUniformLocation(program, name),
+        paint: () => {
+          gl.viewport(0, 0, canvas.width, canvas.height)
+          gl.clearColor(0, 0, 0, 0)
+          gl.clear(gl.COLOR_BUFFER_BIT)
+          gl.drawArrays(gl.TRIANGLES, 0, 3)
+        },
+      },
+      host,
+    )
+    drawing.restyle()
+    resized.observe(host, { box: "device-pixel-content-box" })
+  })
 
   return {
     play: () => {
