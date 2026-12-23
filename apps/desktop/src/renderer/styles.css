@@ -400,6 +400,42 @@
   }
 }
 
+/* Slides a band of the surface color over the text, which the compositor can do alone; shadcn's
+   `shimmer` repaints the text on every frame. A surface other than --background sets
+   --shimmer-surface. */
+@utility shimmer-sweep {
+  position: relative;
+  overflow: hidden;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklab, var(--shimmer-surface, var(--background)) 80%, transparent),
+      transparent
+    );
+    pointer-events: none;
+    animation: shimmer-sweep 2s linear infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+      content: none;
+    }
+  }
+}
+
+@keyframes shimmer-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
 @utility page-content {
   @apply mx-auto w-full max-w-4xl px-6;
 }

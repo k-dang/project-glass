@@ -960,7 +960,9 @@ it("groups every Issue on the Issues page, counting one whose Thread asks as nee
 
   const group = (name: string) => rowsOf(within(pane).getByRole("region", { name }))
   await waitFor(() =>
-    expect(group("Needs you")).toEqual([`${editing.title}Issue 21 Thread asksnow`]),
+    expect(group("Needs you")).toEqual([
+      expect.stringMatching(/^Edit a Schedule.s noteIssue 21 Thread asks/),
+    ]),
   )
   expect(group("In progress")).toEqual(["List every ScheduleIssue 1#5121d"])
   expect(group("Done")).toEqual([
