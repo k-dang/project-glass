@@ -4,8 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { createRef } from "react"
 import { expect, it, vi } from "vite-plus/test"
 import { backendLayerAtom } from "./backend"
-import { BrowserPane, type BrowserPaneHandle } from "./BrowserPane"
-import { SidePanelLayout } from "./SidePanel"
+import { BrowserPane, type BrowserPaneHandle, rememberAddress } from "./BrowserPane"
 import { testLayer } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
 
@@ -20,6 +19,8 @@ const browserPane = (
   address: string | null,
   ready: "early" | "later" | "now" = "now",
 ) => {
+  if (address !== null) rememberAddress(threadId, address)
+
   const pane = createRef<BrowserPaneHandle>()
   const loads: string[] = []
 
@@ -41,22 +42,18 @@ const browserPane = (
 
   render(
     <RegistryProvider initialValues={[[backendLayerAtom, testLayer()]]}>
-      <SidePanelLayout label="Pane layout">
-        <BrowserPane
-          threadId={threadId}
-          sandbox={sandbox}
-          address={address}
-          lastEnded={null}
-          onClose={() => undefined}
-          ref={
-            ready === "early"
-              ? (handle) => {
-                  if (handle !== null) attach()
-                }
-              : pane
-          }
-        />
-      </SidePanelLayout>
+      <BrowserPane
+        threadId={threadId}
+        sandbox={sandbox}
+        lastEnded={null}
+        ref={
+          ready === "early"
+            ? (handle) => {
+                if (handle !== null) attach()
+              }
+            : pane
+        }
+      />
     </RegistryProvider>,
   )
 
@@ -105,9 +102,7 @@ it("keeps what you are typing in the address bar while the page navigates", asyn
 })
 
 it("opens a Thread's Browser pane at the last address it showed", () => {
-  localStorage.setItem("glass.browserPane.thread-remembered", "http://localhost:3000/docs")
-
-  const { page } = browserPane("thread-remembered", false, null)
+  const { page } = browserPane("thread-remembered", false, "http://localhost:3000/docs")
 
   expect(page.getAttribute("src")).toBe("about:blank")
   expect(addressBar().value).toBe("http://localhost:3000/docs")

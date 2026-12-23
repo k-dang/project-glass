@@ -31,7 +31,7 @@ import { addressOf, isLoopback, pageOf, rememberedKey, webAddress } from "./brow
 import { browserPane, browserPaneOf, canPick, noteEditorOf } from "./browserPaneState"
 import { fileName } from "./fileName"
 import { PageNotes } from "./PageNotes"
-import { SidePanel, threadPaneWidthAtom } from "./SidePanel"
+import { PaneHeader } from "./SidePanel"
 
 export const BrowserLinks = createContext<{
   readonly open: (address: string) => void
@@ -41,7 +41,7 @@ export interface BrowserPaneHandle {
   readonly open: (address: string) => void
 }
 
-const remember = (threadId: string, url: string) => {
+export const rememberAddress = (threadId: string, url: string) => {
   if (url !== "about:blank") localStorage.setItem(rememberedKey(threadId), url)
 }
 
@@ -65,14 +65,12 @@ function useWhenTurnEnds(lastEnded: string | null, run: () => void) {
 export const BrowserPane = memo(function BrowserPane(props: {
   threadId: string
   sandbox: boolean
-  address: string | null
   lastEnded: string | null
-  onClose: () => void
   ref: Ref<BrowserPaneHandle>
 }) {
-  const { threadId, sandbox, address: opening, lastEnded, onClose, ref } = props
+  const { threadId, sandbox, lastEnded, ref } = props
 
-  const [first] = useState(() => opening ?? localStorage.getItem(rememberedKey(threadId)))
+  const [first] = useState(() => localStorage.getItem(rememberedKey(threadId)))
   const [state, dispatch] = useReducer(browserPane, first, browserPaneOf)
   const [view, setReadyView] = useState<HTMLWebViewElement | null>(null)
   const [request, setRequest] = useState({ address: first })
@@ -114,7 +112,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
       const navigated = (url: string) => {
         navigation.current += 1
-        remember(threadId, url)
+        rememberAddress(threadId, url)
         dispatch({ type: "navigated", url })
         setHistory({ back: guest.canGoBack(), forward: guest.canGoForward() })
       }
@@ -211,36 +209,34 @@ export const BrowserPane = memo(function BrowserPane(props: {
   const editing = noteEditorOf(notes) !== null
 
   return (
-    <SidePanel
-      name="Browser"
-      heading={title || file || web?.host || "Browser"}
-      width={threadPaneWidthAtom}
-      onClose={onClose}
-      actions={
-        <>
-          {web !== null && !(sandbox && isLoopback(web.href)) && (
+    <>
+      <PaneHeader
+        heading={title || file || web?.host || "Browser"}
+        actions={
+          <>
+            {web !== null && !(sandbox && isLoopback(web.href)) && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Open in your browser"
+                onClick={() => window.open(web.href)}
+              >
+                <ExternalLink aria-hidden />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Open in your browser"
-              onClick={() => window.open(web.href)}
+              aria-label="Open DevTools"
+              title="Open DevTools"
+              disabled={view === null}
+              onClick={() => view?.openDevTools()}
             >
-              <ExternalLink aria-hidden />
+              <Bug aria-hidden />
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Open DevTools"
-            title="Open DevTools"
-            disabled={view === null}
-            onClick={() => view?.openDevTools()}
-          >
-            <Bug aria-hidden />
-          </Button>
-        </>
-      }
-    >
+          </>
+        }
+      />
       <div role="presentation" className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
         <div className="flex items-center gap-1 border-b px-3 py-1.5">
           <Button
@@ -344,6 +340,6 @@ export const BrowserPane = memo(function BrowserPane(props: {
           )}
         </div>
       </div>
-    </SidePanel>
+    </>
   )
 })

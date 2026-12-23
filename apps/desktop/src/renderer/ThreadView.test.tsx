@@ -24,6 +24,7 @@ import {
   PullRequestMerged,
   PullRequestOpen,
   PullRequestRef,
+  PullRequestStatus,
   ThreadPullRequest,
   KeptThread,
   ThreadsRemoved,
@@ -705,7 +706,7 @@ it("opens a PR the agent links to in a pane beside the chat, with its comments, 
   const threadHash = window.location.hash
   await user.click(link)
 
-  const pane = await screen.findByRole("complementary", { name: "Pull request" })
+  const pane = await screen.findByRole("tabpanel", { name: /^#\d+$/ })
   expect(await within(pane).findByText("Greet the world")).toBeTruthy()
   expect(window.location.hash).toBe(threadHash)
   expect(within(pane).getByText("Ship it after the rename.")).toBeTruthy()
@@ -718,13 +719,65 @@ it("opens a PR the agent links to in a pane beside the chat, with its comments, 
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/hello-world/42"))
 })
 
+const conflicting = new PullRequestStatus({
+  state: "open",
+  approval: null,
+  reviewers: [],
+  checks: [],
+  mergeable: "conflicting",
+  mergeAction: null,
+  mergeUnderWay: null,
+})
+
+it("stops watching a PR's status behind another tab, and still shows the last one on return", async () => {
+  let watching = 0
+  let watches = 0
+
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting(), filedPullRequest),
+    handlers: {
+      WatchPullRequestStatus: () =>
+        Stream.unwrap(
+          Effect.sync(() => {
+            watching += 1
+            watches += 1
+
+            return watches === 1
+              ? Stream.make({ status: conflicting, changed: false }).pipe(
+                  Stream.concat(Stream.never),
+                )
+              : Stream.never
+          }),
+        ).pipe(
+          Stream.ensuring(
+            Effect.sync(() => {
+              watching -= 1
+            }),
+          ),
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = await screen.findByRole("tabpanel", { name: "#42" })
+  await within(pane).findByText("Conflicts")
+  expect(watching).toBe(1)
+
+  await user.click(screen.getByRole("button", { name: "New tab" }))
+  await waitFor(() => expect(watching).toBe(0))
+
+  await user.click(screen.getByRole("tab", { name: "#42" }))
+  await waitFor(() => expect(watching).toBe(1))
+  expect(within(screen.getByRole("tabpanel", { name: "#42" })).getByText("Conflicts")).toBeTruthy()
+})
+
 it("shows the PR as merged after merging it from the pane", async () => {
   const { user } = mount({
     seed: Effect.andThen(seedGreeting({ mergeMethods: ["SQUASH"] }), filedPullRequest),
   })
 
   await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
-  const pane = await screen.findByRole("complementary", { name: "Pull request" })
+  const pane = await screen.findByRole("tabpanel", { name: /^#\d+$/ })
   expect(await within(pane).findByText("No conflicts")).toBeTruthy()
   await user.click(within(pane).getByRole("button", { name: "Merge" }))
 
@@ -740,13 +793,13 @@ it("reloads the pane's PR after a stale merge while Reviews still has the PR ope
   const link = await screen.findByRole("link", { name: pullRequestUrl })
   const threadHash = window.location.hash
   await user.click(link)
-  const firstPane = await screen.findByRole("complementary", { name: "Pull request" })
+  const firstPane = await screen.findByRole("tabpanel", { name: /^#\d+$/ })
   await user.click(await within(firstPane).findByRole("button", { name: "Open review" }))
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/hello-world/42"))
   window.history.pushState(null, "", threadHash)
   window.dispatchEvent(new PopStateEvent("popstate"))
   await screen.findByRole("link", { name: pullRequestUrl })
-  const keptPane = screen.queryByRole("button", { name: "Close the Pull request" })
+  const keptPane = screen.queryByRole("button", { name: "Close #42" })
 
   if (keptPane !== null) await user.click(keptPane)
 
@@ -755,7 +808,7 @@ it("reloads the pane's PR after a stale merge while Reviews still has the PR ope
   onTestFinished(() => now.mockRestore())
 
   await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
-  const pane = await screen.findByRole("complementary", { name: "Pull request" })
+  const pane = await screen.findByRole("tabpanel", { name: /^#\d+$/ })
   await within(pane).findByRole("button", { name: "Merge" })
   const pullRequest = await call(() => fakePullRequest())
   pullRequest.push(diff("h2", ["greet.ts", "farewell.ts"]))
@@ -978,7 +1031,7 @@ it("links the Thread's PR from its header, its details, and its row in the list"
 
   await user.click(detailsLink)
 
-  const pane = await screen.findByRole("complementary", { name: "Pull request" })
+  const pane = await screen.findByRole("tabpanel", { name: /^#\d+$/ })
   expect(await within(pane).findByRole("heading", { name: /Greet by name/ })).toBeTruthy()
   expect(loads).toEqual([])
 })
@@ -1030,7 +1083,7 @@ it("loads the Thread's PR again when its pane opens after the early load failed"
   await user.click(await screen.findByRole("link", { name: "Open PR #264, checks passing" }))
   ;(await next(loads)).proceed()
 
-  const pane = await screen.findByRole("complementary", { name: "Pull request" })
+  const pane = await screen.findByRole("tabpanel", { name: /^#\d+$/ })
   expect(await within(pane).findByRole("heading", { name: /Greet by name/ })).toBeTruthy()
 })
 
@@ -1043,19 +1096,19 @@ it("keeps a Thread as the user left it when they come back to it from another Th
   )
   await user.click(screen.getByRole("button", { name: "Details" }))
   await user.click(await screen.findByRole("button", { name: "Changes" }))
-  await screen.findByRole("complementary", { name: "Changes" })
+  await screen.findByRole("tabpanel", { name: "Changes" })
 
   await user.click(await screen.findByRole("link", { name: otherThread.name }))
   await screen.findByRole("heading", { name: otherThread.name })
-  expect(screen.queryByRole("complementary", { name: "Changes" })).toBeNull()
+  expect(screen.queryByRole("tabpanel", { name: "Changes" })).toBeNull()
 
   await user.click(screen.getByRole("link", { name: thread.name }))
-  expect(await screen.findByRole("complementary", { name: "Changes" })).toBeTruthy()
+  expect(await screen.findByRole("tabpanel", { name: "Changes" })).toBeTruthy()
 
   await user.click(screen.getByRole("link", { name: "New Thread" }))
   await screen.findByRole("region", { name: "New Thread" })
   await user.click(screen.getByRole("link", { name: thread.name }))
-  expect(await screen.findByRole("complementary", { name: "Changes" })).toBeTruthy()
+  expect(await screen.findByRole("tabpanel", { name: "Changes" })).toBeTruthy()
 
   const composer = screen.getByRole("textbox", { name: "Message" })
   await user.type(composer.firstElementChild!, " a thought")
@@ -1112,11 +1165,11 @@ it("opens the pane picker by shortcut in the shown Thread, never one kept in the
   await screen.findByRole("heading", { name: otherThread.name })
   await user.keyboard("{Control>}d{/Control}")
   const shown = screen.getByRole("region", { name: otherThread.name })
-  expect(within(shown).getByRole("complementary", { name: "Pane picker" })).toBeTruthy()
+  expect(within(shown).getByRole("tabpanel", { name: "New tab" })).toBeTruthy()
 
   await user.click(screen.getByRole("link", { name: thread.name }))
   await screen.findByRole("heading", { name: thread.name })
-  expect(screen.queryByRole("complementary", { name: "Pane picker" })).toBeNull()
+  expect(screen.queryByRole("tabpanel", { name: "New tab" })).toBeNull()
 })
 
 it("skips command discovery while passing through a Thread and preloads on return", () => {
@@ -2461,7 +2514,7 @@ it("links the files a Turn named once it ends, and opens HTML in the Browser pan
   expect(within(transcript).queryByRole("button", { name: "notes.md" })).toBeNull()
   expect(asked).toContainEqual(["docs/explainer.html", "notes.md"])
 
-  await screen.findByRole("complementary", { name: "Browser" })
+  await screen.findByRole("tabpanel", { name: "Browser" })
   const { page, loaded } = attachPage()
 
   expect(page.getAttribute("partition")).toBe(BROWSER_PARTITION)
@@ -2490,7 +2543,7 @@ it("lists a Thread's Highlights, opens each where it belongs, and returns to its
   await user.click(await screen.findByRole("button", { name: "Details" }))
   await user.click(await screen.findByRole("button", { name: "Highlights 3" }))
 
-  const pane = await screen.findByRole("complementary", { name: "Highlights" })
+  const pane = await screen.findByRole("tabpanel", { name: "Highlights" })
   const pinned = within(within(pane).getByRole("region", { name: "Pinned" }))
   expect(pinned.getAllByRole("button").map(({ textContent }) => textContent)).toEqual([
     "MockupIs the headline too long?mock.html",
@@ -2498,16 +2551,16 @@ it("lists a Thread's Highlights, opens each where it belongs, and returns to its
   ])
 
   await user.click(within(pane).getByRole("button", { name: /plan\.md/ }))
-  const file = await screen.findByRole("complementary", { name: "File" })
+  const file = await screen.findByRole("tabpanel", { name: "plan.md" })
   expect(await within(file).findByRole("heading", { name: "The plan" })).toBeTruthy()
 
-  await user.keyboard("{Control>}d{/Control}")
+  await user.click(screen.getByRole("button", { name: "Close plan.md" }))
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /plan\.md/ })),
   )
 
   await user.click(screen.getByRole("button", { name: /Preview/ }))
-  await screen.findByRole("complementary", { name: "Browser" })
+  await screen.findByRole("tabpanel", { name: "Browser" })
   const { loaded } = attachPage()
   await waitFor(() => expect(loaded).toEqual(["http://localhost:4321/pricing"]))
 })
@@ -2631,7 +2684,7 @@ it("refreshes an open text file when a Turn ends and reads ordinary Markdown esc
   })
 
   await user.click(await screen.findByRole("button", { name: "source" }))
-  const pane = await screen.findByRole("complementary", { name: "File" })
+  const pane = await screen.findByRole("tabpanel", { name: "hello(world).ts" })
 
   const line = () =>
     pane.querySelector("diffs-container")?.shadowRoot?.querySelector("[data-line]")?.textContent
@@ -2678,15 +2731,14 @@ it("shows a Turn's Markdown images and links to Windows paths in the Thread's fo
 
   const viewer = await screen.findByRole("dialog", { name: "The picker" })
   expect(within(viewer).getByRole("img").getAttribute("src")).toBe("data:image/png;base64,shot2")
-  expect(screen.queryByRole("complementary", { name: "File" })).toBeNull()
+  expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull()
 
   await user.keyboard("{Escape}")
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
   await user.click(await within(transcript).findByRole("button", { name: "the log" }))
 
-  const pane = await screen.findByRole("complementary", { name: "File" })
-  expect(within(pane).getByRole("heading", { name: "run.log" })).toBeTruthy()
+  await screen.findByRole("tabpanel", { name: "run.log" })
   await waitFor(() =>
     expect(read).toEqual([
       "C:\\work\\.verify\\picker.png",
@@ -2707,7 +2759,7 @@ it("opens an image in the File pane at full size in the image viewer", async () 
 
   await user.click(await screen.findByRole("button", { name: ".verify/after.png" }))
 
-  const pane = await screen.findByRole("complementary", { name: "File" })
+  const pane = await screen.findByRole("tabpanel", { name: "after.png" })
   await user.click(await within(pane).findByRole("button", { name: "after.png" }))
 
   const viewer = await screen.findByRole("dialog", { name: "after.png" })
@@ -2744,7 +2796,7 @@ it("drops an unsaved Feedback note's editor when the page loads again, as its pa
 
   await user.click(await screen.findByRole("button", { name: "docs/plan.html" }))
 
-  await screen.findByRole("complementary", { name: "Browser" })
+  await screen.findByRole("tabpanel", { name: "Browser" })
   const { navigate, fromPage, toPage } = attachPage()
   navigate(threadFileAddress(thread.id, "docs/plan.html"))
   fromPage({ type: "ready" })
@@ -2773,6 +2825,40 @@ it("drops an unsaved Feedback note's editor when the page loads again, as its pa
 
 const appLinkTurn = replied("It runs at [the app](http://localhost:3000/settings).")
 
+const tabNames = () => screen.getAllByRole("tab").map(({ textContent }) => textContent)
+
+it("keeps each open pane in a tab, as the user left it, until the user closes it", async () => {
+  const { user } = mount({ seed: appLinkTurn })
+
+  await user.click(await screen.findByRole("link", { name: "the app" }))
+  const { loaded } = attachPage()
+  await waitFor(() => expect(loaded).toEqual(["http://localhost:3000/settings"]))
+  const page = document.querySelector("webview")
+
+  await user.click(screen.getByRole("button", { name: "New tab" }))
+  await screen.findByRole("tabpanel", { name: "New tab" })
+  await user.keyboard("d")
+  await screen.findByRole("tabpanel", { name: "Changes" })
+  expect(tabNames()).toEqual(["Browser", "Changes"])
+
+  await user.keyboard("{Control>}d{/Control}")
+  expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull()
+  await user.keyboard("{Control>}d{/Control}")
+  await screen.findByRole("tabpanel", { name: "Changes" })
+  expect(tabNames()).toEqual(["Browser", "Changes"])
+  expect(document.querySelector("webview")).not.toBe(page)
+
+  const shownAgain = document.querySelector("webview")
+  await user.click(screen.getByRole("tab", { name: "Browser" }))
+  await screen.findByRole("tabpanel", { name: "Browser" })
+  expect(document.querySelector("webview")).toBe(shownAgain)
+
+  await user.click(screen.getByRole("button", { name: "Close Browser" }))
+  await screen.findByRole("tabpanel", { name: "Changes" })
+  await user.click(screen.getByRole("button", { name: "Close Changes" }))
+  expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull()
+})
+
 it("closes a Thread's Browser pane when the user leaves the Thread", async () => {
   const { user } = mount({ seed: Effect.andThen(seedThreads([otherThread]), appLinkTurn) })
 
@@ -2785,7 +2871,7 @@ it("closes a Thread's Browser pane when the user leaves the Thread", async () =>
   await user.click(screen.getByRole("link", { name: thread.name }))
   await screen.findByRole("heading", { name: thread.name })
 
-  expect(screen.queryByRole("complementary", { name: "Browser" })).toBeNull()
+  expect(screen.queryByRole("tabpanel", { name: "Browser" })).toBeNull()
 })
 
 it("leaves a Feedback note on the part of a page in the Browser pane the page reports, and sends it with the next message", async () => {
@@ -2804,7 +2890,7 @@ it("leaves a Feedback note on the part of a page in the Browser pane the page re
 
   await user.click(await screen.findByRole("button", { name: "docs/plan.html" }))
 
-  await screen.findByRole("complementary", { name: "Browser" })
+  await screen.findByRole("tabpanel", { name: "Browser" })
   const { toPage, navigate, fromPage } = attachPage()
   navigate(threadFileAddress(thread.id, "docs/plan.html"))
 

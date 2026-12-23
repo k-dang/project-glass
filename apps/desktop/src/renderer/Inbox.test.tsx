@@ -694,7 +694,7 @@ it("moves through a group with the arrow keys, Home and End, opening each item",
 it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", async () => {
   const { user } = mount(leading([editingIssue], [editingThread]), `/threads/${desktopLead.id}`)
 
-  await user.click(await screen.findByRole("button", { name: "Close the Lead pane" }))
+  await user.click(await screen.findByRole("button", { name: "Close Lead" }))
   await user.click(screen.getByRole("link", { name: "Inbox" }))
 
   const leads = await screen.findByRole("region", { name: "Stopped on you" })
@@ -709,7 +709,7 @@ it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", a
   await user.click(within(detail).getByRole("button", { name: "Open Desktop at this Issue" }))
 
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${desktopLead.id}`))
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   expect(
     await within(pane).findByRole("article", {
       name: "Issue 2: Edit a Schedule's note",

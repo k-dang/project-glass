@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button"
 import { ChangesWithFeedback, LoadProblem, useNoteOpen } from "./ChangesWithFeedback"
 import { LineCounts, lineCountsOf } from "./LineCounts"
 import { feedbackNotesAtom, type threadChangesAtom } from "./threadsArea"
-import { SidePanel, threadPaneWidthAtom } from "./SidePanel"
 import { useShortcuts } from "./useShortcuts"
 import { lineNotesOf, useFeedbackNotes, useNoteEditorOpen } from "./useFeedbackNotes"
 
@@ -20,7 +19,6 @@ export function ChangesPane(props: {
   changes: ChangesAtom
   wide: boolean
   onWideChange: (wide: boolean) => void
-  onClose: () => void
 }) {
   const { wide, onWideChange } = props
 
@@ -30,13 +28,11 @@ export function ChangesPane(props: {
   ])
 
   return (
-    <SidePanel name="Changes" heading="Changes" width={threadPaneWidthAtom} onClose={props.onClose}>
-      <ThreadChanges
-        thread={props.thread}
-        changes={props.changes}
-        wide={{ on: wide, onChange: onWideChange }}
-      />
-    </SidePanel>
+    <ThreadChanges
+      thread={props.thread}
+      changes={props.changes}
+      wide={{ on: wide, onChange: onWideChange }}
+    />
   )
 }
 

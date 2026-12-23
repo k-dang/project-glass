@@ -20,12 +20,12 @@ import { useLiveStatus } from "./liveStatus"
 import { plural } from "./plural"
 import { InlineStatusChips, PullRequestStateIcon } from "./PullRequestStatus"
 import { preloadAtom, reloadPreloaded } from "./reviewsArea"
-import { SidePanel, threadPaneWidthAtom } from "./SidePanel"
+import { PaneHeader } from "./SidePanel"
 import { Timeline } from "./Timeline"
 import { useFullFiles } from "./useFullFiles"
 import type { Reactions } from "./workspaceFeedback"
 
-export function PullRequestPane(props: { pullRequest: PullRequestRef; onClose: () => void }) {
+export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
   const { owner, repo, number } = props.pullRequest
   const result = useAtomValue(preloadAtom(props.pullRequest))
   const registry = useContext(RegistryContext)
@@ -36,60 +36,58 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; onClose: (
   const { pullRequest } = useLiveStatus(loaded?.workspace ?? null)
 
   return (
-    <SidePanel
-      name="Pull request"
-      heading={
-        <span className="text-sm font-normal text-muted-foreground">
-          {owner}/{repo}{" "}
-          {pullRequest === null ? (
-            `#${number}`
-          ) : (
-            <a
-              href={pullRequest.url}
-              target="_blank"
-              rel="noreferrer"
-              className="text-added hover:underline"
+    <>
+      <PaneHeader
+        heading={
+          <span className="text-sm font-normal text-muted-foreground">
+            {owner}/{repo}{" "}
+            {pullRequest === null ? (
+              `#${number}`
+            ) : (
+              <a
+                href={pullRequest.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-added hover:underline"
+              >
+                #{number}
+              </a>
+            )}
+          </span>
+        }
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Reload"
+              onClick={reload}
+              disabled={result.waiting}
             >
-              #{number}
-            </a>
-          )}
-        </span>
-      }
-      actions={
-        <>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Reload"
-            onClick={reload}
-            disabled={result.waiting}
-          >
-            <RotateCw className={result.waiting ? "animate-spin" : undefined} aria-hidden />
-          </Button>
-          {loaded !== null && pullRequest !== null && (
-            <MergePullRequest
-              key={pullRequest.id}
-              pullRequest={pullRequest}
-              revision={loaded.workspace.revision}
-              onReload={reload}
-            />
-          )}
-          <Button
-            title="Open review"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Open review"
-            onClick={() =>
-              void navigate({ to: "/reviews/$owner/$repo/$number", params: props.pullRequest })
-            }
-          >
-            <Maximize2 aria-hidden />
-          </Button>
-        </>
-      }
-      width={threadPaneWidthAtom}
-      onClose={props.onClose}
-    >
+              <RotateCw className={result.waiting ? "animate-spin" : undefined} aria-hidden />
+            </Button>
+            {loaded !== null && pullRequest !== null && (
+              <MergePullRequest
+                key={pullRequest.id}
+                pullRequest={pullRequest}
+                revision={loaded.workspace.revision}
+                onReload={reload}
+              />
+            )}
+            <Button
+              title="Open review"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Open review"
+              onClick={() =>
+                void navigate({ to: "/reviews/$owner/$repo/$number", params: props.pullRequest })
+              }
+            >
+              <Maximize2 aria-hidden />
+            </Button>
+          </>
+        }
+      />
       {loaded !== null && pullRequest !== null ? (
         <LoadedPullRequest
           workspace={loaded.workspace}
@@ -111,7 +109,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; onClose: (
           <Skeleton className="h-16 w-full" />
         </output>
       )}
-    </SidePanel>
+    </>
   )
 }
 

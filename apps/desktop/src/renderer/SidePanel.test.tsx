@@ -13,12 +13,7 @@ it("lets an agent read the pane divider and resize the pane", async () => {
         <SidePanelMain>
           <p>Chat</p>
         </SidePanelMain>
-        <SidePanel
-          name="Pane picker"
-          heading="Open a pane"
-          width={threadPaneWidthAtom}
-          onClose={() => {}}
-        >
+        <SidePanel name="Side panel" width={threadPaneWidthAtom}>
           <p>Choices</p>
         </SidePanel>
       </SidePanelLayout>
@@ -37,6 +32,6 @@ it("lets an agent read the pane divider and resize the pane", async () => {
 
   expect(result.error).toBeUndefined()
   expect(
-    screen.getByRole("separator", { name: "Resize the Pane picker" }).getAttribute("aria-valuenow"),
+    screen.getByRole("separator", { name: "Resize the Side panel" }).getAttribute("aria-valuenow"),
   ).toBe("70")
 })

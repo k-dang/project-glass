@@ -474,7 +474,7 @@ it("opens a Lead beside its pane, answering its Thread's Question above the comp
     `/threads/${lead.id}`,
   )
 
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
 
   const needsYou = await screen.findByRole("region", { name: "Lead requests" })
   const card = within(needsYou).getByRole("region", { name: "The Thread asks" })
@@ -509,7 +509,7 @@ it("names the repository of each PR of a Lead without one", async () => {
     `/threads/${lead.id}`,
   )
 
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   const pullRequests = await openPage(user, pane, "Pull requests")
   expect(
     await within(pullRequests).findByRole("link", {
@@ -524,7 +524,7 @@ it("names the repository of each PR of a Lead without one", async () => {
 it("changes a Lead's mark, and retires it", async () => {
   const { user } = mount({ seed: seedThreads([lead]) }, `/threads/${lead.id}`)
 
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
 
   await user.click(screen.getByRole("button", { name: "Change Desktop's mark" }))
   await user.click(await screen.findByRole("button", { name: "Anchor" }))
@@ -554,7 +554,7 @@ it("names its Lead and the Issue in a started Thread's title, linking to the Lea
   )
 
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${lead.id}`))
-  expect(await screen.findByRole("complementary", { name: "Lead pane" })).toBeTruthy()
+  expect(await screen.findByRole("tabpanel", { name: "Lead" })).toBeTruthy()
 })
 
 const issueOf = (
@@ -850,7 +850,7 @@ it("shows only live work on the Lead pane's Home, bringing up a request in the c
     `/threads/${lead.id}`,
   )
 
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   const needsYou = await within(pane).findByRole("region", { name: "Needs you" })
   await waitFor(() =>
     expect(rowsOf(needsYou)).toEqual([
@@ -890,7 +890,7 @@ it("lists a Thread still running in the background as Working even when its last
     `/threads/${lead.id}`,
   )
 
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   const group = await within(pane).findByRole("region", { name: "Working" })
   expect(within(group).getByRole("link", { name: new RegExp(working.name) })).toBeTruthy()
 })
@@ -914,7 +914,7 @@ it("shows an Issue as in progress while the Inbox hides its merge request", asyn
     `/threads/${lead.id}`,
   )
 
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   await openPage(user, pane, "Issues")
   const inProgress = await within(pane).findByRole("region", { name: "In progress" })
   expect(within(inProgress).getByRole("button", { name: /Issue 1/ })).toBeTruthy()
@@ -930,7 +930,7 @@ it("keeps an Issue's merge request in the Lead pane until the Inbox arrives", as
     `/threads/${lead.id}`,
   )
 
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   await openPage(user, pane, "Issues")
   expect(await within(pane).findByText(/merge #512/)).toBeTruthy()
 })
@@ -954,7 +954,7 @@ it("groups every Issue on the Issues page, counting one whose Thread asks as nee
     `/threads/${lead.id}`,
   )
 
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   await openPage(user, pane, "Issues")
   await within(pane).findByRole("button", { name: /Issue 1.*#512/ })
 
@@ -1014,10 +1014,10 @@ it("links the Issues and Threads a Lead's message mentions", async () => {
     `/threads/${lead.id}`,
   )
 
-  await user.click(await screen.findByRole("button", { name: "Close the Lead pane" }))
+  await user.click(await screen.findByRole("button", { name: "Close Lead" }))
   await user.click(await screen.findByRole("button", { name: "Issue 2" }))
 
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
 
   const linked = await within(pane).findByRole("article", {
     name: "Issue 2: Edit a Schedule's note",
@@ -1049,7 +1049,7 @@ it("keeps the PRs of an Issue whose Threads are gone, on its page and among the 
     `/threads/${lead.id}`,
   )
 
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
 
   const links = () =>
     within(pane)
@@ -1074,7 +1074,7 @@ const noteOf = (name: string, text: string, changedBy: string | null) =>
   new Note({ name, text, changedBy, changedAt: since, version: 1 })
 
 const notesPage = async (user: ReturnType<typeof mount>["user"], count: number) => {
-  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   await within(pane).findByRole("button", { name: `Notes ${count}` })
 
   return openPage(user, pane, "Notes")

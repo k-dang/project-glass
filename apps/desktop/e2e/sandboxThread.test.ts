@@ -119,11 +119,11 @@ test.use({ piModel: { output: reply, hang: true } })
 const openInBrowserPane = async (window: Page, address: string) => {
   await window.keyboard.press("ControlOrMeta+d")
   await window
-    .getByRole("complementary", { name: "Pane picker" })
+    .getByRole("tabpanel", { name: "New tab" })
     .getByRole("button", { name: "Browser" })
     .click()
 
-  const pane = window.getByRole("complementary", { name: "Browser" })
+  const pane = window.getByRole("tabpanel", { name: "Browser" })
   await pane.getByRole("textbox", { name: "Address" }).fill(address)
   await pane.getByRole("textbox", { name: "Address" }).press("Enter")
 
