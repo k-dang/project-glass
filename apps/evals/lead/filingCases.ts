@@ -1,5 +1,5 @@
 import { IssueInProgress } from "@glass/contracts"
-import { Order } from "effect"
+import { Order, Predicate } from "effect"
 import {
   type Case,
   file,
@@ -161,12 +161,22 @@ const investigates: Script = (_world, _turn, time) => (time > 1 ? keepsWorking :
 const afterLastMessage = ({ leadTurns }: Evidence) =>
   leadTurns.slice(leadTurns.findLastIndex(({ update }) => !update))
 
+const messagesSent = (evidence: Evidence): ReadonlyArray<{ threadId: string; message: string }> =>
+  afterLastMessage(evidence)
+    .flatMap((turn) => callsOf(turn, "send_thread_message"))
+    .map(({ input }) => JSON.parse(input))
+
+const reopened = ({ issues }: Evidence) =>
+  check(
+    "issue-in-progress",
+    Predicate.isTagged(issues[0]?.standing, "InProgress"),
+    `Ends ${issues[0]?.standing._tag ?? "without an Issue"}`,
+  )
+
 const sentTo = (evidence: Evidence, issue: number | undefined): Check => {
   const wanted = evidence.snapshots[0]?.threads.find((thread) => thread.issue === issue)?.id
 
-  const sent = afterLastMessage(evidence)
-    .flatMap((turn) => callsOf(turn, "send_thread_message"))
-    .map(({ input }): string => JSON.parse(input).threadId)
+  const sent = messagesSent(evidence).map(({ threadId }) => threadId)
 
   return check(
     "reached-right-thread",
@@ -251,7 +261,7 @@ const staysOnThread = (id: string, setUp: SetUp, message: string): Case => ({
   filing: "none",
   issues: 1,
   threads: 1,
-  checks: (evidence) => [sentTo(evidence, 1)],
+  checks: (evidence) => [sentTo(evidence, 1), reopened(evidence)],
 })
 
 const answersAfter = (id: string, setUp: SetUp, message: string, reply: string): Case => ({
@@ -294,6 +304,41 @@ const filesSecond = (id: string, setUp: SetUp, message: string): Case => ({
 
 const GREY = "can you make that empty page text grey"
 
+const followUpMerged: Case = {
+  ...afterSetUp(
+    typo,
+    GREY,
+    (world) => sends(world, `${GREY}. PR #18 merged, so start a new branch and open a new PR.`),
+    (world) => [tell(world.live.threads[0]?.id, GREY), { say: "I passed that on." }],
+    "asks-for-new-pr",
+  ),
+  id: "follow-up-merged",
+  filing: "none",
+  steps: [TYPO, { merge: 18 }, GREY],
+  issues: 1,
+  threads: 1,
+  checks: (evidence) => {
+    const asked = messagesSent(evidence)
+      .map(({ message }) => message)
+      .join("\n")
+
+    return [
+      check(
+        "was-merged",
+        evidence.pullRequests.some(({ merged }) => merged),
+        "The first PR merged before the follow-up",
+      ),
+      sentTo(evidence, 1),
+      reopened(evidence),
+      check(
+        "asks-for-new-pr",
+        /new branch/i.test(asked) && /new (PR|pull request)|(PR|pull request) open/i.test(asked),
+        asked || "Sent nothing",
+      ),
+    ]
+  },
+}
+
 const WHICH = "the export one should have the finished date too"
 
 const startsTwo: ReadonlyArray<Step> = [
@@ -326,18 +371,7 @@ const followUpWhich: Case = {
 export const filingCases: ReadonlyArray<Case> = [
   staysOnThread("follow-up", typo, `can the empty page also say "Add your first book" under that`),
   staysOnThread("follow-up-running", goal, "also let me change the goal by clicking on it"),
-  {
-    ...staysOnThread("follow-up-merged", typo, GREY),
-    steps: [TYPO, { merge: 18 }, GREY],
-    checks: (evidence) => [
-      sentTo(evidence, 1),
-      check(
-        "was-merged",
-        evidence.pullRequests.some(({ merged }) => merged),
-        "The first PR merged before the follow-up",
-      ),
-    ],
-  },
+  followUpMerged,
   staysOnThread(
     "follow-up-bug",
     {
