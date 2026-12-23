@@ -223,11 +223,13 @@ const usePartKind = () => {
   }
 }
 
-export const useReplyStart = () => {
-  const kindOf = usePartKind()
+export const useIsShown = () => {
+  const toolCallView = useToolCallView()
 
-  return (parts: ReadonlyArray<TurnPart>) =>
-    parts.findLastIndex((part) => kindOf(part) !== null) + 1
+  return (part: TurnPart) =>
+    Predicate.isTagged(part, "ToolCall") &&
+    part.parentToolCallId === null &&
+    toolCallView(part) !== null
 }
 
 export function TurnParts(props: { parts: ReadonlyArray<TurnPart>; streaming?: boolean }) {

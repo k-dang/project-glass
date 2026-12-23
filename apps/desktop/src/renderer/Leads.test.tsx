@@ -51,6 +51,7 @@ import {
   seedTranscript,
   type HeldCall,
 } from "../../test/testBackend"
+import { shownVisualization } from "../../test/visualization"
 import { RECENT_TURNS } from "../../../server/test/desktopTests"
 import { base } from "../../test/pullRequests"
 import { linkedCheckout } from "../../test/checkouts"
@@ -742,6 +743,11 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
 it.each([
   { does: "folds a reply that only acknowledges a merge", calls: [], folded: true },
   {
+    does: "shows a Visualization with the reply to a merge",
+    calls: [shownVisualization],
+    folded: false,
+  },
+  {
     does: "shows the reply to a merge the Lead acted on",
     calls: [
       ToolCallPart.make({
@@ -789,6 +795,9 @@ it.each([
 
   const updates = await screen.findByRole("button", { name: /1 background update · #512 merged/ })
   expect(screen.queryByText("That completes the work.") === null).toBe(folded)
+  expect(screen.queryAllByTitle("Latency by week")).toHaveLength(
+    calls.includes(shownVisualization) ? 1 : 0,
+  )
 
   await user.click(updates)
   expect(await screen.findByText("That completes the work.")).toBeTruthy()

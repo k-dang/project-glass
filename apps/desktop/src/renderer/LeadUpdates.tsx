@@ -189,6 +189,7 @@ export function transcriptRows(
   chains: Chain[],
   lead: LeadThread | null | undefined,
   running: ReadonlySet<string>,
+  isShown: (part: TurnPart) => boolean,
 ) {
   const rows: Row[] = []
 
@@ -213,16 +214,16 @@ export function transcriptRows(
       continue
     }
 
-    const [text, steps] = Arr.partition(
+    const [reply, steps] = Arr.partition(
       parts,
-      Filter.fromPredicate((part: TurnPart) => Predicate.isTagged(part, "Text")),
+      Filter.fromPredicate((part) => Predicate.isTagged(part, "Text") || isShown(part)),
     )
 
     const { visible, background } = splitUpdates(context.subscriptions)
 
     const onlyAcknowledgesMerge =
       context.subscriptions.every(({ events }) => events.every(({ event }) => isMerge(event))) &&
-      !steps.some((part) => Predicate.isTagged(part, "ToolCall"))
+      !parts.some((part) => Predicate.isTagged(part, "ToolCall"))
 
     const update = {
       id: turn.id,
@@ -230,7 +231,9 @@ export function transcriptRows(
       background,
       sentAt: turn.sentAt,
       ended,
-      reply: text.filter((part) => part.text.trim().length > 0),
+      reply: reply.filter(
+        (part) => !Predicate.isTagged(part, "Text") || part.text.trim().length > 0,
+      ),
       steps,
     }
 

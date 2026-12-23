@@ -98,6 +98,7 @@ import {
   threadFields,
 } from "../../test/thread"
 import { modelOption, mount, pixel } from "../../test/threadApp"
+import { shownVisualization } from "../../test/visualization"
 import {
   type Client,
   combined,
@@ -246,6 +247,70 @@ it("shows the Thread under Local and its Turn's parts as they stream", async () 
   const tool = within(transcript).getByRole("button", { name: "Done: bash echo hi" })
   await user.click(tool)
   expect(await within(transcript).findByText("hi")).toBeTruthy()
+})
+
+it("keeps every Visualization with the reply when the agent worked on after showing it", async () => {
+  const ended = { at: sentAt, ending: TurnDone.make({}) }
+
+  mount({
+    seed: seeded(
+      ...turnEvents({
+        id: "turn-1",
+        message: "Show me",
+        context: null,
+        sentAt,
+        ended,
+        parts: [shownVisualization, TextPart.make({ text: "Checking the rest." })],
+      }),
+      ...turnEvents({
+        id: "turn-2",
+        message: "",
+        context: null,
+        sentAt,
+        ended,
+        parts: [
+          call("read", "Read", null),
+          ToolCallPart.make({ ...shownVisualization, toolCallId: "show-2" }),
+          ThinkingPart.make({ text: "Now explain it." }),
+          TextPart.make({ text: "It got faster." }),
+        ],
+      }),
+    ),
+  })
+
+  const worked = await screen.findByRole("button", { name: "Worked for 0s" })
+  expect(screen.queryByText("Checking the rest.")).toBeNull()
+  expect(screen.getAllByTitle("Latency by week")).toHaveLength(2)
+
+  await userEvent.setup().click(worked)
+  expect(await screen.findByRole("button", { name: "1 tool call, 1 thought" })).toBeTruthy()
+  expect(screen.getAllByTitle("Latency by week")).toHaveLength(2)
+})
+
+it("folds a subagent's Visualization under the subagent", async () => {
+  const { user } = mount({
+    seed: seeded(
+      ...turnEvents({
+        id: "turn-1",
+        message: "Show me",
+        context: null,
+        sentAt,
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+        parts: [
+          call("agent-1", "Agent", null),
+          ToolCallPart.make({ ...shownVisualization, parentToolCallId: "agent-1" }),
+          TextPart.make({ text: "It got faster." }),
+        ],
+      }),
+    ),
+  })
+
+  const worked = await screen.findByRole("button", { name: "Worked for 0s" })
+  expect(screen.queryByTitle("Latency by week")).toBeNull()
+
+  await user.click(worked)
+  await user.click(await screen.findByRole("button", { name: "Done: Agent agent-1" }))
+  expect(await screen.findByTitle("Latency by week")).toBeTruthy()
 })
 
 it("shows a failed Turn's reason", async () => {
