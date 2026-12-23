@@ -1,5 +1,5 @@
 import type { ResourceProcess, ResourceUsage } from "@glass/contracts/desktop"
-import type { ProcessMetric } from "electron"
+import type { MemoryInfo, ProcessMetric } from "electron"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 
@@ -23,9 +23,9 @@ function processName(metric: Metric): ResourceProcess {
 
 export function summarizeResourceUsage(
   metrics: ReadonlyArray<Metric>,
-  memory: MemoryBytes,
+  memory: MemoryBytes | null,
 ): ResourceUsage {
-  const groups: Record<ResourceProcess, { cpuPercent: number; memoryBytes: number }> = {
+  const groups: Record<ResourceProcess, { cpuPercent: number; memoryBytes: number | null }> = {
     Main: { cpuPercent: 0, memoryBytes: 0 },
     Renderer: { cpuPercent: 0, memoryBytes: 0 },
     Backend: { cpuPercent: 0, memoryBytes: 0 },
@@ -37,24 +37,41 @@ export function summarizeResourceUsage(
     const group = groups[processName(metric)]
 
     group.cpuPercent += metric.cpu.percentCPUUsage
-    group.memoryBytes += memory.get(metric.pid) ?? 0
+    group.memoryBytes =
+      memory === null || group.memoryBytes === null
+        ? null
+        : group.memoryBytes + (memory.get(metric.pid) ?? 0)
   }
 
   const processes = processNames.map((name) => ({ name, ...groups[name] }))
 
   return {
     cpuPercent: processes.reduce((sum, process) => sum + process.cpuPercent, 0),
-    memoryBytes: processes.reduce((sum, process) => sum + process.memoryBytes, 0),
+    memoryBytes: processes.reduce<number | null>(
+      (sum, process) =>
+        sum === null || process.memoryBytes === null ? null : sum + process.memoryBytes,
+      0,
+    ),
     processes,
   }
 }
 
-export const electronMemory = (
-  metrics: ReadonlyArray<Pick<ProcessMetric, "pid" | "memory">>,
-): MemoryBytes =>
-  new Map(
-    metrics.map(({ pid, memory }) => [pid, (memory.privateBytes ?? memory.workingSetSize) * 1024]),
-  )
+// WARNING: Electron leaves out `memory` on Linux, although its types say it is always there.
+interface ElectronMemory extends Pick<ProcessMetric, "pid"> {
+  readonly memory?: MemoryInfo
+}
+
+export const electronMemory = (metrics: ReadonlyArray<ElectronMemory>): MemoryBytes | null => {
+  const bytes = new Map<number, number>()
+
+  for (const { pid, memory } of metrics) {
+    if (memory === undefined) return null
+
+    bytes.set(pid, (memory.privateBytes ?? memory.workingSetSize) * 1024)
+  }
+
+  return bytes
+}
 
 const RUSAGE_INFO_V0 = { flavor: 0, size: 96, physFootprintOffset: 72 }
 
@@ -97,6 +114,6 @@ export const readResourceUsage = async (metrics: ReadonlyArray<ProcessMetric>) =
   summarizeResourceUsage(
     metrics,
     process.platform === "darwin"
-      ? await readFootprints(metrics.map(({ pid }) => pid))
+      ? await readFootprints(metrics.map(({ pid }) => pid)).catch(() => null)
       : electronMemory(metrics),
   )

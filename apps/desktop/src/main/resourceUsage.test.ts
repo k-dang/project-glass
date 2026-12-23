@@ -37,6 +37,12 @@ it("totals all app processes without renormalizing CPU", () => {
   })
 })
 
+it("keeps the CPU reading on Linux, where Electron reports no memory", () => {
+  const usage = summarizeResourceUsage([metric(1, "Browser", 1)], electronMemory([{ pid: 1 }]))
+
+  expect(usage).toMatchObject({ cpuPercent: 1, memoryBytes: null })
+})
+
 it("counts a process's private memory when Electron reports it", () => {
   const memory = electronMemory([
     { pid: 1, memory: { workingSetSize: 4096, peakWorkingSetSize: 8192, privateBytes: 1024 } },

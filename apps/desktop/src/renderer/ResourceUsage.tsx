@@ -85,7 +85,7 @@ export function useResourceUsage() {
       setSamples(({ trend }) => ({
         usage: next,
         trend:
-          next === null
+          next === null || next.memoryBytes === null
             ? trend
             : [...trend.slice(1 - trendLength), { cpu: next.cpuPercent, ram: next.memoryBytes }],
       }))
@@ -259,7 +259,7 @@ function ResourceUsagePanel(props: { usage: Usage | null }) {
       )}
       <p className="text-2xs leading-relaxed text-muted-foreground">
         CPU is a share of this computer’s total capacity. RAM leaves out memory shared between
-        processes, except on Linux. External agents aren’t included.
+        processes. External agents aren’t included.
       </p>
     </>
   )
