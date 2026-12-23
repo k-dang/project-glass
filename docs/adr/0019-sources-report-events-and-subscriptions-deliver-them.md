@@ -45,8 +45,8 @@ A Thread follows its own PR only when the user says so, with the toggle on the P
 details or by asking its agent, so the user decides which PRs start Turns. The toggle subscribes the
 Thread without its agent, as Claude Code's Auto mode can refuse the tool call. If Glass already
 reads the PR, no reply can carry what stands, so the cursor starts before the logged Events that
-last told it, and the first Update can also tell what happened since. Glass logs again what stands
-but is no longer in the log. Otherwise the first read reports it.
+last told it, and the first Update can also tell what happened since. Glass logs first what
+stands but isn't in the log. Otherwise the first read reports it.
 
 Glass finds a Thread's PRs from the branches its folder has had checked out. Git's reflog for the
 folder's `HEAD` names those branches, so Glass finds every PR of a Turn that opened several, without
