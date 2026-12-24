@@ -42,6 +42,7 @@ import { IssueReplies } from "./LeadDock"
 import { IssueThreads, useOpenIssue } from "./Leads"
 import { pickedAtom } from "./inboxArea"
 import { InboxMerge } from "./InboxMerge"
+import { MergeAskChecks } from "./MergeEvidence"
 import { MergeAskReport, ThreadReportCard } from "./Report"
 import {
   contextOf,
@@ -487,7 +488,8 @@ function MergeAsk(props: { merge: InboxMergeAsk }) {
           </span>
         </p>
       </div>
-      {threadId !== null && <MergeAskReport threadId={threadId} />}
+      <MergeAskChecks merge={props.merge} />
+      {threadId !== null && <MergeAskReport threadId={threadId} mergeHead={revision.head} />}
     </section>
   )
 }

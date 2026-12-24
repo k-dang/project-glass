@@ -287,7 +287,8 @@ follow-up to that work stays on the same Issue, and a request that needs no Thre
 Every Thread the Lead starts works on one of its Issues. An Issue keeps every PR those Threads have
 had, even after the Threads are removed. The Lead says where each Issue stands: in
 progress, needs the user with what for, or done. When what an Issue needs is a merge, the Lead names
-the PR of one of the Issue's Threads and the Revision it read. Glass hides that request while one of
+the PR of one of the Issue's Threads and the Revision it read, and Glass shows beside it the checks
+that ran on the PR and that Thread's Report, flagged when written at another commit. Glass hides that request while one of
 the Issue's Threads with that PR has a Turn running. If the base or head changes, Glass returns the
 Issue to in progress and sends the Lead an Update to review it again. If the PR closes without merging,
 Glass withdraws the request and asks the Lead how to proceed. Once the PR merges,

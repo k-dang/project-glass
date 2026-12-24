@@ -60,6 +60,7 @@ import {
   next,
 } from "../../test/testBackend"
 import { base } from "../../test/pullRequests"
+import type { FakeCheck } from "../../../server/test/fakePullRequest"
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -150,7 +151,17 @@ const following: TestBackend = {
     Effect.andThen(client.FollowRepository({ input: "octo-org/glass" }), client.ListPullRequests()),
 }
 
-const readyToMerge = ({ number, title, head }: { number: number; title: string; head: string }) =>
+const readyToMerge = ({
+  number,
+  title,
+  head,
+  checkContexts = [],
+}: {
+  number: number
+  title: string
+  head: string
+  checkContexts?: ReadonlyArray<FakeCheck>
+}) =>
   Effect.map(FakeGitHub, (github) =>
     github
       .seedPullRequest({
@@ -161,6 +172,7 @@ const readyToMerge = ({ number, title, head }: { number: number; title: string; 
         author: VIEWER.login,
         headBranch: `agent/${number}`,
         checks: "SUCCESS",
+        checkContexts,
         mergeable: "MERGEABLE",
         mergeStateStatus: "CLEAN",
         updatedAt: iso(ago({ hours: 1 })),
@@ -234,7 +246,11 @@ const leading = (
 
 const askedRevision = new Revision({ base: "b0", head: "a1b2c3d4e5" })
 
-const askingToMerge = (head: string, workers: ReadonlyArray<Thread> = []): TestBackend =>
+const askingToMerge = (
+  head: string,
+  workers: ReadonlyArray<Thread> = [],
+  checkContexts: ReadonlyArray<FakeCheck> = [],
+): TestBackend =>
   combined(
     leading(
       [
@@ -252,7 +268,14 @@ const askingToMerge = (head: string, workers: ReadonlyArray<Thread> = []): TestB
       workers,
     ),
     following,
-    { seed: readyToMerge({ number: 8357, title: "Keep Schedules across a restart", head }) },
+    {
+      seed: readyToMerge({
+        number: 8357,
+        title: "Keep Schedules across a restart",
+        head,
+        checkContexts,
+      }),
+    },
   )
 
 const reported = (
@@ -266,12 +289,12 @@ const reported = (
   ),
 })
 
-const greetingReport = (unchecked: Report["unchecked"]) =>
+const greetingReport = (unchecked: Report["unchecked"], commit = "a1b2c3d4e5") =>
   new Report({
     changed: "The greeting names the user.",
     checked: [{ claim: "It greets Ada by name.", how: "Ran the greeter." }],
     unchecked,
-    commit: "a1b2c3d4e5",
+    commit,
     writtenAt: ago({ minutes: 3 }),
   })
 
@@ -838,19 +861,21 @@ it("says when a Thread with changes finished without a Report, and shows none fo
   expect(within(articleOf(thread.name)).queryByRole("region", { name: "Report" })).toBeNull()
 })
 
+const restartWorker = new Thread({
+  ...threadFields,
+  id: "restart-1",
+  name: "agent/keep-schedules",
+  checkout: {
+    ...threadFields.checkout,
+    repository: new FollowedRepository({ owner: "octo-org", repo: "glass" }),
+  },
+  branch: "agent/8357",
+  startedBy: serverLead.id,
+  issue: 1,
+})
+
 it("shows the Report of the Thread whose PR a Lead asks to merge in the same card as the PR", async () => {
-  const worker = new Thread({
-    ...threadFields,
-    id: "restart-1",
-    name: "agent/keep-schedules",
-    checkout: {
-      ...threadFields.checkout,
-      repository: new FollowedRepository({ owner: "octo-org", repo: "glass" }),
-    },
-    branch: "agent/8357",
-    startedBy: serverLead.id,
-    issue: 1,
-  })
+  const worker = restartWorker
 
   const { user } = mount(
     combined(
@@ -868,4 +893,42 @@ it("shows the Report of the Thread whose PR a Lead asks to merge in the same car
     within(await asked.findByRole("region", { name: "Report" })).getByRole("heading").textContent,
   ).toBe("No Report")
   expect(await detail.findByRole("button", { name: "Merge" })).toBeTruthy()
+})
+
+it("backs a merge ask with each check that ran and says when the Report is for another commit", async () => {
+  const { user } = mount(
+    combined(
+      askingToMerge(
+        askedRevision.head,
+        [restartWorker],
+        [
+          { kind: "CheckRun", name: "unit tests", status: "COMPLETED", conclusion: "SUCCESS" },
+          { kind: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "FAILURE" },
+        ],
+      ),
+      reported(
+        restartWorker,
+        { commit: askedRevision.head, changed: true },
+        greetingReport([], "0dd0dd0dd0"),
+      ),
+    ),
+    "/inbox",
+  )
+
+  await user.click(await screen.findByRole("option", { name: /Keep Schedules across a restart/ }))
+  const detail = within(articleOf("Keep Schedules across a restart"))
+  const asked = within(await detail.findByRole("region", { name: "Pull request to merge" }))
+
+  const checks = within(await asked.findByRole("region", { name: "Checks that ran" }))
+  expect(checks.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "lint",
+    "unit tests",
+  ])
+  expect(checks.getByLabelText("Failed")).toBeTruthy()
+
+  const report = within(await asked.findByRole("region", { name: "Report" }))
+  expect(report.getByRole("heading").textContent).toBe("Report is for another commit")
+  expect(report.getByText(/the commit you'd merge/).textContent).toBe(
+    "Written at 0dd0dd0, not at a1b2c3d, the commit you'd merge.",
+  )
 })

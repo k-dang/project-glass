@@ -10,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { IssueLinks } from "./glassLinks"
 import { askOf, leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
 import { InboxMerge } from "./InboxMerge"
+import { MergeAskEvidence } from "./MergeEvidence"
 import { PauseAfterMerge } from "./PauseAfterMerge"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { RequestCard } from "./RequestCard"
@@ -115,6 +116,7 @@ function IssueAsk({ issue, onMergeFailed }: { issue: InboxIssue; onMergeFailed: 
             />
           </>
         )}
+        {merge !== null && <MergeAskEvidence merge={merge} />}
         {ref && (
           <Link
             to="/reviews/$owner/$repo/$number"

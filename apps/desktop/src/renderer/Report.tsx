@@ -11,6 +11,7 @@ import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { ChevronRight, CircleCheck, CircleDashed, FileQuestion } from "lucide-react"
 import { type ReactNode, useState } from "react"
+import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Age } from "./age"
@@ -31,17 +32,19 @@ const pictureAtom = Atom.family((id: string) =>
 
 const SIDES = { before: "Before", after: "After" } as const
 
-const verdictOf = (report: ThreadReport) =>
+const verdictOf = (report: ThreadReport, mergeHead?: string) =>
   Match.valueTags(report, {
     NoReport: () => ({ text: "No Report", warns: true, icon: FileQuestion }),
-    Written: ({ report: { unchecked } }) =>
-      unchecked.length === 0
-        ? { text: "No gaps flagged", warns: false, icon: CircleCheck }
-        : {
-            text: `${plural(unchecked.length, "thing")} not checked`,
-            warns: true,
-            icon: CircleDashed,
-          },
+    Written: ({ report: { unchecked, commit } }) =>
+      mergeHead !== undefined && commit !== mergeHead
+        ? { text: "Report is for another commit", warns: true, icon: CircleDashed }
+        : unchecked.length === 0
+          ? { text: "No gaps flagged", warns: false, icon: CircleCheck }
+          : {
+              text: `${plural(unchecked.length, "thing")} not checked`,
+              warns: true,
+              icon: CircleDashed,
+            },
   })
 
 function Picture(props: { id: string; label: string; viewer: ImageViewerController }) {
@@ -145,8 +148,12 @@ function Claims(props: { report: WrittenReport }) {
   )
 }
 
-function Verdict(props: { report: ThreadReport; children?: ReactNode }) {
-  const verdict = verdictOf(props.report)
+function Verdict(props: {
+  report: ThreadReport
+  mergeHead?: string | undefined
+  children?: ReactNode
+}) {
+  const verdict = verdictOf(props.report, props.mergeHead)
 
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -164,20 +171,27 @@ function Verdict(props: { report: ThreadReport; children?: ReactNode }) {
   )
 }
 
-export function ReportSummary(props: { report: ThreadReport }) {
-  const { report } = props
+export function ReportSummary(props: { report: ThreadReport; mergeHead?: string | undefined }) {
+  const { report, mergeHead } = props
 
   return (
     <section aria-label="Report" className="flex flex-col gap-3 text-sm">
       {Predicate.isTagged(report, "Written") ? (
         <>
-          {report.outdated && (
-            <p className="text-xs text-pretty text-modified">
-              Outdated: written before the branch's latest commits.
-            </p>
-          )}
+          {mergeHead === undefined
+            ? report.outdated && (
+                <p className="text-xs text-pretty text-modified">
+                  Outdated: written before the branch's latest commits.
+                </p>
+              )
+            : report.report.commit !== mergeHead && (
+                <p className="text-xs text-pretty text-modified">
+                  Written at <ShortSha sha={report.report.commit} />, not at{" "}
+                  <ShortSha sha={mergeHead} />, the commit you'd merge.
+                </p>
+              )}
           <p className="whitespace-pre-wrap text-pretty break-words">{report.report.changed}</p>
-          <Verdict report={report}>
+          <Verdict report={report} mergeHead={mergeHead}>
             <span className="text-xs text-muted-foreground">
               Report at <ShortSha sha={report.report.commit} /> ·{" "}
               <Age at={report.report.writtenAt} className="" />
@@ -212,15 +226,46 @@ export function ThreadReportCard(props: { threadId: string }) {
   )
 }
 
-export function MergeAskReport(props: { threadId: string }) {
+export function MergeAskReport(props: { threadId: string; mergeHead: string }) {
   const report = useThreadReport(props.threadId)
 
   return (
     report !== null && (
       <div className="border-t pt-3">
-        <ReportSummary report={report} />
+        <ReportSummary report={report} mergeHead={props.mergeHead} />
       </div>
     )
+  )
+}
+
+export function MergeAskReportChip(props: { threadId: string; mergeHead: string }) {
+  const report = useThreadReport(props.threadId)
+
+  if (report === null) return null
+
+  const verdict = verdictOf(report, props.mergeHead)
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="outline"
+            size="xs"
+            className="h-6 gap-1 rounded-full px-2 text-xs font-normal text-foreground"
+          />
+        }
+      >
+        <verdict.icon
+          aria-hidden
+          className={cn("size-3.5", verdict.warns ? "text-modified" : "text-added")}
+        />
+        {Predicate.isTagged(report, "Written") ? `Report · ${verdict.text}` : verdict.text}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="max-h-[70vh] w-96 overflow-y-auto p-4">
+        <ReportSummary report={report} mergeHead={props.mergeHead} />
+      </PopoverContent>
+    </Popover>
   )
 }
 

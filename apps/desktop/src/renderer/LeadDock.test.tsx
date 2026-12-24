@@ -240,3 +240,26 @@ it.skipIf(process.platform === "win32")(
     expect(dock.queryByRole("button", { name: /^Merge/ })).toBeNull()
   },
 )
+
+it("shows the checks that ran beside a merge ask, so the user needn't take the Lead's word", async () => {
+  const { user } = mount(
+    askingForMerges({
+      checks: "FAILURE",
+      checkContexts: [
+        { kind: "CheckRun", name: "unit tests", status: "COMPLETED", conclusion: "SUCCESS" },
+        { kind: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "FAILURE" },
+      ],
+    }),
+    `/threads/${lead.id}`,
+  )
+
+  const dock = await dockOf(/Greet in French/)
+
+  await user.click(await dock.findByRole("button", { name: "1 failing" }))
+
+  const checks = within(await screen.findByRole("dialog", { name: "Checks" }))
+  expect(checks.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "lint",
+    "unit tests",
+  ])
+})
