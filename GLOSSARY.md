@@ -229,11 +229,12 @@ _Avoid_: Linked PR, agent PR
 
 **Standing**:
 What a Thread is doing now, one of five: Waiting on the user, Working on a Turn, Backgrounded (its
-Turn ended and a background task still runs), Idle, or Settled. All but Waiting and Working also
-say how its last Turn ended and whether that is unseen. A Lead's started Thread shows a Failed,
-Cut off or Interrupted ending until its next Turn. The Threads list folds Working Threads, those
-still starting, and Backgrounded ones with no unseen ending, into a Working section; Leads and the
-Threads they started stay under Leads. An Issue has a standing of its own.
+Turn ended, and a background task still runs or has ended and is about to start a Turn), Idle, or
+Settled. All but Waiting and Working also say how its last Turn ended and whether that is unseen. A
+Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
+Threads list folds Working Threads, those still starting, and Backgrounded ones into a Working
+section, but not a Backgrounded one with an unseen Failed, Cut off or Interrupted ending; Leads and
+the Threads they started stay under Leads. An Issue has a standing of its own.
 _Avoid_: Status, state, activity
 
 **Settled**:
