@@ -539,9 +539,7 @@ export const answerRequest = (part: RequestPart, answer: HostAnswer): RequestPar
   )
 }
 
-export const TurnDone = Schema.TaggedStruct("Done", {
-  quiet: Schema.optionalKey(Schema.Literal(true)),
-})
+export const TurnDone = Schema.TaggedStruct("Done", {})
 
 export const TurnFailed = Schema.TaggedStruct("Failed", { reason: Schema.String })
 
@@ -743,7 +741,6 @@ export const endTurnEvents = (
   turnId: string,
   parts: ReadonlyArray<TurnPart>,
   ended: TurnEnd,
-  context: Turn["context"] = null,
 ): ReadonlyArray<AgentEvent> => [
   ...parts.flatMap((part, index) => {
     if (Predicate.isTagged(part, "ToolCall") && part.status === "running")
@@ -753,15 +750,7 @@ export const endTurnEvents = (
 
     return expired === undefined ? [] : [PartSet.make({ turnId, index, part: expired })]
   }),
-  TurnEnded.make({
-    turnId,
-    ended:
-      Predicate.isTagged(context, "Update") &&
-      Predicate.isTagged(ended.ending, "Done") &&
-      !parts.some((part) => Predicate.isTagged(part, "Text") && part.text.trim().length > 0)
-        ? { ...ended, ending: TurnDone.make({ quiet: true }) }
-        : ended,
-  }),
+  TurnEnded.make({ turnId, ended }),
 ]
 
 export const applyThreadEvent = (

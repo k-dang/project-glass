@@ -9,11 +9,9 @@ import {
 } from "@glass/contracts"
 import { Array as Arr, Option, Predicate, Filter } from "effect"
 import { Bell, ChevronRight } from "lucide-react"
-import type { ReactNode } from "react"
 import { callStatus } from "./toolCalls"
 import { TurnParts } from "./TurnParts"
 import { eventText, subjectText } from "./UpdateMessage"
-import { elapsed } from "./turnDuration"
 import { plural } from "./plural"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { useAtomValue } from "@effect/atom-react"
@@ -208,6 +206,7 @@ export function transcriptRows(
     const { visible, background } = splitUpdates(context.subscriptions)
 
     const onlyAcknowledgesMerge =
+      background.length > 0 &&
       context.subscriptions.every(({ events }) => events.every(({ event }) => isMerge(event))) &&
       !parts.some((part) => Predicate.isTagged(part, "ToolCall"))
 
@@ -223,11 +222,7 @@ export function transcriptRows(
       steps,
     }
 
-    if (
-      showsNews(update.context) ||
-      !background.length ||
-      (!onlyAcknowledgesMerge && (!ended.ending.quiet || update.reply.length))
-    ) {
+    if (showsNews(update.context) || (update.reply.length > 0 && !onlyAcknowledgesMerge)) {
       rows.push({ reply: update, lead })
       continue
     }
@@ -252,7 +247,7 @@ export function LeadName({ lead }: { lead: LeadThread }) {
 }
 
 export function LeadReply({ turn, lead }: { turn: CompletedUpdate; lead: LeadThread }) {
-  const { reply, steps } = turn
+  const { reply } = turn
 
   return (
     <div className="flex flex-col gap-2">
@@ -263,13 +258,6 @@ export function LeadReply({ turn, lead }: { turn: CompletedUpdate; lead: LeadThr
         </>
       )}
       {showsNews(turn.context) && <LeadUpdate {...turn.context} compact />}
-      {(steps.length > 0 || turn.background.length > 0) && (
-        <BackgroundUpdates
-          leadId={lead.id}
-          turns={[turn]}
-          duration={elapsed(turn.sentAt, turn.ended)}
-        />
-      )}
     </div>
   )
 }
@@ -289,24 +277,15 @@ function backgroundTitle(
   return [plural(count, "background update"), ...new Set(merges)].join(" · ")
 }
 
-export function BackgroundUpdates({
-  leadId,
-  turns,
-  duration,
-}: {
-  leadId: string
-  turns: CompletedUpdate[]
-  duration?: ReactNode
-}) {
+export function BackgroundUpdates({ leadId, turns }: { leadId: string; turns: CompletedUpdate[] }) {
   const events = turns.flatMap((turn) => turn.background)
   const label = usePullRequestLabel(leadId)
 
   return (
-    <Collapsible className={duration ? "" : "border-t pt-3"}>
+    <Collapsible className="border-t pt-3">
       <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
         <ChevronRight aria-hidden className="size-3.5 group-data-open:rotate-90" />
-        {events.length ? backgroundTitle(events, label) : "Turn details"}
-        {duration && <> · {duration}</>}
+        {events.length > 0 ? backgroundTitle(events, label) : "Background updates"}
       </CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-3 pt-3">
         {turns.map((turn) => (
