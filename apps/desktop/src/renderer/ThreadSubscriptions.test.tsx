@@ -40,7 +40,7 @@ const ownSubscription = new Subscription({
   subscriber: thread.id,
   source: "github",
   subject: PullRequestSubject.make({ pullRequest: own }),
-  kinds: defaultSubscriptionKinds,
+  kinds: [...defaultSubscriptionKinds, "ChecksPassed"],
   note: "Keep it green",
 })
 
@@ -97,7 +97,7 @@ const shownSubscriptions = async () => {
     .map((item) => item.textContent)
 }
 
-it("shows a Thread's Subscriptions in its details: each PR with any kinds it asks for besides the usual, and each Schedule with its note's first line, how it repeats, and when it is next due", async () => {
+it("shows a Thread's Subscriptions in its details: each PR on one line with its kinds in a tooltip, and each Schedule with its note's first line, how it repeats, and when it is next due", async () => {
   const { user } = mountSubscribed([
     ownSubscription,
     dependency,
@@ -111,19 +111,17 @@ it("shows a Thread's Subscriptions in its details: each PR with any kinds it ask
   await waitFor(async () => expect(await shownSubscriptions()).toHaveLength(5))
   expect(await shownSubscriptions()).toEqual([
     "glass-demo/greeter#264",
-    "glass-demo/greeter#7merged",
+    "glass-demo/greeter#7",
     expect.stringMatching(/^Check whether CI is throughDue Nov 28, 9:20\b/),
     expect.stringMatching(/^Check the deployEvery 1h 30m · Due Nov 28, 10:30\b/),
     expect.stringMatching(/^Go through my PRsCron 0 9 \* \* 1-5 · Due Nov 29, 9:00\b/),
   ])
 
-  await user.hover(screen.getByText("glass-demo/greeter#264"))
-  await screen.findByText(
-    "failing checks, review feedback, user comments, changes requested, a merge conflict",
-  )
+  await user.hover(screen.getByText("glass-demo/greeter#7"))
+  await screen.findByText("merged")
 })
 
-it("subscribes the Thread to its open PR, and ends that, with the toggle beside the PR", async () => {
+it("subscribes the Thread to its open PR, and ends that, with only the toggle beside the PR, whatever its kinds", async () => {
   const subscriptions = await Effect.runPromise(
     SubscriptionRef.make<ReadonlyArray<Subscription>>([dependency]),
   )
@@ -156,7 +154,10 @@ it("subscribes the Thread to its open PR, and ends that, with the toggle beside 
 
   await user.click(toggle)
   await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"))
-  expect(await shownSubscriptions()).toEqual(["glass-demo/greeter#7merged"])
+  expect(await shownSubscriptions()).toEqual(["glass-demo/greeter#7"])
+  await user.unhover(toggle)
+  await user.hover(toggle)
+  await screen.findByText(/^Tells this Thread about .*, passing checks$/)
 
   await user.click(toggle)
   await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"))
