@@ -3,39 +3,49 @@ import type { InboxIssue, IssueNeedsYou } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Exit, Match, Predicate } from "effect"
+import { Atom } from "effect/reactivity"
 import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp } from "lucide-react"
 import { use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
-import { useAnswerDraft } from "./answerDraft"
+import { AnswerDraftsContext, useAnswerDraft } from "./answerDraft"
+import { Backend, backendRuntime } from "./backend"
 import { IssueLinks } from "./glassLinks"
+import { inboxDraftsAtom } from "./inboxDrafts"
 import { issueAskKey } from "./inboxItem"
 import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
-import { type Problem, problemOf, problemText } from "./problems"
+import { problemText, settledProblem } from "./problems"
 import { OwnAnswer, RequestCard } from "./RequestCard"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
-import { sendMessageAtom } from "./threadsArea"
 import { useSelectedKey } from "./useSelectedKey"
+
+const answerIssueAtom = Atom.family((_askKey: string) =>
+  backendRuntime.fn(({ leadId, message }: { leadId: string; message: string }) =>
+    Backend.use((backend) =>
+      backend.SendMessage({ threadId: leadId, message, images: [], feedback: [] }),
+    ),
+  ),
+)
 
 export function IssueReplies({ issue }: { issue: InboxIssue }) {
   const { lead, number, reason } = issue
+  const askKey = issueAskKey(issue)
   const since = DateTime.toEpochMillis(issue.since)
-  const atom = sendMessageAtom(lead.id)
-  const sending = useAtomValue(atom).waiting
+  const atom = answerIssueAtom(askKey)
+  const result = useAtomValue(atom)
+  const problem = settledProblem(result)
   const send = useAtomSet(atom, { mode: "promiseExit" })
-  const [draft, update] = useAnswerDraft(issueAskKey(issue))
+  const [draft, update] = useAnswerDraft(askKey)
   const [sent, setSent] = useState<{ shown: string; since: number } | null>(null)
-  const [problem, setProblem] = useState<Problem | null>(null)
   const typed = draft.text[0] ?? ""
   const answer = typed.trim()
 
   const reply = async (shown: string, message: string) => {
-    setProblem(null)
-    const result = await send({ message, images: [], feedback: [] })
+    const exit = await send({ leadId: lead.id, message })
 
-    if (Exit.isFailure(result)) return setProblem(problemOf(result.cause))
+    if (Exit.isFailure(exit)) return
 
     update({ chosen: [], text: [] })
     setSent({ shown, since })
@@ -70,7 +80,7 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
               size="sm"
               variant="outline"
               className="h-auto min-h-7 whitespace-normal break-words"
-              disabled={sending}
+              disabled={result.waiting}
               onClick={() => reply(label, message)}
             >
               {label}
@@ -89,10 +99,10 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
             <OwnAnswer
               hasChoices={replies.length > 0}
               typed={typed}
-              readOnly={sending}
+              readOnly={result.waiting}
               onType={(text) => update({ ...draft, text: [text] })}
             />
-            <ConfirmationAction type="submit" disabled={sending || answer === ""}>
+            <ConfirmationAction type="submit" disabled={result.waiting || answer === ""}>
               Answer
             </ConfirmationAction>
           </ConfirmationActions>
@@ -127,6 +137,7 @@ function IssueAsk({ issue, needs }: { issue: InboxIssue; needs: typeof IssueNeed
 }
 
 export function LeadDock({ leadId }: { leadId: string }) {
+  const drafts = useAtomValue(inboxDraftsAtom)
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(leadId))
   const [minimised, setMinimised] = useAtom(minimisedAtom(leadId))
   const keys = asks.map((ask) => ask.key)
@@ -187,7 +198,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
           keepMounted
           className="flex max-h-[max(38vh,18rem)] flex-col overflow-y-auto px-3 pb-3"
         >
-          {requests.map(({ key, thread, part }) => (
+          {requests.map(({ key, conversation, thread, part }) => (
             <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
               <div className="mb-2 flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                 <Link
@@ -200,13 +211,17 @@ export function LeadDock({ leadId }: { leadId: string }) {
                 {thread.issue !== null && <span>Issue {thread.issue}</span>}
               </div>
               <ThreadAtomsContext value={threadAtoms(thread.id)}>
-                <RequestCard part={part} flat className="min-h-0" />
+                <AnswerDraftsContext value={{ conversation, drafts }}>
+                  <RequestCard part={part} flat className="min-h-0" />
+                </AnswerDraftsContext>
               </ThreadAtomsContext>
             </div>
           ))}
-          {issues.map(({ key, issue, needs }) => (
+          {issues.map(({ key, conversation, issue, needs }) => (
             <div key={key} hidden={key !== current.key} className="shrink-0">
-              <IssueAsk issue={issue} needs={needs} />
+              <AnswerDraftsContext value={{ conversation, drafts }}>
+                <IssueAsk issue={issue} needs={needs} />
+              </AnswerDraftsContext>
             </div>
           ))}
         </CollapsibleContent>

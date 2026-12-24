@@ -64,7 +64,7 @@ it("stays minimised for its Lead after you leave, and opens on the request you l
   expect(await again.findByRole("button", { name: /Greet in Dutch/ })).toBeTruthy()
 })
 
-it("answers Issues in the user's own words, with or without choices, keeping a draft while stepping and after a failed send", async () => {
+it("answers Issues in the user's own words, with or without choices, keeping a draft while stepping, after a failed send, and when you leave the Lead", async () => {
   const messages: string[] = []
   const arrived = Effect.runSync(Deferred.make<void>())
   let offline = true
@@ -101,6 +101,7 @@ it("answers Issues in the user's own words, with or without choices, keeping a d
   expect(dock.getByRole("button", { name: "Answer" })).toHaveProperty("disabled", true)
   await user.type(open, "Hoi{Enter}")
   expect((await dock.findByRole("alert")).textContent).toContain("The disk is full.")
+  expect(screen.getAllByText(/The disk is full/)).toHaveLength(1)
   expect(open).toHaveProperty("value", " Hoi")
 
   offline = false
@@ -112,8 +113,13 @@ it("answers Issues in the user's own words, with or without choices, keeping a d
   expect((await dock.findByRole("status")).textContent).toBe("Sent Hoi to Desktop")
 
   await user.click(dock.getByRole("button", { name: "Previous request" }))
-  expect(dock.getByRole("textbox", orOwnWords)).toHaveProperty("value", "Coucou")
-  await user.click(dock.getByRole("button", { name: "Answer" }))
+  await user.click(screen.getByRole("link", { name: "Dashboard" }))
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull())
+  window.history.back()
+
+  const again = within(await screen.findByRole("region", { name: "Lead requests" }))
+  expect(await again.findByRole("textbox", orOwnWords)).toHaveProperty("value", "Coucou")
+  await user.click(again.getByRole("button", { name: "Answer" }))
   await waitFor(() =>
     expect(messages).toEqual(["lead-1 For Issue 2: Hoi", "lead-1 For Issue 1: Coucou"]),
   )

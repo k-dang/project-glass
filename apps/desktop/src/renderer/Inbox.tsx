@@ -7,7 +7,7 @@ import {
   inboxGroups,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Match, Predicate } from "effect"
+import { Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Listbox, ListboxItem, ListboxItemIcon } from "@ui-sdk/react/listbox"
 import { ChevronDown, ChevronLeft, ChevronRight, Inbox as InboxIcon } from "lucide-react"
@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ThreadRequest, answerRequestAtom } from "./threadsArea"
 import { InboxHeadingCount } from "./InboxCount"
-import { type AnswerDrafts, AnswerDraftsContext, draftKey } from "./answerDraft"
+import { AnswerDraftsContext } from "./answerDraft"
+import { inboxDraftsAtom } from "./inboxDrafts"
 import { InboxDetail } from "./InboxDetail"
 import {
   contextOf,
@@ -25,11 +26,9 @@ import {
   type InboxAction,
   inboxItemKey,
   inboxKeys,
-  issueAskKey,
   ItemIcon,
   previewOf,
   requestKey,
-  requestsOf,
   titleOf,
   turnSeenOf,
   Waited,
@@ -42,31 +41,6 @@ import { useShortcuts } from "./useShortcuts"
 import { useMinuteClock } from "./age"
 
 const pickedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
-
-const draftsAtom = Atom.make((get) => {
-  const drafts: AnswerDrafts = new Map()
-  get.subscribe(watchedInboxAtom, (status) => {
-    if (!AsyncResult.isSuccess(status)) return
-
-    const pending = new Set(
-      status.value.flatMap((item) => {
-        const conversation = inboxItemKey(item)
-
-        const ids = Match.value(item).pipe(
-          Match.tag("AgentInput", ({ id }) => [id]),
-          Match.tag("Issue", (issue) => [issueAskKey(issue)]),
-          Match.orElse((other) => requestsOf(other).map((part) => part.requestId)),
-        )
-
-        return ids.map((id) => draftKey(conversation, id))
-      }),
-    )
-
-    for (const key of drafts.keys()) if (!pending.has(key)) drafts.delete(key)
-  })
-
-  return drafts
-}).pipe(Atom.keepAlive)
 
 interface GroupRows {
   readonly group: InboxGroup
@@ -291,7 +265,7 @@ export function Inbox() {
     setOpened(next)
   }
 
-  const drafts = useAtomValue(draftsAtom)
+  const drafts = useAtomValue(inboxDraftsAtom)
 
   const fold = (group: InboxGroup) =>
     setFolded((last) => {
