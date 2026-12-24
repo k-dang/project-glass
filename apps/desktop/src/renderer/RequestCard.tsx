@@ -258,6 +258,7 @@ export function OwnAnswer(props: {
   hasChoices: boolean
   chosen?: ReadonlyArray<string>
   typed: string
+  readOnly?: boolean
   onType: (text: string) => void
 }) {
   const textId = useId()
@@ -272,6 +273,7 @@ export function OwnAnswer(props: {
         id={textId}
         placeholder={props.chosen?.length ? "Add context…" : label}
         value={props.typed}
+        readOnly={props.readOnly}
         onChange={(event) => props.onType(event.target.value)}
       />
     </>

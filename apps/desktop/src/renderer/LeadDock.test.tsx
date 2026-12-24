@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Issue, IssueNeedsYou, Thread, ThreadError } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Effect } from "effect"
+import { DateTime, Deferred, Effect } from "effect"
 import { expect, it } from "vite-plus/test"
 import { seedIssues, seedThreads } from "../../test/testBackend"
 import { threadFields } from "../../test/thread"
@@ -66,6 +66,7 @@ it("stays minimised for its Lead after you leave, and opens on the request you l
 
 it("answers Issues in the user's own words, with or without choices, keeping a draft while stepping and after a failed send", async () => {
   const messages: string[] = []
+  const arrived = Effect.runSync(Deferred.make<void>())
   let offline = true
 
   const { user } = mount(
@@ -83,7 +84,7 @@ it("answers Issues in the user's own words, with or without choices, keeping a d
             if (offline) return Effect.fail(new ThreadError({ message: "The disk is full." }))
             messages.push(`${threadId} ${message}`)
 
-            return Effect.void
+            return Deferred.await(arrived)
           }),
       },
     },
@@ -104,6 +105,10 @@ it("answers Issues in the user's own words, with or without choices, keeping a d
 
   offline = false
   await user.type(open, "{Enter}")
+  await waitFor(() => expect(messages).toHaveLength(1))
+  await user.type(open, " Hallo")
+  expect(open).toHaveProperty("value", " Hoi")
+  Effect.runSync(Deferred.succeed(arrived, undefined))
   expect((await dock.findByRole("status")).textContent).toBe("Sent Hoi to Desktop")
 
   await user.click(dock.getByRole("button", { name: "Previous request" }))

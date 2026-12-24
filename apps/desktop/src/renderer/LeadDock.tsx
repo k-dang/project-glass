@@ -89,6 +89,7 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
             <OwnAnswer
               hasChoices={replies.length > 0}
               typed={typed}
+              readOnly={sending}
               onType={(text) => update({ ...draft, text: [text] })}
             />
             <ConfirmationAction type="submit" disabled={sending || answer === ""}>
