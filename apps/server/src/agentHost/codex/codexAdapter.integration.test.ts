@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import {
   AllowRequest,
+  AnswerQuestion,
   type Image,
   isRequestPart,
   TextPart,
@@ -228,6 +229,54 @@ it.live("asks before an edit in the default Permission mode, and makes it once a
     const late = yield* session.answer(request.requestId, AllowRequest.make({})).pipe(Effect.flip)
     assert.equal(late._tag, "RequestNotWaiting")
   }).pipe(Effect.scoped),
+)
+
+const askGreeting =
+  "Ask me one question: which greeting to use, with exactly the options Hi and Hello. Once I answer, reply with only the greeting I gave."
+
+it.live("asks the user without a Permission request, and carries on with the answer", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-question")
+    const session = yield* f.open(threadId)
+
+    for (const [index, [permissionMode, reply]] of (
+      [
+        ["default", { chosen: ["Hello"], text: null }],
+        ["auto", { chosen: [], text: "Howdy" }],
+      ] as const
+    ).entries()) {
+      yield* session.configure({ permissionMode })
+      yield* session.send(askGreeting)
+
+      const request = waiting(yield* f.until((turns) => waiting(turns) !== undefined))!
+      yield* session.answer(request.requestId, AnswerQuestion.make({ answers: [reply] }))
+      const turn = (yield* f.until(settled(index + 1)))[index]
+
+      assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+      assert.deepStrictEqual(
+        turn?.parts.filter(isRequestPart).map(({ _tag, status }) => [_tag, status]),
+        [["Question", "answered"]],
+      )
+      assert.equal(lastTextOf(turn), reply.text ?? reply.chosen[0])
+    }
+  }).pipe(Effect.scoped),
+)
+
+it.live(
+  "stops a Turn while its Question waits, interrupting before the Question is withdrawn",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* codexSession("codex-stop-in-question")
+      const session = yield* f.open(threadId)
+
+      const turnId = yield* session.send(askGreeting)
+      assert.equal((yield* f.request)._tag, "Question")
+      assert.isTrue(yield* session.session.stopTurn(turnId))
+
+      const [turn] = yield* f.until(settled(1))
+      assert.deepStrictEqual(turn?.ended?.ending, TurnStopped.make({}))
+      assert.equal(turn?.parts.find(isRequestPart)?.status, "expired")
+    }).pipe(Effect.scoped),
 )
 
 it.live("makes an edit without asking in the auto Permission mode, where Codex reviews it", () =>

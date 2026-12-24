@@ -9,10 +9,11 @@ Every other Thread working on a branch reaches Glass's tools through its agent h
 device or in a Sandbox (ADR 0007); an Agent review's Thread gets none. A Thread isn't offered the
 user's own lists (PRs, the Queue, To-dos, the Inbox, Activity), recent Events, Inbox requests or
 Agent reviews: they don't serve a Thread's work and would crowd its context, and a Thread's
-Subscriptions already bring it Events. A Thread asks the user with a Question instead of an Inbox
-request: Claude Code has its own tool for that, and the host gives pi `ask_user`, which never needs a
-Permission request. Codex by default keeps its own tool off outside its plan mode, which Glass doesn't
-use, so a Codex Thread asks in its reply.
+Subscriptions already bring it Events. A Thread asks the user with a Question, not an Inbox request,
+and asking never needs a Permission request: Claude Code and Codex have their own tools for it, and the
+host gives pi `ask_user`. Outside plan mode Codex refuses its tool unless a feature it marks as under
+development is on, so Glass turns that on for its own Threads and tells them to use the tool. A Codex
+without that feature ignores the setting and refuses the tool, which leaves asking in a reply.
 
 The host serves an MCP endpoint of its own on loopback, with a credential it issues each Thread when
 its agent starts and drops when the agent stops. It handles no tool itself: it relays each call over
