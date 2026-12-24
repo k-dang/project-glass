@@ -33,6 +33,7 @@ export interface ResourceUsage extends ResourceMeasurement {
 }
 
 export interface DesktopBridge {
+  readonly testCopy: boolean
   readonly backendEndpoint: () => Promise<BackendEndpoint>
   readonly backendFailure: () => Promise<BackendFailure>
   readonly relaunch: () => Promise<void>
@@ -70,6 +71,8 @@ export interface DogfoodReportDetails {
   readonly note: string
   readonly subject: DogfoodReportSubject
 }
+
+export const TEST_COPY_ARGUMENT = "--glass-test-copy"
 
 export const BACKEND_ENDPOINT_CHANNEL = "glass:backend-endpoint"
 
