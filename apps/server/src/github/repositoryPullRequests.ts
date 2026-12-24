@@ -47,7 +47,7 @@ export const SEARCH_PULL_REQUESTS_QUERY = `query SearchPullRequests($query: Stri
 
 export const PULL_REQUEST_OBSERVATIONS_QUERY = `query PullRequestObservations($ids: [ID!]!) {
   nodes(ids: $ids) {
-    ... on PullRequest { id state headRefOid mergeable commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+    ... on PullRequest { id state headRefOid mergeable latestOpinionatedReviews(first: 100) { nodes { state } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
   }
 }`
 
@@ -57,7 +57,6 @@ export const PULL_REQUEST_ATTENTION_QUERY = `query PullRequestAttention($ids: [I
       id
       mergeStateStatus
       mergeable
-      latestOpinionatedReviews(first: 100) { nodes { state } }
       reviewThreads(first: 100) { nodes { isResolved comments(last: 1) { nodes { viewerDidAuthor } } } }
       ${CHECK_CONTEXTS_FIELDS}
     }
@@ -211,6 +210,9 @@ export const PullRequestObservationsData = Schema.Struct({
         state: GitHubPullRequestState,
         headRefOid: Schema.String,
         mergeable: Mergeable,
+        latestOpinionatedReviews: Schema.Struct({
+          nodes: Schema.Array(Schema.Struct({ state: ReviewState })),
+        }),
         commits: Schema.Struct({
           nodes: Schema.Array(
             Schema.Struct({
@@ -230,6 +232,7 @@ export interface PullRequestObservation {
   readonly head: string
   readonly checks: Checks
   readonly mergeConflict: boolean | null
+  readonly changesRequested: boolean
 }
 
 export const toObservations = (
@@ -247,6 +250,9 @@ export const toObservations = (
                 head: node.headRefOid,
                 checks: checksOfRollup(node.commits.nodes[0]?.commit.statusCheckRollup),
                 mergeConflict: mergeConflictOf(node),
+                changesRequested: node.latestOpinionatedReviews.nodes.some(
+                  ({ state }) => state === "CHANGES_REQUESTED",
+                ),
               },
             ] as const,
           ],
@@ -262,9 +268,6 @@ const attentionFields = {
 
 const AttentionNode = Schema.Struct({
   ...attentionFields,
-  latestOpinionatedReviews: Schema.Struct({
-    nodes: Schema.Array(Schema.Struct({ state: ReviewState })),
-  }),
   reviewThreads: Schema.Struct({
     nodes: Schema.Array(
       Schema.Struct({
@@ -282,8 +285,6 @@ export const PullRequestAttentionData = Schema.Struct({
 })
 
 export const Attention = Schema.Struct({
-  changesRequested: Schema.Boolean,
-  approved: Schema.Boolean,
   mergeClean: Schema.Boolean,
   awaitingReply: Schema.Int,
   failingChecks: Schema.Array(Check),
@@ -299,17 +300,11 @@ const awaitsReply = ({
 }: (typeof AttentionNode.Type)["reviewThreads"]["nodes"][number]) =>
   !isResolved && comments.nodes.at(-1)?.viewerDidAuthor === false
 
-const attentionOf = (node: typeof AttentionNode.Type): Attention => {
-  const states = node.latestOpinionatedReviews.nodes.map(({ state }) => state)
-
-  return {
-    changesRequested: states.includes("CHANGES_REQUESTED"),
-    approved: states.includes("APPROVED"),
-    mergeClean: cleanMergeStates.has(node.mergeStateStatus),
-    awaitingReply: node.reviewThreads.nodes.filter(awaitsReply).length,
-    failingChecks: checksOfCommits(node.commits).filter((check) => check.state === "failed"),
-  }
-}
+const attentionOf = (node: typeof AttentionNode.Type): Attention => ({
+  mergeClean: cleanMergeStates.has(node.mergeStateStatus),
+  awaitingReply: node.reviewThreads.nodes.filter(awaitsReply).length,
+  failingChecks: checksOfCommits(node.commits).filter((check) => check.state === "failed"),
+})
 
 export const toAttention = (
   data: typeof PullRequestAttentionData.Type,

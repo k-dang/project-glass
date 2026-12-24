@@ -193,6 +193,7 @@ it.effect(
                           head: "h1",
                           checks: "failing" as const,
                           mergeConflict: false,
+                          changesRequested: false,
                         },
                       ],
                     ]),
@@ -205,8 +206,6 @@ it.effect(
                         "pr-7",
                         {
                           attention: {
-                            changesRequested: false,
-                            approved: false,
                             mergeClean: true,
                             awaitingReply: 0,
                             failingChecks: [new Check({ name: "ci", state: "failed", url: null })],

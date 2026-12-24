@@ -746,7 +746,7 @@ it.live(
   "says what GitHub knows of a Thread's open PR, and that conflicts are unknown when Glass can't read them",
   () =>
     Effect.gen(function* () {
-      let failing: string | null = null
+      let failing: string | null = "PullRequestAttention"
 
       const f = yield* threadsFixtureWith({
         beforeRequest: ({ path, graphql }) =>

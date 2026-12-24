@@ -185,7 +185,7 @@ const openState = (pr: MirroredPullRequest | undefined) =>
     checks: pr?.checks ?? "unavailable",
     isDraft: pr?.isDraft ?? false,
     mergeConflict: pr?.mergeConflict ?? null,
-    changesRequested: pr?.attention?.changesRequested ?? false,
+    changesRequested: pr?.changesRequested ?? false,
   })
 
 const listOf = (

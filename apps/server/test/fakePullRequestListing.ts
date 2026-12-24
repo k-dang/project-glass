@@ -420,6 +420,7 @@ export const answerListing = (
                   state: pr.state,
                   headRefOid: pr.head.sha,
                   mergeable: pr.mergeable,
+                  latestOpinionatedReviews: { nodes: latestOpinionatedReviews(pr) },
                   commits: checksNode(pr),
                 }
           }),

@@ -71,6 +71,7 @@ const MirroredPullRequest = Schema.Struct({
   mergeConflict: Schema.NullOr(Schema.Boolean).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
+  changesRequested: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   attention: Schema.NullOr(Attention),
   details: Schema.NullOr(SubscribedDetails),
   viewerIsAuthor: Schema.Boolean,
@@ -247,6 +248,7 @@ export class PullRequestMirror extends Context.Service<
           ...fields,
           checks: known?.head === fields.head ? known.checks : "unavailable",
           mergeConflict: null,
+          changesRequested: known?.changesRequested ?? false,
           attention: known?.attention ?? null,
           details: known?.details ?? null,
           requestedUsers,
@@ -400,6 +402,7 @@ export class PullRequestMirror extends Context.Service<
                     head: observed?.head ?? pr.head,
                     checks: observed?.checks ?? pr.checks,
                     mergeConflict: observed?.mergeConflict ?? null,
+                    changesRequested: observed?.changesRequested ?? pr.changesRequested,
                     attention: latest ?? pr.attention,
                     details: subscribedIds.has(pr.id) ? details : null,
                   },
