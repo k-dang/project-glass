@@ -5,17 +5,21 @@ its Agent harness runs in the agent host (ADR 0007). So the backend serves the t
 MCP endpoint that Claude Code and pi both reach, with a credential of its own rather than the
 renderer's.
 
-Every other Thread working on a branch reaches the same tools through its agent host, on this
-device or in a Sandbox (ADR 0007); an Agent review's Thread gets none. The host serves an MCP
-endpoint of its own on loopback, with a credential it issues each Thread when its agent starts and
-drops when the agent stops. It handles no tool itself: it relays each call over the connection
-Glass already holds to it, and the backend answers it with the same handlers, as that Thread.
+Every other Thread working on a branch reaches Glass's tools through its agent host, on this
+device or in a Sandbox (ADR 0007); an Agent review's Thread gets none. A Thread isn't offered the
+user's own lists (PRs, the Queue, To-dos, the Inbox, Activity), recent Events, Inbox requests or
+Agent reviews: they don't serve a Thread's work and would crowd its context, a Thread's
+Subscriptions already bring it Events, and its Agent harness has its own way to ask the user.
+
+The host serves an MCP endpoint of its own on loopback, with a credential it issues each Thread when
+its agent starts and drops when the agent stops. It handles no tool itself: it relays each call over
+the connection Glass already holds to it, and the backend answers it with the same handlers, as that
+Thread.
 
 Glass decides which Thread a call comes from per connection, never from the host's word alone: a
 Sandbox's host can call only as its own Thread, and a Thread in a Sandbox can create and message
-only Threads in a Sandbox and can't start an Agent review, which runs on this device. It can still
-read local Threads' transcripts, To-dos, the Inbox, and Activity: the limit is on acting on this
-device, not on what a Sandbox may see. A call is delivered at most once, so one that loses its
+only Threads in a Sandbox. It can still read local Threads' transcripts: the limit is on acting on
+this device, not on what a Sandbox may see. A call is delivered at most once, so one that loses its
 connection midway says it may or may not have happened rather than running twice.
 
 ## Considered options

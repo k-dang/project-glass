@@ -2,22 +2,19 @@ import {
   InputResult,
   InputPending,
   InputAttachment,
-  InputAttachmentName,
-  ImageMediaType,
+  type ImageMediaType,
   InputRequest,
   inputRequestsOf,
   CheckInResult,
   InboxItem,
-  InputCancelled,
 } from "@glass/contracts"
-import { Duration, Effect, Match, Option, Predicate, Schema, Stream } from "effect"
+import { Context, Duration, Effect, Match, Option, Predicate, Schema, Stream } from "effect"
 import { Tool, Toolkit } from "effect/ai"
-import { Threads } from "../Threads"
-import { Transcripts } from "../Transcripts"
 import { GlobalChat } from "../GlobalChat"
 import { InputRevoked } from "../inboxWaits"
-import { McpCaller, type McpCallerIdentity } from "./McpCredentials"
-import { acting, readOnly, first, GlassToolFailure, explained } from "./glassTools"
+import { type GlobalChatCaller, McpCaller, type OutsideAgentCaller } from "./McpCredentials"
+import { acting, readsNotForThreads, first, GlassToolFailure } from "./glassTools"
+import { forEveryoneButThreads } from "./toolAudience"
 import { AskProgress } from "./AskProgress"
 import { CHECK_IN_MAX_TIMEOUT_SECONDS, CHECK_IN_TIMEOUT_SECONDS, CheckIns } from "../CheckIns"
 import { Inbox } from "../Inbox"
@@ -35,19 +32,9 @@ const ListInbox = Tool.make("list_inbox", {
     ),
   }),
   failure: GlassToolFailure,
-}).annotateMerge(readOnly)
+}).annotateMerge(readsNotForThreads)
 
 const InputResponse = Schema.Union([InputPending, InputResult, CheckInResult])
-
-const AttachmentSource = Schema.Union([
-  InputAttachment,
-  Schema.Struct({
-    name: InputAttachmentName,
-    path: Schema.Trimmed.check(Schema.isNonEmpty()).annotate({
-      description: "Image file in the calling Thread's folder.",
-    }),
-  }),
-])
 
 const imageMatches = (mediaType: ImageMediaType, data: string) => {
   const bytes = Buffer.from(data, "base64")
@@ -64,59 +51,21 @@ const imageMatches = (mediaType: ImageMediaType, data: string) => {
   )
 }
 
-const snapshotAttachments = Effect.fnUntraced(function* (
-  threads: Threads["Service"],
-  caller: McpCallerIdentity,
-  attachments: ReadonlyArray<typeof AttachmentSource.Type>,
-) {
-  const snapshots: InputAttachment[] = []
-  let remaining = 8 * 1024 * 1024
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
-  for (const source of attachments) {
-    if ("markdown" in source) {
-      snapshots.push(source)
-      continue
-    }
+const imageProblem = (attachments: ReadonlyArray<InputAttachment>) => {
+  const images = attachments.flatMap((attachment) => ("data" in attachment ? [attachment] : []))
+  const bytes = images.reduce((sum, { data }) => sum + Buffer.byteLength(data, "base64"), 0)
 
-    const { name } = source
-    let image
+  if (bytes > MAX_IMAGE_BYTES) return "Attach at most 8 MiB of images per request."
+  const invalid = images.find(({ mediaType, data }) => !imageMatches(mediaType, data))
 
-    if ("path" in source) {
-      if (!Predicate.isTagged(caller, "Thread"))
-        return yield* new GlassToolFailure({
-          message: "Only a Thread can attach a workspace path. Send inline image data instead.",
-        })
-
-      const file = yield* threads
-        .file(caller.threadId, source.path)
-        .pipe(Effect.mapError(explained))
-
-      if (!Predicate.isTagged(file, "ImageFile") || !Schema.is(ImageMediaType)(file.mediaType))
-        return yield* new GlassToolFailure({
-          message: name + " must be a PNG, JPEG, GIF or WebP image in the Thread folder.",
-        })
-      image = { name, mediaType: file.mediaType, data: file.data }
-    } else image = source
-    remaining -= Buffer.byteLength(image.data, "base64")
-
-    if (remaining < 0)
-      return yield* new GlassToolFailure({
-        message: "Attach at most 8 MiB of images per request.",
-      })
-
-    if (!imageMatches(image.mediaType, image.data))
-      return yield* new GlassToolFailure({
-        message: name + " needs valid base64 image data matching its mediaType.",
-      })
-    snapshots.push(image)
-  }
-
-  return snapshots
-})
+  return invalid && `${invalid.name} needs valid base64 image data matching its mediaType.`
+}
 
 const RequestInput = Tool.make("request_input", {
   description:
-    "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Threads can use {name, path} for images in their own folder. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
+    "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
   parameters: Schema.Struct({
     ...InputRequest.fields,
     title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2000)),
@@ -129,7 +78,7 @@ const RequestInput = Tool.make("request_input", {
       ),
     ),
     attachments: Schema.optional(
-      Schema.Array(AttachmentSource).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
+      Schema.Array(InputAttachment).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
     ),
     folder: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
     baseRef: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
@@ -139,7 +88,7 @@ const RequestInput = Tool.make("request_input", {
   }),
   success: InputResponse,
   failure: GlassToolFailure,
-}).annotateMerge(acting)
+}).annotateMerge(acting.pipe(Context.merge(forEveryoneButThreads)))
 
 const GetInputResult = Tool.make("get_input_result", {
   description:
@@ -147,7 +96,7 @@ const GetInputResult = Tool.make("get_input_result", {
   parameters: Schema.Struct({ requestId: Schema.String }),
   success: InputResponse,
   failure: GlassToolFailure,
-}).annotateMerge(readOnly)
+}).annotateMerge(readsNotForThreads)
 
 const waitingProgress = Effect.gen(function* () {
   const progress = yield* AskProgress.current
@@ -160,10 +109,17 @@ const waitingProgress = Effect.gen(function* () {
   }
 }).pipe(Effect.ignore)
 
-const ownerOf = (caller: McpCallerIdentity) =>
+const callingAsker = McpCaller.current.pipe(
+  Effect.flatMap((caller) =>
+    Predicate.isTagged(caller, "Thread")
+      ? Effect.die("Threads aren't offered the input tools")
+      : Effect.succeed(caller),
+  ),
+)
+
+const ownerOf = (caller: GlobalChatCaller | OutsideAgentCaller) =>
   Match.valueTags(caller, {
     OutsideAgent: ({ agentId }) => "outside:" + agentId,
-    Thread: ({ threadId }) => "thread:" + threadId,
     GlobalChat: ({ sessionId }) => "global:" + sessionId,
   })
 
@@ -174,8 +130,6 @@ export const InputToolHandlers = InputTools.toLayer(
     const inbox = yield* Inbox
     const agentInputs = yield* AgentInputs
     const checkIns = yield* CheckIns
-    const threads = yield* Threads
-    const transcripts = yield* Transcripts
     const global = yield* GlobalChat
 
     return InputTools.of({
@@ -197,13 +151,13 @@ export const InputToolHandlers = InputTools.toLayer(
               message,
               blocking,
               choices,
-              attachments,
+              attachments = [],
               folder,
               baseRef,
               timeoutSeconds,
             } = args
 
-            const caller = yield* McpCaller.current
+            const caller = yield* callingAsker
 
             if (choices && type !== "question")
               return yield* new GlassToolFailure({ message: "Only a question accepts choices." })
@@ -213,27 +167,23 @@ export const InputToolHandlers = InputTools.toLayer(
 
             if (
               folder &&
-              (type !== "review" || attachments || !Predicate.isTagged(caller, "OutsideAgent"))
+              (type !== "review" ||
+                attachments.length > 0 ||
+                !Predicate.isTagged(caller, "OutsideAgent"))
             )
               return yield* new GlassToolFailure({
                 message:
                   "Only outside agents can request a folder review. Send attachments separately.",
               })
-            const snapshots = yield* snapshotAttachments(threads, caller, attachments ?? [])
+
+            const problem = imageProblem(attachments)
+
+            if (problem) return yield* new GlassToolFailure({ message: problem })
             const owner = ownerOf(caller)
 
-            const askedBy = yield* Match.valueTags(caller, {
-              OutsideAgent: ({ name }) => Effect.succeed(name),
-              GlobalChat: () => Effect.succeed("Global chat"),
-              Thread: ({ threadId }) =>
-                first(threads.watch()).pipe(
-                  Effect.map(
-                    (list) =>
-                      "Thread · " +
-                      (list.find((thread) => thread.id === threadId)?.name ?? threadId),
-                  ),
-                  Effect.mapError(explained),
-                ),
+            const askedBy = Match.valueTags(caller, {
+              OutsideAgent: ({ name }) => name,
+              GlobalChat: () => "Global chat",
             })
 
             const source = {
@@ -264,7 +214,7 @@ export const InputToolHandlers = InputTools.toLayer(
                 type,
                 title,
                 message: message ?? null,
-                attachments: snapshots,
+                attachments,
                 choices: choices ?? [],
               })
               .pipe(
@@ -276,28 +226,10 @@ export const InputToolHandlers = InputTools.toLayer(
                 ),
               )
 
-            if (Predicate.isTagged(caller, "GlobalChat")) {
-              const ended = global.sessions.pipe(
-                Stream.filter((id) => id !== caller.sessionId),
-                Stream.runHead,
-                Effect.asVoid,
-              )
+            if (Predicate.isTagged(caller, "OutsideAgent")) return yield* ask
 
-              return yield* ask.pipe(Effect.provideService(InputRevoked, ended))
-            }
-
-            if (!blocking || !Predicate.isTagged(caller, "Thread")) return yield* ask
-            const turns = yield* transcripts.subscribeEnded
-
-            if (
-              !caller.turnId ||
-              (yield* transcripts.runningTurn(caller.threadId).pipe(Effect.mapError(explained))) !==
-                caller.turnId
-            )
-              return InputCancelled.make({})
-
-            const ended = turns.pipe(
-              Stream.filter((id) => id === caller.threadId),
+            const ended = global.sessions.pipe(
+              Stream.filter((id) => id !== caller.sessionId),
               Stream.runHead,
               Effect.asVoid,
             )
@@ -307,7 +239,7 @@ export const InputToolHandlers = InputTools.toLayer(
         ),
       get_input_result: ({ requestId }) =>
         Effect.gen(function* () {
-          const owner = ownerOf(yield* McpCaller.current)
+          const owner = ownerOf(yield* callingAsker)
           const result = yield* agentInputs.result(requestId, owner)
 
           if (Option.isSome(result)) return result.value

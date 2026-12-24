@@ -20,7 +20,6 @@ import {
   callsIn,
   callsSettled,
   createdIn,
-  decodeCall,
   glassCall,
   threadsFixture,
   threadsWithGit,
@@ -31,9 +30,9 @@ import {
   threadEventsTold,
 } from "../../test/threadsFixture"
 import { emptyCheckouts } from "../../test/scriptedCheckouts"
-import { type FakeGitHub, startFakeGitHub } from "../../test/fakeGitHub"
+import { startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
-import { type Backend, isolatedHome, restartableBackend } from "../../test/harness"
+import { isolatedHome, restartableBackend } from "../../test/harness"
 import { connectMcp, decodeStructured, toolText } from "../../test/mcpClient"
 import { scriptedReviews } from "../../test/scriptedReviews"
 import { until } from "../../test/until"
@@ -246,31 +245,6 @@ describe("Glass's Thread tools over MCP", () => {
 
 const markdown = "**The greeting takes a name.** Nothing blocks it."
 
-type Client = Backend["client"]
-
-const seedGreeting = (github: FakeGitHub, client: Client) => {
-  const pr = github.seedPullRequest({
-    base: { sha: "b0", files: { "greet.ts": "hi\n" } },
-    head: { sha: "h1", files: { "greet.ts": "hello name\n" } },
-    changedFiles: [
-      {
-        path: "greet.ts",
-        status: "modified",
-        additions: 1,
-        deletions: 1,
-        patch: "@@ -1 +1 @@\n-hi\n+hello name",
-      },
-    ],
-  })
-
-  const pullRequest = { owner: pr.owner, repo: pr.repo, number: pr.number }
-
-  const review = (arrived: (state: AgentReviewState) => boolean) =>
-    until(client.WatchAgentReview({ pullRequest: new PullRequestRef(pullRequest) }), arrived)
-
-  return { pr, pullRequest, revision: { base: pr.base.sha, head: pr.head.sha }, review }
-}
-
 const answer = { markdown, hotspots: [], lowAttention: [] }
 
 const startReviewing = Effect.gen(function* () {
@@ -294,14 +268,44 @@ const startReviewing = Effect.gen(function* () {
 
   const { call } = yield* connectMcp(backend.baseUrl, yield* backend.mcpCredentials.issue(caller))
 
-  return { ...backend, ...seedGreeting(github, backend.client), reviews, call }
+  const pr = github.seedPullRequest({
+    base: { sha: "b0", files: { "greet.ts": "hi\n" } },
+    head: { sha: "h1", files: { "greet.ts": "hello name\n" } },
+    changedFiles: [
+      {
+        path: "greet.ts",
+        status: "modified",
+        additions: 1,
+        deletions: 1,
+        patch: "@@ -1 +1 @@\n-hi\n+hello name",
+      },
+    ],
+  })
+
+  const pullRequest = { owner: pr.owner, repo: pr.repo, number: pr.number }
+
+  const review = (arrived: (state: AgentReviewState) => boolean) =>
+    until(
+      backend.client.WatchAgentReview({ pullRequest: new PullRequestRef(pullRequest) }),
+      arrived,
+    )
+
+  return {
+    ...backend,
+    pr,
+    pullRequest,
+    revision: { base: pr.base.sha, head: pr.head.sha },
+    review,
+    reviews,
+    call,
+  }
 })
 
 const decodeReview = decodeStructured(AgentReviewState)
 
 describe("Glass's Agent review tools over MCP", () => {
   it.live(
-    "starts an Agent review and reads it once written, listing it as finished, then as cancelled once a re-review is cancelled",
+    "starts an Agent review and reads it once written, keeping its Thread unlisted and listing it as finished, then as cancelled once a re-review is cancelled",
     () =>
       Effect.gen(function* () {
         const f = yield* startReviewing
@@ -336,6 +340,7 @@ describe("Glass's Agent review tools over MCP", () => {
         assert.equal(written.review?.markdown, markdown)
         assert.equal(written.review?.revision.head, f.revision.head)
         assert.deepStrictEqual(yield* listed, [[new PullRequestRef(f.pullRequest), "finished"]])
+        assert.deepStrictEqual((yield* f.call("list_threads")).structuredContent, { threads: [] })
 
         yield* f.reviews.hold
         yield* start
@@ -362,15 +367,6 @@ describe("Glass's Agent review tools over MCP", () => {
       assert.equal(job.status === "failed" && job.reason.reason, "stale-revision")
     }),
   )
-})
-
-const reviewingFromThreads = Effect.gen(function* () {
-  const f = yield* threadsFixture
-  yield* f.reviews.script({ submit: [answer] })
-  const { pullRequest, revision, review } = seedGreeting(f.github, f.client)
-  const startReview = glassCall("start_agent_review", { pullRequest, revision })
-
-  return { ...f, review, startReview }
 })
 
 describe("Glass's Thread tools called by a Thread", () => {
@@ -501,61 +497,6 @@ describe("Glass's Thread tools called by a Thread", () => {
         text: JSON.stringify({ items: [] }),
       })
     }),
-  )
-})
-
-const decodeThreads = decodeCall(
-  Schema.Struct({ threads: Schema.Array(Schema.Struct({ thread: Thread })) }),
-)
-
-describe("An Agent review started by a Thread", () => {
-  it.live(
-    "is refused to a Thread in a Sandbox or one that asks the user, and starts for one that never asks, keeping its own Thread unlisted",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* reviewingFromThreads
-
-        const sandboxed = yield* f.startSandbox(f.startReview)
-
-        const asking = yield* f.start(f.startReview, {
-          harness: "claude-code",
-          model: null,
-          effort: null,
-          permissionMode: "auto",
-        })
-
-        const [fromSandbox] = callsIn(yield* f.transcript(sandboxed.id, callsSettled(1)))
-        const [fromAsking] = callsIn(yield* f.transcript(asking.id, callsSettled(1)))
-
-        assert.deepStrictEqual(
-          [calledBy(fromSandbox), calledBy(fromAsking)],
-          [
-            {
-              status: "failed",
-              text: "An Agent review runs on this device, so a Thread in a Sandbox can't start one. Ask the user to.",
-            },
-            {
-              status: "failed",
-              text: "An Agent review asks the user less than you do, so you can't start one. Ask the user to.",
-            },
-          ],
-        )
-        assert.equal((yield* f.review(() => true)).job.status, "idle")
-
-        const thread = yield* f.start(f.startReview)
-        const [started] = callsIn(yield* f.transcript(thread.id, callsSettled(1)))
-
-        assert.equal(calledBy(started).status, "done", calledBy(started).text)
-        assert.equal((yield* f.review(({ review }) => review !== null)).review?.markdown, markdown)
-
-        yield* f.send(thread.id, glassCall("list_threads", {}))
-        const [, listed] = callsIn(yield* f.transcript(thread.id, callsSettled(2)))
-
-        assert.sameMembers(
-          decodeThreads(calledBy(listed)).threads.map(({ thread: { id } }) => id),
-          [thread.id, asking.id, sandboxed.id],
-        )
-      }),
   )
 })
 

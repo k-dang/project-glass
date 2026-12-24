@@ -2,7 +2,7 @@ import { EventPage, PullRequestRef, referenceKey } from "@glass/contracts"
 import { Duration, Effect, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { EventLog, KEPT_FOR } from "../EventLog"
-import { GlassToolFailure, readOnly } from "./glassTools"
+import { GlassToolFailure, readsNotForThreads } from "./glassTools"
 
 const MAX_EVENTS = 100
 
@@ -23,7 +23,7 @@ const ListRecentEvents = Tool.make("list_recent_events", {
   }),
   success: EventPage,
   failure: GlassToolFailure,
-}).annotateMerge(readOnly)
+}).annotateMerge(readsNotForThreads)
 
 export const EventTools = Toolkit.make(ListRecentEvents)
 
