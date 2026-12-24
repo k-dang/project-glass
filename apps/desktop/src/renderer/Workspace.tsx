@@ -1,4 +1,4 @@
-import { RegistryContext, useAtom } from "@effect/atom-react"
+import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react"
 import type {
   DiffSide,
   PullRequest,
@@ -7,9 +7,10 @@ import type {
   Revision,
   TourCodeTarget,
 } from "@glass/contracts"
-import { repositoryKey } from "@glass/contracts"
+import { repositoryKey, sameReference } from "@glass/contracts"
 import { cn } from "cn"
-import { DateTime } from "effect"
+import { DateTime, Option } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import {
   ChevronRight,
   FileDiff,
@@ -51,7 +52,7 @@ import {
   type ViewHandle,
 } from "./ChangedFilesView"
 import { ChangesToolbar } from "./ChangesToolbar"
-import { useStartThread } from "./threadsArea"
+import { threadPullRequestsAtom, useStartThread } from "./threadsArea"
 import { CopyMenu } from "./CopyMenu"
 import { OutdatedReviewThreads } from "./ReviewThreads"
 import { Timeline } from "./Timeline"
@@ -67,6 +68,7 @@ import { MergePullRequest } from "./MergePullRequest"
 import { OpenPullRequestButton } from "./CommandMenu"
 import { closedAs, PullRequestStateIcon, StatusChips } from "./PullRequestStatus"
 import { type ChangesOrder, type WorkspaceTab, workspaceViewAtom } from "./reviewsArea"
+import { PullRequestReportChip } from "./Report"
 import { ShortSha } from "./shortSha"
 import type { HotspotFocus } from "./Hotspots"
 import type { AskStore } from "./useAsks"
@@ -768,11 +770,24 @@ function PullRequestHeader(props: {
           </span>
           <span className="flex shrink-0 items-center gap-1">
             <StatusChips pullRequest={pullRequest} />
+            <ThreadReportsOf pullRequest={pullRequest} head={revision.head} />
           </span>
         </div>
       </div>
     </header>
   )
+}
+
+function ThreadReportsOf(props: { pullRequest: PullRequest; head: string }) {
+  const threads = Option.getOrUndefined(AsyncResult.value(useAtomValue(threadPullRequestsAtom)))
+
+  const writers = [...(threads?.values() ?? [])]
+    .flat()
+    .filter(({ ref }) => sameReference(ref, props.pullRequest.ref))
+
+  return writers.map(({ threadId }) => (
+    <PullRequestReportChip key={threadId} threadId={threadId} head={props.head} />
+  ))
 }
 
 function Branch(props: { name: string }) {

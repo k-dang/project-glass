@@ -349,7 +349,9 @@ _Avoid_: Run, execution, exchange
 A Thread's agent's own short statement of the work in its folder: what changed, the checks that
 matter and how it made them, with pictures it saved in its folder, and the gaps you might act on. It
 can end with a learning for the Lead that started the Thread. A Thread has at most one, replaced by
-the next and outdated once its branch moves on. It is kept on this device and never published. A
+the next and outdated once its branch moves on. The page of the Thread's PR shows it beside the
+checks, flagged when written at another commit than the PR's head. It is kept on this device and
+never published. A
 Thread with changes can finish without one, and Glass says so.
 _Avoid_: Evidence, handover, summary
 
