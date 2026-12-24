@@ -23,6 +23,7 @@ import {
   use,
   useId,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react"
@@ -129,7 +130,7 @@ export function ThreadFrame(props: {
   className?: string
   heading: ReactNode
   details: Details | null
-  sidePanel?: { open: boolean; onToggle: () => void }
+  sidePanel?: { open: boolean; onToggle: () => void; beside: HTMLElement | null }
   children: ReactNode
 }) {
   const wide = useSyncExternalStore(subscribeToWidth, isWide)
@@ -164,15 +165,17 @@ export function ThreadFrame(props: {
           <DetailsPopover details={details} />
         ))}
       {sidePanel !== undefined && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={sidePanel.open ? "Hide side panel" : "Show side panel"}
-          aria-expanded={sidePanel.open}
-          onClick={sidePanel.onToggle}
-        >
-          {sidePanel.open ? <PanelRightClose aria-hidden /> : <PanelRightOpen aria-hidden />}
-        </Button>
+        <AbovePanel panel={sidePanel.beside}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={sidePanel.open ? "Hide side panel" : "Show side panel"}
+            aria-expanded={sidePanel.open}
+            onClick={sidePanel.onToggle}
+          >
+            {sidePanel.open ? <PanelRightClose aria-hidden /> : <PanelRightOpen aria-hidden />}
+          </Button>
+        </AbovePanel>
       )}
     </header>
   )
@@ -186,6 +189,36 @@ export function ThreadFrame(props: {
       {pins && pinned && createPortal(<ThreadDetails {...details} />, rows)}
       <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</div>
     </section>
+  )
+}
+
+function AbovePanel(props: { panel: HTMLElement | null; children: ReactNode }) {
+  const { panel } = props
+  const area = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const element = area.current
+
+    if (panel === null || element === null) return undefined
+
+    const observer = new ResizeObserver(() => {
+      element.style.width = ""
+      const width = element.getBoundingClientRect().right - panel.getBoundingClientRect().left
+      element.style.width = `${width}px`
+    })
+
+    observer.observe(panel)
+
+    return () => {
+      observer.disconnect()
+      element.style.width = ""
+    }
+  }, [panel])
+
+  return (
+    <div ref={area} className="flex min-w-max shrink-0 justify-end">
+      {props.children}
+    </div>
   )
 }
 
