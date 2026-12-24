@@ -202,6 +202,7 @@ function AbovePanel(props: { panel: HTMLElement | null; children: ReactNode }) {
     if (panel === null || element === null) return undefined
 
     const observer = new ResizeObserver(() => {
+      element.style.width = ""
       const width = element.getBoundingClientRect().right - panel.getBoundingClientRect().left
       element.style.width = `${width}px`
     })
@@ -215,7 +216,7 @@ function AbovePanel(props: { panel: HTMLElement | null; children: ReactNode }) {
   }, [panel])
 
   return (
-    <div ref={area} className="flex shrink-0 justify-end">
+    <div ref={area} className="flex min-w-max shrink-0 justify-end">
       {props.children}
     </div>
   )
