@@ -28,7 +28,7 @@ const desktopDir = join(import.meta.dirname, "..")
 
 const electronPath: string = createRequire(import.meta.url)("electron")
 
-const UNINHERITED = new Set(["VITE_DEV_SERVER_URL", "ELECTRON_RUN_AS_NODE", "GLASS_HOME"])
+const UNINHERITED = new Set(["VITE_DEV_SERVER_URL", "ELECTRON_RUN_AS_NODE"])
 
 const READY_LIMIT = 30_000
 
@@ -120,6 +120,7 @@ const launch = (glass: Pick<Glass, "github" | "claude" | "pi" | "home">) => {
       ...Object.fromEntries(inherited),
       HOME: home,
       USERPROFILE: home,
+      GLASS_HOME: home,
       PI_CODING_AGENT_DIR: join(home, ".pi", "agent"),
       GH_TOKEN: VIEWER.token,
       GLASS_GITHUB_API_URL: github.url,
