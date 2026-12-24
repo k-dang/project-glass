@@ -419,6 +419,7 @@ export const answerListing = (
                   id: pr.id,
                   state: pr.state,
                   headRefOid: pr.head.sha,
+                  mergeable: pr.mergeable,
                   commits: checksNode(pr),
                 }
           }),

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { PullRequestOpen, PullRequestRef, ThreadPullRequest } from "@glass/contracts"
+import { PullRequestRef, ThreadPullRequest } from "@glass/contracts"
 import { Effect, Layer, Ref } from "effect"
 import { GitHubSource } from "./GitHubSource"
 import { PullRequestLists } from "./PullRequestLists"
@@ -8,6 +8,7 @@ import { Subscriptions } from "./Subscriptions"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { ThreadStandings } from "./ThreadStandings"
+import { openWith } from "../test/openWith"
 
 const ref = new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 })
 
@@ -27,12 +28,7 @@ it.effect("leaves no Subscription when the Thread settles while Glass finds what
                 ref,
                 url: "https://github.com/glass-demo/greeter/pull/7",
                 title: "Greet by name",
-                state: PullRequestOpen.make({
-                  checks: "failing",
-                  isDraft: false,
-                  mergeConflict: false,
-                  changesRequested: false,
-                }),
+                state: openWith("failing"),
               }),
             ]),
         }),

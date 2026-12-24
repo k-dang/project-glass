@@ -3,13 +3,9 @@ import { Array as Arr, DateTime } from "effect"
 import { expect, it } from "vite-plus/test"
 import { inOrder, type LeadPullRequest, openStatus, readyLook } from "./leadPullRequests"
 import { mergedLabel } from "./status"
+import { openWith } from "../../../server/test/openWith"
 
-const clear = PullRequestOpen.make({
-  checks: "passing",
-  isDraft: false,
-  mergeConflict: false,
-  changesRequested: false,
-})
+const clear = openWith("passing")
 
 const label = (change: Partial<PullRequestOpen>, working = false) =>
   openStatus({ ...clear, ...change }, working).label

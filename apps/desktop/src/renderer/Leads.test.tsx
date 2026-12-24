@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import {
   AnswerQuestion,
-  type Checks,
   InboxThread,
   InboxIssue,
   Issue,
@@ -13,7 +12,6 @@ import {
   MAX_NOTE_CHARS,
   Note,
   PullRequestMerged,
-  PullRequestOpen,
   PullRequestRef,
   QuestionPart,
   Report,
@@ -62,6 +60,7 @@ import {
 } from "../../test/testBackend"
 import { shownVisualization } from "../../test/visualization"
 import { RECENT_TURNS } from "../../../server/test/desktopTests"
+import { openWith } from "../../../server/test/openWith"
 import { base } from "../../test/pullRequests"
 import { linkedCheckout } from "../../test/checkouts"
 
@@ -937,9 +936,6 @@ const pullRequestOf = (
     title,
     state,
   })
-
-const openWith = (checks: Checks) =>
-  PullRequestOpen.make({ checks, isDraft: false, mergeConflict: false, changesRequested: false })
 
 it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", async () => {
   const pullRequests = [

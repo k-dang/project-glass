@@ -743,14 +743,14 @@ it.live("keeps a branch's merged PR beside the next one opened from it", () =>
 )
 
 it.live(
-  "says what GitHub knows of a Thread's open PR, and that conflicts are unknown when it can't",
+  "says what GitHub knows of a Thread's open PR, and that conflicts are unknown when Glass can't read them",
   () =>
     Effect.gen(function* () {
-      let attentionFails = false
+      let failing: string | null = null
 
       const f = yield* threadsFixtureWith({
-        beforeRequest: ({ graphql }) =>
-          attentionFails && graphql?.operationName === "PullRequestAttention" ? 500 : undefined,
+        beforeRequest: ({ path, graphql }) =>
+          failing === (graphql?.operationName ?? path) ? 500 : undefined,
       })
 
       yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
@@ -764,7 +764,7 @@ it.live(
       pullRequest.addReview({ author: "mona", state: "CHANGES_REQUESTED" })
 
       const listsAs = Effect.fnUntraced(function* (mergeConflict: boolean | null) {
-        yield* f.client.ListPullRequests()
+        yield* Effect.ignore(f.client.ListPullRequests())
 
         const [found] = yield* until(
           f.client.WatchThreadPullRequests().pipe(listValues),
@@ -791,11 +791,13 @@ it.live(
       pullRequest.mergeable = "MERGEABLE"
       yield* listsAs(false)
 
-      attentionFails = true
-      yield* listsAs(null)
+      for (const request of ["PullRequestObservations", "/user"]) {
+        failing = request
+        yield* listsAs(null)
 
-      attentionFails = false
-      yield* listsAs(false)
+        failing = null
+        yield* listsAs(false)
+      }
 
       pullRequest.mergeable = "UNKNOWN"
       yield* listsAs(null)

@@ -184,7 +184,7 @@ const openState = (pr: MirroredPullRequest | undefined) =>
   PullRequestOpen.make({
     checks: pr?.checks ?? "unavailable",
     isDraft: pr?.isDraft ?? false,
-    mergeConflict: pr?.attention?.mergeConflict ?? null,
+    mergeConflict: pr?.mergeConflict ?? null,
     changesRequested: pr?.attention?.changesRequested ?? false,
   })
 

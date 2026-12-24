@@ -68,6 +68,9 @@ const MirroredPullRequest = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
   checks: Checks,
+  mergeConflict: Schema.NullOr(Schema.Boolean).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
   attention: Schema.NullOr(Attention),
   details: Schema.NullOr(SubscribedDetails),
   viewerIsAuthor: Schema.Boolean,
@@ -134,6 +137,19 @@ export const leftTheMirror = (mirror: Mirror, pullRequest: PullRequestRef) =>
   mirroredRepositoryOf(mirror, pullRequest) !== undefined &&
   mirroredPullRequest(mirror, pullRequest) === undefined
 
+const knowsMergeConflicts = (mirror: Mirror) =>
+  mirror.repositories.some(({ pullRequests }) =>
+    pullRequests.some(({ mergeConflict }) => mergeConflict !== null),
+  )
+
+const withoutMergeConflicts = (mirror: Mirror): Mirror => ({
+  ...mirror,
+  repositories: mirror.repositories.map((repository) => ({
+    ...repository,
+    pullRequests: repository.pullRequests.map((pr) => ({ ...pr, mergeConflict: null })),
+  })),
+})
+
 const newestFirst = (pullRequests: ReadonlyArray<MirroredPullRequest>) =>
   Arr.sortWith(pullRequests, (pr) => pr.updatedAt, Order.flip(DateTime.Order))
 
@@ -151,6 +167,7 @@ export class PullRequestMirror extends Context.Service<
     readonly afterSync: Effect.Effect<Mirror | undefined>
     readonly changes: Stream.Stream<Mirror | undefined>
     readonly forgetRepositories: Effect.Effect<void>
+    readonly forgetMergeConflicts: Effect.Effect<void>
     readonly readInDetail: (which: InDetail) => Effect.Effect<void>
     readonly sync: (
       viewer: string,
@@ -172,6 +189,7 @@ export class PullRequestMirror extends Context.Service<
 
       const loaded = yield* fs.readFileString(path).pipe(
         Effect.flatMap(decodeMirror),
+        Effect.map(withoutMergeConflicts),
         Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
         Effect.catch((cause) =>
           warn("Couldn't read the saved PR lists", cause).pipe(Effect.as(undefined)),
@@ -228,6 +246,7 @@ export class PullRequestMirror extends Context.Service<
         return {
           ...fields,
           checks: known?.head === fields.head ? known.checks : "unavailable",
+          mergeConflict: null,
           attention: known?.attention ?? null,
           details: known?.details ?? null,
           requestedUsers,
@@ -365,8 +384,6 @@ export class PullRequestMirror extends Context.Service<
 
                 const read = ofSubscribed.get(pr.id)
                 const latest = read?.attention ?? attention.get(pr.id)
-                const bothRead = observed !== undefined && latest !== undefined
-                const known = latest ?? pr.attention
 
                 const details =
                   read === undefined
@@ -382,10 +399,8 @@ export class PullRequestMirror extends Context.Service<
                     ...pr,
                     head: observed?.head ?? pr.head,
                     checks: observed?.checks ?? pr.checks,
-                    attention: known && {
-                      ...known,
-                      mergeConflict: bothRead ? known.mergeConflict : null,
-                    },
+                    mergeConflict: observed?.mergeConflict ?? null,
+                    attention: latest ?? pr.attention,
                     details: subscribedIds.has(pr.id) ? details : null,
                   },
                 ]
@@ -511,11 +526,23 @@ export class PullRequestMirror extends Context.Service<
           ),
       })
 
+      const forgetMergeConflicts = mirrorLock.step(mirrorKey, {
+        check: SubscriptionRef.get(state),
+        save: Effect.succeed,
+        apply: (current) =>
+          holdingMirror(
+            current !== undefined && knowsMergeConflicts(current)
+              ? SubscriptionRef.set(state, withoutMergeConflicts(current))
+              : Effect.void,
+          ),
+      })
+
       return PullRequestMirror.of({
         saved: SubscriptionRef.get(state),
         afterSync: mirrorLock.exclusive(mirrorKey, SubscriptionRef.get(state)),
         changes: SubscriptionRef.changes(state),
         forgetRepositories,
+        forgetMergeConflicts,
         readInDetail: (which) => Ref.set(detailed, which),
         sync,
       })

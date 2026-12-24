@@ -2,7 +2,6 @@ import { assert, it } from "@effect/vitest"
 import {
   PullRequestClosed,
   PullRequestMerged,
-  PullRequestOpen,
   StandingBackgrounded,
   StandingIdle,
   StandingSettled,
@@ -14,6 +13,7 @@ import {
 } from "@glass/contracts"
 import { DateTime } from "effect"
 import { type StandingFacts, standingOf } from "./threadStanding"
+import { openWith } from "../test/openWith"
 
 const at = (time: string) => DateTime.makeUnsafe(`2026-12-01T${time}:00Z`)
 
@@ -34,12 +34,7 @@ const resting: StandingFacts = {
 
 const merged = PullRequestMerged.make({ mergedAt: at("11:00") })
 
-const open = PullRequestOpen.make({
-  checks: "passing",
-  isDraft: false,
-  mergeConflict: false,
-  changesRequested: false,
-})
+const open = openWith("passing")
 
 const closed = PullRequestClosed.make({ closedAt: at("11:30") })
 
