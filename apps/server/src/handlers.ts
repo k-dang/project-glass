@@ -273,6 +273,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchSchedules: tracingValues(() => scheduleList.watch),
       BringBackThread: ({ threadId }) => threads.bringBack(threadId),
       SettleThread: ({ threadId }) => threads.settle(threadId),
+      RenameThread: ({ threadId, name }) => threads.rename(threadId, name),
       WatchInbox: tracingValues(() => inbox.watch()),
       MarkTurnSeen: ({ threadId, endedAt }) => threads.markTurnSeen(threadId, endedAt),
       GetInputAttachments: ({ id }) => agentInputs.attachments(id),

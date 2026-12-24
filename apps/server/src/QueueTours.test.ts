@@ -217,7 +217,7 @@ it.live(
       yield* f.runners.configure({ reply: "hold" })
       const interrupted = f.seed("Wave")
       yield* f.client.AddToQueue({ references: [ref(interrupted)] })
-      yield* tourState(f.client, interrupted, (state) => state.job.status === "writing")
+      yield* f.runners.ran(2)
 
       yield* f.runners.configure({ reply: { answer } })
       const client = yield* f.restart
