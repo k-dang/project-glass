@@ -61,7 +61,7 @@ function Picture(props: { id: string; label: string; viewer: ImageViewerControll
           controller={props.viewer}
           payload={{ images: [{ src, name: props.label }], index: 0 }}
           aria-label={`Open the ${props.label.toLowerCase()} picture`}
-          className="rounded-md"
+          className="cursor-zoom-in rounded-md"
         >
           <img
             src={src}
