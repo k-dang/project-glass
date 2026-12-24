@@ -8,9 +8,11 @@ import {
   HarnessUsable,
   SandboxPlace,
   SandboxProviderInfo,
+  StandingWorking,
   Thread,
   ThreadError,
   type ThreadPlace,
+  type ThreadStandingList,
   TranscriptSnapshot,
   TurnDone,
   localPlace,
@@ -23,7 +25,7 @@ import { expect, it } from "vite-plus/test"
 import { findToast } from "../../test/toast"
 import { gitIn } from "../../../server/test/desktopTests"
 import { placeKey } from "./threadsArea"
-import { turnEvents, thread, threadFields } from "../../test/thread"
+import { standingOf, turnEvents, thread, threadFields } from "../../test/thread"
 import { choice, modelOf, modelOption, mount, pixel, usableHarnesses } from "../../test/threadApp"
 import { eventually } from "../../test/eventually"
 import {
@@ -35,6 +37,7 @@ import {
   seedTranscript,
   combined,
   passThrough,
+  run,
   type TestBackend,
 } from "../../test/testBackend"
 import { checkoutPath, linkedCheckout } from "../../test/checkouts"
@@ -157,11 +160,7 @@ const baseBranchShows = (branch: string) =>
   )
 
 const noneStarting = () =>
-  waitFor(() =>
-    expect(
-      screen.getByRole("navigation", { name: "Threads list" }).querySelector("[aria-busy]"),
-    ).toBeNull(),
-  )
+  waitFor(() => expect(screen.queryByRole("region", { name: "Working" })).toBeNull())
 
 it("searches the selected place's base branch for file mentions before starting a Thread", async () => {
   const { user } = newThread([linkedCheckout(greeter), followed(greeter)], {
@@ -415,15 +414,41 @@ it("shows the first message at once while the Thread starts", async () => {
   expect(composer).toHaveProperty("textContent", "")
 
   const list = screen.getByRole("navigation", { name: "Threads list" })
-  const local = within(list).getByRole("region", { name: "Local" })
-  expect(within(local).getByText("Fix the bug").closest("[aria-busy]")?.textContent).toContain(
+  const working = within(list).getByRole("region", { name: "Working" })
+  await user.click(within(working).getByRole("button", { name: "Working 1" }))
+  expect(within(working).getByText("Fix the bug").closest("[aria-busy]")?.textContent).toContain(
     "Starting",
   )
 
   await created(creating)
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
-  expect(within(local).getByRole("link", { name: thread.name })).toBeTruthy()
   await noneStarting()
+  expect(within(list).getByRole("link", { name: thread.name })).toBeTruthy()
+})
+
+it("keeps a starting Thread in the Working section until its standing arrives", async () => {
+  const creating: Creating = []
+
+  const standings = Effect.runSync(SubscriptionRef.make<ThreadStandingList>([]))
+
+  const { user } = newThread([linkedCheckout(greeter)], {
+    ...creatingIn(creating),
+    WatchThreadStandings: () => SubscriptionRef.changes(standings),
+  })
+
+  await findDraft()
+  await send(user, "Fix the bug")
+  const working = await screen.findByRole("region", { name: "Working" })
+  await created(creating)
+
+  expect(screen.queryByRole("link", { name: thread.name })).toBeNull()
+  expect(within(working).getByRole("button", { name: "Working 1" })).toBeTruthy()
+  expect(working.isConnected).toBe(true)
+
+  await run(SubscriptionRef.set(standings, [standingOf(thread, StandingWorking.make({}))]))
+  await user.click(within(working).getByRole("button", { name: "Working 1" }))
+  expect(await within(working).findByRole("link", { name: thread.name })).toBeTruthy()
+  expect(within(working).getByRole("button", { name: "Working 1" })).toBeTruthy()
 })
 
 it("swaps a Thread's starting row for its real row as soon as it's listed", async () => {

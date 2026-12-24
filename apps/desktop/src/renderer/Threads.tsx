@@ -105,6 +105,7 @@ import {
   settledThreadsAtom,
   StandingIcon,
   standingsAtom,
+  threadsWithStandingAtom,
   waitingLook,
   workingLook,
   workingThreadsAtom,
@@ -272,7 +273,13 @@ const loadingThreads = (
 
 function ThreadList() {
   const threads = useAtomValue(threadsAtom)
-  const retry = useAtomRefresh(threadsAtom)
+  const refreshThreads = useAtomRefresh(threadsAtom)
+  const refreshStandings = useAtomRefresh(threadStandingsAtom)
+
+  const standingsFailure = useAtomValue(threadStandingsAtom, (standings) =>
+    AsyncResult.isFailure(standings) ? standings.cause : null,
+  )
+
   const rowsLoaded = useAtomValue(rowsLoadedAtom)
 
   const failed = Option.getOrElse(
@@ -280,11 +287,24 @@ function ThreadList() {
     () => noFailedRemovals,
   )
 
+  const failure = (cause: Parameters<typeof streamProblem>[0]) => (
+    <ProblemAlert
+      problem={streamProblem(cause)}
+      action={{
+        label: "Retry",
+        run: () => {
+          refreshThreads()
+          refreshStandings()
+        },
+      }}
+    />
+  )
+
+  if (standingsFailure !== null) return failure(standingsFailure)
+
   return AsyncResult.builder(threads)
     .onInitial(() => loadingThreads)
-    .onFailure((cause) => (
-      <ProblemAlert problem={streamProblem(cause)} action={{ label: "Retry", run: retry }} />
-    ))
+    .onFailure(failure)
     .onSuccess((list) => (rowsLoaded ? <ThreadNav list={list} failed={failed} /> : loadingThreads))
     .render()
 }
@@ -316,11 +336,15 @@ function useArrival<E extends HTMLElement>(animates: boolean, id?: string) {
 function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<FailedRemoval> }) {
   const workingIds = useAtomValue(workingThreadsAtom)
   const settledIds = useAtomValue(settledThreadsAtom)
-  const shown = useMemo(() => props.list.filter((thread) => !thread.forReview), [props.list])
-  const listedIds = useMemo(() => new Set(props.list.map(({ id }) => id)), [props.list])
+  const standingIds = useAtomValue(threadsWithStandingAtom)
+
+  const shown = useMemo(
+    () => props.list.filter((thread) => !thread.forReview && standingIds.has(thread.id)),
+    [props.list, standingIds],
+  )
 
   const starting = useAtomValue(startingThreadsAtom).filter(
-    ({ threadId }) => threadId === null || !listedIds.has(threadId),
+    ({ threadId }) => !shown.some(({ id }) => id === threadId),
   )
 
   const nav = useRef<HTMLElement>(null)
@@ -346,24 +370,27 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
         {shown.length === 0 && starting.length === 0 && (
           <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
         )}
-        {groupThreads(ordinary, starting).map(
-          ({ machine, starting: startingHere, threads: onMachine }) => (
-            <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
-              <GroupHeading name={groupNames[machine]} />
-              {startingHere.length > 0 && (
+        {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
+          <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
+            <GroupHeading name={groupNames[machine]} />
+            <ThreadRows section={machine} threads={onMachine} leads={leadsById} />
+          </section>
+        ))}
+        <div className="mt-auto flex flex-col gap-1 empty:hidden">
+          {starting.length + working.length > 0 && (
+            <FoldedSection
+              name="Working"
+              count={starting.length + working.length}
+              threads={working}
+              openAtom={workingOpenAtom}
+            >
+              {starting.length > 0 && (
                 <ul className="flex flex-col gap-0.5">
-                  {startingHere.map((start) => (
+                  {starting.map((start) => (
                     <StartingRow key={start.startId} starting={start} />
                   ))}
                 </ul>
               )}
-              <ThreadRows section={machine} threads={onMachine} leads={leadsById} />
-            </section>
-          ),
-        )}
-        <div className="mt-auto flex flex-col gap-1 empty:hidden">
-          {working.length > 0 && (
-            <FoldedSection name="Working" threads={working} openAtom={workingOpenAtom}>
               <ThreadRows section="working" threads={working} leads={leadsById} />
             </FoldedSection>
           )}
@@ -550,6 +577,7 @@ function SettledRows(props: {
 
 function FoldedSection(props: {
   name: string
+  count: number
   threads: ReadonlyArray<Thread>
   openAtom: Atom.Writable<boolean>
   action?: ReactNode
@@ -577,7 +605,7 @@ function FoldedSection(props: {
                 "group-has-[[data-section-action]:is(:focus-visible,:disabled)]/section:opacity-0",
               )}
             >
-              {props.threads.length}
+              {props.count}
             </span>
             <ChevronRight
               aria-hidden
@@ -605,6 +633,7 @@ function SettledSection(props: {
   return (
     <FoldedSection
       name="Settled"
+      count={props.threads.length}
       threads={props.threads}
       openAtom={settledOpenAtom}
       action={

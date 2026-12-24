@@ -589,6 +589,11 @@ const listedOnceCreated = <E>(
             Stream.runHead,
             Effect.ignore,
           ),
+          AtomRegistry.toStreamResult(registry, threadStandingsAtom).pipe(
+            Stream.filter((standings) => standings.has(created.id)),
+            Stream.runHead,
+            Effect.ignore,
+          ),
           AtomRegistry.getResult(registry, transcriptAtom(created.id)).pipe(Effect.ignore),
         ],
         { concurrency: "unbounded", discard: true },
@@ -782,22 +787,17 @@ export const repositoryName = (repository: FollowedRepository | null | undefined
 
 const groupOrder: ReadonlyArray<PlaceTag> = ["local", "sandbox"]
 
-export const groupThreads = (
-  threads: ReadonlyArray<Thread>,
-  starting: ReadonlyArray<StartingThread>,
-) =>
+export const groupThreads = (threads: ReadonlyArray<Thread>) =>
   groupOrder.flatMap((machine) => {
     const onMachine = threads.filter((thread) => Predicate.isTagged(thread.place, machine))
 
-    const startingHere = starting.filter(({ input }) => Predicate.isTagged(input.place, machine))
-
-    if (onMachine.length === 0 && startingHere.length === 0) return []
+    if (onMachine.length === 0) return []
 
     const byRepository = Map.groupBy(onMachine, ({ checkout }) =>
       repositoryName(checkout?.repository),
     )
 
-    return [{ machine, starting: startingHere, threads: [...byRepository.values()].flat() }]
+    return [{ machine, threads: [...byRepository.values()].flat() }]
   })
 
 export const subscriptionsAtom = Atom.family((subscriber: string) =>
