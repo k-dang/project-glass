@@ -280,14 +280,14 @@ function JobRow(props: { job: AgentJob }) {
         )}
       </div>
       {note !== null && (
-        <p
+        <div
           className={cn(
             "pl-5.5 text-xs break-words",
             job.status.type === "failed" ? "text-destructive" : "text-muted-foreground",
           )}
         >
           {note}
-        </p>
+        </div>
       )}
     </li>
   )
