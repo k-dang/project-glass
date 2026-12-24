@@ -12,7 +12,7 @@ import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { createThread, newThreadCommandsAtom, unlistedCommands, placeKey } from "./threadsArea"
 import { threadColumn } from "./threadColumn"
 import { DitherGlow } from "./DitherGlow"
-import { ThreadFrame } from "./ThreadFrame"
+import { threadButtonsInset, ThreadFrame } from "./ThreadFrame"
 import { UserMessage } from "./UserMessage"
 import { MessageBox } from "./MessageBox"
 import { newThreadComposer, usePersistedComposer } from "./composer"
@@ -158,7 +158,10 @@ function Draft(props: { setup: Setup }) {
           </div>
         </>
       ) : (
-        <div className="flex-1 overflow-y-auto px-6 py-4">
+        <div
+          className="flex-1 overflow-y-auto px-6 pb-4"
+          style={{ paddingTop: threadButtonsInset }}
+        >
           <MessageGroup
             className={cn(threadColumn, "gap-4 [view-transition-name:new-thread-start]")}
           >
