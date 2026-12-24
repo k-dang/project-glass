@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react"
-import { renamingThreadAtom } from "./ThreadMenu"
-import { threadsPanelOpenAtom } from "./threadsArea"
+import { settledThreadsAtom, workingThreadsAtom } from "./standing"
+import { renamingThreadAtom, threadsPanelOpenAtom } from "./threadsArea"
 import { isLead } from "./Leads"
 import { useParams } from "@tanstack/react-router"
 import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { Thread } from "@glass/contracts"
 
-export const sidebarGroups = (
+const sidebarGroups = (
   shown: ReadonlyArray<Thread>,
   workingIds: ReadonlySet<string>,
   settledIds: ReadonlySet<string>,
@@ -30,6 +30,26 @@ export const sidebarGroups = (
   }
 
   return { leads, leadsById, startedByLead, ordinary, working, settled }
+}
+
+export function useSidebarGroups(shown: ReadonlyArray<Thread>) {
+  const workingIds = useAtomValue(workingThreadsAtom)
+  const settledIds = useAtomValue(settledThreadsAtom)
+
+  const renaming = useAtomValue(
+    renamingThreadAtom,
+    (threadId) => threadId !== null && shown.some(({ id }) => id === threadId),
+  )
+
+  const [unmoved, setUnmoved] = useState({ workingIds, settledIds })
+
+  if (!renaming && (unmoved.workingIds !== workingIds || unmoved.settledIds !== settledIds))
+    setUnmoved({ workingIds, settledIds })
+
+  return useMemo(
+    () => sidebarGroups(shown, unmoved.workingIds, unmoved.settledIds),
+    [shown, unmoved],
+  )
 }
 
 export function useRevealOpenThread(nav: RefObject<HTMLElement | null>) {

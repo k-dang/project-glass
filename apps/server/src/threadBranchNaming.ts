@@ -11,11 +11,7 @@ const choosingLock = WriteLock.keyed("ThreadBranchNaming.choosing")
 export const Naming = Schema.TaggedStruct("Naming", {
   placeholder: Schema.String,
   request: Schema.String,
-})
-
-export const NamingBranch = Schema.TaggedStruct("NamingBranch", {
-  placeholder: Schema.String,
-  request: Schema.String,
+  nameChosen: Schema.optionalKey(Schema.Boolean),
 })
 
 export const Renaming = Schema.TaggedStruct("Renaming", {
@@ -25,7 +21,7 @@ export const Renaming = Schema.TaggedStruct("Renaming", {
 
 export const Named = Schema.TaggedStruct("Named", {})
 
-export const BranchNaming = Schema.Union([Naming, NamingBranch, Renaming, Named])
+export const BranchNaming = Schema.Union([Naming, Renaming, Named])
 
 export type BranchNaming = typeof BranchNaming.Type
 
@@ -37,7 +33,6 @@ export type NamingEvent = Data.TaggedEnum<{
   Suggested: { readonly title: string; readonly branch: string }
   NotSuggested: {}
   CheckedOut: { readonly branch: string | null }
-  UserNamed: { readonly name: string }
 }>
 
 export const NamingEvent = Data.taggedEnum<NamingEvent>()
@@ -49,36 +44,31 @@ export interface NamingStep {
   readonly change: BranchChange
 }
 
-const step = (naming: BranchNaming, change: BranchChange = {}) =>
-  Option.some<NamingStep>({ naming, change })
+const step = (naming: BranchNaming, change: BranchChange = {}): NamingStep => ({ naming, change })
 
-export const nextNaming = (state: BranchNaming, event: NamingEvent): Option.Option<NamingStep> =>
+export const nextNaming = (state: BranchNaming, event: NamingEvent): NamingStep =>
   Match.valueTags(state, {
-    Naming: ({ placeholder, request }) =>
+    Naming: (naming) =>
       NamingEvent.$match(event, {
         Suggested: ({ title, branch }) =>
-          step(Renaming.make({ placeholder, branch }), { name: title }),
+          step(
+            Renaming.make({ placeholder: naming.placeholder, branch }),
+            naming.nameChosen ? {} : { name: title },
+          ),
         NotSuggested: () => step(Named.make({})),
-        CheckedOut: () => Option.none(),
-        UserNamed: ({ name }) => step(NamingBranch.make({ placeholder, request }), { name }),
-      }),
-    NamingBranch: (naming) =>
-      NamingEvent.$match(event, {
-        Suggested: ({ branch }) => step(Renaming.make({ placeholder: naming.placeholder, branch })),
-        NotSuggested: () => step(Named.make({})),
-        CheckedOut: () => Option.none(),
-        UserNamed: ({ name }) => step(naming, { name }),
+        CheckedOut: () => step(naming),
       }),
     Renaming: (renaming) =>
       NamingEvent.$match(event, {
-        Suggested: () => Option.none(),
-        NotSuggested: () => Option.none(),
+        Suggested: () => step(renaming),
+        NotSuggested: () => step(renaming),
         CheckedOut: ({ branch }) => step(Named.make({}), { branch }),
-        UserNamed: ({ name }) => step(renaming, { name }),
       }),
-    Named: (named) =>
-      NamingEvent.$is("UserNamed")(event) ? step(named, { name: event.name }) : Option.none(),
+    Named: (named) => step(named),
   })
+
+export const namedByUser = (state: BranchNaming, name: string): NamingStep =>
+  step(Predicate.isTagged(state, "Naming") ? { ...state, nameChosen: true } : state, { name })
 
 interface HostedFolder {
   readonly client: HostClient
@@ -151,8 +141,7 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
     Effect.gen(function* () {
       const state = yield* current(threadId)
 
-      if (Predicate.isTagged(state, "Naming") || Predicate.isTagged(state, "NamingBranch"))
-        yield* suggest(threadId, state.request)
+      if (Predicate.isTagged(state, "Naming")) yield* suggest(threadId, state.request)
 
       const host = yield* preparedHost(threadId)
 

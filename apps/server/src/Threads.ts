@@ -88,8 +88,8 @@ import {
   encodeBranchNaming,
   Named,
   Naming,
-  NamingBranch,
-  NamingEvent,
+  namedByUser,
+  type NamingEvent,
   type NamingStep,
   nextNaming,
   threadBranchNaming,
@@ -660,12 +660,10 @@ export class Threads extends Context.Service<
         })
 
       const advanceNaming = (threadId: string, event: NamingEvent) =>
-        saveNaming(threadId, (naming) =>
-          Option.getOrElse(nextNaming(naming, event), () => ({ naming, change: {} })),
-        )
+        saveNaming(threadId, (naming) => nextNaming(naming, event))
 
       const rename = Effect.fn("Threads.rename")((threadId: string, name: string) =>
-        advanceNaming(threadId, NamingEvent.UserNamed({ name })),
+        saveNaming(threadId, (naming) => namedByUser(naming, name)),
       )
 
       const chooseBranch = Effect.fnUntraced(function* (threadId: string, suggested: string) {
@@ -1108,7 +1106,7 @@ export class Threads extends Context.Service<
         const naming =
           checkout === null
             ? Named.make({})
-            : (lead === null ? Naming : NamingBranch).make({ placeholder, request: about })
+            : Naming.make({ placeholder, request: about, nameChosen: lead !== null })
 
         const created = yield* insert(
           { thread, folder, forReview: false },

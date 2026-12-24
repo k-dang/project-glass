@@ -65,6 +65,8 @@ import { newThreadComposer, updateComposed } from "./composer"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
+export const renamingThreadAtom = Atom.make<string | null>(null)
+
 export const threadDetailsPinnedAtom = Atom.make(true).pipe(Atom.keepAlive)
 
 export const workingOpenAtom = Atom.make(false).pipe(Atom.keepAlive)

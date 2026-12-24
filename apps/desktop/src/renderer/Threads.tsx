@@ -78,16 +78,10 @@ import { ThreadPullRequestBadge, useThreadPullRequests } from "./ThreadPullReque
 import { Age } from "./age"
 import { SettledRemovalDialog, settledRemovalAtom } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
-import {
-  renamingThreadAtom,
-  ThreadMenu,
-  ThreadMenuTrigger,
-  ThreadNameInput,
-  useIsRenaming,
-} from "./ThreadMenu"
+import { EditableThreadName, ThreadMenu, ThreadMenuTrigger, useIsRenaming } from "./ThreadMenu"
 import { fadeIn } from "./fadeIn"
 import {
-  sidebarGroups,
+  useSidebarGroups,
   rowAttributes,
   useRevealOpenThread,
   useThreadWindow,
@@ -107,13 +101,11 @@ import {
   isBusy,
   markerOf,
   pullRequestsLook,
-  settledThreadsAtom,
   StandingIcon,
   standingsAtom,
   threadsWithStandingAtom,
   waitingLook,
   workingLook,
-  workingThreadsAtom,
 } from "./standing"
 import { turnEndingLooks } from "./status"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
@@ -144,15 +136,15 @@ const threadLink =
 
 function RowLink({
   thread,
-  renaming,
   className,
   children,
   ...props
-}: { thread: Thread; renaming: boolean; className: string; children: ReactNode } & Pick<
+}: { thread: Thread; className: string; children: ReactNode } & Pick<
   ComponentProps<"a">,
   "aria-describedby" | "onClick" | "onKeyDown"
 > & { "data-selected"?: true | undefined }) {
-  if (renaming) return <div className={cn(threadLink, "bg-accent", className)}>{children}</div>
+  if (useIsRenaming(thread.id))
+    return <div className={cn(threadLink, "bg-accent", className)}>{children}</div>
 
   return (
     <Link
@@ -335,7 +327,15 @@ function ThreadList() {
   return AsyncResult.builder(threads)
     .onInitial(() => loadingThreads)
     .onFailure(failure)
-    .onSuccess((list) => (rowsLoaded ? <ThreadNav list={list} failed={failed} /> : loadingThreads))
+    .onSuccess((list) =>
+      rowsLoaded ? (
+        <ThreadMenu>
+          <ThreadNav list={list} failed={failed} />
+        </ThreadMenu>
+      ) : (
+        loadingThreads
+      ),
+    )
     .render()
 }
 
@@ -364,8 +364,6 @@ function useArrival<E extends HTMLElement>(animates: boolean, id?: string) {
 }
 
 function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<FailedRemoval> }) {
-  const workingIds = useAtomValue(workingThreadsAtom)
-  const settledIds = useAtomValue(settledThreadsAtom)
   const standingIds = useAtomValue(threadsWithStandingAtom)
 
   const shown = useMemo(
@@ -381,64 +379,49 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
   useShift(nav, useAtomValue(threadsListFoldsAtom))
   useRevealOpenThread(nav)
 
-  const renaming = useAtomValue(
-    renamingThreadAtom,
-    (threadId) => threadId !== null && shown.some(({ id }) => id === threadId),
-  )
-
-  const [grouping, setGrouping] = useState({ workingIds, settledIds })
-
-  if (!renaming && (grouping.workingIds !== workingIds || grouping.settledIds !== settledIds))
-    setGrouping({ workingIds, settledIds })
-
-  const { leads, leadsById, startedByLead, ordinary, working, settled } = useMemo(
-    () => sidebarGroups(shown, grouping.workingIds, grouping.settledIds),
-    [shown, grouping],
-  )
+  const { leads, leadsById, startedByLead, ordinary, working, settled } = useSidebarGroups(shown)
 
   return (
     <Arrivals threads={[...leads, ...ordinary]}>
-      <ThreadMenu>
-        <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
-          <FailedRemovals failed={props.failed} />
-          <section aria-label="Leads" className="flex flex-col gap-1">
-            <div className="flex items-center justify-between">
-              <GroupHeading name="Leads" />
-              <NewLeadButton />
-            </div>
-            {leads.length > 0 && <LeadRows leads={leads} startedByLead={startedByLead} />}
-          </section>
-          {shown.length === 0 && starting.length === 0 && (
-            <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
-          )}
-          {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
-            <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
-              <GroupHeading name={groupNames[machine]} />
-              <ThreadRows section={machine} threads={onMachine} leads={leadsById} />
-            </section>
-          ))}
-          <div className="mt-auto flex flex-col gap-1 empty:hidden">
-            {starting.length + working.length > 0 && (
-              <FoldedSection
-                name="Working"
-                count={starting.length + working.length}
-                threads={working}
-                openAtom={workingOpenAtom}
-              >
-                {starting.length > 0 && (
-                  <ul className="flex flex-col gap-0.5">
-                    {starting.map((start) => (
-                      <StartingRow key={start.startId} starting={start} />
-                    ))}
-                  </ul>
-                )}
-                <ThreadRows section="working" threads={working} leads={leadsById} />
-              </FoldedSection>
-            )}
-            {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} />}
+      <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
+        <FailedRemovals failed={props.failed} />
+        <section aria-label="Leads" className="flex flex-col gap-1">
+          <div className="flex items-center justify-between">
+            <GroupHeading name="Leads" />
+            <NewLeadButton />
           </div>
-        </nav>
-      </ThreadMenu>
+          {leads.length > 0 && <LeadRows leads={leads} startedByLead={startedByLead} />}
+        </section>
+        {shown.length === 0 && starting.length === 0 && (
+          <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
+        )}
+        {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
+          <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
+            <GroupHeading name={groupNames[machine]} />
+            <ThreadRows section={machine} threads={onMachine} leads={leadsById} />
+          </section>
+        ))}
+        <div className="mt-auto flex flex-col gap-1 empty:hidden">
+          {starting.length + working.length > 0 && (
+            <FoldedSection
+              name="Working"
+              count={starting.length + working.length}
+              threads={working}
+              openAtom={workingOpenAtom}
+            >
+              {starting.length > 0 && (
+                <ul className="flex flex-col gap-0.5">
+                  {starting.map((start) => (
+                    <StartingRow key={start.startId} starting={start} />
+                  ))}
+                </ul>
+              )}
+              <ThreadRows section="working" threads={working} leads={leadsById} />
+            </FoldedSection>
+          )}
+          {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} />}
+        </div>
+      </nav>
     </Arrivals>
   )
 }
@@ -460,7 +443,8 @@ function GroupHeading(props: { name: string }) {
 type ThreadSection = PlaceTag | "working" | "settled"
 
 type SettledSelection = {
-  selected: ReadonlyArray<Thread>
+  ids: ReadonlySet<string>
+  targetsOf: (thread: Thread) => ReadonlyArray<Thread>
   select: (id: string, range: boolean) => void
   clear: () => void
 }
@@ -577,7 +561,12 @@ function SettledRows(props: {
         section="settled"
         threads={visible}
         leads={props.leads}
-        selection={{ selected, select, clear }}
+        selection={{
+          ids,
+          targetsOf: (thread) => (ids.has(thread.id) ? selected : [thread]),
+          select,
+          clear,
+        }}
       />
       {next > 0 && (
         <Button
@@ -805,9 +794,7 @@ function LeadRow(
       data-shift-key={lead.id}
     >
       <ThreadMenuTrigger
-        threads={[lead]}
-        settled={false}
-        renaming={renaming}
+        thread={lead}
         render={
           <div className="relative flex items-center gap-2.5 rounded-lg p-2 hover:bg-accent has-[[aria-current=page]]:bg-accent" />
         }
@@ -824,11 +811,11 @@ function LeadRow(
         <Mark mark={lead.lead.mark} className="size-8 rounded-lg [&>svg]:size-4" />
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-w-0 items-center gap-0.5">
-            {renaming ? (
-              <ThreadNameInput thread={lead} className="font-semibold" />
-            ) : (
-              <ThreadName name={lead.name} className="truncate text-sm font-semibold" />
-            )}
+            <EditableThreadName
+              thread={lead}
+              inputClassName="font-semibold"
+              className="truncate text-sm font-semibold"
+            />
             {started.length > 0 && (
               <CollapsibleTrigger
                 aria-label={open ? `Hide Threads of ${lead.name}` : `Show Threads of ${lead.name}`}
@@ -882,29 +869,23 @@ const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Th
 
   return (
     <ThreadMenuTrigger
-      threads={[thread]}
-      settled={false}
-      renaming={renaming}
+      thread={thread}
       render={<li {...rowAttributes(props, thread.id)} className="group/row relative" />}
     >
       <RowLink
         thread={thread}
-        renaming={renaming}
         aria-describedby={`${standingId} ${detailsId}`}
         className="min-w-0 py-1.5 pl-12.5 text-xs text-muted-foreground"
       >
         <span className="flex min-w-0 items-center gap-2">
-          {renaming ? (
-            <ThreadNameInput thread={thread} className="text-foreground" />
-          ) : (
-            <ThreadName
-              name={thread.name}
-              className={cn(
-                "min-w-0 flex-1 overflow-hidden mask-r-from-90% text-sm whitespace-nowrap group-hover/row:text-foreground group-has-[[aria-current=page]]/row:text-foreground",
-                active !== null && active !== workingLook && "font-medium text-foreground",
-              )}
-            />
-          )}
+          <EditableThreadName
+            thread={thread}
+            inputClassName="text-foreground"
+            className={cn(
+              "min-w-0 flex-1 overflow-hidden mask-r-from-90% text-sm whitespace-nowrap group-hover/row:text-foreground group-has-[[aria-current=page]]/row:text-foreground",
+              active !== null && active !== workingLook && "font-medium text-foreground",
+            )}
+          />
           <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
             {active === null && <Age at={thread.createdAt} className="tabular-nums" />}
             <span
@@ -980,7 +961,7 @@ const ThreadRow = memo(function ThreadRow(
   },
 ) {
   const { thread, startedBy, selection } = props
-  const selected = selection?.selected.some(({ id }) => id === thread.id)
+  const selected = selection?.ids.has(thread.id)
   const renaming = useIsRenaming(thread.id)
 
   const replacesStarting = useAtomValue(startingThreadsAtom, (starting) =>
@@ -1004,9 +985,8 @@ const ThreadRow = memo(function ThreadRow(
 
   return (
     <ThreadMenuTrigger
-      threads={selected && selection ? selection.selected : [thread]}
-      settled={selection !== undefined}
-      renaming={renaming}
+      thread={thread}
+      settled={selection?.targetsOf(thread) ?? null}
       render={
         <li
           {...rowAttributes(props, thread.id)}
@@ -1018,7 +998,6 @@ const ThreadRow = memo(function ThreadRow(
     >
       <RowLink
         thread={thread}
-        renaming={renaming}
         data-selected={selected || undefined}
         onClick={(event) => {
           if (!selection) return
@@ -1086,17 +1065,14 @@ const ThreadRow = memo(function ThreadRow(
             )}
           </span>
         </span>
-        {renaming ? (
-          <ThreadNameInput thread={thread} className="font-semibold" />
-        ) : (
-          <ThreadName
-            name={thread.name}
-            className={cn(
-              "truncate text-sm font-semibold",
-              marker === workingLook && "text-muted-foreground",
-            )}
-          />
-        )}
+        <EditableThreadName
+          thread={thread}
+          inputClassName="font-semibold"
+          className={cn(
+            "truncate text-sm font-semibold",
+            marker === workingLook && "text-muted-foreground",
+          )}
+        />
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {sandboxText === null ? (
             <>

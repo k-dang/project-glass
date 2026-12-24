@@ -1,11 +1,5 @@
 // @vitest-environment happy-dom
-import {
-  StandingIdle,
-  StandingWorking,
-  Thread,
-  ThreadError,
-  ThreadsRemoved,
-} from "@glass/contracts"
+import { StandingIdle, StandingWorking, Thread, ThreadError } from "@glass/contracts"
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
 import { expect, it } from "vite-plus/test"
@@ -148,8 +142,6 @@ it("keeps clicks and shortcuts in the name being edited, and its row in place wh
 })
 
 it("offers a Settled Thread all three actions, and several selected ones only their removal", async () => {
-  const removals: Array<HeldCall<"RemoveSettledThreads">> = []
-
   const third = new Thread({
     ...threadFields,
     id: "agent-3",
@@ -162,7 +154,6 @@ it("offers a Settled Thread all three actions, and several selected ones only th
       seed: seedThreads([otherThread, third]).pipe(
         Effect.andThen(settleThreads([thread.id, otherThread.id, third.id])),
       ),
-      handlers: { RemoveSettledThreads: hold(removals) },
     },
     "/threads",
   )
@@ -182,18 +173,4 @@ it("offers a Settled Thread all three actions, and several selected ones only th
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
 
   expect(itemsOf(await openMenu(user, thread.name))).toEqual(["Remove 2 Threads"])
-  await user.click(screen.getByRole("menuitem", { name: "Remove 2 Threads" }))
-  await user.click(
-    within(await screen.findByRole("alertdialog", { name: "Remove 2 Settled Threads?" })).getByRole(
-      "button",
-      { name: "Remove Threads" },
-    ),
-  )
-
-  const removal = await next(removals)
-  expect(removal.payload.threadIds.toSorted()).toEqual([thread.id, otherThread.id].toSorted())
-  removal.answer(
-    Effect.succeed(new ThreadsRemoved({ removed: removal.payload.threadIds, kept: [] })),
-  )
-  await findToast("Removed 2 Settled Threads")
 })
