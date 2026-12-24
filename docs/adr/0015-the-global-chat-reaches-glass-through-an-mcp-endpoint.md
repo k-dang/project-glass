@@ -8,8 +8,11 @@ renderer's.
 Every other Thread working on a branch reaches Glass's tools through its agent host, on this
 device or in a Sandbox (ADR 0007); an Agent review's Thread gets none. A Thread isn't offered the
 user's own lists (PRs, the Queue, To-dos, the Inbox, Activity), recent Events, Inbox requests or
-Agent reviews: they don't serve a Thread's work and would crowd its context, a Thread's
-Subscriptions already bring it Events, and its Agent harness has its own way to ask the user.
+Agent reviews: they don't serve a Thread's work and would crowd its context, and a Thread's
+Subscriptions already bring it Events. A Thread asks the user with a Question instead of an Inbox
+request: Claude Code has its own tool for that, and the host gives pi `ask_user`, which never needs a
+Permission request. Codex by default keeps its own tool off outside its plan mode, which Glass doesn't
+use, so a Codex Thread asks in its reply.
 
 The host serves an MCP endpoint of its own on loopback, with a credential it issues each Thread when
 its agent starts and drops when the agent stops. It handles no tool itself: it relays each call over

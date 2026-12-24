@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-32-187Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-28-52-528Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797469292280,
+              "timestamp": 1798090132767,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -131,7 +131,7 @@
                 },
                 {
                   "name": "mcp__glass__file_issue",
-                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each independent piece of work that needs a Thread, asked for by the user or found within your Mandate, before you create the Thread. A follow-up to work an Issue covers stays on that Issue, even a Done one, and what you can answer or do yourself needs none. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -490,7 +490,7 @@
                 },
                 {
                   "name": "mcp__glass__start_agent_review",
-                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and never asks either: its Permission mode is bypassPermissions.",
+                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -610,7 +610,7 @@
                 },
                 {
                   "name": "mcp__glass__create_thread",
-                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -727,7 +727,7 @@
                 },
                 {
                   "name": "mcp__glass__send_thread_message",
-                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -766,7 +766,7 @@
                 },
                 {
                   "name": "mcp__glass__request_input",
-                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Threads can use {name, path} for images in their own folder. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
+                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -822,51 +822,22 @@
                             "items": {
                               "anyOf": [
                                 {
-                                  "anyOf": [
-                                    {
-                                      "type": "object",
-                                      "properties": {
-                                        "name": {
-                                          "type": "string",
-                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                          "minLength": 1,
-                                          "maxLength": 200
-                                        },
-                                        "markdown": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 100000
-                                        }
-                                      },
-                                      "required": ["name", "markdown"],
-                                      "additionalProperties": true
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                      "minLength": 1,
+                                      "maxLength": 200
                                     },
-                                    {
-                                      "type": "object",
-                                      "properties": {
-                                        "name": {
-                                          "type": "string",
-                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                          "minLength": 1,
-                                          "maxLength": 200
-                                        },
-                                        "mediaType": {
-                                          "type": "string",
-                                          "enum": [
-                                            "image/png",
-                                            "image/jpeg",
-                                            "image/gif",
-                                            "image/webp"
-                                          ]
-                                        },
-                                        "data": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "required": ["name", "mediaType", "data"],
-                                      "additionalProperties": true
+                                    "markdown": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100000
                                     }
-                                  ]
+                                  },
+                                  "required": ["name", "markdown"],
+                                  "additionalProperties": true
                                 },
                                 {
                                   "type": "object",
@@ -877,14 +848,15 @@
                                       "minLength": 1,
                                       "maxLength": 200
                                     },
-                                    "path": {
+                                    "mediaType": {
                                       "type": "string",
-                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                      "minLength": 1,
-                                      "description": "Image file in the calling Thread's folder."
+                                      "enum": ["image/png", "image/jpeg", "image/gif", "image/webp"]
+                                    },
+                                    "data": {
+                                      "type": "string"
                                     }
                                   },
-                                  "required": ["name", "path"],
+                                  "required": ["name", "mediaType", "data"],
                                   "additionalProperties": true
                                 }
                               ]
@@ -1050,7 +1022,7 @@
                 },
                 {
                   "name": "mcp__glass__subscribe",
-                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Don't subscribe unasked, not even to a PR you open. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1079,6 +1051,7 @@
                                 "ChecksFailed",
                                 "ChecksPassed",
                                 "ReviewFeedback",
+                                "UserComment",
                                 "ChangesRequested",
                                 "MergeConflict",
                                 "MergeConflictCleared",
@@ -1088,7 +1061,7 @@
                             },
                             "minItems": 1,
                             "uniqueItems": true,
-                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. Defaults to ChecksFailed, ReviewFeedback, ChangesRequested, MergeConflict."
+                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
                           },
                           {
                             "type": "null"
@@ -1194,7 +1167,7 @@
                 },
                 {
                   "name": "mcp__glass__list_subscriptions",
-                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and its note. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -1231,7 +1204,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797469292280,
+              "timestamp": 1798090132767,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -1257,7 +1230,7 @@
                 },
                 {
                   "name": "mcp__glass__file_issue",
-                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each independent piece of work that needs a Thread, asked for by the user or found within your Mandate, before you create the Thread. A follow-up to work an Issue covers stays on that Issue, even a Done one, and what you can answer or do yourself needs none. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1616,7 +1589,7 @@
                 },
                 {
                   "name": "mcp__glass__start_agent_review",
-                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and never asks either: its Permission mode is bypassPermissions.",
+                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1736,7 +1709,7 @@
                 },
                 {
                   "name": "mcp__glass__create_thread",
-                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1853,7 +1826,7 @@
                 },
                 {
                   "name": "mcp__glass__send_thread_message",
-                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1892,7 +1865,7 @@
                 },
                 {
                   "name": "mcp__glass__request_input",
-                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Threads can use {name, path} for images in their own folder. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
+                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1948,51 +1921,22 @@
                             "items": {
                               "anyOf": [
                                 {
-                                  "anyOf": [
-                                    {
-                                      "type": "object",
-                                      "properties": {
-                                        "name": {
-                                          "type": "string",
-                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                          "minLength": 1,
-                                          "maxLength": 200
-                                        },
-                                        "markdown": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 100000
-                                        }
-                                      },
-                                      "required": ["name", "markdown"],
-                                      "additionalProperties": true
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                      "minLength": 1,
+                                      "maxLength": 200
                                     },
-                                    {
-                                      "type": "object",
-                                      "properties": {
-                                        "name": {
-                                          "type": "string",
-                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                          "minLength": 1,
-                                          "maxLength": 200
-                                        },
-                                        "mediaType": {
-                                          "type": "string",
-                                          "enum": [
-                                            "image/png",
-                                            "image/jpeg",
-                                            "image/gif",
-                                            "image/webp"
-                                          ]
-                                        },
-                                        "data": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "required": ["name", "mediaType", "data"],
-                                      "additionalProperties": true
+                                    "markdown": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100000
                                     }
-                                  ]
+                                  },
+                                  "required": ["name", "markdown"],
+                                  "additionalProperties": true
                                 },
                                 {
                                   "type": "object",
@@ -2003,14 +1947,15 @@
                                       "minLength": 1,
                                       "maxLength": 200
                                     },
-                                    "path": {
+                                    "mediaType": {
                                       "type": "string",
-                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                      "minLength": 1,
-                                      "description": "Image file in the calling Thread's folder."
+                                      "enum": ["image/png", "image/jpeg", "image/gif", "image/webp"]
+                                    },
+                                    "data": {
+                                      "type": "string"
                                     }
                                   },
-                                  "required": ["name", "path"],
+                                  "required": ["name", "mediaType", "data"],
                                   "additionalProperties": true
                                 }
                               ]
@@ -2176,7 +2121,7 @@
                 },
                 {
                   "name": "mcp__glass__subscribe",
-                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Don't subscribe unasked, not even to a PR you open. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -2205,6 +2150,7 @@
                                 "ChecksFailed",
                                 "ChecksPassed",
                                 "ReviewFeedback",
+                                "UserComment",
                                 "ChangesRequested",
                                 "MergeConflict",
                                 "MergeConflictCleared",
@@ -2214,7 +2160,7 @@
                             },
                             "minItems": 1,
                             "uniqueItems": true,
-                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. Defaults to ChecksFailed, ReviewFeedback, ChangesRequested, MergeConflict."
+                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
                           },
                           {
                             "type": "null"
@@ -2320,7 +2266,7 @@
                 },
                 {
                   "name": "mcp__glass__list_subscriptions",
-                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and its note. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -2361,7 +2307,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1797469292279
+              "timestamp": 1798090132764
             }
           }
         },
@@ -2376,7 +2322,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1797469292279
+              "timestamp": 1798090132764
             }
           }
         },
@@ -2404,7 +2350,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469292307
+              "timestamp": 1798090132963
             }
           }
         },
@@ -2523,10 +2469,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469292307,
+              "timestamp": 1798090132963,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 11,
+              "durationMs": 21,
               "thinkingLevel": "off"
             }
           }
@@ -2545,7 +2491,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "572bc085-c1d0-4378-b09a-29627ba02667",
+            "id": "dba4e184-1116-4d15-8dfa-ef8f2245b58e",
             "method": "select",
             "title": "Which greeting?",
             "options": ["Hi", "Hello"]
@@ -2554,7 +2500,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "572bc085-c1d0-4378-b09a-29627ba02667",
+            "id": "dba4e184-1116-4d15-8dfa-ef8f2245b58e",
             "value": "Hello"
           }
         },
@@ -2572,7 +2518,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 1
+            "durationMs": 3
           }
         },
         {
@@ -2589,8 +2535,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 1,
-              "timestamp": 1797469292322
+              "durationMs": 3,
+              "timestamp": 1798090132992
             }
           }
         },
@@ -2608,8 +2554,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 1,
-              "timestamp": 1797469292322
+              "durationMs": 3,
+              "timestamp": 1798090132992
             }
           }
         },
@@ -2647,10 +2593,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469292307,
+              "timestamp": 1798090132963,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 11,
+              "durationMs": 21,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2665,8 +2611,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 1,
-                "timestamp": 1797469292322
+                "durationMs": 3,
+                "timestamp": 1798090132992
               }
             ]
           }
@@ -2700,7 +2646,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469292326
+              "timestamp": 1798090133001
             }
           }
         },
@@ -2804,10 +2750,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797469292326,
+              "timestamp": 1798090133001,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 3,
+              "durationMs": 6,
               "thinkingLevel": "off"
             }
           }
@@ -2841,10 +2787,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797469292326,
+              "timestamp": 1798090133001,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 3,
+              "durationMs": 6,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -2858,7 +2804,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797469292280,
+                "timestamp": 1798090132767,
                 "toolsAdded": [
                   {
                     "name": "ask_user",
@@ -2884,7 +2830,7 @@
                   },
                   {
                     "name": "mcp__glass__file_issue",
-                    "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                    "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each independent piece of work that needs a Thread, asked for by the user or found within your Mandate, before you create the Thread. A follow-up to work an Issue covers stays on that Issue, even a Done one, and what you can answer or do yourself needs none. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3243,7 +3189,7 @@
                   },
                   {
                     "name": "mcp__glass__start_agent_review",
-                    "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and never asks either: its Permission mode is bypassPermissions.",
+                    "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3363,7 +3309,7 @@
                   },
                   {
                     "name": "mcp__glass__create_thread",
-                    "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                    "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3480,7 +3426,7 @@
                   },
                   {
                     "name": "mcp__glass__send_thread_message",
-                    "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                    "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3519,7 +3465,7 @@
                   },
                   {
                     "name": "mcp__glass__request_input",
-                    "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Threads can use {name, path} for images in their own folder. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
+                    "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3575,51 +3521,22 @@
                               "items": {
                                 "anyOf": [
                                   {
-                                    "anyOf": [
-                                      {
-                                        "type": "object",
-                                        "properties": {
-                                          "name": {
-                                            "type": "string",
-                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                            "minLength": 1,
-                                            "maxLength": 200
-                                          },
-                                          "markdown": {
-                                            "type": "string",
-                                            "minLength": 1,
-                                            "maxLength": 100000
-                                          }
-                                        },
-                                        "required": ["name", "markdown"],
-                                        "additionalProperties": true
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                        "minLength": 1,
+                                        "maxLength": 200
                                       },
-                                      {
-                                        "type": "object",
-                                        "properties": {
-                                          "name": {
-                                            "type": "string",
-                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                            "minLength": 1,
-                                            "maxLength": 200
-                                          },
-                                          "mediaType": {
-                                            "type": "string",
-                                            "enum": [
-                                              "image/png",
-                                              "image/jpeg",
-                                              "image/gif",
-                                              "image/webp"
-                                            ]
-                                          },
-                                          "data": {
-                                            "type": "string"
-                                          }
-                                        },
-                                        "required": ["name", "mediaType", "data"],
-                                        "additionalProperties": true
+                                      "markdown": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100000
                                       }
-                                    ]
+                                    },
+                                    "required": ["name", "markdown"],
+                                    "additionalProperties": true
                                   },
                                   {
                                     "type": "object",
@@ -3630,14 +3547,20 @@
                                         "minLength": 1,
                                         "maxLength": 200
                                       },
-                                      "path": {
+                                      "mediaType": {
                                         "type": "string",
-                                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                        "minLength": 1,
-                                        "description": "Image file in the calling Thread's folder."
+                                        "enum": [
+                                          "image/png",
+                                          "image/jpeg",
+                                          "image/gif",
+                                          "image/webp"
+                                        ]
+                                      },
+                                      "data": {
+                                        "type": "string"
                                       }
                                     },
-                                    "required": ["name", "path"],
+                                    "required": ["name", "mediaType", "data"],
                                     "additionalProperties": true
                                   }
                                 ]
@@ -3803,7 +3726,7 @@
                   },
                   {
                     "name": "mcp__glass__subscribe",
-                    "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                    "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Don't subscribe unasked, not even to a PR you open. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3832,6 +3755,7 @@
                                   "ChecksFailed",
                                   "ChecksPassed",
                                   "ReviewFeedback",
+                                  "UserComment",
                                   "ChangesRequested",
                                   "MergeConflict",
                                   "MergeConflictCleared",
@@ -3841,7 +3765,7 @@
                               },
                               "minItems": 1,
                               "uniqueItems": true,
-                              "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. Defaults to ChecksFailed, ReviewFeedback, ChangesRequested, MergeConflict."
+                              "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
                             },
                             {
                               "type": "null"
@@ -3947,7 +3871,7 @@
                   },
                   {
                     "name": "mcp__glass__list_subscriptions",
-                    "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                    "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and its note. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
                     "parameters": {
                       "type": "object",
                       "additionalProperties": false
@@ -3983,7 +3907,7 @@
                     "text": "Ask me which greeting I prefer."
                   }
                 ],
-                "timestamp": 1797469292279
+                "timestamp": 1798090132764
               },
               {
                 "role": "assistant",
@@ -4016,10 +3940,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797469292307,
+                "timestamp": 1798090132963,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 11,
+                "durationMs": 21,
                 "thinkingLevel": "off"
               },
               {
@@ -4033,8 +3957,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 1,
-                "timestamp": 1797469292322
+                "durationMs": 3,
+                "timestamp": 1798090132992
               },
               {
                 "role": "assistant",
@@ -4062,10 +3986,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797469292326,
+                "timestamp": 1798090133001,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 3,
+                "durationMs": 6,
                 "thinkingLevel": "off"
               }
             ],
@@ -4113,7 +4037,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-32-187Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-28-52-528Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

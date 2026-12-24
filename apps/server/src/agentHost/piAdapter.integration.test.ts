@@ -35,6 +35,7 @@ import {
 } from "../../test/adapterSessions"
 import { glassCalls, settled } from "../../test/threadsFixture"
 import {
+  askedIndex,
   type FakeModelDelta,
   type FakeModelRequest,
   type FakeModelSettings,
@@ -668,6 +669,73 @@ it.live(
       assert.include(pretended?.output, "Use Glass's own")
       assert.include(read?.output, "The user denied this tool call.")
     }).pipe(Effect.scoped),
+)
+
+it.live("asks the user in any Permission mode without a Permission request, and carries on", () =>
+  Effect.gen(function* () {
+    const f = yield* piSession("pi-thread-question", {
+      fake: {
+        reply: (input) => {
+          const { length: answered } = input.messages
+            .slice(askedIndex(input) + 1)
+            .filter(({ role }) => role === "tool")
+
+          const question = [
+            { question: "Which greeting?", options: ["Hi", "Hello"] },
+            { question: "Who to greet?" },
+          ][answered]
+
+          return question === undefined
+            ? [{ text: "DONE" }]
+            : [
+                {
+                  toolCall: {
+                    id: `call-${input.messages.length}`,
+                    name: "ask_user",
+                    arguments: question,
+                  },
+                },
+              ]
+        },
+      },
+    })
+
+    const session = yield* f.open(threadId)
+
+    for (const [index, permissionMode] of (
+      ["default", "acceptEdits", "bypassPermissions"] as const
+    ).entries()) {
+      yield* session.configure({ permissionMode })
+      yield* session.send("Go")
+
+      for (const [question, reply] of [
+        ["Which greeting?", { chosen: ["Hello"], text: null }],
+        ["Who to greet?", { chosen: [], text: "Ada" }],
+      ] as const) {
+        const request = waiting(
+          yield* f.until((turns) => {
+            const part = waiting(turns)
+
+            return part !== undefined && firstQuestion(part) === question
+          }),
+        )!
+
+        yield* session.answer(request.requestId, AnswerQuestion.make({ answers: [reply] }))
+      }
+
+      const turn = (yield* f.until(settled(index + 1)))[index]
+      assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+      assert.deepStrictEqual(
+        turn?.parts.filter(isRequestPart).map(({ _tag }) => _tag),
+        ["Question", "Question"],
+      )
+      assert.deepStrictEqual(
+        glassCalls(turn)?.map(({ output }) => output),
+        ["Hello", "Ada"],
+      )
+      assert.equal(lastTextOf(turn), "DONE")
+    }
+  }).pipe(Effect.scoped),
 )
 
 it.live("still asks once pi reloads its extensions, and stops a Turn while a request waits", () =>

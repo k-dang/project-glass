@@ -9,13 +9,15 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "1855b01b-0d46-4636-9d55-ec8dada4a875",
+        "27af5b56-a2aa-4468-b108-109db9115fd4",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
         "<pi-files>/subagent-status.js",
         "--append-system-prompt",
         "<pi-files>/instructions.md",
+        "--extension",
+        "<pi-files>/ask-user.js",
         "--extension",
         "<pi-files>/glass-tools.js"
       ],
@@ -30,7 +32,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "6cd8846b-6de0-4777-afe6-19591dfcb28d",
+            "id": "186b4f59-c370-45b4-a69d-da19faa3857c",
+            "method": "setStatus",
+            "statusKey": "27af5b56-a2aa-4468-b108-109db9115fd4",
+            "statusText": "{}"
+          }
+        },
+        {
+          "in": {
+            "type": "extension_ui_request",
+            "id": "300ee9f1-31e3-47f9-b086-7f6f2e13e930",
             "method": "setStatus",
             "statusKey": "mode",
             "statusText": "\u001b[33mPlan mode\u001b[39m"
@@ -65,7 +76,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-49-556Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-29-11-659Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -84,7 +95,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "af31c7a5-aa92-4874-b426-9f7a643a9ba1",
+            "id": "9076a4ef-f184-42d1-a11e-b34ec53d8234",
             "method": "setStatus",
             "statusKey": "mode"
           }

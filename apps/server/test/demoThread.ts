@@ -32,6 +32,7 @@ import { SqlClient } from "effect/sql"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { PI_QUESTION_TOOL } from "../src/agentHost/piQuestionTool"
 import { SUBMIT_REVIEW_TOOL } from "../src/agentHost/reviewTools"
 import { piTools } from "../src/agentTools"
 import { connectRpcClient } from "../src/rpcSocket"
@@ -207,9 +208,11 @@ const leadUpdateReply = (
 }
 
 const callsIn = (text: string) =>
-  [...text.matchAll(/^call:(\S+) (.+)$/gm)].map(([, name, json]) =>
-    glassTool(name!, decodeToolArguments(json!)),
-  )
+  [...text.matchAll(/^call:(\S+) (.+)$/gm)].map(([, name, json]) => {
+    const args = decodeToolArguments(json!)
+
+    return name === PI_QUESTION_TOOL ? { name, arguments: args } : glassTool(name!, args)
+  })
 
 export const glassToolReply = (
   input: FakeModelRequest,

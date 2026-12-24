@@ -9,13 +9,15 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "e380bd0c-f5c2-4400-bcf4-dd0dca3215af",
+        "b4f9fd0a-4af0-4802-80c4-c12da7e658b4",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
         "<pi-files>/subagent-status.js",
         "--append-system-prompt",
         "<pi-files>/instructions.md",
+        "--extension",
+        "<pi-files>/ask-user.js",
         "--extension",
         "<pi-files>/glass-tools.js"
       ],
@@ -25,6 +27,15 @@
           "out": {
             "type": "get_state",
             "id": "glass-1"
+          }
+        },
+        {
+          "in": {
+            "type": "extension_ui_request",
+            "id": "aae834f3-4e6a-408f-b8c6-d0cc4344a2cd",
+            "method": "setStatus",
+            "statusKey": "b4f9fd0a-4af0-4802-80c4-c12da7e658b4",
+            "statusText": "{}"
           }
         },
         {
@@ -85,7 +96,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-45-742Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-29-22-794Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -129,7 +140,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797469305982,
+              "timestamp": 1798090163542,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -235,6 +246,28 @@
                   "constrainedSampling": {
                     "type": "json_schema",
                     "strict": "prefer"
+                  }
+                },
+                {
+                  "name": "ask_user",
+                  "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "question": {
+                        "type": "string",
+                        "description": "The question, as the user should read it."
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The answers the user can choose from, if any."
+                      }
+                    },
+                    "required": ["question"],
+                    "additionalProperties": false
                   }
                 }
               ]
@@ -248,7 +281,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797469305982,
+              "timestamp": 1798090163542,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -354,6 +387,28 @@
                   "constrainedSampling": {
                     "type": "json_schema",
                     "strict": "prefer"
+                  }
+                },
+                {
+                  "name": "ask_user",
+                  "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "question": {
+                        "type": "string",
+                        "description": "The question, as the user should read it."
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The answers the user can choose from, if any."
+                      }
+                    },
+                    "required": ["question"],
+                    "additionalProperties": false
                   }
                 }
               ]
@@ -371,7 +426,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                 }
               ],
-              "timestamp": 1797469305981
+              "timestamp": 1798090163540
             }
           }
         },
@@ -386,7 +441,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                 }
               ],
-              "timestamp": 1797469305981
+              "timestamp": 1798090163540
             }
           }
         },
@@ -414,7 +469,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469306002
+              "timestamp": 1798090163570
             }
           }
         },
@@ -440,7 +495,7 @@
             "assistantMessageEvent": {
               "type": "toolcall_start",
               "contentIndex": 0,
-              "id": "toolu_01DTTDteU6xdWfa1fciaxesa",
+              "id": "toolu_012mottNHn4Xk56dt2cWtjvR",
               "toolName": "bash"
             }
           }
@@ -488,7 +543,8 @@
                 "total": 0,
                 "totalFromProvider": false
               },
-              "cacheWrite1h": 0
+              "cacheWrite1h": 0,
+              "reasoning": 0
             },
             "assistantMessageEvent": {
               "type": "toolcall_delta",
@@ -514,14 +570,15 @@
                 "total": 0,
                 "totalFromProvider": false
               },
-              "cacheWrite1h": 0
+              "cacheWrite1h": 0,
+              "reasoning": 0
             },
             "assistantMessageEvent": {
               "type": "toolcall_end",
               "contentIndex": 0,
               "toolCall": {
                 "type": "toolCall",
-                "id": "toolu_01DTTDteU6xdWfa1fciaxesa",
+                "id": "toolu_012mottNHn4Xk56dt2cWtjvR",
                 "name": "bash",
                 "arguments": {
                   "command": "echo hi"
@@ -538,7 +595,7 @@
               "content": [
                 {
                   "type": "toolCall",
-                  "id": "toolu_01DTTDteU6xdWfa1fciaxesa",
+                  "id": "toolu_012mottNHn4Xk56dt2cWtjvR",
                   "name": "bash",
                   "arguments": {
                     "command": "echo hi"
@@ -566,10 +623,10 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469306002,
-              "responseId": "gen_01MA0R9Z6HJMQDCP661Z6TD0PC",
+              "timestamp": 1798090163570,
+              "responseId": "gen_01MAK8D17MG3YTVCBY751G9RAH",
               "rawStopReason": "tool_use",
-              "durationMs": 634,
+              "durationMs": 600,
               "thinkingLevel": "medium"
             }
           }
@@ -577,7 +634,7 @@
         {
           "in": {
             "type": "tool_execution_start",
-            "toolCallId": "toolu_01DTTDteU6xdWfa1fciaxesa",
+            "toolCallId": "toolu_012mottNHn4Xk56dt2cWtjvR",
             "toolName": "bash",
             "args": {
               "command": "echo hi"
@@ -587,23 +644,23 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "d83b566d-d706-44b0-80ac-9254b071082f",
+            "id": "f6c4dec7-0724-4202-af45-c4b0a3c66742",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "e380bd0c-f5c2-4400-bcf4-dd0dca3215af{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
+            "placeholder": "b4f9fd0a-4af0-4802-80c4-c12da7e658b4{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "d83b566d-d706-44b0-80ac-9254b071082f",
+            "id": "f6c4dec7-0724-4202-af45-c4b0a3c66742",
             "value": "{\"allowed\":true}"
           }
         },
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "db9c1012-87a3-4fa8-8154-c3c83cc3fd86",
+            "id": "744da367-1923-4f1d-9406-6082b472c848",
             "method": "confirm",
             "title": "Run it?",
             "message": "bash"
@@ -695,7 +752,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "db9c1012-87a3-4fa8-8154-c3c83cc3fd86",
+            "id": "744da367-1923-4f1d-9406-6082b472c848",
             "cancelled": true
           }
         },
@@ -708,13 +765,13 @@
         {
           "in": {
             "type": "tool_execution_end",
-            "toolCallId": "toolu_01DTTDteU6xdWfa1fciaxesa",
+            "toolCallId": "toolu_012mottNHn4Xk56dt2cWtjvR",
             "toolName": "bash",
             "result": {
               "content": [
                 {
                   "type": "text",
-                  "text": "Declined"
+                  "text": "Operation aborted"
                 }
               ],
               "details": {}
@@ -727,17 +784,17 @@
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_01DTTDteU6xdWfa1fciaxesa",
+              "toolCallId": "toolu_012mottNHn4Xk56dt2cWtjvR",
               "toolName": "bash",
               "content": [
                 {
                   "type": "text",
-                  "text": "Declined"
+                  "text": "Operation aborted"
                 }
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797469306642
+              "timestamp": 1798090164181
             }
           }
         },
@@ -746,17 +803,17 @@
             "type": "message_end",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_01DTTDteU6xdWfa1fciaxesa",
+              "toolCallId": "toolu_012mottNHn4Xk56dt2cWtjvR",
               "toolName": "bash",
               "content": [
                 {
                   "type": "text",
-                  "text": "Declined"
+                  "text": "Operation aborted"
                 }
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797469306642
+              "timestamp": 1798090164181
             }
           }
         },
@@ -768,7 +825,7 @@
               "content": [
                 {
                   "type": "toolCall",
-                  "id": "toolu_01DTTDteU6xdWfa1fciaxesa",
+                  "id": "toolu_012mottNHn4Xk56dt2cWtjvR",
                   "name": "bash",
                   "arguments": {
                     "command": "echo hi"
@@ -796,26 +853,26 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469306002,
-              "responseId": "gen_01MA0R9Z6HJMQDCP661Z6TD0PC",
+              "timestamp": 1798090163570,
+              "responseId": "gen_01MAK8D17MG3YTVCBY751G9RAH",
               "rawStopReason": "tool_use",
-              "durationMs": 634,
+              "durationMs": 600,
               "thinkingLevel": "medium"
             },
             "toolResults": [
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_01DTTDteU6xdWfa1fciaxesa",
+                "toolCallId": "toolu_012mottNHn4Xk56dt2cWtjvR",
                 "toolName": "bash",
                 "content": [
                   {
                     "type": "text",
-                    "text": "Declined"
+                    "text": "Operation aborted"
                   }
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797469306642
+                "timestamp": 1798090164181
               }
             ]
           }
@@ -849,9 +906,9 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1797469306645,
-              "errorMessage": "Request aborted",
-              "durationMs": 3,
+              "errorMessage": "This operation was aborted",
+              "timestamp": 1798090164185,
+              "durationMs": 0,
               "thinkingLevel": "medium"
             }
           }
@@ -880,9 +937,9 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1797469306645,
-              "errorMessage": "Request aborted",
-              "durationMs": 3,
+              "errorMessage": "This operation was aborted",
+              "timestamp": 1798090164185,
+              "durationMs": 0,
               "thinkingLevel": "medium"
             }
           }
@@ -911,9 +968,9 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1797469306645,
-              "errorMessage": "Request aborted",
-              "durationMs": 3,
+              "errorMessage": "This operation was aborted",
+              "timestamp": 1798090164185,
+              "durationMs": 0,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -927,7 +984,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797469305982,
+                "timestamp": 1798090163542,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -1034,6 +1091,28 @@
                       "type": "json_schema",
                       "strict": "prefer"
                     }
+                  },
+                  {
+                    "name": "ask_user",
+                    "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "question": {
+                          "type": "string",
+                          "description": "The question, as the user should read it."
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The answers the user can choose from, if any."
+                        }
+                      },
+                      "required": ["question"],
+                      "additionalProperties": false
+                    }
                   }
                 ]
               },
@@ -1045,14 +1124,14 @@
                     "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                   }
                 ],
-                "timestamp": 1797469305981
+                "timestamp": 1798090163540
               },
               {
                 "role": "assistant",
                 "content": [
                   {
                     "type": "toolCall",
-                    "id": "toolu_01DTTDteU6xdWfa1fciaxesa",
+                    "id": "toolu_012mottNHn4Xk56dt2cWtjvR",
                     "name": "bash",
                     "arguments": {
                       "command": "echo hi"
@@ -1080,25 +1159,25 @@
                   "reasoning": 0
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797469306002,
-                "responseId": "gen_01MA0R9Z6HJMQDCP661Z6TD0PC",
+                "timestamp": 1798090163570,
+                "responseId": "gen_01MAK8D17MG3YTVCBY751G9RAH",
                 "rawStopReason": "tool_use",
-                "durationMs": 634,
+                "durationMs": 600,
                 "thinkingLevel": "medium"
               },
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_01DTTDteU6xdWfa1fciaxesa",
+                "toolCallId": "toolu_012mottNHn4Xk56dt2cWtjvR",
                 "toolName": "bash",
                 "content": [
                   {
                     "type": "text",
-                    "text": "Declined"
+                    "text": "Operation aborted"
                   }
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797469306642
+                "timestamp": 1798090164181
               },
               {
                 "role": "assistant",
@@ -1121,9 +1200,9 @@
                   }
                 },
                 "stopReason": "aborted",
-                "timestamp": 1797469306645,
-                "errorMessage": "Request aborted",
-                "durationMs": 3,
+                "errorMessage": "This operation was aborted",
+                "timestamp": 1798090164185,
+                "durationMs": 0,
                 "thinkingLevel": "medium"
               }
             ],
@@ -1208,7 +1287,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-45-742Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-29-22-794Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
