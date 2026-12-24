@@ -202,7 +202,7 @@
                   }
                 },
                 {
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                   "parameters": {
                     "type": "object",
@@ -1350,7 +1350,7 @@
                   }
                 },
                 {
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                   "parameters": {
                     "type": "object",
@@ -3376,7 +3376,7 @@
                     }
                   },
                   {
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                     "parameters": {
                       "type": "object",

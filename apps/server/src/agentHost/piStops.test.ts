@@ -1,0 +1,104 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, it } from "@effect/vitest"
+import type { TurnEnding } from "@glass/contracts"
+import { Deferred, Effect, Predicate } from "effect"
+import { randomUUID } from "node:crypto"
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { vi } from "vite-plus/test"
+import { glassToolsBackend } from "../../test/adapterSessions"
+import { bundledPi } from "../../test/demoThread"
+import { fakeModelProvider } from "../../test/fakeModelProvider"
+import { isolatedHome, stubHome } from "../../test/harness"
+import { piAdapter } from "./piAdapter"
+import { PI_QUESTION_TOOL } from "./piQuestionTool"
+import { lastErrorIn } from "./piRpc"
+
+const registers = (tool: string) => `export default (pi) => pi.registerTool({
+  name: ${JSON.stringify(tool)},
+  label: "Ask",
+  description: "Ask the user",
+  parameters: { type: "object", properties: {} },
+  execute: async () => ({ content: [], details: undefined }),
+})`
+
+const startWithUserExtension = Effect.fnUntraced(function* (source: string) {
+  const home = yield* isolatedHome
+  stubHome(home)
+  vi.stubEnv("PI_OFFLINE", "1")
+  const folder = join(home, "work")
+  mkdirSync(folder)
+  const extension = join(home, "user-extension.js")
+  writeFileSync(extension, source)
+  yield* fakeModelProvider(home, { output: "ok" }, { extensions: [extension] })
+  const { tools } = yield* glassToolsBackend("pi-stops")
+  const adapter = yield* piAdapter(bundledPi)
+  const ending = yield* Deferred.make<TurnEnding>()
+
+  const session = yield* adapter.start({
+    folder,
+    instructions: "Follow the user",
+    thread: randomUUID(),
+    skills: [],
+    tools,
+    turnChanged: () => Effect.void,
+    workingChanged: () => Effect.void,
+    report: (event) =>
+      (Predicate.isTagged(event, "TurnEnded")
+        ? Deferred.succeed(ending, event.ended.ending)
+        : Effect.void
+      ).pipe(Effect.as(false)),
+  })
+
+  return { session, ending: Deferred.await(ending) }
+})
+
+it.live("starts pi when the user's settings already load a tool named ask_user", () =>
+  Effect.gen(function* () {
+    const { session } = yield* startWithUserExtension(registers("ask_user"))
+
+    assert.isFalse(yield* session.stopped)
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+)
+
+it.live("says why pi stopped while it started", () =>
+  Effect.gen(function* () {
+    const failed = yield* startWithUserExtension(registers(PI_QUESTION_TOOL)).pipe(Effect.flip)
+
+    assert.include(failed.message, "pi stopped unexpectedly")
+    assert.include(failed.message, `Tool "${PI_QUESTION_TOOL}" conflicts with`)
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+)
+
+it.live("fails a Turn with only the error pi stopped on, not the rest of its output", () =>
+  Effect.gen(function* () {
+    const { session, ending } = yield* startWithUserExtension(
+      `export default (pi) => pi.registerCommand("crash", {
+  handler: () => {
+    setTimeout(() => { throw new TypeError("no such session") })
+    return new Promise(() => {})
+  },
+})`,
+    )
+
+    yield* session.startTurn("turn-1", {
+      prompt: "/crash",
+      message: "/crash",
+      images: [],
+      context: null,
+    })
+
+    const failed = yield* ending
+    assert.ok(Predicate.isTagged(failed, "Failed"))
+    assert.match(failed.reason, /^pi stopped unexpectedly\. .*: TypeError: no such session$/)
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+)
+
+it("finds the last error in pi's output, and nothing when it wrote only warnings", () => {
+  for (const [output, error] of [
+    ["\u001b[31mError: First\u001b[39m\nError: Second\nHint: Try again.", "Error: Second"],
+    ["No models available. Use /login to log in.", "No models available. Use /login to log in."],
+    ["Warning: No project session found", null],
+  ] as const)
+    assert.equal(lastErrorIn(output), error)
+})

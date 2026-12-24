@@ -33,7 +33,7 @@ export type Input = Data.TaggedEnum<
     Idle: { readonly idle: boolean; readonly generation: number }
     Expired: { readonly requestId: string }
     SteerHandled: { readonly steer: Steer }
-    Exited: {}
+    Exited: { readonly lastError: string | null }
   }
 >
 
@@ -91,8 +91,10 @@ export const dialogQuestion = (dialog: Dialog) =>
     answers: null,
   })
 
-export const stoppedReason =
-  "pi stopped unexpectedly. Check its installation, then send your message again."
+export const stoppedReason = (lastError: string | null) =>
+  lastError === null
+    ? "pi stopped unexpectedly. Check its installation, then send your message again."
+    : `pi stopped unexpectedly. The last error it reported: ${lastError}`
 
 const refusedReason = "pi didn't accept the message. Send it again."
 
@@ -309,8 +311,9 @@ export const step = (
     SteerHandled: ({ steer }) => {
       if (state !== null) showSteer(state, steer)
     },
-    Exited: () => {
-      if (state !== null) loseDelivery(state, TurnFailed.make({ reason: stoppedReason }))
+    Exited: ({ lastError }) => {
+      if (state !== null)
+        loseDelivery(state, stopping ?? TurnFailed.make({ reason: stoppedReason(lastError) }))
     },
   })
 
@@ -343,6 +346,6 @@ export const machine: TurnMachine<TurnState, Input, Command> = {
   step,
   begin: beginTurn,
   startsRun: (input) => Input.$is("Event")(input) && input.event.type === "agent_start",
-  exitInput: Input.Exited(),
-  stoppedReason,
+  exitInput: Input.Exited({ lastError: null }),
+  stoppedReason: stoppedReason(null),
 }

@@ -1,5 +1,18 @@
-import { Deferred, Duration, Effect, Option, Predicate, Queue, Schema, Scope, Stream } from "effect"
+import {
+  Data,
+  Deferred,
+  Duration,
+  Effect,
+  Fiber,
+  Option,
+  Predicate,
+  Queue,
+  Schema,
+  Scope,
+  Stream,
+} from "effect"
 import { ChildProcessSpawner } from "effect/process"
+import { stripVTControlCharacters } from "node:util"
 import { launchCommand } from "../processes"
 import { HostThreadError } from "./protocol"
 import { ToolInput } from "./toolCalls"
@@ -9,6 +22,21 @@ import { warn } from "../diagnosticLog"
 const PI_STALE_LOCK_WAIT = Duration.seconds(30)
 
 const REQUEST_TIMEOUT = Duration.times(PI_STALE_LOCK_WAIT, 2)
+
+const STDERR_TAIL = 4000
+
+const STDERR_DRAIN = Duration.seconds(1)
+
+const MAX_ERROR_CHARS = 500
+
+const ERROR_LINE = /^(?:\w*Error\b.*: |No models available|Stored session working directory).+$/gm
+
+export const lastErrorIn = (stderr: string) =>
+  stripVTControlCharacters(stderr).match(ERROR_LINE)?.at(-1)?.slice(0, MAX_ERROR_CHARS) ?? null
+
+export class PiStopped extends Data.TaggedError("PiStopped")<{
+  readonly lastError: string | null
+}> {}
 
 const ToolResult = Schema.Struct({
   content: Schema.Array(
@@ -153,9 +181,12 @@ export const AvailableCommands = Schema.Struct({
 })
 
 export interface PiRpc {
-  readonly exited: Effect.Effect<void>
+  readonly exited: Effect.Effect<PiStopped>
   readonly send: (command: PiCommand) => Effect.Effect<void>
-  readonly request: <A>(command: PiCommand, schema: Schema.Decoder<A>) => Effect.Effect<A, string>
+  readonly request: <A>(
+    command: PiCommand,
+    schema: Schema.Decoder<A>,
+  ) => Effect.Effect<A, string | PiStopped>
 }
 
 export const startPiRpc = Effect.fnUntraced(function* (
@@ -194,11 +225,12 @@ export const startPiRpc = Effect.fnUntraced(function* (
     )
 
   const outgoing = yield* Queue.unbounded<Uint8Array>()
-  const done = yield* Deferred.make<void>()
-  const pending = new Map<string, Deferred.Deferred<unknown, string>>()
+  const done = yield* Deferred.make<PiStopped>()
+  const pending = new Map<string, Deferred.Deferred<unknown, string | PiStopped>>()
   const encoder = new TextEncoder()
   let nextRequest = 0
-  let exited = false
+  let stopped: PiStopped | undefined
+  let stderrTail = ""
 
   const write = (record: PiCommand & { readonly id?: string }) =>
     Queue.offer(outgoing, encoder.encode(`${JSON.stringify(record)}\n`)).pipe(Effect.asVoid)
@@ -228,9 +260,13 @@ export const startPiRpc = Effect.fnUntraced(function* (
     Effect.forkIn(scope),
   )
 
-  yield* child.stderr.pipe(
+  const stderr = yield* child.stderr.pipe(
     Stream.decodeText(),
-    Stream.runForEach((chunk) => (chunk.trim() === "" ? Effect.void : warn("pi wrote to stderr"))),
+    Stream.runForEach((chunk) => {
+      stderrTail = (stderrTail + chunk).slice(-STDERR_TAIL)
+
+      return chunk.trim() === "" ? Effect.void : warn("pi wrote to stderr")
+    }),
     Effect.ignore,
     Effect.forkIn(scope),
   )
@@ -246,10 +282,11 @@ export const startPiRpc = Effect.fnUntraced(function* (
       Effect.ignore,
     )
 
-    exited = true
+    yield* Fiber.join(stderr).pipe(Effect.timeoutOption(STDERR_DRAIN))
+    stopped = new PiStopped({ lastError: lastErrorIn(stderrTail) })
 
-    for (const waiting of pending.values()) yield* Deferred.fail(waiting, "pi has stopped")
-    yield* Deferred.succeed(done, undefined)
+    for (const waiting of pending.values()) yield* Deferred.fail(waiting, stopped)
+    yield* Deferred.succeed(done, stopped)
   }).pipe(Effect.forkIn(scope))
 
   return {
@@ -257,9 +294,9 @@ export const startPiRpc = Effect.fnUntraced(function* (
     send: write,
     request: <A>(command: PiCommand, schema: Schema.Decoder<A>) =>
       Effect.gen(function* () {
-        if (exited) return yield* Effect.fail("pi has stopped")
+        if (stopped !== undefined) return yield* stopped
         const id = `glass-${++nextRequest}`
-        const response = yield* Deferred.make<unknown, string>()
+        const response = yield* Deferred.make<unknown, string | PiStopped>()
         pending.set(id, response)
         yield* write({ ...command, id })
 

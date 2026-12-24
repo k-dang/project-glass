@@ -11,7 +11,7 @@ user's own lists (PRs, the Queue, To-dos, the Inbox, Activity), recent Events, I
 Agent reviews: they don't serve a Thread's work and would crowd its context, and a Thread's
 Subscriptions already bring it Events. A Thread asks the user with a Question, not an Inbox request,
 and asking never needs a Permission request: Claude Code and Codex have their own tools for it, and the
-host gives pi `ask_user`. Outside plan mode Codex refuses its tool unless a feature it marks as under
+host gives pi `glass_ask_user`. Outside plan mode Codex refuses its tool unless a feature it marks as under
 development is on, so Glass turns that on for its own Threads and tells them to use the tool. A Codex
 without that feature ignores the setting and refuses the tool, which leaves asking in a reply.
 
