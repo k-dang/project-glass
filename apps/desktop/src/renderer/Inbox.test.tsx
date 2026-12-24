@@ -627,6 +627,29 @@ it("moves through a group with the arrow keys, Home and End, opening each item",
   expect(last.getAttribute("aria-selected")).toBe("true")
 })
 
+it("keeps a half-typed answer to an Issue while stepping, and sends it to the Issue's own Lead", async () => {
+  const messages: string[] = []
+
+  const { user } = mount(
+    combined(leading([editingIssue, restartIssue]), {
+      handlers: {
+        SendMessage: ({ threadId, message }) =>
+          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
+      },
+    }),
+    "/inbox",
+  )
+
+  const answer = { name: "Your answer" }
+  await user.click(await screen.findByRole("option", { name: /Edit a Schedule's note/ }))
+  await user.type(screen.getByRole("textbox", answer), "Ask me at noon")
+  await user.click(screen.getByRole("option", { name: /Keep Schedules across a restart/ }))
+  expect(screen.getByRole("textbox", answer)).toHaveProperty("value", "")
+  await user.click(screen.getByRole("option", { name: /Edit a Schedule's note/ }))
+  await user.type(screen.getByRole("textbox", answer), "{Enter}")
+  await waitFor(() => expect(messages).toEqual(["lead-1 For Issue 2: Ask me at noon"]))
+})
+
 it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", async () => {
   const { user } = mount(leading([editingIssue], [editingThread]), `/threads/${desktopLead.id}`)
 

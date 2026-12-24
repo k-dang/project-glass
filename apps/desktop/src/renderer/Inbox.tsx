@@ -7,7 +7,7 @@ import {
   inboxGroups,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Predicate } from "effect"
+import { Match, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Listbox, ListboxItem, ListboxItemIcon } from "@ui-sdk/react/listbox"
 import { ChevronDown, ChevronLeft, ChevronRight, Inbox as InboxIcon } from "lucide-react"
@@ -51,9 +51,11 @@ const draftsAtom = Atom.make((get) => {
       status.value.flatMap((item) => {
         const conversation = inboxItemKey(item)
 
-        const ids = Predicate.isTagged(item, "AgentInput")
-          ? [item.id]
-          : requestsOf(item).map((part) => part.requestId)
+        const ids = Match.value(item).pipe(
+          Match.tag("AgentInput", ({ id }) => [id]),
+          Match.tag("Issue", (issue) => [requestKey(issue)]),
+          Match.orElse((other) => requestsOf(other).map((part) => part.requestId)),
+        )
 
         return ids.map((id) => draftKey(conversation, id))
       }),
