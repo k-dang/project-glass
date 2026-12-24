@@ -79,7 +79,7 @@ function GlassMark() {
   return (
     <svg
       viewBox="0 0 24 24"
-      className={cn("size-5", window.glass.testCopy && "text-test-copy")}
+      className={cn("size-5", window.glass.testCopy && "text-[#f54900]")}
       fill="none"
       stroke="currentColor"
       strokeWidth={2}
