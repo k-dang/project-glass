@@ -144,7 +144,7 @@ export function InlineStatusChips(props: { pullRequest: PullRequest }) {
   )
 }
 
-export type Look = "chip" | "inline"
+type Look = "chip" | "inline"
 
 function ReviewersChip(props: { pullRequest: PullRequest; look: Look }) {
   const { approval, reviewers } = props.pullRequest
@@ -159,15 +159,10 @@ function ReviewersChip(props: { pullRequest: PullRequest; look: Look }) {
   )
 }
 
-export const sortedChecks = (checks: ReadonlyArray<Check>) =>
-  checks.toSorted((a, b) => checkOrder.indexOf(a.state) - checkOrder.indexOf(b.state))
-
 function ChecksChip(props: { pullRequest: PullRequest; look: Look }) {
-  return <ChecksStatusChip checks={props.pullRequest.checks} look={props.look} />
-}
-
-export function ChecksStatusChip(props: { checks: ReadonlyArray<Check>; look: Look }) {
-  const checks = sortedChecks(props.checks)
+  const checks = props.pullRequest.checks.toSorted(
+    (a, b) => checkOrder.indexOf(a.state) - checkOrder.indexOf(b.state),
+  )
 
   return (
     <StatusChip
@@ -192,7 +187,7 @@ function Label(props: { look: Look; children: string }) {
   )
 }
 
-export function StatusChip(props: {
+function StatusChip(props: {
   summary: StatusLabel
   title: string
   details: ReactNode | null
@@ -319,7 +314,7 @@ const mergesUnderWay: Record<MergeUnderWay, HintedSummary> = {
   },
 }
 
-export function MergeUnderWayChip(props: { underWay: MergeUnderWay }) {
+function MergeUnderWayChip(props: { underWay: MergeUnderWay }) {
   return <HintChip summary={mergesUnderWay[props.underWay]} look="chip" />
 }
 

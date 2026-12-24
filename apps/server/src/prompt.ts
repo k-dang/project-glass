@@ -247,7 +247,7 @@ const subscriptionEntry = ({ subscriptionId, subject, note, events }: UpdatedSub
 }
 
 const cutOffLines = ({ messages }: CutOffWork) => [
-  "A Turn of yours was cut off, because Glass or the process that runs its agents stopped. Part of its work may already be done, so check what is before you continue: your Issues and Notes, the Threads you started and what you sent them. Don't start a Thread, send a message or ask for a merge a second time. Then carry on with what is left.",
+  "A Turn of yours was cut off, because Glass or the process that runs its agents stopped. Part of its work may already be done, so check what is before you continue: your Issues and Notes, the Threads you started and what you sent them. Don't start a Thread or send a message a second time. Then carry on with what is left.",
   ...(messages.length === 0
     ? []
     : [
@@ -265,14 +265,9 @@ const cutOffLines = ({ messages }: CutOffWork) => [
       ]),
 ]
 
-const updateBlock = ({ subscriptions, mergeReviews, cutOff }: Update) =>
+const updateBlock = ({ subscriptions, cutOff }: Update) =>
   block("glass_update", [
     ...(cutOff === undefined ? [] : cutOffLines(cutOff)),
-    ...(mergeReviews ?? []).map(({ number, pullRequest, revision, closed }) =>
-      closed
-        ? `Issue ${number}: ${referenceText(pullRequest)} closed without merging. Glass withdrew the request. Decide whether to resume work or close the Issue and update its standing.`
-        : `Review Issue ${number} again. ${referenceText(pullRequest)} changed after you asked for a merge. Glass withdrew the request. Read the latest diff (observed base ${revision.base}, head ${revision.head}). If ready, request a merge at the Revision you reviewed, otherwise send the work back to its Thread.`,
-    ),
     ...subscriptions.map(subscriptionEntry),
   ])
 

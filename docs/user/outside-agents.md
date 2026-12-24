@@ -42,7 +42,7 @@ unanswered ends after 10 minutes.
 
 ## Request input
 
-Threads, the Global chat and Outside agents can call `request_input` with a `title`, optional
+The Global chat and Outside agents can call `request_input` with a `title`, optional
 `message`, a `type` and a required `blocking` flag. Use `question` for a written answer or optional
 `choices`, `approval` for Approve or Deny, `action` for a manual step, and `review` for feedback.
 Approving here answers the agent. Glass still checks permissions, merges and connection grants
@@ -59,11 +59,10 @@ For example, an agent can send a design for review while it continues working.
 }
 ```
 
-You can mix Markdown and images in the same request. A Thread can attach an image from
-its own folder with `{"name":"checkout.png","path":"screenshots/checkout.png"}`. Any agent can
-send an inline image with `name`, `mediaType` and `data`. Use `image/png`, `image/jpeg`, `image/gif`
-or `image/webp` and send raw base64 without a data URL prefix. Each request accepts up to
-four attachments and 8 MiB of image data in total. Send folder reviews separately.
+You can mix Markdown and images in the same request. Send an image inline with `name`, `mediaType`
+and `data`. Use `image/png`, `image/jpeg`, `image/gif` or `image/webp` and send raw base64 without a
+data URL prefix. Each request accepts up to four attachments and 8 MiB of image data in total. Send
+folder reviews separately.
 
 Glass keeps the snapshot as sent. Click an image to zoom, pan or move between images.
 Select a response and optionally add a comment.

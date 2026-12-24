@@ -6,7 +6,6 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type CheckIn,
   type InboxIssue,
-  type InboxMergeAsk,
   type InboxThread,
   type InboxGlobalChat,
   type InboxItem,
@@ -17,15 +16,12 @@ import {
   type InputAttachment,
   type AgentInputAnswer,
   InputText,
-  referenceText,
-  shortSha,
 } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Match } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { memo, type ReactNode, useId, useState } from "react"
-import { GitPullRequest } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
@@ -40,23 +36,11 @@ import { ThreadChat, TranscriptProblem } from "./ThreadView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
 import { IssueReplies } from "./LeadDock"
 import { IssueThreads, useOpenIssue } from "./Leads"
-import { pickedAtom } from "./inboxArea"
-import { InboxMerge } from "./InboxMerge"
-import { MergeAskChecks } from "./MergeEvidence"
-import { MergeAskReport, ThreadReportCard } from "./Report"
-import {
-  contextOf,
-  type InboxAction,
-  inboxItemKey,
-  ItemIcon,
-  Reasons,
-  summaryParts,
-  Waited,
-} from "./inboxItem"
+import { ThreadReportCard } from "./Report"
+import { contextOf, type InboxAction, ItemIcon, Reasons, summaryParts, Waited } from "./inboxItem"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem, settledProblem } from "./problems"
 import { RequestCard } from "./RequestCard"
-import { checksLabels, StatusIcon } from "./status"
 
 interface DetailProps<Item> {
   readonly item: Item
@@ -417,15 +401,14 @@ function ThreadDetail(props: DetailProps<InboxThread> & WithActions) {
 }
 
 function IssueDetail(props: DetailProps<InboxIssue>) {
-  const { lead, number, description, merge, reason } = props.item
+  const { lead, number, description, reason } = props.item
 
   const choices = Match.valueTags(reason, {
-    NeedsYou: (ask) => (ask.merge ? undefined : ask.choices),
+    NeedsYou: (ask) => ask.choices,
     Stalled: () => ["Ask again"],
   })
 
   const navigate = useNavigate()
-  const pick = useAtomSet(pickedAtom)
 
   const openIssue = useOpenIssue(
     lead.id,
@@ -435,62 +418,16 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
   return (
     <DetailShell
       buttons={
-        <>
-          {merge !== null && (
-            <InboxMerge merge={merge} onFailed={() => pick(inboxItemKey(props.item))} />
-          )}
-          <Button
-            variant={merge === null && !choices ? "default" : "outline"}
-            onClick={() => openIssue(number)}
-          >
-            Open {lead.name} at this Issue
-          </Button>
-        </>
+        <Button variant={choices ? "outline" : "default"} onClick={() => openIssue(number)}>
+          Open {lead.name} at this Issue
+        </Button>
       }
     >
       <DetailHeader item={props.item} now={props.now} />
       <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
       {choices && <IssueReplies inInbox issue={props.item} choices={choices} />}
-      {merge !== null && <MergeAsk merge={merge} />}
       <IssueThreads leadId={lead.id} number={number} />
     </DetailShell>
-  )
-}
-
-function MergeAsk(props: { merge: InboxMergeAsk }) {
-  const { pullRequest, revision, threadId } = props.merge
-  const checks = checksLabels[pullRequest.checks]
-
-  return (
-    <section
-      aria-label="Pull request to merge"
-      className="flex flex-col gap-3 rounded-lg border bg-card px-4 py-3 text-sm"
-    >
-      <div className="flex flex-col gap-1">
-        <div className="flex items-start gap-2">
-          <GitPullRequest aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <Link
-            to="/reviews/$owner/$repo/$number"
-            params={pullRequest.ref}
-            className="font-medium text-pretty break-words underline-offset-4 hover:underline"
-          >
-            {pullRequest.title}
-          </Link>
-        </div>
-        <p className="flex flex-wrap items-center gap-x-1.5 pl-6 text-xs text-muted-foreground">
-          <span>
-            {referenceText(pullRequest.ref)} at {shortSha(revision.head)}
-          </span>
-          <span aria-hidden>·</span>
-          <span className="inline-flex items-center gap-1">
-            <StatusIcon status={checks} className="size-3.5" />
-            Checks {checks.label.toLowerCase()}
-          </span>
-        </p>
-      </div>
-      <MergeAskChecks merge={props.merge} />
-      {threadId !== null && <MergeAskReport threadId={threadId} mergeHead={revision.head} />}
-    </section>
   )
 }
 

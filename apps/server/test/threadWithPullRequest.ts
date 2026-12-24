@@ -30,7 +30,7 @@ export const openPullRequest = Effect.fnUntraced(function* (
   f: Fixture,
   thread: Thread,
   number: number,
-  seed: Partial<FakePullRequestSeed>,
+  seed: Partial<FakePullRequestSeed> = {},
 ) {
   const gate = gateOf(number)
   yield* f.transcript(thread.id, holding)
@@ -64,13 +64,12 @@ export const issuePullRequestFor = Effect.fnUntraced(function* (
   fromLead: ReturnType<typeof callsFrom>,
   issue: number,
   number: number,
-  seed: Partial<FakePullRequestSeed> = {},
 ) {
   const created = yield* fromLead(
     glassCall("create_thread", forIssue(`hold:${gateOf(number)}`, issue)),
   )
 
-  return yield* openPullRequest(f, createdBy(created), number, seed)
+  return yield* openPullRequest(f, createdBy(created), number)
 })
 
 export const threadWithPullRequest = Effect.gen(function* () {

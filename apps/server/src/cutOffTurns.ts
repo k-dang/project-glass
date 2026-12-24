@@ -9,7 +9,6 @@ interface PastTurn extends Pick<Turn, "message" | "images" | "context" | "feedba
 
 export interface LostWork extends Pick<Turn, "images" | "feedback"> {
   readonly subscriptions: Update["subscriptions"]
-  readonly mergeReviews: ReadonlyArray<NonNullable<Update["mergeReviews"]>[number]>
   readonly cutOff: CutOffWork
 }
 
@@ -44,19 +43,17 @@ export const lostWork = (sinceLastUpdate: ReadonlyArray<PastTurn>): LostWork | n
       : null
 
   const subscriptions = lostUpdate?.subscriptions ?? []
-  const mergeReviews = lostUpdate?.mergeReviews ?? []
 
   const lost = sinceLastUpdate
     .slice(Math.max(0, sinceLastUpdate.findLastIndex(startedByUser)))
     .filter(wasLost)
 
-  if (lost.length === 0 && subscriptions.length === 0 && mergeReviews.length === 0) return null
+  if (lost.length === 0 && subscriptions.length === 0) return null
 
   const lostWakes = sinceLastUpdate.length === 1 ? (lostUpdate?.cutOff?.inARow ?? 0) : 0
 
   return {
     subscriptions,
-    mergeReviews,
     images: lost.flatMap(({ images }) => images),
     feedback: lost.flatMap(({ feedback }) => feedback),
     cutOff: { inARow: lostWakes + 1, messages: lost.flatMap(messagesOf) },

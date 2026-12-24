@@ -174,7 +174,6 @@ const candidatesPage = (
       author: author(pr.author),
       createdAt: pr.createdAt,
       updatedAt: pr.updatedAt,
-      baseRefOid: pr.base.sha,
       headRefOid: pr.head.sha,
       headRefName: pr.headBranch,
       isCrossRepository: pr.isCrossRepository,
@@ -419,7 +418,6 @@ export const answerListing = (
               : {
                   id: pr.id,
                   state: pr.state,
-                  baseRefOid: pr.base.sha,
                   headRefOid: pr.head.sha,
                   commits: checksNode(pr),
                 }

@@ -1,7 +1,7 @@
 import { useAtom } from "@effect/atom-react"
 import { Equivalence } from "effect"
 import type { Atom } from "effect/reactivity"
-import { useState } from "react"
+import { useLayoutEffect, useState } from "react"
 
 const sameOrder = Equivalence.Array(Equivalence.String)
 
@@ -36,10 +36,13 @@ export function useSelectedKey(
   const [picked, setPicked] = useAtom(pickedAtom)
   const [previous, setPrevious] = useState(keys)
   const selected = nextRemaining(previous, picked, keys)
+  const settled = selected === null || selected === picked
 
-  if (!sameOrder(previous, keys)) setPrevious(keys)
+  if (settled && !sameOrder(previous, keys)) setPrevious(keys)
 
-  if (selected !== null && selected !== picked) setPicked(selected)
+  useLayoutEffect(() => {
+    if (!settled) setPicked(selected)
+  }, [settled, selected, setPicked])
 
   return [selected, setPicked] as const
 }

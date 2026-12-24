@@ -33,7 +33,6 @@ export type Edit =
 interface OpenedPullRequest {
   readonly fake: FakePullRequest
   readonly folder: string
-  readonly heads: Array<string>
 }
 
 const cloneRepository = (repo: string, origin: string, folder: string) => {
@@ -157,7 +156,7 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRep
       changedFiles: changedFiles(folder, base, head),
     })
 
-    opened.set(number, { fake, folder, heads: [head] })
+    opened.set(number, { fake, folder })
   }
 
   return {
@@ -165,31 +164,28 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRep
     clone,
     openPullRequest,
     push: (number: number, message: string, edits: ReadonlyArray<Edit>) => {
-      const { fake, folder, heads } = pullRequest(number)
+      const { fake, folder } = pullRequest(number)
       const head = commit(folder, message, edits)
 
       fake.push({
         head: { sha: head, files: filesAt(folder, head) },
         changedFiles: changedFiles(folder, fake.base.sha, head),
       })
-      heads.push(head)
     },
     merge: (number: number) => {
       const found = opened.get(number)
 
       if (found === undefined) return undefined
 
-      gitIn(found.folder, "push", "--quiet", "origin", `${found.heads.at(-1)!}:main`)
-
       const { id, base, head } = found.fake
+
+      gitIn(found.folder, "push", "--quiet", "origin", `${head.sha}:main`)
 
       return { id, revision: new Revision({ base: base.sha, head: head.sha }) }
     },
     pullRequests: () =>
-      [...opened.values()].map(({ fake, heads }) => ({
+      [...opened.values()].map(({ fake }) => ({
         number: fake.number,
-        base: fake.base.sha,
-        heads,
         merged: fake.state === "MERGED",
       })),
   }

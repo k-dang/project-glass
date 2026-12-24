@@ -20,7 +20,7 @@ _Avoid_: Command palette, quick open (a Command is something an Agent harness ru
 **Inbox**:
 The Area for Questions, Approvals, Reviews and Actions. Stopped on you lists requests that
 block work and failures that need recovery. Waiting on you lists requests that can wait while
-work continues, including merge requests from Leads and Outside agent connection requests.
+work continues, such as Outside agent connection requests.
 Opening a request leaves it pending until resolved.
 _Avoid_: Needs you
 
@@ -216,9 +216,7 @@ Thread's agent does for them. Any Thread can create and message other Threads th
 tools, but never one that asks the user less than it does, and never itself; one in a Sandbox can
 reach only Threads in a Sandbox. A Thread it creates gets its own Permission mode, or the broadest
 its Agent harness offers that asks no less. The one exception is a Lead on auto, which starts and
-messages pi Threads on bypass. By the same rule, only a Thread on this device whose Permission mode
-is bypass can start an Agent review, which runs on this device and asks the user nothing. A Thread
-is not a Session, which is one stretch of the Global chat.
+messages pi Threads on bypass. A Thread is not a Session, which is one stretch of the Global chat.
 _Avoid_: Conversation, chat, bot, box
 
 **Thread's PR**:
@@ -229,11 +227,12 @@ _Avoid_: Linked PR, agent PR
 
 **Standing**:
 What a Thread is doing now, one of five: Waiting on the user, Working on a Turn, Backgrounded (its
-Turn ended and a background task still runs), Idle, or Settled. All but Waiting and Working also
-say how its last Turn ended and whether that is unseen. A Lead's started Thread shows a Failed,
-Cut off or Interrupted ending until its next Turn. The Threads list folds Working Threads, those
-still starting, and Backgrounded ones with no unseen ending, into a Working section; Leads and the
-Threads they started stay under Leads. An Issue has a standing of its own.
+Turn ended, and a background task still runs or has ended and is about to start a Turn), Idle, or
+Settled. All but Waiting and Working also say how its last Turn ended and whether that is unseen. A
+Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
+Threads list folds Working Threads, those still starting, and Backgrounded ones into a Working
+section, but not a Backgrounded one with an unseen Failed, Cut off or Interrupted ending; Leads and
+the Threads they started stay under Leads. An Issue has a standing of its own.
 _Avoid_: Status, state, activity
 
 **Settled**:
@@ -263,7 +262,8 @@ An Update carrying the Events of work the Global chat or a Thread started: it fi
 (a new report, its branch moved past its report, or a Turn someone sent it), failed, asks a
 Question, one of its PRs merged or closed, or, unless the starter is a Lead, it waits on a Permission
 request. A Turn that ends with background tasks still running isn't a finish unless it wrote a new
-Report.
+Report. Messaging a Thread counts as starting work, except when a Thread messages the one that
+started it.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:
@@ -286,20 +286,15 @@ A piece of work a Lead has taken on, with a number, a title and a description in
 follow-up to that work stays on the same Issue, and a request that needs no Thread gets no Issue.
 Every Thread the Lead starts works on one of its Issues. An Issue keeps every PR those Threads have
 had, even after the Threads are removed. The Lead says where each Issue stands: in
-progress, needs the user with what for, or done. When what an Issue needs is a merge, the Lead names
-the PR of one of the Issue's Threads and the Revision it read, and Glass shows beside it the checks
-that ran on the PR and that Thread's Report, flagged when written at another commit. Glass hides that request while one of
-the Issue's Threads with that PR has a Turn running. If the base or head changes, Glass returns the
-Issue to in progress and sends the Lead an Update to review it again. If the PR closes without merging,
-Glass withdraws the request and asks the Lead how to proceed. Once the PR merges,
-Glass marks the Issue done. It is Glass's own record, not a GitHub issue.
+progress, needs the user with what for, or done. An Issue needs the user only for a decision or an answer.
+One whose PR waits for reviews or a merge stays in progress, and the Lead decides what the merge means for it.
+It is Glass's own record, not a GitHub issue.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
 **Stalled**:
 An Issue in progress with nothing working on it: none of its Threads has a Turn running or waiting
-on the user or has an open PR, and its Lead is idle with no one-time Schedule to come. Glass
-also flags a review that ended without a decision once the Lead and the Issue’s Threads are idle,
-even when the PR is still open. The user can ask the Lead to try again.
+on the user or has an open PR, and its Lead is idle with no one-time Schedule to come. The user can
+ask the Lead to try again.
 _Avoid_: Stuck, idle, blocked
 
 **Notes**:

@@ -51,7 +51,7 @@ import { BackgroundGitHubRequest } from "../github/GitHubRequestPolicy"
 import { FollowedRepositories } from "../FollowedRepositories"
 import { LocalCheckouts } from "../LocalCheckouts"
 
-import { forThreads } from "./toolAudience"
+import { forEveryoneButThreads, forThreads } from "./toolAudience"
 import { callingThreadId, McpCaller, type McpCallerIdentity } from "./McpCredentials"
 
 import { Sandboxes } from "../Sandboxes"
@@ -80,26 +80,28 @@ export const readOnly = Context.make(Tool.Readonly, true).pipe(
   Context.add(Tool.OpenWorld, false),
 )
 
+export const readsNotForThreads = readOnly.pipe(Context.merge(forEveryoneButThreads))
+
 const ListPullRequests = Tool.make("list_pull_requests", {
   description:
     "Lists the user's PR lists in Glass: PRs that need their review, their own PRs, and PRs they are reviewing, grouped by followed repository.",
   success: PullRequestListings,
   failure: GlassToolFailure,
-}).annotateMerge(readOnly)
+}).annotateMerge(readsNotForThreads)
 
 const ListQueue = Tool.make("list_queue", {
   description:
     "Lists the PRs in the user's Queue: the PRs they lined up to review next, in order, each with the Revision Glass last saw.",
   success: Schema.Struct({ queue: Schema.Array(QueuedPullRequest) }),
   failure: GlassToolFailure,
-}).annotateMerge(readOnly)
+}).annotateMerge(readsNotForThreads)
 
 const ListToDos = Tool.make("list_to_dos", {
   description:
     "Lists the user's To-dos in Glass, done or not, with their notes. An image is an id and a media type; its file stays on this device.",
   success: Schema.Struct({ toDos: Schema.Array(ToDo) }),
   failure: GlassToolFailure,
-}).annotateMerge(readOnly)
+}).annotateMerge(readsNotForThreads)
 
 const ListRecentActivity = Tool.make("list_recent_activity", {
   description:
@@ -113,7 +115,7 @@ const ListRecentActivity = Tool.make("list_recent_activity", {
   }),
   success: Schema.Struct({ activities: Schema.Array(LoggedActivity), hasMore: Schema.Boolean }),
   failure: GlassToolFailure,
-}).annotateMerge(readOnly)
+}).annotateMerge(readsNotForThreads)
 
 const ListedThread = Schema.Struct({
   thread: Thread,
@@ -132,7 +134,7 @@ const ListThreads = Tool.make("list_threads", {
 
 const ListStartedWork = Tool.make("list_started_work", {
   description:
-    "Lists the Threads and Agent reviews you started, or Threads you messaged, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+    "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
   success: Schema.Struct({ items: Schema.Array(StartedItem) }),
   failure: GlassToolFailure,
 }).annotateMerge(readOnly)
@@ -257,7 +259,7 @@ const CreateThread = Tool.make("create_thread", {
 }).annotateMerge(acting)
 
 const SendThreadMessage = Tool.make("send_thread_message", {
-  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
+  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",
@@ -306,11 +308,11 @@ const ReadAgentReview = Tool.make("read_agent_review", {
   parameters: Schema.Struct({ pullRequest: PullRequestRef }),
   success: AgentReviewState,
   failure: GlassToolFailure,
-}).annotateMerge(readOnly)
+}).annotateMerge(readsNotForThreads)
 
 const StartAgentReview = Tool.make("start_agent_review", {
   description:
-    "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and never asks either: its Permission mode is bypassPermissions.",
+    "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one.",
   parameters: Schema.Struct({
     pullRequest: PullRequestRef,
     revision: Revision.annotate({
@@ -319,7 +321,7 @@ const StartAgentReview = Tool.make("start_agent_review", {
   }),
   success: AgentReviewState,
   failure: GlassToolFailure,
-}).annotateMerge(acting)
+}).annotateMerge(acting.pipe(Context.merge(forEveryoneButThreads)))
 
 export const GlassTools = Toolkit.make(
   ListPullRequests,
@@ -602,17 +604,9 @@ export const GlassToolHandlers = GlassTools.toLayer(
       read_agent_review: ({ pullRequest }) =>
         first(agentReviews.watch(pullRequest)).pipe(Effect.mapError(explained)),
       start_agent_review: ({ pullRequest, revision }) =>
-        Effect.gen(function* () {
-          const starter = yield* callingThreadId
-
-          if (Option.isSome(starter)) yield* threads.refuseReviewFrom(starter.value)
-
-          yield* recordedFor(agentReviews.start(pullRequest, revision), (recorded, since) =>
-            startedWork.startedAgentReview(recorded, pullRequest, since),
-          )
-
-          return yield* first(agentReviews.watch(pullRequest))
-        }).pipe(Effect.mapError(explained)),
+        recordedFor(agentReviews.start(pullRequest, revision), (starter, since) =>
+          startedWork.startedAgentReview(starter, pullRequest, since),
+        ).pipe(Effect.andThen(first(agentReviews.watch(pullRequest))), Effect.mapError(explained)),
       list_thread_places: () =>
         Effect.gen(function* () {
           return {

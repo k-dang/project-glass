@@ -7,6 +7,7 @@ A Thread's composer keeps working while its Turn runs. Sending then Queues the m
 - `composer-queue` Queues messages sent while a Turn runs and starts them in order as Turns end.
 - `composer-steer` puts a ⌘Enter message into the running Turn, shown as a Steer.
 - `composer-stop` ends the Turn stopped, keeps the Queued messages waiting, and puts back an unsent Steer.
+- `composer-background` keeps a Thread in the Working section while a background task runs between Turns.
 - `composer-send-now` and `composer-cancel` start or drop a waiting Queued message.
 
 ## How to get to it (user POV)
@@ -26,6 +27,7 @@ Preconditions:
 - **Steer (`composer-steer`).** In a slow Turn on `Look around the repository`, `type` a message and `press --key Enter --meta`, then `wait --text "Steered" --timeout 40000` (the slow reply finishes first) and capture `steered`: "Steered" sits over the message inside the Turn. `wait --text "Got it: “<message>”"` for its answer. Once the Turn ends, its work, the Steer included, folds behind `button "Worked for <n>s"`.
 - **Stop (`composer-stop`).** On `Inspect the repository layout`, Queue one message, Steer another, `click --role button --name "Stop"`, `wait --text "Queued · Waiting until you send"`, and capture `stopped`: the Turn reads "Stopped after …" and the Steer is the first Queued message.
 - **Send now and Cancel.** `click --role button --name "Send now: <message>"` (only after Stop) or `"Cancel: <message>"`; Send now starts a Turn with that message, which ends with `button "Worked for <n>s"` above its reply.
+- **Background work (`composer-background`).** With the Working section open, open `Check for outdated dependencies`, a Claude Code Thread, send "Run `sleep 20` in the background", then open `Look around the repository`. The first Thread stays in `region "Working"`, marked Working, after its Turn ends. About 20 seconds later the command ends and starts a Turn; once that Turn ends, the Thread is back in `region "Local"`, marked Finished.
 - **Proof.** A snapshot and screenshot of each state; `region "Queued messages"` in the snapshot lists the Send now and Cancel buttons that the screenshot shows only on hover.
 
 ## Gotchas

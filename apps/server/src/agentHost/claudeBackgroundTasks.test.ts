@@ -1,5 +1,6 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk"
 import { assert, it } from "@effect/vitest"
+import { sdkMessage } from "../../test/sdkMessage"
 import { DateTime } from "effect"
 import {
   backgroundActivity,
@@ -7,10 +8,6 @@ import {
   noBackgroundTasks,
   trackBackgroundTasks,
 } from "./claudeBackgroundTasks"
-
-// SAFETY: each message carries only the fields the tracker reads; Claude Code sends many more.
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-unsafe-dictionary-type -- See SAFETY above.
-const sdk = (fields: Readonly<Record<string, unknown>>) => fields as SDKMessage
 
 const minute = (n: number) => DateTime.makeUnsafe(n * 60_000)
 
@@ -20,7 +17,7 @@ const follow = (...messages: ReadonlyArray<SDKMessage>) =>
     noBackgroundTasks,
   )
 
-const listed = sdk({
+const listed = sdkMessage({
   type: "system",
   subtype: "background_tasks_changed",
   tasks: [
@@ -32,7 +29,7 @@ const listed = sdk({
   ],
 })
 
-const started = sdk({
+const started = sdkMessage({
   type: "system",
   subtype: "task_started",
   task_id: "1",
@@ -71,7 +68,7 @@ it("lists running background subagents and commands with the tool calls that sta
 it("reports the work a notification ends and stops showing it", () => {
   const tracked = trackBackgroundTasks(
     follow(listed, started),
-    sdk({ type: "system", subtype: "task_notification", task_id: "1", status: "stopped" }),
+    sdkMessage({ type: "system", subtype: "task_notification", task_id: "1", status: "stopped" }),
     minute(2),
   )
 

@@ -9,13 +9,15 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "9a2fef20-7295-4687-aa1c-4590effc133b",
+        "3fc56718-9643-4e88-9a07-2a4ebb85652b",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
         "<pi-files>/subagent-status.js",
         "--append-system-prompt",
         "<pi-files>/instructions.md",
+        "--extension",
+        "<pi-files>/ask-user.js",
         "--extension",
         "<pi-files>/glass-tools.js"
       ],
@@ -25,6 +27,15 @@
           "out": {
             "type": "get_state",
             "id": "glass-1"
+          }
+        },
+        {
+          "in": {
+            "type": "extension_ui_request",
+            "id": "55d7e6cd-127e-4809-aa06-9a216f4919c0",
+            "method": "setStatus",
+            "statusKey": "3fc56718-9643-4e88-9a07-2a4ebb85652b",
+            "statusText": "{}"
           }
         },
         {
@@ -85,7 +96,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-26-085Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-28-49-307Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -212,7 +223,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797469286219,
+              "timestamp": 1798090129800,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -318,6 +329,28 @@
                   "constrainedSampling": {
                     "type": "json_schema",
                     "strict": "prefer"
+                  }
+                },
+                {
+                  "name": "ask_user",
+                  "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "question": {
+                        "type": "string",
+                        "description": "The question, as the user should read it."
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The answers the user can choose from, if any."
+                      }
+                    },
+                    "required": ["question"],
+                    "additionalProperties": false
                   }
                 }
               ]
@@ -331,7 +364,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797469286219,
+              "timestamp": 1798090129800,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -437,6 +470,28 @@
                   "constrainedSampling": {
                     "type": "json_schema",
                     "strict": "prefer"
+                  }
+                },
+                {
+                  "name": "ask_user",
+                  "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "question": {
+                        "type": "string",
+                        "description": "The question, as the user should read it."
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The answers the user can choose from, if any."
+                      }
+                    },
+                    "required": ["question"],
+                    "additionalProperties": false
                   }
                 }
               ]
@@ -454,7 +509,7 @@
                   "text": "Reply with exactly: FIRST"
                 }
               ],
-              "timestamp": 1797469286218
+              "timestamp": 1798090129797
             }
           }
         },
@@ -469,7 +524,7 @@
                   "text": "Reply with exactly: FIRST"
                 }
               ],
-              "timestamp": 1797469286218
+              "timestamp": 1798090129797
             }
           }
         },
@@ -497,7 +552,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469286239
+              "timestamp": 1798090129997
             }
           }
         },
@@ -543,8 +598,7 @@
                 "total": 0,
                 "totalFromProvider": false
               },
-              "cacheWrite1h": 0,
-              "reasoning": 0
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
               "type": "text_delta",
@@ -570,8 +624,7 @@
                 "total": 0,
                 "totalFromProvider": false
               },
-              "cacheWrite1h": 0,
-              "reasoning": 0
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
               "type": "text_end",
@@ -612,10 +665,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797469286239,
-              "responseId": "gen_01MA0R9BX2Q92YR2T0DT27EMDH",
+              "timestamp": 1798090129997,
+              "responseId": "gen_01MAK8C0E92RYWDY4RQ9KWXXMY",
               "rawStopReason": "end_turn",
-              "durationMs": 505,
+              "durationMs": 462,
               "thinkingLevel": "high"
             }
           }
@@ -652,10 +705,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797469286239,
-              "responseId": "gen_01MA0R9BX2Q92YR2T0DT27EMDH",
+              "timestamp": 1798090129997,
+              "responseId": "gen_01MAK8C0E92RYWDY4RQ9KWXXMY",
               "rawStopReason": "end_turn",
-              "durationMs": 505,
+              "durationMs": 462,
               "thinkingLevel": "high"
             },
             "toolResults": []
@@ -669,7 +722,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797469286219,
+                "timestamp": 1798090129800,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -776,6 +829,28 @@
                       "type": "json_schema",
                       "strict": "prefer"
                     }
+                  },
+                  {
+                    "name": "ask_user",
+                    "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "question": {
+                          "type": "string",
+                          "description": "The question, as the user should read it."
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The answers the user can choose from, if any."
+                        }
+                      },
+                      "required": ["question"],
+                      "additionalProperties": false
+                    }
                   }
                 ]
               },
@@ -787,7 +862,7 @@
                     "text": "Reply with exactly: FIRST"
                   }
                 ],
-                "timestamp": 1797469286218
+                "timestamp": 1798090129797
               },
               {
                 "role": "assistant",
@@ -818,10 +893,10 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1797469286239,
-                "responseId": "gen_01MA0R9BX2Q92YR2T0DT27EMDH",
+                "timestamp": 1798090129997,
+                "responseId": "gen_01MAK8C0E92RYWDY4RQ9KWXXMY",
                 "rawStopReason": "end_turn",
-                "durationMs": 505,
+                "durationMs": 462,
                 "thinkingLevel": "high"
               }
             ],
@@ -898,7 +973,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-26-085Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-28-49-307Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,
@@ -1029,7 +1104,7 @@
                   "text": "Reply with exactly: SECOND"
                 }
               ],
-              "timestamp": 1797469286752
+              "timestamp": 1798090130470
             }
           }
         },
@@ -1044,7 +1119,7 @@
                   "text": "Reply with exactly: SECOND"
                 }
               ],
-              "timestamp": 1797469286752
+              "timestamp": 1798090130470
             }
           }
         },
@@ -1072,7 +1147,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469286755
+              "timestamp": 1798090130475
             }
           }
         },
@@ -1185,10 +1260,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797469286755,
-              "responseId": "gen_01MA0R9CCAVZ0DB6QMY3WDG523",
+              "timestamp": 1798090130475,
+              "responseId": "gen_01MAK8C0WJQV23M15YARRNDTJN",
               "rawStopReason": "end_turn",
-              "durationMs": 420,
+              "durationMs": 649,
               "thinkingLevel": "medium"
             }
           }
@@ -1225,10 +1300,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797469286755,
-              "responseId": "gen_01MA0R9CCAVZ0DB6QMY3WDG523",
+              "timestamp": 1798090130475,
+              "responseId": "gen_01MAK8C0WJQV23M15YARRNDTJN",
               "rawStopReason": "end_turn",
-              "durationMs": 420,
+              "durationMs": 649,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -1246,7 +1321,7 @@
                     "text": "Reply with exactly: SECOND"
                   }
                 ],
-                "timestamp": 1797469286752
+                "timestamp": 1798090130470
               },
               {
                 "role": "assistant",
@@ -1277,10 +1352,10 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1797469286755,
-                "responseId": "gen_01MA0R9CCAVZ0DB6QMY3WDG523",
+                "timestamp": 1798090130475,
+                "responseId": "gen_01MAK8C0WJQV23M15YARRNDTJN",
                 "rawStopReason": "end_turn",
-                "durationMs": 420,
+                "durationMs": 649,
                 "thinkingLevel": "medium"
               }
             ],
@@ -1357,7 +1432,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-26-085Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-28-49-307Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

@@ -57,7 +57,7 @@ export const waitingRequests = (waiting: InboxThread | undefined): ReadonlyArray
     Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],
   ) ?? []
 
-export const isWaitingOnYou = Predicate.isTagged("Waiting")
+const isWaitingOnYou = Predicate.isTagged("Waiting")
 
 export const isBusy = (standing: ThreadStanding) =>
   Predicate.isTagged(standing, "Working") || Predicate.isTagged(standing, "Backgrounded")
@@ -72,23 +72,17 @@ export const markerOf = (standing: ThreadStanding): StatusLabel | null => {
 
   const unseen = unseenEndOf(standing)
 
-  if (unseen !== null) return turnEndingLooks[unseen.ending._tag]
+  if (isBusy(standing) && (unseen === null || Predicate.isTagged(unseen.ending, "Done")))
+    return workingLook
 
-  return isBusy(standing) ? workingLook : null
+  return unseen === null ? null : turnEndingLooks[unseen.ending._tag]
 }
 
 export const activeLookOf = (standing: ThreadStanding): StatusLabel | null => {
-  const marker = markerOf(standing)
-
-  if (marker !== null && marker !== turnEndingLooks.Done) return marker
-
-  if (isBusy(standing)) return workingLook
-
   const ended = endedOf(standing)
+  const look = markerOf(standing) ?? (ended && turnEndingLooks[ended.ending._tag])
 
-  return ended === null || Predicate.isTagged(ended.ending, "Done")
-    ? null
-    : turnEndingLooks[ended.ending._tag]
+  return look === turnEndingLooks.Done ? null : look
 }
 
 export const lookOf = (

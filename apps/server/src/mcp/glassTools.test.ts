@@ -1,7 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
+import { PI_CLIENT_NAME } from "../agentHost/piGlassTools"
 import { GlobalChatCaller } from "./McpCredentials"
+import { RELAY_CLIENT_NAME } from "./toolAudience"
 import { PullRequestRef, Revision } from "@glass/contracts"
-import { Effect, Schema } from "effect"
+import { Effect, type Redacted, Schema } from "effect"
 import { type FakeGitHubRequest, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
 import { savedQueue, startBackend } from "../../test/harness"
@@ -51,6 +53,11 @@ const startGlass = Effect.gen(function* () {
 
   return { ...backend, github, requests, pr, mcp, call: mcp.call }
 })
+
+const namesOffered = ({ request }: Effect.Success<ReturnType<typeof connectMcp>>) =>
+  request("tools/list", {}).response.pipe(
+    Effect.map((response) => listedTools(response).map(({ name }) => name)),
+  )
 
 describe("Glass tools over MCP", () => {
   it.live("reads a PR at a Revision without recording an opening or changing the Queue", () =>
@@ -161,6 +168,45 @@ describe("Glass tools over MCP", () => {
   )
 
   it.live(
+    "offers the user's lists, input and review tools to every caller but Threads' hosts",
+    () =>
+      Effect.gen(function* () {
+        const { baseUrl, mcpCredentials, outsideAgents } = yield* startGlass
+
+        const globalChat = yield* mcpCredentials.issue(
+          GlobalChatCaller.make({ globalChatId: "global-chat", sessionId: "global-session" }),
+        )
+
+        const offered = (bearer: Redacted.Redacted, clientName: string) =>
+          connectMcp(baseUrl, bearer, clientName).pipe(Effect.flatMap(namesOffered))
+
+        const notForThreads = [
+          "list_pull_requests",
+          "list_queue",
+          "list_to_dos",
+          "list_recent_activity",
+          "read_agent_review",
+          "start_agent_review",
+          "list_inbox",
+          "request_input",
+          "get_input_result",
+          "list_recent_events",
+        ]
+
+        const outsideAgent = yield* outsideAgents.issue("Claude Code")
+        const toThreads = yield* offered(globalChat, RELAY_CLIENT_NAME)
+
+        assert.includeMembers(yield* offered(globalChat, PI_CLIENT_NAME), notForThreads)
+        assert.includeMembers(yield* offered(outsideAgent, "Claude Code"), notForThreads)
+        assert.include(toThreads, "list_threads")
+        assert.deepStrictEqual(
+          toThreads.filter((name) => notForThreads.includes(name)),
+          [],
+        )
+      }),
+  )
+
+  it.live(
     "offers the Subscription tools to Threads' hosts and the Global chat's pi alone, and refuses an Outside agent posing as one",
     () =>
       Effect.gen(function* () {
@@ -181,11 +227,9 @@ describe("Glass tools over MCP", () => {
           "glass-agent-host",
         )
 
-        const offered = ({ request }: typeof mcp) =>
-          request("tools/list", {}).response.pipe(
-            Effect.map((response) =>
-              listedTools(response).flatMap(({ name }) => (name.includes("subscri") ? [name] : [])),
-            ),
+        const offered = (connected: typeof mcp) =>
+          namesOffered(connected).pipe(
+            Effect.map((names) => names.filter((name) => name.includes("subscri"))),
           )
 
         const result = yield* posing.call(

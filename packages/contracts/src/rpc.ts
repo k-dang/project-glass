@@ -262,13 +262,11 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("WatchPullRequestStatus", {
     payload: {
       pullRequestId: Schema.String,
-      workspace: Schema.NullOr(
-        Schema.Struct({
-          revision: Revision,
-          updatedAt: Schema.DateTimeUtcFromString,
-          requestedReviewers: Schema.Array(Schema.String),
-        }),
-      ),
+      workspace: Schema.Struct({
+        revision: Revision,
+        updatedAt: Schema.DateTimeUtcFromString,
+        requestedReviewers: Schema.Array(Schema.String),
+      }),
     },
     success: Schema.Struct({ status: Schema.NullOr(PullRequestStatus), changed: Schema.Boolean }),
     stream: true,
@@ -323,12 +321,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: SubmitReviewError,
   }),
   Rpc.make("MergePullRequest", {
-    payload: {
-      pullRequestId: Schema.String,
-      pullRequest: PullRequestRef,
-      revision: Revision,
-      action: MergeAction,
-    },
+    payload: { pullRequestId: Schema.String, revision: Revision, action: MergeAction },
     error: MergePullRequestError,
   }),
   Rpc.make("ReplyToReviewThread", {

@@ -380,6 +380,7 @@ export class Threads extends Context.Service<
       issue: number | null,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
+    readonly startedBy: (threadId: string) => Effect.Effect<string | null>
     readonly leadOf: (threadId: string) => Effect.Effect<Option.Option<string>>
     readonly changeLead: (
       threadId: string,
@@ -392,9 +393,6 @@ export class Threads extends Context.Service<
     readonly dropReviewCheckout: (
       threadId: string,
     ) => Effect.Effect<void, ThreadNotFound | ThreadBusy | ThreadError>
-    readonly refuseReviewFrom: (
-      threadId: string,
-    ) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly send: (
       threadId: string,
       input: SentMessage,
@@ -1192,21 +1190,6 @@ export class Threads extends Context.Service<
         })
       })
 
-      const refuseReviewFrom = Effect.fn("Threads.refuseReviewFrom")(function* (threadId: string) {
-        const starter = (yield* find(threadId)).thread
-
-        yield* refuseReach(
-          starter,
-          { place: localPlace, permissionMode: "bypassPermissions" },
-          {
-            leavesSandbox:
-              "An Agent review runs on this device, so a Thread in a Sandbox can't start one. Ask the user to.",
-            asksLess:
-              "An Agent review asks the user less than you do, so you can't start one. Ask the user to.",
-          },
-        )
-      })
-
       const findWritable = (threadId: string) =>
         find(threadId).pipe(Effect.tap(() => sandboxes.refuseIfGone(threadId)))
 
@@ -1818,6 +1801,8 @@ export class Threads extends Context.Service<
         createLead,
         createFrom,
         findLead,
+        startedBy: (threadId) =>
+          rowFor(threadId).pipe(Effect.map((row) => row?.thread.startedBy ?? null)),
         leadOf,
         changeLead,
         createForReview,
@@ -1829,7 +1814,6 @@ export class Threads extends Context.Service<
           ),
         ),
         dropReviewCheckout,
-        refuseReviewFrom,
         send,
         sendFrom,
         answerFrom,

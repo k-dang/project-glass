@@ -9,6 +9,8 @@ import { scriptedCall, sseEvent } from "./fakeAnthropic"
 import { sendChunks } from "./fakeModelProvider"
 import { listenLocally } from "./ports"
 
+const QUESTION_TOOL = "request_user_input"
+
 const Content = Schema.Array(Schema.Struct({ text: Schema.optional(Schema.String) }))
 
 const Item = Schema.Struct({
@@ -43,12 +45,14 @@ const replyTo = ({ input }: typeof Request.Type): Answer => {
       ? { text: slowReply, delay: 300 }
       : { text: `Fake reply to: ${words}` }
 
-  return {
-    script:
-      "command" in call
-        ? `text((await tools.exec_command(${JSON.stringify({ cmd: call.command })})).output)`
-        : `text(await tools.${GLASS_TOOLS_MCP_PREFIX}${call.glassTool}(${JSON.stringify(call.input)}))`,
-  }
+  if ("command" in call)
+    return {
+      script: `text((await tools.exec_command(${JSON.stringify({ cmd: call.command })})).output)`,
+    }
+
+  const prefix = call.glassTool === QUESTION_TOOL ? "message_user__" : GLASS_TOOLS_MCP_PREFIX
+
+  return { script: `text(await tools.${prefix}${call.glassTool}(${JSON.stringify(call.input)}))` }
 }
 
 const outputEvents = (id: string, answer: Answer) => {

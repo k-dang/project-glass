@@ -12,9 +12,6 @@ import {
   InputText,
 } from "@glass/contracts"
 import { Duration, Effect, Exit, Fiber, Predicate, Redacted, Scope } from "effect"
-import { writeFile } from "node:fs/promises"
-import { join } from "node:path"
-import { calledBy, glassCall, settled, threadsFixture } from "../../test/threadsFixture"
 import { withGatedDeadline } from "../../test/deadlines"
 import { startBackend } from "../../test/harness"
 import { inboxWhen } from "../../test/inboxWhen"
@@ -354,37 +351,6 @@ describe("request_input", () => {
     }),
   )
 
-  it.live("withdraws a stopped turn's question and accepts the next turn's request", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const thread = yield* f.start()
-      yield* f.transcript(thread.id, settled(1))
-
-      const send = (title: string) =>
-        f.send(thread.id, glassCall("request_input", { type: "question", blocking: true, title }))
-
-      yield* send("First choice?")
-      yield* inboxWhen(f.client, (items) =>
-        outside(items).some((item) => item.title === "First choice?"),
-      )
-      yield* f.client.StopTurn({ threadId: thread.id })
-      yield* f.transcript(thread.id, settled(2))
-      yield* send("Next choice?")
-
-      const [request] = outside(
-        yield* inboxWhen(f.client, (items) =>
-          outside(items).some((item) => item.title === "Next choice?"),
-        ),
-      )
-
-      assert.ok(request)
-      assert.equal(request.title, "Next choice?")
-      yield* f.client.AnswerAgentInput({ id: request.id, answer: InputText.make({ text: "Yes" }) })
-      yield* f.transcript(thread.id, settled(3))
-      assert.isEmpty(outside(yield* inboxWhen(f.client, () => true)))
-    }),
-  )
-
   it.live("withdraws an unanswered review when the Global chat starts fresh", () =>
     Effect.gen(function* () {
       const { baseUrl, client, globalChat, mcpCredentials } = yield* startBackend({})
@@ -407,39 +373,7 @@ describe("request_input", () => {
     }),
   )
 
-  it.live("snapshots an image from the calling Thread folder", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const thread = yield* f.start()
-      yield* f.transcript(thread.id, settled(1))
-
-      const data =
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-
-      const path = join(f.worktree(thread.id), "screen.png")
-      yield* Effect.promise(() => writeFile(path, Buffer.from(data, "base64")))
-      yield* f.send(
-        thread.id,
-        glassCall("request_input", {
-          type: "review",
-          title: "Review screen",
-          blocking: false,
-          attachments: [{ name: "screen.png", path }],
-        }),
-      )
-      const turn = calledBy((yield* f.transcript(thread.id, settled(2))).at(-1))
-      assert.equal(turn.status, "done", turn.text)
-      yield* Effect.promise(() => writeFile(path, "changed"))
-      const [review] = outside(yield* inboxWhen(f.client, (items) => outside(items).length === 1))
-      assert.ok(review)
-      assert.deepStrictEqual(review.attachments, [{ name: "screen.png" }])
-      assert.deepStrictEqual(yield* f.client.GetInputAttachments({ id: review.id }), [
-        { name: "screen.png", mediaType: "image/png", data },
-      ])
-    }),
-  )
-
-  it.live("rejects invalid images and external file paths before publishing", () =>
+  it.live("rejects an invalid image before publishing", () =>
     Effect.gen(function* () {
       const { client, mcp } = yield* start
       const request = { type: "review", title: "Review screen", blocking: false }
@@ -451,12 +385,6 @@ describe("request_input", () => {
 
       assert.isTrue(invalid.isError)
 
-      const local = yield* mcp.call("request_input", {
-        ...request,
-        attachments: [{ name: "a.png", path: "a.png" }],
-      })
-
-      assert.isTrue(local.isError)
       assert.isEmpty(outside(yield* inboxWhen(client, () => true)))
     }),
   )

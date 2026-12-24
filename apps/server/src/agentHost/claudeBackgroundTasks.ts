@@ -5,9 +5,14 @@ import type { DateTime } from "effect"
 export interface BackgroundTasks {
   readonly unendedById: ReadonlyMap<string, BackgroundTask>
   readonly runningIds: ReadonlyArray<string>
+  readonly awaitingTurn: { readonly sentToModel: boolean } | null
 }
 
-export const noBackgroundTasks: BackgroundTasks = { unendedById: new Map(), runningIds: [] }
+export const noBackgroundTasks: BackgroundTasks = {
+  unendedById: new Map(),
+  runningIds: [],
+  awaitingTurn: null,
+}
 
 const kinds = new Map<string, BackgroundWork["kind"]>([
   ["local_agent", "subagent"],
@@ -61,6 +66,11 @@ export const trackBackgroundTasks = (
   message: SDKMessage,
   now: DateTime.Utc,
 ): Tracked => {
+  if (message.type === "result")
+    return unchanged(
+      tasks.awaitingTurn?.sentToModel === true ? { ...tasks, awaitingTurn: null } : tasks,
+    )
+
   if (message.type !== "system") return unchanged(tasks)
 
   switch (message.subtype) {
@@ -89,7 +99,7 @@ export const trackBackgroundTasks = (
         runningIds.push(frame.task_id)
       }
 
-      return { tasks: { unendedById, runningIds }, ended: null }
+      return { tasks: { ...tasks, unendedById, runningIds }, ended: null }
     }
 
     case "task_notification": {
@@ -100,10 +110,15 @@ export const trackBackgroundTasks = (
       const unendedById = new Map(tasks.unendedById)
       unendedById.delete(message.task_id)
 
+      const startsTurn =
+        tasks.runningIds.includes(message.task_id) &&
+        !(task.kind === "command" && message.status === "stopped")
+
       return {
         tasks: {
           unendedById,
           runningIds: tasks.runningIds.filter((id) => id !== message.task_id),
+          awaitingTurn: startsTurn ? { sentToModel: false } : tasks.awaitingTurn,
         },
         ended: {
           work: { kind: task.kind, description: task.description, outcome: message.status },
@@ -111,6 +126,14 @@ export const trackBackgroundTasks = (
         },
       }
     }
+
+    case "status":
+      return message.status === "requesting" && tasks.awaitingTurn !== null
+        ? unchanged({ ...tasks, awaitingTurn: { sentToModel: true } })
+        : unchanged(tasks)
+
+    case "session_state_changed":
+      return unchanged(message.state === "idle" ? { ...tasks, awaitingTurn: null } : tasks)
 
     default:
       return unchanged(tasks)
@@ -120,4 +143,5 @@ export const trackBackgroundTasks = (
 export const backgroundActivity = (tasks: BackgroundTasks) =>
   AgentStatusesChanged.make({
     backgroundTasks: tasks.runningIds.flatMap((id) => tasks.unendedById.get(id) ?? []),
+    awaitsTurn: tasks.runningIds.length === 0 && tasks.awaitingTurn !== null,
   })
