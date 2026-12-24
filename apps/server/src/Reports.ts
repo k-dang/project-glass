@@ -61,8 +61,6 @@ export const standingOf = (
   return head?.changed === true ? NoReport.make({}) : null
 }
 
-const sameStandings = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, ThreadReport))
-
 export const sameStanding = Schema.toEquivalence(Schema.NullOr(ThreadReport))
 
 const ReportJson = Schema.fromJsonString(Report)
@@ -92,7 +90,6 @@ export class Reports extends Context.Service<
       ReportRefused | ThreadNotFound | ThreadError
     >
     readonly picture: (id: string) => Effect.Effect<Image, ThreadError>
-    readonly watch: () => Stream.Stream<ReadonlyMap<string, ThreadReport>>
     readonly watchThread: (threadId: string) => Stream.Stream<ThreadReport | null>
     readonly standing: (threadId: string) => Effect.Effect<ThreadReport | null>
   }
@@ -123,19 +120,15 @@ export class Reports extends Context.Service<
         Effect.forkScoped,
       )
 
-      const standings = Stream.zipLatest(SubscriptionRef.changes(reports), threads.heads()).pipe(
-        Stream.map(
-          ([written, heads]) =>
-            new Map(
-              [...heads].flatMap(([threadId, head]) => {
-                const standing = standingOf(written.get(threadId), head)
+      const standings = (threadId: string) =>
+        Stream.zipLatest(SubscriptionRef.changes(reports), threads.heads()).pipe(
+          Stream.map(([written, heads]) => {
+            const head = heads.get(threadId)
 
-                return standing === null ? [] : [[threadId, standing] as const]
-              }),
-            ),
-        ),
-        Stream.changesWith(sameStandings),
-      )
+            return head === undefined ? null : standingOf(written.get(threadId), head)
+          }),
+          Stream.changesWith(sameStanding),
+        )
 
       const readPicture = (threadId: string, path: string) =>
         threads.file(threadId, path).pipe(
@@ -254,17 +247,13 @@ export class Reports extends Context.Service<
             data: Buffer.from(found.png).toString("base64"),
           }
         }),
-        watch: () => standings,
         watchThread: (threadId) =>
-          Stream.merge(standings, Stream.fromEffect(readBranch(threadId)).pipe(Stream.drain)).pipe(
-            Stream.map((all) => all.get(threadId) ?? null),
-            Stream.changesWith(sameStanding),
+          Stream.merge(
+            standings(threadId),
+            Stream.fromEffect(readBranch(threadId)).pipe(Stream.drain),
           ),
         standing: (threadId) =>
-          standings.pipe(
-            Stream.runHead,
-            Effect.map((all) => Option.getOrUndefined(all)?.get(threadId) ?? null),
-          ),
+          standings(threadId).pipe(Stream.runHead, Effect.map(Option.getOrNull)),
       })
     }),
   )

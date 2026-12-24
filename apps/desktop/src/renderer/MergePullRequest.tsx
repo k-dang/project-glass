@@ -1,12 +1,21 @@
 import { useAtom } from "@effect/atom-react"
 import type { MergeAction, PullRequest, Revision } from "@glass/contracts"
 import { Exit, Match } from "effect"
+import { Atom } from "effect/reactivity"
 import { GitMerge, LoaderCircle } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
-import { mergeAtom } from "./merges"
+import { Backend, backendRuntime } from "./backend"
 import { problemOf } from "./problems"
+
+const mergeAtom = Atom.family((pullRequestId: string) =>
+  backendRuntime
+    .fn((request: { readonly revision: Revision; readonly action: MergeAction }) =>
+      Backend.use((backend) => backend.MergePullRequest({ pullRequestId, ...request })),
+    )
+    .pipe(Atom.keepAlive),
+)
 
 const autoMerge = {
   label: "Merge when ready",

@@ -1,4 +1,4 @@
-import { Issue, IssueDescription, IssueDone, IssueNeedsYou, IssueTitle } from "@glass/contracts"
+import { Issue, IssueDescription, IssueStanding, IssueTitle } from "@glass/contracts"
 import { Context, Effect, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { Issues } from "../Issues"
@@ -49,11 +49,7 @@ const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
     "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
   parameters: Schema.Struct({
     number: IssueNumber,
-    standing: Schema.Union([
-      Schema.TaggedStruct("InProgress", {}),
-      IssueNeedsYou,
-      IssueDone,
-    ]).annotate({
+    standing: IssueStanding.annotate({
       description:
         'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"NeedsYou","what":"Pick a name for the setting"} or {"_tag":"Done"}.',
     }),

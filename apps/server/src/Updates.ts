@@ -83,8 +83,6 @@ const asUnitOfWork = <E, R>(
         }),
       ),
     )
-
-    return (yield* Ref.get(turn)) !== undefined
   })
 
 export const Updates = Layer.effectDiscard(

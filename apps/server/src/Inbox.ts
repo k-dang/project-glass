@@ -4,7 +4,7 @@ import {
   InboxIssue,
   type Issue,
   IssueStalled,
-  type IssueLead,
+  IssueLead,
   InboxGlobalChat,
   type InboxItem,
   InboxItems,
@@ -12,7 +12,7 @@ import {
   type AgentInput,
   inboxGroupOf,
   inboxGroups,
-  Thread,
+  type Thread,
   TurnFinished,
   WaitingRequests,
 } from "@glass/contracts"
@@ -27,7 +27,6 @@ import {
   Predicate,
   Schema,
   Stream,
-  Struct,
 } from "effect"
 import { CheckIns } from "./CheckIns"
 import { Issues } from "./Issues"
@@ -71,12 +70,6 @@ const finishedItem = ({ thread, ended }: FinishedThread) =>
     since: ended.at,
   })
 
-const listedKeys = ["id", "name", "lead"] as const
-
-const ListedThread = Schema.Struct(Struct.pick(Thread.fields, listedKeys))
-
-type ListedThread = typeof ListedThread.Type
-
 const issueItems = (leads: ReadonlyMap<string, IssueLead>, { issues, stalled }: Waiting) =>
   issues.flatMap((issue) => {
     const { leadId, number, title, description, standing, changedAt } = issue
@@ -105,11 +98,11 @@ const leftOut =
     (thread.startedBy !== null && leads.has(thread.startedBy)) ||
     Predicate.isTagged(ended.ending, "Done")
 
-const leadsOf = (listed: ReadonlyArray<ListedThread>): ReadonlyArray<IssueLead> =>
+const leadsOf = (listed: ReadonlyArray<Thread>): ReadonlyArray<IssueLead> =>
   listed.flatMap(({ id, name, lead }) => (lead === null ? [] : [{ id, name, mark: lead.mark }]))
 
 interface Waiting {
-  readonly listed: ReadonlyArray<ListedThread>
+  readonly leads: ReadonlyArray<IssueLead>
   readonly issues: ReadonlyArray<Issue>
   readonly stalled: Stalled
   readonly threads: ReadonlyArray<WaitingThread>
@@ -121,7 +114,7 @@ interface Waiting {
 }
 
 const inboxOf = (waiting: Waiting): InboxItems => {
-  const leads = new Map(leadsOf(waiting.listed).map((lead) => [lead.id, lead]))
+  const leads = new Map(waiting.leads.map((lead) => [lead.id, lead]))
 
   return Arr.sort(
     [
@@ -157,11 +150,13 @@ export class Inbox extends Context.Service<
       return Inbox.of({
         watch: () =>
           Stream.zipLatestAll(
-            threads.watch().pipe(
-              Stream.orDie,
-              Stream.map((listed) => listed.map((thread) => Struct.pick(thread, listedKeys))),
-              Stream.changesWith(Schema.toEquivalence(Schema.Array(ListedThread))),
-            ),
+            threads
+              .watch()
+              .pipe(
+                Stream.orDie,
+                Stream.map(leadsOf),
+                Stream.changesWith(Schema.toEquivalence(Schema.Array(IssueLead))),
+              ),
             issues.watch(),
             stalled,
             threads.watchWaiting(),
@@ -173,7 +168,7 @@ export class Inbox extends Context.Service<
           ).pipe(
             Stream.map(
               ([
-                listed,
+                leads,
                 filed,
                 stalledNow,
                 waiting,
@@ -184,7 +179,7 @@ export class Inbox extends Context.Service<
                 global,
               ]) =>
                 inboxOf({
-                  listed,
+                  leads,
                   issues: filed,
                   stalled: stalledNow,
                   threads: waiting,
