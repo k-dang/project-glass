@@ -23,6 +23,7 @@ import {
   globalTurns,
   holding,
   lastSettled,
+  leadWithAThread,
   startedWorkTold,
   threadEventsTold,
   repository,
@@ -380,6 +381,44 @@ it.live(
       yield* recorded(3)
 
       assert.sameMembers(yield* finishes, [...endedAt(turns, [0, 2]), ...otherFinish])
+    }),
+)
+
+it.live(
+  "doesn't tell a Thread when the Lead it messaged finishes, while the Lead still hears from it",
+  () =>
+    Effect.gen(function* () {
+      const { f, lead, thread } = yield* leadWithAThread()
+      const fromThread = callsFrom(f, thread.id)
+
+      yield* fromThread(
+        glassCall("send_thread_message", { threadId: lead.id, message: "I opened the PR" }),
+      )
+      const [, reportedBack] = yield* f.transcript(thread.id, settled(2))
+      yield* f.transcript(
+        lead.id,
+        (turns) =>
+          settled(turns.length)(turns) &&
+          startedWorkTold(turns).some(
+            ({ event }) =>
+              Predicate.isTagged(event, "ThreadFinished") &&
+              DateTime.Equivalence(event.endedAt, reportedBack!.ended!.at),
+          ),
+      )
+      yield* f.send(lead.id, "Thanks")
+      yield* f.transcript(lead.id, lastSettled("Thanks"))
+
+      const subscriptions = yield* fromThread(glassCall("list_subscriptions", {}))
+      const started = yield* fromThread(glassCall("list_started_work", {}))
+
+      assert.deepStrictEqual(
+        [subscriptions, started],
+        [{ subscriptions: [] }, { items: [] }].map((result) => ({
+          status: "done" as const,
+          text: JSON.stringify(result),
+        })),
+      )
+      assert.deepStrictEqual(threadEventsTold(yield* f.transcript(thread.id, settled(4))), [])
     }),
 )
 
