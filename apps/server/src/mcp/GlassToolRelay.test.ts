@@ -203,7 +203,7 @@ it.effect(
       const glassToolRelay = Context.get(context, GlassToolRelay)
 
       assert.deepStrictEqual(
-        (yield* glassToolRelay.offer).tools.map(({ name }) => name),
+        (yield* glassToolRelay.tools).map(({ name }) => name),
         ["write_report"],
       )
 

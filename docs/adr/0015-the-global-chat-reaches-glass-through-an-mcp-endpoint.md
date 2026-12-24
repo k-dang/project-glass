@@ -23,8 +23,8 @@ Thread.
 The tools only a Lead can use, those for its Issues, for answering a Question and for stopping a Thread,
 are offered to Leads alone, since they would only crowd another Thread's context. Threads share one MCP
 client name, so that can't tell a Lead apart. Each such tool is marked where it is defined, the backend
-names the marked ones when it offers its tools, and the host shows them only to a credential it issued a
-Lead. A Lead stays one for good (ADR 0022), so what a Thread is offered doesn't depend on when it asks.
+sends the mark along when it offers its tools, and the host shows a marked one only to a credential it
+issued a Lead. A Lead stays one for good (ADR 0022), so what a Thread is offered doesn't depend on when it asks.
 Hiding a tool is not the check: the backend still refuses a call from a Thread that isn't a Lead.
 
 Glass decides which Thread a call comes from per connection, never from the host's word alone: a

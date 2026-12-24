@@ -356,11 +356,7 @@ export const threadServicesFixture = Effect.gen(function* () {
         Threads.layer.pipe(
           Layer.provideMerge(
             Sandboxes.layer.pipe(
-              Layer.provide(
-                Layer.mock(GlassToolRelay)({
-                  offer: Effect.succeed({ tools: [], leadsOnly: [] }),
-                }),
-              ),
+              Layer.provide(Layer.mock(GlassToolRelay)({ tools: Effect.succeed([]) })),
               Layer.provide(
                 Layer.succeed(
                   Plugins,

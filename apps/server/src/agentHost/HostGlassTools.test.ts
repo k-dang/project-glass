@@ -4,13 +4,14 @@ import { Context, Effect, Exit, Fiber, Layer, Scope, Stream } from "effect"
 import { McpSchema, McpServer } from "effect/ai"
 import { HttpRouter } from "effect/http"
 import { createServer } from "node:http"
-import { connectMcp, listedTools } from "../../test/mcpClient"
+import { connectMcp, namesOffered } from "../../test/mcpClient"
 import { RelayRoutes } from "./server"
 import { HostGlassTools, lostConnection, notConnected } from "./HostGlassTools"
 import { Journal } from "./Journal"
+import { OfferedTool } from "./protocol"
 
-const descriptor = (name: string) =>
-  new McpSchema.Tool({ name, inputSchema: { type: "object", properties: {} } })
+const offered = (name: string, leadsOnly = false) =>
+  new OfferedTool({ name, inputSchema: { type: "object", properties: {} }, leadsOnly })
 
 const answered = new McpSchema.CallToolResult({ content: [{ type: "text", text: "answered" }] })
 
@@ -107,10 +108,6 @@ const serving = Effect.gen(function* () {
     const access = yield* tools.access({ threadId, lead, runningTurn: Effect.succeed(null) })
     const mcp = yield* connectMcp(new URL(access.url).origin, access.bearer)
 
-    const names = mcp
-      .request("tools/list", {})
-      .response.pipe(Effect.map((response) => listedTools(response).map(({ name }) => name)))
-
     const refusedAsUnknown = (name: string) =>
       mcp
         .request("tools/call", { name, arguments: {} })
@@ -118,13 +115,12 @@ const serving = Effect.gen(function* () {
           Effect.map(({ messages }) => messages.some((message) => message.error !== undefined)),
         )
 
-    return { ...mcp, names, refusedAsUnknown }
+    return { ...mcp, names: namesOffered(mcp), refusedAsUnknown }
   })
 
   return {
     connect,
-    offer: (names: ReadonlyArray<string>, leadsOnly: ReadonlyArray<string> = []) =>
-      tools.offer(host, { tools: names.map(descriptor), leadsOnly }),
+    offer: (...offer: ReadonlyArray<OfferedTool>) => tools.offer(host, offer),
   }
 })
 
@@ -133,16 +129,16 @@ it.live(
   () =>
     Effect.gen(function* () {
       const { connect, offer } = yield* serving
-      yield* offer(["keep", "removed"])
+      yield* offer(offered("keep"), offered("removed"))
       const thread = yield* connect("thread", false)
 
       assert.deepStrictEqual(yield* thread.names, ["keep", "removed"])
-      yield* offer(["keep"])
+      yield* offer(offered("keep"))
       assert.deepStrictEqual(yield* thread.names, ["keep"])
       assert.isTrue(yield* thread.refusedAsUnknown("removed"))
-      yield* offer([])
+      yield* offer()
       assert.deepStrictEqual(yield* thread.names, [])
-      yield* offer(["keep"])
+      yield* offer(offered("keep"))
       assert.deepStrictEqual(yield* thread.names, ["keep"])
       assert.strictEqual(yield* thread.terminate(), 204)
     }),
@@ -151,7 +147,7 @@ it.live(
 it.live("lists and runs a tool only for Leads for a Lead, and not for another Thread", () =>
   Effect.gen(function* () {
     const { connect, offer } = yield* serving
-    yield* offer(["for_all", "for_leads"], ["for_leads"])
+    yield* offer(offered("for_all"), offered("for_leads", true))
     const lead = yield* connect("lead", true)
     const ordinary = yield* connect("ordinary", false)
 

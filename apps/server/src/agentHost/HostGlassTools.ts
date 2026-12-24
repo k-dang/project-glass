@@ -18,10 +18,10 @@ import { WriteLock } from "../writeLock"
 import { Journal } from "./Journal"
 import {
   failedToolCall,
-  GlassToolOffer,
   type GlassToolsAccess,
   HostReplaced,
   newHostToken,
+  OfferedTool,
   type RelayedToolCall,
 } from "./protocol"
 
@@ -66,7 +66,7 @@ export const lostConnection = failedToolCall(
 
 const offers = WriteLock.single("HostGlassTools.offer")
 
-const encodeOffer = Schema.encodeSync(Schema.fromJsonString(GlassToolOffer))
+const encodeTools = Schema.encodeSync(Schema.fromJsonString(Schema.Array(OfferedTool)))
 
 const leadIsAsking = () => {
   const fiber = Fiber.getCurrent()
@@ -81,7 +81,10 @@ export class HostGlassTools extends Context.Service<
   HostGlassTools,
   {
     readonly listening: (port: number) => Effect.Effect<void>
-    readonly offer: (host: string, offer: GlassToolOffer) => Effect.Effect<void, HostReplaced>
+    readonly offer: (
+      host: string,
+      tools: ReadonlyArray<OfferedTool>,
+    ) => Effect.Effect<void, HostReplaced>
     readonly access: (thread: RelayingThread) => Effect.Effect<GlassToolsAccess, never, Scope.Scope>
     readonly authenticate: (bearer: Redacted.Redacted) => Option.Option<RelayCredential>
     readonly call: (
@@ -107,9 +110,8 @@ export class HostGlassTools extends Context.Service<
       const credentials = new Map<string, RelayCredential>()
       const pending = new Map<string, Pending>()
       let watcher: Watcher | null = null
-      let offered = encodeOffer({ tools: [], leadsOnly: [] })
+      let offered = encodeTools([])
       let visible = new Set<string>()
-      let leadsOnly = new Set<string>()
 
       const failPending = (matches: (waiting: Pending) => boolean) =>
         Effect.forEach(
@@ -151,12 +153,12 @@ export class HostGlassTools extends Context.Service<
           ),
         )
 
-      const register = (tool: McpSchema.Tool) =>
+      const register = (tool: OfferedTool) =>
         server.addTool({
-          tool,
+          tool: McpSchema.Tool.make(tool),
           annotations: Context.make(
             McpSchema.EnabledWhen,
-            () => visible.has(tool.name) && (!leadsOnly.has(tool.name) || leadIsAsking()),
+            () => visible.has(tool.name) && (!tool.leadsOnly || leadIsAsking()),
           ),
           handle: relayed(tool.name),
         })
@@ -173,23 +175,22 @@ export class HostGlassTools extends Context.Service<
 
       return HostGlassTools.of({
         listening: (listened) => Deferred.succeed(port, listened).pipe(Effect.asVoid),
-        offer: (offeredTo, offer) => {
+        offer: (offeredTo, tools) => {
           if (offeredTo !== host) return Effect.fail(new HostReplaced())
 
-          const encoded = encodeOffer(offer)
+          const encoded = encodeTools(tools)
 
           return offers.step({
             check: Effect.sync(() => encoded !== offered),
             save: (changed) =>
               changed
-                ? Effect.forEach(offer.tools, register, { concurrency: 1, discard: true })
+                ? Effect.forEach(tools, register, { concurrency: 1, discard: true })
                 : Effect.void,
             apply: (changed) =>
               Effect.suspend(() => {
                 if (!changed) return Effect.void
 
-                visible = new Set(offer.tools.map(({ name }) => name))
-                leadsOnly = new Set(offer.leadsOnly)
+                visible = new Set(tools.map(({ name }) => name))
                 offered = encoded
 
                 return server.notifications["notifications/tools/list_changed"]({})

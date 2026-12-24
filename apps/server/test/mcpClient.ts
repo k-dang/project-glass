@@ -147,6 +147,11 @@ const resultOrThrow = (response: McpResponse) => {
 
 export const listedTools = (response: McpResponse) => decodeTools(resultOrThrow(response)).tools
 
+export const namesOffered = ({ request }: Effect.Success<ReturnType<typeof connectMcp>>) =>
+  request("tools/list", {}).response.pipe(
+    Effect.map((response) => listedTools(response).map(({ name }) => name)),
+  )
+
 export const toolResult = (response: McpResponse) => decodeToolResult(resultOrThrow(response))
 
 export const toolText = (result: typeof McpSchema.CallToolResult.Type) =>
