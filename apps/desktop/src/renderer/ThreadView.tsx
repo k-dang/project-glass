@@ -351,6 +351,8 @@ const OpenThread = memo(function OpenThread(props: {
     return thread.lead === null ? closed : openPane(closed, { kind: "lead" })
   })
 
+  const [panelElement, setPanelElement] = useState<HTMLElement | null>(null)
+
   const pane = shownPane(panel)
 
   const registry = use(RegistryContext)
@@ -569,7 +571,11 @@ const OpenThread = memo(function OpenThread(props: {
               </>
             )
           }
-          sidePanel={{ open: panel.open, onToggle: toggleSidePanel }}
+          sidePanel={{
+            open: panel.open,
+            onToggle: toggleSidePanel,
+            beside: chatHidden ? null : panelElement,
+          }}
           details={{
             place: thread.place,
             checkout: thread.checkout,
@@ -600,6 +606,7 @@ const OpenThread = memo(function OpenThread(props: {
             {pane !== undefined && (
               <TabbedSidePanel
                 tabs={panel.panes.map((tab) => ({ id: paneId(tab), ...tabOf(tab) }))}
+                ref={setPanelElement}
                 selected={paneId(pane)}
                 width={thread.lead === null ? threadPaneWidthAtom : leadPaneWidthAtom}
                 onSelect={(id) => setPanel((current) => selectPane(current, id))}
