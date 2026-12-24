@@ -751,6 +751,27 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
   expect(await screen.findByText(/glass-demo\/greeter#512 merged/)).toBeTruthy()
 })
 
+it("keeps every saved Turn visible when its Update holds no Events", async () => {
+  const events = ["Kept the Issue open.", null].flatMap((text, i) =>
+    turnEvents({
+      id: "turn-" + i,
+      message: "",
+      sentAt: since,
+      ended: { at: since, ending: TurnDone.make({}) },
+      parts: text === null ? [] : [TextPart.make({ text })],
+      context: Update.make({ subscriptions: [] }),
+    }),
+  )
+
+  mount(
+    { seed: Effect.andThen(leadThreads, seedTranscript(lead.id, events)) },
+    `/threads/${lead.id}`,
+  )
+
+  expect(await screen.findByText("Kept the Issue open.")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Background updates" })).toBeTruthy()
+})
+
 it.each([
   { does: "folds a reply that only acknowledges a merge", calls: [], folded: true },
   {

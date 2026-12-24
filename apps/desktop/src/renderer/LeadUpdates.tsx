@@ -127,18 +127,22 @@ export type Chain = Arr.NonEmptyReadonlyArray<Turn>
 
 type CompletedUpdate = {
   id: string
-  context: Update
-  background: UpdatedSubscription[]
   sentAt: Turn["sentAt"]
   ended: TurnEnd
   reply: readonly TurnPart[]
+}
+
+type ReplyTurn = CompletedUpdate & { context: Update }
+
+type BackgroundTurn = CompletedUpdate & {
+  background: UpdatedSubscription[]
   steps: readonly TurnPart[]
 }
 
 type Row =
   | { chain: Chain }
-  | { reply: CompletedUpdate; lead: LeadThread }
-  | { background: Arr.NonEmptyArray<CompletedUpdate>; lead: LeadThread }
+  | { reply: ReplyTurn; lead: LeadThread }
+  | { background: Arr.NonEmptyArray<BackgroundTurn>; lead: LeadThread }
 
 const isMerge = Predicate.or(
   Predicate.isTagged("ThreadPullRequestMerged"),
@@ -210,24 +214,23 @@ export function transcriptRows(
       context.subscriptions.every(({ events }) => events.every(({ event }) => isMerge(event))) &&
       !parts.some((part) => Predicate.isTagged(part, "ToolCall"))
 
+    const news = { ...context, subscriptions: visible }
+
     const update = {
       id: turn.id,
-      context: { ...context, subscriptions: visible },
-      background,
       sentAt: turn.sentAt,
       ended,
       reply: reply.filter(
         (part) => !Predicate.isTagged(part, "Text") || part.text.trim().length > 0,
       ),
-      steps,
     }
 
-    if (showsNews(update.context) || (update.reply.length > 0 && !onlyAcknowledgesMerge)) {
-      rows.push({ reply: update, lead })
+    if (showsNews(news) || (update.reply.length > 0 && !onlyAcknowledgesMerge)) {
+      rows.push({ reply: { ...update, context: news }, lead })
       continue
     }
 
-    const folded = { ...update, steps: [...steps, ...update.reply] }
+    const folded = { ...update, background, steps: [...steps, ...update.reply] }
     const previous = rows.at(-1)
 
     if (previous && "background" in previous) previous.background.push(folded)
@@ -246,7 +249,7 @@ export function LeadName({ lead }: { lead: LeadThread }) {
   )
 }
 
-export function LeadReply({ turn, lead }: { turn: CompletedUpdate; lead: LeadThread }) {
+export function LeadReply({ turn, lead }: { turn: ReplyTurn; lead: LeadThread }) {
   const { reply } = turn
 
   return (
@@ -277,7 +280,7 @@ function backgroundTitle(
   return [plural(count, "background update"), ...new Set(merges)].join(" · ")
 }
 
-export function BackgroundUpdates({ leadId, turns }: { leadId: string; turns: CompletedUpdate[] }) {
+export function BackgroundUpdates({ leadId, turns }: { leadId: string; turns: BackgroundTurn[] }) {
   const events = turns.flatMap((turn) => turn.background)
   const label = usePullRequestLabel(leadId)
 
