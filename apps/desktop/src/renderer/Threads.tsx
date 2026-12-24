@@ -27,7 +27,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  Square,
   SquarePen,
   Trash2,
   Undo2,
@@ -99,7 +98,6 @@ import { Mark } from "./leadMark"
 import {
   activeLookOf,
   isBusy,
-  isWaitingOnYou,
   markerOf,
   pullRequestsLook,
   settledThreadsAtom,
@@ -695,17 +693,11 @@ function RowAction(props: {
 function SettleButton(props: { thread: Thread }) {
   const settle = useAtomSet(settleThreadAtom)
 
-  const going = useAtomValue(standingsAtom, (standingOf) => {
-    const standing = standingOf(props.thread.id)
-
-    return isBusy(standing) || isWaitingOnYou(standing)
-  })
-
   return (
     <RowAction
       text="Settle"
       threadName={props.thread.name}
-      icon={going ? Square : Check}
+      icon={Check}
       onClick={() => settle(props.thread.id)}
     />
   )

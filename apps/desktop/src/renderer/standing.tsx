@@ -57,7 +57,7 @@ export const waitingRequests = (waiting: InboxThread | undefined): ReadonlyArray
     Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],
   ) ?? []
 
-export const isWaitingOnYou = Predicate.isTagged("Waiting")
+const isWaitingOnYou = Predicate.isTagged("Waiting")
 
 export const isBusy = (standing: ThreadStanding) =>
   Predicate.isTagged(standing, "Working") || Predicate.isTagged(standing, "Backgrounded")
