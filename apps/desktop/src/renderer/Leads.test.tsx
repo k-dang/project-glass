@@ -139,8 +139,7 @@ const openPage = async (
   pane: HTMLElement,
   name: "Issues" | "Pull requests" | "Threads" | "Notes",
 ) => {
-  const more = await within(pane).findByRole("region", { name: "More" })
-  await user.click(within(more).getByRole("button", { name: new RegExp(`^${name}`) }))
+  await user.click(await within(pane).findByRole("button", { name: new RegExp(`^${name} \\d`) }))
   await within(pane).findByRole("heading", { name })
 
   return pane
