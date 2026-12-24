@@ -34,6 +34,7 @@ import {
 } from "lucide-react"
 import { cn } from "cn"
 import {
+  type ComponentProps,
   createContext,
   memo,
   type ReactNode,
@@ -49,7 +50,6 @@ import {
 } from "react"
 import { createPortal, flushSync } from "react-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Menu, MenuContent, MenuContextTrigger, MenuItem } from "@/components/ui/menu"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
   bringBackThreadAtom,
@@ -78,6 +78,13 @@ import { ThreadPullRequestBadge, useThreadPullRequests } from "./ThreadPullReque
 import { Age } from "./age"
 import { SettledRemovalDialog, settledRemovalAtom } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
+import {
+  renamingThreadAtom,
+  ThreadMenu,
+  ThreadMenuTrigger,
+  ThreadNameInput,
+  useIsRenaming,
+} from "./ThreadMenu"
 import { fadeIn } from "./fadeIn"
 import {
   sidebarGroups,
@@ -134,6 +141,31 @@ const sandboxLine = ({ reach, expiresAt }: SandboxStatus) => {
 
 const threadLink =
   "flex flex-col gap-0.5 rounded-lg px-2 py-2 outline-none group-hover/row:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
+
+function RowLink({
+  thread,
+  renaming,
+  className,
+  children,
+  ...props
+}: { thread: Thread; renaming: boolean; className: string; children: ReactNode } & Pick<
+  ComponentProps<"a">,
+  "aria-describedby" | "onClick" | "onKeyDown"
+> & { "data-selected"?: true | undefined }) {
+  if (renaming) return <div className={cn(threadLink, "bg-accent", className)}>{children}</div>
+
+  return (
+    <Link
+      to="/threads/$threadId"
+      params={{ threadId: thread.id }}
+      aria-label={thread.name}
+      className={cn(threadLink, className)}
+      {...props}
+    >
+      {children}
+    </Link>
+  )
+}
 
 const panelId = "threads-panel"
 
@@ -349,52 +381,64 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
   useShift(nav, useAtomValue(threadsListFoldsAtom))
   useRevealOpenThread(nav)
 
+  const renaming = useAtomValue(
+    renamingThreadAtom,
+    (threadId) => threadId !== null && shown.some(({ id }) => id === threadId),
+  )
+
+  const [grouping, setGrouping] = useState({ workingIds, settledIds })
+
+  if (!renaming && (grouping.workingIds !== workingIds || grouping.settledIds !== settledIds))
+    setGrouping({ workingIds, settledIds })
+
   const { leads, leadsById, startedByLead, ordinary, working, settled } = useMemo(
-    () => sidebarGroups(shown, workingIds, settledIds),
-    [shown, workingIds, settledIds],
+    () => sidebarGroups(shown, grouping.workingIds, grouping.settledIds),
+    [shown, grouping],
   )
 
   return (
     <Arrivals threads={[...leads, ...ordinary]}>
-      <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
-        <FailedRemovals failed={props.failed} />
-        <section aria-label="Leads" className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <GroupHeading name="Leads" />
-            <NewLeadButton />
-          </div>
-          {leads.length > 0 && <LeadRows leads={leads} startedByLead={startedByLead} />}
-        </section>
-        {shown.length === 0 && starting.length === 0 && (
-          <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
-        )}
-        {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
-          <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
-            <GroupHeading name={groupNames[machine]} />
-            <ThreadRows section={machine} threads={onMachine} leads={leadsById} />
+      <ThreadMenu>
+        <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
+          <FailedRemovals failed={props.failed} />
+          <section aria-label="Leads" className="flex flex-col gap-1">
+            <div className="flex items-center justify-between">
+              <GroupHeading name="Leads" />
+              <NewLeadButton />
+            </div>
+            {leads.length > 0 && <LeadRows leads={leads} startedByLead={startedByLead} />}
           </section>
-        ))}
-        <div className="mt-auto flex flex-col gap-1 empty:hidden">
-          {starting.length + working.length > 0 && (
-            <FoldedSection
-              name="Working"
-              count={starting.length + working.length}
-              threads={working}
-              openAtom={workingOpenAtom}
-            >
-              {starting.length > 0 && (
-                <ul className="flex flex-col gap-0.5">
-                  {starting.map((start) => (
-                    <StartingRow key={start.startId} starting={start} />
-                  ))}
-                </ul>
-              )}
-              <ThreadRows section="working" threads={working} leads={leadsById} />
-            </FoldedSection>
+          {shown.length === 0 && starting.length === 0 && (
+            <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
           )}
-          {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} />}
-        </div>
-      </nav>
+          {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
+            <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
+              <GroupHeading name={groupNames[machine]} />
+              <ThreadRows section={machine} threads={onMachine} leads={leadsById} />
+            </section>
+          ))}
+          <div className="mt-auto flex flex-col gap-1 empty:hidden">
+            {starting.length + working.length > 0 && (
+              <FoldedSection
+                name="Working"
+                count={starting.length + working.length}
+                threads={working}
+                openAtom={workingOpenAtom}
+              >
+                {starting.length > 0 && (
+                  <ul className="flex flex-col gap-0.5">
+                    {starting.map((start) => (
+                      <StartingRow key={start.startId} starting={start} />
+                    ))}
+                  </ul>
+                )}
+                <ThreadRows section="working" threads={working} leads={leadsById} />
+              </FoldedSection>
+            )}
+            {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} />}
+          </div>
+        </nav>
+      </ThreadMenu>
     </Arrivals>
   )
 }
@@ -416,7 +460,7 @@ function GroupHeading(props: { name: string }) {
 type ThreadSection = PlaceTag | "working" | "settled"
 
 type SettledSelection = {
-  ids: ReadonlySet<string>
+  selected: ReadonlyArray<Thread>
   select: (id: string, range: boolean) => void
   clear: () => void
 }
@@ -485,8 +529,6 @@ function FailedRemovals(props: { failed: ReadonlyArray<FailedRemoval> }) {
 const settledPage = 25
 
 function SettledRows(props: {
-  removing: boolean
-  onRemove: (threads: ReadonlyArray<Thread>) => void
   threads: ReadonlyArray<Thread>
   leads: ReadonlyMap<string, LeadThread>
 }) {
@@ -531,34 +573,12 @@ function SettledRows(props: {
 
   return (
     <>
-      <Menu>
-        <ThreadRows
-          section="settled"
-          threads={visible}
-          leads={props.leads}
-          selection={{ ids, select, clear }}
-        />
-        <MenuContent<string> aria-label="Settled Thread actions">
-          {({ payload }) => {
-            const targets =
-              payload !== undefined && ids.has(payload)
-                ? selected
-                : visible.filter(({ id }) => id === payload)
-
-            return (
-              <MenuItem
-                value="remove"
-                destructive
-                disabled={props.removing || targets.length === 0}
-                onSelect={() => props.onRemove(targets)}
-              >
-                <Trash2 aria-hidden className="size-4" />
-                {targets.length > 1 ? `Remove ${targets.length} Threads` : "Remove Thread"}
-              </MenuItem>
-            )
-          }}
-        </MenuContent>
-      </Menu>
+      <ThreadRows
+        section="settled"
+        threads={visible}
+        leads={props.leads}
+        selection={{ selected, select, clear }}
+      />
       {next > 0 && (
         <Button
           variant="ghost"
@@ -626,7 +646,6 @@ function SettledSection(props: {
 }) {
   const [removal, setRemoval] = useAtom(settledRemovalAtom)
   const removing = removal === "removing"
-  const confirm = (threads: ReadonlyArray<Thread>) => setRemoval({ threads })
 
   return (
     <FoldedSection
@@ -641,7 +660,7 @@ function SettledSection(props: {
           size="icon-xs"
           aria-label={removing ? "Removing Settled Threads" : "Remove Settled Threads"}
           disabled={removing}
-          onClick={() => confirm(props.threads)}
+          onClick={() => setRemoval({ threads: props.threads })}
           className={cn(
             "absolute inset-y-0 right-5.5 my-auto group-hover/section:opacity-100 focus-visible:opacity-100",
             removing ? "disabled:opacity-100" : "opacity-0",
@@ -655,12 +674,7 @@ function SettledSection(props: {
         </Button>
       }
     >
-      <SettledRows
-        threads={props.threads}
-        leads={props.leads}
-        removing={removing}
-        onRemove={confirm}
-      />
+      <SettledRows threads={props.threads} leads={props.leads} />
     </FoldedSection>
   )
 }
@@ -755,6 +769,7 @@ function LeadRow(
   const children = useThreadWindow(started, "started")
   const [folded, setFolded] = useAtom(foldedLeadsAtom)
   const open = !folded.has(lead.id)
+  const renaming = useIsRenaming(lead.id)
   const summaryId = useId()
   const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
   const askCount = useAtomValue(leadRequestsAtom(lead.id), ({ asks }) => asks.length)
@@ -789,18 +804,31 @@ function LeadRow(
       render={<li ref={arrival} {...rowAttributes(props, lead.id)} />}
       data-shift-key={lead.id}
     >
-      <div className="relative flex items-center gap-2.5 rounded-lg p-2 hover:bg-accent has-[[aria-current=page]]:bg-accent">
-        <Link
-          to="/threads/$threadId"
-          params={{ threadId: lead.id }}
-          aria-label={lead.name}
-          aria-describedby={summaryId}
-          className="absolute inset-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:focus-visible:ring-0"
-        />
+      <ThreadMenuTrigger
+        threads={[lead]}
+        settled={false}
+        renaming={renaming}
+        render={
+          <div className="relative flex items-center gap-2.5 rounded-lg p-2 hover:bg-accent has-[[aria-current=page]]:bg-accent" />
+        }
+      >
+        {!renaming && (
+          <Link
+            to="/threads/$threadId"
+            params={{ threadId: lead.id }}
+            aria-label={lead.name}
+            aria-describedby={summaryId}
+            className="absolute inset-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:focus-visible:ring-0"
+          />
+        )}
         <Mark mark={lead.lead.mark} className="size-8 rounded-lg [&>svg]:size-4" />
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-w-0 items-center gap-0.5">
-            <span className="truncate text-sm font-semibold">{lead.name}</span>
+            {renaming ? (
+              <ThreadNameInput thread={lead} className="font-semibold" />
+            ) : (
+              <ThreadName name={lead.name} className="truncate text-sm font-semibold" />
+            )}
             {started.length > 0 && (
               <CollapsibleTrigger
                 aria-label={open ? `Hide Threads of ${lead.name}` : `Show Threads of ${lead.name}`}
@@ -824,7 +852,7 @@ function LeadRow(
           </span>
         </div>
         {look !== null && <StandingIcon look={look} />}
-      </div>
+      </ThreadMenuTrigger>
       {started.length > 0 && (
         <CollapsibleContent
           keepMounted
@@ -850,24 +878,33 @@ const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Th
   const standingId = useId()
   const detailsId = useId()
   const PlaceIcon = placeIcons[thread.place._tag]
+  const renaming = useIsRenaming(thread.id)
 
   return (
-    <li {...rowAttributes(props, thread.id)} className="group/row relative">
-      <Link
-        to="/threads/$threadId"
-        params={{ threadId: thread.id }}
-        aria-label={thread.name}
+    <ThreadMenuTrigger
+      threads={[thread]}
+      settled={false}
+      renaming={renaming}
+      render={<li {...rowAttributes(props, thread.id)} className="group/row relative" />}
+    >
+      <RowLink
+        thread={thread}
+        renaming={renaming}
         aria-describedby={`${standingId} ${detailsId}`}
-        className={cn(threadLink, "min-w-0 py-1.5 pl-12.5 text-xs text-muted-foreground")}
+        className="min-w-0 py-1.5 pl-12.5 text-xs text-muted-foreground"
       >
         <span className="flex min-w-0 items-center gap-2">
-          <ThreadName
-            name={thread.name}
-            className={cn(
-              "min-w-0 flex-1 overflow-hidden mask-r-from-90% text-sm whitespace-nowrap group-hover/row:text-foreground group-has-[[aria-current=page]]/row:text-foreground",
-              active !== null && active !== workingLook && "font-medium text-foreground",
-            )}
-          />
+          {renaming ? (
+            <ThreadNameInput thread={thread} className="text-foreground" />
+          ) : (
+            <ThreadName
+              name={thread.name}
+              className={cn(
+                "min-w-0 flex-1 overflow-hidden mask-r-from-90% text-sm whitespace-nowrap group-hover/row:text-foreground group-has-[[aria-current=page]]/row:text-foreground",
+                active !== null && active !== workingLook && "font-medium text-foreground",
+              )}
+            />
+          )}
           <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
             {active === null && <Age at={thread.createdAt} className="tabular-nums" />}
             <span
@@ -895,9 +932,9 @@ const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Th
           <AgentHarnessIcon harness={thread.harness} className="size-3 shrink-0" />
           <span className="sr-only">{harnessDefinitions[thread.harness].name}</span>
         </span>
-      </Link>
-      <SettleButton thread={thread} />
-    </li>
+      </RowLink>
+      {!renaming && <SettleButton thread={thread} />}
+    </ThreadMenuTrigger>
   )
 })
 
@@ -943,7 +980,8 @@ const ThreadRow = memo(function ThreadRow(
   },
 ) {
   const { thread, startedBy, selection } = props
-  const selected = selection?.ids.has(thread.id)
+  const selected = selection?.selected.some(({ id }) => id === thread.id)
+  const renaming = useIsRenaming(thread.id)
 
   const replacesStarting = useAtomValue(startingThreadsAtom, (starting) =>
     starting.some(({ threadId }) => threadId === thread.id),
@@ -964,122 +1002,131 @@ const ThreadRow = memo(function ThreadRow(
 
   const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(thread.id)))
 
-  const link = (
-    <Link
-      to="/threads/$threadId"
-      params={{ threadId: thread.id }}
-      aria-label={thread.name}
-      data-selected={selected || undefined}
-      onClick={(event) => {
-        if (!selection) return
-
-        if (event.ctrlKey || event.metaKey || event.shiftKey) {
-          event.preventDefault()
-          selection.select(thread.id, event.shiftKey)
-        } else selection.clear()
-      }}
-      onKeyDown={(event) => {
-        if (!selection) return
-
-        if (event.key === "Escape") selection.clear()
-
-        if (event.key === " ") {
-          event.preventDefault()
-
-          if (!event.repeat) selection.select(thread.id, event.shiftKey)
-        }
-      }}
-      aria-describedby={[
-        ...(startedBy === undefined ? [] : [leadId]),
-        repositoryId,
-        ...(marker === null ? [] : [markerId]),
-        originId,
-        ...(pullRequests.length === 0 ? [] : [pullRequestId]),
-        harnessId,
-      ].join(" ")}
-      className={cn(
-        threadLink,
-        selection && "select-none",
-        selected && "bg-primary/10 ring-1 ring-primary/60 ring-inset",
-        sandbox !== null && isOutOfReach(sandbox.reach) && "opacity-60",
-      )}
+  return (
+    <ThreadMenuTrigger
+      threads={selected && selection ? selection.selected : [thread]}
+      settled={selection !== undefined}
+      renaming={renaming}
+      render={
+        <li
+          {...rowAttributes(props, thread.id)}
+          ref={arrival}
+          data-shift-key={`${props.section}:${thread.id}`}
+          className="group/row relative"
+        />
+      }
     >
-      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        {startedBy === undefined ? (
-          <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
-        ) : (
-          <>
-            <Mark mark={startedBy.lead.mark} className="size-4" />
-            <span id={leadId} className="shrink-0 font-medium">
-              {startedBy.name}
-            </span>
-          </>
+      <RowLink
+        thread={thread}
+        renaming={renaming}
+        data-selected={selected || undefined}
+        onClick={(event) => {
+          if (!selection) return
+
+          if (event.ctrlKey || event.metaKey || event.shiftKey) {
+            event.preventDefault()
+            selection.select(thread.id, event.shiftKey)
+          } else selection.clear()
+        }}
+        onKeyDown={(event) => {
+          if (!selection) return
+
+          if (event.key === "Escape") selection.clear()
+
+          if (event.key === " ") {
+            event.preventDefault()
+
+            if (!event.repeat) selection.select(thread.id, event.shiftKey)
+          }
+        }}
+        aria-describedby={[
+          ...(startedBy === undefined ? [] : [leadId]),
+          repositoryId,
+          ...(marker === null ? [] : [markerId]),
+          originId,
+          ...(pullRequests.length === 0 ? [] : [pullRequestId]),
+          harnessId,
+        ].join(" ")}
+        className={cn(
+          selection && "select-none",
+          selected && "bg-primary/10 ring-1 ring-primary/60 ring-inset",
+          sandbox !== null && isOutOfReach(sandbox.reach) && "opacity-60",
         )}
-        <span id={repositoryId} className="min-w-0 flex-1 truncate">
-          {selected && <span className="sr-only">Selected </span>}
-          {repositoryName(thread.checkout?.repository)}
+      >
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {startedBy === undefined ? (
+            <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
+          ) : (
+            <>
+              <Mark mark={startedBy.lead.mark} className="size-4" />
+              <span id={leadId} className="shrink-0 font-medium">
+                {startedBy.name}
+              </span>
+            </>
+          )}
+          <span id={repositoryId} className="min-w-0 flex-1 truncate">
+            {selected && <span className="sr-only">Selected </span>}
+            {repositoryName(thread.checkout?.repository)}
+          </span>
+          <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
+            {marker === null ? (
+              <Age at={thread.createdAt} className="tabular-nums" />
+            ) : (
+              <span
+                key={marker.label}
+                id={markerId}
+                className={cn(
+                  "flex items-center gap-1 font-medium transition-[opacity,filter] duration-200 ease-out starting:opacity-0 starting:blur-[2px]",
+                  marker.tone,
+                )}
+              >
+                <StandingIcon look={marker} />
+                {marker.label}
+              </span>
+            )}
+          </span>
         </span>
-        <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
-          {marker === null ? (
-            <Age at={thread.createdAt} className="tabular-nums" />
+        {renaming ? (
+          <ThreadNameInput thread={thread} className="font-semibold" />
+        ) : (
+          <ThreadName
+            name={thread.name}
+            className={cn(
+              "truncate text-sm font-semibold",
+              marker === workingLook && "text-muted-foreground",
+            )}
+          />
+        )}
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {sandboxText === null ? (
+            <>
+              <GitBranch aria-hidden className="size-3.5 shrink-0" />
+              <span id={originId} className="min-w-0 flex-1 truncate">
+                from {thread.checkout?.baseBranch}
+              </span>
+            </>
           ) : (
             <span
-              key={marker.label}
-              id={markerId}
+              id={originId}
               className={cn(
-                "flex items-center gap-1 font-medium transition-[opacity,filter] duration-200 ease-out starting:opacity-0 starting:blur-[2px]",
-                marker.tone,
+                "min-w-0 flex-1 truncate",
+                isGone(sandbox?.reach) && "text-destructive",
               )}
             >
-              <StandingIcon look={marker} />
-              {marker.label}
+              {sandboxText}
             </span>
           )}
-        </span>
-      </span>
-      <ThreadName
-        name={thread.name}
-        className={cn(
-          "truncate text-sm font-semibold",
-          marker === workingLook && "text-muted-foreground",
-        )}
-      />
-      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        {sandboxText === null ? (
-          <>
-            <GitBranch aria-hidden className="size-3.5 shrink-0" />
-            <span id={originId} className="min-w-0 flex-1 truncate">
-              from {thread.checkout?.baseBranch}
+          <span className="flex shrink-0 items-center gap-1.5">
+            <ThreadPullRequestBadge id={pullRequestId} pullRequests={pullRequests} />
+            <AgentHarnessIcon harness={thread.harness} className="size-3" />
+            <span id={harnessId} className="sr-only">
+              {harnessDefinitions[thread.harness].name}
             </span>
-          </>
-        ) : (
-          <span
-            id={originId}
-            className={cn("min-w-0 flex-1 truncate", isGone(sandbox?.reach) && "text-destructive")}
-          >
-            {sandboxText}
-          </span>
-        )}
-        <span className="flex shrink-0 items-center gap-1.5">
-          <ThreadPullRequestBadge id={pullRequestId} pullRequests={pullRequests} />
-          <AgentHarnessIcon harness={thread.harness} className="size-3" />
-          <span id={harnessId} className="sr-only">
-            {harnessDefinitions[thread.harness].name}
           </span>
         </span>
-      </span>
-    </Link>
-  )
-
-  return (
-    <li
-      {...rowAttributes(props, thread.id)}
-      ref={arrival}
-      data-shift-key={`${props.section}:${thread.id}`}
-      className="group/row relative"
-    >
-      {selection ? <MenuContextTrigger payload={thread.id} render={link} /> : link}
-      {selection ? <BringBackButton thread={thread} /> : <SettleButton thread={thread} />}
-    </li>
+      </RowLink>
+      {!renaming &&
+        (selection ? <BringBackButton thread={thread} /> : <SettleButton thread={thread} />)}
+    </ThreadMenuTrigger>
   )
 })

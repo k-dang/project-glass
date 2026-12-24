@@ -1,6 +1,13 @@
 import { assert, it } from "@effect/vitest"
 import { Option } from "effect"
-import { Named, Naming, NamingEvent, nextNaming, Renaming } from "./threadBranchNaming"
+import {
+  Named,
+  Naming,
+  NamingBranch,
+  NamingEvent,
+  nextNaming,
+  Renaming,
+} from "./threadBranchNaming"
 
 const placeholder = "agent/1a2b3c4d"
 
@@ -15,6 +22,27 @@ it("keeps the branch it has when no name comes", () => {
     nextNaming(naming, NamingEvent.NotSuggested()),
     Option.some({ naming: named, change: {} }),
   )
+})
+
+it("still names the branch, but not the Thread, once the user has named it", () => {
+  const branchOnly = NamingBranch.make({ placeholder, request: "Fix the greeting" })
+
+  assert.deepStrictEqual(
+    nextNaming(naming, NamingEvent.UserNamed({ name: "Mine" })),
+    Option.some({ naming: branchOnly, change: { name: "Mine" } }),
+  )
+  assert.deepStrictEqual(
+    nextNaming(branchOnly, NamingEvent.Suggested({ title: "Theirs", branch: "fix/greeting" })),
+    Option.some({ naming: renaming, change: {} }),
+  )
+})
+
+it("renames a Thread without disturbing the branch step it is on", () => {
+  for (const state of [renaming, named])
+    assert.deepStrictEqual(
+      nextNaming(state, NamingEvent.UserNamed({ name: "Mine" })),
+      Option.some({ naming: state, change: { name: "Mine" } }),
+    )
 })
 
 it("ignores an event that doesn't belong to the current step", () => {

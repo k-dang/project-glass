@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
+import { renamingThreadAtom } from "./ThreadMenu"
 import { threadsPanelOpenAtom } from "./threadsArea"
 import { isLead } from "./Leads"
 import { useParams } from "@tanstack/react-router"
@@ -76,6 +77,8 @@ export function useThreadWindow<T extends Thread>(
     return { offsets, indices }
   }, [threads, kind, expanded])
 
+  const renaming = useAtomValue(renamingThreadAtom)
+
   const current = open ? (positions.indices.get(open) ?? -1) : -1
   const focus = focused ? (positions.indices.get(focused) ?? -1) : -1
 
@@ -116,7 +119,8 @@ export function useThreadWindow<T extends Thread>(
     }
   }, [positions, kind, threads.length])
 
-  const indices = new Set([0, threads.length - 1, current])
+  const renamed = renaming === null ? -1 : (positions.indices.get(renaming) ?? -1)
+  const indices = new Set([0, threads.length - 1, current, renamed])
 
   if (focus >= 0) {
     indices.add(focus - 1)

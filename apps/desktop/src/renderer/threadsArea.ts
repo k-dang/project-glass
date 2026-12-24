@@ -737,6 +737,23 @@ export const removeThread = async (registry: AtomRegistry.AtomRegistry, thread: 
   return Exit.isSuccess(exit)
 }
 
+export const renameThread = async (
+  registry: AtomRegistry.AtomRegistry,
+  thread: Thread,
+  name: string,
+) => {
+  const exit = await backendRuntimeOf(registry).runPromiseExit(
+    Backend.use((backend) => backend.RenameThread({ threadId: thread.id, name })),
+  )
+
+  if (Exit.isFailure(exit))
+    toast({
+      type: "error",
+      title: `Couldn't rename ${thread.name}`,
+      description: problemOf(exit.cause).detail,
+    })
+}
+
 const settledThreads = (count: number) =>
   count === 1 ? "1 Settled Thread" : `${count} Settled Threads`
 
