@@ -1,6 +1,6 @@
 import { Match, Predicate, Schema } from "effect"
 import { CheckIn } from "./checkIn"
-import { IssueDescription, IssueNeedsYou, IssueTitle, IssueReview } from "./issue"
+import { IssueDescription, IssueNeedsYou, IssueTitle } from "./issue"
 import { OutsideAgentRequest } from "./outsideAgent"
 import {
   Image,
@@ -11,8 +11,6 @@ import {
   type RequestPart,
   TurnEnd,
 } from "./thread"
-import { PullRequestSummary } from "./pullRequestList"
-import { Revision } from "./revision"
 
 const WaitingRequestParts = Schema.NonEmptyArray(
   Schema.Union([PermissionRequestPart, QuestionPart]),
@@ -41,32 +39,15 @@ export const InboxThread = Schema.TaggedStruct("Thread", {
 
 export type InboxThread = typeof InboxThread.Type
 
-export const PullRequestMerge = Schema.Struct({
-  pullRequestId: Schema.String,
-  revision: Revision,
-})
-
-export type PullRequestMerge = typeof PullRequestMerge.Type
-
 export const IssueLead = Schema.Struct({ id: Schema.String, name: Schema.String, mark: LeadMark })
 
 export type IssueLead = typeof IssueLead.Type
 
-export const IssueStalled = Schema.TaggedStruct("Stalled", {
-  review: Schema.optionalKey(IssueReview),
-})
+export const IssueStalled = Schema.TaggedStruct("Stalled", {})
 
 export const IssueReason = Schema.Union([IssueNeedsYou, IssueStalled])
 
 export type IssueReason = typeof IssueReason.Type
-
-export const InboxMergeAsk = Schema.Struct({
-  ...PullRequestMerge.fields,
-  pullRequest: PullRequestSummary,
-  threadId: Schema.NullOr(Schema.String),
-})
-
-export type InboxMergeAsk = typeof InboxMergeAsk.Type
 
 export const InboxIssue = Schema.TaggedStruct("Issue", {
   lead: IssueLead,
@@ -74,7 +55,6 @@ export const InboxIssue = Schema.TaggedStruct("Issue", {
   title: IssueTitle,
   description: IssueDescription,
   reason: IssueReason,
-  merge: Schema.NullOr(InboxMergeAsk),
   since: Schema.DateTimeUtcFromString,
 })
 
@@ -192,13 +172,12 @@ export const inputRequestsOf = (item: InboxItem): ReadonlyArray<InputRequest> =>
           : [{ type: "action", blocking: true }],
       ),
     GlobalChat: ({ requests }) => requests.map(nativeInput),
-    Issue: ({ reason }): InputRequest[] => {
-      if (Predicate.isTagged(reason, "Stalled")) return [{ type: "action", blocking: true }]
-
-      if (reason.merge) return [{ type: "approval", blocking: false }]
-
-      return [{ type: reason.choices ? "question" : "action", blocking: true }]
-    },
+    Issue: ({ reason }): InputRequest[] => [
+      {
+        type: Predicate.isTagged(reason, "NeedsYou") && reason.choices ? "question" : "action",
+        blocking: true,
+      },
+    ],
     AgentInput: ({ type, blocking }) => [{ type, blocking }],
     CheckIn: ({ blocking }): InputRequest[] => [{ type: "review", blocking }],
     OutsideAgentRequest: (): InputRequest[] => [{ type: "approval", blocking: false }],

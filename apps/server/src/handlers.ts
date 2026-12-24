@@ -34,7 +34,7 @@ import { PullRequestLists } from "./PullRequestLists"
 import { PullRequestStatuses } from "./pullRequestStatus"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { Queue } from "./Queue"
-import { reportRendererEvents, warn } from "./diagnosticLog"
+import { reportRendererEvents } from "./diagnosticLog"
 import { engineSettingsOf, SettingsStore, withEngineSettings } from "./SettingsStore"
 import { Sandboxes } from "./Sandboxes"
 import { SavedPlaces } from "./SavedPlaces"
@@ -193,20 +193,9 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
           .pipe(Effect.tap(() => queue.reviewed(pullRequestId))),
       ReplyToReviewThread: ({ reviewThreadId, body }) =>
         github.replyToReviewThread(reviewThreadId, body),
-      MergePullRequest: ({ pullRequestId, pullRequest, revision, action }) =>
+      MergePullRequest: ({ pullRequestId, revision, action }) =>
         github.mergePullRequest(pullRequestId, revision, action).pipe(
           Effect.tap(() => status.merged(pullRequestId)),
-          Effect.andThen(
-            Predicate.isTagged(action, "Merge")
-              ? issues
-                  .completeMerged([pullRequest])
-                  .pipe(
-                    Effect.catch((error) =>
-                      warn("Couldn't mark done an Issue whose PR merged", error),
-                    ),
-                  )
-              : Effect.void,
-          ),
           Effect.ensuring(lists.refreshSoon),
         ),
       SetReviewThreadResolved: ({ reviewThreadId, resolved }) =>

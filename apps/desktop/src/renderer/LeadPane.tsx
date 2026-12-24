@@ -26,14 +26,12 @@ import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ago, useMinuteClock } from "./age"
 import {
-  askOf,
   type GroupedIssue,
   groupedIssuesAtom,
   type IssueGroup,
   leadRequestsAtom,
   pickedRequestAtom,
   minimisedAtom,
-  shownIssuesAtom,
 } from "./leadRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { LeadText, PreviewToggle } from "./LeadText"
@@ -52,6 +50,7 @@ import {
 import type { StatusLabel } from "./status"
 import { isOpen, pullRequestStatus, PullRequestStatusIcon } from "./ThreadPullRequest"
 import {
+  leadIssuesAtom,
   type LeadPage,
   type LeadPlace,
   leadPlaceAtom,
@@ -187,10 +186,10 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
       what: requestNames[part._tag],
       about: props.titleOf(thread.issue),
     })),
-    ...issues.map(({ key, issue }) => ({
+    ...issues.map(({ key, issue, needs }) => ({
       key,
       title: issue.title,
-      what: askOf(issue),
+      what: needs.what,
       about: `Issue ${issue.number}`,
     })),
   ]
@@ -577,7 +576,7 @@ export function LeadPane(props: { lead: LeadThread }) {
   const { lead } = props
   const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
   const [place, setPlace] = useAtom(leadPlaceAtom(lead.id))
-  const issues = useAtomValue(shownIssuesAtom(lead.id))
+  const issues = useAtomValue(leadIssuesAtom(lead.id))
   const notes = useLeadNotes(lead.id)
   const now = useMinuteClock()
   const body = useRef<HTMLDivElement>(null)

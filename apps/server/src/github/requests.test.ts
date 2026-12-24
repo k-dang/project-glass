@@ -174,16 +174,23 @@ describe("GitHub requests", () => {
         return response("new")
       })
 
-      const reading = yield* Effect.forkChild(github.currentRevision("pr"))
+      const earlier = yield* Effect.forkChild(
+        github.setFileViewed("pr", revision, "src/greet.ts", true),
+      )
+
       yield* Deferred.await(started)
 
       const error = yield* Effect.flip(github.setFileViewed("pr", revision, "README.md", true))
 
       old.resolve(response("old"))
 
-      assert.deepStrictEqual(yield* Fiber.join(reading), revision)
+      yield* Fiber.join(earlier)
       assert.deepStrictEqual(error, new StaleRevision())
-      assert.deepStrictEqual(operations, ["PullRequestRevision", "PullRequestRevision"])
+      assert.deepStrictEqual(operations, [
+        "PullRequestRevision",
+        "PullRequestRevision",
+        "MarkFileAsViewed",
+      ])
     }),
   )
 

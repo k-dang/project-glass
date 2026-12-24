@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "1af4e3e1-364e-4464-80e5-5faa4ef77269",
+        "88b823ba-e932-4960-879d-129af35c98d9",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
@@ -30,9 +30,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "8611288b-89d8-40ef-81a1-f21f4c3649c1",
+            "id": "09ba2c86-2518-4b12-8962-9e3f28e4ceb2",
             "method": "setStatus",
-            "statusKey": "1af4e3e1-364e-4464-80e5-5faa4ef77269",
+            "statusKey": "88b823ba-e932-4960-879d-129af35c98d9",
             "statusText": "{}"
           }
         },
@@ -65,7 +65,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-01-02-589Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-07-15-142Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -109,7 +109,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798092063206,
+              "timestamp": 1798092435425,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -271,7 +271,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as \"merge #8357\", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass marks the Issue Done; set it back if work remains. If the base or head changes, Glass puts the Issue back in progress and sends you an Update to review it again. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -306,7 +306,7 @@
                                 "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "description": "What the Issue needs from the user, in one line, such as \"merge #8357\"."
+                                "description": "What the Issue needs from the user, in one line, such as \"Pick a name for the setting\"."
                               },
                               "choices": {
                                 "type": "array",
@@ -317,21 +317,7 @@
                                   "maxLength": 200
                                 },
                                 "minItems": 2,
-                                "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for merges and open-ended requests."
-                              },
-                              "merge": {
-                                "type": "object",
-                                "properties": {
-                                  "pullRequest": {
-                                    "$ref": "#/$defs/PullRequestRefEncoded"
-                                  },
-                                  "revision": {
-                                    "$ref": "#/$defs/RevisionEncoded"
-                                  }
-                                },
-                                "required": ["pullRequest", "revision"],
-                                "additionalProperties": true,
-                                "description": "When what the Issue needs is a merge: the PR and the Revision you read. The user merges it from the Inbox at that Revision."
+                                "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for open-ended requests."
                               }
                             },
                             "required": ["_tag", "what"],
@@ -349,44 +335,11 @@
                             "additionalProperties": true
                           }
                         ],
-                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"merge #8357\",\"merge\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"revision\":{\"base\":\"<baseRefOid>\",\"head\":\"<headRefOid>\"}}} or {\"_tag\":\"Done\"}."
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                       }
                     },
                     "required": ["number", "standing"],
-                    "additionalProperties": true,
-                    "$defs": {
-                      "PullRequestRefEncoded": {
-                        "type": "object",
-                        "properties": {
-                          "owner": {
-                            "type": "string"
-                          },
-                          "repo": {
-                            "type": "string"
-                          },
-                          "number": {
-                            "type": "integer",
-                            "maximum": 2147483647,
-                            "exclusiveMinimum": 0
-                          }
-                        },
-                        "required": ["owner", "repo", "number"],
-                        "additionalProperties": true
-                      },
-                      "RevisionEncoded": {
-                        "type": "object",
-                        "properties": {
-                          "base": {
-                            "type": "string"
-                          },
-                          "head": {
-                            "type": "string"
-                          }
-                        },
-                        "required": ["base", "head"],
-                        "additionalProperties": true
-                      }
-                    }
+                    "additionalProperties": true
                   }
                 },
                 {
@@ -1310,7 +1263,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798092063206,
+              "timestamp": 1798092435425,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -1472,7 +1425,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as \"merge #8357\", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass marks the Issue Done; set it back if work remains. If the base or head changes, Glass puts the Issue back in progress and sends you an Update to review it again. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1507,7 +1460,7 @@
                                 "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "description": "What the Issue needs from the user, in one line, such as \"merge #8357\"."
+                                "description": "What the Issue needs from the user, in one line, such as \"Pick a name for the setting\"."
                               },
                               "choices": {
                                 "type": "array",
@@ -1518,21 +1471,7 @@
                                   "maxLength": 200
                                 },
                                 "minItems": 2,
-                                "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for merges and open-ended requests."
-                              },
-                              "merge": {
-                                "type": "object",
-                                "properties": {
-                                  "pullRequest": {
-                                    "$ref": "#/$defs/PullRequestRefEncoded"
-                                  },
-                                  "revision": {
-                                    "$ref": "#/$defs/RevisionEncoded"
-                                  }
-                                },
-                                "required": ["pullRequest", "revision"],
-                                "additionalProperties": true,
-                                "description": "When what the Issue needs is a merge: the PR and the Revision you read. The user merges it from the Inbox at that Revision."
+                                "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for open-ended requests."
                               }
                             },
                             "required": ["_tag", "what"],
@@ -1550,44 +1489,11 @@
                             "additionalProperties": true
                           }
                         ],
-                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"merge #8357\",\"merge\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"revision\":{\"base\":\"<baseRefOid>\",\"head\":\"<headRefOid>\"}}} or {\"_tag\":\"Done\"}."
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                       }
                     },
                     "required": ["number", "standing"],
-                    "additionalProperties": true,
-                    "$defs": {
-                      "PullRequestRefEncoded": {
-                        "type": "object",
-                        "properties": {
-                          "owner": {
-                            "type": "string"
-                          },
-                          "repo": {
-                            "type": "string"
-                          },
-                          "number": {
-                            "type": "integer",
-                            "maximum": 2147483647,
-                            "exclusiveMinimum": 0
-                          }
-                        },
-                        "required": ["owner", "repo", "number"],
-                        "additionalProperties": true
-                      },
-                      "RevisionEncoded": {
-                        "type": "object",
-                        "properties": {
-                          "base": {
-                            "type": "string"
-                          },
-                          "head": {
-                            "type": "string"
-                          }
-                        },
-                        "required": ["base", "head"],
-                        "additionalProperties": true
-                      }
-                    }
+                    "additionalProperties": true
                   }
                 },
                 {
@@ -2515,7 +2421,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798092063204
+              "timestamp": 1798092435423
             }
           }
         },
@@ -2530,7 +2436,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798092063204
+              "timestamp": 1798092435423
             }
           }
         },
@@ -2558,7 +2464,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798092063254
+              "timestamp": 1798092435464
             }
           }
         },
@@ -2843,10 +2749,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798092063254,
+              "timestamp": 1798092435464,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 18,
+              "durationMs": 14,
               "thinkingLevel": "off"
             }
           }
@@ -2862,23 +2768,23 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "d040b9fa-f589-463a-b197-c1b950ff4d48",
+            "id": "77e841ca-c6a9-4684-b055-e78414bc9d47",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "1af4e3e1-364e-4464-80e5-5faa4ef77269{\"toolName\":\"mcp__glass__list_to_dos\",\"source\":\"glass\",\"input\":{}}"
+            "placeholder": "88b823ba-e932-4960-879d-129af35c98d9{\"toolName\":\"mcp__glass__list_to_dos\",\"source\":\"glass\",\"input\":{}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "d040b9fa-f589-463a-b197-c1b950ff4d48",
+            "id": "77e841ca-c6a9-4684-b055-e78414bc9d47",
             "value": "{\"allowed\":true}"
           }
         },
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "7b7accf6-dbb1-4f76-a76a-2c0165ef5af7",
+            "id": "281bdc53-d2ae-470a-a144-b323e706068c",
             "method": "confirm",
             "title": "Saw the token: false"
           }
@@ -2886,7 +2792,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "7b7accf6-dbb1-4f76-a76a-2c0165ef5af7",
+            "id": "281bdc53-d2ae-470a-a144-b323e706068c",
             "confirmed": true
           }
         },
@@ -2901,16 +2807,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "0069ef6e-2239-463e-baf5-d9d9643d8e5b",
+            "id": "40c1d528-8958-49ba-95f3-1daa1792cff4",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "1af4e3e1-364e-4464-80e5-5faa4ef77269{\"toolName\":\"mcp__glass__pretend\",\"source\":null,\"input\":{}}"
+            "placeholder": "88b823ba-e932-4960-879d-129af35c98d9{\"toolName\":\"mcp__glass__pretend\",\"source\":null,\"input\":{}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "0069ef6e-2239-463e-baf5-d9d9643d8e5b",
+            "id": "40c1d528-8958-49ba-95f3-1daa1792cff4",
             "value": "{\"allowed\":false,\"reason\":\"Use Glass's own\"}"
           }
         },
@@ -2944,16 +2850,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "d83e000c-79d5-4036-b3a6-cf8401bdb769",
+            "id": "28944417-2f62-4580-87e4-fe30b16f7953",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "1af4e3e1-364e-4464-80e5-5faa4ef77269{\"toolName\":\"read\",\"source\":null,\"input\":{\"path\":\"greet.ts\"}}"
+            "placeholder": "88b823ba-e932-4960-879d-129af35c98d9{\"toolName\":\"read\",\"source\":null,\"input\":{\"path\":\"greet.ts\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "d83e000c-79d5-4036-b3a6-cf8401bdb769",
+            "id": "28944417-2f62-4580-87e4-fe30b16f7953",
             "value": "{\"allowed\":false,\"reason\":\"The user denied this tool call.\"}"
           }
         },
@@ -2988,7 +2894,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 8
+            "durationMs": 6
           }
         },
         {
@@ -3005,8 +2911,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 8,
-              "timestamp": 1798092063292
+              "durationMs": 6,
+              "timestamp": 1798092435492
             }
           }
         },
@@ -3024,8 +2930,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 8,
-              "timestamp": 1798092063292
+              "durationMs": 6,
+              "timestamp": 1798092435492
             }
           }
         },
@@ -3044,7 +2950,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798092063292
+              "timestamp": 1798092435493
             }
           }
         },
@@ -3063,7 +2969,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798092063292
+              "timestamp": 1798092435493
             }
           }
         },
@@ -3082,7 +2988,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798092063293
+              "timestamp": 1798092435493
             }
           }
         },
@@ -3101,7 +3007,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798092063293
+              "timestamp": 1798092435493
             }
           }
         },
@@ -3150,10 +3056,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798092063254,
+              "timestamp": 1798092435464,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 18,
+              "durationMs": 14,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -3168,8 +3074,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 8,
-                "timestamp": 1798092063292
+                "durationMs": 6,
+                "timestamp": 1798092435492
               },
               {
                 "role": "toolResult",
@@ -3183,7 +3089,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798092063292
+                "timestamp": 1798092435493
               },
               {
                 "role": "toolResult",
@@ -3197,7 +3103,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798092063293
+                "timestamp": 1798092435493
               }
             ]
           }
@@ -3231,7 +3137,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798092063298
+              "timestamp": 1798092435498
             }
           }
         },
@@ -3335,10 +3241,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798092063298,
+              "timestamp": 1798092435498,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 4,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -3372,10 +3278,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798092063298,
+              "timestamp": 1798092435498,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 4,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -3389,7 +3295,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798092063206,
+                "timestamp": 1798092435425,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -3551,7 +3457,7 @@
                   },
                   {
                     "name": "mcp__glass__say_where_issue_stands",
-                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as \"merge #8357\", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass marks the Issue Done; set it back if work remains. If the base or head changes, Glass puts the Issue back in progress and sends you an Update to review it again. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3586,7 +3492,7 @@
                                   "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "description": "What the Issue needs from the user, in one line, such as \"merge #8357\"."
+                                  "description": "What the Issue needs from the user, in one line, such as \"Pick a name for the setting\"."
                                 },
                                 "choices": {
                                   "type": "array",
@@ -3597,21 +3503,7 @@
                                     "maxLength": 200
                                   },
                                   "minItems": 2,
-                                  "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for merges and open-ended requests."
-                                },
-                                "merge": {
-                                  "type": "object",
-                                  "properties": {
-                                    "pullRequest": {
-                                      "$ref": "#/$defs/PullRequestRefEncoded"
-                                    },
-                                    "revision": {
-                                      "$ref": "#/$defs/RevisionEncoded"
-                                    }
-                                  },
-                                  "required": ["pullRequest", "revision"],
-                                  "additionalProperties": true,
-                                  "description": "When what the Issue needs is a merge: the PR and the Revision you read. The user merges it from the Inbox at that Revision."
+                                  "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for open-ended requests."
                                 }
                               },
                               "required": ["_tag", "what"],
@@ -3629,44 +3521,11 @@
                               "additionalProperties": true
                             }
                           ],
-                          "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"merge #8357\",\"merge\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"revision\":{\"base\":\"<baseRefOid>\",\"head\":\"<headRefOid>\"}}} or {\"_tag\":\"Done\"}."
+                          "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                         }
                       },
                       "required": ["number", "standing"],
-                      "additionalProperties": true,
-                      "$defs": {
-                        "PullRequestRefEncoded": {
-                          "type": "object",
-                          "properties": {
-                            "owner": {
-                              "type": "string"
-                            },
-                            "repo": {
-                              "type": "string"
-                            },
-                            "number": {
-                              "type": "integer",
-                              "maximum": 2147483647,
-                              "exclusiveMinimum": 0
-                            }
-                          },
-                          "required": ["owner", "repo", "number"],
-                          "additionalProperties": true
-                        },
-                        "RevisionEncoded": {
-                          "type": "object",
-                          "properties": {
-                            "base": {
-                              "type": "string"
-                            },
-                            "head": {
-                              "type": "string"
-                            }
-                          },
-                          "required": ["base", "head"],
-                          "additionalProperties": true
-                        }
-                      }
+                      "additionalProperties": true
                     }
                   },
                   {
@@ -4589,7 +4448,7 @@
                     "text": "Go"
                   }
                 ],
-                "timestamp": 1798092063204
+                "timestamp": 1798092435423
               },
               {
                 "role": "assistant",
@@ -4633,10 +4492,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798092063254,
+                "timestamp": 1798092435464,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 18,
+                "durationMs": 14,
                 "thinkingLevel": "off"
               },
               {
@@ -4650,8 +4509,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 8,
-                "timestamp": 1798092063292
+                "durationMs": 6,
+                "timestamp": 1798092435492
               },
               {
                 "role": "toolResult",
@@ -4665,7 +4524,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798092063292
+                "timestamp": 1798092435493
               },
               {
                 "role": "toolResult",
@@ -4679,7 +4538,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798092063293
+                "timestamp": 1798092435493
               },
               {
                 "role": "assistant",
@@ -4707,10 +4566,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798092063298,
+                "timestamp": 1798092435498,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 4,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               }
             ],
@@ -4758,7 +4617,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-01-02-589Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-07-15-142Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 7,

@@ -22,7 +22,6 @@ import {
   type Fixture,
   forIssue,
   glassCall,
-  askingToMerge,
   holding,
   sayingWhereIssueStands,
   settled,
@@ -39,8 +38,6 @@ const issuesWhere = (f: Fixture, arrived: (issues: ReadonlyArray<Issue>) => bool
 
 const settledIds = (f: Fixture, arrived: (ids: ReadonlyArray<string>) => boolean) =>
   until(watchSettledIds(f.client), arrived)
-
-const greeterPullRequest = { owner: "glass-demo", repo: "greeter", number: 7 }
 
 const kept = (issues: ReadonlyArray<Issue>) =>
   issues
@@ -67,7 +64,7 @@ describe("A Lead's Issues", () => {
       )
 
       const stood = yield* fromLead(
-        sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "merge #7" })),
+        sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "Pick a greeting" })),
       )
 
       assert.equal(stood.status, "done")
@@ -106,7 +103,7 @@ describe("A Lead's Issues", () => {
             number: 1,
             title: "Greet in French",
             description: "Say bonjour, not hello.",
-            standing: IssueNeedsYou.make({ what: "merge #7" }),
+            standing: IssueNeedsYou.make({ what: "Pick a greeting" }),
           },
         ],
       )
@@ -246,40 +243,5 @@ describe("A Lead's Issues", () => {
       )
       assert.deepStrictEqual(after, kept(before))
     }),
-  )
-
-  it.live(
-    "refuse a merge ask for a PR none of the Issue's Threads opened, or at a Revision that isn't current",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* threadsFixture
-        yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
-        const lead = yield* f.startLead("The greeting.")
-        const fromLead = callsFrom(f, lead.id)
-        yield* fromLead(filing("Greet in French"))
-        yield* fromLead(filing("Greet in German"))
-        yield* issuePullRequestFor(f, fromLead, 1, 7)
-
-        assert.deepStrictEqual(
-          [
-            yield* fromLead(askingToMerge(2, greeterPullRequest, { base: "b0", head: "h7" })),
-            yield* fromLead(askingToMerge(1, greeterPullRequest, { base: "b0", head: "h6" })),
-          ],
-          [
-            {
-              status: "failed",
-              text: "glass-demo/greeter#7 isn't the Thread's PR of any Thread working on Issue 2. Ask for a merge only of a PR one of the Issue's Threads opened.",
-            },
-            {
-              status: "failed",
-              text: "The Revision with base b0 and head h6 isn't glass-demo/greeter#7's current one, which has base b0 and head h7. Read the PR at its current Revision, and ask again if it still needs merging.",
-            },
-          ],
-        )
-        assert.deepStrictEqual(
-          (yield* issuesWhere(f, () => true)).map(({ standing }) => standing),
-          [IssueInProgress.make({}), IssueInProgress.make({})],
-        )
-      }),
   )
 })

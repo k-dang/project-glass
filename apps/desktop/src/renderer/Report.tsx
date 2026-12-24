@@ -212,18 +212,6 @@ export function ThreadReportCard(props: { threadId: string }) {
   )
 }
 
-export function MergeAskReport(props: { threadId: string }) {
-  const report = useThreadReport(props.threadId)
-
-  return (
-    report !== null && (
-      <div className="border-t pt-3">
-        <ReportSummary report={report} />
-      </div>
-    )
-  )
-}
-
 export function ThreadReportChip(props: { threadId: string }) {
   const report = useThreadReport(props.threadId)
   const [column, setColumn] = useState<HTMLDivElement | null>(null)

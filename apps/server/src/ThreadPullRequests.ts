@@ -39,23 +39,6 @@ import { annotateUnit, withUnit } from "./wideEvents"
 import { WriteLock } from "./writeLock"
 import { warn } from "./diagnosticLog"
 
-export const issueThreadPullRequests = (
-  listed: ReadonlyArray<Pick<Thread, "id" | "startedBy" | "issue">>,
-  opened: ReadonlyArray<ThreadPullRequest>,
-  { leadId, number }: { readonly leadId: string; readonly number: number },
-  pullRequest: PullRequestRef,
-) => {
-  const working = new Set(
-    listed.flatMap(({ id, startedBy, issue }) =>
-      startedBy === leadId && issue === number ? [id] : [],
-    ),
-  )
-
-  return opened.filter(
-    ({ threadId, ref }) => working.has(threadId) && referenceKey(ref) === referenceKey(pullRequest),
-  )
-}
-
 const SavedPullRequest = Schema.Struct({
   threadId: Schema.String,
   ref: PullRequestRef,

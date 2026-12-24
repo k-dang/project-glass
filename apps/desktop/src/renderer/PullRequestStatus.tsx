@@ -314,7 +314,7 @@ const mergesUnderWay: Record<MergeUnderWay, HintedSummary> = {
   },
 }
 
-export function MergeUnderWayChip(props: { underWay: MergeUnderWay }) {
+function MergeUnderWayChip(props: { underWay: MergeUnderWay }) {
   return <HintChip summary={mergesUnderWay[props.underWay]} look="chip" />
 }
 

@@ -3,7 +3,7 @@
   "RecordCursorAfterStart": "ToldOnce",
   "PassOverWhileWaiting": "NoneLost",
   "PassOverWhileGivenUp": "NoneLost",
-  "ReviewPassesOverHeldEvents": "NoneLost",
+  "WakePassesOverHeldEvents": "NoneLost",
   "SettledHearsNothing": "NoneLost",
   "SettledHearsEverything": "SettledHearsOnlyItsPullRequestEnd",
   "UnaskedEventKeepsSubscription": "SettledEndsAtNextEvent",

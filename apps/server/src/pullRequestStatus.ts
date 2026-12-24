@@ -139,7 +139,7 @@ const make = Effect.gen(function* () {
     workspace,
   }: {
     readonly pullRequestId: string
-    readonly workspace: Baseline | null
+    readonly workspace: Baseline
   }) =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -157,7 +157,7 @@ const make = Effect.gen(function* () {
             (value): value is Observation => value !== undefined && (!recheck || value !== cached),
           ),
           Stream.map(({ snapshot: value }) => {
-            if (workspace !== null && value !== null && differs(value, workspace)) changed = true
+            if (value !== null && differs(value, workspace)) changed = true
 
             return { status: value?.status ?? null, changed }
           }),

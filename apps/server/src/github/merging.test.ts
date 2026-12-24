@@ -62,7 +62,6 @@ describe("Merging", () => {
 
       yield* client.MergePullRequest({
         pullRequestId: pullRequest.id,
-        pullRequest: pullRequest.ref,
         revision,
         action: Merge.make({ method: "squash" }),
       })
@@ -96,7 +95,6 @@ describe("Merging", () => {
 
         yield* client.MergePullRequest({
           pullRequestId: pullRequest.id,
-          pullRequest: ref,
           revision,
           action,
         })
@@ -124,7 +122,6 @@ describe("Merging", () => {
       const error = yield* client
         .MergePullRequest({
           pullRequestId: pullRequest.id,
-          pullRequest: pullRequest.ref,
           revision,
           action: Merge.make({ method: "merge" }),
         })
@@ -150,7 +147,6 @@ describe("Merging", () => {
       const error = yield* client
         .MergePullRequest({
           pullRequestId: pullRequest.id,
-          pullRequest: pullRequest.ref,
           revision,
           action: Merge.make({ method: "merge" }),
         })
@@ -172,7 +168,6 @@ describe("Merging", () => {
       const error = yield* client
         .MergePullRequest({
           pullRequestId: pullRequest.id,
-          pullRequest: pullRequest.ref,
           revision,
           action: Merge.make({ method: "merge" }),
         })

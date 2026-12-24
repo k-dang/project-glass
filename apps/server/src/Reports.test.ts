@@ -10,10 +10,7 @@ import {
 import { Effect, Predicate } from "effect"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { VIEWER } from "../test/fakePullRequest"
-import { inboxWhen, issueItem } from "../test/inboxWhen"
 import {
-  askingToMerge,
   calledBy,
   callsFrom,
   callsIn,
@@ -31,7 +28,6 @@ import {
   writingReport,
 } from "../test/threadsFixture"
 import { commitIn, moveBranch } from "../test/syntheticCheckout"
-import { issuePullRequestFor } from "../test/threadWithPullRequest"
 import { until } from "../test/until"
 
 const greeted: ReportInput = {
@@ -301,50 +297,6 @@ describe("A Thread's Report", () => {
         yield* fromReporting(writingReport(greeted))
         yield* picturedClaims(f, reporting.id, 0)
         assert.strictEqual(yield* pictureRead(f, picture), "image/png")
-      }),
-  )
-
-  it.live(
-    "shows beside a merge ask the Report written last by a Thread of the Issue whose PR it is",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* threadsFixture
-        yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
-        const lead = yield* f.startLead("The greeting.")
-        const fromLead = callsFrom(f, lead.id)
-        yield* fromLead(filing("Greet in French"))
-
-        const { thread: first, pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7, {
-          author: VIEWER.login,
-        })
-
-        const second = createdBy(
-          yield* fromLead(glassCall("create_thread", forIssue("hold:second", 1))),
-        )
-
-        const outside = yield* f.start("hold:outside")
-
-        for (const [thread, gate] of [
-          [second, "second"],
-          [outside, "outside"],
-        ] as const) {
-          yield* f.transcript(thread.id, holding)
-          moveBranch(f.worktree(thread.id), { branch: pullRequest.headBranch })
-          yield* f.release(gate)
-          yield* f.transcript(thread.id, settled(1))
-        }
-
-        yield* f.client.ListPullRequests()
-
-        for (const thread of [second, first, outside])
-          yield* callsFrom(f, thread.id)(writingReport(greeted))
-
-        yield* fromLead(
-          askingToMerge(1, pullRequest, { base: pullRequest.base.sha, head: pullRequest.head.sha }),
-        )
-
-        const items = yield* inboxWhen(f.client, (shown) => !!issueItem(shown, lead.id)?.merge)
-        assert.strictEqual(issueItem(items, lead.id)?.merge?.threadId, first.id)
       }),
   )
 })

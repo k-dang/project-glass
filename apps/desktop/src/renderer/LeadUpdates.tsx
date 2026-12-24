@@ -31,16 +31,14 @@ const participantsAtom = Atom.make((get) => {
   return new Map(threads.map((thread) => [thread.id, thread]))
 })
 
-const showsNews = ({ cutOff, mergeReviews, subscriptions }: Update) =>
-  cutOff !== undefined || mergeReviews !== undefined || subscriptions.length > 0
+const showsNews = ({ cutOff, subscriptions }: Update) =>
+  cutOff !== undefined || subscriptions.length > 0
 
 export function LeadUpdate(
-  props: Pick<Update, "subscriptions" | "mergeReviews" | "cutOff"> & {
-    leadId: string
+  props: Pick<Update, "subscriptions" | "cutOff"> & {
     compact?: boolean
   },
 ) {
-  const label = usePullRequestLabel(props.leadId)
   const participants = useAtomValue(participantsAtom)
 
   return (
@@ -58,18 +56,6 @@ export function LeadUpdate(
             A Turn was cut off, so Glass woke the Lead to pick it up again
           </li>
         )}
-        {props.mergeReviews?.map(({ number, pullRequest, closed }) => (
-          <li key={`review-${number}`} className="text-xs text-muted-foreground">
-            <Link
-              to="/reviews/$owner/$repo/$number"
-              params={pullRequest}
-              className="font-medium hover:underline"
-            >
-              {label(pullRequest)}
-            </Link>{" "}
-            {closed ? "closed" : "changed"} · Issue {number} returned to the Lead for review
-          </li>
-        ))}
         {props.subscriptions.flatMap((updated) =>
           updated.events.map(({ id, event }) => {
             if (!("threadId" in event && "name" in event))
@@ -276,7 +262,7 @@ export function LeadReply({ turn, lead }: { turn: CompletedUpdate; lead: LeadThr
           <TurnParts parts={reply} />
         </>
       )}
-      {showsNews(turn.context) && <LeadUpdate {...turn.context} leadId={lead.id} compact />}
+      {showsNews(turn.context) && <LeadUpdate {...turn.context} compact />}
       {(steps.length > 0 || turn.background.length > 0) && (
         <BackgroundUpdates
           leadId={lead.id}
@@ -325,9 +311,7 @@ export function BackgroundUpdates({
       <CollapsibleContent className="flex flex-col gap-3 pt-3">
         {turns.map((turn) => (
           <div key={turn.id}>
-            {turn.background.length > 0 && (
-              <LeadUpdate leadId={leadId} subscriptions={turn.background} compact />
-            )}
+            {turn.background.length > 0 && <LeadUpdate subscriptions={turn.background} compact />}
             <TurnParts parts={turn.steps} />
           </div>
         ))}

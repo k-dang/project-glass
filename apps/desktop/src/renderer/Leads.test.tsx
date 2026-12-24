@@ -12,7 +12,6 @@ import {
   MAX_NOTE_CHARS,
   Note,
   PullRequestRef,
-  Revision,
   QuestionPart,
   Report,
   ReportWritten,
@@ -170,8 +169,7 @@ const withListing = (...threads: Thread[]) =>
       number: 1,
       title: listing.title,
       description: listing.description,
-      reason: IssueNeedsYou.make({ what: "merge #512" }),
-      merge: null,
+      reason: IssueNeedsYou.make({ what: "Pick a default time" }),
       since,
     }),
   ])
@@ -584,7 +582,12 @@ const issueOf = (
     changedAt: DateTime.subtract(DateTime.nowUnsafe(), { days: daysAgo }),
   })
 
-const listing = issueOf(1, "List every Schedule", IssueNeedsYou.make({ what: "merge #512" }), 1)
+const listing = issueOf(
+  1,
+  "List every Schedule",
+  IssueNeedsYou.make({ what: "Pick a default time" }),
+  1,
+)
 
 const editing = issueOf(2, "Edit a Schedule's note", IssueInProgress.make({}), 0)
 
@@ -832,7 +835,6 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
                 choices: ["Morning", "Evening"],
               }),
               since,
-              merge: null,
             }),
           ]),
         SendMessage: ({ threadId, message }) =>
@@ -872,7 +874,7 @@ it("shows only live work on the Lead pane's Home, bringing up a request in the c
   await waitFor(() =>
     expect(rowsOf(needsYou)).toEqual([
       `${asking.name}Question · ${editing.title}`,
-      `${listing.title}merge #512 · Issue 1`,
+      `${listing.title}Pick a default time · Issue 1`,
     ]),
   )
 
@@ -887,7 +889,7 @@ it("shows only live work on the Lead pane's Home, bringing up a request in the c
 
   const card = await screen.findByRole("region", { name: "Lead requests" })
   await user.click(within(card).getByRole("button", { name: /^Needs you/ }))
-  await user.click(within(needsYou).getByRole("button", { name: /merge #512/ }))
+  await user.click(within(needsYou).getByRole("button", { name: /Pick a default time/ }))
   expect(within(card).getByRole("button", { name: "Needs you", expanded: true })).toBeTruthy()
   expect(within(card).getByText("2/2")).toBeTruthy()
   expect(within(card).getByRole("button", { name: `Issue 1 · ${listing.title}` })).toBeTruthy()
@@ -910,46 +912,6 @@ it("lists a Thread still running in the background as Working even when its last
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   const group = await within(pane).findByRole("region", { name: "Working" })
   expect(within(group).getByRole("link", { name: new RegExp(working.name) })).toBeTruthy()
-})
-
-const merging = issueOf(
-  1,
-  "List every Schedule",
-  IssueNeedsYou.make({
-    what: "merge #512",
-    merge: {
-      pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 512 }),
-      revision: new Revision({ base: "b0", head: "h1" }),
-    },
-  }),
-  1,
-)
-
-it("shows an Issue as in progress while the Inbox hides its merge request", async () => {
-  const { user } = mount(
-    { seed: Effect.all([leadThreads, seedIssues([merging])]), handlers: agentHost },
-    `/threads/${lead.id}`,
-  )
-
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  await openPage(user, pane, "Issues")
-  const inProgress = await within(pane).findByRole("region", { name: "In progress" })
-  expect(within(inProgress).getByRole("button", { name: /Issue 1/ })).toBeTruthy()
-  expect(within(pane).queryByText(/merge #512/)).toBeNull()
-})
-
-it("keeps an Issue's merge request in the Lead pane until the Inbox arrives", async () => {
-  const { user } = mount(
-    {
-      seed: Effect.all([leadThreads, seedIssues([merging])]),
-      handlers: { ...agentHost, WatchInbox: () => Stream.never },
-    },
-    `/threads/${lead.id}`,
-  )
-
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  await openPage(user, pane, "Issues")
-  expect(await within(pane).findByText(/merge #512/)).toBeTruthy()
 })
 
 it("groups every Issue on the Issues page, counting one whose Thread asks as needing you, and opens one with a way back", async () => {

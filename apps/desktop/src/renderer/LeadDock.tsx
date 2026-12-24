@@ -1,5 +1,5 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { type InboxIssue } from "@glass/contracts"
+import type { InboxIssue, IssueNeedsYou } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Exit, Predicate } from "effect"
@@ -8,10 +8,7 @@ import { use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { IssueLinks } from "./glassLinks"
-import { askOf, leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
-import { InboxMerge } from "./InboxMerge"
-import { PauseAfterMerge } from "./PauseAfterMerge"
-import { usePullRequestLabel } from "./pullRequestLabel"
+import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
 import { RequestCard } from "./RequestCard"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
@@ -70,62 +67,31 @@ export function IssueReplies({
   )
 }
 
-function IssueAsk({ issue, onMergeFailed }: { issue: InboxIssue; onMergeFailed: () => void }) {
-  const label = usePullRequestLabel(issue.lead.id)
+function IssueAsk({ issue, needs }: { issue: InboxIssue; needs: typeof IssueNeedsYou.Type }) {
   const open = use(IssueLinks)
-  const { merge, reason, number, title } = issue
-
-  const ref = Predicate.isTagged(reason, "NeedsYou")
-    ? reason.merge?.pullRequest
-    : reason.review?.pullRequest
+  const { number, title } = issue
 
   return (
-    <div className="flex flex-wrap items-center gap-3 text-sm">
-      <div className="min-w-0 flex-1">
-        <Button
-          variant="bare"
-          className="text-left font-medium break-words hover:underline"
-          onClick={() => open?.(number)}
-        >
-          Issue {number} · {title}
-        </Button>
-        {Predicate.isTagged(reason, "NeedsYou") && (
-          <p className="text-muted-foreground break-words">{askOf(issue)}</p>
-        )}
-        {Predicate.isTagged(reason, "NeedsYou") &&
-          !reason.merge &&
-          (reason.choices ? (
-            <IssueReplies
-              key={DateTime.toEpochMillis(issue.since)}
-              issue={issue}
-              choices={reason.choices}
-            />
-          ) : (
-            <p className="mt-1 text-xs text-muted-foreground">
-              Reply to {issue.lead.name} in the message box below.
-            </p>
-          ))}
-        {Predicate.isTagged(reason, "Stalled") && reason.review && (
-          <>
-            <p className="text-muted-foreground">{askOf(issue)}.</p>
-            <IssueReplies
-              key={DateTime.toEpochMillis(issue.since)}
-              issue={issue}
-              choices={["Ask again"]}
-            />
-          </>
-        )}
-        {ref && (
-          <Link
-            to="/reviews/$owner/$repo/$number"
-            params={ref}
-            className="text-xs text-info hover:underline"
-          >
-            {merge ? "Review" : "Open"} {label(ref)}
-          </Link>
-        )}
-      </div>
-      {merge !== null && <InboxMerge merge={merge} onFailed={onMergeFailed} />}
+    <div className="text-sm">
+      <Button
+        variant="bare"
+        className="text-left font-medium break-words hover:underline"
+        onClick={() => open?.(number)}
+      >
+        Issue {number} · {title}
+      </Button>
+      <p className="text-muted-foreground break-words">{needs.what}</p>
+      {needs.choices ? (
+        <IssueReplies
+          key={DateTime.toEpochMillis(issue.since)}
+          issue={issue}
+          choices={needs.choices}
+        />
+      ) : (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Reply to {issue.lead.name} in the message box below.
+        </p>
+      )}
     </div>
   )
 }
@@ -191,32 +157,28 @@ export function LeadDock({ leadId }: { leadId: string }) {
           keepMounted
           className="flex max-h-[max(38vh,18rem)] flex-col overflow-y-auto px-3 pb-3"
         >
-          <PauseAfterMerge>
-            {requests.map(({ key, thread, part }) => (
-              <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
-                <div className="mb-2 flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                  <Link
-                    to="/threads/$threadId"
-                    params={{ threadId: thread.id }}
-                    className="truncate font-medium text-foreground hover:underline"
-                  >
-                    {thread.name}
-                  </Link>
-                  {thread.issue !== null && <span>Issue {thread.issue}</span>}
-                </div>
-                <ThreadAtomsContext value={threadAtoms(thread.id)}>
-                  <RequestCard part={part} flat className="min-h-0" />
-                </ThreadAtomsContext>
+          {requests.map(({ key, thread, part }) => (
+            <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
+              <div className="mb-2 flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                <Link
+                  to="/threads/$threadId"
+                  params={{ threadId: thread.id }}
+                  className="truncate font-medium text-foreground hover:underline"
+                >
+                  {thread.name}
+                </Link>
+                {thread.issue !== null && <span>Issue {thread.issue}</span>}
               </div>
-            ))}
-            {issues.map(({ key, issue }) =>
-              key !== current.key && issue.merge ? null : (
-                <div key={key} hidden={key !== current.key} className="shrink-0">
-                  <IssueAsk issue={issue} onMergeFailed={() => select(key)} />
-                </div>
-              ),
-            )}
-          </PauseAfterMerge>
+              <ThreadAtomsContext value={threadAtoms(thread.id)}>
+                <RequestCard part={part} flat className="min-h-0" />
+              </ThreadAtomsContext>
+            </div>
+          ))}
+          {issues.map(({ key, issue, needs }) => (
+            <div key={key} hidden={key !== current.key} className="shrink-0">
+              <IssueAsk issue={issue} needs={needs} />
+            </div>
+          ))}
         </CollapsibleContent>
       </Collapsible>
     </div>

@@ -2,7 +2,6 @@ import { PullRequestRef } from "@glass/contracts"
 import type { FakeGitHub } from "./fakeGitHub"
 import {
   type FakeChangedFile,
-  type FakePullRequest,
   type FakePullRequestSeed,
   VIEWER,
   wideFiles,
@@ -638,15 +637,6 @@ export const seedDemoPullRequests = (github: FakeGitHub) => {
     readmeFix,
     health,
   }
-}
-
-export const pushHealthCheckFollowUp = (health: FakePullRequest) => {
-  const answer = added("src/health.ts", ['export const health = () => ({ status: "ok" })'])
-
-  health.push({
-    head: { sha: "head-add-a-health-check-2", files: { [answer.path]: answer.head } },
-    changedFiles: [answer.change],
-  })
 }
 
 const scaledCheckRuns: ReadonlyArray<ReadonlyArray<CheckRun>> = [

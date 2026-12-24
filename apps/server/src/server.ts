@@ -15,7 +15,6 @@ import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
 import { CheckoutRuns } from "./CheckoutRuns"
 import { Checkouts } from "./Checkouts"
-import { CompleteIssuesOnMerge } from "./CompleteIssuesOnMerge"
 import { CompleteToDosOnMerge } from "./CompleteToDosOnMerge"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { SandboxTunnelRoutes } from "./sandboxTunnelHttp"
@@ -178,7 +177,6 @@ const services = (
     GlassSource,
     ClockSource,
     CompleteToDosOnMerge,
-    CompleteIssuesOnMerge,
     Updates,
   )
     .pipe(

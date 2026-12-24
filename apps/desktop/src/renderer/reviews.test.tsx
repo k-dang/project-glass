@@ -24,7 +24,6 @@ import {
 } from "./reviewsArea"
 import { refreshQueueAtom, savedQueueAtom, watchedQueueAtom } from "./queue"
 import { backendReachableAtom } from "./backend"
-import { inboxStatusAtom } from "./liveStatus"
 import { eventually } from "../../test/eventually"
 import { openReview } from "../../test/finishReview"
 import { ago, base, diff, known, type Known } from "../../test/pullRequests"
@@ -702,25 +701,6 @@ it("keeps saved Queue updates separate from visible refreshes across reconnects"
   await next(saved)
   stop()
   passive()
-})
-
-it("resubscribes visible Inbox merge controls after a backend reconnect", async () => {
-  const watches: Array<unknown> = []
-
-  const registry = testRegistry(
-    backend({ handlers: { WatchPullRequestStatus: recordingStream(watches) } }),
-  )
-
-  const id = await callBackend(registry, () =>
-    Effect.map(fakePullRequest(greet.ref), (pr) => pr.id),
-  )
-
-  const stop = registry.mount(inboxStatusAtom(id))
-  await next(watches)
-  registry.set(backendReachableAtom, false)
-  registry.set(backendReachableAtom, true)
-  expect(await next(watches)).toEqual({ pullRequestId: id, workspace: null })
-  stop()
 })
 
 const openedWorkspace = (registry: AtomRegistry.AtomRegistry) =>

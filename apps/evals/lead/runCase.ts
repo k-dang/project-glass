@@ -10,7 +10,6 @@ import {
   localPlace,
   MANDATE_NOTE,
   Merge,
-  PullRequestRef,
   RULES_NOTE,
   RPC_PATH,
   threadLists,
@@ -243,9 +242,6 @@ const run = Effect.gen(function* () {
         busy.has(id) ||
         (threadTurns.some((turn) => turn.thread === id) && threadStandings.get(id) !== "Working"),
     ) &&
-    live.issues.every(
-      ({ standing }) => !Predicate.isTagged(standing, "InProgress") || !standing.review?.pending,
-    ) &&
     world.pullRequests().every(({ number, merged }) => !merged || seenMerged.has(number)) &&
     Date.now() - changedAt > QUIET_MS
 
@@ -307,7 +303,6 @@ const run = Effect.gen(function* () {
       if (merging !== undefined)
         yield* client.MergePullRequest({
           pullRequestId: merging.id,
-          pullRequest: new PullRequestRef({ owner: OWNER, repo: REPO, number: step.merge }),
           revision: merging.revision,
           action: Merge.make({ method: "squash" }),
         })
@@ -341,10 +336,7 @@ const run = Effect.gen(function* () {
       update: Predicate.isTagged(context, "Update"),
       message,
       told: Predicate.isTagged(context, "Update")
-        ? [
-            ...context.subscriptions.flatMap(({ events }) => events.map(({ event }) => event._tag)),
-            ...(context.mergeReviews === undefined ? [] : ["MergeReview"]),
-          ]
+        ? context.subscriptions.flatMap(({ events }) => events.map(({ event }) => event._tag))
         : [],
       text: parts
         .flatMap((part) => {

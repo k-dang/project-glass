@@ -20,7 +20,7 @@ _Avoid_: Command palette, quick open (a Command is something an Agent harness ru
 **Inbox**:
 The Area for Questions, Approvals, Reviews and Actions. Stopped on you lists requests that
 block work and failures that need recovery. Waiting on you lists requests that can wait while
-work continues, including merge requests from Leads and Outside agent connection requests.
+work continues, such as Outside agent connection requests.
 Opening a request leaves it pending until resolved.
 _Avoid_: Needs you
 
@@ -288,19 +288,15 @@ A piece of work a Lead has taken on, with a number, a title and a description in
 follow-up to that work stays on the same Issue, and a request that needs no Thread gets no Issue.
 Every Thread the Lead starts works on one of its Issues. An Issue keeps every PR those Threads have
 had, even after the Threads are removed. The Lead says where each Issue stands: in
-progress, needs the user with what for, or done. When what an Issue needs is a merge, the Lead names
-the PR of one of the Issue's Threads and the Revision it read. Glass hides that request while one of
-the Issue's Threads with that PR has a Turn running. If the base or head changes, Glass returns the
-Issue to in progress and sends the Lead an Update to review it again. If the PR closes without merging,
-Glass withdraws the request and asks the Lead how to proceed. Once the PR merges,
-Glass marks the Issue done. It is Glass's own record, not a GitHub issue.
+progress, needs the user with what for, or done. An Issue needs the user only for a decision or an answer.
+One whose PR waits for reviews or a merge stays in progress, and the Lead decides what the merge means for it.
+It is Glass's own record, not a GitHub issue.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
 **Stalled**:
 An Issue in progress with nothing working on it: none of its Threads has a Turn running or waiting
-on the user or has an open PR, and its Lead is idle with no one-time Schedule to come. Glass
-also flags a review that ended without a decision once the Lead and the Issue’s Threads are idle,
-even when the PR is still open. The user can ask the Lead to try again.
+on the user or has an open PR, and its Lead is idle with no one-time Schedule to come. The user can
+ask the Lead to try again.
 _Avoid_: Stuck, idle, blocked
 
 **Notes**:
