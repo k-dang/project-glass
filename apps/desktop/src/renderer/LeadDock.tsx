@@ -2,7 +2,7 @@ import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { InboxIssue, IssueNeedsYou } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Exit, Predicate } from "effect"
+import { DateTime, Exit, Match, Predicate } from "effect"
 import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp } from "lucide-react"
 import { use, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -10,7 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
 import { useAnswerDraft } from "./answerDraft"
 import { IssueLinks } from "./glassLinks"
-import { requestKey } from "./inboxItem"
+import { issueAskKey } from "./inboxItem"
 import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
 import { type Problem, problemOf, problemText } from "./problems"
 import { OwnAnswer, RequestCard } from "./RequestCard"
@@ -21,11 +21,12 @@ import { useSelectedKey } from "./useSelectedKey"
 
 export function IssueReplies({ issue }: { issue: InboxIssue }) {
   const { lead, number, reason } = issue
+  const since = DateTime.toEpochMillis(issue.since)
   const atom = sendMessageAtom(lead.id)
   const sending = useAtomValue(atom).waiting
   const send = useAtomSet(atom, { mode: "promiseExit" })
-  const [draft, update] = useAnswerDraft(requestKey(issue))
-  const [sent, setSent] = useState<string | null>(null)
+  const [draft, update] = useAnswerDraft(issueAskKey(issue))
+  const [sent, setSent] = useState<{ shown: string; since: number } | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
   const typed = draft.text[0] ?? ""
   const answer = typed.trim()
@@ -37,63 +38,64 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
     if (Exit.isFailure(result)) return setProblem(problemOf(result.cause))
 
     update({ chosen: [], text: [] })
-    setSent(shown)
+    setSent({ shown, since })
   }
 
-  if (sent !== null)
+  if (sent?.since === since)
     return (
       <output className="mt-2 block text-xs break-words text-muted-foreground">
-        Sent <span className="inline-block max-w-3/5 truncate align-bottom">{sent}</span> to{" "}
+        Sent <span className="inline-block max-w-3/5 truncate align-bottom">{sent.shown}</span> to{" "}
         {lead.name}
       </output>
     )
 
-  const choice = (label: string, message: string) => (
-    <Button
-      key={label}
-      size="sm"
-      variant="outline"
-      className="h-auto min-h-7 whitespace-normal break-words"
-      disabled={sending}
-      onClick={() => reply(label, message)}
-    >
-      {label}
-    </Button>
-  )
-
-  const choices = Predicate.isTagged(reason, "NeedsYou") ? [...new Set(reason.choices)] : []
+  const replies = Match.valueTags(reason, {
+    NeedsYou: ({ choices }) =>
+      [...new Set(choices)].map((label) => ({
+        label,
+        message: `For Issue ${number}, I choose ${label}`,
+      })),
+    Stalled: () => [
+      { label: "Ask again", message: `Please revisit Issue ${number} and update where it stands.` },
+    ],
+  })
 
   return (
     <div className="mt-2 flex flex-col gap-2">
-      {Predicate.isTagged(reason, "Stalled") ? (
-        <div>
-          {choice("Ask again", `Please revisit Issue ${number} and update where it stands.`)}
+      {replies.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {replies.map(({ label, message }) => (
+            <Button
+              key={label}
+              size="sm"
+              variant="outline"
+              className="h-auto min-h-7 whitespace-normal break-words"
+              disabled={sending}
+              onClick={() => reply(label, message)}
+            >
+              {label}
+            </Button>
+          ))}
         </div>
-      ) : (
-        <>
-          {choices.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {choices.map((label) => choice(label, `For Issue ${number}, I choose ${label}`))}
-            </div>
-          )}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              void reply(answer, `For Issue ${number}: ${answer}`)
-            }}
-          >
-            <ConfirmationActions>
-              <OwnAnswer
-                hasChoices={choices.length > 0}
-                typed={typed}
-                onType={(text) => update({ ...draft, text: [text] })}
-              />
-              <ConfirmationAction type="submit" disabled={sending || answer === ""}>
-                Answer
-              </ConfirmationAction>
-            </ConfirmationActions>
-          </form>
-        </>
+      )}
+      {Predicate.isTagged(reason, "NeedsYou") && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            void reply(answer, `For Issue ${number}: ${answer}`)
+          }}
+        >
+          <ConfirmationActions>
+            <OwnAnswer
+              hasChoices={replies.length > 0}
+              typed={typed}
+              onType={(text) => update({ ...draft, text: [text] })}
+            />
+            <ConfirmationAction type="submit" disabled={sending || answer === ""}>
+              Answer
+            </ConfirmationAction>
+          </ConfirmationActions>
+        </form>
       )}
       {problem !== null && (
         <p role="alert" className="text-xs text-destructive">
@@ -118,7 +120,7 @@ function IssueAsk({ issue, needs }: { issue: InboxIssue; needs: typeof IssueNeed
         Issue {number} · {title}
       </Button>
       <p className="text-muted-foreground break-words">{needs.what}</p>
-      <IssueReplies key={requestKey(issue)} issue={issue} />
+      <IssueReplies key={issueAskKey(issue)} issue={issue} />
     </div>
   )
 }

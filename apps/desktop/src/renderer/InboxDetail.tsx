@@ -40,9 +40,9 @@ import { ThreadReportCard } from "./Report"
 import {
   contextOf,
   type InboxAction,
+  issueAskKey,
   ItemIcon,
   Reasons,
-  requestKey,
   summaryParts,
   Waited,
 } from "./inboxItem"
@@ -427,7 +427,7 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
     >
       <DetailHeader item={props.item} now={props.now} />
       <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
-      <IssueReplies key={requestKey(props.item)} issue={props.item} />
+      <IssueReplies key={issueAskKey(props.item)} issue={props.item} />
       <IssueThreads leadId={lead.id} number={number} />
     </DetailShell>
   )

@@ -25,6 +25,7 @@ import {
   type InboxAction,
   inboxItemKey,
   inboxKeys,
+  issueAskKey,
   ItemIcon,
   previewOf,
   requestKey,
@@ -53,7 +54,7 @@ const draftsAtom = Atom.make((get) => {
 
         const ids = Match.value(item).pipe(
           Match.tag("AgentInput", ({ id }) => [id]),
-          Match.tag("Issue", (issue) => [requestKey(issue)]),
+          Match.tag("Issue", (issue) => [issueAskKey(issue)]),
           Match.orElse((other) => requestsOf(other).map((part) => part.requestId)),
         )
 

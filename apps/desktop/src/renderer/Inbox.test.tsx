@@ -6,6 +6,7 @@ import {
   CheckInApproved,
   CheckInResult,
   emptyTranscript,
+  InboxIssue,
   type InboxItems,
   InboxThread,
   Issue,
@@ -627,12 +628,32 @@ it("moves through a group with the arrow keys, Home and End, opening each item",
   expect(last.getAttribute("aria-selected")).toBe("true")
 })
 
-it("keeps a half-typed answer to an Issue while stepping, and sends it to the Issue's own Lead", async () => {
+const asksForTime = (lead: Thread, number: number, title: string, since: DateTime.Utc) =>
+  InboxIssue.make({
+    lead: { id: lead.id, name: lead.name, mark: "compass" },
+    number,
+    title,
+    description: `${title}, as the user asked.`,
+    reason: IssueNeedsYou.make({ what: "Pick a time" }),
+    since,
+  })
+
+it("keeps a half-typed answer to an Issue while stepping or when its Lead rewords it, and sends it to the Issue's own Lead", async () => {
   const messages: string[] = []
 
+  const other = asksForTime(serverLead, 1, "Keep Schedules across a restart", ago({ hours: 1 }))
+
+  const inbox = Effect.runSync(
+    SubscriptionRef.make<InboxItems>([
+      asksForTime(desktopLead, 2, "Edit a Schedule's note", ago({ hours: 3 })),
+      other,
+    ]),
+  )
+
   const { user } = mount(
-    combined(leading([editingIssue, restartIssue]), {
+    combined(leading([]), {
       handlers: {
+        WatchInbox: () => SubscriptionRef.changes(inbox),
         SendMessage: ({ threadId, message }) =>
           Effect.sync(() => void messages.push(`${threadId} ${message}`)),
       },
@@ -646,6 +667,10 @@ it("keeps a half-typed answer to an Issue while stepping, and sends it to the Is
   await user.click(screen.getByRole("option", { name: /Keep Schedules across a restart/ }))
   expect(screen.getByRole("textbox", answer)).toHaveProperty("value", "")
   await user.click(screen.getByRole("option", { name: /Edit a Schedule's note/ }))
+
+  const reworded = asksForTime(desktopLead, 2, "Reword a Schedule's note", ago({ minutes: 1 }))
+  await run(SubscriptionRef.set(inbox, [reworded, other]))
+  await screen.findByRole("heading", { name: reworded.title })
   await user.type(screen.getByRole("textbox", answer), "{Enter}")
   await waitFor(() => expect(messages).toEqual(["lead-1 For Issue 2: Ask me at noon"]))
 })
