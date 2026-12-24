@@ -65,6 +65,8 @@ import { newThreadComposer, updateComposed } from "./composer"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
+export const renamingThreadAtom = Atom.make<string | null>(null)
+
 export const threadDetailsPinnedAtom = Atom.make(true).pipe(Atom.keepAlive)
 
 export const workingOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
@@ -735,6 +737,23 @@ export const removeThread = async (registry: AtomRegistry.AtomRegistry, thread: 
     })
 
   return Exit.isSuccess(exit)
+}
+
+export const renameThread = async (
+  registry: AtomRegistry.AtomRegistry,
+  thread: Thread,
+  name: string,
+) => {
+  const exit = await backendRuntimeOf(registry).runPromiseExit(
+    Backend.use((backend) => backend.RenameThread({ threadId: thread.id, name })),
+  )
+
+  if (Exit.isFailure(exit))
+    toast({
+      type: "error",
+      title: `Couldn't rename ${thread.name}`,
+      description: problemOf(exit.cause).detail,
+    })
 }
 
 const settledThreads = (count: number) =>
