@@ -72,7 +72,7 @@ export class ThreadNames extends Context.Service<
           const { title, branch } = yield* runner.run({
             subject: "Thread name",
             instructions,
-            prompt: `Request:\n${request.slice(0, REQUEST_LIMIT)}`,
+            prompt: `<request>\n${request.slice(0, REQUEST_LIMIT)}\n</request>\n\nDon't do this work. Only name it.`,
             answer: ThreadNameAnswer,
             tools: "none",
             checkout: yield* fs.makeTempDirectoryScoped({ prefix: "glass-thread-name-" }),

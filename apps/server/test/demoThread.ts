@@ -59,7 +59,7 @@ import {
   SLOW_QUERY_TITLE,
   settledPullRequests,
 } from "./demoPullRequests"
-import { decodeMaterial, syntheticTour } from "./fakeAgentRunners"
+import { decodeMaterial, requestToName, syntheticTour } from "./fakeAgentRunners"
 import type { demoControls } from "./demoControls"
 import { instructedTask, lastUserWords, replyTo, startFakeAnthropic } from "./fakeAnthropic"
 import { fakeCodexEnvironment, startFakeCodexModel } from "./fakeCodexModel"
@@ -437,8 +437,6 @@ const chunkDelay =
 
 const isStructuredOutput = Schema.is(Schema.Struct({ name: Schema.Literal("StructuredOutput") }))
 
-const nameRequest = "Request:\n"
-
 const startDemoClaude = Effect.fnUntraced(function* (
   directory: string,
   showcase: DemoShowcase,
@@ -489,8 +487,9 @@ const startDemoClaude = Effect.fnUntraced(function* (
 
     const words = lastUserWords(request)
 
-    if (words.startsWith(nameRequest) && request.tools?.some(isStructuredOutput)) {
-      const prompt = words.slice(nameRequest.length)
+    const prompt = requestToName(words)
+
+    if (prompt !== undefined && request.tools?.some(isStructuredOutput)) {
       const title = prompt.split(/\s+/).slice(0, 4).join(" ")
       const input = nameFor?.(prompt) ?? { title, branch: `feat/${title}` }
 
