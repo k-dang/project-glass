@@ -6,6 +6,7 @@ import {
   endTurnEvents,
   AgentStatusesChanged,
   FeedbackNote,
+  isBackgrounded,
   isRequestPart,
   isWaiting,
   Image,
@@ -485,13 +486,13 @@ export class Transcripts extends Context.Service<
       const agentStatuses = new Map<string, AgentStatusesChanged>()
       const backgroundedThreads = yield* SubscriptionRef.make<ReadonlySet<string>>(new Set())
 
-      const setBackgrounded = (threadId: string, isBackgrounded: boolean) =>
+      const setBackgrounded = (threadId: string, backgrounded: boolean) =>
         SubscriptionRef.updateSome(backgroundedThreads, (current) => {
-          if (current.has(threadId) === isBackgrounded) return Option.none()
+          if (current.has(threadId) === backgrounded) return Option.none()
 
           const next = new Set(current)
 
-          if (isBackgrounded) next.add(threadId)
+          if (backgrounded) next.add(threadId)
           else next.delete(threadId)
 
           return Option.some(next)
@@ -501,14 +502,14 @@ export class Transcripts extends Context.Service<
         withThread(
           threadId,
           Effect.suspend(() => {
-            const cleared = shown.agentStatuses.length === 0 && shown.backgroundTasks.length === 0
+            const cleared = shown.agentStatuses.length === 0 && !isBackgrounded(shown)
 
             if (cleared && !agentStatuses.has(threadId)) return Effect.void
 
             if (cleared) agentStatuses.delete(threadId)
             else agentStatuses.set(threadId, shown)
 
-            return setBackgrounded(threadId, shown.backgroundTasks.length > 0).pipe(
+            return setBackgrounded(threadId, isBackgrounded(shown)).pipe(
               Effect.andThen(PubSub.publish(published, { threadId, update: shown })),
             )
           }),

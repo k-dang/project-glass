@@ -20,6 +20,7 @@ import {
   type AgentModel,
   AgentModels,
   AgentStatusesChanged,
+  isBackgrounded,
   QuestionPart,
   type QuestionReply,
   type RequestPart,
@@ -138,6 +139,7 @@ interface ClaudeLaunch {
     | "persistSession"
     | "allowDangerouslySkipPermissions"
     | "includePartialMessages"
+    | "env"
   >
   readonly connect?: (session: ClaudeQuery) => Promise<Record<string, string>>
 }
@@ -474,6 +476,7 @@ const startSession = Effect.fnUntraced(function* (
         ...(saved === undefined ? { sessionId: thread } : { resume: thread }),
         ...policy.options,
         includePartialMessages: true,
+        env: { ...process.env, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1" },
         allowDangerouslySkipPermissions: true,
         ...pluginOptions(skills),
       },
@@ -489,9 +492,7 @@ const startSession = Effect.fnUntraced(function* (
 
       shown = activity
 
-      return workingChanged(activity.backgroundTasks.length > 0).pipe(
-        Effect.andThen(report(activity)),
-      )
+      return workingChanged(isBackgrounded(activity)).pipe(Effect.andThen(report(activity)))
     })
 
   const follow = (message: SDKMessage) =>
