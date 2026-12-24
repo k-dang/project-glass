@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "e90b5f72-bc9e-4ebc-90a8-ec481e1c0101",
+        "6a7ddc10-acd3-42c8-bbd1-9f24b085ef2f",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
@@ -30,9 +30,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "9b417621-0cd7-435a-9673-625f3fbd9ff4",
+            "id": "29097b32-d569-4066-b102-becff960a9c8",
             "method": "setStatus",
-            "statusKey": "e90b5f72-bc9e-4ebc-90a8-ec481e1c0101",
+            "statusKey": "6a7ddc10-acd3-42c8-bbd1-9f24b085ef2f",
             "statusText": "{}"
           }
         },
@@ -65,7 +65,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T12-58-50-682Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-32-19-108Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -109,7 +109,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797512330890,
+              "timestamp": 1798090339470,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -201,7 +201,7 @@
                 },
                 {
                   "name": "mcp__glass__file_issue",
-                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each independent piece of work that needs a Thread, asked for by the user or found within your Mandate, before you create the Thread. A follow-up to work an Issue covers stays on that Issue, even a Done one, and what you can answer or do yourself needs none. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -797,7 +797,7 @@
                 },
                 {
                   "name": "mcp__glass__send_thread_message",
-                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1120,7 +1120,7 @@
                 },
                 {
                   "name": "mcp__glass__subscribe",
-                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes a Thread to each PR it opens, and you to the work you start, by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Don't subscribe unasked, not even to a PR you open. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1265,7 +1265,7 @@
                 },
                 {
                   "name": "mcp__glass__list_subscriptions",
-                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and its note. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -1310,7 +1310,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797512330890,
+              "timestamp": 1798090339470,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -1402,7 +1402,7 @@
                 },
                 {
                   "name": "mcp__glass__file_issue",
-                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each independent piece of work that needs a Thread, asked for by the user or found within your Mandate, before you create the Thread. A follow-up to work an Issue covers stays on that Issue, even a Done one, and what you can answer or do yourself needs none. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1998,7 +1998,7 @@
                 },
                 {
                   "name": "mcp__glass__send_thread_message",
-                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -2321,7 +2321,7 @@
                 },
                 {
                   "name": "mcp__glass__subscribe",
-                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes a Thread to each PR it opens, and you to the work you start, by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Don't subscribe unasked, not even to a PR you open. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -2466,7 +2466,7 @@
                 },
                 {
                   "name": "mcp__glass__list_subscriptions",
-                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and its note. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -2515,7 +2515,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1797512330888
+              "timestamp": 1798090339468
             }
           }
         },
@@ -2530,7 +2530,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1797512330888
+              "timestamp": 1798090339468
             }
           }
         },
@@ -2558,7 +2558,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797512330920
+              "timestamp": 1798090339503
             }
           }
         },
@@ -2843,10 +2843,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797512330920,
+              "timestamp": 1798090339503,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 10,
+              "durationMs": 16,
               "thinkingLevel": "off"
             }
           }
@@ -2862,23 +2862,23 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "5e5c4762-ab76-4b88-aa9d-7d04ff348c82",
+            "id": "57751f8b-d4d5-40d4-9717-7ca3c32d4271",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "e90b5f72-bc9e-4ebc-90a8-ec481e1c0101{\"toolName\":\"mcp__glass__list_to_dos\",\"source\":\"glass\",\"input\":{}}"
+            "placeholder": "6a7ddc10-acd3-42c8-bbd1-9f24b085ef2f{\"toolName\":\"mcp__glass__list_to_dos\",\"source\":\"glass\",\"input\":{}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "5e5c4762-ab76-4b88-aa9d-7d04ff348c82",
+            "id": "57751f8b-d4d5-40d4-9717-7ca3c32d4271",
             "value": "{\"allowed\":true}"
           }
         },
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "4ff72d25-2e00-4b27-9dfb-e0bc7b047de4",
+            "id": "af90044d-d855-4314-8395-2c69554dff2a",
             "method": "confirm",
             "title": "Saw the token: false"
           }
@@ -2886,7 +2886,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "4ff72d25-2e00-4b27-9dfb-e0bc7b047de4",
+            "id": "af90044d-d855-4314-8395-2c69554dff2a",
             "confirmed": true
           }
         },
@@ -2901,16 +2901,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "8e58aa00-037a-49c7-b26a-c9a05f21d667",
+            "id": "a672fe91-54d4-4cad-8b4c-dc39cf06da5e",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "e90b5f72-bc9e-4ebc-90a8-ec481e1c0101{\"toolName\":\"mcp__glass__pretend\",\"source\":null,\"input\":{}}"
+            "placeholder": "6a7ddc10-acd3-42c8-bbd1-9f24b085ef2f{\"toolName\":\"mcp__glass__pretend\",\"source\":null,\"input\":{}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "8e58aa00-037a-49c7-b26a-c9a05f21d667",
+            "id": "a672fe91-54d4-4cad-8b4c-dc39cf06da5e",
             "value": "{\"allowed\":false,\"reason\":\"Use Glass's own\"}"
           }
         },
@@ -2944,16 +2944,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "69bc2356-a046-4453-afb3-d737292c6528",
+            "id": "24c3599b-0925-41eb-95d1-69f0b5793251",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "e90b5f72-bc9e-4ebc-90a8-ec481e1c0101{\"toolName\":\"read\",\"source\":null,\"input\":{\"path\":\"greet.ts\"}}"
+            "placeholder": "6a7ddc10-acd3-42c8-bbd1-9f24b085ef2f{\"toolName\":\"read\",\"source\":null,\"input\":{\"path\":\"greet.ts\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "69bc2356-a046-4453-afb3-d737292c6528",
+            "id": "24c3599b-0925-41eb-95d1-69f0b5793251",
             "value": "{\"allowed\":false,\"reason\":\"The user denied this tool call.\"}"
           }
         },
@@ -2988,7 +2988,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 5
+            "durationMs": 4
           }
         },
         {
@@ -3005,8 +3005,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 5,
-              "timestamp": 1797512330942
+              "durationMs": 4,
+              "timestamp": 1798090339533
             }
           }
         },
@@ -3024,8 +3024,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 5,
-              "timestamp": 1797512330942
+              "durationMs": 4,
+              "timestamp": 1798090339533
             }
           }
         },
@@ -3044,7 +3044,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797512330942
+              "timestamp": 1798090339534
             }
           }
         },
@@ -3063,7 +3063,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797512330942
+              "timestamp": 1798090339534
             }
           }
         },
@@ -3082,7 +3082,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797512330942
+              "timestamp": 1798090339534
             }
           }
         },
@@ -3101,7 +3101,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797512330942
+              "timestamp": 1798090339534
             }
           }
         },
@@ -3150,10 +3150,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797512330920,
+              "timestamp": 1798090339503,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 10,
+              "durationMs": 16,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -3168,8 +3168,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 5,
-                "timestamp": 1797512330942
+                "durationMs": 4,
+                "timestamp": 1798090339533
               },
               {
                 "role": "toolResult",
@@ -3183,7 +3183,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797512330942
+                "timestamp": 1798090339534
               },
               {
                 "role": "toolResult",
@@ -3197,7 +3197,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797512330942
+                "timestamp": 1798090339534
               }
             ]
           }
@@ -3231,7 +3231,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797512330945
+              "timestamp": 1798090339540
             }
           }
         },
@@ -3335,10 +3335,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797512330945,
+              "timestamp": 1798090339540,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 4,
               "thinkingLevel": "off"
             }
           }
@@ -3372,10 +3372,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797512330945,
+              "timestamp": 1798090339540,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 4,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -3389,7 +3389,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797512330890,
+                "timestamp": 1798090339470,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -3481,7 +3481,7 @@
                   },
                   {
                     "name": "mcp__glass__file_issue",
-                    "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                    "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each independent piece of work that needs a Thread, asked for by the user or found within your Mandate, before you create the Thread. A follow-up to work an Issue covers stays on that Issue, even a Done one, and what you can answer or do yourself needs none. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -4077,7 +4077,7 @@
                   },
                   {
                     "name": "mcp__glass__send_thread_message",
-                    "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                    "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -4400,7 +4400,7 @@
                   },
                   {
                     "name": "mcp__glass__subscribe",
-                    "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes a Thread to each PR it opens, and you to the work you start, by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                    "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Don't subscribe unasked, not even to a PR you open. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -4545,7 +4545,7 @@
                   },
                   {
                     "name": "mcp__glass__list_subscriptions",
-                    "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                    "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and its note. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
                     "parameters": {
                       "type": "object",
                       "additionalProperties": false
@@ -4589,7 +4589,7 @@
                     "text": "Go"
                   }
                 ],
-                "timestamp": 1797512330888
+                "timestamp": 1798090339468
               },
               {
                 "role": "assistant",
@@ -4633,10 +4633,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797512330920,
+                "timestamp": 1798090339503,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 10,
+                "durationMs": 16,
                 "thinkingLevel": "off"
               },
               {
@@ -4650,8 +4650,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 5,
-                "timestamp": 1797512330942
+                "durationMs": 4,
+                "timestamp": 1798090339533
               },
               {
                 "role": "toolResult",
@@ -4665,7 +4665,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797512330942
+                "timestamp": 1798090339534
               },
               {
                 "role": "toolResult",
@@ -4679,7 +4679,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797512330942
+                "timestamp": 1798090339534
               },
               {
                 "role": "assistant",
@@ -4707,10 +4707,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797512330945,
+                "timestamp": 1798090339540,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 2,
+                "durationMs": 4,
                 "thinkingLevel": "off"
               }
             ],
@@ -4758,7 +4758,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T12-58-50-682Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-32-19-108Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 7,
