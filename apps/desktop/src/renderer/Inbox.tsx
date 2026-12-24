@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ThreadRequest, answerRequestAtom } from "./threadsArea"
 import { InboxHeadingCount } from "./InboxCount"
-import { type AnswerDrafts, AnswerDraftsContext, draftKey } from "./answerDraft"
+import { AnswerDraftsContext } from "./answerDraft"
+import { inboxDraftsAtom } from "./inboxDrafts"
 import { InboxDetail } from "./InboxDetail"
 import {
   contextOf,
@@ -28,7 +29,6 @@ import {
   ItemIcon,
   previewOf,
   requestKey,
-  requestsOf,
   titleOf,
   turnSeenOf,
   Waited,
@@ -41,29 +41,6 @@ import { useShortcuts } from "./useShortcuts"
 import { useMinuteClock } from "./age"
 
 const pickedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
-
-const draftsAtom = Atom.make((get) => {
-  const drafts: AnswerDrafts = new Map()
-  get.subscribe(watchedInboxAtom, (status) => {
-    if (!AsyncResult.isSuccess(status)) return
-
-    const pending = new Set(
-      status.value.flatMap((item) => {
-        const conversation = inboxItemKey(item)
-
-        const ids = Predicate.isTagged(item, "AgentInput")
-          ? [item.id]
-          : requestsOf(item).map((part) => part.requestId)
-
-        return ids.map((id) => draftKey(conversation, id))
-      }),
-    )
-
-    for (const key of drafts.keys()) if (!pending.has(key)) drafts.delete(key)
-  })
-
-  return drafts
-}).pipe(Atom.keepAlive)
 
 interface GroupRows {
   readonly group: InboxGroup
@@ -288,7 +265,7 @@ export function Inbox() {
     setOpened(next)
   }
 
-  const drafts = useAtomValue(draftsAtom)
+  const drafts = useAtomValue(inboxDraftsAtom)
 
   const fold = (group: InboxGroup) =>
     setFolded((last) => {

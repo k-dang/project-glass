@@ -37,7 +37,15 @@ import { globalChat, globalChatOpenAtom } from "./globalChat"
 import { IssueReplies } from "./LeadDock"
 import { IssueThreads, useOpenIssue } from "./Leads"
 import { ThreadReportCard } from "./Report"
-import { contextOf, type InboxAction, ItemIcon, Reasons, summaryParts, Waited } from "./inboxItem"
+import {
+  contextOf,
+  type InboxAction,
+  issueAskKey,
+  ItemIcon,
+  Reasons,
+  summaryParts,
+  Waited,
+} from "./inboxItem"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem, settledProblem } from "./problems"
 import { RequestCard } from "./RequestCard"
@@ -401,13 +409,7 @@ function ThreadDetail(props: DetailProps<InboxThread> & WithActions) {
 }
 
 function IssueDetail(props: DetailProps<InboxIssue>) {
-  const { lead, number, description, reason } = props.item
-
-  const choices = Match.valueTags(reason, {
-    NeedsYou: (ask) => ask.choices,
-    Stalled: () => ["Ask again"],
-  })
-
+  const { lead, number, description } = props.item
   const navigate = useNavigate()
 
   const openIssue = useOpenIssue(
@@ -418,14 +420,14 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
   return (
     <DetailShell
       buttons={
-        <Button variant={choices ? "outline" : "default"} onClick={() => openIssue(number)}>
+        <Button variant="outline" onClick={() => openIssue(number)}>
           Open {lead.name} at this Issue
         </Button>
       }
     >
       <DetailHeader item={props.item} now={props.now} />
       <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
-      {choices && <IssueReplies inInbox issue={props.item} choices={choices} />}
+      <IssueReplies key={issueAskKey(props.item)} issue={props.item} />
       <IssueThreads leadId={lead.id} number={number} />
     </DetailShell>
   )
