@@ -71,11 +71,15 @@ describe("A Lead's Issues", () => {
 
       const fromOther = yield* callsFrom(f, other.id)(sayingWhereIssueStands(1, IssueDone.make({})))
 
-      const ordinary = yield* f.start(filing("Greet in German"))
-      const [fromOrdinary] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
+      const ordinary = yield* f.start()
+
+      const fromOrdinary = yield* f.pastTheHost(ordinary.id, "file_issue", {
+        title: "Greet in German",
+        description: "Say hallo, not hello.",
+      })
 
       assert.deepStrictEqual(
-        [fromOther, calledBy(fromOrdinary)],
+        [fromOther, fromOrdinary],
         [
           {
             status: "failed",

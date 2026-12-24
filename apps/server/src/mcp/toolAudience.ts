@@ -16,6 +16,16 @@ export const forThreads = Context.make(
   ({ clientInfo }) => clientInfo?.name === RELAY_CLIENT_NAME,
 )
 
+export const LeadsOnly = Context.Reference<boolean>("@glass/server/LeadsOnly", {
+  defaultValue: () => false,
+})
+
+const leadsOnly = Context.make(LeadsOnly, true)
+
+export const forLeads = Context.merge(forThreads, leadsOnly)
+
+export const forLeadsAndTheGlobalChat = Context.merge(forThreadsAndTheGlobalChat, leadsOnly)
+
 export const forEveryoneButThreads = Context.make(
   McpSchema.EnabledWhen,
   ({ clientInfo }) => clientInfo?.name !== RELAY_CLIENT_NAME,

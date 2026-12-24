@@ -159,6 +159,10 @@ export const GlobalChatStart = Schema.Struct({
 
 export type GlobalChatStart = typeof GlobalChatStart.Type
 
+export class OfferedTool extends McpSchema.Tool.extend<OfferedTool>(
+  "@glass/server/agentHost/OfferedTool",
+)({ leadsOnly: Schema.Boolean }) {}
+
 export const RelayedToolCall = Schema.Struct({
   callId: Schema.String,
   threadId: Schema.String,
@@ -302,7 +306,7 @@ export class AgentHostRpcs extends RpcGroup.make(
     success: Schema.Array(UnacknowledgedTurn),
   }),
   Rpc.make("OfferGlassTools", {
-    payload: { host: Schema.String, tools: Schema.Array(McpSchema.Tool) },
+    payload: { host: Schema.String, tools: Schema.Array(OfferedTool) },
     error: HostReplaced,
   }),
   Rpc.make("WatchToolCalls", {

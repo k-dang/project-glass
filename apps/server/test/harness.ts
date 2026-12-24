@@ -17,6 +17,7 @@ import { join } from "node:path"
 import { afterEach, vi } from "vite-plus/test"
 import { useMigratedDatabase } from "./useMigratedDatabase"
 import { connectRpcClient } from "../src/rpcSocket"
+import { GlassToolRelay } from "../src/mcp/GlassToolRelay"
 import { McpCredentials } from "../src/mcp/McpCredentials"
 import { OutsideAgents } from "../src/OutsideAgents"
 import { startFakeGitHub } from "./fakeGitHub"
@@ -93,6 +94,7 @@ export const startBackend = Effect.fnUntraced(function* (
     baseUrl,
     client,
     mcpCredentials: Context.get(services, McpCredentials),
+    glassToolRelay: Context.get(services, GlassToolRelay),
     globalChat: Context.get(services, GlobalChat),
     outsideAgents: Context.get(services, OutsideAgents),
   }

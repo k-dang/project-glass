@@ -4,13 +4,13 @@ import { Tool, Toolkit } from "effect/ai"
 import { Issues } from "../Issues"
 import { Threads } from "../Threads"
 import { acting, callingLead, explained, GlassToolFailure } from "./glassTools"
-import { forThreadsAndTheGlobalChat } from "./toolAudience"
+import { forLeadsAndTheGlobalChat } from "./toolAudience"
 
 const IssueNumber = Schema.Int.annotate({
   description: "The Issue's number among your Issues, from file_issue.",
 })
 
-const forLeads = acting.pipe(Context.merge(forThreadsAndTheGlobalChat))
+const actingForLeads = acting.pipe(Context.merge(forLeadsAndTheGlobalChat))
 
 const ShortTitle = IssueTitle.annotate({
   description: "What the work is, in a few plain words.",
@@ -30,7 +30,7 @@ const FileIssue = Tool.make("file_issue", {
   }),
   success: Schema.Struct({ issue: Issue }),
   failure: GlassToolFailure,
-}).annotateMerge(forLeads)
+}).annotateMerge(actingForLeads)
 
 const ChangeIssue = Tool.make("change_issue", {
   description:
@@ -42,7 +42,7 @@ const ChangeIssue = Tool.make("change_issue", {
   }),
   success: Schema.Struct({ issue: Issue }),
   failure: GlassToolFailure,
-}).annotateMerge(forLeads)
+}).annotateMerge(actingForLeads)
 
 const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   description:
@@ -56,7 +56,7 @@ const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   }),
   success: Schema.Struct({ issue: Issue }),
   failure: GlassToolFailure,
-}).annotateMerge(forLeads)
+}).annotateMerge(actingForLeads)
 
 export const IssueTools = Toolkit.make(FileIssue, ChangeIssue, SayWhereIssueStands)
 

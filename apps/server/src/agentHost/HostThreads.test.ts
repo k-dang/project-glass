@@ -8,6 +8,7 @@ import {
   Effect,
   Fiber,
   Layer,
+  Option,
   Predicate,
   Queue,
   Stream,
@@ -26,6 +27,7 @@ import { HostHarnesses } from "./HostHarnesses"
 import { Journal, JournalBudget } from "./Journal"
 import {
   HostThreadError,
+  type GlassToolsAccess,
   type ThreadStart,
   type HostEvent,
   type SkillSource,
@@ -105,6 +107,7 @@ const hosted = Effect.gen(function* () {
   let live = 0
   let peak = 0
   let listed = 0
+  const accesses: Array<GlassToolsAccess> = []
 
   const startSession = () =>
     Effect.gen(function* () {
@@ -142,7 +145,11 @@ const hosted = Effect.gen(function* () {
 
         return [{ name: "fresh", description: "" }]
       }),
-    start: startSession,
+    start: ({ tools }) => {
+      accesses.push(tools)
+
+      return startSession()
+    },
     startReview: startSession,
     startGlobalChat: startSession,
   } satisfies PiHarnessAdapter
@@ -157,10 +164,13 @@ const hosted = Effect.gen(function* () {
   )
 
   const threads = yield* HostThreads.pipe(Effect.provideContext(context))
-  yield* Context.get(context, HostGlassTools).listening(0)
+  const glassTools = Context.get(context, HostGlassTools)
+  yield* glassTools.listening(0)
 
   return {
     threads,
+    credentials: () =>
+      accesses.flatMap(({ bearer }) => Option.toArray(glassTools.authenticate(bearer))),
     offer: (next: Handshake) => Queue.offer(pending, next).pipe(Effect.asVoid),
     opened: () => opened,
     peak: () => peak,
@@ -198,6 +208,27 @@ it.live("starts another Thread while one's Agent harness is still starting", () 
     yield* release(held)
     assert.equal(yield* Fiber.join(starting), "started")
     assert.equal(host.opened(), 2)
+  }),
+)
+
+it.live("gives a Thread's agent a credential that says whether the Thread is a Lead", () =>
+  Effect.gen(function* () {
+    const host = yield* hosted
+
+    for (const start of [{ ...request("lead"), lead: true }, request("ordinary")]) {
+      const gates = yield* handshake()
+      yield* host.offer(gates)
+      yield* release(gates)
+      yield* host.threads.start(start)
+    }
+
+    assert.deepStrictEqual(
+      host.credentials().map(({ threadId, lead }) => ({ threadId, lead })),
+      [
+        { threadId: "lead", lead: true },
+        { threadId: "ordinary", lead: false },
+      ],
+    )
   }),
 )
 

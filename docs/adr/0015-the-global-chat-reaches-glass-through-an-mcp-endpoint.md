@@ -20,6 +20,15 @@ its agent starts and drops when the agent stops. It handles no tool itself: it r
 the connection Glass already holds to it, and the backend answers it with the same handlers, as that
 Thread.
 
+Among Threads, only Leads are offered the tools only a Lead can use: those for its Issues, for
+answering a Question and for stopping a Thread. They would only crowd another Thread's context. The
+Global chat is still offered the Issue tools, though each refuses it. Threads share one MCP client
+name, so that can't tell a Lead apart. Each such tool is marked where it is defined, the backend sends
+the mark along when it offers its tools, and the host shows a marked one only to a credential it
+issued a Lead. A Lead stays one for good (ADR 0022), so what a Thread is offered doesn't depend on
+when it asks. Hiding a tool is not the check: the backend still refuses a call from a Thread that
+isn't a Lead.
+
 Glass decides which Thread a call comes from per connection, never from the host's word alone: a
 Sandbox's host can call only as its own Thread, and a Thread in a Sandbox can create and message
 only Threads in a Sandbox. It can still read local Threads' transcripts: the limit is on acting on

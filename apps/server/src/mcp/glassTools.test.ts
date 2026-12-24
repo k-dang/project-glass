@@ -7,7 +7,7 @@ import { Effect, type Redacted, Schema } from "effect"
 import { type FakeGitHubRequest, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
 import { savedQueue, startBackend } from "../../test/harness"
-import { connectMcp, decodeStructured, listedTools, toolText } from "../../test/mcpClient"
+import { connectMcp, decodeStructured, namesOffered, toolText } from "../../test/mcpClient"
 import { subscribeArguments } from "../../test/pullRequestUpdates"
 
 const startGlass = Effect.gen(function* () {
@@ -53,11 +53,6 @@ const startGlass = Effect.gen(function* () {
 
   return { ...backend, github, requests, pr, mcp, call: mcp.call }
 })
-
-const namesOffered = ({ request }: Effect.Success<ReturnType<typeof connectMcp>>) =>
-  request("tools/list", {}).response.pipe(
-    Effect.map((response) => listedTools(response).map(({ name }) => name)),
-  )
 
 describe("Glass tools over MCP", () => {
   it.live("reads a PR at a Revision without recording an opening or changing the Queue", () =>
@@ -204,6 +199,23 @@ describe("Glass tools over MCP", () => {
           [],
         )
       }),
+  )
+
+  it.live("marks the tools that refuse every other Thread as only for Leads", () =>
+    Effect.gen(function* () {
+      const { glassToolRelay } = yield* startGlass
+
+      assert.sameMembers(
+        (yield* glassToolRelay.tools).flatMap(({ name, leadsOnly }) => (leadsOnly ? [name] : [])),
+        [
+          "file_issue",
+          "change_issue",
+          "say_where_issue_stands",
+          "answer_thread_question",
+          "stop_thread",
+        ],
+      )
+    }),
   )
 
   it.live(

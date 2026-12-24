@@ -41,7 +41,7 @@ The backend defines Glass's tools once. It answers them on two paths:
 - **Through the host**: every Thread calls the MCP endpoint its host serves on loopback, except an
   Agent review's. The host defines no tools of its own there. It forwards each call over the
   WebSocket connection Glass already holds to it, so a Sandbox opens no new way into this device
-  (ADR 0015).
+  (ADR 0015). It lists the tools only a Lead can use to Leads alone.
 
 ## One relayed call
 
