@@ -6,7 +6,6 @@ import {
   CheckInApproved,
   CheckInResult,
   emptyTranscript,
-  FollowedRepository,
   type InboxItems,
   InboxThread,
   Issue,
@@ -14,10 +13,7 @@ import {
   IssueStanding,
   LineNote,
   PermissionRequestPart,
-  PullRequestRef,
   Report,
-  Revision,
-  StaleRevision,
   TextPart,
   Thread,
   TranscriptSnapshot,
@@ -31,7 +27,6 @@ import { Cause, DateTime, Deferred, Effect, Exit, Predicate, Stream, Subscriptio
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vite-plus/test"
-import { findToast } from "../../test/toast"
 import {
   seedClone,
   askToConnect,
@@ -44,7 +39,6 @@ import { turnEvents, thread, threadFields } from "../../test/thread"
 import { mount, pixel } from "../../test/threadApp"
 import {
   combined,
-  FakeGitHub,
   GlassHome,
   type Handlers,
   run,
@@ -54,12 +48,7 @@ import {
   seedThreads,
   seedTranscript,
   type TestBackend,
-  VIEWER,
-  hold,
-  type HeldCall,
-  next,
 } from "../../test/testBackend"
-import { base } from "../../test/pullRequests"
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -67,8 +56,6 @@ afterEach(() => {
 
 const ago = (parts: Partial<DateTime.DateTime.PartsForMath>) =>
   DateTime.subtract(DateTime.nowUnsafe(), parts)
-
-const iso = (at: DateTime.Utc) => DateTime.formatIso(at)
 
 const articleOf = (name: string) => {
   const article = screen.getByRole("heading", { name }).closest("article")
@@ -142,34 +129,6 @@ const failedTurn = (
   ),
 })
 
-const glassRef = (number: number) =>
-  new PullRequestRef({ owner: "octo-org", repo: "glass", number })
-
-const following: TestBackend = {
-  setup: (client) =>
-    Effect.andThen(client.FollowRepository({ input: "octo-org/glass" }), client.ListPullRequests()),
-}
-
-const readyToMerge = ({ number, title, head }: { number: number; title: string; head: string }) =>
-  Effect.map(FakeGitHub, (github) =>
-    github
-      .seedPullRequest({
-        owner: "octo-org",
-        repo: "glass",
-        number,
-        title,
-        author: VIEWER.login,
-        headBranch: `agent/${number}`,
-        checks: "SUCCESS",
-        mergeable: "MERGEABLE",
-        mergeStateStatus: "CLEAN",
-        updatedAt: iso(ago({ hours: 1 })),
-        base: base("b0"),
-        head: base(head),
-      })
-      .addReview({ author: "mona", state: "APPROVED" }),
-  )
-
 const desktopLead = new Thread({
   ...threadFields,
   id: "lead-1",
@@ -221,7 +180,7 @@ const restartIssue = filed(
   serverLead,
   1,
   "Keep Schedules across a restart",
-  IssueNeedsYou.make({ what: "merge #8357" }),
+  IssueNeedsYou.make({ what: "Pick a default time" }),
   ago({ hours: 1 }),
 )
 
@@ -231,29 +190,6 @@ const leading = (
 ): TestBackend => ({
   seed: Effect.andThen(seedThreads([desktopLead, serverLead, ...workers]), seedIssues(issues)),
 })
-
-const askedRevision = new Revision({ base: "b0", head: "a1b2c3d4e5" })
-
-const askingToMerge = (head: string, workers: ReadonlyArray<Thread> = []): TestBackend =>
-  combined(
-    leading(
-      [
-        filed(
-          serverLead,
-          restartIssue.number,
-          restartIssue.title,
-          IssueNeedsYou.make({
-            what: "merge #8357",
-            merge: { pullRequest: glassRef(8357), revision: askedRevision },
-          }),
-          restartIssue.changedAt,
-        ),
-      ],
-      workers,
-    ),
-    following,
-    { seed: readyToMerge({ number: 8357, title: "Keep Schedules across a restart", head }) },
-  )
 
 const reported = (
   reporter: Thread,
@@ -717,62 +653,6 @@ it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", a
   ).toBeTruthy()
 })
 
-it("merges the PR a Lead asks to merge from its Issue's row, at the Revision the Lead read", async () => {
-  const merges: Array<HeldCall<"MergePullRequest">> = []
-
-  const { user } = mount(
-    combined(askingToMerge(askedRevision.head), { handlers: { MergePullRequest: hold(merges) } }),
-    "/inbox",
-  )
-
-  const waiting = within(await screen.findByRole("listbox", { name: "Waiting on you" }))
-  await user.click(waiting.getByRole("option", { name: /Keep Schedules across a restart/ }))
-  const detail = within(articleOf("Keep Schedules across a restart"))
-  const asked = within(await detail.findByRole("region", { name: "Pull request to merge" }))
-  expect(asked.getByText("octo-org/glass#8357 at a1b2c3d")).toBeTruthy()
-  expect(asked.getByText("Checks passing")).toBeTruthy()
-
-  await waitFor(() =>
-    expect(detail.getByRole("button", { name: "Merge" }).hasAttribute("disabled")).toBe(false),
-  )
-  await user.click(detail.getByRole("button", { name: "Merge" }))
-  await screen.findByText("Nothing needs you right now.", { selector: "article *" })
-  expect(screen.queryByRole("option", { name: /Keep Schedules/ })).toBeNull()
-  expect(screen.getByRole("heading", { name: /^Inbox/ }).textContent).not.toContain("1")
-
-  const held = await next(merges)
-  expect(held.payload.revision).toEqual(askedRevision)
-  expect(screen.queryByRole("listitem", { name: "Merged #8357" })).toBeNull()
-  held.proceed()
-  expect(await findToast("Merged #8357")).toBeTruthy()
-})
-
-it("brings a refused merge back to the Inbox, selected", async () => {
-  const merges: Array<HeldCall<"MergePullRequest">> = []
-
-  const { user } = mount(
-    combined(
-      askingToMerge(askedRevision.head),
-      { seed: seedIssues([editingIssue]) },
-      { handlers: { MergePullRequest: hold(merges) } },
-    ),
-    "/inbox",
-  )
-
-  await user.click(await screen.findByRole("option", { name: /Keep Schedules/ }))
-  const asking = within(articleOf("Keep Schedules across a restart"))
-  await waitFor(() =>
-    expect(asking.getByRole("button", { name: "Merge" }).hasAttribute("disabled")).toBe(false),
-  )
-  await user.click(asking.getByRole("button", { name: "Merge" }))
-  expect(articleOf("Edit a Schedule's note")).toBeTruthy()
-
-  const merge = await next(merges)
-  merge.answer(Effect.fail(new StaleRevision()))
-  await screen.findByRole("option", { name: /Keep Schedules/, selected: true })
-  expect(await findToast("The pull request has new commits (#8357)")).toBeTruthy()
-})
-
 const reportOf = async (head: string, report: Report | null) => {
   mount(
     combined(
@@ -836,36 +716,4 @@ it("says when a Thread with changes finished without a Report, and shows none fo
   )
   await screen.findByRole("heading", { name: thread.name })
   expect(within(articleOf(thread.name)).queryByRole("region", { name: "Report" })).toBeNull()
-})
-
-it("shows the Report of the Thread whose PR a Lead asks to merge in the same card as the PR", async () => {
-  const worker = new Thread({
-    ...threadFields,
-    id: "restart-1",
-    name: "agent/keep-schedules",
-    checkout: {
-      ...threadFields.checkout,
-      repository: new FollowedRepository({ owner: "octo-org", repo: "glass" }),
-    },
-    branch: "agent/8357",
-    startedBy: serverLead.id,
-    issue: 1,
-  })
-
-  const { user } = mount(
-    combined(
-      askingToMerge(askedRevision.head, [worker]),
-      reported(worker, { commit: askedRevision.head, changed: true }, null),
-    ),
-    "/inbox",
-  )
-
-  await user.click(await screen.findByRole("option", { name: /Keep Schedules across a restart/ }))
-  const detail = within(articleOf("Keep Schedules across a restart"))
-
-  const asked = within(await detail.findByRole("region", { name: "Pull request to merge" }))
-  expect(
-    within(await asked.findByRole("region", { name: "Report" })).getByRole("heading").textContent,
-  ).toBe("No Report")
-  expect(await detail.findByRole("button", { name: "Merge" })).toBeTruthy()
 })

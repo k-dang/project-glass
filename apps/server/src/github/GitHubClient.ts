@@ -283,7 +283,6 @@ export class GitHubClient extends Context.Service<
       ref: PullRequestRef,
       revision: Revision | undefined,
     ) => Effect.Effect<ReviewInput, InputReadError>
-    readonly currentRevision: (pullRequestId: string) => Effect.Effect<Revision, ConnectionError>
     readonly pullRequestStatus: (pullRequestId: string) => Effect.Effect<
       {
         readonly status: PullRequestStatus
@@ -1306,7 +1305,6 @@ export class GitHubClient extends Context.Service<
         pullRequest,
         tourInput,
         reviewInput,
-        currentRevision: (pullRequestId) => Effect.map(currentRevision(pullRequestId), revisionOf),
         pullRequestStatus,
         repositoryPullRequests,
         pullRequestsUpdatedSince,

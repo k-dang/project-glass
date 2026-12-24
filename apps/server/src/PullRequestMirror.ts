@@ -6,7 +6,6 @@ import {
   PullRequestRef,
   PullRequestSummary,
   repositoryKey,
-  Revision,
 } from "@glass/contracts"
 import {
   Array as Arr,
@@ -64,7 +63,6 @@ const MirroredPullRequest = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed("1970-01-01T00:00:00.000Z")),
   ),
   updatedAt: Schema.DateTimeUtcFromString,
-  base: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
   head: Schema.String,
   headBranch: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
@@ -80,9 +78,6 @@ const MirroredPullRequest = Schema.Struct({
 })
 
 export type MirroredPullRequest = typeof MirroredPullRequest.Type
-
-export const mirroredRevision = ({ base, head }: MirroredPullRequest) =>
-  new Revision({ base, head })
 
 export const summaryOf = (pr: MirroredPullRequest) =>
   new PullRequestSummary({
@@ -383,7 +378,6 @@ export class PullRequestMirror extends Context.Service<
                 return [
                   {
                     ...pr,
-                    base: observed?.base ?? pr.base,
                     head: observed?.head ?? pr.head,
                     checks: observed?.checks ?? pr.checks,
                     attention: latest ?? pr.attention,

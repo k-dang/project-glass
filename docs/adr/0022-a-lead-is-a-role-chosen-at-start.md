@@ -28,10 +28,11 @@ PR lists still show only Followed repositories.
 
 A Lead says where each Issue stands, and Glass derives nothing: no list of conditions for done, and
 no recorded ruling on a Thread's work. What "done" means is the Lead's judgement, stated in its own
-words when it tells the user an Issue needs them. The one thing Glass changes is an answered merge
-ask: a Lead asks the user to merge only when the merge is all that is left, so once that PR merges
-Glass marks the Issue done, and the Lead sets it back if work remains. Otherwise every view of the
-Issue would have to know to ignore a standing that is no longer true.
+words when it tells the user an Issue needs them. An Issue needs the user only for a decision or an
+answer. A PR that is ready to merge is neither, since it may still wait for other people's reviews: its
+Issue stays in progress, the Lead says in its reply that the PR is ready, and the user merges it from its
+page or on GitHub. When it merges or closes, the Lead gets an Update and decides what that means for the
+Issue.
 
 The user names a Lead and describes its area in ordinary conversation. The Lead writes a short
 description and its own standing instructions in the Mandate, which it reads every Turn. It puts
@@ -79,7 +80,7 @@ message when it ends, so a message sent before that would wait.
 A Lead also picks up again by itself after losing a Turn. When a Turn ends because Glass or its
 agent host went away, such as when the device restarts, Glass wakes the Lead with a new Update once
 it is idle. The Update says a Turn was cut off and to check what is already done, and gives
-back what the Turn was on: its Events and merge reviews, or the message that started it. It goes
+back what the Turn was on: its Events, or the message that started it. It goes
 ahead of Queued messages, which were written to follow the lost Turn. A message from the user that
 arrives first takes the place of the message that was lost, since the user is there to steer, but
 not of lost news. After three wakes in a row that were lost too, Glass stops, and tries again once
@@ -107,6 +108,9 @@ replacing that Doc.
 
 ## Considered options
 
+- **A Lead that asks for a merge through its Issue**: the user could merge from the Inbox, at the Revision
+  the Lead read. But a PR that waits for other people's reviews sat among the decisions only the user can
+  make, and Glass had to withdraw the request whenever the PR changed or closed.
 - **Sending a Lead's lost Turn again, as for the Global chat**: the Global chat runs only pi, and Glass
   reads pi's session to tell whether the Turn had reached it (ADR 0020). A Lead can run on any Agent
   harness with part of its work done, and the same message again would have it do that part twice.

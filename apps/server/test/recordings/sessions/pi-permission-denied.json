@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "e90b5f72-bc9e-4ebc-90a8-ec481e1c0101",
+        "e1071e25-08ab-4e33-bf83-383686e5ddc9",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
@@ -30,9 +30,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "9b417621-0cd7-435a-9673-625f3fbd9ff4",
+            "id": "6a898b63-2759-4544-982c-f311ed557c8e",
             "method": "setStatus",
-            "statusKey": "e90b5f72-bc9e-4ebc-90a8-ec481e1c0101",
+            "statusKey": "e1071e25-08ab-4e33-bf83-383686e5ddc9",
             "statusText": "{}"
           }
         },
@@ -65,7 +65,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T12-58-50-682Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-32-41-353Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -109,7 +109,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797512330890,
+              "timestamp": 1798090361692,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -201,7 +201,7 @@
                 },
                 {
                   "name": "mcp__glass__file_issue",
-                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each independent piece of work that needs a Thread, asked for by the user or found within your Mandate, before you create the Thread. A follow-up to work an Issue covers stays on that Issue, even a Done one, and what you can answer or do yourself needs none. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -271,7 +271,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as \"merge #8357\", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass marks the Issue Done; set it back if work remains. If the base or head changes, Glass puts the Issue back in progress and sends you an Update to review it again. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -306,7 +306,7 @@
                                 "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "description": "What the Issue needs from the user, in one line, such as \"merge #8357\"."
+                                "description": "What the Issue needs from the user, in one line, such as \"Pick a name for the setting\"."
                               },
                               "choices": {
                                 "type": "array",
@@ -317,21 +317,7 @@
                                   "maxLength": 200
                                 },
                                 "minItems": 2,
-                                "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for merges and open-ended requests."
-                              },
-                              "merge": {
-                                "type": "object",
-                                "properties": {
-                                  "pullRequest": {
-                                    "$ref": "#/$defs/PullRequestRefEncoded"
-                                  },
-                                  "revision": {
-                                    "$ref": "#/$defs/RevisionEncoded"
-                                  }
-                                },
-                                "required": ["pullRequest", "revision"],
-                                "additionalProperties": true,
-                                "description": "When what the Issue needs is a merge: the PR and the Revision you read. The user merges it from the Inbox at that Revision."
+                                "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for open-ended requests."
                               }
                             },
                             "required": ["_tag", "what"],
@@ -349,44 +335,11 @@
                             "additionalProperties": true
                           }
                         ],
-                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"merge #8357\",\"merge\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"revision\":{\"base\":\"<baseRefOid>\",\"head\":\"<headRefOid>\"}}} or {\"_tag\":\"Done\"}."
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                       }
                     },
                     "required": ["number", "standing"],
-                    "additionalProperties": true,
-                    "$defs": {
-                      "PullRequestRefEncoded": {
-                        "type": "object",
-                        "properties": {
-                          "owner": {
-                            "type": "string"
-                          },
-                          "repo": {
-                            "type": "string"
-                          },
-                          "number": {
-                            "type": "integer",
-                            "maximum": 2147483647,
-                            "exclusiveMinimum": 0
-                          }
-                        },
-                        "required": ["owner", "repo", "number"],
-                        "additionalProperties": true
-                      },
-                      "RevisionEncoded": {
-                        "type": "object",
-                        "properties": {
-                          "base": {
-                            "type": "string"
-                          },
-                          "head": {
-                            "type": "string"
-                          }
-                        },
-                        "required": ["base", "head"],
-                        "additionalProperties": true
-                      }
-                    }
+                    "additionalProperties": true
                   }
                 },
                 {
@@ -1120,7 +1073,7 @@
                 },
                 {
                   "name": "mcp__glass__subscribe",
-                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes a Thread to each PR it opens, and you to the work you start, by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Don't subscribe unasked, not even to a PR you open. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1265,7 +1218,7 @@
                 },
                 {
                   "name": "mcp__glass__list_subscriptions",
-                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and its note. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -1310,7 +1263,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797512330890,
+              "timestamp": 1798090361692,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -1402,7 +1355,7 @@
                 },
                 {
                   "name": "mcp__glass__file_issue",
-                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each independent piece of work that needs a Thread, asked for by the user or found within your Mandate, before you create the Thread. A follow-up to work an Issue covers stays on that Issue, even a Done one, and what you can answer or do yourself needs none. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1472,7 +1425,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as \"merge #8357\", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass marks the Issue Done; set it back if work remains. If the base or head changes, Glass puts the Issue back in progress and sends you an Update to review it again. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1507,7 +1460,7 @@
                                 "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "description": "What the Issue needs from the user, in one line, such as \"merge #8357\"."
+                                "description": "What the Issue needs from the user, in one line, such as \"Pick a name for the setting\"."
                               },
                               "choices": {
                                 "type": "array",
@@ -1518,21 +1471,7 @@
                                   "maxLength": 200
                                 },
                                 "minItems": 2,
-                                "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for merges and open-ended requests."
-                              },
-                              "merge": {
-                                "type": "object",
-                                "properties": {
-                                  "pullRequest": {
-                                    "$ref": "#/$defs/PullRequestRefEncoded"
-                                  },
-                                  "revision": {
-                                    "$ref": "#/$defs/RevisionEncoded"
-                                  }
-                                },
-                                "required": ["pullRequest", "revision"],
-                                "additionalProperties": true,
-                                "description": "When what the Issue needs is a merge: the PR and the Revision you read. The user merges it from the Inbox at that Revision."
+                                "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for open-ended requests."
                               }
                             },
                             "required": ["_tag", "what"],
@@ -1550,44 +1489,11 @@
                             "additionalProperties": true
                           }
                         ],
-                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"merge #8357\",\"merge\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"revision\":{\"base\":\"<baseRefOid>\",\"head\":\"<headRefOid>\"}}} or {\"_tag\":\"Done\"}."
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                       }
                     },
                     "required": ["number", "standing"],
-                    "additionalProperties": true,
-                    "$defs": {
-                      "PullRequestRefEncoded": {
-                        "type": "object",
-                        "properties": {
-                          "owner": {
-                            "type": "string"
-                          },
-                          "repo": {
-                            "type": "string"
-                          },
-                          "number": {
-                            "type": "integer",
-                            "maximum": 2147483647,
-                            "exclusiveMinimum": 0
-                          }
-                        },
-                        "required": ["owner", "repo", "number"],
-                        "additionalProperties": true
-                      },
-                      "RevisionEncoded": {
-                        "type": "object",
-                        "properties": {
-                          "base": {
-                            "type": "string"
-                          },
-                          "head": {
-                            "type": "string"
-                          }
-                        },
-                        "required": ["base", "head"],
-                        "additionalProperties": true
-                      }
-                    }
+                    "additionalProperties": true
                   }
                 },
                 {
@@ -2321,7 +2227,7 @@
                 },
                 {
                   "name": "mcp__glass__subscribe",
-                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes a Thread to each PR it opens, and you to the work you start, by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Don't subscribe unasked, not even to a PR you open. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -2466,7 +2372,7 @@
                 },
                 {
                   "name": "mcp__glass__list_subscriptions",
-                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and its note. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -2515,7 +2421,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1797512330888
+              "timestamp": 1798090361690
             }
           }
         },
@@ -2530,7 +2436,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1797512330888
+              "timestamp": 1798090361690
             }
           }
         },
@@ -2558,7 +2464,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797512330920
+              "timestamp": 1798090361727
             }
           }
         },
@@ -2843,10 +2749,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797512330920,
+              "timestamp": 1798090361727,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 10,
+              "durationMs": 15,
               "thinkingLevel": "off"
             }
           }
@@ -2862,23 +2768,23 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "5e5c4762-ab76-4b88-aa9d-7d04ff348c82",
+            "id": "22e7d031-e8b4-4ae4-9106-a7954d236379",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "e90b5f72-bc9e-4ebc-90a8-ec481e1c0101{\"toolName\":\"mcp__glass__list_to_dos\",\"source\":\"glass\",\"input\":{}}"
+            "placeholder": "e1071e25-08ab-4e33-bf83-383686e5ddc9{\"toolName\":\"mcp__glass__list_to_dos\",\"source\":\"glass\",\"input\":{}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "5e5c4762-ab76-4b88-aa9d-7d04ff348c82",
+            "id": "22e7d031-e8b4-4ae4-9106-a7954d236379",
             "value": "{\"allowed\":true}"
           }
         },
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "4ff72d25-2e00-4b27-9dfb-e0bc7b047de4",
+            "id": "78941d85-1e98-4000-b556-7d8b851ffcf7",
             "method": "confirm",
             "title": "Saw the token: false"
           }
@@ -2886,7 +2792,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "4ff72d25-2e00-4b27-9dfb-e0bc7b047de4",
+            "id": "78941d85-1e98-4000-b556-7d8b851ffcf7",
             "confirmed": true
           }
         },
@@ -2901,16 +2807,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "8e58aa00-037a-49c7-b26a-c9a05f21d667",
+            "id": "1e511307-2027-4e49-aeef-e233f3ca5de0",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "e90b5f72-bc9e-4ebc-90a8-ec481e1c0101{\"toolName\":\"mcp__glass__pretend\",\"source\":null,\"input\":{}}"
+            "placeholder": "e1071e25-08ab-4e33-bf83-383686e5ddc9{\"toolName\":\"mcp__glass__pretend\",\"source\":null,\"input\":{}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "8e58aa00-037a-49c7-b26a-c9a05f21d667",
+            "id": "1e511307-2027-4e49-aeef-e233f3ca5de0",
             "value": "{\"allowed\":false,\"reason\":\"Use Glass's own\"}"
           }
         },
@@ -2944,16 +2850,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "69bc2356-a046-4453-afb3-d737292c6528",
+            "id": "da7cac15-62d9-4e48-acce-3824bb8262ff",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "e90b5f72-bc9e-4ebc-90a8-ec481e1c0101{\"toolName\":\"read\",\"source\":null,\"input\":{\"path\":\"greet.ts\"}}"
+            "placeholder": "e1071e25-08ab-4e33-bf83-383686e5ddc9{\"toolName\":\"read\",\"source\":null,\"input\":{\"path\":\"greet.ts\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "69bc2356-a046-4453-afb3-d737292c6528",
+            "id": "da7cac15-62d9-4e48-acce-3824bb8262ff",
             "value": "{\"allowed\":false,\"reason\":\"The user denied this tool call.\"}"
           }
         },
@@ -2988,7 +2894,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 5
+            "durationMs": 8
           }
         },
         {
@@ -3005,8 +2911,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 5,
-              "timestamp": 1797512330942
+              "durationMs": 8,
+              "timestamp": 1798090361760
             }
           }
         },
@@ -3024,8 +2930,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 5,
-              "timestamp": 1797512330942
+              "durationMs": 8,
+              "timestamp": 1798090361760
             }
           }
         },
@@ -3044,7 +2950,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797512330942
+              "timestamp": 1798090361760
             }
           }
         },
@@ -3063,7 +2969,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797512330942
+              "timestamp": 1798090361760
             }
           }
         },
@@ -3082,7 +2988,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797512330942
+              "timestamp": 1798090361761
             }
           }
         },
@@ -3101,7 +3007,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797512330942
+              "timestamp": 1798090361761
             }
           }
         },
@@ -3150,10 +3056,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797512330920,
+              "timestamp": 1798090361727,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 10,
+              "durationMs": 15,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -3168,8 +3074,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 5,
-                "timestamp": 1797512330942
+                "durationMs": 8,
+                "timestamp": 1798090361760
               },
               {
                 "role": "toolResult",
@@ -3183,7 +3089,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797512330942
+                "timestamp": 1798090361760
               },
               {
                 "role": "toolResult",
@@ -3197,7 +3103,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797512330942
+                "timestamp": 1798090361761
               }
             ]
           }
@@ -3231,7 +3137,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797512330945
+              "timestamp": 1798090361766
             }
           }
         },
@@ -3335,10 +3241,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797512330945,
+              "timestamp": 1798090361766,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -3372,10 +3278,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797512330945,
+              "timestamp": 1798090361766,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -3389,7 +3295,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797512330890,
+                "timestamp": 1798090361692,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -3481,7 +3387,7 @@
                   },
                   {
                     "name": "mcp__glass__file_issue",
-                    "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                    "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each independent piece of work that needs a Thread, asked for by the user or found within your Mandate, before you create the Thread. A follow-up to work an Issue covers stays on that Issue, even a Done one, and what you can answer or do yourself needs none. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3551,7 +3457,7 @@
                   },
                   {
                     "name": "mcp__glass__say_where_issue_stands",
-                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as \"merge #8357\", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass marks the Issue Done; set it back if work remains. If the base or head changes, Glass puts the Issue back in progress and sends you an Update to review it again. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3586,7 +3492,7 @@
                                   "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "description": "What the Issue needs from the user, in one line, such as \"merge #8357\"."
+                                  "description": "What the Issue needs from the user, in one line, such as \"Pick a name for the setting\"."
                                 },
                                 "choices": {
                                   "type": "array",
@@ -3597,21 +3503,7 @@
                                     "maxLength": 200
                                   },
                                   "minItems": 2,
-                                  "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for merges and open-ended requests."
-                                },
-                                "merge": {
-                                  "type": "object",
-                                  "properties": {
-                                    "pullRequest": {
-                                      "$ref": "#/$defs/PullRequestRefEncoded"
-                                    },
-                                    "revision": {
-                                      "$ref": "#/$defs/RevisionEncoded"
-                                    }
-                                  },
-                                  "required": ["pullRequest", "revision"],
-                                  "additionalProperties": true,
-                                  "description": "When what the Issue needs is a merge: the PR and the Revision you read. The user merges it from the Inbox at that Revision."
+                                  "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for open-ended requests."
                                 }
                               },
                               "required": ["_tag", "what"],
@@ -3629,44 +3521,11 @@
                               "additionalProperties": true
                             }
                           ],
-                          "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"merge #8357\",\"merge\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"revision\":{\"base\":\"<baseRefOid>\",\"head\":\"<headRefOid>\"}}} or {\"_tag\":\"Done\"}."
+                          "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                         }
                       },
                       "required": ["number", "standing"],
-                      "additionalProperties": true,
-                      "$defs": {
-                        "PullRequestRefEncoded": {
-                          "type": "object",
-                          "properties": {
-                            "owner": {
-                              "type": "string"
-                            },
-                            "repo": {
-                              "type": "string"
-                            },
-                            "number": {
-                              "type": "integer",
-                              "maximum": 2147483647,
-                              "exclusiveMinimum": 0
-                            }
-                          },
-                          "required": ["owner", "repo", "number"],
-                          "additionalProperties": true
-                        },
-                        "RevisionEncoded": {
-                          "type": "object",
-                          "properties": {
-                            "base": {
-                              "type": "string"
-                            },
-                            "head": {
-                              "type": "string"
-                            }
-                          },
-                          "required": ["base", "head"],
-                          "additionalProperties": true
-                        }
-                      }
+                      "additionalProperties": true
                     }
                   },
                   {
@@ -4400,7 +4259,7 @@
                   },
                   {
                     "name": "mcp__glass__subscribe",
-                    "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes a Thread to each PR it opens, and you to the work you start, by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                    "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Don't subscribe unasked, not even to a PR you open. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -4545,7 +4404,7 @@
                   },
                   {
                     "name": "mcp__glass__list_subscriptions",
-                    "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                    "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and its note. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
                     "parameters": {
                       "type": "object",
                       "additionalProperties": false
@@ -4589,7 +4448,7 @@
                     "text": "Go"
                   }
                 ],
-                "timestamp": 1797512330888
+                "timestamp": 1798090361690
               },
               {
                 "role": "assistant",
@@ -4633,10 +4492,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797512330920,
+                "timestamp": 1798090361727,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 10,
+                "durationMs": 15,
                 "thinkingLevel": "off"
               },
               {
@@ -4650,8 +4509,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 5,
-                "timestamp": 1797512330942
+                "durationMs": 8,
+                "timestamp": 1798090361760
               },
               {
                 "role": "toolResult",
@@ -4665,7 +4524,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797512330942
+                "timestamp": 1798090361760
               },
               {
                 "role": "toolResult",
@@ -4679,7 +4538,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797512330942
+                "timestamp": 1798090361761
               },
               {
                 "role": "assistant",
@@ -4707,10 +4566,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797512330945,
+                "timestamp": 1798090361766,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 2,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               }
             ],
@@ -4758,7 +4617,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T12-58-50-682Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-32-41-353Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 7,

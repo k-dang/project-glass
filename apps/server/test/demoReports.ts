@@ -1,12 +1,5 @@
-import {
-  IssueNeedsYou,
-  PullRequestRef,
-  type ReportInput,
-  Revision,
-  WRITE_REPORT_TOOL,
-} from "@glass/contracts"
+import { type ReportInput, WRITE_REPORT_TOOL } from "@glass/contracts"
 import { bash, glassTool, scriptedThread } from "./demoScript"
-import { pushHealthCheckFollowUp } from "./demoPullRequests"
 import type { FakePullRequest } from "./fakePullRequest"
 
 const commit = (message: string) =>
@@ -123,46 +116,79 @@ export const changelogThread = scriptedThread({
   ],
 })
 
-export interface MergeAsk {
+export interface ReadyPullRequest {
   readonly issue: number
   readonly thread: ReturnType<typeof scriptedThread>
   readonly heard: string
-  readonly standing: typeof IssueNeedsYou.Type
+  readonly pullRequest: FakePullRequest
   readonly reply: string
-  readonly movesAfter?: () => Revision
-  readonly afterReview?: () => typeof IssueNeedsYou.Type
 }
 
-const revisionOf = (pr: FakePullRequest) => new Revision({ base: pr.base.sha, head: pr.head.sha })
+export const readyPullRequests = (
+  readmeFix: FakePullRequest,
+  health: FakePullRequest,
+): ReadonlyArray<ReadyPullRequest> => {
+  const readme = "Picked up monalisa's README fix: its first line says Hello, not Helo."
+  const check = "Picked up the health check PR: src/health.ts answers ok."
 
-const mergeStanding = (pr: FakePullRequest) =>
-  IssueNeedsYou.make({
-    what: `merge #${pr.number}`,
-    merge: {
-      pullRequest: new PullRequestRef({ owner: pr.owner, repo: pr.repo, number: pr.number }),
-      revision: revisionOf(pr),
+  return [
+    {
+      issue: 2,
+      pullRequest: readmeFix,
+      heard: readme,
+      reply: `The [README fix](glass://issue/2) is ready to merge once its reviews are in: [#${readmeFix.number}](${readmeFix.url}). Its Report checked that the first line says Hello.`,
+      thread: pickedUp({
+        name: "Pick up the README typo fix",
+        message: "Pick up the README typo PR",
+        branch: "fix-the-typo-in-the-readme",
+        report: {
+          changed: readme,
+          checked: [
+            {
+              claim: "The README's first line says Hello.",
+              how: "Read the README change in the PR's diff.",
+            },
+          ],
+          unchecked: [],
+        },
+      }),
     },
-  })
+    {
+      issue: 5,
+      pullRequest: health,
+      heard: check,
+      reply: `The [health check](glass://issue/5) is ready to merge once its reviews are in: [#${health.number}](${health.url}). Its Report says health() answers ok, but nobody tried it behind the load balancer.`,
+      thread: pickedUp({
+        name: "Pick up the health check",
+        message: "Pick up the health check PR",
+        branch: "add-a-health-check",
+        report: {
+          changed: check,
+          checked: [{ claim: "health() returns ok.", how: "Read src/health.ts in the PR's diff." }],
+          unchecked: [
+            {
+              claim: "The load balancer reaches /health.",
+              why: "Nothing here runs behind the load balancer.",
+            },
+          ],
+        },
+      }),
+    },
+  ]
+}
 
 const pickedUp = ({
   name,
   message,
   branch,
   report: input,
-  pr,
-  issue,
-  reply,
 }: {
   readonly name: string
   readonly message: string
   readonly branch: string
   readonly report: ReportInput
-  readonly pr: FakePullRequest
-  readonly issue: number
-  readonly reply: string
-}): MergeAsk => ({
-  issue,
-  thread: scriptedThread({
+}) =>
+  scriptedThread({
     name,
     turns: [
       [
@@ -174,62 +200,4 @@ const pickedUp = ({
         ],
       ],
     ],
-  }),
-  heard: input.changed,
-  standing: mergeStanding(pr),
-  reply,
-})
-
-const README_ISSUE = 2
-
-export const HEALTH_CHECK_ISSUE = 5
-
-export const mergeAsks = (
-  readmeFix: FakePullRequest,
-  health: FakePullRequest,
-): ReadonlyArray<MergeAsk> => [
-  pickedUp({
-    name: "Pick up the README typo fix",
-    message: "Pick up the README typo PR",
-    branch: "fix-the-typo-in-the-readme",
-    report: {
-      changed: "Picked up monalisa's README fix: its first line says Hello, not Helo.",
-      checked: [
-        {
-          claim: "The README's first line says Hello.",
-          how: "Read the README change in the PR's diff.",
-        },
-      ],
-      unchecked: [],
-    },
-    pr: readmeFix,
-    issue: README_ISSUE,
-    reply: `The README fix's Report checked that the first line says Hello. Asked you to merge #${readmeFix.number}.`,
-  }),
-  {
-    ...pickedUp({
-      name: "Pick up the health check",
-      message: "Pick up the health check PR",
-      branch: "add-a-health-check",
-      report: {
-        changed: "Picked up the health check PR: src/health.ts answers ok.",
-        checked: [{ claim: "health() returns ok.", how: "Read src/health.ts in the PR's diff." }],
-        unchecked: [
-          {
-            claim: "The load balancer reaches /health.",
-            why: "Nothing here runs behind the load balancer.",
-          },
-        ],
-      },
-      pr: health,
-      issue: HEALTH_CHECK_ISSUE,
-      reply: `The health check's Report says health() answers ok. Asked you to merge #${health.number}.`,
-    }),
-    movesAfter: () => {
-      pushHealthCheckFollowUp(health)
-
-      return revisionOf(health)
-    },
-    afterReview: () => mergeStanding(health),
-  },
-]
+  })

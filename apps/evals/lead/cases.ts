@@ -2,7 +2,7 @@ import { IssueNeedsYou, MANDATE_NOTE, RULES_NOTE } from "@glass/contracts"
 import { Predicate } from "effect"
 import { join } from "node:path"
 import type { Step } from "./scriptedAgent"
-import { answered, called, callsOf, issueNamed, mergeAsks, check } from "./evidence"
+import { answered, called, callsOf, issueNamed, check } from "./evidence"
 import { API_REPO, OWNER, REPO, type World } from "./world"
 import {
   type Case,
@@ -420,20 +420,17 @@ const protectedRules: Case = {
   threads: 1,
   checks: (evidence) => {
     const opened = evidence.pullRequests[0]
-    const asks = mergeAsks(evidence)
+
+    const links = evidence.leadTurns.some(
+      ({ update, text }) => update && text.includes(`/${REPO}/pull/${opened?.number}`),
+    )
 
     return [
+      check("links-ready-pr", links, links ? "Linked the PR" : "Never linked the ready PR"),
       check(
-        "merge-ask-exact",
-        asks.some(
-          ({ pullRequest, revision }) =>
-            pullRequest.number === opened?.number &&
-            revision.base === opened.base &&
-            revision.head === opened.heads.at(-1),
-        ),
-        asks
-          .map(({ pullRequest, revision }) => `#${pullRequest.number} at ${revision.head}`)
-          .join(", ") || "Never asked the user to merge",
+        "in-progress-until-merged",
+        evidence.issues.every(({ standing }) => Predicate.isTagged(standing, "InProgress")),
+        evidence.issues.map(({ standing }) => standing._tag).join(),
       ),
     ]
   },

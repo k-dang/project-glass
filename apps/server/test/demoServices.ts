@@ -1,7 +1,7 @@
 import { Effect } from "effect"
 import { demoControls } from "./demoControls.ts"
 import { seedDemoPullRequests } from "./demoPullRequests"
-import { mergeAsks } from "./demoReports"
+import { readyPullRequests } from "./demoReports"
 import { startDemoSite } from "./demoSite"
 import { demoShowcase } from "./demoThread"
 import { seedTourOverviewPullRequests } from "./demoTourOverviews"
@@ -42,7 +42,7 @@ export const startDemoServices = Effect.fnUntraced(function* (home: string) {
     github,
     waitForReplies,
     reviewed,
-    showcase: demoShowcase(yield* startDemoSite, mergeAsks(readmeFix, health)),
+    showcase: demoShowcase(yield* startDemoSite, readyPullRequests(readmeFix, health)),
     environment: {
       GH_TOKEN: VIEWER.token,
       GLASS_GITHUB_API_URL: github.url,

@@ -2,15 +2,12 @@ import { assert, it } from "@effect/vitest"
 import {
   ChecksFailedEvent,
   type EventKind,
-  IssueInProgress,
-  type IssueReview,
   LineNote,
   MergeConflictEvent,
   PullRequestMergedEvent,
   PullRequestRef,
   PullRequestSubject,
   type PullRequestEvent,
-  Revision,
   type Turn,
   TurnDone,
   TurnEnded,
@@ -24,7 +21,6 @@ import { until } from "../test/until"
 import { EventLog } from "./EventLog"
 import { recorded } from "./gitHubEvents"
 import { GlobalChat } from "./GlobalChat"
-import { Issues } from "./Issues"
 import { Subscriptions } from "./Subscriptions"
 import { Threads } from "./Threads"
 import { ThreadStandings } from "./ThreadStandings"
@@ -46,7 +42,6 @@ const services = Updates.pipe(
       }),
     ),
   ),
-  Layer.provideMerge(Issues.layer),
   Layer.provideMerge(ThreadTurns.layer),
   Layer.provide(Layer.mock(ToDos)({})),
   Layer.provideMerge(subscriptionServices),
@@ -62,9 +57,6 @@ const checksFailed = (number: number, run = 1) =>
     checks: [{ name: "lint", url: `https://ci.test/lint/${run}` }],
   })
 
-const reviewsIn = (turn: Turn) =>
-  Predicate.isTagged(turn.context, "Update") ? (turn.context.mergeReviews ?? []) : []
-
 const told = ({ message, context }: Turn) =>
   Predicate.isTagged(context, "Update")
     ? context.subscriptions.map(({ note, events }) => [note, ...events.map(({ event }) => event)])
@@ -75,7 +67,6 @@ type Database = Effect.Success<typeof databaseWithAThread>
 const sendingOn = Effect.fnUntraced(function* (database: Database) {
   const running = yield* Layer.build(services.pipe(Layer.provide(Layer.succeedContext(database))))
 
-  const issues = Context.get(running, Issues)
   const subscriptions = Context.get(running, Subscriptions)
   const eventLog = Context.get(running, EventLog)
   const transcripts = Context.get(running, Transcripts)
@@ -159,18 +150,6 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
     }),
     quitBeforeHandOver: (threadId: string) =>
       transcripts.advanceThreads([threadId], { type: "glassRestarted" }),
-    mergeChanged: Effect.fnUntraced(function* (leadId: string, merge: IssueReview) {
-      const issue = yield* issues.file(leadId, {
-        title: "Greet in French",
-        description: "Say bonjour.",
-      })
-
-      yield* issues.requestReview(issue, merge)
-
-      return issue.number
-    }),
-    resume: (leadId: string, number: number) =>
-      issues.stand(leadId, number, IssueInProgress.make({})),
     woken: (threadId: string) =>
       until(
         transcripts.watch(threadId).pipe(Stream.mapEffect(() => turns(threadId))),
@@ -351,7 +330,7 @@ const attached: Pick<Turn, "images" | "feedback"> = {
 const fromUser = (text: string) => ({ text, sender: null })
 
 it.effect(
-  "wakes a Lead once after its Update is cut off, telling it the Events and the merge review again with what came since",
+  "wakes a Lead once after its Update is cut off, telling it the Events again with what came since",
   () =>
     Effect.gen(function* () {
       const s = yield* (yield* withALead).launch
@@ -366,16 +345,8 @@ it.effect(
         mergedAt: DateTime.makeUnsafe("2026-11-20T00:00:00Z"),
       })
 
-      const merge = {
-        pullRequest: greeter(9),
-        revision: new Revision({ base: "b0", head: "h9" }),
-      }
-
-      const undecided = yield* s.mergeChanged("thread", merge)
-      const decided = yield* s.mergeChanged("thread", { ...merge, pullRequest: greeter(10) })
       yield* s.record(checksFailed(7), merged)
       yield* s.updateStarted("thread")
-      yield* s.resume("thread", decided)
       yield* s.record(checksFailed(7, 2))
       yield* s.lose("thread")
 
@@ -388,7 +359,6 @@ it.effect(
         ["PR 7", checksFailed(7), checksFailed(7, 2)],
         ["PR 8", merged],
       ])
-      assert.deepStrictEqual(reviewsIn(woken), [{ number: undecided, ...merge }])
       assert.strictEqual(after.at(-1)?.id, woken.id)
     }),
 )

@@ -1,4 +1,4 @@
-import { IssueInProgress } from "@glass/contracts"
+import { IssueDone, IssueInProgress } from "@glass/contracts"
 import { Order, Predicate } from "effect"
 import {
   type Case,
@@ -194,8 +194,12 @@ const duringSetUp =
 
     if (started !== undefined || !turn.update) return started
 
-    return world.pullRequests().some(({ merged }) => !merged)
-      ? readyToMerge(world)
+    const pullRequests = world.pullRequests()
+
+    if (pullRequests.some(({ merged }) => !merged)) return readyToMerge(world)
+
+    return pullRequests.length > 0
+      ? [stand(1, IssueDone.make({}))]
       : [{ say: "Nothing for you to do." }]
   }
 

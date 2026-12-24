@@ -152,15 +152,15 @@ DecidePassOverWhileWaiting(t, settled) ==
     /\ PassOver(t, settled)
 
 \* An Update carries the pending Events of the kinds the Subscription asked for; the cursor moves
-\* past the rest untold. A pending merge review starts one for a Lead too, also when its
+\* past the rest untold. Waking a Lead that lost a Turn starts one too, also when its
 \* Subscription tells nothing or gave up, and a Subscription that gave up then keeps its Events.
 \* An Update to a Settled Thread isn't counted: it ends the Subscription.
-StartUpdate(t, settled, review) ==
+StartUpdate(t, settled, wake) ==
     LET carried == IF GaveUp(t, settled) THEN {} ELSE Asked(t, settled)
-        delivers == ~GaveUp(t, settled) \/ Mutant("ReviewPassesOverHeldEvents")
+        delivers == ~GaveUp(t, settled) \/ Mutant("WakePassesOverHeldEvents")
         more == IF carried # {} /\ ~settled THEN 1 ELSE 0
     IN
-    /\ carried # {} \/ review
+    /\ carried # {} \/ wake
     /\ SlotFree
     /\ turn' = [turn EXCEPT ![t] = "update"]
     /\ tracked' = IF Mutant("CountRunningInMemory") THEN tracked \cup {t} ELSE tracked
@@ -182,7 +182,7 @@ StartUpdate(t, settled, review) ==
     /\ UNCHANGED <<log, queued, bounds, dropped>>
 
 \* A Thread can become Settled by itself, or stop being Settled, between any two decisions. The
-\* Global chat and a Lead never are, and only a Lead has merge reviews.
+\* Global chat and a Lead never are, and Glass wakes only a Lead.
 Decide(t) ==
     /\ Idle(t) \/ Mutant("SkipIdleCheck")
     /\ \E settled \in IF t \in GlobalChat THEN {FALSE} ELSE BOOLEAN :

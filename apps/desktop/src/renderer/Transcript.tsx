@@ -223,7 +223,7 @@ function TurnMessage(props: { turn: Turn; lead: LeadThread | null }) {
 
   if (Predicate.isTagged(turn.context, "Update"))
     return props.lead ? (
-      <LeadUpdate {...turn.context} leadId={props.lead.id} />
+      <LeadUpdate {...turn.context} />
     ) : (
       <UpdateMessage subscriptions={turn.context.subscriptions} />
     )
@@ -295,7 +295,7 @@ const turnLabel = (turn: Turn) =>
           subscriptions.length === 0
             ? cutOff
               ? "Picked up a cut-off Turn"
-              : "Merge review"
+              : "Update from Glass"
             : `Update from Glass: ${subscriptions.map(subjectText).join(", ")}`,
         AgentReview: () => "Agent review",
         BackgroundWorkEnded: ({ work }) => work.map(backgroundWorkText).join(", "),

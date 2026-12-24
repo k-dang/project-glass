@@ -72,19 +72,6 @@ const AnswerInput = Schema.fromJsonString(
   }),
 )
 
-const StandingInput = Schema.fromJsonString(
-  Schema.Struct({
-    standing: Schema.Struct({
-      merge: Schema.optional(
-        Schema.Struct({
-          pullRequest: Schema.Struct({ number: Schema.Number }),
-          revision: Schema.Struct({ base: Schema.String, head: Schema.String }),
-        }),
-      ),
-    }),
-  }),
-)
-
 export const answered = (turns: ReadonlyArray<LeadTurn>) =>
   turns
     .flatMap((turn) => callsOf(turn, "answer_thread_question"))
@@ -96,13 +83,6 @@ export const answered = (turns: ReadonlyArray<LeadTurn>) =>
         given: answers.flatMap(({ chosen, text }) => [...chosen, text ?? ""]).join(" "),
       }
     })
-
-export const mergeAsks = (evidence: Evidence) =>
-  called(evidence, "say_where_issue_stands").flatMap(({ input }) => {
-    const { merge } = Schema.decodeUnknownSync(StandingInput)(input).standing
-
-    return merge === undefined ? [] : [merge]
-  })
 
 export const issueNamed = (evidence: Evidence, pattern: RegExp) =>
   evidence.issues.find(({ title }) => pattern.test(title))
