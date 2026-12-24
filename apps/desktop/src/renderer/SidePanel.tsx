@@ -15,7 +15,7 @@ import {
 
 export const threadPaneWidthAtom = Atom.make(560).pipe(Atom.keepAlive)
 
-export const leadPaneWidthAtom = Atom.make(352).pipe(Atom.keepAlive)
+export const leadPaneWidthAtom = Atom.make(440).pipe(Atom.keepAlive)
 
 const Layout = createContext<{
   onCommit: (save: () => void) => () => void

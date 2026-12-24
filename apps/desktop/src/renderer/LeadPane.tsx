@@ -479,7 +479,7 @@ function Page(props: {
   )
 }
 
-const pageBody = "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 pb-16"
+const pageBody = "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3"
 
 function LeadPlaceView(props: LeadWork & { place: LeadPlace }) {
   const { place, lead, now, show } = props
