@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-32-14-995Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-01-05-938Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798090335269,
+              "timestamp": 1798092066109,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -370,7 +370,7 @@
                 },
                 {
                   "name": "mcp__glass__list_started_work",
-                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -1232,7 +1232,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798090335269,
+              "timestamp": 1798092066109,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -1497,7 +1497,7 @@
                 },
                 {
                   "name": "mcp__glass__list_started_work",
-                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -2363,7 +2363,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798090335268
+              "timestamp": 1798092066107
             }
           }
         },
@@ -2378,7 +2378,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798090335268
+              "timestamp": 1798092066107
             }
           }
         },
@@ -2406,7 +2406,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798090335298
+              "timestamp": 1798092066146
             }
           }
         },
@@ -2519,10 +2519,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798090335298,
+              "timestamp": 1798092066146,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 11,
+              "durationMs": 15,
               "thinkingLevel": "off"
             }
           }
@@ -2549,7 +2549,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 8
+            "durationMs": 6
           }
         },
         {
@@ -2566,8 +2566,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 8,
-              "timestamp": 1798090335320
+              "durationMs": 6,
+              "timestamp": 1798092066171
             }
           }
         },
@@ -2585,8 +2585,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 8,
-              "timestamp": 1798090335320
+              "durationMs": 6,
+              "timestamp": 1798092066171
             }
           }
         },
@@ -2621,10 +2621,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798090335298,
+              "timestamp": 1798092066146,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 11,
+              "durationMs": 15,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2639,8 +2639,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 8,
-                "timestamp": 1798090335320
+                "durationMs": 6,
+                "timestamp": 1798092066171
               }
             ]
           }
@@ -2655,7 +2655,12 @@
             "type": "message_start",
             "message": {
               "role": "assistant",
-              "content": [],
+              "content": [
+                {
+                  "type": "text",
+                  "text": "The tool said: {\"toDos\":[{\"id\":1,\"title\":\"Reply to Sam\",\"notes\":\"\",\"done\":false,\"images\":[]}]}"
+                }
+              ],
               "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
@@ -2674,7 +2679,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798090335324
+              "timestamp": 1798092066184
             }
           }
         },
@@ -2778,10 +2783,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798090335324,
+              "timestamp": 1798092066184,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 3,
+              "durationMs": 5,
               "thinkingLevel": "off"
             }
           }
@@ -2815,10 +2820,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798090335324,
+              "timestamp": 1798092066184,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 3,
+              "durationMs": 5,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -2832,7 +2837,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798090335269,
+                "timestamp": 1798092066109,
                 "toolsAdded": [
                   {
                     "name": "ask_user",
@@ -3097,7 +3102,7 @@
                   },
                   {
                     "name": "mcp__glass__list_started_work",
-                    "description": "Lists the Threads and Agent reviews you started, or Threads you messaged, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+                    "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
                     "parameters": {
                       "type": "object",
                       "additionalProperties": false
@@ -3958,7 +3963,7 @@
                     "text": "What are my To-dos?"
                   }
                 ],
-                "timestamp": 1798090335268
+                "timestamp": 1798092066107
               },
               {
                 "role": "assistant",
@@ -3988,10 +3993,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798090335298,
+                "timestamp": 1798092066146,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 11,
+                "durationMs": 15,
                 "thinkingLevel": "off"
               },
               {
@@ -4005,8 +4010,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 8,
-                "timestamp": 1798090335320
+                "durationMs": 6,
+                "timestamp": 1798092066171
               },
               {
                 "role": "assistant",
@@ -4034,10 +4039,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798090335324,
+                "timestamp": 1798092066184,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 3,
+                "durationMs": 5,
                 "thinkingLevel": "off"
               }
             ],
@@ -4085,7 +4090,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-32-14-995Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-01-05-938Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
@@ -4133,7 +4138,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798090335335
+              "timestamp": 1798092066203
             }
           }
         },
@@ -4148,7 +4153,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798090335335
+              "timestamp": 1798092066203
             }
           }
         },
@@ -4157,7 +4162,24 @@
             "type": "message_start",
             "message": {
               "role": "assistant",
-              "content": [],
+              "content": [
+                {
+                  "type": "toolCall",
+                  "id": "call-6",
+                  "name": "mcp__glass__read_pull_request",
+                  "arguments": {
+                    "pullRequest": {
+                      "owner": "acme",
+                      "repo": "api",
+                      "number": 42
+                    },
+                    "revision": {
+                      "base": "b0",
+                      "head": "h0"
+                    }
+                  }
+                }
+              ],
               "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
@@ -4176,7 +4198,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798090335339
+              "timestamp": 1798092066212
             }
           }
         },
@@ -4309,10 +4331,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798090335339,
+              "timestamp": 1798092066212,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 3,
+              "durationMs": 5,
               "thinkingLevel": "off"
             }
           }
@@ -4350,7 +4372,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 35
+            "durationMs": 48
           }
         },
         {
@@ -4368,8 +4390,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 35,
-              "timestamp": 1798090335379
+              "durationMs": 48,
+              "timestamp": 1798092066268
             }
           }
         },
@@ -4388,8 +4410,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 35,
-              "timestamp": 1798090335379
+              "durationMs": 48,
+              "timestamp": 1798092066268
             }
           }
         },
@@ -4434,10 +4456,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798090335339,
+              "timestamp": 1798092066212,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 3,
+              "durationMs": 5,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -4453,8 +4475,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 35,
-                "timestamp": 1798090335379
+                "durationMs": 48,
+                "timestamp": 1798092066268
               }
             ]
           }
@@ -4488,7 +4510,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798090335384
+              "timestamp": 1798092066273
             }
           }
         },
@@ -4592,7 +4614,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798090335384,
+              "timestamp": 1798092066273,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -4629,7 +4651,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798090335384,
+              "timestamp": 1798092066273,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -4650,7 +4672,7 @@
                     "text": "Read acme/api#42 at a stale Revision."
                   }
                 ],
-                "timestamp": 1798090335335
+                "timestamp": 1798092066203
               },
               {
                 "role": "assistant",
@@ -4690,10 +4712,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798090335339,
+                "timestamp": 1798092066212,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 3,
+                "durationMs": 5,
                 "thinkingLevel": "off"
               },
               {
@@ -4708,8 +4730,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 35,
-                "timestamp": 1798090335379
+                "durationMs": 48,
+                "timestamp": 1798092066268
               },
               {
                 "role": "assistant",
@@ -4737,7 +4759,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798090335384,
+                "timestamp": 1798092066273,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 3,
@@ -4788,7 +4810,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-32-14-995Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-01-05-938Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 9,
