@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--tools",
-        "ask_user,mcp__glass__*",
+        "glass_ask_user,mcp__glass__*",
         "--no-extensions",
         "--no-mcp",
         "--no-skills",
@@ -108,7 +108,7 @@
               "timestamp": 1798093123067,
               "toolsAdded": [
                 {
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                   "parameters": {
                     "type": "object",
@@ -1160,7 +1160,7 @@
               "timestamp": 1798093123067,
               "toolsAdded": [
                 {
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                   "parameters": {
                     "type": "object",
@@ -2640,7 +2640,7 @@
                 "timestamp": 1798093123067,
                 "toolsAdded": [
                   {
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                     "parameters": {
                       "type": "object",

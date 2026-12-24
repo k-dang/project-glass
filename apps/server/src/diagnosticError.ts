@@ -34,6 +34,7 @@ const tags = new Set<string>([
   "OAuthRedirectError",
   "OAuthRegistrationError",
   "OAuthTokenError",
+  "PiStopped",
   "PlatformError",
   "ReattachTimedOut",
   "RemovalRefused",

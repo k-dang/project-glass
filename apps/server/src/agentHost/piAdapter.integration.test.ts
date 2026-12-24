@@ -43,6 +43,7 @@ import {
 } from "../../test/fakeModelProvider"
 import { recordingSessions } from "../../test/sessionTape"
 import { PI_MODEL_ID } from "../../test/piLogin"
+import { PI_QUESTION_TOOL } from "./piQuestionTool"
 
 const threadId = "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d"
 
@@ -691,7 +692,7 @@ it.live("asks the user in any Permission mode without a Permission request, and 
                 {
                   toolCall: {
                     id: `call-${input.messages.length}`,
-                    name: "ask_user",
+                    name: PI_QUESTION_TOOL,
                     arguments: question,
                   },
                 },
@@ -850,7 +851,7 @@ const globalReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => 
   ]
 
   if (words.includes("greeting"))
-    return call("ask_user", { question: "Which greeting?", options: ["Hi", "Hello"] })
+    return call(PI_QUESTION_TOOL, { question: "Which greeting?", options: ["Hi", "Hello"] })
 
   if (words.includes("To-dos")) return call("mcp__glass__list_to_dos")
 

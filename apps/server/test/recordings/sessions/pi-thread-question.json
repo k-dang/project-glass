@@ -220,7 +220,7 @@
                   }
                 },
                 {
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                   "parameters": {
                     "type": "object",
@@ -361,7 +361,7 @@
                   }
                 },
                 {
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                   "parameters": {
                     "type": "object",
@@ -465,7 +465,7 @@
               "type": "toolcall_start",
               "contentIndex": 0,
               "id": "call-2",
-              "toolName": "ask_user"
+              "toolName": "glass_ask_user"
             }
           }
         },
@@ -516,7 +516,7 @@
               "toolCall": {
                 "type": "toolCall",
                 "id": "call-2",
-                "name": "ask_user",
+                "name": "glass_ask_user",
                 "arguments": {
                   "question": "Which greeting?",
                   "options": ["Hi", "Hello"]
@@ -534,7 +534,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-2",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Which greeting?",
                     "options": ["Hi", "Hello"]
@@ -571,7 +571,7 @@
           "in": {
             "type": "tool_execution_start",
             "toolCallId": "call-2",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "args": {
               "question": "Which greeting?",
               "options": ["Hi", "Hello"]
@@ -584,7 +584,7 @@
             "id": "6810b7dc-965f-431f-bf31-61fbe0032300",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Which greeting?\",\"options\":[\"Hi\",\"Hello\"]}}"
+            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"glass_ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Which greeting?\",\"options\":[\"Hi\",\"Hello\"]}}"
           }
         },
         {
@@ -614,7 +614,7 @@
           "in": {
             "type": "tool_execution_end",
             "toolCallId": "call-2",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "result": {
               "content": [
                 {
@@ -633,7 +633,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-2",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -652,7 +652,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-2",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -674,7 +674,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-2",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Which greeting?",
                     "options": ["Hi", "Hello"]
@@ -709,7 +709,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-2",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -777,7 +777,7 @@
               "type": "toolcall_start",
               "contentIndex": 0,
               "id": "call-4",
-              "toolName": "ask_user"
+              "toolName": "glass_ask_user"
             }
           }
         },
@@ -828,7 +828,7 @@
               "toolCall": {
                 "type": "toolCall",
                 "id": "call-4",
-                "name": "ask_user",
+                "name": "glass_ask_user",
                 "arguments": {
                   "question": "Who to greet?"
                 }
@@ -845,7 +845,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-4",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Who to greet?"
                   }
@@ -881,7 +881,7 @@
           "in": {
             "type": "tool_execution_start",
             "toolCallId": "call-4",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "args": {
               "question": "Who to greet?"
             }
@@ -893,7 +893,7 @@
             "id": "3f5c16bb-b7fc-4213-899d-7495c37884c0",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Who to greet?\"}}"
+            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"glass_ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Who to greet?\"}}"
           }
         },
         {
@@ -922,7 +922,7 @@
           "in": {
             "type": "tool_execution_end",
             "toolCallId": "call-4",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "result": {
               "content": [
                 {
@@ -941,7 +941,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-4",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -960,7 +960,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-4",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -982,7 +982,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-4",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Who to greet?"
                   }
@@ -1016,7 +1016,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-4",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -1326,7 +1326,7 @@
                     }
                   },
                   {
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                     "parameters": {
                       "type": "object",
@@ -1365,7 +1365,7 @@
                   {
                     "type": "toolCall",
                     "id": "call-2",
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "arguments": {
                       "question": "Which greeting?",
                       "options": ["Hi", "Hello"]
@@ -1399,7 +1399,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-2",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -1416,7 +1416,7 @@
                   {
                     "type": "toolCall",
                     "id": "call-4",
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "arguments": {
                       "question": "Who to greet?"
                     }
@@ -1449,7 +1449,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-4",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -1653,7 +1653,7 @@
               "type": "toolcall_start",
               "contentIndex": 0,
               "id": "call-8",
-              "toolName": "ask_user"
+              "toolName": "glass_ask_user"
             }
           }
         },
@@ -1704,7 +1704,7 @@
               "toolCall": {
                 "type": "toolCall",
                 "id": "call-8",
-                "name": "ask_user",
+                "name": "glass_ask_user",
                 "arguments": {
                   "question": "Which greeting?",
                   "options": ["Hi", "Hello"]
@@ -1722,7 +1722,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-8",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Which greeting?",
                     "options": ["Hi", "Hello"]
@@ -1759,7 +1759,7 @@
           "in": {
             "type": "tool_execution_start",
             "toolCallId": "call-8",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "args": {
               "question": "Which greeting?",
               "options": ["Hi", "Hello"]
@@ -1772,7 +1772,7 @@
             "id": "4ffde9a3-abac-4df6-86fd-5210c272a91d",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Which greeting?\",\"options\":[\"Hi\",\"Hello\"]}}"
+            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"glass_ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Which greeting?\",\"options\":[\"Hi\",\"Hello\"]}}"
           }
         },
         {
@@ -1802,7 +1802,7 @@
           "in": {
             "type": "tool_execution_end",
             "toolCallId": "call-8",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "result": {
               "content": [
                 {
@@ -1821,7 +1821,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-8",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -1840,7 +1840,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-8",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -1862,7 +1862,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-8",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Which greeting?",
                     "options": ["Hi", "Hello"]
@@ -1897,7 +1897,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-8",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -1965,7 +1965,7 @@
               "type": "toolcall_start",
               "contentIndex": 0,
               "id": "call-10",
-              "toolName": "ask_user"
+              "toolName": "glass_ask_user"
             }
           }
         },
@@ -2016,7 +2016,7 @@
               "toolCall": {
                 "type": "toolCall",
                 "id": "call-10",
-                "name": "ask_user",
+                "name": "glass_ask_user",
                 "arguments": {
                   "question": "Who to greet?"
                 }
@@ -2033,7 +2033,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-10",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Who to greet?"
                   }
@@ -2069,7 +2069,7 @@
           "in": {
             "type": "tool_execution_start",
             "toolCallId": "call-10",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "args": {
               "question": "Who to greet?"
             }
@@ -2081,7 +2081,7 @@
             "id": "86e88405-b577-493e-8922-a0499b4a0a88",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Who to greet?\"}}"
+            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"glass_ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Who to greet?\"}}"
           }
         },
         {
@@ -2110,7 +2110,7 @@
           "in": {
             "type": "tool_execution_end",
             "toolCallId": "call-10",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "result": {
               "content": [
                 {
@@ -2129,7 +2129,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-10",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -2148,7 +2148,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-10",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -2170,7 +2170,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-10",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Who to greet?"
                   }
@@ -2204,7 +2204,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-10",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -2417,7 +2417,7 @@
                   {
                     "type": "toolCall",
                     "id": "call-8",
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "arguments": {
                       "question": "Which greeting?",
                       "options": ["Hi", "Hello"]
@@ -2451,7 +2451,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-8",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -2468,7 +2468,7 @@
                   {
                     "type": "toolCall",
                     "id": "call-10",
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "arguments": {
                       "question": "Who to greet?"
                     }
@@ -2501,7 +2501,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-10",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -2705,7 +2705,7 @@
               "type": "toolcall_start",
               "contentIndex": 0,
               "id": "call-14",
-              "toolName": "ask_user"
+              "toolName": "glass_ask_user"
             }
           }
         },
@@ -2756,7 +2756,7 @@
               "toolCall": {
                 "type": "toolCall",
                 "id": "call-14",
-                "name": "ask_user",
+                "name": "glass_ask_user",
                 "arguments": {
                   "question": "Which greeting?",
                   "options": ["Hi", "Hello"]
@@ -2774,7 +2774,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-14",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Which greeting?",
                     "options": ["Hi", "Hello"]
@@ -2811,7 +2811,7 @@
           "in": {
             "type": "tool_execution_start",
             "toolCallId": "call-14",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "args": {
               "question": "Which greeting?",
               "options": ["Hi", "Hello"]
@@ -2824,7 +2824,7 @@
             "id": "82acdf2d-6670-48e6-b9e7-cfea59872049",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Which greeting?\",\"options\":[\"Hi\",\"Hello\"]}}"
+            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"glass_ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Which greeting?\",\"options\":[\"Hi\",\"Hello\"]}}"
           }
         },
         {
@@ -2854,7 +2854,7 @@
           "in": {
             "type": "tool_execution_end",
             "toolCallId": "call-14",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "result": {
               "content": [
                 {
@@ -2873,7 +2873,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-14",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -2892,7 +2892,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-14",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -2914,7 +2914,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-14",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Which greeting?",
                     "options": ["Hi", "Hello"]
@@ -2949,7 +2949,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-14",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -3017,7 +3017,7 @@
               "type": "toolcall_start",
               "contentIndex": 0,
               "id": "call-16",
-              "toolName": "ask_user"
+              "toolName": "glass_ask_user"
             }
           }
         },
@@ -3068,7 +3068,7 @@
               "toolCall": {
                 "type": "toolCall",
                 "id": "call-16",
-                "name": "ask_user",
+                "name": "glass_ask_user",
                 "arguments": {
                   "question": "Who to greet?"
                 }
@@ -3085,7 +3085,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-16",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Who to greet?"
                   }
@@ -3121,7 +3121,7 @@
           "in": {
             "type": "tool_execution_start",
             "toolCallId": "call-16",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "args": {
               "question": "Who to greet?"
             }
@@ -3133,7 +3133,7 @@
             "id": "22d158fc-e626-409a-94b0-68fc0d7c1416",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Who to greet?\"}}"
+            "placeholder": "a901d7e2-baea-49eb-aa72-89469e055629{\"toolName\":\"glass_ask_user\",\"source\":\"glass\",\"input\":{\"question\":\"Who to greet?\"}}"
           }
         },
         {
@@ -3162,7 +3162,7 @@
           "in": {
             "type": "tool_execution_end",
             "toolCallId": "call-16",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "result": {
               "content": [
                 {
@@ -3181,7 +3181,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-16",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -3200,7 +3200,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-16",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -3222,7 +3222,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-16",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Who to greet?"
                   }
@@ -3256,7 +3256,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-16",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -3474,7 +3474,7 @@
                   {
                     "type": "toolCall",
                     "id": "call-14",
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "arguments": {
                       "question": "Which greeting?",
                       "options": ["Hi", "Hello"]
@@ -3508,7 +3508,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-14",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -3525,7 +3525,7 @@
                   {
                     "type": "toolCall",
                     "id": "call-16",
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "arguments": {
                       "question": "Who to greet?"
                     }
@@ -3558,7 +3558,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-16",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",

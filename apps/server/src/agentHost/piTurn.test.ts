@@ -45,7 +45,7 @@ const assistantEnd = (stopReason: string, errorMessage = ""): PiEvent => ({
 })
 
 it("releases a Turn that retries delivery after transport failure without claiming it ended", () => {
-  for (const input of [Input.Refused({ turnId: "turn-1" }), Input.Exited()]) {
+  for (const input of [Input.Refused({ turnId: "turn-1" }), Input.Exited({ lastError: null })]) {
     const lost = run([input], retrying)
     assert.isNull(lost.state)
     assert.deepStrictEqual(lost.events, [])
@@ -124,7 +124,7 @@ it("streams text into one part and fails a tool call left running when pi exits"
       toolName: "bash",
       args: { command: "sleep 10" },
     },
-    Input.Exited(),
+    Input.Exited({ lastError: "Error: out of memory" }),
   ])
 
   assert.isNull(state)
@@ -137,7 +137,7 @@ it("streams text into one part and fails a tool call left running when pi exits"
   assert.deepInclude(failedCall, { index: 1 })
   assert.equal(Predicate.isTagged(part, "ToolCall") ? part.status : undefined, "failed")
   assert.deepInclude(events.at(-1), {
-    ended: { at: now, ending: TurnFailed.make({ reason: stoppedReason }) },
+    ended: { at: now, ending: TurnFailed.make({ reason: stoppedReason("Error: out of memory") }) },
   })
 
   const text = run([
@@ -179,7 +179,7 @@ it("withdraws unanswered dialogs when pi settles or refuses the Turn", () => {
 it("expires a Permission request left waiting when pi exits", () => {
   const { events } = run([
     Input.Asked({ part: permissionRequest("ask-1", "bash", { command: "ls" }) }),
-    Input.Exited(),
+    Input.Exited({ lastError: null }),
   ])
 
   assert.deepStrictEqual(
@@ -267,4 +267,10 @@ it("hands back an extension's own Steer, queued before the user's, as pi's text"
       others: [{ message: "From an extension", images: [], context: null }],
     },
   )
+})
+
+it("ends a Turn the user stopped as stopped when pi exits during the stop", () => {
+  const { events } = run([Input.Exited({ lastError: null })], started, TurnStopped.make({}))
+
+  assert.deepInclude(events.at(-1), { ended: { at: now, ending: TurnStopped.make({}) } })
 })

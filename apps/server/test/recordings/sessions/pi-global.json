@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--tools",
-        "ask_user,mcp__glass__*",
+        "glass_ask_user,mcp__glass__*",
         "--no-extensions",
         "--no-mcp",
         "--no-skills",
@@ -108,7 +108,7 @@
               "timestamp": 1798093124912,
               "toolsAdded": [
                 {
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                   "parameters": {
                     "type": "object",
@@ -1160,7 +1160,7 @@
               "timestamp": 1798093124912,
               "toolsAdded": [
                 {
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                   "parameters": {
                     "type": "object",
@@ -2281,7 +2281,7 @@
               "type": "toolcall_start",
               "contentIndex": 0,
               "id": "call-2",
-              "toolName": "ask_user"
+              "toolName": "glass_ask_user"
             }
           }
         },
@@ -2332,7 +2332,7 @@
               "toolCall": {
                 "type": "toolCall",
                 "id": "call-2",
-                "name": "ask_user",
+                "name": "glass_ask_user",
                 "arguments": {
                   "question": "Which greeting?",
                   "options": ["Hi", "Hello"]
@@ -2350,7 +2350,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-2",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Which greeting?",
                     "options": ["Hi", "Hello"]
@@ -2387,7 +2387,7 @@
           "in": {
             "type": "tool_execution_start",
             "toolCallId": "call-2",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "args": {
               "question": "Which greeting?",
               "options": ["Hi", "Hello"]
@@ -2414,7 +2414,7 @@
           "in": {
             "type": "tool_execution_end",
             "toolCallId": "call-2",
-            "toolName": "ask_user",
+            "toolName": "glass_ask_user",
             "result": {
               "content": [
                 {
@@ -2433,7 +2433,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-2",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -2452,7 +2452,7 @@
             "message": {
               "role": "toolResult",
               "toolCallId": "call-2",
-              "toolName": "ask_user",
+              "toolName": "glass_ask_user",
               "content": [
                 {
                   "type": "text",
@@ -2474,7 +2474,7 @@
                 {
                   "type": "toolCall",
                   "id": "call-2",
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "arguments": {
                     "question": "Which greeting?",
                     "options": ["Hi", "Hello"]
@@ -2509,7 +2509,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-2",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",
@@ -2713,7 +2713,7 @@
                 "timestamp": 1798093124912,
                 "toolsAdded": [
                   {
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                     "parameters": {
                       "type": "object",
@@ -3774,7 +3774,7 @@
                   {
                     "type": "toolCall",
                     "id": "call-2",
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "arguments": {
                       "question": "Which greeting?",
                       "options": ["Hi", "Hello"]
@@ -3808,7 +3808,7 @@
               {
                 "role": "toolResult",
                 "toolCallId": "call-2",
-                "toolName": "ask_user",
+                "toolName": "glass_ask_user",
                 "content": [
                   {
                     "type": "text",

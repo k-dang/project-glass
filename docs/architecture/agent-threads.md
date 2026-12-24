@@ -59,7 +59,7 @@ local Thread that isn't running an Agent review.
 one; `StartGlobalChat` starts the Global chat. The host writes Local skills and Skill
 packs into a folder beside the Thread's folder. Claude Code loads them as plugins, pi loads them with
 `--skill`, and Codex takes their folders as extra skill roots. Tools that need nothing from the backend,
-`submit_review`, `suggest_draft` and `ask_user`, are defined in the host and answered there.
+`submit_review`, `suggest_draft` and `glass_ask_user`, are defined in the host and answered there.
 
 ## Agent reviews' Threads
 
