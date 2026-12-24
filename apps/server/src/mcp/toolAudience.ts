@@ -15,3 +15,8 @@ export const forThreads = Context.make(
   McpSchema.EnabledWhen,
   ({ clientInfo }) => clientInfo?.name === RELAY_CLIENT_NAME,
 )
+
+export const forEveryoneButThreads = Context.make(
+  McpSchema.EnabledWhen,
+  ({ clientInfo }) => clientInfo?.name !== RELAY_CLIENT_NAME,
+)

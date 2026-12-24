@@ -64,10 +64,7 @@ export const InputType = Schema.Literals(["question", "approval", "review", "act
 
 export type InputType = typeof InputType.Type
 
-export const InputAttachmentName = Schema.Trimmed.check(
-  Schema.isNonEmpty(),
-  Schema.isMaxLength(200),
-)
+const InputAttachmentName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200))
 
 export const InputAttachment = Schema.Union([
   Schema.Struct({

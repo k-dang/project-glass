@@ -161,9 +161,12 @@ const threadFlags = Effect.fnUntraced(function* (
   skills: ReadonlyArray<WrittenSkills>,
   threadInstructions: string,
 ) {
-  const glassTools = yield* storedFile(piFilesFolder, "glass-tools.js", piGlassToolsExtension)
+  const glassExtensions = [
+    yield* storedFile(piFilesFolder, "ask-user.js", piQuestionExtension),
+    yield* storedFile(piFilesFolder, "glass-tools.js", piGlassToolsExtension),
+  ]
 
-  const gate = yield* piPermissionGate(glassTools)
+  const gate = yield* piPermissionGate(glassExtensions)
 
   const flags = yield* writtenFiles([
     extension("subagent-status.js", piSubagentStatusExtension),
@@ -171,7 +174,12 @@ const threadFlags = Effect.fnUntraced(function* (
   ])
 
   return {
-    flags: [...skillFlags(skills), ...gate.flags, ...flags, "--extension", glassTools],
+    flags: [
+      ...skillFlags(skills),
+      ...gate.flags,
+      ...flags,
+      ...glassExtensions.flatMap((path) => ["--extension", path]),
+    ],
     env: piGlassToolsEnvironment(tools),
     gateToken: gate.token,
   }

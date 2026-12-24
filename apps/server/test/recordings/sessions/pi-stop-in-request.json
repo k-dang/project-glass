@@ -9,13 +9,15 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "aae185a4-7fc4-4275-8927-5f706402eb0a",
+        "9c1caeff-4612-44c6-8462-71ab69ff980f",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
         "<pi-files>/subagent-status.js",
         "--append-system-prompt",
         "<pi-files>/instructions.md",
+        "--extension",
+        "<pi-files>/ask-user.js",
         "--extension",
         "<pi-files>/glass-tools.js"
       ],
@@ -30,9 +32,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "bd714205-e66d-4ac0-9e78-d8f38b5a2f52",
+            "id": "d0b12ed8-d4a7-4003-a673-75326db7c060",
             "method": "setStatus",
-            "statusKey": "aae185a4-7fc4-4275-8927-5f706402eb0a",
+            "statusKey": "9c1caeff-4612-44c6-8462-71ab69ff980f",
             "statusText": "{}"
           }
         },
@@ -65,7 +67,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T12-58-51-418Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-28-53-911Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -84,9 +86,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "f5e8c782-38fc-4238-879a-a3ae924bcd58",
+            "id": "e42e5c33-2ce5-48f0-8e5e-313e6ce9d8e3",
             "method": "setStatus",
-            "statusKey": "aae185a4-7fc4-4275-8927-5f706402eb0a",
+            "statusKey": "9c1caeff-4612-44c6-8462-71ab69ff980f",
             "statusText": "{}"
           }
         },
@@ -137,7 +139,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797512331598,
+              "timestamp": 1798090134448,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -243,6 +245,28 @@
                   "constrainedSampling": {
                     "type": "json_schema",
                     "strict": "prefer"
+                  }
+                },
+                {
+                  "name": "ask_user",
+                  "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "question": {
+                        "type": "string",
+                        "description": "The question, as the user should read it."
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The answers the user can choose from, if any."
+                      }
+                    },
+                    "required": ["question"],
+                    "additionalProperties": false
                   }
                 }
               ]
@@ -256,7 +280,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797512331598,
+              "timestamp": 1798090134448,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -362,6 +386,28 @@
                   "constrainedSampling": {
                     "type": "json_schema",
                     "strict": "prefer"
+                  }
+                },
+                {
+                  "name": "ask_user",
+                  "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "question": {
+                        "type": "string",
+                        "description": "The question, as the user should read it."
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The answers the user can choose from, if any."
+                      }
+                    },
+                    "required": ["question"],
+                    "additionalProperties": false
                   }
                 }
               ]
@@ -379,7 +425,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1797512331597
+              "timestamp": 1798090134446
             }
           }
         },
@@ -394,7 +440,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1797512331597
+              "timestamp": 1798090134446
             }
           }
         },
@@ -422,7 +468,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797512331626
+              "timestamp": 1798090134491
             }
           }
         },
@@ -631,10 +677,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797512331626,
+              "timestamp": 1798090134491,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 9,
+              "durationMs": 33,
               "thinkingLevel": "off"
             }
           }
@@ -653,10 +699,10 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "b88a565e-b91f-427e-8a6b-0dc3b2039eb4",
+            "id": "c4cff83d-7da7-456c-9421-c6432f486b69",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "aae185a4-7fc4-4275-8927-5f706402eb0a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"first.txt\",\"content\":\"hi\"}}"
+            "placeholder": "9c1caeff-4612-44c6-8462-71ab69ff980f{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"first.txt\",\"content\":\"hi\"}}"
           }
         },
         {
@@ -687,7 +733,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "b88a565e-b91f-427e-8a6b-0dc3b2039eb4",
+            "id": "c4cff83d-7da7-456c-9421-c6432f486b69",
             "cancelled": true
           }
         },
@@ -706,43 +752,6 @@
               "content": [
                 {
                   "type": "text",
-                  "text": "Nobody answered this Permission request."
-                }
-              ],
-              "details": {}
-            },
-            "isError": true
-          }
-        },
-        {
-          "in": {
-            "type": "tool_execution_start",
-            "toolCallId": "call-2-1",
-            "toolName": "write",
-            "args": {
-              "path": "second.txt",
-              "content": "hi"
-            }
-          }
-        },
-        {
-          "in": {
-            "type": "extension_ui_request",
-            "id": "b09567b6-8ac7-4d93-9626-2d6842bb3e84",
-            "method": "input",
-            "title": "Glass permission",
-            "placeholder": "aae185a4-7fc4-4275-8927-5f706402eb0a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"second.txt\",\"content\":\"hi\"}}"
-          }
-        },
-        {
-          "in": {
-            "type": "tool_execution_end",
-            "toolCallId": "call-2-1",
-            "toolName": "write",
-            "result": {
-              "content": [
-                {
-                  "type": "text",
                   "text": "Operation aborted"
                 }
               ],
@@ -761,12 +770,12 @@
               "content": [
                 {
                   "type": "text",
-                  "text": "Nobody answered this Permission request."
+                  "text": "Operation aborted"
                 }
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797512331640
+              "timestamp": 1798090134537
             }
           }
         },
@@ -780,57 +789,12 @@
               "content": [
                 {
                   "type": "text",
-                  "text": "Nobody answered this Permission request."
-                }
-              ],
-              "details": {},
-              "isError": true,
-              "timestamp": 1797512331640
-            }
-          }
-        },
-        {
-          "in": {
-            "type": "message_start",
-            "message": {
-              "role": "toolResult",
-              "toolCallId": "call-2-1",
-              "toolName": "write",
-              "content": [
-                {
-                  "type": "text",
                   "text": "Operation aborted"
                 }
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797512331640
-            }
-          }
-        },
-        {
-          "out": {
-            "type": "extension_ui_response",
-            "id": "b09567b6-8ac7-4d93-9626-2d6842bb3e84",
-            "cancelled": true
-          }
-        },
-        {
-          "in": {
-            "type": "message_end",
-            "message": {
-              "role": "toolResult",
-              "toolCallId": "call-2-1",
-              "toolName": "write",
-              "content": [
-                {
-                  "type": "text",
-                  "text": "Operation aborted"
-                }
-              ],
-              "details": {},
-              "isError": true,
-              "timestamp": 1797512331640
+              "timestamp": 1798090134537
             }
           }
         },
@@ -877,10 +841,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797512331626,
+              "timestamp": 1798090134491,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 9,
+              "durationMs": 33,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -891,26 +855,12 @@
                 "content": [
                   {
                     "type": "text",
-                    "text": "Nobody answered this Permission request."
-                  }
-                ],
-                "details": {},
-                "isError": true,
-                "timestamp": 1797512331640
-              },
-              {
-                "role": "toolResult",
-                "toolCallId": "call-2-1",
-                "toolName": "write",
-                "content": [
-                  {
-                    "type": "text",
                     "text": "Operation aborted"
                   }
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797512331640
+                "timestamp": 1798090134537
               }
             ]
           }
@@ -945,7 +895,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797512331642,
+              "timestamp": 1798090134545,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -976,7 +926,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797512331642,
+              "timestamp": 1798090134545,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -1007,7 +957,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797512331642,
+              "timestamp": 1798090134545,
               "durationMs": 0,
               "thinkingLevel": "off"
             },
@@ -1022,7 +972,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797512331598,
+                "timestamp": 1798090134448,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -1129,6 +1079,28 @@
                       "type": "json_schema",
                       "strict": "prefer"
                     }
+                  },
+                  {
+                    "name": "ask_user",
+                    "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "question": {
+                          "type": "string",
+                          "description": "The question, as the user should read it."
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The answers the user can choose from, if any."
+                        }
+                      },
+                      "required": ["question"],
+                      "additionalProperties": false
+                    }
                   }
                 ]
               },
@@ -1140,7 +1112,7 @@
                     "text": "Go"
                   }
                 ],
-                "timestamp": 1797512331597
+                "timestamp": 1798090134446
               },
               {
                 "role": "assistant",
@@ -1182,10 +1154,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797512331626,
+                "timestamp": 1798090134491,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 9,
+                "durationMs": 33,
                 "thinkingLevel": "off"
               },
               {
@@ -1195,26 +1167,12 @@
                 "content": [
                   {
                     "type": "text",
-                    "text": "Nobody answered this Permission request."
-                  }
-                ],
-                "details": {},
-                "isError": true,
-                "timestamp": 1797512331640
-              },
-              {
-                "role": "toolResult",
-                "toolCallId": "call-2-1",
-                "toolName": "write",
-                "content": [
-                  {
-                    "type": "text",
                     "text": "Operation aborted"
                   }
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797512331640
+                "timestamp": 1798090134537
               },
               {
                 "role": "assistant",
@@ -1238,7 +1196,7 @@
                 },
                 "stopReason": "aborted",
                 "errorMessage": "This operation was aborted",
-                "timestamp": 1797512331642,
+                "timestamp": 1798090134545,
                 "durationMs": 0,
                 "thinkingLevel": "off"
               }
@@ -1295,10 +1253,10 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T12-58-51-418Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-28-53-911Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
-              "messageCount": 6,
+              "messageCount": 5,
               "pendingMessageCount": 0
             }
           }

@@ -36,7 +36,6 @@ import { VIEWER } from "./fakePullRequest"
 import { fakeSandboxes, fakeSandboxProvider } from "./fakeSandboxProvider"
 import { copiedClone } from "./gitRepositories"
 import { isolatedHome, restartableBackend } from "./harness"
-import { scriptedReviews } from "./scriptedReviews"
 import { syntheticCheckout } from "./syntheticCheckout"
 import type { TestServerOptions } from "./testServer"
 import { until } from "./until.ts"
@@ -301,7 +300,6 @@ export const threadsFixtureWith = ({
       home,
       clone,
       release: (name: string) => Effect.sync(() => writeFileSync(join(gates, name), "")),
-      reviews: scriptedReviews(gates),
       watch,
       transcript,
       sandboxStatus,

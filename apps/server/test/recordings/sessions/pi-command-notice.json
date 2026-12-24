@@ -9,13 +9,15 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "38aa766e-cf10-409d-8e9d-353044246079",
+        "2f03fe7c-91a7-477e-aa4a-56627c2b99c2",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
         "<pi-files>/subagent-status.js",
         "--append-system-prompt",
         "<pi-files>/instructions.md",
+        "--extension",
+        "<pi-files>/ask-user.js",
         "--extension",
         "<pi-files>/glass-tools.js"
       ],
@@ -25,6 +27,15 @@
           "out": {
             "type": "get_state",
             "id": "glass-1"
+          }
+        },
+        {
+          "in": {
+            "type": "extension_ui_request",
+            "id": "1fb15f37-f70b-4430-a4a5-2a14936ae8dd",
+            "method": "setStatus",
+            "statusKey": "2f03fe7c-91a7-477e-aa4a-56627c2b99c2",
+            "statusText": "{}"
           }
         },
         {
@@ -85,7 +96,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-47-348Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-28-55-411Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -104,7 +115,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "ae3fe2c8-9cd3-40a1-9212-7a733cda3621",
+            "id": "04de8c82-7a38-4615-b091-af8a0765e022",
             "method": "notify",
             "message": "All systems go",
             "notifyType": "info"

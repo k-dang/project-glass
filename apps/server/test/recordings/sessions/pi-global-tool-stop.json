@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-07-13-338Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-18-42-939Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798092433602,
+              "timestamp": 1798093123067,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -443,7 +443,7 @@
                 },
                 {
                   "name": "mcp__glass__start_agent_review",
-                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and never asks either: its Permission mode is bypassPermissions.",
+                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -719,7 +719,7 @@
                 },
                 {
                   "name": "mcp__glass__request_input",
-                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Threads can use {name, path} for images in their own folder. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
+                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -775,51 +775,22 @@
                             "items": {
                               "anyOf": [
                                 {
-                                  "anyOf": [
-                                    {
-                                      "type": "object",
-                                      "properties": {
-                                        "name": {
-                                          "type": "string",
-                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                          "minLength": 1,
-                                          "maxLength": 200
-                                        },
-                                        "markdown": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 100000
-                                        }
-                                      },
-                                      "required": ["name", "markdown"],
-                                      "additionalProperties": true
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                      "minLength": 1,
+                                      "maxLength": 200
                                     },
-                                    {
-                                      "type": "object",
-                                      "properties": {
-                                        "name": {
-                                          "type": "string",
-                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                          "minLength": 1,
-                                          "maxLength": 200
-                                        },
-                                        "mediaType": {
-                                          "type": "string",
-                                          "enum": [
-                                            "image/png",
-                                            "image/jpeg",
-                                            "image/gif",
-                                            "image/webp"
-                                          ]
-                                        },
-                                        "data": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "required": ["name", "mediaType", "data"],
-                                      "additionalProperties": true
+                                    "markdown": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100000
                                     }
-                                  ]
+                                  },
+                                  "required": ["name", "markdown"],
+                                  "additionalProperties": true
                                 },
                                 {
                                   "type": "object",
@@ -830,14 +801,15 @@
                                       "minLength": 1,
                                       "maxLength": 200
                                     },
-                                    "path": {
+                                    "mediaType": {
                                       "type": "string",
-                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                      "minLength": 1,
-                                      "description": "Image file in the calling Thread's folder."
+                                      "enum": ["image/png", "image/jpeg", "image/gif", "image/webp"]
+                                    },
+                                    "data": {
+                                      "type": "string"
                                     }
                                   },
-                                  "required": ["name", "path"],
+                                  "required": ["name", "mediaType", "data"],
                                   "additionalProperties": true
                                 }
                               ]
@@ -1185,7 +1157,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798092433602,
+              "timestamp": 1798093123067,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -1523,7 +1495,7 @@
                 },
                 {
                   "name": "mcp__glass__start_agent_review",
-                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and never asks either: its Permission mode is bypassPermissions.",
+                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1799,7 +1771,7 @@
                 },
                 {
                   "name": "mcp__glass__request_input",
-                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Threads can use {name, path} for images in their own folder. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
+                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1855,51 +1827,22 @@
                             "items": {
                               "anyOf": [
                                 {
-                                  "anyOf": [
-                                    {
-                                      "type": "object",
-                                      "properties": {
-                                        "name": {
-                                          "type": "string",
-                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                          "minLength": 1,
-                                          "maxLength": 200
-                                        },
-                                        "markdown": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 100000
-                                        }
-                                      },
-                                      "required": ["name", "markdown"],
-                                      "additionalProperties": true
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                      "minLength": 1,
+                                      "maxLength": 200
                                     },
-                                    {
-                                      "type": "object",
-                                      "properties": {
-                                        "name": {
-                                          "type": "string",
-                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                          "minLength": 1,
-                                          "maxLength": 200
-                                        },
-                                        "mediaType": {
-                                          "type": "string",
-                                          "enum": [
-                                            "image/png",
-                                            "image/jpeg",
-                                            "image/gif",
-                                            "image/webp"
-                                          ]
-                                        },
-                                        "data": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "required": ["name", "mediaType", "data"],
-                                      "additionalProperties": true
+                                    "markdown": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100000
                                     }
-                                  ]
+                                  },
+                                  "required": ["name", "markdown"],
+                                  "additionalProperties": true
                                 },
                                 {
                                   "type": "object",
@@ -1910,14 +1853,15 @@
                                       "minLength": 1,
                                       "maxLength": 200
                                     },
-                                    "path": {
+                                    "mediaType": {
                                       "type": "string",
-                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                      "minLength": 1,
-                                      "description": "Image file in the calling Thread's folder."
+                                      "enum": ["image/png", "image/jpeg", "image/gif", "image/webp"]
+                                    },
+                                    "data": {
+                                      "type": "string"
                                     }
                                   },
-                                  "required": ["name", "path"],
+                                  "required": ["name", "mediaType", "data"],
                                   "additionalProperties": true
                                 }
                               ]
@@ -2269,7 +2213,7 @@
                   "text": "Wait for release."
                 }
               ],
-              "timestamp": 1798092433601
+              "timestamp": 1798093123065
             }
           }
         },
@@ -2284,7 +2228,7 @@
                   "text": "Wait for release."
                 }
               ],
-              "timestamp": 1798092433601
+              "timestamp": 1798093123065
             }
           }
         },
@@ -2312,7 +2256,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798092433635
+              "timestamp": 1798093123098
             }
           }
         },
@@ -2425,10 +2369,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798092433635,
+              "timestamp": 1798093123098,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 14,
+              "durationMs": 15,
               "thinkingLevel": "off"
             }
           }
@@ -2487,7 +2431,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 8
+            "durationMs": 9
           }
         },
         {
@@ -2505,8 +2449,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 8,
-              "timestamp": 1798092433662
+              "durationMs": 9,
+              "timestamp": 1798093123126
             }
           }
         },
@@ -2525,8 +2469,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 8,
-              "timestamp": 1798092433662
+              "durationMs": 9,
+              "timestamp": 1798093123126
             }
           }
         },
@@ -2561,10 +2505,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798092433635,
+              "timestamp": 1798093123098,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 14,
+              "durationMs": 15,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2580,8 +2524,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 8,
-                "timestamp": 1798092433662
+                "durationMs": 9,
+                "timestamp": 1798093123126
               }
             ]
           }
@@ -2616,7 +2560,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798092433666,
+              "timestamp": 1798093123134,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -2647,7 +2591,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798092433666,
+              "timestamp": 1798093123134,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -2678,7 +2622,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798092433666,
+              "timestamp": 1798093123134,
               "durationMs": 0,
               "thinkingLevel": "off"
             },
@@ -2693,7 +2637,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798092433602,
+                "timestamp": 1798093123067,
                 "toolsAdded": [
                   {
                     "name": "ask_user",
@@ -3031,7 +2975,7 @@
                   },
                   {
                     "name": "mcp__glass__start_agent_review",
-                    "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and never asks either: its Permission mode is bypassPermissions.",
+                    "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3307,7 +3251,7 @@
                   },
                   {
                     "name": "mcp__glass__request_input",
-                    "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Threads can use {name, path} for images in their own folder. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
+                    "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3363,51 +3307,22 @@
                               "items": {
                                 "anyOf": [
                                   {
-                                    "anyOf": [
-                                      {
-                                        "type": "object",
-                                        "properties": {
-                                          "name": {
-                                            "type": "string",
-                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                            "minLength": 1,
-                                            "maxLength": 200
-                                          },
-                                          "markdown": {
-                                            "type": "string",
-                                            "minLength": 1,
-                                            "maxLength": 100000
-                                          }
-                                        },
-                                        "required": ["name", "markdown"],
-                                        "additionalProperties": true
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                        "minLength": 1,
+                                        "maxLength": 200
                                       },
-                                      {
-                                        "type": "object",
-                                        "properties": {
-                                          "name": {
-                                            "type": "string",
-                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                            "minLength": 1,
-                                            "maxLength": 200
-                                          },
-                                          "mediaType": {
-                                            "type": "string",
-                                            "enum": [
-                                              "image/png",
-                                              "image/jpeg",
-                                              "image/gif",
-                                              "image/webp"
-                                            ]
-                                          },
-                                          "data": {
-                                            "type": "string"
-                                          }
-                                        },
-                                        "required": ["name", "mediaType", "data"],
-                                        "additionalProperties": true
+                                      "markdown": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100000
                                       }
-                                    ]
+                                    },
+                                    "required": ["name", "markdown"],
+                                    "additionalProperties": true
                                   },
                                   {
                                     "type": "object",
@@ -3418,14 +3333,20 @@
                                         "minLength": 1,
                                         "maxLength": 200
                                       },
-                                      "path": {
+                                      "mediaType": {
                                         "type": "string",
-                                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                        "minLength": 1,
-                                        "description": "Image file in the calling Thread's folder."
+                                        "enum": [
+                                          "image/png",
+                                          "image/jpeg",
+                                          "image/gif",
+                                          "image/webp"
+                                        ]
+                                      },
+                                      "data": {
+                                        "type": "string"
                                       }
                                     },
-                                    "required": ["name", "path"],
+                                    "required": ["name", "mediaType", "data"],
                                     "additionalProperties": true
                                   }
                                 ]
@@ -3772,7 +3693,7 @@
                     "text": "Wait for release."
                   }
                 ],
-                "timestamp": 1798092433601
+                "timestamp": 1798093123065
               },
               {
                 "role": "assistant",
@@ -3802,10 +3723,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798092433635,
+                "timestamp": 1798093123098,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 14,
+                "durationMs": 15,
                 "thinkingLevel": "off"
               },
               {
@@ -3820,8 +3741,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 8,
-                "timestamp": 1798092433662
+                "durationMs": 9,
+                "timestamp": 1798093123126
               },
               {
                 "role": "assistant",
@@ -3845,7 +3766,7 @@
                 },
                 "stopReason": "aborted",
                 "errorMessage": "This operation was aborted",
-                "timestamp": 1798092433666,
+                "timestamp": 1798093123134,
                 "durationMs": 0,
                 "thinkingLevel": "off"
               }
@@ -3902,7 +3823,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-07-13-338Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-18-42-939Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

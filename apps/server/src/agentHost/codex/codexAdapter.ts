@@ -115,6 +115,11 @@ const glassToolsConfig = (tools: GlassToolsAccess) => ({
   },
 })
 
+const askUserConfig = { "features.default_mode_request_user_input": true }
+
+const askUserInstructions =
+  "To ask the user anything, always call the message_user.request_user_input tool (in exec, tools.message_user__request_user_input): it shows them the question and returns their answer. Never ask in a message or with request_user_input_async, since neither waits for an answer. Only if that tool is unavailable, ask in your reply."
+
 const userInput = Effect.fnUntraced(function* (
   server: CodexAppServer,
   folder: string,
@@ -251,8 +256,8 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
 
       const threadId = yield* openCodexThread(fs, server, codexHome, thread, {
         cwd: folder,
-        config: glassToolsConfig(tools),
-        developerInstructions: instructions,
+        config: { ...glassToolsConfig(tools), ...askUserConfig },
+        developerInstructions: `${instructions}\n\n${askUserInstructions}`,
       })
 
       codexThread = threadId
@@ -276,7 +281,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       const interrupt = (turnId: string) =>
         server.request("turn/interrupt", { threadId, turnId }).pipe(
           Effect.catch((cause) => warn("Codex didn't stop its Turn", cause)),
-          Effect.forkIn(scope),
+          Effect.forkIn(scope, { startImmediately: true }),
           Effect.asVoid,
         )
 
@@ -302,19 +307,17 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
         events,
         report,
         turnChanged,
+        // WARNING: Interrupt before withdrawing, or Codex carries on as if the user answered nothing.
         cancel: () =>
-          requests.withdrawAll.pipe(
-            Effect.andThen(() => {
-              const active = activeTurn()
+          Effect.suspend(() => {
+            const active = activeTurn()
 
-              if (active !== null) return interrupt(active)
+            if (active !== null) return interrupt(active)
 
-              if (starting !== null) starting.stopAsked = true
+            if (starting !== null) starting.stopAsked = true
 
-              return Effect.void
-            }),
-            Effect.as({ steers: [], others: [] }),
-          ),
+            return Effect.void
+          }).pipe(Effect.andThen(requests.withdrawAll), Effect.as({ steers: [], others: [] })),
         run: (codexCommand) =>
           Command.$match(codexCommand, {
             Withdraw: ({ requestIds }) =>

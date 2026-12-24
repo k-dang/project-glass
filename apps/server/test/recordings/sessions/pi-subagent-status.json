@@ -9,13 +9,15 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "d6757bbb-2a16-401b-8862-daed3cf8ddde",
+        "607f45e8-2494-4d85-9b64-68902bc5658e",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
         "<pi-files>/subagent-status.js",
         "--append-system-prompt",
         "<pi-files>/instructions.md",
+        "--extension",
+        "<pi-files>/ask-user.js",
         "--extension",
         "<pi-files>/glass-tools.js"
       ],
@@ -30,9 +32,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "ed3f5d3f-afb0-4ec9-91e8-881330dc5fc7",
+            "id": "a1154234-85cb-4a28-9bfe-b9d0ef5e076d",
             "method": "setStatus",
-            "statusKey": "d6757bbb-2a16-401b-8862-daed3cf8ddde",
+            "statusKey": "607f45e8-2494-4d85-9b64-68902bc5658e",
             "statusText": "{}"
           }
         },
@@ -65,7 +67,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T12-58-24-999Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-28-57-952Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -84,7 +86,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "af20406f-8453-4bea-b2a5-d61bb080905d",
+            "id": "94b206de-2dbf-48bb-87d1-acbfba3b388e",
             "method": "setStatus",
             "statusKey": "glass-subagents",
             "statusText": "Running a subagent: Explore: Trace composer to harness"
@@ -93,7 +95,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "6335e1c3-ab6d-438a-b89e-9951d7e98af2",
+            "id": "1998476f-cf30-48ad-afa9-f4993df164e8",
             "method": "setStatus",
             "statusKey": "glass-subagents",
             "statusText": "Running 2 subagents: Explore: Trace composer to harness, Plan: Check status handoff"
@@ -121,7 +123,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "b0f1c80b-4067-4fe1-b45e-3d377cfd42f4",
+            "id": "c1c61128-5d3c-4404-825c-d5897b634ae9",
             "method": "setStatus",
             "statusKey": "glass-subagents",
             "statusText": "Running a subagent: Plan: Check status handoff"
@@ -149,7 +151,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "233863bd-0899-4fe8-aff5-4d7f0d2af971",
+            "id": "f0ff126c-4160-46f8-be4d-24bea9d93488",
             "method": "setStatus",
             "statusKey": "glass-subagents"
           }

@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-12-17T01-01-58-257Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-12-24T05-29-00-383Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797469318369,
+              "timestamp": 1798090140524,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -381,7 +381,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797469318369,
+              "timestamp": 1798090140524,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -661,7 +661,7 @@
                   "text": "Draft comments on greet.ts."
                 }
               ],
-              "timestamp": 1797469318367
+              "timestamp": 1798090140522
             }
           }
         },
@@ -676,7 +676,7 @@
                   "text": "Draft comments on greet.ts."
                 }
               ],
-              "timestamp": 1797469318367
+              "timestamp": 1798090140522
             }
           }
         },
@@ -704,7 +704,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469318403
+              "timestamp": 1798090140557
             }
           }
         },
@@ -821,10 +821,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318403,
+              "timestamp": 1798090140557,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 24,
+              "durationMs": 34,
               "thinkingLevel": "off"
             }
           }
@@ -891,7 +891,7 @@
               }
             },
             "isError": false,
-            "durationMs": 98
+            "durationMs": 72
           }
         },
         {
@@ -908,8 +908,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 98,
-              "timestamp": 1797469318529
+              "durationMs": 72,
+              "timestamp": 1798090140666
             }
           }
         },
@@ -927,8 +927,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 98,
-              "timestamp": 1797469318529
+              "durationMs": 72,
+              "timestamp": 1798090140666
             }
           }
         },
@@ -965,10 +965,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318403,
+              "timestamp": 1798090140557,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 24,
+              "durationMs": 34,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -983,8 +983,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 98,
-                "timestamp": 1797469318529
+                "durationMs": 72,
+                "timestamp": 1798090140666
               }
             ]
           }
@@ -1018,7 +1018,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469318533
+              "timestamp": 1798090140672
             }
           }
         },
@@ -1139,7 +1139,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318533,
+              "timestamp": 1798090140672,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 4,
@@ -1193,7 +1193,7 @@
               "details": {},
               "isError": true,
               "durationMs": 2,
-              "timestamp": 1797469318540
+              "timestamp": 1798090140680
             }
           }
         },
@@ -1213,7 +1213,7 @@
               "details": {},
               "isError": true,
               "durationMs": 2,
-              "timestamp": 1797469318540
+              "timestamp": 1798090140680
             }
           }
         },
@@ -1252,7 +1252,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318533,
+              "timestamp": 1798090140672,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 4,
@@ -1272,7 +1272,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 2,
-                "timestamp": 1797469318540
+                "timestamp": 1798090140680
               }
             ]
           }
@@ -1306,7 +1306,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469318542
+              "timestamp": 1798090140683
             }
           }
         },
@@ -1427,7 +1427,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318542,
+              "timestamp": 1798090140683,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 4,
@@ -1479,7 +1479,7 @@
               ],
               "isError": false,
               "durationMs": 0,
-              "timestamp": 1797469318547
+              "timestamp": 1798090140688
             }
           }
         },
@@ -1498,7 +1498,7 @@
               ],
               "isError": false,
               "durationMs": 0,
-              "timestamp": 1797469318547
+              "timestamp": 1798090140688
             }
           }
         },
@@ -1537,7 +1537,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318542,
+              "timestamp": 1798090140683,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 4,
@@ -1556,7 +1556,7 @@
                 ],
                 "isError": false,
                 "durationMs": 0,
-                "timestamp": 1797469318547
+                "timestamp": 1798090140688
               }
             ]
           }
@@ -1590,7 +1590,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469318549
+              "timestamp": 1798090140691
             }
           }
         },
@@ -1713,7 +1713,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318549,
+              "timestamp": 1798090140691,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -1766,7 +1766,7 @@
               ],
               "isError": false,
               "durationMs": 1,
-              "timestamp": 1797469318554
+              "timestamp": 1798090140696
             }
           }
         },
@@ -1785,7 +1785,7 @@
               ],
               "isError": false,
               "durationMs": 1,
-              "timestamp": 1797469318554
+              "timestamp": 1798090140696
             }
           }
         },
@@ -1825,7 +1825,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318549,
+              "timestamp": 1798090140691,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -1844,7 +1844,7 @@
                 ],
                 "isError": false,
                 "durationMs": 1,
-                "timestamp": 1797469318554
+                "timestamp": 1798090140696
               }
             ]
           }
@@ -1878,7 +1878,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469318556
+              "timestamp": 1798090140699
             }
           }
         },
@@ -2001,10 +2001,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318556,
+              "timestamp": 1798090140699,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -2056,7 +2056,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1797469318559
+              "timestamp": 1798090140704
             }
           }
         },
@@ -2076,7 +2076,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1797469318559
+              "timestamp": 1798090140704
             }
           }
         },
@@ -2116,10 +2116,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318556,
+              "timestamp": 1798090140699,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2136,7 +2136,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 0,
-                "timestamp": 1797469318559
+                "timestamp": 1798090140704
               }
             ]
           }
@@ -2170,7 +2170,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469318562
+              "timestamp": 1798090140707
             }
           }
         },
@@ -2293,7 +2293,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318562,
+              "timestamp": 1798090140707,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 2,
@@ -2348,7 +2348,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1797469318565
+              "timestamp": 1798090140710
             }
           }
         },
@@ -2368,7 +2368,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1797469318565
+              "timestamp": 1798090140710
             }
           }
         },
@@ -2408,7 +2408,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469318562,
+              "timestamp": 1798090140707,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 2,
@@ -2428,7 +2428,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 0,
-                "timestamp": 1797469318565
+                "timestamp": 1798090140710
               }
             ]
           }
@@ -2443,7 +2443,12 @@
             "type": "message_start",
             "message": {
               "role": "assistant",
-              "content": [],
+              "content": [
+                {
+                  "type": "text",
+                  "text": "DONE"
+                }
+              ],
               "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
@@ -2462,7 +2467,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469318567
+              "timestamp": 1798090140714
             }
           }
         },
@@ -2566,10 +2571,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797469318567,
+              "timestamp": 1798090140714,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -2603,10 +2608,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797469318567,
+              "timestamp": 1798090140714,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -2620,7 +2625,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797469318369,
+                "timestamp": 1798090140524,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -2895,7 +2900,7 @@
                     "text": "Draft comments on greet.ts."
                   }
                 ],
-                "timestamp": 1797469318367
+                "timestamp": 1798090140522
               },
               {
                 "role": "assistant",
@@ -2927,10 +2932,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797469318403,
+                "timestamp": 1798090140557,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 24,
+                "durationMs": 34,
                 "thinkingLevel": "off"
               },
               {
@@ -2944,8 +2949,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 98,
-                "timestamp": 1797469318529
+                "durationMs": 72,
+                "timestamp": 1798090140666
               },
               {
                 "role": "assistant",
@@ -2979,7 +2984,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797469318533,
+                "timestamp": 1798090140672,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 4,
@@ -2998,7 +3003,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 2,
-                "timestamp": 1797469318540
+                "timestamp": 1798090140680
               },
               {
                 "role": "assistant",
@@ -3032,7 +3037,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797469318542,
+                "timestamp": 1798090140683,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 4,
@@ -3050,7 +3055,7 @@
                 ],
                 "isError": false,
                 "durationMs": 0,
-                "timestamp": 1797469318547
+                "timestamp": 1798090140688
               },
               {
                 "role": "assistant",
@@ -3085,7 +3090,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797469318549,
+                "timestamp": 1798090140691,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 3,
@@ -3103,7 +3108,7 @@
                 ],
                 "isError": false,
                 "durationMs": 1,
-                "timestamp": 1797469318554
+                "timestamp": 1798090140696
               },
               {
                 "role": "assistant",
@@ -3138,10 +3143,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797469318556,
+                "timestamp": 1798090140699,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 2,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               },
               {
@@ -3157,7 +3162,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 0,
-                "timestamp": 1797469318559
+                "timestamp": 1798090140704
               },
               {
                 "role": "assistant",
@@ -3192,7 +3197,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797469318562,
+                "timestamp": 1798090140707,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 2,
@@ -3211,7 +3216,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 0,
-                "timestamp": 1797469318565
+                "timestamp": 1798090140710
               },
               {
                 "role": "assistant",
@@ -3239,10 +3244,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797469318567,
+                "timestamp": 1798090140714,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 2,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               }
             ],
@@ -3290,7 +3295,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-12-17T01-01-58-257Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-12-24T05-29-00-383Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 15,

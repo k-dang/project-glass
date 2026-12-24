@@ -1,5 +1,6 @@
 import { localPlace } from "@glass/contracts"
 import type { Schema } from "effect"
+import { PI_QUESTION_TOOL } from "../src/agentHost/piQuestionTool.ts"
 import {
   type FakeModelDelta,
   type FakeModelRequest,
@@ -8,7 +9,11 @@ import {
   toolNames,
 } from "./fakeModelProvider.ts"
 
-export const isGlobalChat = (input: FakeModelRequest) => toolNames(input).includes("ask_user")
+export const isGlobalChat = (input: FakeModelRequest) => {
+  const tools = toolNames(input)
+
+  return tools.includes(PI_QUESTION_TOOL) && !tools.includes("bash")
+}
 
 export const globalChatReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
   const last = input.messages.at(-1)
@@ -54,7 +59,7 @@ export const globalChatReply = (input: FakeModelRequest): ReadonlyArray<FakeMode
   }
 
   if (/\bask\b/i.test(words))
-    return call("ask_user", {
+    return call(PI_QUESTION_TOOL, {
       question: "Which files should I look at?",
       options: ["Only the README", "Everything"],
     })

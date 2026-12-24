@@ -8,12 +8,12 @@ import { ToolInput } from "./toolCalls"
 
 const GATE_FLAG = "glass-permission-gate"
 
-const gateExtension = (glassTools: string) => `
+const gateExtension = (glassExtensions: ReadonlyArray<string>) => `
 const flag = ${JSON.stringify(GATE_FLAG)}
-const glassTools = ${JSON.stringify(glassTools)}
+const glassExtensions = ${JSON.stringify(glassExtensions)}
 
 const sourceOf = (path) => {
-  if (path === glassTools) return "glass"
+  if (glassExtensions.includes(path)) return "glass"
   return path?.startsWith("builtin:") ? path : null
 }
 
@@ -45,9 +45,16 @@ export default function (pi) {
 }
 `
 
-export const piPermissionGate = Effect.fnUntraced(function* (glassTools: string) {
+export const piPermissionGate = Effect.fnUntraced(function* (
+  glassExtensions: ReadonlyArray<string>,
+) {
   const token = randomUUID()
-  const path = yield* storedFile(piFilesFolder, "permission-gate.js", gateExtension(glassTools))
+
+  const path = yield* storedFile(
+    piFilesFolder,
+    "permission-gate.js",
+    gateExtension(glassExtensions),
+  )
 
   return { token, flags: [`--${GATE_FLAG}`, token, "--extension", path] }
 })
