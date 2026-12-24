@@ -40,6 +40,8 @@ export interface DesktopBridge {
   readonly resourceUsage: () => Promise<ResourceUsage>
   readonly chooseFolder: () => Promise<string | null>
   readonly bringToFront: () => Promise<void>
+  readonly openFile: (file: string) => Promise<void>
+  readonly showInFolder: (file: string) => Promise<void>
   readonly dogfoodReports: DogfoodReportsBridge
   readonly sandboxStopped: (threadId: string) => Promise<boolean>
   readonly forgetSandboxBrowser: (threadId: string) => Promise<"deleted" | "deferred">
@@ -86,6 +88,15 @@ export const RESOURCE_USAGE_CHANNEL = "glass:resource-usage"
 export const CHOOSE_FOLDER_CHANNEL = "glass:choose-folder"
 
 export const BRING_TO_FRONT_CHANNEL = "glass:bring-to-front"
+
+export const OPEN_FILE_CHANNEL = "glass:open-file"
+
+export const SHOW_IN_FOLDER_CHANNEL = "glass:show-in-folder"
+
+// WARNING: list only kinds that can't run code, as an agent names the file and a click opens it.
+const DEFAULT_APP_FILE = /\.(?:mp4|m4v|mov|webm|mkv|avi|mp3|m4a|wav|ogg|flac|pdf|docx|xlsx|pptx)$/i
+
+export const opensInDefaultApp = (path: string) => DEFAULT_APP_FILE.test(path)
 
 export const RECORD_DOGFOOD_REPORT_CHANNEL = "glass:record-dogfood-report"
 

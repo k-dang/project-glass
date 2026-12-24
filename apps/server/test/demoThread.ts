@@ -19,7 +19,7 @@ import {
   Merge,
   PullRequestRef,
   referenceKey,
-  type Revision,
+  referenceText,
   RPC_PATH,
   localPlace,
   subjectKey,
@@ -27,7 +27,7 @@ import {
   threadLists,
   listValues,
 } from "@glass/contracts"
-import { Data, DateTime, Effect, Equal, Predicate, Schema, type Scope, Stream } from "effect"
+import { Data, DateTime, Effect, Predicate, Schema, type Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
@@ -43,7 +43,7 @@ import type { FakePullRequest } from "./fakePullRequest"
 import { artifactsThread } from "./demoArtifacts"
 import { syntheticReview } from "./demoAgentReview"
 import { longThread } from "./demoLongThread"
-import { changelogThread, greetingHeadingThread, type MergeAsk } from "./demoReports"
+import { changelogThread, greetingHeadingThread, type ReadyPullRequest } from "./demoReports"
 import {
   bash,
   glassTool,
@@ -143,8 +143,6 @@ const answersFollowUp = (input: FakeModelRequest) =>
 
 const decodeToolArguments = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject))
 
-const encodeStanding = Schema.encodeSync(IssueNeedsYou)
-
 const isUpdate = (text: string) => text.includes("<glass_update>")
 
 const GLASS_CALL = "demo-glass-"
@@ -163,34 +161,28 @@ const nextCall = (
 }
 
 const leadUpdateReply = (
-  asks: ReadonlyArray<MergeAsk>,
+  ready: ReadonlyArray<ReadyPullRequest>,
   input: FakeModelRequest,
 ): ReadonlyArray<FakeModelDelta> | undefined => {
   const update = lastUserText(input)
 
   if (!isUpdate(update)) return undefined
 
-  const heard = asks.flatMap((ask) => {
-    if (ask.afterReview && update.includes("Review Issue " + ask.issue + " again."))
-      return [
-        {
-          ...ask,
-          standing: ask.afterReview(),
-          reply:
-            "I rechecked the [health check](glass://issue/5). It now returns a JSON object with status set to ok. The updated PR is ready to merge.",
-        },
-      ]
+  const heard = ready.filter((one) => update.includes(one.heard))
 
-    return update.includes(ask.heard) ? [ask] : []
-  })
+  if (heard.length > 0) return [{ text: heard.map(({ reply }) => reply).join("\n\n") }]
 
-  if (heard.length === 0)
-    return update.includes("asks a Question")
-      ? [{ text: "I need your call on how broadly to search. Answer in Needs you below." }]
-      : []
+  if (update.includes("asks a Question"))
+    return [{ text: "I need your call on how broadly to search. Answer in Needs you below." }]
 
-  const calls = heard.map(({ issue, standing }) =>
-    glassTool("say_where_issue_stands", { number: issue, standing: encodeStanding(standing) }),
+  const done = ready.filter(({ thread, pullRequest }) =>
+    update.includes(
+      `The PR ${referenceText(new PullRequestRef(pullRequest))} of the Thread "${thread.name}" merged.`,
+    ),
+  )
+
+  const calls = done.map(({ issue }) =>
+    glassTool("say_where_issue_stands", { number: issue, standing: IssueDone.make({}) }),
   )
 
   return (
@@ -199,11 +191,7 @@ const leadUpdateReply = (
       input.messages.slice(askedIndex(input)).filter(({ role }) => role === "tool").length,
       input,
       "demo-update-",
-    ) ?? [
-      {
-        text: heard.map(({ reply }) => reply).join("\n\n"),
-      },
-    ]
+    ) ?? []
   )
 }
 
@@ -313,14 +301,17 @@ export interface DemoShowcase {
   readonly pendingReplies: Map<string, () => Promise<void>>
   readonly leads: Array<ScriptedThread>
   readonly seeded: ReadonlyArray<ScriptedThread>
-  readonly asks: ReadonlyArray<MergeAsk>
+  readonly ready: ReadonlyArray<ReadyPullRequest>
 }
 
-export const demoShowcase = (site: string, asks: ReadonlyArray<MergeAsk>): DemoShowcase => ({
+export const demoShowcase = (
+  site: string,
+  ready: ReadonlyArray<ReadyPullRequest>,
+): DemoShowcase => ({
   pendingReplies: new Map(),
   leads: [],
   seeded: [longThread, artifactsThread, greetingHeadingThread(site), changelogThread],
-  asks,
+  ready,
 })
 
 const writeNote = (name: string, text: string) =>
@@ -356,7 +347,11 @@ const rememberGreeter = "Save the entry point and CI details for the next Thread
 const draftRunningLocally = "Draft docs/running-locally.md from what you can find."
 
 const scriptedReply = (showcase: DemoShowcase) => {
-  const scripts = [mapGreeterCode, ...showcase.seeded, ...showcase.asks.map(({ thread }) => thread)]
+  const scripts = [
+    mapGreeterCode,
+    ...showcase.seeded,
+    ...showcase.ready.map(({ thread }) => thread),
+  ]
 
   return (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | undefined => {
     if (isGlobalChat(input)) return globalChatReply(input)
@@ -367,7 +362,7 @@ const scriptedReply = (showcase: DemoShowcase) => {
 
     if (staysBusy(input)) return busyReply(input)
 
-    const glassCall = leadUpdateReply(showcase.asks, input) ?? glassToolReply(input)
+    const glassCall = leadUpdateReply(showcase.ready, input) ?? glassToolReply(input)
 
     if (glassCall !== undefined) return glassCall
 
@@ -896,9 +891,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       : [
           glassTool("say_where_issue_stands", {
             number: index + 1,
-            standing: Predicate.isTagged(standing, "NeedsYou")
-              ? encodeStanding(standing)
-              : standing,
+            standing,
           }),
         ]
 
@@ -1033,7 +1026,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       leadKeepsWorking,
       leadAsks,
       checkCommand,
-      ...showcase.asks.map(({ issue, thread: { name, opening } }) => ({
+      ...showcase.ready.map(({ issue, thread: { name, opening } }) => ({
         name,
         message: opening,
         issue,
@@ -1212,28 +1205,6 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   )
 
   return yield* Effect.gen(function* () {
-    const pushed = new Map<number, Revision>()
-
-    for (const { issue, movesAfter } of showcase.asks) {
-      if (!movesAfter) continue
-
-      yield* until(
-        client.WatchIssues().pipe(listValues),
-        (issues) =>
-          issues.some(
-            ({ leadId, number, standing }) =>
-              leadId === greeter.id &&
-              number === issue &&
-              Predicate.isTagged(standing, "NeedsYou") &&
-              standing.merge !== undefined,
-          ),
-        `Greeter to ask for Issue ${issue}'s merge`,
-      )
-      pushed.set(issue, movesAfter())
-    }
-
-    if (pushed.size > 0) yield* client.ListPullRequests()
-
     let firstClaudeRequest: number | undefined
 
     const scheduled = (name: string, message: string) =>
@@ -1330,20 +1301,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       }),
     )
 
-    yield* inboxWhen(
-      client,
-      (items) =>
-        items.some(Predicate.isTagged("GlobalChat")) &&
-        [...pushed].every(([issue, revision]) =>
-          items.some(
-            (item) =>
-              Predicate.isTagged(item, "Issue") &&
-              item.lead.id === greeter.id &&
-              item.number === issue &&
-              Equal.equals(item.merge?.revision, revision),
-          ),
-        ),
-    )
+    yield* inboxWhen(client, (items) => items.some(Predicate.isTagged("GlobalChat")))
 
     return firstClaudeRequest
   }).pipe(Effect.raceFirst(greeterFailed))
@@ -1363,7 +1321,6 @@ export const mergeDemoPullRequests = Effect.fnUntraced(function* (
         Effect.flatMap(({ pullRequest, revision }) =>
           client.MergePullRequest({
             pullRequestId: pullRequest.id,
-            pullRequest: pullRequest.ref,
             revision,
             action: Merge.make({ method: "merge" }),
           }),

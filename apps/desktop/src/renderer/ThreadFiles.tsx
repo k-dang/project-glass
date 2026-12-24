@@ -1,6 +1,6 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { emptyTranscript, type ThreadFile, MAX_FOUND_FILES, type Turn } from "@glass/contracts"
-import { Data, Effect, Match, Option, Predicate } from "effect"
+import { Data, Effect, Exit, Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import type { Image, Link, Nodes, Root } from "mdast"
 import { fromMarkdown } from "mdast-util-from-markdown"
@@ -15,10 +15,11 @@ import {
   useState,
 } from "react"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
-import { FileText, Globe, Image as ImageIcon } from "lucide-react"
+import { FileText, FolderOpen, Globe, Image as ImageIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { toast } from "@/components/ui/toast"
 import { AgentReviewMarkdown } from "./AgentReviewMarkdown"
-import { Backend, backendRuntime } from "./backend"
+import { Backend, backendRuntime, useBackendRuntime } from "./backend"
 import type { TranscriptResult } from "./threadsArea"
 import { fileName } from "./fileName"
 import { ProblemAlert } from "./ProblemAlert"
@@ -327,6 +328,41 @@ export function FileLink(props: { text: string; children: ReactNode }) {
     >
       <InsideFileLink value>{props.children}</InsideFileLink>
     </Button>
+  )
+}
+
+export function useLocatedFile(threadId: string) {
+  const runtime = useBackendRuntime()
+
+  return async (path: string, use: (file: string) => Promise<void>) => {
+    const located = await runtime.runPromiseExit(
+      Backend.use((backend) => backend.LocateThreadFile({ threadId, path })),
+    )
+
+    if (Exit.isSuccess(located)) return use(located.value)
+
+    toast({
+      type: "error",
+      title: `Couldn't find ${fileName(path)}`,
+      description: problemOf(located.cause).detail,
+    })
+  }
+}
+
+export function ShowInFolder(props: { threadId: string; path: string }) {
+  const withFile = useLocatedFile(props.threadId)
+
+  return (
+    <div className="flex shrink-0 justify-end border-b px-2 py-1">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => void withFile(props.path, window.glass.showInFolder)}
+      >
+        <FolderOpen aria-hidden />
+        Show in folder
+      </Button>
+    </div>
   )
 }
 

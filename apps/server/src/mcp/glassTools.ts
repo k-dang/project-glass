@@ -134,7 +134,7 @@ const ListThreads = Tool.make("list_threads", {
 
 const ListStartedWork = Tool.make("list_started_work", {
   description:
-    "Lists the Threads and Agent reviews you started, or Threads you messaged, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+    "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
   success: Schema.Struct({ items: Schema.Array(StartedItem) }),
   failure: GlassToolFailure,
 }).annotateMerge(readOnly)
@@ -259,7 +259,7 @@ const CreateThread = Tool.make("create_thread", {
 }).annotateMerge(acting)
 
 const SendThreadMessage = Tool.make("send_thread_message", {
-  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
+  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",

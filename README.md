@@ -69,8 +69,7 @@ Open **background updates** for routine completions and merges, or page through 
 In Docs, choose `docs/` or `guides/` in **Needs you** and check Issue 2 and the guides.md Note.
 The window opens on finished history with no Thread running. Start or continue a Thread yourself, or
 choose **Start live Threads** in the demo controls to fill the Inbox: waiting Claude Code requests,
-outside agent questions, a working Thread, a failed Turn and a Global chat question. Greeter then
-reviews the health check PR again after a push and asks you to merge the new Revision.
+outside agent questions, a working Thread, a failed Turn and a Global chat question.
 The demo replies are scripted. Restart the command or reset the demo for fresh data.
 
 On Windows, closing the window of `pnpm start` or the installed app leaves Glass running in the tray,

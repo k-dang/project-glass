@@ -2,13 +2,19 @@ import {
   FollowedRepository,
   localPlace,
   PartSet,
+  StandingIdle,
   Thread,
+  type ThreadStanding,
   type Turn,
   TurnEnded,
   TurnStarted,
 } from "@glass/contracts"
 import { DateTime } from "effect"
 import { seedSettledThreads } from "../../server/test/desktopTests"
+
+export const idle = StandingIdle.make({ ended: null, unseen: false })
+
+export const standingOf = (of: Thread, standing: ThreadStanding) => ({ threadId: of.id, standing })
 
 export const threadFields = {
   id: "agent-1",

@@ -34,6 +34,11 @@ out `ThreadWaiting`: a Lead can answer a Thread's Question but never its Permiss
 stays the user's in the Inbox, so telling it would spend a Turn repeating the Inbox. Its note is the
 user's message that asked for the work.
 
+A Thread or the Global chat that messages a Thread hands it work, so Glass records and follows that
+Thread as if the sender had started it. The exception is a Thread that messages the one that started
+it: that is a report back, and following the starter would wake the Thread each time the starter
+finished a Turn that had nothing to do with it. A starter that wants something back sends a message.
+
 A Subscription belongs to its subscriber, a Thread or the Global chat, and Glass tells both the
 same way: it waits until the subscriber is idle and starts the Update as its next Turn, which for
 the Global chat is a Turn of the current Session. The Global chat's Subscriptions belong to it, not

@@ -15,12 +15,14 @@ import { AsyncResult } from "effect/reactivity"
 import { eventually } from "../../test/eventually"
 import { backendReachableAtom } from "./backend"
 import { expect, it, vi } from "vite-plus/test"
-import { threadFields } from "../../test/thread"
+import { standingOf, threadFields } from "../../test/thread"
 import { testRegistry } from "../../test/testBackend"
 import { toast } from "@/components/ui/toast"
 import {
   cachedTranscriptAtom,
+  createThread,
   removeSettledThreads,
+  startingThreadsAtom,
   threadsAtom,
   threadStandingsAtom,
   transcriptAtom,
@@ -106,6 +108,51 @@ it("reports failures alongside removed and skipped Settled Threads", async () =>
     type: "error",
     title: "Settled Threads: 1 removed, 1 skipped, 1 failed",
   })
+})
+
+it("counts a Thread as starting until its standing is known", async () => {
+  const slow = threadOf("slow", "agent/slow")
+  const quick = threadOf("quick", "agent/quick")
+  const slowStanding = Deferred.makeUnsafe<void>()
+  const quickOnly = [standingOf(quick, StandingWorking.make({}))]
+  const both = [...quickOnly, standingOf(slow, StandingWorking.make({}))]
+
+  const registry = testRegistry({
+    handlers: {
+      CreateThread: ({ message }) => Effect.succeed(message === "slow" ? slow : quick),
+      WatchThreads: () => Stream.make(ThreadsListed.make({ threads: [slow, quick] })),
+      WatchTranscript: () => Stream.make(TranscriptSnapshot.make(emptyTranscript)),
+      WatchThreadStandings: () =>
+        Stream.concat(
+          Stream.make(quickOnly),
+          Stream.fromEffect(Effect.as(Deferred.await(slowStanding), both)),
+        ),
+    },
+  })
+
+  const start = (message: string) =>
+    createThread(registry, {
+      message,
+      images: [],
+      place: threadFields.place,
+      checkout: threadFields.checkout,
+      harness: threadFields.harness,
+      model: threadFields.model,
+      effort: threadFields.effort,
+      permissionMode: "default",
+      localSkills: false,
+    })
+
+  const startingIds = () => registry.get(startingThreadsAtom).map(({ threadId }) => threadId)
+
+  const starting = start("slow")
+  await eventually(() => expect(startingIds()).toEqual([slow.id]))
+  await start("quick")
+  expect(startingIds()).toEqual([slow.id])
+
+  Deferred.doneUnsafe(slowStanding, Exit.void)
+  await starting
+  expect(startingIds()).toEqual([])
 })
 
 it("keeps the open Thread visible until its subscriptions reconnect with fresh data", async () => {

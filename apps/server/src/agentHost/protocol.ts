@@ -59,7 +59,7 @@ export const JournalEntry = Schema.Struct({
 
 export type JournalEntry = typeof JournalEntry.Type
 
-export const HOST_PROTOCOL = 22
+export const HOST_PROTOCOL = 23
 
 export class HostReplaced extends Schema.TaggedError<HostReplaced>()("HostReplaced", {}) {}
 

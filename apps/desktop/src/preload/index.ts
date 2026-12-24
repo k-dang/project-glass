@@ -7,11 +7,13 @@ import {
   DISCARD_DOGFOOD_REPORT_CHANNEL,
   FINISH_DOGFOOD_REPORT_CHANNEL,
   FORGET_SANDBOX_BROWSER_CHANNEL,
+  OPEN_FILE_CHANNEL,
   RECORD_DOGFOOD_REPORT_CHANNEL,
   RELAUNCH_CHANNEL,
   RESOURCE_USAGE_CHANNEL,
   SANDBOX_STOPPED_CHANNEL,
   SET_APPEARANCE_CHANNEL,
+  SHOW_IN_FOLDER_CHANNEL,
 } from "@glass/contracts/desktop"
 import { contextBridge, ipcRenderer } from "electron"
 
@@ -23,6 +25,8 @@ const bridge: DesktopBridge = {
   resourceUsage: () => ipcRenderer.invoke(RESOURCE_USAGE_CHANNEL),
   chooseFolder: () => ipcRenderer.invoke(CHOOSE_FOLDER_CHANNEL),
   bringToFront: () => ipcRenderer.invoke(BRING_TO_FRONT_CHANNEL),
+  openFile: (file) => ipcRenderer.invoke(OPEN_FILE_CHANNEL, file),
+  showInFolder: (file) => ipcRenderer.invoke(SHOW_IN_FOLDER_CHANNEL, file),
   sandboxStopped: (threadId) => ipcRenderer.invoke(SANDBOX_STOPPED_CHANNEL, threadId),
   forgetSandboxBrowser: (threadId) => ipcRenderer.invoke(FORGET_SANDBOX_BROWSER_CHANNEL, threadId),
   dogfoodReports: {

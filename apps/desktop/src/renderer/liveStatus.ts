@@ -26,36 +26,28 @@ const focusAtom = Atom.family((pullRequestId: string) =>
   }).pipe(Atom.setIdleTTL(0)),
 )
 
-const watch = (
-  pullRequestId: string,
-  workspace: PullRequestWorkspace | null,
-  shown: Atom.Atom<boolean>,
-) =>
+const watch = (workspace: PullRequestWorkspace, shown: Atom.Atom<boolean>) =>
   backendRuntime
     .atom((get) => {
       if (!get(shown) || !get(documentVisibleAtom) || !get(backendReachableAtom))
         return Stream.never
+      const pullRequestId = workspace.pullRequest.id
       get(focusAtom(pullRequestId))
 
       return Stream.unwrap(
         Backend.useSync((backend) =>
           backend.WatchPullRequestStatus({
             pullRequestId,
-            workspace:
-              workspace === null
-                ? null
-                : {
-                    revision: workspace.revision,
-                    updatedAt: workspace.updatedAt,
-                    requestedReviewers: requestedReviewerNames(workspace.pullRequest.reviewers),
-                  },
+            workspace: {
+              revision: workspace.revision,
+              updatedAt: workspace.updatedAt,
+              requestedReviewers: requestedReviewerNames(workspace.pullRequest.reviewers),
+            },
           }),
         ),
       )
     })
     .pipe(Atom.setIdleTTL(0))
-
-export const inboxStatusAtom = Atom.family((id: string) => watch(id, null, Atom.make(true)))
 
 const empty = Atom.make(AsyncResult.initial())
 
@@ -67,7 +59,7 @@ export function useLiveStatus(workspace: PullRequestWorkspace | null) {
   useEffect(() => setShown(!background), [setShown, background])
 
   const statusAtom = useMemo(
-    () => (workspace === null ? empty : watch(workspace.pullRequest.id, workspace, shown)),
+    () => (workspace === null ? empty : watch(workspace, shown)),
     [workspace, shown],
   )
 

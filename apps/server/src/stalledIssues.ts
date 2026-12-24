@@ -22,7 +22,6 @@ const InProgressIssue = Schema.Struct({
   leadId: Schema.String,
   number: Schema.Int,
   changedAt: Schema.DateTimeUtcFromString,
-  reviewPending: Schema.NullOr(Schema.Number),
 })
 
 type InProgressIssue = typeof InProgressIssue.Type
@@ -121,7 +120,7 @@ export const stalledIssues = Effect.gen(function* () {
     return yield* sql.withTransaction(
       Effect.gen(function* () {
         const inProgress = yield* sql`
-          SELECT i.lead_id AS leadId, i.number, i.changed_at AS changedAt, json_extract(i.standing, '$.review.pending') AS reviewPending
+          SELECT i.lead_id AS leadId, i.number, i.changed_at AS changedAt
           FROM issue i JOIN lead l ON l.thread_id = i.lead_id
           WHERE json_extract(i.standing, '$._tag') = 'InProgress'
         `.pipe(Effect.flatMap(decodeIssues))
@@ -141,28 +140,17 @@ export const stalledIssues = Effect.gen(function* () {
 
         const unworked = inProgress.filter(
           (issue) =>
-            issue.reviewPending !== 1 &&
             !busy(issue.leadId) &&
-            !onIssue(issue).some(
-              (thread) =>
-                busy(thread.id) ||
-                (issue.reviewPending === null && withOpenPullRequest.has(thread.id)),
-            ),
+            !onIssue(issue).some(({ id }) => busy(id) || withOpenPullRequest.has(id)),
         )
 
         const hearing = new Set(
-          yield* Effect.filter(
-            Arr.dedupe(
-              unworked.filter((issue) => issue.reviewPending === null).map(({ leadId }) => leadId),
-            ),
-            leadHearsAgain,
-            { concurrency: 1 },
-          ),
+          yield* Effect.filter(Arr.dedupe(unworked.map(({ leadId }) => leadId)), leadHearsAgain, {
+            concurrency: 1,
+          }),
         )
 
-        const left = unworked.filter(
-          ({ leadId, reviewPending }) => reviewPending === 0 || !hearing.has(leadId),
-        )
+        const left = unworked.filter(({ leadId }) => !hearing.has(leadId))
 
         const watched = (issue: InProgressIssue) => [
           issue.leadId,

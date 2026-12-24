@@ -74,6 +74,7 @@ import {
   RcMap,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
+import { resolve } from "node:path"
 import { cachedFileSearch } from "./fileSearch"
 import { changesId } from "./Changes"
 import { boundHostCall, HOST_START_DEADLINE } from "./hostControl"
@@ -364,6 +365,10 @@ export class Threads extends Context.Service<
       threadId: string,
       path: string,
     ) => Effect.Effect<ThreadFile, ThreadNotFound | ThreadError>
+    readonly locateFile: (
+      threadId: string,
+      path: string,
+    ) => Effect.Effect<string, ThreadNotFound | ThreadError>
     readonly placeOf: (threadId: string) => Effect.Effect<ThreadPlace, ThreadNotFound>
     readonly create: (input: NewThread) => Effect.Effect<Thread, InvalidLocalCheckout | ThreadError>
     readonly createLead: (
@@ -375,6 +380,7 @@ export class Threads extends Context.Service<
       issue: number | null,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
+    readonly startedBy: (threadId: string) => Effect.Effect<string | null>
     readonly leadOf: (threadId: string) => Effect.Effect<Option.Option<string>>
     readonly changeLead: (
       threadId: string,
@@ -1448,6 +1454,27 @@ export class Threads extends Context.Service<
           }),
         ).pipe(Effect.withSpan("Threads.file"))
 
+      const locateFile = Effect.fn("Threads.locateFile")(function* (
+        threadId: string,
+        path: string,
+      ) {
+        const { thread, folder } = yield* find(threadId)
+
+        if (inSandbox(thread.place))
+          return yield* new ThreadError({
+            message: "This file is in a Sandbox, not on this device.",
+          })
+
+        const [placed] = yield* placedFiles(threadId, [path])
+
+        if (placed?.found !== true)
+          return yield* new ThreadError({
+            message: `Couldn't find ${path} in the Thread's folder.`,
+          })
+
+        return resolve(folder, placed.path)
+      })
+
       const placeOf = (threadId: string): Effect.Effect<ThreadPlace, ThreadNotFound> =>
         find(threadId).pipe(Effect.map(({ thread }) => thread.place))
 
@@ -1767,12 +1794,15 @@ export class Threads extends Context.Service<
         searchFiles,
         placedFiles,
         existingFiles,
+        locateFile,
         file,
         placeOf,
         create,
         createLead,
         createFrom,
         findLead,
+        startedBy: (threadId) =>
+          rowFor(threadId).pipe(Effect.map((row) => row?.thread.startedBy ?? null)),
         leadOf,
         changeLead,
         createForReview,

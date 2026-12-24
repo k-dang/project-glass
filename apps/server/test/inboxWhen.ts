@@ -7,11 +7,6 @@ export const inboxWhen = <E>(
   arrived: (items: InboxItems) => boolean,
 ) => until(client.WatchInbox(), arrived)
 
-export const issueItem = (items: InboxItems, leadId: string) =>
-  items.flatMap((item) =>
-    Predicate.isTagged(item, "Issue") && item.lead.id === leadId ? [item] : [],
-  )[0]
-
 export const threadItem = (items: InboxItems, threadId: string) =>
   items.flatMap((item) =>
     Predicate.isTagged(item, "Thread") && item.thread.id === threadId ? [item] : [],

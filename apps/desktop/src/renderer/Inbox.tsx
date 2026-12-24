@@ -33,13 +33,14 @@ import {
   turnSeenOf,
   Waited,
 } from "./inboxItem"
-import { markTurnSeenAtom, type InboxResult, pickedAtom, watchedInboxAtom } from "./inboxArea"
-import { PauseAfterMerge } from "./PauseAfterMerge"
+import { markTurnSeenAtom, type InboxResult, watchedInboxAtom } from "./inboxArea"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
 import { useSelectedKey } from "./useSelectedKey"
 import { useShortcuts } from "./useShortcuts"
 import { useMinuteClock } from "./age"
+
+const pickedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
 
 const draftsAtom = Atom.make((get) => {
   const drafts: AnswerDrafts = new Map()
@@ -220,14 +221,12 @@ function InboxPane(props: {
           </p>
         </div>
       ) : (
-        <PauseAfterMerge>
-          <InboxDetail
-            key={inboxItemKey(props.selected)}
-            item={props.selected}
-            now={props.now}
-            actions={props.actions}
-          />
-        </PauseAfterMerge>
+        <InboxDetail
+          key={inboxItemKey(props.selected)}
+          item={props.selected}
+          now={props.now}
+          actions={props.actions}
+        />
       ),
   })
 }

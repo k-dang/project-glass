@@ -131,7 +131,16 @@ it.effect("discards a pre-merge read and immediately retries a failed observatio
 
     yield* Effect.gen(function* () {
       const statuses = yield* PullRequestStatuses
-      const watch = statuses.watch({ pullRequestId: "pr", workspace: null })
+
+      const watch = statuses.watch({
+        pullRequestId: "pr",
+        workspace: {
+          revision: new Revision({ base: "base", head: "head" }),
+          updatedAt: yield* DateTime.now,
+          requestedReviewers: [],
+        },
+      })
+
       const seen: string[] = []
 
       const watcher = yield* until(

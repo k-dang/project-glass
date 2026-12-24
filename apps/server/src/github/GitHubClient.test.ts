@@ -183,11 +183,14 @@ describe("LoadPullRequest", () => {
 
                 if (changed) return
 
-                const inbox = yield* until(
-                  client.WatchPullRequestStatus({ pullRequestId, workspace: null }),
+                const alongside = yield* until(
+                  client.WatchPullRequestStatus({
+                    pullRequestId,
+                    workspace: { revision, updatedAt, requestedReviewers: [] },
+                  }),
                 )
 
-                assert.isFalse(inbox.changed)
+                assert.isFalse(alongside.changed)
                 pr.addComment({ author: "monalisa", bodyHtml: "<p>What about retries?</p>" })
                 yield* client.RefreshPullRequestStatus({ pullRequestId })
               }),
@@ -320,9 +323,14 @@ describe("LoadPullRequest", () => {
       pr.checkContexts = [{ kind: "CheckRun", name: "test" }]
       pr.mergeStateStatus = "CLEAN"
 
+      const workspace = {
+        revision: new Revision({ base: base.sha, head: head.sha }),
+        updatedAt: yield* DateTime.now,
+        requestedReviewers: [],
+      }
+
       assert.deepStrictEqual(
-        (yield* until(client.WatchPullRequestStatus({ pullRequestId: pr.id, workspace: null })))
-          .status,
+        (yield* until(client.WatchPullRequestStatus({ pullRequestId: pr.id, workspace }))).status,
         new PullRequestStatus({
           state: "open",
           approval: null,

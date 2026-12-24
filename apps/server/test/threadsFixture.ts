@@ -5,13 +5,10 @@ import {
   FollowedRepository,
   type Image,
   isWaiting,
-  IssueNeedsYou,
   IssueStanding,
   type NewThread,
   MANDATE_NOTE,
-  PullRequestRef,
   ReportInput,
-  Revision,
   type ThreadReport,
   type RequestAnswer,
   type RequestPart,
@@ -395,22 +392,6 @@ export const reportWhen = (
   threadId: string,
   arrived: (report: ThreadReport | null) => boolean,
 ) => until(f.client.WatchThreadReport({ threadId }), arrived)
-
-export const askingToMerge = (
-  issue: number,
-  { owner, repo, number }: Pick<PullRequestRef, "owner" | "repo" | "number">,
-  revision: Pick<Revision, "base" | "head">,
-) =>
-  sayingWhereIssueStands(
-    issue,
-    IssueNeedsYou.make({
-      what: `merge #${number}`,
-      merge: {
-        pullRequest: new PullRequestRef({ owner, repo, number }),
-        revision: new Revision(revision),
-      },
-    }),
-  )
 
 export const callsIn = (turns: ReadonlyArray<Turn>) =>
   turns.filter(({ message }) => message.startsWith("call:"))

@@ -933,7 +933,6 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
 
     yield* f.client.MergePullRequest({
       pullRequestId: pullRequest.id,
-      pullRequest: pullRequest.ref,
       revision,
       action: Merge.make({ method: "merge" }),
     })

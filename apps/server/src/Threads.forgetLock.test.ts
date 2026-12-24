@@ -1,11 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import {
-  FollowedRepository,
-  IssueNeedsYou,
-  localPlace,
-  PullRequestRef,
-  Revision,
-} from "@glass/contracts"
+import { FollowedRepository, localPlace, PullRequestRef } from "@glass/contracts"
 import { Deferred, Effect, Exit, Fiber, Ref } from "effect"
 import {
   SqlStepGate,
@@ -131,7 +125,7 @@ it.live("keeps a Lead's Issues until removal commits", () =>
   }),
 )
 
-it.live("a concurrent merge cannot restore an Issue while its Lead is being removed", () =>
+it.live("a PR found meanwhile cannot restore an Issue while its Lead is being removed", () =>
   Effect.gen(function* () {
     const held = yield* Deferred.make<void>()
     const release = yield* Deferred.make<void>()
@@ -149,26 +143,18 @@ it.live("a concurrent merge cannot restore an Issue while its Lead is being remo
 
     const pullRequest = new PullRequestRef({ owner: "glass-test", repo: "greeter", number: 7 })
 
-    yield* issues.stand(
-      lead.id,
-      issue.number,
-      IssueNeedsYou.make({
-        what: "Merge #7",
-        merge: { pullRequest, revision: new Revision({ base: "base", head: "head" }) },
-      }),
-    )
-
     const removal = yield* Effect.forkChild(threads.remove(lead.id))
 
     yield* Deferred.await(held)
 
-    const merge = yield* Effect.forkChild(issues.completeMerged([pullRequest]), {
-      startImmediately: true,
-    })
+    const found = yield* Effect.forkChild(
+      issues.keepPullRequests([{ leadId: lead.id, number: issue.number, pullRequest }]),
+      { startImmediately: true },
+    )
 
     yield* Deferred.succeed(release, undefined)
     yield* Fiber.join(removal)
-    yield* Fiber.join(merge)
+    yield* Fiber.join(found)
     assert.isEmpty(yield* sql`SELECT number FROM issue WHERE lead_id = ${lead.id}`)
     assert.isUndefined(yield* issues.lookup(lead.id, issue.number))
   }),

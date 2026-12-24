@@ -141,7 +141,7 @@ it.live("shows a Thread's Agent statuses until Glass loses the Thread", () =>
   }).pipe(Effect.provide(transcriptsLayer)),
 )
 
-it.live("counts a Thread as backgrounded while its agent has background tasks", () =>
+it.live("counts a Thread as backgrounded while it has background tasks or awaits a Turn", () =>
   Effect.gen(function* () {
     const transcripts = yield* Transcripts
 
@@ -163,6 +163,10 @@ it.live("counts a Thread as backgrounded while its agent has background tasks", 
       }),
     ])
     yield* backgrounded((ids) => ids.has("agent-1"))
+
+    yield* transcripts.save("agent-1", [AgentStatusesChanged.make({ awaitsTurn: true })])
+    assert.isTrue((yield* transcripts.backgroundedNow).has("agent-1"))
+    assert.deepStrictEqual((yield* transcripts.read("agent-1")).backgroundTasks, [])
 
     yield* transcripts.save("agent-1", [AgentStatusesChanged.make({ agentStatuses: [] })])
     yield* backgrounded((ids) => !ids.has("agent-1"))
