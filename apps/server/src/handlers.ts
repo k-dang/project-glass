@@ -250,6 +250,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       SearchThreadFiles: ({ threadId, query }) => threads.searchFiles(threadId, query),
       FindThreadFiles: ({ threadId, paths }) => threads.existingFiles(threadId, paths),
       GetThreadFile: ({ threadId, path }) => threads.file(threadId, path),
+      LocateThreadFile: ({ threadId, path }) => threads.locateFile(threadId, path),
       ListSandboxProviders: () => Effect.succeed(sandboxes.providers),
       CreateThread: (input) => threads.create(input),
       WatchThreadCleanup: tracingValues(() => threads.watchThreadCleanup()),

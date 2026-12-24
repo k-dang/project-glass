@@ -96,6 +96,7 @@ import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
 import { BrowserLinks, BrowserPane, type BrowserPaneHandle, rememberAddress } from "./BrowserPane"
+import { opensInDefaultApp } from "@glass/contracts/desktop"
 import { threadFileAddress } from "./browserAddress"
 import {
   endedTurnsStateAtom,
@@ -103,7 +104,9 @@ import {
   FileLinks,
   FilePane,
   isHtmlFile,
+  ShowInFolder,
   useFileLinks,
+  useLocatedFile,
 } from "./ThreadFiles"
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
@@ -376,10 +379,14 @@ const OpenThread = memo(function OpenThread(props: {
     show({ kind: "browser" })
   }
 
-  const openFile = (path: string) =>
-    isHtmlFile(path)
-      ? openBrowser(threadFileAddress(thread.id, path))
-      : show({ kind: "file", path })
+  const local = Predicate.isTagged(thread.place, "local")
+  const withFile = useLocatedFile(thread.id)
+
+  const openFile = (path: string) => {
+    if (isHtmlFile(path)) openBrowser(threadFileAddress(thread.id, path))
+    else if (local && opensInDefaultApp(path)) void withFile(path, window.glass.openFile)
+    else show({ kind: "file", path })
+  }
 
   const browserLinks = { open: openBrowser }
   const fileLinks = useFileLinks(thread.id, ended.endedTurns, ended.loaded, openFile)
@@ -514,7 +521,12 @@ const OpenThread = memo(function OpenThread(props: {
           label: fileName(tab.path),
           hint: tab.path,
           icon: fileIcon(tab.path),
-          content: <FilePane threadId={thread.id} path={tab.path} lastEnded={ended.lastEnded} />,
+          content: (
+            <>
+              {local && <ShowInFolder threadId={thread.id} path={tab.path} />}
+              <FilePane threadId={thread.id} path={tab.path} lastEnded={ended.lastEnded} />
+            </>
+          ),
         }),
         browser: () => ({
           ...paneLooks.browser,

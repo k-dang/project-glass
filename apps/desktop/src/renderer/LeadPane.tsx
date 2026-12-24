@@ -38,7 +38,6 @@ import { LeadText, PreviewToggle } from "./LeadText"
 import { issueName, issueThreadsLabel, type LeadThread, leadRow, ThreadLines } from "./Leads"
 import { usePreloadOnHover } from "./preloadPullRequest"
 import { usePullRequestLabel } from "./pullRequestLabel"
-import { PaneHeader } from "./SidePanel"
 import {
   finishedLook,
   isBusy,
@@ -232,9 +231,25 @@ function Home(props: LeadWork) {
   const counts: Record<LeadPage, string> = {
     issues: `${issues.filter(({ standing }) => !Predicate.isTagged(standing, "Done")).length} open`,
     pullRequests: `${pullRequests.filter(isOpen).length} open`,
-    threads: String(started.length),
+    threads: working.length > 0 ? `${working.length} working` : `${started.length} total`,
     notes: String(notes.length),
   }
+
+  const quiet = asks.length === 0 && working.length === 0
+
+  const pages = pageOrder.map((page) => {
+    const { label, icon: Icon } = leadPages[page]
+
+    return (
+      <li key={page}>
+        <Button variant="bare" className={leadRow} onClick={() => show({ page })}>
+          <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="flex-1 font-medium">{label}</span>
+          <span className="text-xs text-muted-foreground tabular-nums">{counts[page]}</span>
+        </Button>
+      </li>
+    )
+  })
 
   return (
     <>
@@ -269,28 +284,21 @@ function Home(props: LeadWork) {
           ))}
         </Group>
       )}
-      {asks.length === 0 && working.length === 0 && (
+      {quiet && (
         <Empty>
           {issues.length === 0 && started.length === 0
             ? `No Issues yet. Message ${lead.name} with what you want done.`
             : "Nothing needs you and nothing is running."}
         </Empty>
       )}
-      <Group label="More">
-        {pageOrder.map((page) => {
-          const { label, icon: Icon } = leadPages[page]
-
-          return (
-            <li key={page}>
-              <Button variant="bare" className={leadRow} onClick={() => show({ page })}>
-                <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="flex-1 font-medium">{label}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">{counts[page]}</span>
-              </Button>
-            </li>
-          )
-        })}
-      </Group>
+      {quiet ? (
+        <ul aria-label="Pages" className="flex flex-col">
+          {pages}
+        </ul>
+      ) : (
+        <Group label="More">{pages}</Group>
+      )}
+      <Retire thread={lead} />
     </>
   )
 }
@@ -545,12 +553,12 @@ function Retire(props: { thread: Thread }) {
   return (
     <>
       <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Retire ${thread.name}`}
+        variant="bare"
+        className={cn(leadRow, "mt-auto text-muted-foreground hover:text-foreground")}
         onClick={() => setConfirming(true)}
       >
-        <Archive aria-hidden />
+        <Archive aria-hidden className="size-3.5 shrink-0" />
+        <span className="min-w-0 truncate">Retire {thread.name}</span>
       </Button>
       <ConfirmationDialog
         open={confirming}
@@ -579,19 +587,16 @@ export function LeadPane(props: { lead: LeadThread }) {
   }
 
   return (
-    <>
-      <PaneHeader heading="Lead" actions={<Retire thread={lead} />} />
-      <div ref={body} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-        <LeadPlaceView
-          place={place}
-          lead={lead}
-          issues={issues}
-          started={listed.filter(({ startedBy }) => startedBy === lead.id)}
-          notes={notes}
-          now={now}
-          show={show}
-        />
-      </div>
-    </>
+    <div ref={body} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+      <LeadPlaceView
+        place={place}
+        lead={lead}
+        issues={issues}
+        started={listed.filter(({ startedBy }) => startedBy === lead.id)}
+        notes={notes}
+        now={now}
+        show={show}
+      />
+    </div>
   )
 }

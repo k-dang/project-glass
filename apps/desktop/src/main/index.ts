@@ -9,10 +9,13 @@ import {
   type DogfoodReportDetails,
   type DogfoodReportRecorded,
   FINISH_DOGFOOD_REPORT_CHANNEL,
+  OPEN_FILE_CHANNEL,
+  opensInDefaultApp,
   RECORD_DOGFOOD_REPORT_CHANNEL,
   RELAUNCH_CHANNEL,
   RESOURCE_USAGE_CHANNEL,
   SET_APPEARANCE_CHANNEL,
+  SHOW_IN_FOLDER_CHANNEL,
   THREAD_FILE_SCHEME,
   VISUALIZATION_SCHEME,
   type Appearance,
@@ -115,6 +118,12 @@ const openInBrowser = (url: string) => {
   const scheme = new URL(url).protocol
 
   if (scheme === "https:" || scheme === "http:") void shell.openExternal(url)
+}
+
+const openFile = async (file: string) => {
+  const opened = opensInDefaultApp(file) && (await shell.openPath(file)) === ""
+
+  if (!opened) shell.showItemInFolder(file)
 }
 
 let theme: Theme = "glass"
@@ -369,6 +378,8 @@ void app.whenReady().then(() => {
     return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
   })
   ipcMain.handle(BRING_TO_FRONT_CHANNEL, bringGlassToFront)
+  ipcMain.handle(OPEN_FILE_CHANNEL, (_event, file: string) => openFile(file))
+  ipcMain.handle(SHOW_IN_FOLDER_CHANNEL, (_event, file: string) => shell.showItemInFolder(file))
 
   ipcMain.handle(RECORD_DOGFOOD_REPORT_CHANNEL, async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender)

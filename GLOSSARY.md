@@ -231,9 +231,9 @@ _Avoid_: Linked PR, agent PR
 What a Thread is doing now, one of five: Waiting on the user, Working on a Turn, Backgrounded (its
 Turn ended and a background task still runs), Idle, or Settled. All but Waiting and Working also
 say how its last Turn ended and whether that is unseen. A Lead's started Thread shows a Failed,
-Cut off or Interrupted ending until its next Turn. The Threads list folds Working Threads, and
-Backgrounded ones with no unseen ending, into a Working section; Leads and the Threads they started
-stay under Leads. An Issue has a standing of its own.
+Cut off or Interrupted ending until its next Turn. The Threads list folds Working Threads, those
+still starting, and Backgrounded ones with no unseen ending, into a Working section; Leads and the
+Threads they started stay under Leads. An Issue has a standing of its own.
 _Avoid_: Status, state, activity
 
 **Settled**:
@@ -376,7 +376,8 @@ _Avoid_: Right panel, drawer, dock
 
 **File pane**:
 A file from a Thread's folder shown beside the Thread, opened from a path the agent
-named. An HTML file opens in the Browser pane instead.
+named. An HTML file opens in the Browser pane instead, and a local Thread's video, audio, PDF or
+Office file opens in its default app.
 _Avoid_: Artifact, preview, viewer
 
 **Browser pane**:

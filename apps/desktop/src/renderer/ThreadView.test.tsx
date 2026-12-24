@@ -51,7 +51,6 @@ import {
   StandingSettled,
   StandingWaiting,
   StandingWorking,
-  type ThreadStanding,
   TurnDone,
   TurnEnded,
   TurnFailed,
@@ -90,6 +89,8 @@ import { RegistryProvider } from "../../test/registry"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
 import { findToast } from "../../test/toast"
 import {
+  idle,
+  standingOf,
   turnEvents,
   otherThread,
   otherThreadFields,
@@ -423,13 +424,31 @@ it("folds Threads under Working while they work, and lists each again once it st
   expect(within(section).getByRole("link", { name: thread.name })).toBeTruthy()
 })
 
+it("offers a retry when standings fail instead of saying there are no Threads", async () => {
+  let failed = false
+
+  const { user } = mount({
+    handlers: {
+      WatchThreadStandings: (payload, options) => {
+        if (failed) return passThroughStream(payload, options)
+
+        failed = true
+
+        return Stream.die("Standings dropped")
+      },
+    },
+  })
+
+  const panel = await screen.findByRole("complementary", { name: "Threads panel" })
+  await user.click(await within(panel).findByRole("button", { name: "Retry" }))
+  expect(await within(panel).findByRole("link", { name: thread.name })).toBeTruthy()
+})
+
 it("scrolls the Threads list to the open Thread once, not again as it starts and stops working", async () => {
   const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
   onTestFinished(() => scrolled.mockRestore())
 
-  const standings = Effect.runSync(
-    SubscriptionRef.make<ReadonlyArray<{ threadId: string; standing: ThreadStanding }>>([]),
-  )
+  const standings = Effect.runSync(SubscriptionRef.make([standingOf(thread, idle)]))
 
   mount({ handlers: { WatchThreadStandings: () => SubscriptionRef.changes(standings) } })
 
@@ -439,11 +458,9 @@ it("scrolls the Threads list to the open Thread once, not again as it starts and
   await screen.findByRole("region", { name: "Local" })
   expect(reveals()).toHaveLength(1)
 
-  await run(
-    SubscriptionRef.set(standings, [{ threadId: thread.id, standing: StandingWorking.make({}) }]),
-  )
+  await run(SubscriptionRef.set(standings, [standingOf(thread, StandingWorking.make({}))]))
   await screen.findByRole("region", { name: "Working" })
-  await run(SubscriptionRef.set(standings, []))
+  await run(SubscriptionRef.set(standings, [standingOf(thread, idle)]))
   await screen.findByRole("region", { name: "Local" })
 
   expect(reveals()).toHaveLength(1)
@@ -2985,6 +3002,32 @@ it("opens an image in the File pane at full size in the image viewer", async () 
 
   const viewer = await screen.findByRole("dialog", { name: "after.png" })
   expect(within(viewer).getByRole("img").getAttribute("src")).toBe("data:image/png;base64,shot")
+})
+
+it("opens a local Thread's video in its default app and shows its other files in their folder", async () => {
+  const openFile = vi.fn<typeof window.glass.openFile>().mockResolvedValue()
+  const showInFolder = vi.fn<typeof window.glass.showInFolder>().mockResolvedValue()
+  vi.stubGlobal("glass", { openFile, showInFolder })
+  onTestFinished(() => void vi.unstubAllGlobals())
+
+  const { user } = mount({
+    seed: replied("Recorded `demo.mp4` from `run.log`."),
+    handlers: {
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      GetThreadFile: () => Effect.succeed(TextFile.make({ text: "ran" })),
+      LocateThreadFile: ({ path }) => Effect.succeed(`/work/${path}`),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "demo.mp4" }))
+  await waitFor(() => expect(openFile.mock.calls).toEqual([["/work/demo.mp4"]]))
+  expect(screen.queryByRole("tabpanel", { name: "demo.mp4" })).toBeNull()
+
+  await user.click(screen.getByRole("button", { name: "run.log" }))
+  const pane = await screen.findByRole("tabpanel", { name: "run.log" })
+  await user.click(within(pane).getByRole("button", { name: "Show in folder" }))
+  await waitFor(() => expect(showInFolder.mock.calls).toEqual([["/work/run.log"]]))
+  expect(openFile).toHaveBeenCalledOnce()
 })
 
 it("reloads an HTML file in the Browser pane when the next Turn ends, as the agent may have changed it", async () => {

@@ -570,6 +570,11 @@ export class GlassRpcs extends RpcGroup.make(
     success: ThreadFile,
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
+  Rpc.make("LocateThreadFile", {
+    payload: { threadId: Schema.String, path: Schema.String },
+    success: Schema.String,
+    error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
   Rpc.make("ListSandboxProviders", { success: Schema.Array(SandboxProviderInfo) }),
   Rpc.make("CreateThread", {
     payload: NewThread,

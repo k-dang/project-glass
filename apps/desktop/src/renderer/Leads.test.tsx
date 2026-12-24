@@ -27,7 +27,6 @@ import {
   StandingIdle,
   StandingWaiting,
   StandingWorking,
-  type ThreadStanding,
   ThreadSubject,
   Update,
   TurnDone,
@@ -37,7 +36,14 @@ import {
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
 import { expect, it, vi } from "vite-plus/test"
-import { turnEvents, settleThreads, thread, threadFields } from "../../test/thread"
+import {
+  idle,
+  standingOf,
+  turnEvents,
+  settleThreads,
+  thread,
+  threadFields,
+} from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {
   combined,
@@ -138,8 +144,7 @@ const openPage = async (
   pane: HTMLElement,
   name: "Issues" | "Pull requests" | "Threads" | "Notes",
 ) => {
-  const more = await within(pane).findByRole("region", { name: "More" })
-  await user.click(within(more).getByRole("button", { name: new RegExp(`^${name}`) }))
+  await user.click(await within(pane).findByRole("button", { name: new RegExp(`^${name} \\d`) }))
   await within(pane).findByRole("heading", { name })
 
   return pane
@@ -169,11 +174,11 @@ const withListing = (...threads: Thread[]) =>
     }),
   ])
 
-const standingOf = (of: Thread, standing: ThreadStanding) => ({ threadId: of.id, standing })
-
 const agentHost = {
   WatchThreadStandings: () =>
     Stream.make([
+      standingOf(lead, idle),
+      standingOf(ordinary, idle),
       standingOf(working, StandingWorking.make({})),
       standingOf(asking, StandingWaiting.make({})),
     ]),
@@ -294,7 +299,10 @@ it("keeps showing a Lead's Thread whose last Turn failed as Failed once that end
   mount(
     {
       seed: leadThreads,
-      handlers: { WatchThreadStandings: () => Stream.make([standingOf(working, failed)]) },
+      handlers: {
+        WatchThreadStandings: () =>
+          Stream.make([standingOf(lead, idle), standingOf(working, failed)]),
+      },
     },
     "/threads",
   )
