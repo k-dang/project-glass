@@ -148,7 +148,6 @@ function Draft(props: { setup: Setup }) {
           {starting === null ? "New Thread" : "Starting Thread…"}
         </h1>
       }
-      details={null}
     >
       {starting === null ? (
         <>

@@ -20,6 +20,7 @@ import {
 import {
   createContext,
   type ReactNode,
+  type Ref,
   use,
   useId,
   useLayoutEffect,
@@ -106,7 +107,7 @@ export function ThreadDetailsIsland(props: { children: ReactNode }) {
         data-open={pinned}
         aria-hidden={!pinned}
         inert={!pinned}
-        className="pinned-details-motion no-scrollbar [:active-view-transition-type(start-thread)_&]:data-[open=true]:[view-transition-name:thread-details] absolute top-2 right-4 z-10 max-h-[calc(100%-1rem)] w-64 overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
+        className="pinned-details-motion no-scrollbar [:active-view-transition-type(start-thread)_&]:data-[open=true]:[view-transition-name:thread-details] absolute [position-anchor:--thread-buttons] [position-area:bottom_span-left] z-10 mt-1 max-h-[calc(100%-0.75rem)] w-64 overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
       >
         <div ref={setRows} className="p-1" />
       </aside>
@@ -128,51 +129,17 @@ export function ThreadFrame(props: {
   label: string
   className?: string
   heading: ReactNode
-  details: Details | null
-  sidePanel?: { open: boolean; onToggle: () => void }
+  pullRequests?: ReadonlyArray<ThreadPullRequest>
   children: ReactNode
 }) {
-  const wide = useSyncExternalStore(subscribeToWidth, isWide)
-  const [pinned, setPinned] = useAtom(threadDetailsPinnedAtom)
-  const island = use(DetailsIsland)
   const background = use(InBackground)
-  const { details, sidePanel } = props
-  const rows = island?.rows ?? null
-  const pins = !background && rows !== null && details !== null && wide && sidePanel?.open === false
-  const pinnedLabel = pinned ? "Hide details" : "Show details"
   const titleSlot = useShellSlotHost(ShellTitleSlot)
-
-  useLayoutEffect(() => (pins ? island?.claim() : undefined), [pins, island])
 
   const header = (
     <header className="flex min-w-0 flex-auto items-center gap-2 pr-3 pl-2 text-sm">
       <div className="flex min-w-0 flex-1 items-center gap-2">{props.heading}</div>
-      {details !== null && <ThreadPullRequestLink pullRequests={details.pullRequests} />}
-      {details !== null &&
-        (pins ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={pinnedLabel}
-            aria-expanded={pinned}
-            aria-controls={island?.id}
-            onClick={() => setPinned((open) => !open)}
-          >
-            <PanelTop aria-hidden />
-          </Button>
-        ) : (
-          <DetailsPopover details={details} />
-        ))}
-      {sidePanel !== undefined && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={sidePanel.open ? "Hide side panel" : "Show side panel"}
-          aria-expanded={sidePanel.open}
-          onClick={sidePanel.onToggle}
-        >
-          {sidePanel.open ? <PanelRightClose aria-hidden /> : <PanelRightOpen aria-hidden />}
-        </Button>
+      {props.pullRequests !== undefined && (
+        <ThreadPullRequestLink pullRequests={props.pullRequests} />
       )}
     </header>
   )
@@ -183,9 +150,69 @@ export function ThreadFrame(props: {
       className={cn("flex min-h-0 flex-1 flex-col", props.className)}
     >
       {!background && createPortal(header, titleSlot)}
-      {pins && pinned && createPortal(<ThreadDetails {...details} />, rows)}
       <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</div>
     </section>
+  )
+}
+
+export function ThreadButtons(props: {
+  details: Details
+  panelOpen: boolean
+  panelButton: ReactNode
+}) {
+  const { details, panelOpen } = props
+  const wide = useSyncExternalStore(subscribeToWidth, isWide)
+  const [pinned, setPinned] = useAtom(threadDetailsPinnedAtom)
+  const island = use(DetailsIsland)
+  const background = use(InBackground)
+  const rows = island?.rows ?? null
+  const pins = !background && rows !== null && wide && !panelOpen
+
+  useLayoutEffect(() => (pins ? island?.claim() : undefined), [pins, island])
+
+  return (
+    <div
+      className={cn(
+        "absolute top-2 right-4 z-10 flex items-center gap-0.5 rounded-lg bg-background/95 p-0.5 shadow-sm ring-1 ring-foreground/10 backdrop-blur-md",
+        pins && "[anchor-name:--thread-buttons]",
+      )}
+    >
+      {pins ? (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={pinned ? "Hide details" : "Show details"}
+          aria-expanded={pinned}
+          aria-controls={island?.id}
+          onClick={() => setPinned((open) => !open)}
+        >
+          <PanelTop aria-hidden />
+        </Button>
+      ) : (
+        <DetailsPopover details={details} />
+      )}
+      {!panelOpen && props.panelButton}
+      {pins && pinned && createPortal(<ThreadDetails {...details} />, rows)}
+    </div>
+  )
+}
+
+export function SidePanelButton(props: {
+  ref: Ref<HTMLButtonElement>
+  open: boolean
+  onToggle: () => void
+}) {
+  return (
+    <Button
+      ref={props.ref}
+      variant="ghost"
+      size="icon-sm"
+      aria-label={props.open ? "Hide side panel" : "Show side panel"}
+      aria-expanded={props.open}
+      onClick={props.onToggle}
+    >
+      {props.open ? <PanelRightClose aria-hidden /> : <PanelRightOpen aria-hidden />}
+    </Button>
   )
 }
 

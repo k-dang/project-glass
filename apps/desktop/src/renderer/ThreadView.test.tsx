@@ -1437,6 +1437,33 @@ it("opens the pane picker by shortcut in the shown Thread, never one kept in the
   expect(screen.queryByRole("tabpanel", { name: "New tab" })).toBeNull()
 })
 
+it("moves the side panel button from the chat to the tab row and back, keeping keyboard focus", async () => {
+  const { user } = mount({})
+  const show = await screen.findByRole("button", { name: "Show side panel" })
+  expect(show.closest(".title-strip")).toBeNull()
+
+  show.focus()
+  await user.keyboard("{Enter}")
+  const picker = await screen.findByRole("tabpanel", { name: "New tab" })
+  expect(picker.contains(document.activeElement)).toBe(true)
+
+  await user.keyboard("d")
+  await screen.findByRole("tabpanel", { name: "Changes" })
+  const panel = screen.getByRole("complementary", { name: "Side panel" })
+  within(panel).getByRole("button", { name: "Hide side panel" }).focus()
+
+  await user.keyboard("{Enter}")
+  expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show side panel" }))
+
+  await user.keyboard("{Enter}")
+  expect(document.activeElement).toBe(
+    within(screen.getByRole("complementary", { name: "Side panel" })).getByRole("button", {
+      name: "Hide side panel",
+    }),
+  )
+})
+
 it("skips command discovery while passing through a Thread and preloads on return", () => {
   vi.useFakeTimers()
   onTestFinished(() => void vi.useRealTimers())

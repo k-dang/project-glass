@@ -74,6 +74,7 @@ export function Transcript(props: {
   lead?: LeadThread | null
   latestOnly?: boolean
   waitingInInbox?: boolean
+  underButtons?: boolean
 }) {
   const [revealed, setRevealed] = useState(!props.latestOnly)
   const chains = useMemo(() => chainsOf(props.turns), [props.turns])
@@ -112,10 +113,19 @@ export function Transcript(props: {
   )
 
   return (
-    <MessageScrollerProvider autoScroll scrollEdgeThreshold={24} scrollMargin={16}>
+    <MessageScrollerProvider
+      autoScroll
+      scrollEdgeThreshold={24}
+      scrollMargin={props.underButtons ? 48 : 16}
+    >
       <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
         <MessageScroller className="min-h-0 flex-1">
-          <MessageScrollerViewport className="scroll-pb-[var(--composer-inset,0px)] px-9 pt-4 pb-[calc(1rem+var(--composer-inset,0px))]">
+          <MessageScrollerViewport
+            className={cn(
+              "scroll-pb-[var(--composer-inset,0px)] px-9 pb-[calc(1rem+var(--composer-inset,0px))]",
+              props.underButtons ? "scroll-pt-12 pt-12" : "pt-4",
+            )}
+          >
             <MessageScrollerContent className={cn(threadColumn, "w-full")}>
               {props.above}
               {collapsed ? (

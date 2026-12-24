@@ -23,6 +23,7 @@ export function TabbedSidePanel(props: {
   onSelect: (id: string) => void
   onClose: (id: string) => void
   onNewTab: () => void
+  panelButton: ReactNode
 }) {
   const { tabs, selected, onSelect, onClose } = props
 
@@ -46,6 +47,7 @@ export function TabbedSidePanel(props: {
           <Button variant="ghost" size="icon-sm" aria-label="New tab" onClick={props.onNewTab}>
             <Plus aria-hidden />
           </Button>
+          <div className="ml-auto shrink-0">{props.panelButton}</div>
         </div>
         <TabsContent value={selected} className="relative min-h-0">
           {tabs.map(({ id, content }) => (
