@@ -119,6 +119,8 @@ const threadIdsWhere = (matches: (standing: ThreadStanding) => boolean) =>
       ),
   ).pipe(Atom.withEquality(sameIds))
 
+export const threadsWithStandingAtom = threadIdsWhere(() => true)
+
 export const settledThreadsAtom = threadIdsWhere(Predicate.isTagged("Settled"))
 
 export const workingThreadsAtom = threadIdsWhere((standing) => markerOf(standing) === workingLook)
