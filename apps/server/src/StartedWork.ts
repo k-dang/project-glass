@@ -179,6 +179,8 @@ export class StartedWork extends Context.Service<
       return StartedWork.of({
         linkThread: ({ startedBy, sessionId }, threadId, actedAt) =>
           Effect.gen(function* () {
+            if ((yield* threads.startedBy(startedBy)) === threadId) return
+
             const askedWith = yield* transcripts.runningMessage(sessionId)
             const startedAt = DateTime.formatIso(actedAt)
 

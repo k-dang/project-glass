@@ -263,7 +263,8 @@ An Update carrying the Events of work the Global chat or a Thread started: it fi
 (a new report, its branch moved past its report, or a Turn someone sent it), failed, asks a
 Question, one of its PRs merged or closed, or, unless the starter is a Lead, it waits on a Permission
 request. A Turn that ends with background tasks still running isn't a finish unless it wrote a new
-Report.
+Report. Messaging a Thread counts as starting work, except when a Thread messages the one that
+started it.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:
