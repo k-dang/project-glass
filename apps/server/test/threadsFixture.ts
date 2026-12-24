@@ -28,6 +28,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { Git } from "../src/git"
 import { Plugins } from "../src/Plugins"
+import { ToolCallOrigin } from "../src/mcp/GlassToolRelay"
 import { missingLogin, noCapacity, SandboxGone } from "../src/sandboxFailures"
 import { placeholderBranch } from "../src/ThreadNames"
 import { emptyCheckouts } from "./scriptedCheckouts"
@@ -36,6 +37,7 @@ import { VIEWER } from "./fakePullRequest"
 import { fakeSandboxes, fakeSandboxProvider } from "./fakeSandboxProvider"
 import { copiedClone } from "./gitRepositories"
 import { isolatedHome, restartableBackend } from "./harness"
+import { toolText } from "./mcpClient"
 import { syntheticCheckout } from "./syntheticCheckout"
 import type { TestServerOptions } from "./testServer"
 import { until } from "./until.ts"
@@ -141,16 +143,15 @@ export const threadsFixtureWith = ({
       GLASS_AGENT_HOST_BUNDLE: agentHostBundle,
     }
 
-    const { client, baseUrl, mcpCredentials, quit, restart } = yield* restartableBackend(
-      env,
-      home,
-      {
+    const { client, baseUrl, mcpCredentials, glassToolRelay, quit, restart } =
+      yield* restartableBackend(env, home, {
         agentRunners,
         checkouts: emptyCheckouts,
         git: git ? undefined : syntheticGit,
         plugins: registering(fakeSandboxProvider(sandboxes.settingsPath)),
-      },
-    ).pipe(clock === undefined ? (started) => started : Effect.provideService(Clock.Clock, clock))
+      }).pipe(
+        clock === undefined ? (started) => started : Effect.provideService(Clock.Clock, clock),
+      )
 
     const transcripts = (threadId: string, backend: typeof client) =>
       backend
@@ -296,6 +297,21 @@ export const threadsFixtureWith = ({
       github,
       baseUrl,
       mcpCredentials,
+      pastTheHost: (threadId: string, name: string, args: Schema.JsonObject) =>
+        glassToolRelay
+          .answer(ToolCallOrigin.ThisDevice(), {
+            callId: "past-the-host",
+            threadId,
+            turnId: null,
+            name,
+            arguments: args,
+          })
+          .pipe(
+            Effect.map((result) => ({
+              status: result.isError ? "failed" : "done",
+              text: toolText(result),
+            })),
+          ),
       threads: until(client.WatchThreads().pipe(threadLists)),
       home,
       clone,

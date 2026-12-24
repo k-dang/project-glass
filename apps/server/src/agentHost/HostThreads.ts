@@ -301,7 +301,12 @@ export class HostThreads extends Context.Service<
             if (review !== null) return yield* adapter.startReview({ ...options, review })
 
             yield* keepPicturesOutOfGit(folder)
-            const tools = yield* glassTools.access(threadId, runningTurn(threadId))
+
+            const tools = yield* glassTools.access({
+              threadId,
+              lead,
+              runningTurn: runningTurn(threadId),
+            })
 
             return yield* adapter.start({
               ...options,

@@ -206,6 +206,23 @@ describe("Glass tools over MCP", () => {
       }),
   )
 
+  it.live("marks the tools that refuse every other Thread as only for Leads", () =>
+    Effect.gen(function* () {
+      const { glassToolRelay } = yield* startGlass
+
+      assert.sameMembers(
+        [...(yield* glassToolRelay.offer).leadsOnly],
+        [
+          "file_issue",
+          "change_issue",
+          "say_where_issue_stands",
+          "answer_thread_question",
+          "stop_thread",
+        ],
+      )
+    }),
+  )
+
   it.live(
     "offers the Subscription tools to Threads' hosts and the Global chat's pi alone, and refuses an Outside agent posing as one",
     () =>

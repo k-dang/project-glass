@@ -61,7 +61,7 @@ export const AgentHostHandlers = AgentHostRpcs.toLayer(
       WatchJournal: ({ host, after }) => journal.watch(host, after),
       Acknowledge: ({ host, through }) => journal.acknowledge(host, through),
       UnacknowledgedTurns: () => threads.unacknowledgedTurns,
-      OfferGlassTools: ({ host, tools }) => glassTools.offer(host, tools),
+      OfferGlassTools: ({ host, ...offer }) => glassTools.offer(host, offer),
       WatchToolCalls: ({ host }) => glassTools.watch(host),
       AnswerToolCall: ({ host, callId, result }) => glassTools.answer(host, callId, result),
     })

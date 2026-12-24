@@ -1,10 +1,10 @@
 import { Context, Data, Deferred, Effect, Layer, Predicate, Schema } from "effect"
 import { McpSchema, McpServer, type Tool, type Toolkit } from "effect/ai"
 import { SqlClient } from "effect/sql"
-import { failedToolCall, type RelayedToolCall } from "../agentHost/protocol"
+import { failedToolCall, type GlassToolOffer, type RelayedToolCall } from "../agentHost/protocol"
 import { annotateUnit, withUnit } from "../wideEvents"
 import { ThreadCaller, McpCaller } from "./McpCredentials"
-import { RELAY_CLIENT_NAME } from "./toolAudience"
+import { LeadsOnly, RELAY_CLIENT_NAME } from "./toolAudience"
 import { warn } from "../diagnosticLog"
 
 export type ToolCallOrigin = Data.TaggedEnum<{
@@ -54,7 +54,7 @@ const decodeCallers = Schema.decodeUnknownEffect(
 export class GlassToolRelay extends Context.Service<
   GlassToolRelay,
   {
-    readonly tools: Effect.Effect<ReadonlyArray<McpSchema.Tool>>
+    readonly offer: Effect.Effect<GlassToolOffer>
     readonly register: (tools: ThreadTools) => Effect.Effect<void>
     readonly answer: (
       origin: ToolCallOrigin,
@@ -111,8 +111,17 @@ export class GlassToolRelay extends Context.Service<
         }).pipe(Effect.withSpan("GlassToolRelay.callTool"))
 
       return GlassToolRelay.of({
-        tools: Deferred.await(registered).pipe(
-          Effect.map((tools) => Array.from(tools.values(), ({ tool }) => tool)),
+        offer: Deferred.await(registered).pipe(
+          Effect.map((registrations) => {
+            const tools = [...registrations.values()]
+
+            return {
+              tools: tools.map(({ tool }) => tool),
+              leadsOnly: tools.flatMap(({ tool, annotations }) =>
+                Context.get(annotations, LeadsOnly) ? [tool.name] : [],
+              ),
+            }
+          }),
         ),
         register: (tools) => Deferred.succeed(registered, tools).pipe(Effect.asVoid),
         answer: (origin, call) =>

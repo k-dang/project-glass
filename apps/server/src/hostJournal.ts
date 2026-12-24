@@ -143,7 +143,7 @@ export const followHost = (
   Effect.gen(function* () {
     const { save, savedByThread, relay, origin, calls } = options
 
-    yield* client.OfferGlassTools({ host: position.host, tools: yield* relay.tools })
+    yield* client.OfferGlassTools({ host: position.host, ...(yield* relay.offer) })
 
     const toolCalls = client.WatchToolCalls({ host: position.host }).pipe(
       Stream.runForEach((call) =>

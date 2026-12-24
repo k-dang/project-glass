@@ -91,40 +91,73 @@ it.effect("ignores an answer for an unknown call or for another host", () =>
   }),
 )
 
+const serving = Effect.gen(function* () {
+  const context = yield* Layer.build(
+    HttpRouter.serve(RelayRoutes, { disableLogger: true, disableListenLog: true }).pipe(
+      Layer.provideMerge(HostGlassTools.layer),
+      Layer.provideMerge(Journal.layer),
+      Layer.provide(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
+    ),
+  )
+
+  const tools = Context.get(context, HostGlassTools)
+  const { host } = Context.get(context, Journal)
+
+  const connect = Effect.fnUntraced(function* (threadId: string, lead: boolean) {
+    const access = yield* tools.access({ threadId, lead, runningTurn: Effect.succeed(null) })
+    const mcp = yield* connectMcp(new URL(access.url).origin, access.bearer)
+
+    const names = mcp
+      .request("tools/list", {})
+      .response.pipe(Effect.map((response) => listedTools(response).map(({ name }) => name)))
+
+    const refusedAsUnknown = (name: string) =>
+      mcp
+        .request("tools/call", { name, arguments: {} })
+        .response.pipe(
+          Effect.map(({ messages }) => messages.some((message) => message.error !== undefined)),
+        )
+
+    return { ...mcp, names, refusedAsUnknown }
+  })
+
+  return {
+    connect,
+    offer: (names: ReadonlyArray<string>, leadsOnly: ReadonlyArray<string> = []) =>
+      tools.offer(host, { tools: names.map(descriptor), leadsOnly }),
+  }
+})
+
 it.live(
   "withdraws tools from an existing agent session when Glass reconnects with a smaller offer",
   () =>
     Effect.gen(function* () {
-      const context = yield* Layer.build(
-        HttpRouter.serve(RelayRoutes, { disableLogger: true, disableListenLog: true }).pipe(
-          Layer.provideMerge(HostGlassTools.layer),
-          Layer.provideMerge(Journal.layer),
-          Layer.provide(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
-        ),
-      )
+      const { connect, offer } = yield* serving
+      yield* offer(["keep", "removed"])
+      const thread = yield* connect("thread", false)
 
-      const tools = Context.get(context, HostGlassTools)
-      const { host } = Context.get(context, Journal)
-
-      const keep = descriptor("keep")
-      yield* tools.offer(host, [keep, descriptor("removed")])
-      const access = yield* tools.access("thread", Effect.succeed(null))
-      const mcp = yield* connectMcp(new URL(access.url).origin, access.bearer)
-
-      const names = () =>
-        mcp
-          .request("tools/list", {})
-          .response.pipe(Effect.map((response) => listedTools(response).map(({ name }) => name)))
-
-      assert.deepStrictEqual(yield* names(), ["keep", "removed"])
-      yield* tools.offer(host, [keep])
-      assert.deepStrictEqual(yield* names(), ["keep"])
-      const stale = yield* mcp.request("tools/call", { name: "removed", arguments: {} }).response
-      assert.isDefined(stale.messages.find((message) => message.error !== undefined))
-      yield* tools.offer(host, [])
-      assert.deepStrictEqual(yield* names(), [])
-      yield* tools.offer(host, [keep])
-      assert.deepStrictEqual(yield* names(), ["keep"])
-      assert.strictEqual(yield* mcp.terminate(), 204)
+      assert.deepStrictEqual(yield* thread.names, ["keep", "removed"])
+      yield* offer(["keep"])
+      assert.deepStrictEqual(yield* thread.names, ["keep"])
+      assert.isTrue(yield* thread.refusedAsUnknown("removed"))
+      yield* offer([])
+      assert.deepStrictEqual(yield* thread.names, [])
+      yield* offer(["keep"])
+      assert.deepStrictEqual(yield* thread.names, ["keep"])
+      assert.strictEqual(yield* thread.terminate(), 204)
     }),
+)
+
+it.live("lists and runs a tool only for Leads for a Lead, and not for another Thread", () =>
+  Effect.gen(function* () {
+    const { connect, offer } = yield* serving
+    yield* offer(["for_all", "for_leads"], ["for_leads"])
+    const lead = yield* connect("lead", true)
+    const ordinary = yield* connect("ordinary", false)
+
+    assert.deepStrictEqual(yield* lead.names, ["for_all", "for_leads"])
+    assert.deepStrictEqual(yield* ordinary.names, ["for_all"])
+    assert.deepStrictEqual(yield* lead.call("for_leads"), notConnected)
+    assert.isTrue(yield* ordinary.refusedAsUnknown("for_leads"))
+  }),
 )

@@ -3,7 +3,7 @@ import { Context, Effect, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { Threads } from "../Threads"
 import { acting, callingLead, explained, GlassToolFailure } from "./glassTools"
-import { forThreads } from "./toolAudience"
+import { forLeads } from "./toolAudience"
 
 const AnswerThreadQuestion = Tool.make("answer_thread_question", {
   description:
@@ -20,7 +20,7 @@ const AnswerThreadQuestion = Tool.make("answer_thread_question", {
   }),
   success: Schema.Struct({ answered: Schema.Literal(true) }),
   failure: GlassToolFailure,
-}).annotateMerge(acting.pipe(Context.merge(forThreads)))
+}).annotateMerge(acting.pipe(Context.merge(forLeads)))
 
 export const QuestionTools = Toolkit.make(AnswerThreadQuestion)
 

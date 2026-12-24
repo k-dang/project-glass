@@ -3,6 +3,7 @@ import {
   Context,
   Deferred,
   Effect,
+  Fiber,
   Layer,
   Option,
   Queue,
@@ -17,6 +18,7 @@ import { WriteLock } from "../writeLock"
 import { Journal } from "./Journal"
 import {
   failedToolCall,
+  GlassToolOffer,
   type GlassToolsAccess,
   HostReplaced,
   newHostToken,
@@ -25,6 +27,7 @@ import {
 
 interface RelayingThread {
   readonly threadId: string
+  readonly lead: boolean
   readonly runningTurn: Effect.Effect<string | null>
 }
 
@@ -63,20 +66,23 @@ export const lostConnection = failedToolCall(
 
 const offers = WriteLock.single("HostGlassTools.offer")
 
-const encodeTools = Schema.encodeSync(Schema.fromJsonString(Schema.Array(McpSchema.Tool)))
+const encodeOffer = Schema.encodeSync(Schema.fromJsonString(GlassToolOffer))
+
+const leadIsAsking = () => {
+  const fiber = Fiber.getCurrent()
+
+  return (
+    fiber !== undefined &&
+    Option.exists(Context.getOption(fiber.context, RelayedThread), ({ lead }) => lead)
+  )
+}
 
 export class HostGlassTools extends Context.Service<
   HostGlassTools,
   {
     readonly listening: (port: number) => Effect.Effect<void>
-    readonly offer: (
-      host: string,
-      tools: ReadonlyArray<McpSchema.Tool>,
-    ) => Effect.Effect<void, HostReplaced>
-    readonly access: (
-      threadId: string,
-      runningTurn: Effect.Effect<string | null>,
-    ) => Effect.Effect<GlassToolsAccess, never, Scope.Scope>
+    readonly offer: (host: string, offer: GlassToolOffer) => Effect.Effect<void, HostReplaced>
+    readonly access: (thread: RelayingThread) => Effect.Effect<GlassToolsAccess, never, Scope.Scope>
     readonly authenticate: (bearer: Redacted.Redacted) => Option.Option<RelayCredential>
     readonly call: (
       threadId: string,
@@ -101,8 +107,9 @@ export class HostGlassTools extends Context.Service<
       const credentials = new Map<string, RelayCredential>()
       const pending = new Map<string, Pending>()
       let watcher: Watcher | null = null
-      let offered = encodeTools([])
+      let offered = encodeOffer({ tools: [], leadsOnly: [] })
       let visible = new Set<string>()
+      let leadsOnly = new Set<string>()
 
       const failPending = (matches: (waiting: Pending) => boolean) =>
         Effect.forEach(
@@ -147,7 +154,10 @@ export class HostGlassTools extends Context.Service<
       const register = (tool: McpSchema.Tool) =>
         server.addTool({
           tool,
-          annotations: Context.make(McpSchema.EnabledWhen, () => visible.has(tool.name)),
+          annotations: Context.make(
+            McpSchema.EnabledWhen,
+            () => visible.has(tool.name) && (!leadsOnly.has(tool.name) || leadIsAsking()),
+          ),
           handle: relayed(tool.name),
         })
 
@@ -163,36 +173,36 @@ export class HostGlassTools extends Context.Service<
 
       return HostGlassTools.of({
         listening: (listened) => Deferred.succeed(port, listened).pipe(Effect.asVoid),
-        offer: (offeredTo, tools) => {
+        offer: (offeredTo, offer) => {
           if (offeredTo !== host) return Effect.fail(new HostReplaced())
 
-          const encoded = encodeTools(tools)
+          const encoded = encodeOffer(offer)
 
           return offers.step({
             check: Effect.sync(() => encoded !== offered),
             save: (changed) =>
               changed
-                ? Effect.forEach(tools, register, { concurrency: 1, discard: true })
+                ? Effect.forEach(offer.tools, register, { concurrency: 1, discard: true })
                 : Effect.void,
             apply: (changed) =>
               Effect.suspend(() => {
                 if (!changed) return Effect.void
 
-                visible = new Set(tools.map(({ name }) => name))
+                visible = new Set(offer.tools.map(({ name }) => name))
+                leadsOnly = new Set(offer.leadsOnly)
                 offered = encoded
 
                 return server.notifications["notifications/tools/list_changed"]({})
               }),
           })
         },
-        access: (threadId, runningTurn) =>
+        access: (thread) =>
           Effect.acquireRelease(
             Effect.sync(() => {
               const bearer = newHostToken()
 
               credentials.set(digest(bearer), {
-                threadId,
-                runningTurn,
+                ...thread,
                 ownedSessions: new Set(),
               })
 
@@ -200,7 +210,7 @@ export class HostGlassTools extends Context.Service<
             }),
             (bearer) =>
               Effect.sync(() => credentials.delete(digest(bearer))).pipe(
-                Effect.andThen(failPending((waiting) => waiting.threadId === threadId)),
+                Effect.andThen(failPending((waiting) => waiting.threadId === thread.threadId)),
               ),
           ).pipe(
             Effect.flatMap((bearer) =>

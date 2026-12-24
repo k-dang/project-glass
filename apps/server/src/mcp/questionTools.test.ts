@@ -11,9 +11,6 @@ import { eventually } from "../../test/eventually"
 import { inboxWhen, requestsOf } from "../../test/inboxWhen"
 import { eventsTool } from "../../test/pullRequestUpdates"
 import {
-  calledBy,
-  callsIn,
-  callsSettled,
   type Fixture,
   glassCall,
   leadWithAThread,
@@ -142,12 +139,18 @@ describe("A Lead answering its Threads' Questions", () => {
 
         const late = yield* fromLead(answering(asking.id, question.requestId, onlySourceFiles))
 
-        const ordinary = yield* f.start(answering(asking.id, question.requestId, onlySourceFiles))
-        const [fromOrdinary] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
+        const ordinary = yield* f.start()
+
+        const fromOrdinary = yield* f.pastTheHost(ordinary.id, "answer_thread_question", {
+          threadId: asking.id,
+          requestId: question.requestId,
+          answers: onlySourceFiles,
+        })
+
         const notStarted = yield* fromLead(answering(ordinary.id, "any", onlySourceFiles))
 
         assert.deepStrictEqual(
-          [misfit, late, calledBy(fromOrdinary), notStarted],
+          [misfit, late, fromOrdinary, notStarted],
           [
             {
               status: "failed",
