@@ -1,4 +1,4 @@
-import { jobFailure } from "@glass/contracts"
+import { jobFailure, shortSha } from "@glass/contracts"
 import { cn } from "cn"
 import {
   Clock,
@@ -17,7 +17,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { closedReason, failureOf } from "./AgentReviewCard"
 import { Elapsed } from "./Elapsed"
 import { plural } from "./plural"
-import { ShortSha } from "./shortSha"
 import type { TourReading } from "./tourReading"
 import type { AgentReviewControls } from "./useAgentReview"
 import type { useTour } from "./useTour"
@@ -225,7 +224,8 @@ const describe = ({ status, saved, closed }: AgentJob) => {
       state: <span className="text-modified">Outdated</span>,
       note: (
         <>
-          Written for head <ShortSha sha={saved.outdatedHead} />
+          Written for head{" "}
+          <code className="font-mono text-foreground">{shortSha(saved.outdatedHead)}</code>
         </>
       ),
     }
@@ -280,14 +280,14 @@ function JobRow(props: { job: AgentJob }) {
         )}
       </div>
       {note !== null && (
-        <div
+        <p
           className={cn(
             "pl-5.5 text-xs break-words",
             job.status.type === "failed" ? "text-destructive" : "text-muted-foreground",
           )}
         >
           {note}
-        </div>
+        </p>
       )}
     </li>
   )
