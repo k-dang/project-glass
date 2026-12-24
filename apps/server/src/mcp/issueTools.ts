@@ -4,8 +4,8 @@ import {
   type IssueReadyPullRequest,
   IssueStanding,
   IssueTitle,
-  referenceKey,
   referenceText,
+  sameReference,
 } from "@glass/contracts"
 import { Context, Effect, Predicate, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
@@ -14,6 +14,8 @@ import { ThreadPullRequests } from "../ThreadPullRequests"
 import { Threads } from "../Threads"
 import { acting, callingLead, explained, first, GlassToolFailure } from "./glassTools"
 import { forLeadsAndTheGlobalChat } from "./toolAudience"
+
+const FULL_COMMIT = /^[0-9a-f]{40}$/
 
 const IssueNumber = Schema.Int.annotate({
   description: "The Issue's number among your Issues, from file_issue.",
@@ -55,7 +57,7 @@ const ChangeIssue = Tool.make("change_issue", {
 
 const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   description:
-    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
   parameters: Schema.Struct({
     number: IssueNumber,
     standing: IssueStanding.annotate({
@@ -93,25 +95,13 @@ export const IssueToolHandlers = IssueTools.toLayer(
       number: number,
       { pullRequest, head }: IssueReadyPullRequest,
     ) {
-      yield* issues.find(leadId, number).pipe(Effect.mapError(explained))
-
+      const issue = yield* issues.find(leadId, number).pipe(Effect.mapError(explained))
+      const listed = yield* first(threadPullRequests.watch()).pipe(Effect.mapError(explained))
       const reference = referenceText(pullRequest)
 
-      const [started, listed] = yield* Effect.all(
-        [first(threads.watch()), first(threadPullRequests.watch())],
-        { concurrency: "unbounded" },
-      ).pipe(Effect.mapError(explained))
-
-      const working = new Set(
-        started
-          .filter(({ startedBy, issue }) => startedBy === leadId && issue === number)
-          .map(({ id }) => id),
-      )
-
-      const found = listed.find(
-        ({ threadId, ref }) =>
-          working.has(threadId) && referenceKey(ref) === referenceKey(pullRequest),
-      )
+      const found = issue.pullRequests.some((ref) => sameReference(ref, pullRequest))
+        ? listed.find(({ ref }) => sameReference(ref, pullRequest))
+        : undefined
 
       if (found === undefined)
         return yield* new GlassToolFailure({
@@ -123,18 +113,18 @@ export const IssueToolHandlers = IssueTools.toLayer(
           message: `${reference} has already ${Predicate.isTagged(found.state, "Merged") ? "merged" : "closed"}, so it can't be ready for the user.`,
         })
 
-      const current = found.state.head
-
-      if (current === head) return {}
-
-      if (current?.startsWith(head))
+      if (!FULL_COMMIT.test(head))
         return yield* new GlassToolFailure({
-          message: `"${head}" is a shortened commit. Name the full head commit you checked, as read_pull_request returns it in revision.head.`,
+          message: `"${head}" isn't a full commit. Name all 40 characters of the head commit you checked, as read_pull_request returns it in revision.head.`,
         })
 
-      return {
-        note: `${reference} doesn't show as ready yet: ${current === null ? "Glass hasn't read its head commit" : `the head commit Glass last read is ${current}`}, and you named ${head}. If read_pull_request still returns ${head}, it shows once Glass catches up. Otherwise check the PR again and name its current head.`,
-      }
+      const current = found.state.head
+
+      return current === head
+        ? {}
+        : {
+            note: `${reference} doesn't show as ready yet: ${current === null ? "Glass hasn't read its head commit" : `the head commit Glass last read is ${current}`}, and you named ${head}. If read_pull_request still returns ${head}, it shows once Glass catches up. Otherwise check the PR again and name its current head.`,
+          }
     })
 
     return IssueTools.of({

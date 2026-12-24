@@ -208,8 +208,7 @@ function Home(props: LeadWork) {
   const { lead, issues, started, notes, show } = props
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
   const standingOf = useAtomValue(standingsAtom)
-  const pullRequestsOf = useAtomValue(leadPullRequestsAtom(lead.id))
-  const openPullRequests = pullRequestsOf(issues, started).filter(isOpen)
+  const openPullRequests = useAtomValue(leadPullRequestsAtom)(issues, started).filter(isOpen)
   const working = started.filter(({ id }) => isBusy(standingOf(id)))
   const titleOf = (number: number | null) => issues.find((issue) => issue.number === number)?.title
 
@@ -292,10 +291,10 @@ function Home(props: LeadWork) {
 function IssueRow(
   props: LeadWork & { grouped: GroupedIssue; nameOf: (ref: PullRequestRef) => string },
 ) {
-  const { lead, started, now, show, grouped, nameOf } = props
+  const { started, now, show, grouped, nameOf } = props
   const { issue, group, ask } = grouped
 
-  const pullRequests = useAtomValue(leadPullRequestsAtom(lead.id))(
+  const pullRequests = useAtomValue(leadPullRequestsAtom)(
     [issue],
     started.filter((thread) => thread.issue === issue.number),
   )
@@ -360,7 +359,7 @@ function IssuesPage(props: LeadWork) {
 }
 
 function PullRequestsPage({ lead, issues, started }: LeadWork) {
-  const all = useAtomValue(leadPullRequestsAtom(lead.id))(issues, started)
+  const all = useAtomValue(leadPullRequestsAtom)(issues, started)
 
   if (all.length === 0) return <Empty>No pull requests yet.</Empty>
 
@@ -409,7 +408,7 @@ function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlac
   const { issue, group, ask } = props.grouped
   const look = issueLooks[group]
   const threads = started.filter((thread) => thread.issue === issue.number)
-  const pullRequests = useAtomValue(leadPullRequestsAtom(lead.id))([issue], threads)
+  const pullRequests = useAtomValue(leadPullRequestsAtom)([issue], threads)
   const title = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {

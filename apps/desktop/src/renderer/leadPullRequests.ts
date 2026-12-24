@@ -4,6 +4,7 @@ import {
   type PullRequestRef,
   referenceKey,
   repositoryKey,
+  sameReference,
   type Thread,
   type ThreadPullRequestState,
 } from "@glass/contracts"
@@ -20,7 +21,7 @@ import {
   type StatusLabel,
 } from "./status"
 import { isOpen } from "./ThreadPullRequest"
-import { leadIssuesAtom, pullRequestsOfThreadAtom } from "./threadsArea"
+import { pullRequestsOfThreadAtom } from "./threadsArea"
 
 export const readyLook: StatusLabel = { ...checksLabels.passing, label: "Ready for you" }
 
@@ -73,56 +74,62 @@ export const inOrder: Order.Order<LeadPullRequest> = Order.combineAll([
   Order.mapInput(Order.flip(Order.Number), ({ ref }: LeadPullRequest) => ref.number),
 ])
 
-export const leadPullRequestsAtom = Atom.family((leadId: string) =>
-  Atom.make((get) => {
-    const pullRequestsOf = get(pullRequestsOfThreadAtom)
+const checkedByLead = (
+  issues: ReadonlyArray<Issue>,
+  ref: PullRequestRef,
+  { head }: PullRequestOpen,
+) =>
+  issues.some(
+    ({ standing }) =>
+      Predicate.isTagged(standing, "InProgress") &&
+      standing.ready !== undefined &&
+      standing.ready.head === head &&
+      sameReference(standing.ready.pullRequest, ref),
+  )
 
-    const checked = get(leadIssuesAtom(leadId)).flatMap(({ standing }) =>
-      Predicate.isTagged(standing, "InProgress") && standing.ready !== undefined
-        ? [standing.ready]
-        : [],
+export const leadPullRequestsAtom = Atom.make((get) => {
+  const pullRequestsOf = get(pullRequestsOfThreadAtom)
+
+  const workedOn = new Set(
+    Array.from(get(busyThreadsAtom))
+      .flatMap(pullRequestsOf)
+      .map(({ ref }) => referenceKey(ref)),
+  )
+
+  const statusOf = (
+    issues: ReadonlyArray<Issue>,
+    ref: PullRequestRef,
+    state: ThreadPullRequestState,
+  ) =>
+    Match.valueTags(state, {
+      Open: (open) =>
+        openStatus(open, {
+          threadIsWorking: workedOn.has(referenceKey(ref)),
+          leadChecked: checkedByLead(issues, ref, open),
+        }),
+      Merged: () => mergedLabel,
+      Closed: () => closedLabel,
+    })
+
+  return (
+    issues: ReadonlyArray<Issue>,
+    threads: ReadonlyArray<Thread>,
+  ): ReadonlyArray<LeadPullRequest> => {
+    const kept = issues.flatMap(({ pullRequests, title }) =>
+      pullRequests.map((ref) => ({ ref, title, state: null })),
     )
 
-    const workedOn = new Set(
-      Array.from(get(busyThreadsAtom))
-        .flatMap(pullRequestsOf)
-        .map(({ ref }) => referenceKey(ref)),
+    const known = threads.flatMap(({ id }) => pullRequestsOf(id))
+    const unique = new Map([...kept, ...known].map((one) => [referenceKey(one.ref), one]))
+
+    return Arr.sort(
+      Array.from(unique.values(), ({ ref, title, state }) => ({
+        ref,
+        title,
+        state,
+        status: state && statusOf(issues, ref, state),
+      })),
+      inOrder,
     )
-
-    const statusOf = (ref: PullRequestRef, state: ThreadPullRequestState) =>
-      Match.valueTags(state, {
-        Open: (open) =>
-          openStatus(open, {
-            threadIsWorking: workedOn.has(referenceKey(ref)),
-            leadChecked: checked.some(
-              ({ pullRequest, head }) =>
-                referenceKey(pullRequest) === referenceKey(ref) && head === open.head,
-            ),
-          }),
-        Merged: () => mergedLabel,
-        Closed: () => closedLabel,
-      })
-
-    return (
-      issues: ReadonlyArray<Issue>,
-      threads: ReadonlyArray<Thread>,
-    ): ReadonlyArray<LeadPullRequest> => {
-      const kept = issues.flatMap(({ pullRequests, title }) =>
-        pullRequests.map((ref) => ({ ref, title, state: null })),
-      )
-
-      const known = threads.flatMap(({ id }) => pullRequestsOf(id))
-      const unique = new Map([...kept, ...known].map((one) => [referenceKey(one.ref), one]))
-
-      return Arr.sort(
-        Array.from(unique.values(), ({ ref, title, state }) => ({
-          ref,
-          title,
-          state,
-          status: state && statusOf(ref, state),
-        })),
-        inOrder,
-      )
-    }
-  }),
-)
+  }
+})

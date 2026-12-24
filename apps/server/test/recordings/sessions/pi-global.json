@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-19-19-562Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-46-00-244Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798154359659,
+              "timestamp": 1798155960447,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -201,7 +201,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1192,7 +1192,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798154359659,
+              "timestamp": 1798155960447,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -1288,7 +1288,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -2283,7 +2283,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1798154359657
+              "timestamp": 1798155960445
             }
           }
         },
@@ -2298,7 +2298,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1798154359657
+              "timestamp": 1798155960445
             }
           }
         },
@@ -2326,7 +2326,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798154359694
+              "timestamp": 1798155960479
             }
           }
         },
@@ -2445,7 +2445,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798154359694,
+              "timestamp": 1798155960479,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 10,
@@ -2467,7 +2467,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "f7c59ebe-dbcd-415e-8bf0-e6e88db0adf0",
+            "id": "fb281642-39ad-4bbb-ad07-1a4bc8c5501f",
             "method": "select",
             "title": "Which greeting?",
             "options": ["Hi", "Hello"]
@@ -2476,7 +2476,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "f7c59ebe-dbcd-415e-8bf0-e6e88db0adf0",
+            "id": "fb281642-39ad-4bbb-ad07-1a4bc8c5501f",
             "value": "Hello"
           }
         },
@@ -2512,7 +2512,7 @@
               ],
               "isError": false,
               "durationMs": 2,
-              "timestamp": 1798154359709
+              "timestamp": 1798155960494
             }
           }
         },
@@ -2531,7 +2531,7 @@
               ],
               "isError": false,
               "durationMs": 2,
-              "timestamp": 1798154359709
+              "timestamp": 1798155960494
             }
           }
         },
@@ -2569,7 +2569,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798154359694,
+              "timestamp": 1798155960479,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 10,
@@ -2588,7 +2588,7 @@
                 ],
                 "isError": false,
                 "durationMs": 2,
-                "timestamp": 1798154359709
+                "timestamp": 1798155960494
               }
             ]
           }
@@ -2622,7 +2622,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798154359713
+              "timestamp": 1798155960497
             }
           }
         },
@@ -2726,7 +2726,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798154359713,
+              "timestamp": 1798155960497,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2763,7 +2763,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798154359713,
+              "timestamp": 1798155960497,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2780,7 +2780,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798154359659,
+                "timestamp": 1798155960447,
                 "toolsAdded": [
                   {
                     "name": "glass_ask_user",
@@ -2876,7 +2876,7 @@
                   },
                   {
                     "name": "mcp__glass__say_where_issue_stands",
-                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3871,7 +3871,7 @@
                     "text": "Ask me which greeting I prefer."
                   }
                 ],
-                "timestamp": 1798154359657
+                "timestamp": 1798155960445
               },
               {
                 "role": "assistant",
@@ -3904,7 +3904,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798154359694,
+                "timestamp": 1798155960479,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 10,
@@ -3922,7 +3922,7 @@
                 ],
                 "isError": false,
                 "durationMs": 2,
-                "timestamp": 1798154359709
+                "timestamp": 1798155960494
               },
               {
                 "role": "assistant",
@@ -3950,7 +3950,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798154359713,
+                "timestamp": 1798155960497,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 3,
@@ -4001,7 +4001,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-19-19-562Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-46-00-244Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

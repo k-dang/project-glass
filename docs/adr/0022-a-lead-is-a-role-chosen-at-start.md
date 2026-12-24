@@ -31,7 +31,10 @@ no recorded ruling on a Thread's work. What "done" means is the Lead's judgement
 words when it tells the user an Issue needs them. An Issue needs the user only for a decision or an
 answer. A PR that is ready to merge is neither, since it may still wait for other people's reviews: its
 Issue stays in progress, the Lead says in its reply that the PR is ready, and the user merges it from its
-page or on GitHub. When it merges or closes, the Lead gets an Update and decides what that means for the
+page or on GitHub. The Lead also names the PR on the Issue as ready, with the head commit it checked, so its
+side panel can list it as ready for the user without asking anything of them. Only the head counts: a new
+commit needs a new check, but a merge to the base branch would withdraw every PR at once. An open PR the
+Lead hasn't checked says so, however green it is. When it merges or closes, the Lead gets an Update and decides what that means for the
 Issue.
 
 The user names a Lead and describes its area in ordinary conversation. The Lead writes a short

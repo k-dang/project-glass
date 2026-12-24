@@ -265,12 +265,20 @@ describe("A Lead's Issues", () => {
       const { pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7)
 
       const ref = new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 })
+      const head = "7".repeat(40)
+      const newer = "8".repeat(40)
 
-      const naming = (number: number, head: string) =>
+      pullRequest.push({ head: { sha: head, files: {} } })
+      yield* f.client.ListPullRequests()
+      yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
+        listed.some(({ state }) => Predicate.isTagged(state, "Open") && state.head === head),
+      )
+
+      const naming = (number: number, commit: string) =>
         fromLead(
           sayingWhereIssueStands(
             number,
-            IssueInProgress.make({ ready: { pullRequest: ref, head } }),
+            IssueInProgress.make({ ready: { pullRequest: ref, head: commit } }),
           ),
         )
 
@@ -278,23 +286,26 @@ describe("A Lead's Issues", () => {
         Effect.map((issues) => issues.find(({ number }) => number === 1)?.standing),
       )
 
-      const named = decodeStood(yield* naming(1, "h7"))
+      const named = decodeStood(yield* naming(1, head))
       assert.isUndefined(named.note)
       assert.deepStrictEqual(
         yield* standing,
-        IssueInProgress.make({ ready: { pullRequest: ref, head: "h7" } }),
+        IssueInProgress.make({ ready: { pullRequest: ref, head } }),
       )
 
-      const shortened = yield* naming(1, "h")
+      const shortened = yield* naming(1, newer.slice(0, 7))
       assert.equal(shortened.status, "failed")
-      assert.include(shortened.text, "is a shortened commit")
+      assert.include(shortened.text, "isn't a full commit")
 
-      const elsewhere = yield* naming(2, "h7")
+      const elsewhere = yield* naming(2, head)
       assert.equal(elsewhere.status, "failed")
       assert.include(elsewhere.text, "isn't the PR of any Thread working on Issue 2")
 
-      const unmatched = decodeStood(yield* naming(1, "h8"))
-      assert.include(unmatched.note, "the head commit Glass last read is h7, and you named h8")
+      const unmatched = decodeStood(yield* naming(1, newer))
+      assert.include(
+        unmatched.note,
+        `the head commit Glass last read is ${head}, and you named ${newer}`,
+      )
 
       yield* fromLead(sayingWhereIssueStands(1, IssueInProgress.make({})))
       assert.deepStrictEqual(yield* standing, IssueInProgress.make({}))
@@ -305,7 +316,7 @@ describe("A Lead's Issues", () => {
         listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
       )
 
-      const merged = yield* naming(1, "h7")
+      const merged = yield* naming(1, head)
       assert.equal(merged.status, "failed")
       assert.include(merged.text, "has already merged")
       assert.deepStrictEqual(yield* standing, IssueInProgress.make({}))
