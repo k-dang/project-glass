@@ -2,67 +2,117 @@ import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { InboxIssue, IssueNeedsYou } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { DateTime, Exit, Predicate } from "effect"
+import { DateTime, Exit, Match, Predicate } from "effect"
+import { Atom } from "effect/reactivity"
 import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp } from "lucide-react"
 import { use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
+import { AnswerDraftsContext, useAnswerDraft } from "./answerDraft"
+import { Backend, backendRuntime } from "./backend"
 import { IssueLinks } from "./glassLinks"
+import { inboxDraftsAtom } from "./inboxDrafts"
+import { issueAskKey } from "./inboxItem"
 import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
-import { RequestCard } from "./RequestCard"
+import { problemText, settledProblem } from "./problems"
+import { OwnAnswer, RequestCard } from "./RequestCard"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
-import { sendMessageAtom } from "./threadsArea"
 import { useSelectedKey } from "./useSelectedKey"
 
-export function IssueReplies({
-  issue,
-  choices,
-  inInbox = false,
-}: {
-  issue: InboxIssue
-  choices: ReadonlyArray<string>
-  inInbox?: boolean
-}) {
-  const atom = sendMessageAtom(issue.lead.id)
-  const sending = useAtomValue(atom).waiting
+const answerIssueAtom = Atom.family((_askKey: string) =>
+  backendRuntime.fn(({ leadId, message }: { leadId: string; message: string }) =>
+    Backend.use((backend) =>
+      backend.SendMessage({ threadId: leadId, message, images: [], feedback: [] }),
+    ),
+  ),
+)
+
+export function IssueReplies({ issue }: { issue: InboxIssue }) {
+  const { lead, number, reason } = issue
+  const askKey = issueAskKey(issue)
+  const since = DateTime.toEpochMillis(issue.since)
+  const atom = answerIssueAtom(askKey)
+  const result = useAtomValue(atom)
+  const problem = settledProblem(result)
   const send = useAtomSet(atom, { mode: "promiseExit" })
-  const [sent, setSent] = useState<string | null>(null)
+  const [draft, update] = useAnswerDraft(askKey)
+  const [sent, setSent] = useState<{ shown: string; since: number } | null>(null)
+  const typed = draft.text[0] ?? ""
+  const answer = typed.trim()
 
-  const choose = async (choice: string) => {
-    const result = await send({
-      message: Predicate.isTagged(issue.reason, "Stalled")
-        ? `Please revisit Issue ${issue.number} and update where it stands.`
-        : `For Issue ${issue.number}, I choose ${choice}`,
-      images: [],
-      feedback: [],
-    })
+  const reply = async (shown: string, message: string) => {
+    const exit = await send({ leadId: lead.id, message })
 
-    if (Exit.isSuccess(result)) setSent(choice)
+    if (Exit.isFailure(exit)) return
+
+    update({ chosen: [], text: [] })
+    setSent({ shown, since })
   }
 
-  if (sent !== null)
+  if (sent?.since === since)
     return (
-      <output className="mt-2 block text-xs text-muted-foreground">
-        Sent {sent} to {issue.lead.name}
+      <output className="mt-2 block text-xs break-words text-muted-foreground">
+        Sent <span className="inline-block max-w-3/5 truncate align-bottom">{sent.shown}</span> to{" "}
+        {lead.name}
       </output>
     )
 
+  const replies = Match.valueTags(reason, {
+    NeedsYou: ({ choices }) =>
+      [...new Set(choices)].map((label) => ({
+        label,
+        message: `For Issue ${number}, I choose ${label}`,
+      })),
+    Stalled: () => [
+      { label: "Ask again", message: `Please revisit Issue ${number} and update where it stands.` },
+    ],
+  })
+
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      {[...new Set(choices)].map((choice) => (
-        <Button
-          key={choice}
-          size="sm"
-          variant="outline"
-          className="h-auto min-h-7 whitespace-normal break-words"
-          disabled={sending}
-          onClick={() => choose(choice)}
+    <div className="mt-2 flex flex-col gap-2">
+      {replies.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {replies.map(({ label, message }) => (
+            <Button
+              key={label}
+              size="sm"
+              variant="outline"
+              className="h-auto min-h-7 whitespace-normal break-words"
+              disabled={result.waiting}
+              onClick={() => reply(label, message)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
+      {Predicate.isTagged(reason, "NeedsYou") && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            void reply(answer, `For Issue ${number}: ${answer}`)
+          }}
         >
-          {choice}
-        </Button>
-      ))}
-      {!inInbox && <span className="text-xs text-muted-foreground">or reply below</span>}
+          <ConfirmationActions>
+            <OwnAnswer
+              hasChoices={replies.length > 0}
+              typed={typed}
+              readOnly={result.waiting}
+              onType={(text) => update({ ...draft, text: [text] })}
+            />
+            <ConfirmationAction type="submit" disabled={result.waiting || answer === ""}>
+              Answer
+            </ConfirmationAction>
+          </ConfirmationActions>
+        </form>
+      )}
+      {problem !== null && (
+        <p role="alert" className="text-xs text-destructive">
+          {problemText(problem)}
+        </p>
+      )}
     </div>
   )
 }
@@ -81,22 +131,13 @@ function IssueAsk({ issue, needs }: { issue: InboxIssue; needs: typeof IssueNeed
         Issue {number} · {title}
       </Button>
       <p className="text-muted-foreground break-words">{needs.what}</p>
-      {needs.choices ? (
-        <IssueReplies
-          key={DateTime.toEpochMillis(issue.since)}
-          issue={issue}
-          choices={needs.choices}
-        />
-      ) : (
-        <p className="mt-1 text-xs text-muted-foreground">
-          Reply to {issue.lead.name} in the message box below.
-        </p>
-      )}
+      <IssueReplies key={issueAskKey(issue)} issue={issue} />
     </div>
   )
 }
 
 export function LeadDock({ leadId }: { leadId: string }) {
+  const drafts = useAtomValue(inboxDraftsAtom)
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(leadId))
   const [minimised, setMinimised] = useAtom(minimisedAtom(leadId))
   const keys = asks.map((ask) => ask.key)
@@ -157,7 +198,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
           keepMounted
           className="flex max-h-[max(38vh,18rem)] flex-col overflow-y-auto px-3 pb-3"
         >
-          {requests.map(({ key, thread, part }) => (
+          {requests.map(({ key, conversation, thread, part }) => (
             <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
               <div className="mb-2 flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                 <Link
@@ -170,13 +211,17 @@ export function LeadDock({ leadId }: { leadId: string }) {
                 {thread.issue !== null && <span>Issue {thread.issue}</span>}
               </div>
               <ThreadAtomsContext value={threadAtoms(thread.id)}>
-                <RequestCard part={part} flat className="min-h-0" />
+                <AnswerDraftsContext value={{ conversation, drafts }}>
+                  <RequestCard part={part} flat className="min-h-0" />
+                </AnswerDraftsContext>
               </ThreadAtomsContext>
             </div>
           ))}
-          {issues.map(({ key, issue, needs }) => (
+          {issues.map(({ key, conversation, issue, needs }) => (
             <div key={key} hidden={key !== current.key} className="shrink-0">
-              <IssueAsk issue={issue} needs={needs} />
+              <AnswerDraftsContext value={{ conversation, drafts }}>
+                <IssueAsk issue={issue} needs={needs} />
+              </AnswerDraftsContext>
             </div>
           ))}
         </CollapsibleContent>

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { Issue, IssueNeedsYou, Thread } from "@glass/contracts"
+import { Issue, IssueNeedsYou, Thread, ThreadError } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Effect } from "effect"
+import { DateTime, Deferred, Effect } from "effect"
 import { expect, it } from "vite-plus/test"
 import { seedIssues, seedThreads } from "../../test/testBackend"
 import { threadFields } from "../../test/thread"
@@ -15,13 +15,13 @@ const lead = new Thread({
   lead: { mark: "compass" },
 })
 
-const decision = (number: number, title: string) =>
+const decision = (number: number, title: string, choices?: ReadonlyArray<string>) =>
   new Issue({
     leadId: lead.id,
     number,
     title,
     description: `${title}, as the user asked.`,
-    standing: IssueNeedsYou.make({ what: "Pick a greeting" }),
+    standing: IssueNeedsYou.make({ what: "Pick a greeting", ...(choices && { choices }) }),
     pullRequests: [],
     changedAt: DateTime.makeUnsafe(`2026-10-26T12:0${number}:00Z`),
   })
@@ -62,4 +62,65 @@ it("stays minimised for its Lead after you leave, and opens on the request you l
 
   await user.click(again.getByRole("button", { name: "Needs you" }))
   expect(await again.findByRole("button", { name: /Greet in Dutch/ })).toBeTruthy()
+})
+
+it("answers Issues in the user's own words, with or without choices, keeping a draft while stepping, after a failed send, and when you leave the Lead", async () => {
+  const messages: string[] = []
+  const arrived = Effect.runSync(Deferred.make<void>())
+  let offline = true
+
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        seedThreads([lead]),
+        seedIssues([
+          decision(1, "Greet in French", ["Bonjour", "Salut"]),
+          decision(2, "Greet in Dutch"),
+        ]),
+      ]),
+      handlers: {
+        SendMessage: ({ threadId, message }) =>
+          Effect.suspend(() => {
+            if (offline) return Effect.fail(new ThreadError({ message: "The disk is full." }))
+            messages.push(`${threadId} ${message}`)
+
+            return Deferred.await(arrived)
+          }),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  const orOwnWords = { name: "Or answer in your own words" }
+  await user.type(await dock.findByRole("textbox", orOwnWords), "Coucou")
+  await user.click(dock.getByRole("button", { name: "Next request" }))
+
+  const open = dock.getByRole("textbox", { name: "Your answer" })
+  await user.type(open, " {Enter}")
+  expect(dock.getByRole("button", { name: "Answer" })).toHaveProperty("disabled", true)
+  await user.type(open, "Hoi{Enter}")
+  expect((await dock.findByRole("alert")).textContent).toContain("The disk is full.")
+  expect(screen.getAllByText(/The disk is full/)).toHaveLength(1)
+  expect(open).toHaveProperty("value", " Hoi")
+
+  offline = false
+  await user.type(open, "{Enter}")
+  await waitFor(() => expect(messages).toHaveLength(1))
+  await user.type(open, " Hallo")
+  expect(open).toHaveProperty("value", " Hoi")
+  Effect.runSync(Deferred.succeed(arrived, undefined))
+  expect((await dock.findByRole("status")).textContent).toBe("Sent Hoi to Desktop")
+
+  await user.click(dock.getByRole("button", { name: "Previous request" }))
+  await user.click(screen.getByRole("link", { name: "Dashboard" }))
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull())
+  window.history.back()
+
+  const again = within(await screen.findByRole("region", { name: "Lead requests" }))
+  expect(await again.findByRole("textbox", orOwnWords)).toHaveProperty("value", "Coucou")
+  await user.click(again.getByRole("button", { name: "Answer" }))
+  await waitFor(() =>
+    expect(messages).toEqual(["lead-1 For Issue 2: Hoi", "lead-1 For Issue 1: Coucou"]),
+  )
 })
