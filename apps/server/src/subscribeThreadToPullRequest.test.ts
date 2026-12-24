@@ -27,7 +27,12 @@ it.effect("leaves no Subscription when the Thread settles while Glass finds what
                 ref,
                 url: "https://github.com/glass-demo/greeter/pull/7",
                 title: "Greet by name",
-                state: PullRequestOpen.make({ checks: "failing" }),
+                state: PullRequestOpen.make({
+                  checks: "failing",
+                  isDraft: false,
+                  mergeConflict: false,
+                  changesRequested: false,
+                }),
               }),
             ]),
         }),

@@ -23,7 +23,14 @@ export class PullRequestSummary extends Schema.Class<PullRequestSummary>("PullRe
   updatedAt: Schema.DateTimeUtcFromString,
 }) {}
 
-export const PullRequestOpen = Schema.TaggedStruct("Open", { checks: Checks })
+export const PullRequestOpen = Schema.TaggedStruct("Open", {
+  checks: Checks,
+  isDraft: Schema.Boolean,
+  mergeConflict: Schema.NullOr(Schema.Boolean),
+  changesRequested: Schema.Boolean,
+})
+
+export type PullRequestOpen = typeof PullRequestOpen.Type
 
 export const PullRequestMerged = Schema.TaggedStruct("Merged", {
   mergedAt: Schema.DateTimeUtcFromString,

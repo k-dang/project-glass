@@ -365,6 +365,8 @@ export class PullRequestMirror extends Context.Service<
 
                 const read = ofSubscribed.get(pr.id)
                 const latest = read?.attention ?? attention.get(pr.id)
+                const bothRead = observed !== undefined && latest !== undefined
+                const known = latest ?? pr.attention
 
                 const details =
                   read === undefined
@@ -380,7 +382,10 @@ export class PullRequestMirror extends Context.Service<
                     ...pr,
                     head: observed?.head ?? pr.head,
                     checks: observed?.checks ?? pr.checks,
-                    attention: latest ?? pr.attention,
+                    attention: known && {
+                      ...known,
+                      mergeConflict: bothRead ? known.mergeConflict : null,
+                    },
                     details: subscribedIds.has(pr.id) ? details : null,
                   },
                 ]

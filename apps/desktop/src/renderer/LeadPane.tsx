@@ -5,7 +5,6 @@ import {
   type PullRequestRef,
   referenceKey,
   type Thread,
-  type ThreadPullRequestState,
 } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
@@ -33,6 +32,7 @@ import {
   pickedRequestAtom,
   minimisedAtom,
 } from "./leadRequests"
+import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { LeadText, PreviewToggle } from "./LeadText"
 import { issueName, issueThreadsLabel, type LeadThread, leadRow, ThreadLines } from "./Leads"
@@ -47,14 +47,13 @@ import {
   waitingLook,
   workingLook,
 } from "./standing"
-import type { StatusLabel } from "./status"
-import { isOpen, pullRequestStatus, PullRequestStatusIcon } from "./ThreadPullRequest"
+import { StatusIcon, type StatusLabel } from "./status"
+import { isOpen } from "./ThreadPullRequest"
 import {
   leadIssuesAtom,
   type LeadPage,
   type LeadPlace,
   leadPlaceAtom,
-  pullRequestsOfThreadAtom,
   removeThread,
   threadsAtom,
 } from "./threadsArea"
@@ -76,74 +75,60 @@ const issueLooks: Record<IssueGroup, StatusLabel> = {
 
 const issueGroups: ReadonlyArray<IssueGroup> = ["Needs you", "In progress", "Done"]
 
-interface LeadPullRequest {
-  readonly ref: PullRequestRef
-  readonly title: string
-  readonly state: ThreadPullRequestState | null
-}
-
-type PullRequestsOf = (threadId: string) => ReadonlyArray<LeadPullRequest>
-
-const leadPullRequests = (
-  pullRequestsOf: PullRequestsOf,
-  issues: ReadonlyArray<Issue>,
-  threads: ReadonlyArray<Thread>,
-): ReadonlyArray<LeadPullRequest> => {
-  const known = threads.flatMap(({ id }) => pullRequestsOf(id))
-
-  const kept = issues.flatMap(({ pullRequests, title }) =>
-    pullRequests.map((ref) => ({ ref, title, state: null })),
-  )
-
-  const unique = new Map<string, LeadPullRequest>(
-    [...kept, ...known].map((one) => [referenceKey(one.ref), one]),
-  )
-
-  return Array.from(unique.values())
-}
-
-function PullRequestIcon(props: { state: ThreadPullRequestState | null; className: string }) {
-  return props.state === null ? (
+function PullRequestIcon(props: { status: StatusLabel | null; className: string }) {
+  return props.status === null ? (
     <GitPullRequest aria-hidden className={cn("text-muted-foreground", props.className)} />
   ) : (
-    <PullRequestStatusIcon state={props.state} className={props.className} />
+    <StatusIcon status={props.status} className={props.className} />
   )
 }
 
 function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) {
-  const { ref, title, state } = props.pullRequest
+  const { ref, title, status } = props.pullRequest
   const preloadOnHover = usePreloadOnHover(ref)
 
   return (
     <Link
       to="/reviews/$owner/$repo/$number"
       params={ref}
-      aria-label={`${props.name} ${title}${state === null ? "" : `, ${pullRequestStatus(state).label}`}`}
-      className={leadRow}
+      aria-label={`${props.name} ${title}${status === null ? "" : `, ${status.label}`}`}
+      className={cn(leadRow, "items-start")}
       {...preloadOnHover}
     >
-      <PullRequestIcon state={state} className="size-3.5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{props.name}</span>
+      <PullRequestIcon status={status} className="mt-0.5 size-3.5 shrink-0" />
+      <TwoLines title={title}>
+        {status !== null && (
+          <span className={cn(status === readyLook && ["font-medium", status.tone])}>
+            {status.label}
+          </span>
+        )}
+      </TwoLines>
+      <span className="shrink-0 text-xs/5 text-muted-foreground tabular-nums">{props.name}</span>
     </Link>
   )
 }
 
-function PullRequestLines(props: {
-  leadId: string
-  label: string
-  pullRequests: ReadonlyArray<LeadPullRequest>
-}) {
+function PullRequestItems(props: { leadId: string; pullRequests: ReadonlyArray<LeadPullRequest> }) {
   const nameOf = usePullRequestLabel(props.leadId)
 
+  return props.pullRequests.map((pullRequest) => (
+    <li key={referenceKey(pullRequest.ref)}>
+      <PullRequestLine pullRequest={pullRequest} name={nameOf(pullRequest.ref)} />
+    </li>
+  ))
+}
+
+function OpenPage(props: { label: string; onOpen: () => void }) {
   return (
-    <ul aria-label={props.label} className="flex flex-col">
-      {props.pullRequests.map((pullRequest) => (
-        <li key={referenceKey(pullRequest.ref)}>
-          <PullRequestLine pullRequest={pullRequest} name={nameOf(pullRequest.ref)} />
-        </li>
-      ))}
-    </ul>
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      aria-label={props.label}
+      className="ml-auto"
+      onClick={props.onOpen}
+    >
+      <ArrowUpRight aria-hidden />
+    </Button>
   )
 }
 
@@ -223,19 +208,18 @@ function Home(props: LeadWork) {
   const { lead, issues, started, notes, show } = props
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
   const standingOf = useAtomValue(standingsAtom)
-  const pullRequestsOf = useAtomValue(pullRequestsOfThreadAtom)
-  const pullRequests = leadPullRequests(pullRequestsOf, issues, started)
+  const openPullRequests = useAtomValue(leadPullRequestsAtom)(issues, started).filter(isOpen)
   const working = started.filter(({ id }) => isBusy(standingOf(id)))
   const titleOf = (number: number | null) => issues.find((issue) => issue.number === number)?.title
 
   const counts: Record<LeadPage, string> = {
     issues: `${issues.filter(({ standing }) => !Predicate.isTagged(standing, "Done")).length} open`,
-    pullRequests: `${pullRequests.filter(isOpen).length} open`,
+    pullRequests: `${openPullRequests.length} open`,
     threads: working.length > 0 ? `${working.length} working` : `${started.length} total`,
     notes: String(notes.length),
   }
 
-  const quiet = asks.length === 0 && working.length === 0
+  const quiet = asks.length === 0 && openPullRequests.length === 0 && working.length === 0
 
   const pages = pageOrder.map((page) => {
     const { label, icon: Icon } = leadPages[page]
@@ -254,21 +238,22 @@ function Home(props: LeadWork) {
   return (
     <>
       <NeedsYou {...props} titleOf={titleOf} />
+      {openPullRequests.length > 0 && (
+        <Group
+          label="Pull requests"
+          count={openPullRequests.length}
+          action={
+            <OpenPage label="All pull requests" onOpen={() => show({ page: "pullRequests" })} />
+          }
+        >
+          <PullRequestItems leadId={lead.id} pullRequests={openPullRequests} />
+        </Group>
+      )}
       {working.length > 0 && (
         <Group
           label="Working"
           count={working.length}
-          action={
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="All Threads"
-              className="ml-auto"
-              onClick={() => show({ page: "threads" })}
-            >
-              <ArrowUpRight aria-hidden />
-            </Button>
-          }
+          action={<OpenPage label="All Threads" onOpen={() => show({ page: "threads" })} />}
         >
           {working.map((thread) => (
             <li key={thread.id}>
@@ -308,10 +293,8 @@ function IssueRow(
 ) {
   const { started, now, show, grouped, nameOf } = props
   const { issue, group, ask } = grouped
-  const pullRequestsOf = useAtomValue(pullRequestsOfThreadAtom)
 
-  const pullRequests = leadPullRequests(
-    pullRequestsOf,
+  const pullRequests = useAtomValue(leadPullRequestsAtom)(
     [issue],
     started.filter((thread) => thread.issue === issue.number),
   )
@@ -330,9 +313,9 @@ function IssueRow(
         <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
           <span>Issue {issue.number}</span>
           {ask !== null && <span className="font-medium text-modified">{ask}</span>}
-          {pullRequests.map(({ ref, state }) => (
+          {pullRequests.map(({ ref, status }) => (
             <span key={referenceKey(ref)} className="flex items-center gap-1">
-              <PullRequestIcon state={state} className="size-3 shrink-0" />
+              <PullRequestIcon status={status} className="size-3 shrink-0" />
               {nameOf(ref)}
             </span>
           ))}
@@ -376,16 +359,14 @@ function IssuesPage(props: LeadWork) {
 }
 
 function PullRequestsPage({ lead, issues, started }: LeadWork) {
-  const all = leadPullRequests(useAtomValue(pullRequestsOfThreadAtom), issues, started)
+  const all = useAtomValue(leadPullRequestsAtom)(issues, started)
 
   if (all.length === 0) return <Empty>No pull requests yet.</Empty>
 
   return (
-    <PullRequestLines
-      leadId={lead.id}
-      label="Pull requests"
-      pullRequests={[...all.filter(isOpen), ...all.filter((one) => !isOpen(one))]}
-    />
+    <ul aria-label="Pull requests" className="flex flex-col">
+      <PullRequestItems leadId={lead.id} pullRequests={all} />
+    </ul>
   )
 }
 
@@ -427,7 +408,7 @@ function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlac
   const { issue, group, ask } = props.grouped
   const look = issueLooks[group]
   const threads = started.filter((thread) => thread.issue === issue.number)
-  const pullRequests = leadPullRequests(useAtomValue(pullRequestsOfThreadAtom), [issue], threads)
+  const pullRequests = useAtomValue(leadPullRequestsAtom)([issue], threads)
   const title = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
@@ -453,11 +434,9 @@ function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlac
       </div>
       {pullRequests.length > 0 && (
         <Part label="Pull requests">
-          <PullRequestLines
-            leadId={lead.id}
-            label={`Pull requests of Issue ${issue.number}`}
-            pullRequests={pullRequests}
-          />
+          <ul aria-label={`Pull requests of Issue ${issue.number}`} className="flex flex-col">
+            <PullRequestItems leadId={lead.id} pullRequests={pullRequests} />
+          </ul>
         </Part>
       )}
       {threads.length > 0 && (

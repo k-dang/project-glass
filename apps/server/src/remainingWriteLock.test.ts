@@ -202,6 +202,7 @@ it.effect(
                             changesRequested: false,
                             approved: false,
                             mergeClean: true,
+                            mergeConflict: false,
                             awaitingReply: 0,
                             failingChecks: [new Check({ name: "ci", state: "failed", url: null })],
                           },

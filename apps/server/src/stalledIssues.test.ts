@@ -40,7 +40,12 @@ const openPullRequestOf = (threadId: string) =>
     ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 }),
     url: "https://github.com/glass-demo/greeter/pull/7",
     title: "Greet in French",
-    state: PullRequestOpen.make({ checks: "passing" }),
+    state: PullRequestOpen.make({
+      checks: "passing",
+      isDraft: false,
+      mergeConflict: false,
+      changesRequested: false,
+    }),
   })
 
 const issueFiledInALeadsTurn = Effect.gen(function* () {

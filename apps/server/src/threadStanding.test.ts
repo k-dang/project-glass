@@ -34,7 +34,12 @@ const resting: StandingFacts = {
 
 const merged = PullRequestMerged.make({ mergedAt: at("11:00") })
 
-const open = PullRequestOpen.make({ checks: "passing" })
+const open = PullRequestOpen.make({
+  checks: "passing",
+  isDraft: false,
+  mergeConflict: false,
+  changesRequested: false,
+})
 
 const closed = PullRequestClosed.make({ closedAt: at("11:30") })
 

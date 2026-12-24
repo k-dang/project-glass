@@ -1318,8 +1318,26 @@ it("shows each open PR of a Thread, and folds the ended ones", async () => {
       WatchThreadPullRequests: () =>
         Stream.succeed([
           listedPullRequest(264, "Add contracts", PullRequestMerged.make({ mergedAt: at })),
-          listedPullRequest(265, "Track it", PullRequestOpen.make({ checks: "failing" })),
-          listedPullRequest(266, "Show it", PullRequestOpen.make({ checks: "passing" })),
+          listedPullRequest(
+            265,
+            "Track it",
+            PullRequestOpen.make({
+              checks: "failing",
+              isDraft: false,
+              mergeConflict: false,
+              changesRequested: false,
+            }),
+          ),
+          listedPullRequest(
+            266,
+            "Show it",
+            PullRequestOpen.make({
+              checks: "passing",
+              isDraft: false,
+              mergeConflict: false,
+              changesRequested: false,
+            }),
+          ),
           listedPullRequest(267, "Try it", PullRequestClosed.make({ closedAt: at })),
         ]),
     },

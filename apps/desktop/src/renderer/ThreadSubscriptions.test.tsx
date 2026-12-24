@@ -132,7 +132,12 @@ it("subscribes the Thread to its open PR, and ends that, with only the toggle be
             ref: own,
             url: "https://github.com/glass-demo/greeter/pull/264",
             title: "Greet by name",
-            state: PullRequestOpen.make({ checks: "failing" }),
+            state: PullRequestOpen.make({
+              checks: "failing",
+              isDraft: false,
+              mergeConflict: false,
+              changesRequested: false,
+            }),
           }),
         ]),
       WatchSubscriptions: () => SubscriptionRef.changes(subscriptions),

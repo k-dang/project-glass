@@ -3,6 +3,7 @@ import {
   ThreadStarted,
   LineNote,
   Merge,
+  PullRequestOpen,
   PullRequestRef,
   SandboxPlace,
   TextPatch,
@@ -739,6 +740,66 @@ it.live("keeps a branch's merged PR beside the next one opened from it", () =>
     )
     yield* settledIds(f, (ids) => !ids.includes(f.thread.id))
   }),
+)
+
+it.live(
+  "says what GitHub knows of a Thread's open PR, and that conflicts are unknown when it can't",
+  () =>
+    Effect.gen(function* () {
+      let attentionFails = false
+
+      const f = yield* threadsFixtureWith({
+        beforeRequest: ({ graphql }) =>
+          attentionFails && graphql?.operationName === "PullRequestAttention" ? 500 : undefined,
+      })
+
+      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+
+      const { pullRequest } = yield* pullRequestFor(f, 7, undefined, {
+        isDraft: true,
+        checks: "SUCCESS",
+        mergeable: "CONFLICTING",
+      })
+
+      pullRequest.addReview({ author: "mona", state: "CHANGES_REQUESTED" })
+
+      const listsAs = Effect.fnUntraced(function* (mergeConflict: boolean | null) {
+        yield* f.client.ListPullRequests()
+
+        const [found] = yield* until(
+          f.client.WatchThreadPullRequests().pipe(listValues),
+          ([one]) =>
+            one !== undefined &&
+            Predicate.isTagged(one.state, "Open") &&
+            one.state.changesRequested &&
+            one.state.mergeConflict === mergeConflict,
+        )
+
+        assert.deepStrictEqual(
+          found?.state,
+          PullRequestOpen.make({
+            checks: "passing",
+            isDraft: true,
+            mergeConflict,
+            changesRequested: true,
+          }),
+        )
+      })
+
+      yield* listsAs(true)
+
+      pullRequest.mergeable = "MERGEABLE"
+      yield* listsAs(false)
+
+      attentionFails = true
+      yield* listsAs(null)
+
+      attentionFails = false
+      yield* listsAs(false)
+
+      pullRequest.mergeable = "UNKNOWN"
+      yield* listsAs(null)
+    }),
 )
 
 it.live("settles a Thread whose PR merged after its branch was renamed", () =>

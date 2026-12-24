@@ -30,6 +30,7 @@ import { PullRequestLists } from "./PullRequestLists"
 import {
   leftTheMirror,
   type Mirror,
+  type MirroredPullRequest,
   mirroredPullRequest,
   mirrorOf,
   PullRequestMirror,
@@ -179,6 +180,14 @@ const pullRequestsToSave = (
     })
 }
 
+const openState = (pr: MirroredPullRequest | undefined) =>
+  PullRequestOpen.make({
+    checks: pr?.checks ?? "unavailable",
+    isDraft: pr?.isDraft ?? false,
+    mergeConflict: pr?.attention?.mergeConflict ?? null,
+    changesRequested: pr?.attention?.changesRequested ?? false,
+  })
+
 const listOf = (
   threads: ReadonlyArray<Thread>,
   mirror: Mirror | undefined,
@@ -195,7 +204,7 @@ const listOf = (
         url,
         title,
         openedAt,
-        state: ended ?? PullRequestOpen.make({ checks: open?.checks ?? "unavailable" }),
+        state: ended ?? openState(open),
       }
     })
 
@@ -211,7 +220,7 @@ const listOf = (
             {
               ...current,
               openedAt: current.createdAt,
-              state: PullRequestOpen.make({ checks: current.checks }),
+              state: openState(current),
             },
           ]
 
