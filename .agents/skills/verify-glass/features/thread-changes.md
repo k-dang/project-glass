@@ -11,7 +11,7 @@ A local Thread's Changes view shows its worktree diff. The view keeps its Revisi
 
 ## How to get to it (user POV)
 
-Open a Thread and press Ctrl+D (⌘D on macOS), then D, to open Changes in a tab of the side panel. Ctrl+D again hides the panel with its tabs, and `Close Changes` closes the tab. Changes is also in the Thread's Details: on a window at least 1200px wide they float as a card under the Details button at the Chat's top right while the side panel is hidden; otherwise that button opens them. The side panel's button is to the right of the Details button, and at the right end of the tab row while the panel is open.
+Open a Thread and press Ctrl+D (⌘D on macOS), then D, to open Changes in a tab of the side panel. Ctrl+D again hides the panel with its tabs, and `Close Changes` closes the tab. Changes is also in the Thread's Details: on a window at least 1200px wide they float as a card over the Chat's top-right corner while the side panel is hidden; otherwise they sit behind the Details button.
 
 ## Driving it with glass-verify
 
@@ -37,7 +37,7 @@ Sending feedback, from a note added in Changes:
 ## Gotchas
 
 - The demo backend writes files only for messages containing a key of `unscriptedReply` (`apps/server/test/demoThread.ts`), and in its scripted Threads (`apps/server/test/demoLongThread.ts`, `apps/server/test/demoReports.ts`, `apps/server/test/demoArtifacts.ts`). Other demo messages do not write files.
-- These steps need a window at least 1200px wide (`launch` opens one at 1280px), so Details float over the Chat in `complementary "Details"`. They fall back to the `Details` button while the side panel is open; `Hide details` at the Chat's top right hides them.
+- These steps need a window at least 1200px wide (`launch` opens one at 1280px), so Details float over the Chat in `complementary "Details"`. They fall back to the `Details` button while the side panel is open; `Hide details` in the header hides them.
 - The Changes pane is deliberately pinned while its tab stays open, even behind another tab; closing the tab or hiding the side panel, then reopening it, reads the latest changes.
 - Line numbers aren't buttons in the accessibility tree, so click a code line to focus the pane, then select with `press --shift`. The selection starts in the file at the top of the pane, whichever file you clicked: with several files open, collapse or scroll past the ones above, and check the `article` names the file you meant.
 - Any change to the Thread's files makes every earlier note older, even on a file that didn't change, so Show latest takes them all off the pane.

@@ -32,7 +32,6 @@ import {
   Plus,
 } from "lucide-react"
 import { memo, type ReactNode, use, useContext, useEffect, useRef, useState } from "react"
-import { flushSync } from "react-dom"
 import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
@@ -40,15 +39,7 @@ import { Transcript } from "./Transcript"
 import { BackgroundToolCalls, emptyBackgroundCalls } from "./toolCalls"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts } from "./ThreadChanges"
-import {
-  type Details,
-  SidePanelButton,
-  ThreadButtons,
-  threadButtonsInset,
-  ThreadDetailsAction,
-  ThreadDetailsIsland,
-  ThreadFrame,
-} from "./ThreadFrame"
+import { ThreadDetailsAction, ThreadDetailsIsland, ThreadFrame } from "./ThreadFrame"
 import { highlightCount, HighlightsPane, useHighlights } from "./HighlightsPane"
 import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
@@ -174,7 +165,11 @@ export function ThreadViews(props: { threadId: string | null }) {
   return (
     <ThreadDetailsIsland>
       {threadId !== null && !listedShown && (
-        <ThreadFrame label="Thread" heading={<h1 className="truncate font-medium">Thread</h1>}>
+        <ThreadFrame
+          label="Thread"
+          heading={<h1 className="truncate font-medium">Thread</h1>}
+          details={null}
+        >
           {AsyncResult.isSuccess(threads) && (
             <p className="p-6 text-sm text-muted-foreground">
               This Thread is gone. Pick another Thread or start a new one.
@@ -356,6 +351,8 @@ const OpenThread = memo(function OpenThread(props: {
     return thread.lead === null ? closed : openPane(closed, { kind: "lead" })
   })
 
+  const [panelElement, setPanelElement] = useState<HTMLElement | null>(null)
+
   const pane = shownPane(panel)
 
   const registry = use(RegistryContext)
@@ -405,17 +402,10 @@ const OpenThread = memo(function OpenThread(props: {
   const openLead = () => show({ kind: "lead" })
   const openIssue = useOpenIssue(thread.id, openLead)
 
-  const panelButtonRef = useRef<HTMLButtonElement>(null)
-
   const toggleSidePanel = () => {
     if (reopensChanges) registry.refresh(changes)
 
-    const before = document.activeElement
-
-    flushSync(() => setPanel(togglePanel))
-
-    if (before !== document.body && document.activeElement === document.body)
-      panelButtonRef.current?.focus()
+    setPanel(togglePanel)
   }
 
   const pullRequests = useThreadPullRequests(thread.id)
@@ -560,26 +550,6 @@ const OpenThread = memo(function OpenThread(props: {
       }),
     )
 
-  const details: Details = {
-    place: thread.place,
-    checkout: thread.checkout,
-    branch: thread.branch ?? undefined,
-    pullRequests,
-    subscriptions: <ThreadSubscriptions threadId={thread.id} pullRequests={pullRequests} />,
-    localSkills: thread.localSkills,
-    actions: paneChoices.map(({ id, label, icon: Icon, detail, open }) => (
-      <ThreadDetailsAction key={id} onNavigate={open}>
-        <Icon aria-hidden className="text-muted-foreground" />
-        <span className="truncate">{label}</span>
-        {detail}
-      </ThreadDetailsAction>
-    )),
-  }
-
-  const panelButton = (
-    <SidePanelButton ref={panelButtonRef} open={panel.open} onToggle={toggleSidePanel} />
-  )
-
   return (
     <ThreadAtomsContext value={atoms}>
       <MarkTurnSeen threadId={thread.id} hidden={chatHidden} />
@@ -601,7 +571,26 @@ const OpenThread = memo(function OpenThread(props: {
               </>
             )
           }
-          pullRequests={pullRequests}
+          sidePanel={{
+            open: panel.open,
+            onToggle: toggleSidePanel,
+            beside: chatHidden ? null : panelElement,
+          }}
+          details={{
+            place: thread.place,
+            checkout: thread.checkout,
+            branch: thread.branch ?? undefined,
+            pullRequests,
+            subscriptions: <ThreadSubscriptions threadId={thread.id} pullRequests={pullRequests} />,
+            localSkills: thread.localSkills,
+            actions: paneChoices.map(({ id, label, icon: Icon, detail, open }) => (
+              <ThreadDetailsAction key={id} onNavigate={open}>
+                <Icon aria-hidden className="text-muted-foreground" />
+                <span className="truncate">{label}</span>
+                {detail}
+              </ThreadDetailsAction>
+            )),
+          }}
         >
           <TranscriptProblem />
           <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
@@ -609,17 +598,7 @@ const OpenThread = memo(function OpenThread(props: {
               <FileLinks value={fileLinks}>
                 <BrowserLinks value={browserLinks}>
                   <IssueLinks value={isLead(thread) ? openIssue : null}>
-                    <ThreadChat
-                      thread={thread}
-                      place="thread"
-                      buttons={
-                        <ThreadButtons
-                          details={details}
-                          panelOpen={panel.open}
-                          panelButton={panel.open ? null : panelButton}
-                        />
-                      }
-                    />
+                    <ThreadChat thread={thread} place="thread" />
                   </IssueLinks>
                 </BrowserLinks>
               </FileLinks>
@@ -627,12 +606,12 @@ const OpenThread = memo(function OpenThread(props: {
             {pane !== undefined && (
               <TabbedSidePanel
                 tabs={panel.panes.map((tab) => ({ id: paneId(tab), ...tabOf(tab) }))}
+                ref={setPanelElement}
                 selected={paneId(pane)}
                 width={thread.lead === null ? threadPaneWidthAtom : leadPaneWidthAtom}
                 onSelect={(id) => setPanel((current) => selectPane(current, id))}
                 onClose={(id) => setPanel((current) => closePane(current, id))}
                 onNewTab={() => show({ kind: "picker" })}
-                panelButton={panelButton}
               />
             )}
           </SidePanelLayout>
@@ -683,7 +662,6 @@ function ThreadTranscript(props: { thread: Thread; place: "thread" | "inbox" }) 
       above={props.place === "thread" && lead !== null && atStart && <LeadIntro lead={lead} />}
       lead={lead}
       latestOnly={props.place === "inbox"}
-      topInset={props.place === "thread" ? threadButtonsInset : undefined}
       waitingInInbox={waitingInInbox}
     />
   )
@@ -725,11 +703,7 @@ function measureComposer(element: HTMLDivElement | null) {
   }
 }
 
-export function ThreadChat(props: {
-  thread: Thread
-  place: "thread" | "inbox"
-  buttons?: ReactNode
-}) {
+export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" }) {
   const { thread } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
@@ -743,7 +717,6 @@ export function ThreadChat(props: {
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      {props.buttons}
       <BackgroundToolCalls value={backgroundCalls}>
         <ThreadTranscript thread={thread} place={props.place} />
       </BackgroundToolCalls>

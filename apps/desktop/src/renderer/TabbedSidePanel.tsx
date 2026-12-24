@@ -2,7 +2,7 @@ import { TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import type { Atom } from "effect/reactivity"
 import { cn } from "cn"
 import { type LucideIcon, Plus, X } from "lucide-react"
-import { type ReactNode, useEffect, useRef } from "react"
+import { type ReactNode, type Ref, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { KeptView } from "./inBackground"
@@ -23,13 +23,18 @@ export function TabbedSidePanel(props: {
   onSelect: (id: string) => void
   onClose: (id: string) => void
   onNewTab: () => void
-  panelButton: ReactNode
+  ref: Ref<HTMLDivElement>
 }) {
   const { tabs, selected, onSelect, onClose } = props
 
   return (
     <SidePanel name="Side panel" width={props.width}>
-      <Tabs value={selected} onValueChange={onSelect} className="min-h-0 flex-1 gap-0">
+      <Tabs
+        ref={props.ref}
+        value={selected}
+        onValueChange={onSelect}
+        className="min-h-0 flex-1 gap-0"
+      >
         <div className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
           <TabsList
             aria-label="Open panes"
@@ -47,7 +52,6 @@ export function TabbedSidePanel(props: {
           <Button variant="ghost" size="icon-sm" aria-label="New tab" onClick={props.onNewTab}>
             <Plus aria-hidden />
           </Button>
-          <div className="ml-auto flex shrink-0">{props.panelButton}</div>
         </div>
         <TabsContent value={selected} className="relative min-h-0">
           {tabs.map(({ id, content }) => (
