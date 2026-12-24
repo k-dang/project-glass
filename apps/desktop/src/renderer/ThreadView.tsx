@@ -44,6 +44,7 @@ import {
   type Details,
   SidePanelButton,
   ThreadButtons,
+  threadButtonsInset,
   ThreadDetailsAction,
   ThreadDetailsIsland,
   ThreadFrame,
@@ -409,11 +410,12 @@ const OpenThread = memo(function OpenThread(props: {
   const toggleSidePanel = () => {
     if (reopensChanges) registry.refresh(changes)
 
-    const focused = panelButtonRef.current === document.activeElement
+    const before = document.activeElement
 
     flushSync(() => setPanel(togglePanel))
 
-    if (focused && document.activeElement === document.body) panelButtonRef.current?.focus()
+    if (before !== document.body && document.activeElement === document.body)
+      panelButtonRef.current?.focus()
   }
 
   const pullRequests = useThreadPullRequests(thread.id)
@@ -604,16 +606,23 @@ const OpenThread = memo(function OpenThread(props: {
           <TranscriptProblem />
           <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
             <SidePanelMain>
-              <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-                <ThreadButtons details={details} panelOpen={panel.open} panelButton={panelButton} />
-                <FileLinks value={fileLinks}>
-                  <BrowserLinks value={browserLinks}>
-                    <IssueLinks value={isLead(thread) ? openIssue : null}>
-                      <ThreadChat thread={thread} place="thread" />
-                    </IssueLinks>
-                  </BrowserLinks>
-                </FileLinks>
-              </div>
+              <FileLinks value={fileLinks}>
+                <BrowserLinks value={browserLinks}>
+                  <IssueLinks value={isLead(thread) ? openIssue : null}>
+                    <ThreadChat
+                      thread={thread}
+                      place="thread"
+                      buttons={
+                        <ThreadButtons
+                          details={details}
+                          panelOpen={panel.open}
+                          panelButton={panel.open ? null : panelButton}
+                        />
+                      }
+                    />
+                  </IssueLinks>
+                </BrowserLinks>
+              </FileLinks>
             </SidePanelMain>
             {pane !== undefined && (
               <TabbedSidePanel
@@ -674,7 +683,7 @@ function ThreadTranscript(props: { thread: Thread; place: "thread" | "inbox" }) 
       above={props.place === "thread" && lead !== null && atStart && <LeadIntro lead={lead} />}
       lead={lead}
       latestOnly={props.place === "inbox"}
-      underButtons={props.place === "thread"}
+      topInset={props.place === "thread" ? threadButtonsInset : undefined}
       waitingInInbox={waitingInInbox}
     />
   )
@@ -716,7 +725,11 @@ function measureComposer(element: HTMLDivElement | null) {
   }
 }
 
-export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" }) {
+export function ThreadChat(props: {
+  thread: Thread
+  place: "thread" | "inbox"
+  buttons?: ReactNode
+}) {
   const { thread } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
@@ -730,6 +743,7 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {props.buttons}
       <BackgroundToolCalls value={backgroundCalls}>
         <ThreadTranscript thread={thread} place={props.place} />
       </BackgroundToolCalls>

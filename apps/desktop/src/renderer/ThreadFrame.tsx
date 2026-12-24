@@ -138,9 +138,7 @@ export function ThreadFrame(props: {
   const header = (
     <header className="flex min-w-0 flex-auto items-center gap-2 pr-3 pl-2 text-sm">
       <div className="flex min-w-0 flex-1 items-center gap-2">{props.heading}</div>
-      {props.pullRequests !== undefined && (
-        <ThreadPullRequestLink pullRequests={props.pullRequests} />
-      )}
+      <ThreadPullRequestLink pullRequests={props.pullRequests ?? []} />
     </header>
   )
 
@@ -154,6 +152,8 @@ export function ThreadFrame(props: {
     </section>
   )
 }
+
+export const threadButtonsInset = 48
 
 export function ThreadButtons(props: {
   details: Details
@@ -173,7 +173,7 @@ export function ThreadButtons(props: {
   return (
     <div
       className={cn(
-        "absolute top-2 right-4 z-10 flex items-center gap-0.5 rounded-lg bg-background/95 p-0.5 shadow-sm ring-1 ring-foreground/10 backdrop-blur-md",
+        "absolute top-2 right-4 z-10 flex items-center gap-0.5 rounded-lg bg-background p-0.5 shadow-sm ring-1 ring-foreground/10",
         pins && "[anchor-name:--thread-buttons]",
       )}
     >
@@ -191,7 +191,7 @@ export function ThreadButtons(props: {
       ) : (
         <DetailsPopover details={details} />
       )}
-      {!panelOpen && props.panelButton}
+      {props.panelButton}
       {pins && pinned && createPortal(<ThreadDetails {...details} />, rows)}
     </div>
   )

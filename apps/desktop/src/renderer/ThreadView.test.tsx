@@ -1462,6 +1462,10 @@ it("moves the side panel button from the chat to the tab row and back, keeping k
       name: "Hide side panel",
     }),
   )
+
+  screen.getByRole("tab", { name: "Changes" }).focus()
+  await user.keyboard("{Control>}d{/Control}")
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show side panel" }))
 })
 
 it("skips command discovery while passing through a Thread and preloads on return", () => {
