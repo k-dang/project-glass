@@ -7,9 +7,9 @@ import {
   type Thread,
   type ThreadPullRequestState,
 } from "@glass/contracts"
-import { Array as Arr, Match, Order } from "effect"
+import { Array as Arr, Match, Order, Predicate } from "effect"
 import { Atom } from "effect/reactivity"
-import { CircleDashed, GitPullRequestDraft } from "lucide-react"
+import { CircleDashed, Eye, GitPullRequestDraft } from "lucide-react"
 import { busyThreadsAtom, workingLook } from "./standing"
 import {
   changesRequestedLabel,
@@ -20,13 +20,19 @@ import {
   type StatusLabel,
 } from "./status"
 import { isOpen } from "./ThreadPullRequest"
-import { pullRequestsOfThreadAtom } from "./threadsArea"
+import { leadIssuesAtom, pullRequestsOfThreadAtom } from "./threadsArea"
 
-export const readyLook: StatusLabel = { ...checksLabels.passing, label: "Ready to merge" }
+export const readyLook: StatusLabel = { ...checksLabels.passing, label: "Ready for you" }
+
+const uncheckedLook: StatusLabel = {
+  label: "Lead hasn't checked it",
+  icon: Eye,
+  tone: "text-muted-foreground",
+}
 
 export const openStatus = (
-  { checks, isDraft, mergeConflict, changesRequested }: Omit<PullRequestOpen, "_tag">,
-  threadIsWorking: boolean,
+  { checks, isDraft, mergeConflict, changesRequested }: Omit<PullRequestOpen, "_tag" | "head">,
+  { threadIsWorking, leadChecked }: { threadIsWorking: boolean; leadChecked: boolean },
 ): StatusLabel => {
   if (mergeConflict === true) return conflictsLabel
 
@@ -45,7 +51,7 @@ export const openStatus = (
   if (mergeConflict === null)
     return { label: "Conflicts unknown", icon: CircleDashed, tone: "text-muted-foreground" }
 
-  return readyLook
+  return leadChecked ? readyLook : uncheckedLook
 }
 
 export interface LeadPullRequest {
@@ -67,41 +73,56 @@ export const inOrder: Order.Order<LeadPullRequest> = Order.combineAll([
   Order.mapInput(Order.flip(Order.Number), ({ ref }: LeadPullRequest) => ref.number),
 ])
 
-export const leadPullRequestsAtom = Atom.make((get) => {
-  const pullRequestsOf = get(pullRequestsOfThreadAtom)
+export const leadPullRequestsAtom = Atom.family((leadId: string) =>
+  Atom.make((get) => {
+    const pullRequestsOf = get(pullRequestsOfThreadAtom)
 
-  const workedOn = new Set(
-    Array.from(get(busyThreadsAtom))
-      .flatMap(pullRequestsOf)
-      .map(({ ref }) => referenceKey(ref)),
-  )
-
-  const statusOf = (ref: PullRequestRef, state: ThreadPullRequestState) =>
-    Match.valueTags(state, {
-      Open: (open) => openStatus(open, workedOn.has(referenceKey(ref))),
-      Merged: () => mergedLabel,
-      Closed: () => closedLabel,
-    })
-
-  return (
-    issues: ReadonlyArray<Issue>,
-    threads: ReadonlyArray<Thread>,
-  ): ReadonlyArray<LeadPullRequest> => {
-    const kept = issues.flatMap(({ pullRequests, title }) =>
-      pullRequests.map((ref) => ({ ref, title, state: null })),
+    const checked = get(leadIssuesAtom(leadId)).flatMap(({ standing }) =>
+      Predicate.isTagged(standing, "InProgress") && standing.ready !== undefined
+        ? [standing.ready]
+        : [],
     )
 
-    const known = threads.flatMap(({ id }) => pullRequestsOf(id))
-    const unique = new Map([...kept, ...known].map((one) => [referenceKey(one.ref), one]))
-
-    return Arr.sort(
-      Array.from(unique.values(), ({ ref, title, state }) => ({
-        ref,
-        title,
-        state,
-        status: state && statusOf(ref, state),
-      })),
-      inOrder,
+    const workedOn = new Set(
+      Array.from(get(busyThreadsAtom))
+        .flatMap(pullRequestsOf)
+        .map(({ ref }) => referenceKey(ref)),
     )
-  }
-})
+
+    const statusOf = (ref: PullRequestRef, state: ThreadPullRequestState) =>
+      Match.valueTags(state, {
+        Open: (open) =>
+          openStatus(open, {
+            threadIsWorking: workedOn.has(referenceKey(ref)),
+            leadChecked: checked.some(
+              ({ pullRequest, head }) =>
+                referenceKey(pullRequest) === referenceKey(ref) && head === open.head,
+            ),
+          }),
+        Merged: () => mergedLabel,
+        Closed: () => closedLabel,
+      })
+
+    return (
+      issues: ReadonlyArray<Issue>,
+      threads: ReadonlyArray<Thread>,
+    ): ReadonlyArray<LeadPullRequest> => {
+      const kept = issues.flatMap(({ pullRequests, title }) =>
+        pullRequests.map((ref) => ({ ref, title, state: null })),
+      )
+
+      const known = threads.flatMap(({ id }) => pullRequestsOf(id))
+      const unique = new Map([...kept, ...known].map((one) => [referenceKey(one.ref), one]))
+
+      return Arr.sort(
+        Array.from(unique.values(), ({ ref, title, state }) => ({
+          ref,
+          title,
+          state,
+          status: state && statusOf(ref, state),
+        })),
+        inOrder,
+      )
+    }
+  }),
+)

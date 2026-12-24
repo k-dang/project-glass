@@ -182,6 +182,7 @@ const pullRequestsToSave = (
 
 const openState = (pr: MirroredPullRequest | undefined) =>
   PullRequestOpen.make({
+    head: pr?.head ?? null,
     checks: pr?.checks ?? "unavailable",
     isDraft: pr?.isDraft ?? false,
     mergeConflict: pr?.mergeConflict ?? null,

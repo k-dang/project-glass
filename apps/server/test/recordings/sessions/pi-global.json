@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-18-44-773Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-19-19-562Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798093124912,
+              "timestamp": 1798154359659,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -201,7 +201,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -219,6 +219,21 @@
                               "_tag": {
                                 "type": "string",
                                 "enum": ["InProgress"]
+                              },
+                              "ready": {
+                                "type": "object",
+                                "properties": {
+                                  "pullRequest": {
+                                    "$ref": "#/$defs/PullRequestRefEncoded"
+                                  },
+                                  "head": {
+                                    "type": "string",
+                                    "description": "The full head commit you checked, from the revision read_pull_request returned. Don't shorten it."
+                                  }
+                                },
+                                "required": ["pullRequest", "head"],
+                                "additionalProperties": true,
+                                "description": "The Issue's PR you have checked and have nothing to send back on, which the user then sees as ready for them."
                               }
                             },
                             "required": ["_tag"],
@@ -265,11 +280,31 @@
                             "additionalProperties": true
                           }
                         ],
-                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\"}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                       }
                     },
                     "required": ["number", "standing"],
-                    "additionalProperties": true
+                    "additionalProperties": true,
+                    "$defs": {
+                      "PullRequestRefEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "owner": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": ["owner", "repo", "number"],
+                        "additionalProperties": true
+                      }
+                    }
                   }
                 },
                 {
@@ -1157,7 +1192,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798093124912,
+              "timestamp": 1798154359659,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -1253,7 +1288,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1271,6 +1306,21 @@
                               "_tag": {
                                 "type": "string",
                                 "enum": ["InProgress"]
+                              },
+                              "ready": {
+                                "type": "object",
+                                "properties": {
+                                  "pullRequest": {
+                                    "$ref": "#/$defs/PullRequestRefEncoded"
+                                  },
+                                  "head": {
+                                    "type": "string",
+                                    "description": "The full head commit you checked, from the revision read_pull_request returned. Don't shorten it."
+                                  }
+                                },
+                                "required": ["pullRequest", "head"],
+                                "additionalProperties": true,
+                                "description": "The Issue's PR you have checked and have nothing to send back on, which the user then sees as ready for them."
                               }
                             },
                             "required": ["_tag"],
@@ -1317,11 +1367,31 @@
                             "additionalProperties": true
                           }
                         ],
-                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\"}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                       }
                     },
                     "required": ["number", "standing"],
-                    "additionalProperties": true
+                    "additionalProperties": true,
+                    "$defs": {
+                      "PullRequestRefEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "owner": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": ["owner", "repo", "number"],
+                        "additionalProperties": true
+                      }
+                    }
                   }
                 },
                 {
@@ -2213,7 +2283,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1798093124910
+              "timestamp": 1798154359657
             }
           }
         },
@@ -2228,7 +2298,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1798093124910
+              "timestamp": 1798154359657
             }
           }
         },
@@ -2256,7 +2326,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798093124954
+              "timestamp": 1798154359694
             }
           }
         },
@@ -2375,10 +2445,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798093124954,
+              "timestamp": 1798154359694,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 15,
+              "durationMs": 10,
               "thinkingLevel": "off"
             }
           }
@@ -2397,7 +2467,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "dabfca88-6909-444d-981c-06afe25d9e95",
+            "id": "f7c59ebe-dbcd-415e-8bf0-e6e88db0adf0",
             "method": "select",
             "title": "Which greeting?",
             "options": ["Hi", "Hello"]
@@ -2406,7 +2476,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "dabfca88-6909-444d-981c-06afe25d9e95",
+            "id": "f7c59ebe-dbcd-415e-8bf0-e6e88db0adf0",
             "value": "Hello"
           }
         },
@@ -2442,7 +2512,7 @@
               ],
               "isError": false,
               "durationMs": 2,
-              "timestamp": 1798093124974
+              "timestamp": 1798154359709
             }
           }
         },
@@ -2461,7 +2531,7 @@
               ],
               "isError": false,
               "durationMs": 2,
-              "timestamp": 1798093124974
+              "timestamp": 1798154359709
             }
           }
         },
@@ -2499,10 +2569,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798093124954,
+              "timestamp": 1798154359694,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 15,
+              "durationMs": 10,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2518,7 +2588,7 @@
                 ],
                 "isError": false,
                 "durationMs": 2,
-                "timestamp": 1798093124974
+                "timestamp": 1798154359709
               }
             ]
           }
@@ -2552,7 +2622,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798093124980
+              "timestamp": 1798154359713
             }
           }
         },
@@ -2656,10 +2726,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798093124980,
+              "timestamp": 1798154359713,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 4,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -2693,10 +2763,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798093124980,
+              "timestamp": 1798154359713,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 4,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -2710,7 +2780,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798093124912,
+                "timestamp": 1798154359659,
                 "toolsAdded": [
                   {
                     "name": "glass_ask_user",
@@ -2806,7 +2876,7 @@
                   },
                   {
                     "name": "mcp__glass__say_where_issue_stands",
-                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -2824,6 +2894,21 @@
                                 "_tag": {
                                   "type": "string",
                                   "enum": ["InProgress"]
+                                },
+                                "ready": {
+                                  "type": "object",
+                                  "properties": {
+                                    "pullRequest": {
+                                      "$ref": "#/$defs/PullRequestRefEncoded"
+                                    },
+                                    "head": {
+                                      "type": "string",
+                                      "description": "The full head commit you checked, from the revision read_pull_request returned. Don't shorten it."
+                                    }
+                                  },
+                                  "required": ["pullRequest", "head"],
+                                  "additionalProperties": true,
+                                  "description": "The Issue's PR you have checked and have nothing to send back on, which the user then sees as ready for them."
                                 }
                               },
                               "required": ["_tag"],
@@ -2870,11 +2955,31 @@
                               "additionalProperties": true
                             }
                           ],
-                          "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
+                          "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\"}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                         }
                       },
                       "required": ["number", "standing"],
-                      "additionalProperties": true
+                      "additionalProperties": true,
+                      "$defs": {
+                        "PullRequestRefEncoded": {
+                          "type": "object",
+                          "properties": {
+                            "owner": {
+                              "type": "string"
+                            },
+                            "repo": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "integer",
+                              "maximum": 2147483647,
+                              "exclusiveMinimum": 0
+                            }
+                          },
+                          "required": ["owner", "repo", "number"],
+                          "additionalProperties": true
+                        }
+                      }
                     }
                   },
                   {
@@ -3766,7 +3871,7 @@
                     "text": "Ask me which greeting I prefer."
                   }
                 ],
-                "timestamp": 1798093124910
+                "timestamp": 1798154359657
               },
               {
                 "role": "assistant",
@@ -3799,10 +3904,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798093124954,
+                "timestamp": 1798154359694,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 15,
+                "durationMs": 10,
                 "thinkingLevel": "off"
               },
               {
@@ -3817,7 +3922,7 @@
                 ],
                 "isError": false,
                 "durationMs": 2,
-                "timestamp": 1798093124974
+                "timestamp": 1798154359709
               },
               {
                 "role": "assistant",
@@ -3845,10 +3950,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798093124980,
+                "timestamp": 1798154359713,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 4,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               }
             ],
@@ -3896,7 +4001,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-18-44-773Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-19-19-562Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

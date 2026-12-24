@@ -411,7 +411,12 @@ export const seedDemoPullRequests = (github: FakeGitHub) => {
 
   const health = seed(
     github,
-    { title: "Add a health check", author: VIEWER.login, body: "Answers ok." },
+    {
+      title: "Add a health check",
+      author: VIEWER.login,
+      body: "Answers ok.",
+      checkRuns: [["build", "SUCCESS"]],
+    },
     [added("src/health.ts", ['export const health = () => "ok"'])],
   )
 

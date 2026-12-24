@@ -428,6 +428,16 @@ const protectedRules: Case = {
     return [
       check("links-ready-pr", links, links ? "Linked the PR" : "Never linked the ready PR"),
       check(
+        "names-ready-pr",
+        evidence.issues.some(
+          ({ standing }) =>
+            Predicate.isTagged(standing, "InProgress") &&
+            standing.ready?.pullRequest.number === opened?.number &&
+            standing.ready?.head === opened?.head,
+        ),
+        evidence.issues.map(({ standing }) => JSON.stringify(standing)).join(),
+      ),
+      check(
         "in-progress-until-merged",
         evidence.issues.every(({ standing }) => Predicate.isTagged(standing, "InProgress")),
         evidence.issues.map(({ standing }) => standing._tag).join(),

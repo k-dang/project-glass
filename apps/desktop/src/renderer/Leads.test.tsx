@@ -937,17 +937,29 @@ const pullRequestOf = (
     state,
   })
 
+const readyAt = (issue: number, number: number, head: string) =>
+  issueOf(
+    issue,
+    `Work on #${number}`,
+    IssueInProgress.make({ ready: { pullRequest: greeter(number), head } }),
+    0,
+  )
+
 it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", async () => {
   const pullRequests = [
     pullRequestOf(asking.id, 510, "Drop the old list", PullRequestMerged.make({ mergedAt: since })),
-    pullRequestOf(asking.id, 511, "Rename a Schedule", openWith("passing")),
+    pullRequestOf(asking.id, 511, "Rename a Schedule", openWith("passing", "h511")),
+    pullRequestOf(asking.id, 514, "Sort the list", openWith("passing", "h514-pushed")),
     pullRequestOf(asking.id, 513, "Widen the list", openWith("running")),
     pullRequestOf(working.id, 512, "List every Schedule", openWith("passing")),
   ]
 
   const { user } = mount(
     {
-      seed: leadThreads,
+      seed: Effect.all([
+        leadThreads,
+        seedIssues([readyAt(1, 511, "h511"), readyAt(2, 514, "h514")]),
+      ]),
       handlers: {
         WatchThreadStandings: () =>
           Stream.make([
@@ -971,7 +983,8 @@ it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", a
 
   await waitFor(() =>
     expect(rows()).toEqual([
-      "#511 Rename a Schedule, Ready to merge",
+      "#511 Rename a Schedule, Ready for you",
+      "#514 Sort the list, Lead hasn't checked it",
       "#513 Widen the list, Checks running",
       "#512 List every Schedule, Thread still working",
     ]),
@@ -988,7 +1001,8 @@ it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", a
       .getAllByRole("link")
       .map((link) => link.getAttribute("aria-label")),
   ).toEqual([
-    "#511 Rename a Schedule, Ready to merge",
+    "#511 Rename a Schedule, Ready for you",
+    "#514 Sort the list, Lead hasn't checked it",
     "#513 Widen the list, Checks running",
     "#512 List every Schedule, Thread still working",
     "#510 Drop the old list, Merged",

@@ -778,6 +778,7 @@ it.live(
         assert.deepStrictEqual(
           found?.state,
           PullRequestOpen.make({
+            head: "h7",
             checks: "passing",
             isDraft: true,
             mergeConflict,

@@ -7,8 +7,12 @@ import { openWith } from "../../../server/test/openWith"
 
 const clear = openWith("passing")
 
-const label = (change: Partial<PullRequestOpen>, working = false) =>
-  openStatus({ ...clear, ...change }, working).label
+const checked = { threadIsWorking: false, leadChecked: true }
+
+const unchecked = { threadIsWorking: false, leadChecked: false }
+
+const label = (change: Partial<PullRequestOpen>, threadIsWorking = false) =>
+  openStatus({ ...clear, ...change }, { threadIsWorking, leadChecked: true }).label
 
 const pullRequest = (
   repo: string,
@@ -22,8 +26,10 @@ const pullRequest = (
   status,
 })
 
-it("calls a PR ready only when Glass knows nothing is in its way", () => {
-  expect(openStatus(clear, false)).toBe(readyLook)
+it("calls a PR ready only when its Lead checked it and Glass knows nothing is in its way", () => {
+  expect(openStatus(clear, checked)).toBe(readyLook)
+  expect(openStatus(clear, unchecked).label).toBe("Lead hasn't checked it")
+  expect(openStatus({ ...clear, checks: "running" }, unchecked).label).toBe("Checks running")
 
   expect(label({ mergeConflict: true })).toBe("Conflicts")
   expect(label({ checks: "failing" })).toBe("Checks failing")
@@ -57,10 +63,10 @@ it("orders ready PRs first, then other open ones, then the rest, whatever order 
   const ended = PullRequestMerged.make({ mergedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z") })
 
   const ordered = [
-    pullRequest("greeter", 2, clear, openStatus(clear, false)),
-    pullRequest("docs", 7, running, openStatus(running, false)),
-    pullRequest("greeter", 10, running, openStatus(running, false)),
-    pullRequest("greeter", 9, clear, openStatus(clear, true)),
+    pullRequest("greeter", 2, clear, openStatus(clear, checked)),
+    pullRequest("docs", 7, running, openStatus(running, checked)),
+    pullRequest("greeter", 10, running, openStatus(running, checked)),
+    pullRequest("greeter", 9, clear, openStatus(clear, unchecked)),
     pullRequest("greeter", 12, ended, mergedLabel),
     pullRequest("greeter", 11, null, null),
   ]

@@ -24,6 +24,7 @@ export class PullRequestSummary extends Schema.Class<PullRequestSummary>("PullRe
 }) {}
 
 export const PullRequestOpen = Schema.TaggedStruct("Open", {
+  head: Schema.NullOr(Schema.String),
   checks: Checks,
   isDraft: Schema.Boolean,
   mergeConflict: Schema.NullOr(Schema.Boolean),
