@@ -14,10 +14,12 @@ import {
   SANDBOX_STOPPED_CHANNEL,
   SET_APPEARANCE_CHANNEL,
   SHOW_IN_FOLDER_CHANNEL,
+  TEST_COPY_ARGUMENT,
 } from "@glass/contracts/desktop"
 import { contextBridge, ipcRenderer } from "electron"
 
 const bridge: DesktopBridge = {
+  testCopy: process.argv.includes(TEST_COPY_ARGUMENT),
   backendEndpoint: () => ipcRenderer.invoke(BACKEND_ENDPOINT_CHANNEL),
   backendFailure: () => ipcRenderer.invoke(BACKEND_FAILURE_CHANNEL),
   relaunch: () => ipcRenderer.invoke(RELAUNCH_CHANNEL),
