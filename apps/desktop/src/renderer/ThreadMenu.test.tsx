@@ -130,6 +130,7 @@ it("keeps clicks and shortcuts in the name being edited, and its row in place wh
   fireEvent.keyDown(input, { key: "k", ctrlKey: true })
   fireEvent.keyDown(input, { key: "b", ctrlKey: true })
   Deferred.doneUnsafe(working, Exit.void)
+  await within(screen.getByRole("region", { name: "Local" })).findByText("Working")
   await user.keyboard("typed")
 
   expect(screen.queryByRole("dialog")).toBeNull()
@@ -139,6 +140,44 @@ it("keeps clicks and shortcuts in the name being edited, and its row in place wh
 
   await user.keyboard("{Escape}")
   await screen.findByRole("button", { name: "Working 1" })
+  expect(document.activeElement).toBe(await list())
+})
+
+it("returns focus to the row where it moved while its name was edited", async () => {
+  const working = Deferred.makeUnsafe<void>()
+
+  const { user } = mount(
+    {
+      seed: seedThreads([otherThread]),
+      handlers: {
+        WatchThreadStandings: () =>
+          Stream.make([
+            standingOf(thread, StandingIdle.make({ ended: null, unseen: false })),
+            standingOf(otherThread, StandingWorking.make({})),
+          ]).pipe(
+            Stream.concat(
+              Stream.fromEffect(
+                Deferred.await(working).pipe(
+                  Effect.as(
+                    [thread, otherThread].map((of) => standingOf(of, StandingWorking.make({}))),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      },
+    },
+    "/threads",
+  )
+
+  await user.click(await screen.findByRole("button", { name: "Working 1" }))
+  await edit(user, thread.name)
+  Deferred.doneUnsafe(working, Exit.void)
+  await within(screen.getByRole("region", { name: "Local" })).findByText("Working")
+  await user.keyboard("{Escape}")
+
+  await screen.findByRole("button", { name: "Working 2" })
+  expect(document.activeElement).toBe(await row(thread.name))
 })
 
 it("offers a Settled Thread all three actions, and several selected ones only their removal", async () => {

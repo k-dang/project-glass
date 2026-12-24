@@ -128,12 +128,16 @@ function ThreadNameInput(props: { thread: Thread; className: string }) {
 
     if (alreadyClosed) return
 
-    const row = input.closest("li")
+    const list = input.closest("nav")
     const name = input.value.trim()
 
     flushSync(() => registry.set(renamingThreadAtom, null))
 
-    if (refocus) row?.querySelector("a")?.focus({ preventScroll: true })
+    if (refocus) {
+      const link = list?.querySelector<HTMLElement>(`a[href$="/threads/${thread.id}"]`)
+
+      ;(link ?? list)?.focus({ preventScroll: true })
+    }
 
     if (save && name !== "" && name !== before) void renameThread(registry, thread, name)
   }

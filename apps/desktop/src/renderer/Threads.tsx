@@ -383,7 +383,12 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
 
   return (
     <Arrivals threads={[...leads, ...ordinary]}>
-      <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
+      <nav
+        ref={nav}
+        tabIndex={-1}
+        aria-label="Threads list"
+        className="flex min-h-full flex-col gap-4 outline-none"
+      >
         <FailedRemovals failed={props.failed} />
         <section aria-label="Leads" className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
