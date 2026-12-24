@@ -48,9 +48,11 @@ import {
   ToolCallStatusSet,
   TranscriptSnapshot,
   StandingBackgrounded,
+  StandingIdle,
   StandingSettled,
   StandingWaiting,
   StandingWorking,
+  type ThreadStanding,
   TurnDone,
   TurnEnded,
   TurnFailed,
@@ -391,15 +393,20 @@ it("lists Settled Threads apart from the ones still going, in a section that sta
   expect(within(local).getByRole("link", { name: thread.name })).toBeTruthy()
 })
 
-it("folds Threads under Working while they work, and lists each again once it stops", async () => {
-  const ended = { at: sentAt, ending: TurnDone.make({}) }
+const standingsWith = (other: ThreadStanding, own: ThreadStanding = StandingWorking.make({})) => [
+  { threadId: thread.id, standing: own },
+  { threadId: otherThread.id, standing: other },
+]
 
-  const standingsWith = (unseen: boolean) => [
-    { threadId: thread.id, standing: StandingWorking.make({}) },
-    { threadId: otherThread.id, standing: StandingBackgrounded.make({ ended, unseen }) },
-  ]
+it("keeps a Thread under Working between its background tasks' Turns, and lists it again once it fails or stops", async () => {
+  const done = { ended: { at: sentAt, ending: TurnDone.make({}) }, unseen: true }
 
-  const standings = Effect.runSync(SubscriptionRef.make(standingsWith(false)))
+  const failed = {
+    ended: { at: sentAt, ending: TurnFailed.make({ reason: "Out of tokens" }) },
+    unseen: true,
+  }
+
+  const standings = Effect.runSync(SubscriptionRef.make(standingsWith(StandingWorking.make({}))))
 
   const { user } = mount(
     {
@@ -414,14 +421,34 @@ it("folds Threads under Working while they work, and lists each again once it st
   expect(screen.queryByRole("region", { name: "Local" })).toBeNull()
 
   await user.click(within(section).getByRole("button", { name: "Working 2" }))
-  expect(await within(section).findAllByRole("link")).toHaveLength(2)
+  const row = await within(section).findByRole("link", { name: otherThread.name })
 
-  await run(SubscriptionRef.set(standings, standingsWith(true)))
+  await run(
+    SubscriptionRef.set(
+      standings,
+      standingsWith(StandingBackgrounded.make(done), StandingWaiting.make({})),
+    ),
+  )
+  await within(section).findByRole("button", { name: "Working 1" })
+  expect(
+    within(section).getByRole("link", { name: otherThread.name, description: /Working/ }),
+  ).toBe(row)
+
+  await run(SubscriptionRef.set(standings, standingsWith(StandingWorking.make({}))))
+  await within(section).findByRole("button", { name: "Working 2" })
+  expect(within(section).getByRole("link", { name: otherThread.name })).toBe(row)
+
+  await run(SubscriptionRef.set(standings, standingsWith(StandingBackgrounded.make(failed))))
 
   const local = await screen.findByRole("region", { name: "Local" })
-  expect(within(local).getByRole("link", { name: otherThread.name })).toBeTruthy()
-  expect(within(section).getByRole("button", { name: "Working 1" })).toBeTruthy()
-  expect(within(section).getByRole("link", { name: thread.name })).toBeTruthy()
+  expect(
+    within(local).getByRole("link", { name: otherThread.name, description: /Failed/ }),
+  ).toBeTruthy()
+
+  await run(SubscriptionRef.set(standings, standingsWith(StandingIdle.make(done))))
+  expect(
+    await within(local).findByRole("link", { name: otherThread.name, description: /Finished/ }),
+  ).toBeTruthy()
 })
 
 it("offers a retry when standings fail instead of saying there are no Threads", async () => {

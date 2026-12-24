@@ -380,6 +380,7 @@ export class Threads extends Context.Service<
       issue: number | null,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
+    readonly startedBy: (threadId: string) => Effect.Effect<string | null>
     readonly leadOf: (threadId: string) => Effect.Effect<Option.Option<string>>
     readonly changeLead: (
       threadId: string,
@@ -1818,6 +1819,8 @@ export class Threads extends Context.Service<
         createLead,
         createFrom,
         findLead,
+        startedBy: (threadId) =>
+          rowFor(threadId).pipe(Effect.map((row) => row?.thread.startedBy ?? null)),
         leadOf,
         changeLead,
         createForReview,

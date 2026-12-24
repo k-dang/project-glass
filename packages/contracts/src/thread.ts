@@ -700,7 +700,11 @@ export const SetupChanged = Schema.TaggedStruct("SetupChanged", {
 export const AgentStatusesChanged = Schema.TaggedStruct("AgentStatusesChanged", {
   agentStatuses: Transcript.fields.agentStatuses,
   backgroundTasks: Transcript.fields.backgroundTasks,
+  awaitsTurn: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
 })
+
+export const isBackgrounded = ({ backgroundTasks, awaitsTurn }: AgentStatusesChanged) =>
+  backgroundTasks.length > 0 || awaitsTurn
 
 export type AgentStatusesChanged = typeof AgentStatusesChanged.Type
 

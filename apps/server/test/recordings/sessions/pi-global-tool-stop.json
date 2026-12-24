@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-32-06-251Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-07-13-338Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798090326454,
+              "timestamp": 1798092433602,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -323,7 +323,7 @@
                 },
                 {
                   "name": "mcp__glass__list_started_work",
-                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -680,7 +680,7 @@
                 },
                 {
                   "name": "mcp__glass__send_thread_message",
-                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1185,7 +1185,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798090326454,
+              "timestamp": 1798092433602,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -1403,7 +1403,7 @@
                 },
                 {
                   "name": "mcp__glass__list_started_work",
-                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -1760,7 +1760,7 @@
                 },
                 {
                   "name": "mcp__glass__send_thread_message",
-                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -2269,7 +2269,7 @@
                   "text": "Wait for release."
                 }
               ],
-              "timestamp": 1798090326452
+              "timestamp": 1798092433601
             }
           }
         },
@@ -2284,7 +2284,7 @@
                   "text": "Wait for release."
                 }
               ],
-              "timestamp": 1798090326452
+              "timestamp": 1798092433601
             }
           }
         },
@@ -2312,7 +2312,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798090326494
+              "timestamp": 1798092433635
             }
           }
         },
@@ -2425,10 +2425,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798090326494,
+              "timestamp": 1798092433635,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 17,
+              "durationMs": 14,
               "thinkingLevel": "off"
             }
           }
@@ -2487,7 +2487,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 13
+            "durationMs": 8
           }
         },
         {
@@ -2505,8 +2505,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 13,
-              "timestamp": 1798090326528
+              "durationMs": 8,
+              "timestamp": 1798092433662
             }
           }
         },
@@ -2525,8 +2525,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 13,
-              "timestamp": 1798090326528
+              "durationMs": 8,
+              "timestamp": 1798092433662
             }
           }
         },
@@ -2561,10 +2561,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798090326494,
+              "timestamp": 1798092433635,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 17,
+              "durationMs": 14,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2580,8 +2580,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 13,
-                "timestamp": 1798090326528
+                "durationMs": 8,
+                "timestamp": 1798092433662
               }
             ]
           }
@@ -2616,7 +2616,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798090326536,
+              "timestamp": 1798092433666,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -2647,7 +2647,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798090326536,
+              "timestamp": 1798092433666,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -2678,7 +2678,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798090326536,
+              "timestamp": 1798092433666,
               "durationMs": 0,
               "thinkingLevel": "off"
             },
@@ -2693,7 +2693,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798090326454,
+                "timestamp": 1798092433602,
                 "toolsAdded": [
                   {
                     "name": "ask_user",
@@ -2911,7 +2911,7 @@
                   },
                   {
                     "name": "mcp__glass__list_started_work",
-                    "description": "Lists the Threads and Agent reviews you started, or Threads you messaged, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+                    "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
                     "parameters": {
                       "type": "object",
                       "additionalProperties": false
@@ -3268,7 +3268,7 @@
                   },
                   {
                     "name": "mcp__glass__send_thread_message",
-                    "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                    "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3772,7 +3772,7 @@
                     "text": "Wait for release."
                   }
                 ],
-                "timestamp": 1798090326452
+                "timestamp": 1798092433601
               },
               {
                 "role": "assistant",
@@ -3802,10 +3802,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798090326494,
+                "timestamp": 1798092433635,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 17,
+                "durationMs": 14,
                 "thinkingLevel": "off"
               },
               {
@@ -3820,8 +3820,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 13,
-                "timestamp": 1798090326528
+                "durationMs": 8,
+                "timestamp": 1798092433662
               },
               {
                 "role": "assistant",
@@ -3845,7 +3845,7 @@
                 },
                 "stopReason": "aborted",
                 "errorMessage": "This operation was aborted",
-                "timestamp": 1798090326536,
+                "timestamp": 1798092433666,
                 "durationMs": 0,
                 "thinkingLevel": "off"
               }
@@ -3902,7 +3902,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T05-32-06-251Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-07-13-338Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

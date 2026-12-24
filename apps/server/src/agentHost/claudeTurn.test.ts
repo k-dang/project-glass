@@ -11,6 +11,7 @@ import {
   ToolCallStatusSet,
   TurnStopped,
 } from "@glass/contracts"
+import { sdkMessage } from "../../test/sdkMessage"
 import { DateTime, Predicate } from "effect"
 import type { ToolInput } from "./toolCalls"
 import { beginTurn, Input, machine, step, stoppedReason, type TurnState } from "./claudeTurn"
@@ -24,12 +25,8 @@ const fresh = beginTurn("turn-1", { message: "Build it", images: [], context: nu
 
 const holding: TurnState = { ...fresh, steers: [steer] }
 
-// SAFETY: each message carries only the fields the Turn reads; Claude Code sends many more.
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-unsafe-dictionary-type -- See SAFETY above.
-const sdk = (fields: Readonly<Record<string, unknown>>) => fields as SDKMessage
-
 const runStart = (answered: ReadonlyArray<string>) =>
-  sdk({
+  sdkMessage({
     type: "stream_event",
     parent_tool_use_id: null,
     event: { type: "message_start" },
@@ -37,12 +34,12 @@ const runStart = (answered: ReadonlyArray<string>) =>
   })
 
 const text = (value: string) => [
-  sdk({
+  sdkMessage({
     type: "stream_event",
     parent_tool_use_id: null,
     event: { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
   }),
-  sdk({
+  sdkMessage({
     type: "stream_event",
     parent_tool_use_id: null,
     event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: value } },
@@ -50,7 +47,7 @@ const text = (value: string) => [
 ]
 
 const result = (failed: boolean, consumed?: ReadonlyArray<string>) =>
-  sdk({
+  sdkMessage({
     type: "result",
     subtype: "success",
     user_message_uuids: consumed,
@@ -128,7 +125,7 @@ it("ends with the run when Claude Code doesn't stamp its replies, showing the St
 })
 
 it("shows a pending Steer once when the result cannot identify every consumed message", () => {
-  const first = sdk({
+  const first = sdkMessage({
     type: "stream_event",
     parent_tool_use_id: null,
     event: { type: "message_start" },
@@ -136,7 +133,7 @@ it("shows a pending Steer once when the result cannot identify every consumed me
   })
 
   for (const last of [
-    sdk({ ...result(false), user_message_uuid: "prompt-1" }),
+    sdkMessage({ ...result(false), user_message_uuid: "prompt-1" }),
     result(
       false,
       Array.from({ length: 64 }, (_, i) => "prompt-" + i),
@@ -160,7 +157,7 @@ it("ends a Turn the user stopped as stopped, however Claude Code finishes it", (
 
 it("counts a run Claude Code starts on its own as started once it replies, since it can open one and end it without replying", () => {
   assert.isFalse(
-    machine.startsRun(Input.Message({ message: sdk({ type: "system", subtype: "init" }) })),
+    machine.startsRun(Input.Message({ message: sdkMessage({ type: "system", subtype: "init" }) })),
   )
   assert.isTrue(machine.startsRun(Input.Message({ message: runStart([]) })))
 })
@@ -178,7 +175,7 @@ it("fails the running Turn when Claude Code exits", () => {
 })
 
 const thinking = (value: string) => [
-  sdk({
+  sdkMessage({
     type: "stream_event",
     parent_tool_use_id: null,
     event: {
@@ -187,7 +184,7 @@ const thinking = (value: string) => [
       content_block: { type: "thinking", thinking: "" },
     },
   }),
-  sdk({
+  sdkMessage({
     type: "stream_event",
     parent_tool_use_id: null,
     event: {
@@ -199,7 +196,7 @@ const thinking = (value: string) => [
 ]
 
 const toolUse = (id: string, name: string, input: ToolInput, parent: string | null = null) =>
-  sdk({
+  sdkMessage({
     type: "assistant",
     parent_tool_use_id: parent,
     message: { content: [{ type: "tool_use", id, name, input }] },
@@ -210,7 +207,7 @@ const toolResult = (
   content: string | ReadonlyArray<{ readonly type: "text"; readonly text: string }>,
   isError = false,
 ) =>
-  sdk({
+  sdkMessage({
     type: "user",
     parent_tool_use_id: null,
     message: { content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] },
@@ -233,7 +230,7 @@ it("streams thinking, text, and tool calls, nesting a subagent's under its paren
       runStart([]),
       ...thinking("I'll delegate the listing."),
       toolUse("task-1", "Agent", { description: "List files", prompt: "Run ls" }),
-      sdk({
+      sdkMessage({
         type: "stream_event",
         parent_tool_use_id: "task-1",
         event: {
@@ -272,7 +269,7 @@ it("streams thinking, text, and tool calls, nesting a subagent's under its paren
 it("shows a local command's reply, which Claude Code doesn't stream", () => {
   const { state } = run(
     [
-      sdk({
+      sdkMessage({
         type: "assistant",
         parent_tool_use_id: null,
         local_command_source: "/mcp",
@@ -290,7 +287,7 @@ it("shows a local command's reply, which Claude Code doesn't stream", () => {
 it("fails a Turn Claude Code couldn't sign in for, leaving out Claude Code's own words", () => {
   const { ending } = run(
     [
-      sdk({
+      sdkMessage({
         type: "result",
         subtype: "success",
         is_error: true,

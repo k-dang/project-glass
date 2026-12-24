@@ -9,6 +9,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk"
 import { type Cause, Deferred, Effect, Fiber, Predicate, Queue, Redacted, Stream } from "effect"
 import { eventually } from "../../test/eventually"
+import { sdkMessage } from "../../test/sdkMessage"
 import { claudeAdapter, type ClaudeQuery } from "./claudeAdapter"
 import type { HostEvent } from "./protocol"
 import { threadInstructions } from "./threadInstructions"
@@ -311,6 +312,8 @@ const stoppableTurn = Effect.fnUntraced(function* () {
   yield* session.startTurn("turn-1", delivered("Build it"))
   yield* sentUuid
 
+  let shown = 0
+
   return {
     session,
     events,
@@ -323,14 +326,61 @@ const stoppableTurn = Effect.fnUntraced(function* () {
       return Effect.sync(() => held.resolve())
     },
     exit: Queue.end(messages).pipe(Effect.andThen(Deferred.await(ended)), Effect.as(events)),
-    end: Queue.offer(
-      messages,
-      // SAFETY: the result carries only the fields the Turn reads; Claude Code sends many more.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See SAFETY above.
-      { type: "result", subtype: "success", is_error: false, result: "done" } as SDKMessage,
-    ).pipe(Effect.andThen(Deferred.await(ended)), Effect.as(events)),
+    send: Effect.fnUntraced(function* (
+      sent: ReadonlyArray<SDKMessage>,
+      activity: ReadonlyArray<string>,
+    ) {
+      yield* Queue.offerAll(messages, sent)
+      yield* eventually(
+        Effect.sync(() => assert.deepStrictEqual(activityOf(events).slice(shown), activity)),
+      )
+      shown += activity.length
+    }),
+    end: Queue.offer(messages, doneResult).pipe(
+      Effect.andThen(Deferred.await(ended)),
+      Effect.as(events),
+    ),
   }
 })
+
+const doneResult = sdkMessage({
+  type: "result",
+  subtype: "success",
+  is_error: false,
+  result: "done",
+})
+
+const system = (subtype: string, fields: Parameters<typeof sdkMessage>[0]) =>
+  sdkMessage({ type: "system", subtype, ...fields })
+
+const taskRuns = (type: string) =>
+  system("background_tasks_changed", {
+    tasks: [{ task_id: "1", task_type: type, description: "Trace it" }],
+  })
+
+const taskEnds = (status: string) => [
+  system("task_notification", { task_id: "1", status }),
+  system("background_tasks_changed", { tasks: [] }),
+]
+
+const requesting = system("status", { status: "requesting" })
+
+const sessionIdle = system("session_state_changed", { state: "idle" })
+
+const replies = sdkMessage({
+  type: "stream_event",
+  event: { type: "message_start" },
+  parent_tool_use_id: null,
+})
+
+const activityOf = (events: ReadonlyArray<HostEvent>) =>
+  events.flatMap((event) =>
+    Predicate.isTagged(event, "AgentStatusesChanged")
+      ? [event.awaitsTurn ? "awaits a Turn" : `${event.backgroundTasks.length} running`]
+      : Predicate.isTagged(event, "TurnStarted") || Predicate.isTagged(event, "TurnEnded")
+        ? [event._tag]
+        : [],
+  )
 
 const handedBack = (events: ReadonlyArray<HostEvent>) =>
   events.flatMap((event) =>
@@ -429,4 +479,41 @@ it.live("adds a model's version to its name only when the name lacks one and its
       listed.map(([, , expected]) => expected),
     )
   }),
+)
+
+it.live("awaits a Turn from when the last background task ends until its Turn ends", () =>
+  Effect.gen(function* () {
+    const turn = yield* stoppableTurn()
+
+    yield* turn.send([taskRuns("local_agent"), doneResult], ["1 running", "TurnEnded"])
+    yield* turn.send([...taskEnds("completed"), requesting], ["awaits a Turn"])
+    yield* turn.send([replies], ["TurnStarted"])
+    yield* turn.send([doneResult], ["0 running", "TurnEnded"])
+  }).pipe(Effect.scoped),
+)
+
+it.live("awaits the next Turn when a background task ends too late for the running one", () =>
+  Effect.gen(function* () {
+    const turn = yield* stoppableTurn()
+
+    yield* turn.send([taskRuns("local_agent"), requesting], ["1 running"])
+    yield* turn.send(
+      [...taskEnds("completed"), replies, doneResult],
+      ["awaits a Turn", "TurnEnded"],
+    )
+    yield* turn.send([requesting, replies], ["TurnStarted"])
+    yield* turn.send([doneResult], ["0 running", "TurnEnded"])
+  }).pipe(Effect.scoped),
+)
+
+it.live("awaits no Turn after a stopped command or once Claude Code goes idle", () =>
+  Effect.gen(function* () {
+    const turn = yield* stoppableTurn()
+
+    yield* turn.send([taskRuns("local_bash"), doneResult], ["1 running", "TurnEnded"])
+    yield* turn.send(taskEnds("stopped"), ["0 running"])
+    yield* turn.send([taskRuns("local_agent")], ["1 running"])
+    yield* turn.send(taskEnds("stopped"), ["awaits a Turn"])
+    yield* turn.send([sessionIdle], ["0 running"])
+  }).pipe(Effect.scoped),
 )
