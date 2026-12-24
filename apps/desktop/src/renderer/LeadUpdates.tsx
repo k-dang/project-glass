@@ -9,11 +9,9 @@ import {
 } from "@glass/contracts"
 import { Array as Arr, Option, Predicate, Filter } from "effect"
 import { Bell, ChevronRight } from "lucide-react"
-import type { ReactNode } from "react"
 import { callStatus } from "./toolCalls"
 import { TurnParts } from "./TurnParts"
 import { eventText, subjectText } from "./UpdateMessage"
-import { elapsed } from "./turnDuration"
 import { plural } from "./plural"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { useAtomValue } from "@effect/atom-react"
@@ -129,18 +127,22 @@ export type Chain = Arr.NonEmptyReadonlyArray<Turn>
 
 type CompletedUpdate = {
   id: string
-  context: Update
-  background: UpdatedSubscription[]
   sentAt: Turn["sentAt"]
   ended: TurnEnd
   reply: readonly TurnPart[]
+}
+
+type ReplyTurn = CompletedUpdate & { context: Update }
+
+type BackgroundTurn = CompletedUpdate & {
+  background: UpdatedSubscription[]
   steps: readonly TurnPart[]
 }
 
 type Row =
   | { chain: Chain }
-  | { reply: CompletedUpdate; lead: LeadThread }
-  | { background: Arr.NonEmptyArray<CompletedUpdate>; lead: LeadThread }
+  | { reply: ReplyTurn; lead: LeadThread }
+  | { background: Arr.NonEmptyArray<BackgroundTurn>; lead: LeadThread }
 
 const isMerge = Predicate.or(
   Predicate.isTagged("ThreadPullRequestMerged"),
@@ -208,31 +210,27 @@ export function transcriptRows(
     const { visible, background } = splitUpdates(context.subscriptions)
 
     const onlyAcknowledgesMerge =
+      background.length > 0 &&
       context.subscriptions.every(({ events }) => events.every(({ event }) => isMerge(event))) &&
       !parts.some((part) => Predicate.isTagged(part, "ToolCall"))
 
+    const news = { ...context, subscriptions: visible }
+
     const update = {
       id: turn.id,
-      context: { ...context, subscriptions: visible },
-      background,
       sentAt: turn.sentAt,
       ended,
       reply: reply.filter(
         (part) => !Predicate.isTagged(part, "Text") || part.text.trim().length > 0,
       ),
-      steps,
     }
 
-    if (
-      showsNews(update.context) ||
-      !background.length ||
-      (!onlyAcknowledgesMerge && (!ended.ending.quiet || update.reply.length))
-    ) {
-      rows.push({ reply: update, lead })
+    if (showsNews(news) || (update.reply.length > 0 && !onlyAcknowledgesMerge)) {
+      rows.push({ reply: { ...update, context: news }, lead })
       continue
     }
 
-    const folded = { ...update, steps: [...steps, ...update.reply] }
+    const folded = { ...update, background, steps: [...steps, ...update.reply] }
     const previous = rows.at(-1)
 
     if (previous && "background" in previous) previous.background.push(folded)
@@ -251,8 +249,8 @@ export function LeadName({ lead }: { lead: LeadThread }) {
   )
 }
 
-export function LeadReply({ turn, lead }: { turn: CompletedUpdate; lead: LeadThread }) {
-  const { reply, steps } = turn
+export function LeadReply({ turn, lead }: { turn: ReplyTurn; lead: LeadThread }) {
+  const { reply } = turn
 
   return (
     <div className="flex flex-col gap-2">
@@ -263,13 +261,6 @@ export function LeadReply({ turn, lead }: { turn: CompletedUpdate; lead: LeadThr
         </>
       )}
       {showsNews(turn.context) && <LeadUpdate {...turn.context} compact />}
-      {(steps.length > 0 || turn.background.length > 0) && (
-        <BackgroundUpdates
-          leadId={lead.id}
-          turns={[turn]}
-          duration={elapsed(turn.sentAt, turn.ended)}
-        />
-      )}
     </div>
   )
 }
@@ -289,24 +280,15 @@ function backgroundTitle(
   return [plural(count, "background update"), ...new Set(merges)].join(" · ")
 }
 
-export function BackgroundUpdates({
-  leadId,
-  turns,
-  duration,
-}: {
-  leadId: string
-  turns: CompletedUpdate[]
-  duration?: ReactNode
-}) {
+export function BackgroundUpdates({ leadId, turns }: { leadId: string; turns: BackgroundTurn[] }) {
   const events = turns.flatMap((turn) => turn.background)
   const label = usePullRequestLabel(leadId)
 
   return (
-    <Collapsible className={duration ? "" : "border-t pt-3"}>
+    <Collapsible className="border-t pt-3">
       <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
         <ChevronRight aria-hidden className="size-3.5 group-data-open:rotate-90" />
-        {events.length ? backgroundTitle(events, label) : "Turn details"}
-        {duration && <> · {duration}</>}
+        {events.length > 0 ? backgroundTitle(events, label) : "Background updates"}
       </CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-3 pt-3">
         {turns.map((turn) => (

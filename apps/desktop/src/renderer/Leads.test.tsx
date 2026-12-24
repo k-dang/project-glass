@@ -666,7 +666,7 @@ it("attributes a Report snapshot to the renamed Thread and opens its evidence in
   const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
   expect(screen.getByText("Check the timezone first.")).toBeTruthy()
   expect(update.queryByText(report.changed)).toBeNull()
-  expect(screen.getByRole("button", { name: /1 background update/ })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: /background update/ })).toBeNull()
   expect(update.queryByText(/finished/)).toBeNull()
   await user.click(update.getByRole("button", { name: /Report.*schedule-list.*Issue 1.*Outdated/ }))
   expect(await update.findByRole("link", { name: working.name + " · Issue 1" })).toBeTruthy()
@@ -687,7 +687,7 @@ it("says in the transcript why a Lead started working again after a cut-off Turn
             id: "woken",
             message: "",
             sentAt: since,
-            ended: { at: since, ending: TurnDone.make({ quiet: true }) },
+            ended: { at: since, ending: TurnDone.make({}) },
             parts: [],
             context: Update.make({
               subscriptions: [],
@@ -723,7 +723,7 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
       id: "turn-" + i,
       message: "",
       sentAt: since,
-      ended: { at: since, ending: TurnDone.make(i === 2 ? {} : { quiet: true }) },
+      ended: { at: since, ending: TurnDone.make({}) },
       parts: i === 2 ? [TextPart.make({ text: "No action needed." })] : [],
       context: Update.make({
         subscriptions: [
@@ -749,6 +749,27 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
 
   await user.click(first)
   expect(await screen.findByText(/glass-demo\/greeter#512 merged/)).toBeTruthy()
+})
+
+it("keeps every saved Turn visible when its Update holds no Events", async () => {
+  const events = ["Kept the Issue open.", null].flatMap((text, i) =>
+    turnEvents({
+      id: "turn-" + i,
+      message: "",
+      sentAt: since,
+      ended: { at: since, ending: TurnDone.make({}) },
+      parts: text === null ? [] : [TextPart.make({ text })],
+      context: Update.make({ subscriptions: [] }),
+    }),
+  )
+
+  mount(
+    { seed: Effect.andThen(leadThreads, seedTranscript(lead.id, events)) },
+    `/threads/${lead.id}`,
+  )
+
+  expect(await screen.findByText("Kept the Issue open.")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Background updates" })).toBeTruthy()
 })
 
 it.each([
@@ -804,14 +825,18 @@ it.each([
     `/threads/${lead.id}`,
   )
 
-  const updates = await screen.findByRole("button", { name: /1 background update · #512 merged/ })
-  expect(screen.queryByText("That completes the work.") === null).toBe(folded)
+  if (folded)
+    await user.click(
+      await screen.findByRole("button", { name: "1 background update · #512 merged" }),
+    )
+
+  expect(await screen.findByText("That completes the work.")).toBeTruthy()
+  expect(screen.queryAllByRole("button", { name: /background update/ })).toHaveLength(
+    folded ? 1 : 0,
+  )
   expect(screen.queryAllByTitle("Latency by week")).toHaveLength(
     calls.includes(shownVisualization) ? 1 : 0,
   )
-
-  await user.click(updates)
-  expect(await screen.findByText("That completes the work.")).toBeTruthy()
 })
 
 it("keeps an unfinished answer while paging through a Lead’s requests and routes it to the asking Thread", async () => {
