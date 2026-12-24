@@ -2987,6 +2987,32 @@ it("opens an image in the File pane at full size in the image viewer", async () 
   expect(within(viewer).getByRole("img").getAttribute("src")).toBe("data:image/png;base64,shot")
 })
 
+it("opens a local Thread's video in its default app and shows its other files in their folder", async () => {
+  const openFile = vi.fn<typeof window.glass.openFile>().mockResolvedValue()
+  const showInFolder = vi.fn<typeof window.glass.showInFolder>().mockResolvedValue()
+  vi.stubGlobal("glass", { openFile, showInFolder })
+  onTestFinished(() => void vi.unstubAllGlobals())
+
+  const { user } = mount({
+    seed: replied("Recorded `demo.mp4` from `run.log`."),
+    handlers: {
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      GetThreadFile: () => Effect.succeed(TextFile.make({ text: "ran" })),
+      LocateThreadFile: ({ path }) => Effect.succeed(`/work/${path}`),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "demo.mp4" }))
+  await waitFor(() => expect(openFile.mock.calls).toEqual([["/work/demo.mp4"]]))
+  expect(screen.queryByRole("tabpanel", { name: "demo.mp4" })).toBeNull()
+
+  await user.click(screen.getByRole("button", { name: "run.log" }))
+  const pane = await screen.findByRole("tabpanel", { name: "run.log" })
+  await user.click(within(pane).getByRole("button", { name: "Show in folder" }))
+  await waitFor(() => expect(showInFolder.mock.calls).toEqual([["/work/run.log"]]))
+  expect(openFile).toHaveBeenCalledOnce()
+})
+
 it("reloads an HTML file in the Browser pane when the next Turn ends, as the agent may have changed it", async () => {
   const turn = fileTurn("Wrote `docs/plan.html`.")
 
