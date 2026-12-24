@@ -20,6 +20,8 @@ export function useShortcuts(shortcuts: ReadonlyArray<Shortcut>) {
     if (event.defaultPrevented || event.isComposing) return
     const elements = event.composedPath().filter((target) => target instanceof Element)
 
+    if (elements.some((target) => target.matches("[data-holds-shortcuts]"))) return
+
     const editable = elements.some((target) =>
       target.matches("input, textarea, select, [contenteditable]:not([contenteditable='false'])"),
     )

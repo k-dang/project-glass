@@ -69,7 +69,6 @@ import {
   Result,
   Schema,
   Stream,
-  Struct,
   SubscriptionRef,
   RcMap,
 } from "effect"
@@ -85,11 +84,14 @@ import { Checkouts } from "./Checkouts"
 import { ActivityLog } from "./ActivityLog"
 import { firstFreeBranch, placeholderBranch } from "./ThreadNames"
 import {
-  type BranchChange,
   type BranchNaming,
   encodeBranchNaming,
   Named,
   Naming,
+  namedByUser,
+  type NamingEvent,
+  type NamingStep,
+  nextNaming,
   threadBranchNaming,
 } from "./threadBranchNaming"
 import {
@@ -382,6 +384,10 @@ export class Threads extends Context.Service<
     readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
     readonly startedBy: (threadId: string) => Effect.Effect<string | null>
     readonly leadOf: (threadId: string) => Effect.Effect<Option.Option<string>>
+    readonly rename: (
+      threadId: string,
+      name: string,
+    ) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly changeLead: (
       threadId: string,
       lead: Lead,
@@ -636,20 +642,29 @@ export class Threads extends Context.Service<
       const hostingOf = (row: PlacedThread): ThreadHosting =>
         row.forReview ? review.hosting : placementFor(row.thread.place)
 
-      const saveBranch = (threadId: string, change: BranchChange, naming?: BranchNaming) =>
+      const saveNaming = (threadId: string, next: (naming: BranchNaming) => NamingStep) =>
         threadRowsLock.step({
-          check: Effect.gen(function* () {
-            const found = yield* find(threadId)
-
-            return { found, branchNaming: naming ?? found.branchNaming }
-          }),
-          save: ({ branchNaming }) =>
-            sql`UPDATE thread SET ${sql.update({ ...change, branch_naming: encodeBranchNaming(branchNaming) })} WHERE id = ${threadId}`.pipe(
-              stored("save a Thread's branch"),
+          check: find(threadId).pipe(
+            Effect.map((found) => ({ found, ...next(found.branchNaming) })),
+          ),
+          save: ({ naming, change }) =>
+            sql`UPDATE thread SET ${sql.update({ ...change, branch_naming: encodeBranchNaming(naming) })} WHERE id = ${threadId}`.pipe(
+              stored("save a Thread's name and branch"),
             ),
-          apply: ({ found, branchNaming }) =>
-            replaceRow({ ...found, thread: threadWith(found.thread, change), branchNaming }),
+          apply: ({ found, naming, change }) =>
+            replaceRow({
+              ...found,
+              thread: threadWith(found.thread, change),
+              branchNaming: naming,
+            }),
         })
+
+      const advanceNaming = (threadId: string, event: NamingEvent) =>
+        saveNaming(threadId, (naming) => nextNaming(naming, event))
+
+      const rename = Effect.fn("Threads.rename")((threadId: string, name: string) =>
+        saveNaming(threadId, (naming) => namedByUser(naming, name)),
+      )
 
       const chooseBranch = Effect.fnUntraced(function* (threadId: string, suggested: string) {
         const { place, checkout } = (yield* find(threadId)).thread
@@ -687,16 +702,7 @@ export class Threads extends Context.Service<
                 .pipe(Effect.map(Option.map((client) => ({ client, folder: row.folder })))),
             ),
           ),
-        save: (threadId, { change, naming }) =>
-          find(threadId).pipe(
-            Effect.flatMap(({ thread }) =>
-              saveBranch(
-                threadId,
-                thread.lead === null ? change : Struct.omit(change, ["name"]),
-                naming,
-              ),
-            ),
-          ),
+        advance: advanceNaming,
       })
 
       const renameOnPreparedHost = (threadId: string, client: HostClient) =>
@@ -882,7 +888,7 @@ export class Threads extends Context.Service<
             ).pipe(Effect.mapError(asThreadError))
 
             if (branch !== (yield* find(threadId)).thread.branch)
-              yield* saveBranch(threadId, { branch })
+              yield* saveNaming(threadId, (naming) => ({ naming, change: { branch } }))
 
             yield* saveHead(threadId, head, visited)
 
@@ -1098,7 +1104,9 @@ export class Threads extends Context.Service<
         })
 
         const naming =
-          checkout === null ? Named.make({}) : Naming.make({ placeholder, request: about })
+          checkout === null
+            ? Named.make({})
+            : Naming.make({ placeholder, request: about, nameChosen: lead !== null })
 
         const created = yield* insert(
           { thread, folder, forReview: false },
@@ -1805,6 +1813,7 @@ export class Threads extends Context.Service<
           rowFor(threadId).pipe(Effect.map((row) => row?.thread.startedBy ?? null)),
         leadOf,
         changeLead,
+        rename,
         createForReview,
         reviewThreads: SubscriptionRef.get(rows).pipe(
           Effect.map((current) =>

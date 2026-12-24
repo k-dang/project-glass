@@ -33,6 +33,7 @@ import {
   MessageInputWithContext,
   Lead,
   ModelChoice,
+  MessageText,
   NewLead,
   NewThread,
   QueuedMessageStarted,
@@ -411,6 +412,10 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("SettleThread", {
     payload: { threadId: Schema.String },
+    error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
+  Rpc.make("RenameThread", {
+    payload: { threadId: Schema.String, name: MessageText },
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
   Rpc.make("WatchThreadPullRequests", {

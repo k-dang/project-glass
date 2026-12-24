@@ -793,6 +793,20 @@ const heldNamer = (answer: Effect.Effect<ThreadNameAnswer>) =>
     }),
   )
 
+const threadListed = (
+  client: Pick<Effect.Success<typeof threadsFixture>["client"], "WatchThreads">,
+  threadId: string,
+  arrived: (found: Thread) => boolean,
+) =>
+  until(
+    client.WatchThreads().pipe(
+      threadLists,
+      Stream.map((threads) => threads.find(({ id }) => id === threadId)),
+    ),
+    (found): found is Thread => found !== undefined && arrived(found),
+    `Thread listed with ${arrived.toString()}`,
+  )
+
 it.live("keeps the branch a Local Thread's agent switched to before its name arrived", () =>
   Effect.gen(function* () {
     const named = yield* Deferred.make<void>()
@@ -803,14 +817,7 @@ it.live("keeps the branch a Local Thread's agent switched to before its name arr
     })
 
     const listed = (arrived: (found: Thread) => boolean) =>
-      until(
-        f.client.WatchThreads().pipe(
-          threadLists,
-          Stream.map((threads) => threads.find(({ id }) => id === thread.id)),
-        ),
-        (found): found is Thread => found !== undefined && arrived(found),
-        `Thread listed with ${arrived.toString()}`,
-      )
+      threadListed(f.client, thread.id, arrived)
 
     const thread = yield* f.start("hold:first")
     yield* f.transcript(thread.id, holding)
@@ -1023,6 +1030,48 @@ it.live(
 
       assert.notInclude(settledNow, thread.id)
     }),
+)
+
+it.live("keeps the name the user gave while Glass was naming, and still names the branch", () =>
+  Effect.gen(function* () {
+    const asked = yield* Deferred.make<void>()
+    const answered = yield* Deferred.make<void>()
+
+    const f = yield* threadsFixtureWith({
+      git: true,
+      agentRunners: heldNamer(
+        Deferred.succeed(asked, undefined).pipe(
+          Effect.andThen(Deferred.await(answered)),
+          Effect.as(greetingName),
+        ),
+      ),
+    })
+
+    const thread = yield* f.start()
+    yield* Deferred.await(asked)
+
+    yield* f.client.RenameThread({ threadId: thread.id, name: "My greeting" })
+    assert.equal(
+      (yield* threadListed(f.client, thread.id, ({ name }) => name === "My greeting")).branch,
+      thread.branch,
+    )
+
+    yield* Deferred.succeed(answered, undefined)
+
+    const named = yield* threadListed(
+      f.client,
+      thread.id,
+      ({ branch }) => branch === greetingName.branch,
+    )
+
+    assert.equal(named.name, "My greeting")
+    assert.equal(gitIn(f.worktree(thread.id), "branch", "--show-current"), greetingName.branch)
+
+    const restarted = yield* threadListed(yield* f.restart, thread.id, () => true)
+
+    assert.equal(restarted.name, "My greeting")
+    assert.equal(restarted.branch, greetingName.branch)
+  }),
 )
 
 it.live("names a Lead's branch but keeps the Lead's own name", () =>

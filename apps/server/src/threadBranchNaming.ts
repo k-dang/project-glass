@@ -11,6 +11,7 @@ const choosingLock = WriteLock.keyed("ThreadBranchNaming.choosing")
 export const Naming = Schema.TaggedStruct("Naming", {
   placeholder: Schema.String,
   request: Schema.String,
+  nameChosen: Schema.optionalKey(Schema.Boolean),
 })
 
 export const Renaming = Schema.TaggedStruct("Renaming", {
@@ -43,26 +44,31 @@ export interface NamingStep {
   readonly change: BranchChange
 }
 
-const step = (naming: BranchNaming, change: BranchChange = {}) =>
-  Option.some<NamingStep>({ naming, change })
+const step = (naming: BranchNaming, change: BranchChange = {}): NamingStep => ({ naming, change })
 
-export const nextNaming = (state: BranchNaming, event: NamingEvent): Option.Option<NamingStep> =>
+export const nextNaming = (state: BranchNaming, event: NamingEvent): NamingStep =>
   Match.valueTags(state, {
-    Naming: ({ placeholder }) =>
+    Naming: (naming) =>
       NamingEvent.$match(event, {
         Suggested: ({ title, branch }) =>
-          step(Renaming.make({ placeholder, branch }), { name: title }),
+          step(
+            Renaming.make({ placeholder: naming.placeholder, branch }),
+            naming.nameChosen ? {} : { name: title },
+          ),
         NotSuggested: () => step(Named.make({})),
-        CheckedOut: () => Option.none(),
+        CheckedOut: () => step(naming),
       }),
-    Renaming: () =>
+    Renaming: (renaming) =>
       NamingEvent.$match(event, {
-        Suggested: () => Option.none(),
-        NotSuggested: () => Option.none(),
+        Suggested: () => step(renaming),
+        NotSuggested: () => step(renaming),
         CheckedOut: ({ branch }) => step(Named.make({}), { branch }),
       }),
-    Named: () => Option.none(),
+    Named: (named) => step(named),
   })
+
+export const namedByUser = (state: BranchNaming, name: string): NamingStep =>
+  step(Predicate.isTagged(state, "Naming") ? { ...state, nameChosen: true } : state, { name })
 
 interface HostedFolder {
   readonly client: HostClient
@@ -78,21 +84,11 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
   readonly preparedHost: (
     threadId: string,
   ) => Effect.Effect<Option.Option<HostedFolder>, NamingError>
-  readonly save: (threadId: string, step: NamingStep) => Effect.Effect<void, NamingError>
+  readonly advance: (threadId: string, event: NamingEvent) => Effect.Effect<void, NamingError>
 }) {
-  const { branchLock, current, choose, preparedHost, save } = dependencies
+  const { branchLock, current, choose, preparedHost, advance } = dependencies
   const threadNames = yield* ThreadNames
   const scope = yield* Scope.Scope
-
-  const advance = (threadId: string, event: NamingEvent) =>
-    current(threadId).pipe(
-      Effect.flatMap((state) =>
-        Option.match(nextNaming(state, event), {
-          onNone: () => Effect.void,
-          onSome: (next) => save(threadId, next),
-        }),
-      ),
-    )
 
   const rename = (threadId: string, { client, folder }: HostedFolder) =>
     branchLock.exclusive(
