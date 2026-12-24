@@ -1,11 +1,11 @@
 # Thread artifacts
 
-An agent's files open beside its Thread. Paths the agent names in inline code or Markdown links become buttons once the Turn ends, and each opens a File pane that renders the file by type, or the Browser pane for an HTML file. Images the agent links in Markdown show inline. Images the user attached open full size.
+An agent's files open beside its Thread. Paths the agent names in inline code or Markdown links become buttons once the Turn ends, and each opens a File pane that renders the file by type, or the Browser pane for an HTML file. In a local Thread, a video, audio, PDF or Office file opens in its default app instead. Images the agent links in Markdown show inline. Images the user attached open full size.
 
 ## Sub-features
 
 - Browser pane: an HTML page, with Feedback notes (see [page-notes](./page-notes.md)).
-- File pane: Markdown rendered, an image, code or text, "Binary file not shown", and "File too large to show".
+- File pane: Markdown rendered, an image, code or text, "Binary file not shown", and "File too large to show". In a local Thread, `Show in folder` above the file shows it in the file manager.
 - Inline image in a reply, which opens in the image viewer on click.
 - A Mermaid block drawn inline in the chat.
 - Attached images: a thumbnail above the user's message that opens the image viewer.
@@ -31,4 +31,5 @@ In the everyday demo, the seeded pi Thread `Write up the rate limit plan` covers
 
 ## Gotchas
 
+- `Show in folder`, and links that open in a default app, open real windows on the user's desktop. Check the button in a screenshot without clicking it.
 - The Thread writes `poller.log` as a 10 MB file in its worktree, so its Changes show it too.

@@ -380,7 +380,8 @@ _Avoid_: Right panel, drawer, dock
 
 **File pane**:
 A file from a Thread's folder shown beside the Thread, opened from a path the agent
-named. An HTML file opens in the Browser pane instead.
+named. An HTML file opens in the Browser pane instead, and a local Thread's video, audio, PDF or
+Office file opens in its default app.
 _Avoid_: Artifact, preview, viewer
 
 **Browser pane**:

@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
-import { THREAD_FILES_PATH, TOKEN_PARAM } from "@glass/contracts"
+import { THREAD_FILES_PATH, ThreadError, TOKEN_PARAM } from "@glass/contracts"
 import { Effect } from "effect"
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, realpath, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { LAUNCH_TOKEN } from "../test/harness"
 import { settled, threadsFixture } from "../test/threadsFixture"
@@ -10,6 +10,8 @@ const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
 )
+
+const real = (path: string) => Effect.promise(() => realpath(path))
 
 it.live(
   "serves the files in a Thread's folder by path, typed for a browser, only to Browser panes of the place it runs in and nothing outside it",
@@ -66,5 +68,23 @@ it.live(
         ],
         [200, 404, 200, 404],
       )
+    }),
+)
+
+it.live(
+  "locates a local Thread's file on this device, but nothing outside its folder or in a Sandbox",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const local = yield* f.start()
+      const sandboxed = yield* f.startSandbox()
+      const readme = join(f.worktree(local.id), "README.md")
+
+      const locate = (threadId: string, path: string) =>
+        f.client.LocateThreadFile({ threadId, path })
+
+      assert.equal(yield* real(yield* locate(local.id, "README.md")), yield* real(readme))
+      assert.instanceOf(yield* Effect.flip(locate(local.id, "../../secrets.txt")), ThreadError)
+      assert.instanceOf(yield* Effect.flip(locate(sandboxed.id, "README.md")), ThreadError)
     }),
 )
