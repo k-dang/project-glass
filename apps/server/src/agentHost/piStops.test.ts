@@ -12,7 +12,7 @@ import { fakeModelProvider } from "../../test/fakeModelProvider"
 import { isolatedHome, stubHome } from "../../test/harness"
 import { piAdapter } from "./piAdapter"
 import { PI_QUESTION_TOOL } from "./piQuestionTool"
-import { lastErrorIn } from "./piRpc"
+import { errorIn } from "./piRpc"
 
 const registers = (tool: string) => `export default (pi) => pi.registerTool({
   name: ${JSON.stringify(tool)},
@@ -75,7 +75,10 @@ it.live("fails a Turn with only the error pi stopped on, not the rest of its out
     const { session, ending } = yield* startWithUserExtension(
       `export default (pi) => pi.registerCommand("crash", {
   handler: () => {
-    setTimeout(() => { throw new TypeError("no such session") })
+    console.error("Error: an earlier problem")
+    const error = new TypeError("no such session")
+    error.output = "x".repeat(5000)
+    setTimeout(() => { throw error })
     return new Promise(() => {})
   },
 })`,
@@ -94,11 +97,12 @@ it.live("fails a Turn with only the error pi stopped on, not the rest of its out
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 )
 
-it("finds the last error in pi's output, and nothing when it wrote only warnings", () => {
-  for (const [output, error] of [
-    ["\u001b[31mError: First\u001b[39m\nError: Second\nHint: Try again.", "Error: Second"],
+it("recognises an error line in pi's output, and not a warning or a hint", () => {
+  for (const [line, error] of [
+    ["\u001b[31mError: First\u001b[39m", "Error: First"],
     ["No models available. Use /login to log in.", "No models available. Use /login to log in."],
     ["Warning: No project session found", null],
+    ["Hint: Try again.", null],
   ] as const)
-    assert.equal(lastErrorIn(output), error)
+    assert.equal(errorIn(line), error)
 })

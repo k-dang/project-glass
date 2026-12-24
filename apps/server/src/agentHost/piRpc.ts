@@ -23,16 +23,14 @@ const PI_STALE_LOCK_WAIT = Duration.seconds(30)
 
 const REQUEST_TIMEOUT = Duration.times(PI_STALE_LOCK_WAIT, 2)
 
-const STDERR_TAIL = 4000
-
 const STDERR_DRAIN = Duration.seconds(1)
 
 const MAX_ERROR_CHARS = 500
 
-const ERROR_LINE = /^(?:\w*Error\b.*: |No models available|Stored session working directory).+$/gm
+const ERROR_LINE = /^(?:\w*Error\b.*: |No models available|Stored session working directory).+$/
 
-export const lastErrorIn = (stderr: string) =>
-  stripVTControlCharacters(stderr).match(ERROR_LINE)?.at(-1)?.slice(0, MAX_ERROR_CHARS) ?? null
+export const errorIn = (line: string) =>
+  stripVTControlCharacters(line).match(ERROR_LINE)?.[0].slice(0, MAX_ERROR_CHARS) ?? null
 
 export class PiStopped extends Data.TaggedError("PiStopped")<{
   readonly lastError: string | null
@@ -230,7 +228,7 @@ export const startPiRpc = Effect.fnUntraced(function* (
   const encoder = new TextEncoder()
   let nextRequest = 0
   let stopped: PiStopped | undefined
-  let stderrTail = ""
+  let lastError: string | null = null
 
   const write = (record: PiCommand & { readonly id?: string }) =>
     Queue.offer(outgoing, encoder.encode(`${JSON.stringify(record)}\n`)).pipe(Effect.asVoid)
@@ -262,11 +260,13 @@ export const startPiRpc = Effect.fnUntraced(function* (
 
   const stderr = yield* child.stderr.pipe(
     Stream.decodeText(),
-    Stream.runForEach((chunk) => {
-      stderrTail = (stderrTail + chunk).slice(-STDERR_TAIL)
-
-      return chunk.trim() === "" ? Effect.void : warn("pi wrote to stderr")
-    }),
+    Stream.tap((chunk) => (chunk.trim() === "" ? Effect.void : warn("pi wrote to stderr"))),
+    Stream.splitLines,
+    Stream.runForEach((line) =>
+      Effect.sync(() => {
+        lastError = errorIn(line) ?? lastError
+      }),
+    ),
     Effect.ignore,
     Effect.forkIn(scope),
   )
@@ -283,7 +283,7 @@ export const startPiRpc = Effect.fnUntraced(function* (
     )
 
     yield* Fiber.join(stderr).pipe(Effect.timeoutOption(STDERR_DRAIN))
-    stopped = new PiStopped({ lastError: lastErrorIn(stderrTail) })
+    stopped = new PiStopped({ lastError })
 
     for (const waiting of pending.values()) yield* Deferred.fail(waiting, stopped)
     yield* Deferred.succeed(done, stopped)
