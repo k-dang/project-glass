@@ -7,6 +7,8 @@ files:
   - dist/preload/**
   - dist/browserPreload/**
   - build/icon.png
+  - build/icon-test.png
+  - build/icon-test-mac.png
   - "!**/*.map"
 extraResources:
   - from: ../server/dist

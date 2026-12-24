@@ -16,6 +16,7 @@ import {
   RESOURCE_USAGE_CHANNEL,
   SET_APPEARANCE_CHANNEL,
   SHOW_IN_FOLDER_CHANNEL,
+  TEST_COPY_ARGUMENT,
   THREAD_FILE_SCHEME,
   VISUALIZATION_SCHEME,
   type Appearance,
@@ -41,6 +42,7 @@ import { pathToFileURL } from "node:url"
 import { keepVisualizationsOffThisDevice, setUpBrowserPanes } from "./browserPanes"
 import { dogfoodReportWriter } from "./dogfoodReports"
 import { readResourceUsage } from "./resourceUsage"
+import { isTestCopy } from "./testCopy"
 
 const devServerUrl = process.env["VITE_DEV_SERVER_URL"]
 
@@ -52,13 +54,20 @@ const rendererOrigin = devServerUrl === undefined ? APP_ORIGIN : new URL(devServ
 
 const runsInTray = process.platform === "win32" && devServerUrl === undefined
 
+const testCopy = isTestCopy(process.env["GLASS_HOME"])
+
+const windowTitle = testCopy ? "Glass (test)" : "Glass"
+
 const icon = join(
   __dirname,
   "../../build",
-  process.platform === "darwin" ? "icon-mac.png" : "icon.png",
+  `icon${testCopy ? "-test" : ""}${process.platform === "darwin" ? "-mac" : ""}.png`,
 )
 
-const devIcon = app.isPackaged ? undefined : icon
+const ownIcon = app.isPackaged && !testCopy ? undefined : icon
+
+// WARNING: Windows groups windows of one electron.exe under one icon, so a test copy needs its own ID.
+if (testCopy) app.setAppUserModelId("dev.kevindang.glass.test")
 
 const resources = app.isPackaged
   ? {
@@ -215,7 +224,7 @@ const createWindow = () => {
     height: 820,
     minWidth: 720,
     minHeight: 480,
-    title: "Glass",
+    title: windowTitle,
     titleBarStyle: "hidden",
     titleBarOverlay: initialOverlay,
     show: false,
@@ -227,12 +236,16 @@ const createWindow = () => {
       nodeIntegration: false,
       spellcheck: true,
       webviewTag: true,
+      additionalArguments: testCopy ? [TEST_COPY_ARGUMENT] : [],
     },
   })
 
   glassWindow = window
 
-  if (devIcon !== undefined && process.platform !== "darwin") window.setIcon(devIcon)
+  if (ownIcon !== undefined && process.platform !== "darwin") window.setIcon(ownIcon)
+
+  // WARNING: Without this, the page's own <title> replaces the window's.
+  window.on("page-title-updated", (event) => event.preventDefault())
 
   const updateTheme = () => updateWindowTheme(window)
 
@@ -318,7 +331,7 @@ const bringGlassToFront = () => {
 
 const createTray = () => {
   const created = new Tray(icon)
-  created.setToolTip("Glass")
+  created.setToolTip(windowTitle)
   created.setContextMenu(
     Menu.buildFromTemplate([
       { label: "Open Glass", click: bringGlassToFront },
@@ -400,7 +413,7 @@ void app.whenReady().then(() => {
 
   if (devServerUrl === undefined) serveRenderer()
 
-  if (devIcon !== undefined) app.dock?.setIcon(devIcon)
+  if (ownIcon !== undefined) app.dock?.setIcon(ownIcon)
 
   setUpBrowserPanes({
     preload: join(__dirname, "../browserPreload/index.cjs"),
