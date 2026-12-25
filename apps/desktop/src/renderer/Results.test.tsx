@@ -254,3 +254,63 @@ it("still shows the Report of a Thread that was removed", async () => {
   expect(await update.findByText(report.changed)).toBeTruthy()
   expect(update.getByText(`${writer.name} · finished`)).toBeTruthy()
 })
+
+it("keeps each of a Thread's results folded once the user says it looks good", async () => {
+  const earlier = new Report({
+    ...report,
+    changed: "Settings lists the first Schedule.",
+    writtenAt: DateTime.subtract(since, { hours: 1 }),
+  })
+
+  const update = (id: number, written: Report) =>
+    new LoggedEvent({
+      id,
+      source: "glass",
+      occurredAt: written.writtenAt,
+      event: ThreadFinishedEvent.make({
+        threadId: writer.id,
+        name: writer.name,
+        endedAt: written.writtenAt,
+        report: ReportWritten.make({ report: written, outdated: false }),
+      }),
+    })
+
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        seedThreads([lead, writer]),
+        seedIssues([issue]),
+        seedReport(writer.id, report),
+        seedTranscript(
+          lead.id,
+          turnEvents({
+            id: "update",
+            message: "",
+            sentAt: since,
+            ended: { at: since, ending: TurnDone.make({}) },
+            parts: [TextPart.make({ text: "Two results." })],
+            context: Update.make({
+              subscriptions: [
+                {
+                  subscriptionId: "sub",
+                  subject: ThreadSubject.make({ threadId: writer.id }),
+                  note: "",
+                  events: [update(1, earlier), update(2, report)],
+                },
+              ],
+            }),
+          }),
+        ),
+      ]),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const chat = within(await screen.findByRole("list", { name: "Update from Glass" }))
+  const [first, second] = await chat.findAllByRole("article")
+  await user.click(within(second!).getByRole("button", { name: "Looks good" }))
+  expect(chat.getAllByRole("article")).toEqual([first])
+  await user.click(within(first!).getByRole("button", { name: "Looks good" }))
+  expect(chat.queryAllByRole("article")).toEqual([])
+  expect(chat.getAllByText("Looked at")).toHaveLength(2)
+})

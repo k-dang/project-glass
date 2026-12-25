@@ -26,25 +26,34 @@ import { busyThreadsAtom, settledThreadsAtom } from "./standing"
 import { checksLabels, closedLabel, mergedLabel, StatusIcon, type StatusLabel } from "./status"
 import { currentPullRequest, useOpenPullRequest, useThreadPullRequests } from "./ThreadPullRequest"
 
-const lookedKey = (threadId: string) => `glass.resultLookedAt.${threadId}`
+const lookedKey = (threadId: string) => `glass.resultsLookedAt.${threadId}`
+
+const readMarks = (threadId: string): ReadonlyArray<string> => {
+  const saved: unknown = JSON.parse(localStorage.getItem(lookedKey(threadId)) ?? "[]")
+
+  return Array.isArray(saved) ? saved.filter(Predicate.isString) : []
+}
 
 const lookedAtAtom = Atom.family((threadId: string) =>
   Atom.writable(
-    () => localStorage.getItem(lookedKey(threadId)),
+    () => readMarks(threadId),
     (ctx, mark: string) => {
-      localStorage.setItem(lookedKey(threadId), mark)
-      ctx.setSelf(mark)
+      const marks = [...readMarks(threadId).filter((one) => one !== mark), mark].slice(-20)
+      localStorage.setItem(lookedKey(threadId), JSON.stringify(marks))
+      ctx.setSelf(marks)
     },
   ).pipe(Atom.keepAlive),
 )
 
 const markOf = (report: ThreadReport) =>
-  Predicate.isTagged(report, "Written") ? report.report.commit : "no-report"
+  Predicate.isTagged(report, "Written")
+    ? String(report.report.writtenAt.epochMilliseconds)
+    : "no-report"
 
 const useLooked = (threadId: string, report: ThreadReport) => {
-  const [looked, setLooked] = useAtom(lookedAtAtom(threadId))
+  const [marks, mark] = useAtom(lookedAtAtom(threadId))
 
-  return [looked === markOf(report), () => setLooked(markOf(report))] as const
+  return [marks.includes(markOf(report)), () => mark(markOf(report))] as const
 }
 
 export interface ThreadResult {
@@ -87,19 +96,25 @@ const lookedAtAllAtom = Atom.make((get) => (results: ReadonlyArray<ThreadResult>
     ({ thread, report }) =>
       !busy.has(thread.id) &&
       !settled.has(thread.id) &&
-      get(lookedAtAtom(thread.id)) !== markOf(report),
+      !get(lookedAtAtom(thread.id)).includes(markOf(report)),
   )
 })
 
-export const useResultsToLookAt = (threads: ReadonlyArray<Thread>) =>
-  useAtomValue(lookedAtAllAtom)(useResults(threads)).toSorted(
-    (one, other) => writtenAt(other) - writtenAt(one),
+const newestFirst = (results: ReadonlyArray<ThreadResult>) =>
+  results.toSorted((one, other) => writtenAt(other) - writtenAt(one))
+
+const latestPerIssue = (results: ReadonlyArray<ThreadResult>) =>
+  newestFirst(results).filter(
+    ({ thread }, index, all) =>
+      thread.issue === null ||
+      all.findIndex((other) => other.thread.issue === thread.issue) === index,
   )
 
+export const useResultsToLookAt = (threads: ReadonlyArray<Thread>) =>
+  useAtomValue(lookedAtAllAtom)(latestPerIssue(useResults(threads)))
+
 export const useLatestResult = (threads: ReadonlyArray<Thread>) =>
-  useResults(threads)
-    .toSorted((one, other) => writtenAt(other) - writtenAt(one))
-    .at(0)
+  newestFirst(useResults(threads)).at(0)
 
 const usePullRequestLook = (threadId: string) => {
   const pullRequest = currentPullRequest(useThreadPullRequests(threadId))
@@ -107,12 +122,14 @@ const usePullRequestLook = (threadId: string) => {
   if (pullRequest === undefined) return null
 
   const look: StatusLabel = Match.valueTags(pullRequest.state, {
-    Open: ({ checks }) => ({
+    Open: ({ checks, mergeConflict }) => ({
       ...checksLabels[checks],
       label:
-        checks === "unavailable"
-          ? "No CI checks"
-          : `CI ${checksLabels[checks].label.toLowerCase()}`,
+        checks !== "unavailable"
+          ? `CI ${checksLabels[checks].label.toLowerCase()}`
+          : mergeConflict === null
+            ? "CI not read yet"
+            : "No CI checks",
     }),
     Merged: () => mergedLabel,
     Closed: () => closedLabel,
@@ -142,7 +159,8 @@ const gapMessage = (thread: Thread, report: WrittenReport) =>
 function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
   const { thread, report } = props
   const atom = coverGapAtom(thread.id)
-  const problem = settledProblem(useAtomValue(atom))
+  const result = useAtomValue(atom)
+  const problem = settledProblem(result)
   const send = useAtomSet(atom, { mode: "promiseExit" })
   const [sentFor, setSentFor] = useState<string | null>(null)
 
@@ -150,7 +168,7 @@ function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
 
   const leadId = thread.startedBy
 
-  if (sentFor === report.commit)
+  if (sentFor === String(report.writtenAt.epochMilliseconds))
     return <output className="text-xs text-muted-foreground">Asked the Lead to cover it</output>
 
   return (
@@ -159,10 +177,11 @@ function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
         variant="link"
         size="xs"
         className="h-auto px-0"
+        disabled={result.waiting}
         onClick={async () => {
           const exit = await send({ leadId, message: gapMessage(thread, report) })
 
-          if (Exit.isSuccess(exit)) setSentFor(report.commit)
+          if (Exit.isSuccess(exit)) setSentFor(String(report.writtenAt.epochMilliseconds))
         }}
       >
         <MessageSquareText aria-hidden />
