@@ -40,7 +40,7 @@ was.
 - **Counting a Schedule's Updates toward giving up**: a daily Schedule would stop on its third day
   unless the user wrote to the Thread in between.
 - **Letting an Update add a Schedule**, so an agent that finds CI still running checks again later:
-  nothing would ever stop it. A Subscription to the PR already says when checks pass or fail.
+  nothing would ever stop it. A Subscription to the PR already says when checks fail.
 - **One wait until the next due time**: whether a timer counts while the device sleeps differs
   between operating systems, so "tomorrow at nine" could come due hours late after a night asleep.
 - **Catching up a repeating Schedule however late, or not at all**: the first runs a morning

@@ -21,6 +21,7 @@ import { withUnit } from "./wideEvents"
 import { AgentReviews } from "./AgentReviews"
 import { glassWentAway } from "./cutOffTurns"
 import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
+import { Issues } from "./Issues"
 import { Reports, sameStanding } from "./Reports"
 import { StartedWork } from "./StartedWork"
 import { Subscriptions } from "./Subscriptions"
@@ -74,6 +75,7 @@ const isTold = (event: Event): event is ToldEvent =>
 const endedPullRequestEvents = (
   { ref: pullRequest, state, threadId }: ThreadPullRequest,
   name: string,
+  doneIssueOf: string | null,
   since: DateTime.Utc,
 ): ReadonlyArray<NewEvent> => {
   const ended = (kind: string, at: DateTime.Utc, event: Event) =>
@@ -88,7 +90,13 @@ const endedPullRequestEvents = (
         ended(
           "merged",
           mergedAt,
-          ThreadPullRequestMergedEvent.make({ threadId, name, pullRequest, mergedAt }),
+          ThreadPullRequestMergedEvent.make({
+            threadId,
+            name,
+            pullRequest,
+            mergedAt,
+            ...(doneIssueOf !== null && { doneIssueOf }),
+          }),
         ),
       Closed: ({ closedAt }) =>
         ended(
@@ -121,6 +129,7 @@ export const GlassSource = Layer.effectDiscard(
     const agentReviews = yield* AgentReviews
     const startedWork = yield* StartedWork
     const reports = yield* Reports
+    const issues = yield* Issues
     const threadPullRequests = yield* ThreadPullRequests
 
     const covered = subscriptions.about("glass").pipe(
@@ -223,7 +232,17 @@ export const GlassSource = Layer.effectDiscard(
         { concurrency: "unbounded" },
       )
 
-      const parts = listed.flatMap(({ id: threadId, name }) => {
+      const doneIssues = new Set<string>()
+
+      for (const { id, startedBy, issue } of listed) {
+        if (startedBy === null || issue === null) continue
+
+        const found = yield* issues.lookup(startedBy, issue)
+
+        if (Predicate.isTagged(found?.standing, "Done")) doneIssues.add(id)
+      }
+
+      const parts = listed.flatMap(({ id: threadId, name, startedBy }) => {
         const found = ofThreads.get(threadId)
 
         if (found === undefined) return []
@@ -252,7 +271,12 @@ export const GlassSource = Layer.effectDiscard(
         const prEnded = pullRequests
           .filter((pullRequest) => pullRequest.threadId === threadId)
           .flatMap((pullRequest) =>
-            endedPullRequestEvents(pullRequest, name, DateTime.max(found.since, kept)),
+            endedPullRequestEvents(
+              pullRequest,
+              name,
+              doneIssues.has(threadId) ? startedBy : null,
+              DateTime.max(found.since, kept),
+            ),
           )
 
         const reportedNow = [...asked, ...prEnded]

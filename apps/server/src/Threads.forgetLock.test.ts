@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { FollowedRepository, localPlace, PullRequestRef } from "@glass/contracts"
+import { FollowedRepository, localPlace, PullRequestOpen, PullRequestRef } from "@glass/contracts"
 import { Deferred, Effect, Exit, Fiber, Ref } from "effect"
 import {
   SqlStepGate,
@@ -148,7 +148,20 @@ it.live("a PR found meanwhile cannot restore an Issue while its Lead is being re
     yield* Deferred.await(held)
 
     const found = yield* Effect.forkChild(
-      issues.keepPullRequests([{ leadId: lead.id, number: issue.number, pullRequest }]),
+      issues.followPullRequests([
+        {
+          leadId: lead.id,
+          number: issue.number,
+          pullRequest,
+          state: PullRequestOpen.make({
+            head: null,
+            checks: "unavailable",
+            isDraft: false,
+            mergeConflict: null,
+            changesRequested: false,
+          }),
+        },
+      ]),
       { startImmediately: true },
     )
 

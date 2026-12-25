@@ -3,7 +3,6 @@ import { assert, describe, it } from "@effect/vitest"
 import {
   ChangesRequestedEvent,
   ChecksFailedEvent,
-  ChecksPassedEvent,
   MergeConflictClearedEvent,
   MergeConflictEvent,
   PullRequestClosedEvent,
@@ -22,6 +21,7 @@ import {
   failed,
   minutesFromNow,
   pass,
+  rerun,
   subscribe,
 } from "../test/pullRequestUpdates"
 import { globalTurns, holding, sendGlobal, settled, threadsFixture } from "../test/threadsFixture"
@@ -69,9 +69,33 @@ describe("Events from GitHub", () => {
             head: "h9",
             checks: [{ name: "lint", url: "https://ci.test/lint/2" }],
           }),
-          ChecksPassedEvent.make({ pullRequest: ref(watched!), head: "h7" }),
           ChecksFailedEvent.make({
             pullRequest: ref(watched!),
+            head: "h7",
+            checks: [{ name: "lint", url: "https://ci.test/lint/1" }],
+          }),
+        ])
+      }),
+  )
+
+  it.live(
+    "records failing checks once when their names are only read after the PR reads as failing",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* subscribedTo([7, "feature/watched"])
+        const [pr] = f.pullRequests
+        rerun(pr!)
+        yield* f.read
+
+        pr!.checks = "FAILURE"
+        yield* f.read
+        fail(pr!, failed("lint"))
+        yield* f.read
+        yield* f.read
+
+        assert.deepStrictEqual(yield* f.events(), [
+          ChecksFailedEvent.make({
+            pullRequest: ref(pr!),
             head: "h7",
             checks: [{ name: "lint", url: "https://ci.test/lint/1" }],
           }),
@@ -252,6 +276,45 @@ describe("Events from GitHub", () => {
       }),
   )
 
+  it.live("records each end of a subscribed PR that closes, reopens, then merges", () =>
+    Effect.gen(function* () {
+      const f = yield* subscribedTo([7, "feature/watched"])
+      const pr = f.pullRequests[0]!
+      yield* f.read
+
+      pr.edit({ state: "CLOSED" })
+
+      const closed = PullRequestClosedEvent.make({
+        pullRequest: ref(pr),
+        closedAt: DateTime.makeUnsafe(pr.closedAt ?? ""),
+      })
+
+      yield* f.read
+      yield* eventually(
+        f.events().pipe(Effect.map((recorded) => assert.deepStrictEqual(recorded, [closed]))),
+      )
+
+      pr.edit({ state: "OPEN" })
+      yield* f.read
+      const again = yield* f.start(subscribe("Watch it again", pr, ["PullRequestMerged"]))
+      yield* f.transcript(again.id, settled(1))
+
+      pr.edit({ state: "MERGED" })
+
+      const merged = PullRequestMergedEvent.make({
+        pullRequest: ref(pr),
+        mergedAt: DateTime.makeUnsafe(pr.mergedAt ?? ""),
+      })
+
+      yield* f.read
+      yield* eventually(
+        f
+          .events()
+          .pipe(Effect.map((recorded) => assert.deepStrictEqual(recorded, [merged, closed]))),
+      )
+    }),
+  )
+
   it.live("lists one PR's Events, and the Events since a time", () =>
     Effect.gen(function* () {
       const f = yield* subscribedTo([7, "feature/watched"])
@@ -259,14 +322,14 @@ describe("Events from GitHub", () => {
       fail(pr!, failed("lint"))
       yield* f.read
       const since = yield* DateTime.now
-      pass(pr!)
+      pr!.mergeable = "CONFLICTING"
       yield* f.read
 
       assert.deepStrictEqual(
         (yield* f.events({ pullRequest: { owner: "Glass-Demo", repo: "greeter", number: 7 } })).map(
           ({ _tag }) => _tag,
         ),
-        ["ChecksPassed", "ChecksFailed"],
+        ["MergeConflict", "ChecksFailed"],
       )
       assert.deepStrictEqual(
         yield* f.events({ pullRequest: { owner: "glass-demo", repo: "greeter", number: 8 } }),
@@ -274,7 +337,7 @@ describe("Events from GitHub", () => {
       )
       assert.deepStrictEqual(
         (yield* f.events({ since: DateTime.formatIso(since) })).map(({ _tag }) => _tag),
-        ["ChecksPassed"],
+        ["MergeConflict"],
       )
     }),
   )
@@ -305,9 +368,9 @@ const checksFailed = {
   }),
 }
 
-const checksPassed = {
+const mergeConflict = {
   subject: "glass-demo/greeter#7",
-  event: ChecksPassedEvent.make({ pullRequest: greeterSeven, head: "h7" }),
+  event: MergeConflictEvent.make({ pullRequest: greeterSeven, base: "b0" }),
 }
 
 const kindsIn = (log: EventLog["Service"]) =>
@@ -322,9 +385,9 @@ describe("The Event log", () => {
         BEGIN SELECT RAISE(FAIL, 'refused'); END
       `
 
-      yield* log.record("github", [checksFailed, checksPassed])
+      yield* log.record("github", [checksFailed, mergeConflict])
 
-      assert.deepStrictEqual(yield* kindsIn(log), ["ChecksPassed"])
+      assert.deepStrictEqual(yield* kindsIn(log), ["MergeConflict"])
     }),
   )
 
@@ -354,12 +417,12 @@ describe("The Event log", () => {
       yield* log.record("github", [checksFailed])
 
       yield* TestClock.adjust("29 days")
-      yield* log.record("github", [checksPassed])
-      assert.deepStrictEqual(yield* kindsIn(log), ["ChecksPassed", "ChecksFailed"])
+      yield* log.record("github", [mergeConflict])
+      assert.deepStrictEqual(yield* kindsIn(log), ["MergeConflict", "ChecksFailed"])
 
       yield* TestClock.adjust("2 days")
       yield* log.record("github", [checksFailed])
-      assert.deepStrictEqual(yield* kindsIn(log), ["ChecksFailed", "ChecksPassed"])
+      assert.deepStrictEqual(yield* kindsIn(log), ["ChecksFailed", "MergeConflict"])
     }),
   )
 })

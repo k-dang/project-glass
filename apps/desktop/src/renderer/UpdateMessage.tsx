@@ -8,7 +8,6 @@ import { plural } from "./plural"
 export const eventText = (event: Event) =>
   Match.valueTags(event, {
     ChecksFailed: ({ checks }) => plural(checks.length, "check failed", "checks failed"),
-    ChecksPassed: () => "checks passed",
     ReviewFeedback: ({ reviewThreads }) =>
       plural(
         reviewThreads.length,

@@ -20,7 +20,7 @@ import {
   type DraftWrite,
   draftView,
   isLocalDraft,
-  pendingDraftWrite,
+  isUnsaved,
   type SavedDraft,
   stepDraft,
 } from "./draftSync"
@@ -373,11 +373,7 @@ export class DraftStore {
   }
 
   hasUnsaved() {
-    for (const entry of this.registry.get(this.#entriesAtom).values()) {
-      if (pendingDraftWrite(entry) !== null) return true
-    }
-
-    return false
+    return [...this.registry.get(this.#entriesAtom).values()].some(isUnsaved)
   }
 
   #addLine(path: string, side: DiffSide, line: number, body: string) {
