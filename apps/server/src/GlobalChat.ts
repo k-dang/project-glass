@@ -34,7 +34,7 @@ import { storedOr } from "./storedOr"
 import { type ClaimedThread, type ThreadHost, ThreadTurns, type IdleWork } from "./ThreadTurns"
 import { boundHostCall } from "./hostControl"
 import { globalChatSessionDirectory } from "./ServerConfig"
-import { Transcripts, type WaitingRequest } from "./Transcripts"
+import { Transcripts } from "./Transcripts"
 import { annotateUnit } from "./wideEvents"
 import { WriteLock } from "./writeLock"
 import { warn } from "./diagnosticLog"
@@ -94,7 +94,6 @@ export class GlobalChat extends Context.Service<
     readonly unsent: Effect.Effect<SentMessage, ThreadError>
     readonly saveUnsent: (unsent: SentMessage) => Effect.Effect<void, ThreadError>
     readonly id: string
-    readonly sessions: Stream.Stream<string>
     readonly startFresh: Effect.Effect<void, StartFreshRefused | ThreadError>
     readonly endedSessions: Effect.Effect<ReadonlyArray<EndedGlobalChatSession>, ThreadError>
     readonly loadEarlier: (before: string) => Effect.Effect<void, ThreadError>
@@ -105,7 +104,7 @@ export class GlobalChat extends Context.Service<
       sessionId: string,
       before: string,
     ) => Effect.Effect<void, GlobalChatSessionNotFound | ThreadError>
-    readonly waiting: Stream.Stream<ReadonlyArray<WaitingRequest>>
+    readonly waiting: Stream.Stream<boolean>
     readonly unseen: Stream.Stream<TurnEnd | null>
     readonly markSeen: (endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
     readonly whenIdle: <E>(effect: IdleWork<E>) => Effect.Effect<void, E | ThreadError>
@@ -330,7 +329,6 @@ export class GlobalChat extends Context.Service<
         unsent: turns.unsent(id),
         saveUnsent: (unsent) => turns.saveUnsent(id, unsent),
         id,
-        sessions: SubscriptionRef.changes(session),
         startFresh,
         endedSessions,
         watchSession: (sessionId) =>
@@ -338,7 +336,7 @@ export class GlobalChat extends Context.Service<
         loadEarlierInSession: (sessionId, before) =>
           findSession(sessionId).pipe(Effect.andThen(transcripts.loadEarlier(sessionId, before))),
         waiting: followSession((sessionId) =>
-          transcripts.waiting.pipe(Stream.map((waiting) => waiting.get(sessionId) ?? [])),
+          transcripts.waiting.pipe(Stream.map((waiting) => waiting.has(sessionId))),
         ),
         unseen: followSession((sessionId) =>
           transcripts.unseen.pipe(Stream.map((unseen) => unseen.get(sessionId) ?? null)),

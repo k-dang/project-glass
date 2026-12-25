@@ -4,7 +4,6 @@ import {
   Bot,
   Copy,
   FileDiff,
-  Inbox,
   type LucideIcon,
   Route,
   Search,
@@ -55,15 +54,6 @@ const groups: ReadonlyArray<ShortcutGroup> = [
       { label: "Open a PR from the Command menu", keys: ["Mod", "L"] },
       { label: "Record a Dogfood report", keys: ["Mod", "Shift", "."] },
       { label: "Show keyboard shortcuts", keys: ["?"] },
-    ],
-  },
-  {
-    title: "Inbox",
-    icon: Inbox,
-    note: "In the Inbox. These do nothing while typing.",
-    shortcuts: [
-      { label: "Dismiss a failed turn", keys: ["E"] },
-      { label: "Allow the selected permission", keys: ["A"] },
     ],
   },
   {

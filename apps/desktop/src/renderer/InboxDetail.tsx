@@ -5,9 +5,6 @@ import { AgentReviewMarkdown } from "./AgentReviewMarkdown"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type CheckIn,
-  type InboxIssue,
-  type InboxThread,
-  type InboxGlobalChat,
   type InboxItem,
   InputChoice,
   type OutsideAgentDecision,
@@ -17,57 +14,34 @@ import {
   type AgentInputAnswer,
   InputText,
 } from "@glass/contracts"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Match } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { memo, type ReactNode, useId, useState } from "react"
+import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { useAnswerDraft, writtenAnswer } from "./answerDraft"
-import { useMountWatch } from "./rendererEvents"
 import { threadColumn } from "./threadColumn"
 import { Backend, backendRuntime } from "./backend"
-import { threadAtoms, ThreadAtomsContext } from "./thread"
-import { ThreadChat, TranscriptProblem } from "./ThreadView"
-import { globalChat, globalChatOpenAtom } from "./globalChat"
-import { IssueReplies } from "./LeadDock"
-import { IssueThreads, useOpenIssue } from "./Leads"
-import {
-  contextOf,
-  type InboxAction,
-  issueAskKey,
-  ItemIcon,
-  Reasons,
-  summaryParts,
-  Waited,
-} from "./inboxItem"
+import { contextOf, ItemIcon, kindOf, summaryParts, Waited } from "./inboxItem"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem, settledProblem } from "./problems"
-import { RequestCard } from "./RequestCard"
 
 interface DetailProps<Item> {
   readonly item: Item
   readonly now: Date
 }
 
-interface WithActions {
-  readonly actions: ReadonlyArray<InboxAction>
-}
-
-export function InboxDetail(props: DetailProps<InboxItem> & WithActions) {
-  const { now, actions } = props
-
-  return Match.valueTags(props.item, {
-    Thread: (item) => <ThreadDetail item={item} now={now} actions={actions} />,
-    Issue: (item) => <IssueDetail item={item} now={now} />,
+export function InboxDetail({ item: shown, now }: DetailProps<InboxItem>) {
+  return Match.valueTags(shown, {
     AgentInput: (item) => <AgentInputDetail item={item} now={now} />,
     CheckIn: (item) => <CheckInDetail item={item} now={now} />,
     OutsideAgentRequest: (item) => <OutsideAgentRequestDetail item={item} now={now} />,
-    GlobalChat: (item) => <GlobalChatDetail item={item} now={now} />,
   })
 }
 
@@ -79,26 +53,12 @@ function DetailShell(props: { children: ReactNode; buttons: ReactNode }) {
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className={cn(detailWidth, "flex flex-col gap-5 py-6")}>{props.children}</div>
       </div>
-      <DetailFooter buttons={props.buttons} />
+      <footer className="border-t">
+        <div className={cn(detailWidth, "flex min-h-14 flex-wrap items-center gap-2 py-3")}>
+          {props.buttons}
+        </div>
+      </footer>
     </div>
-  )
-}
-
-function DetailFooter(props: { buttons: ReactNode; actions?: ReadonlyArray<InboxAction> }) {
-  return (
-    <footer className="border-t">
-      <div className={cn(detailWidth, "flex min-h-14 flex-wrap items-center gap-2 py-3")}>
-        {props.buttons}
-        <p className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          {props.actions?.map(({ key, label }) => (
-            <span key={key} className="inline-flex items-center gap-1">
-              <Kbd>{key}</Kbd>
-              {label}
-            </span>
-          ))}
-        </p>
-      </div>
-    </footer>
   )
 }
 
@@ -108,7 +68,9 @@ function DetailHeader(props: { item: InboxItem; now: Date }) {
       <ItemIcon item={props.item} className="size-4" />
       <span className="break-words font-medium">{contextOf(props.item)}</span>
       <Waited since={props.item.since} now={props.now} />
-      <Reasons item={props.item} />
+      <Badge variant="outline" className="rounded-sm px-1.5 font-normal text-modified">
+        {kindOf(props.item)}
+      </Badge>
     </header>
   )
 }
@@ -361,85 +323,6 @@ function CheckInDetail(props: DetailProps<CheckIn>) {
       {details !== "" && (
         <p className="text-sm whitespace-pre-wrap text-pretty break-words">{details}</p>
       )}
-    </DetailShell>
-  )
-}
-
-function ThreadDetail(props: DetailProps<InboxThread> & WithActions) {
-  const { thread } = props.item
-  const atoms = threadAtoms(thread.id)
-  const done = props.actions.find(({ key }) => key === "E")
-
-  useMountWatch("InboxThreadDetail", thread.id)
-
-  return (
-    <ThreadAtomsContext value={atoms}>
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className={cn(detailWidth, "flex flex-col gap-4 pt-6 pb-2")}>
-          <DetailHeader item={props.item} now={props.now} />
-        </div>
-        <TranscriptProblem />
-        <ThreadChat thread={thread} place="inbox" />
-        <DetailFooter
-          actions={props.actions}
-          buttons={
-            <>
-              <Link
-                to="/threads/$threadId"
-                params={{ threadId: thread.id }}
-                className={buttonVariants({ variant: "outline" })}
-              >
-                Open the Thread
-              </Link>
-              {done === undefined ? null : (
-                <Button variant="outline" onClick={done.run}>
-                  Done
-                </Button>
-              )}
-            </>
-          }
-        />
-      </div>
-    </ThreadAtomsContext>
-  )
-}
-
-function IssueDetail(props: DetailProps<InboxIssue>) {
-  const { lead, number, description } = props.item
-  const navigate = useNavigate()
-
-  const openIssue = useOpenIssue(
-    lead.id,
-    () => void navigate({ to: "/threads/$threadId", params: { threadId: lead.id } }),
-  )
-
-  return (
-    <DetailShell
-      buttons={
-        <Button variant="outline" onClick={() => openIssue(number)}>
-          Open {lead.name} at this Issue
-        </Button>
-      }
-    >
-      <DetailHeader item={props.item} now={props.now} />
-      <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
-      <IssueReplies key={issueAskKey(props.item)} issue={props.item} />
-      <IssueThreads leadId={lead.id} number={number} />
-    </DetailShell>
-  )
-}
-
-function GlobalChatDetail(props: DetailProps<InboxGlobalChat>) {
-  const open = useAtomSet(globalChatOpenAtom)
-
-  return (
-    <DetailShell buttons={<Button onClick={() => open(true)}>Open the Global chat</Button>}>
-      <DetailHeader item={props.item} now={props.now} />
-      <ThreadAtomsContext value={globalChat}>
-        {props.item.requests.map((part) => (
-          <RequestCard key={part.requestId} part={part} />
-        ))}
-      </ThreadAtomsContext>
     </DetailShell>
   )
 }

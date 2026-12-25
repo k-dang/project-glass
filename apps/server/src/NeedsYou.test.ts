@@ -3,7 +3,7 @@ import {
   AllowRequest,
   AnswerQuestion,
   isWaiting,
-  type InboxItems,
+  type NeedsYouItems,
   IssueDone,
   IssueInProgress,
   IssueNeedsYou,
@@ -18,65 +18,71 @@ import {
   type Fixture,
   forIssue,
   glassCall,
+  globalTurns,
   holding,
   sayingWhereIssueStands,
   settled,
   threadsFixture,
 } from "../test/threadsFixture"
 import { startBackend } from "../test/harness"
-import { inboxWhen, requestsOf, threadItem } from "../test/inboxWhen"
+import { listsUnfinished, needsYouWhen, requestsOf, threadItem } from "../test/needsYouWhen"
 
 type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
 
-const current = (client: Client) => inboxWhen(client, () => true)
+const current = (client: Client) => needsYouWhen(client, () => true)
 
-const finishedOf = (items: InboxItems, threadId: string) =>
-  threadItem(items, threadId)?.reasons.flatMap((reason) =>
-    Predicate.isTagged(reason, "TurnFinished") ? [reason] : [],
-  )[0]
+it.live("lists a permission until answered and leaves the completed turn in Threads", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.start("Please ask permission")
 
-const onlyFinished = (threadId: string) => (items: InboxItems) =>
-  threadItem(items, threadId)
-    ?.reasons.map(({ _tag }) => _tag)
-    .join() === "TurnFinished"
+    const [turn] = yield* f.transcript(thread.id, (turns) =>
+      turns.some(({ parts }) => parts.some(isWaiting)),
+    )
 
-it.live(
-  "keeps a permission in the Inbox until answered and leaves the completed turn in Threads",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const thread = yield* f.start("Please ask permission")
+    const listed = yield* needsYouWhen(
+      f.client,
+      (items) => threadItem(items, thread.id) !== undefined,
+    )
 
-      const [turn] = yield* f.transcript(thread.id, (turns) =>
-        turns.some(({ parts }) => parts.some(isWaiting)),
-      )
+    assert.strictEqual(threadItem(listed, thread.id)?.thread.name, thread.name)
+    assert.deepStrictEqual(requestsOf(listed, thread.id), turn?.parts.filter(isWaiting))
+    const [request] = requestsOf(listed, thread.id)
+    assert.strictEqual(request?._tag, "PermissionRequest")
 
-      const listed = yield* inboxWhen(
-        f.client,
-        (items) => threadItem(items, thread.id) !== undefined,
-      )
+    yield* f.client.AnswerRequest({
+      threadId: thread.id,
+      requestId: request?.requestId ?? "",
+      answer: AllowRequest.make({}),
+    })
 
-      assert.strictEqual(threadItem(listed, thread.id)?.thread.name, thread.name)
-      assert.deepStrictEqual(requestsOf(listed, thread.id), turn?.parts.filter(isWaiting))
-      const [request] = requestsOf(listed, thread.id)
-      assert.strictEqual(request?._tag, "PermissionRequest")
+    yield* f.transcript(thread.id, settled(1))
+    yield* needsYouWhen(f.client, (items) => threadItem(items, thread.id) === undefined)
+  }),
+)
 
-      yield* f.client.AnswerRequest({
-        threadId: thread.id,
-        requestId: request?.requestId ?? "",
-        answer: AllowRequest.make({}),
-      })
+it.live("lists a Thread whose Turn failed until it is Settled, but not one the user stopped", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const stopped = yield* f.start("hold:reply")
+    yield* f.transcript(stopped.id, holding)
+    yield* f.client.StopTurn({ threadId: stopped.id })
+    yield* f.transcript(stopped.id, settled(1))
+    const failed = yield* f.start("fail:The model is gone")
 
-      yield* f.transcript(thread.id, settled(1))
-      yield* inboxWhen(f.client, (items) => threadItem(items, thread.id) === undefined)
-    }),
+    const listed = yield* needsYouWhen(f.client, listsUnfinished(failed.id))
+    assert.isUndefined(threadItem(listed, stopped.id))
+
+    yield* f.client.SettleThread({ threadId: failed.id })
+    yield* needsYouWhen(f.client, (items) => threadItem(items, failed.id) === undefined)
+  }),
 )
 
 it.live("lists a Sandbox Thread still waiting when Glass opens again", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
     const thread = yield* f.startSandbox("Please ask permission")
-    yield* inboxWhen(f.client, (items) => threadItem(items, thread.id) !== undefined)
+    yield* needsYouWhen(f.client, (items) => threadItem(items, thread.id) !== undefined)
 
     yield* f.quit
     const relaunched = yield* f.restart
@@ -94,16 +100,13 @@ it.live("lists the Global chat while its own Question waits, until the user answ
       context: null,
     })
 
-    const listed = yield* inboxWhen(f.client, (items) =>
-      items.some(Predicate.isTagged("GlobalChat")),
+    yield* needsYouWhen(f.client, (items) => items.some(Predicate.isTagged("GlobalChat")))
+
+    const [turn] = yield* globalTurns(f.client, (turns) =>
+      turns.some(({ parts }) => parts.some(isWaiting)),
     )
 
-    const asked = listed.flatMap((item) =>
-      Predicate.isTagged(item, "GlobalChat") ? [item] : [],
-    )[0]
-
-    assert.strictEqual(listed[0], asked)
-    const [question] = asked?.requests ?? []
+    const question = turn?.parts.find(isWaiting)
     assert.strictEqual(question?._tag, "Question")
 
     yield* f.client.AnswerGlobalRequest({
@@ -111,13 +114,13 @@ it.live("lists the Global chat while its own Question waits, until the user answ
       answer: AnswerQuestion.make({ answers: [{ chosen: [], text: "Only source files" }] }),
     })
 
-    yield* inboxWhen(f.client, (items) => !items.some(Predicate.isTagged("GlobalChat")))
+    yield* needsYouWhen(f.client, (items) => !items.some(Predicate.isTagged("GlobalChat")))
   }),
 )
 
 const creating = (message: string) => glassCall("create_thread", forIssue(message, 1))
 
-const issuesListed = (items: InboxItems) =>
+const issuesListed = (items: NeedsYouItems) =>
   items
     .flatMap((item) => (Predicate.isTagged(item, "Issue") ? [item] : []))
     .map(({ lead, number, title, reason }) => ({
@@ -127,12 +130,12 @@ const issuesListed = (items: InboxItems) =>
       reason: Predicate.isTagged(reason, "NeedsYou") ? reason.what : reason._tag,
     }))
 
-const stalled = (leadId: string) => (items: InboxItems) =>
+const stalled = (leadId: string) => (items: NeedsYouItems) =>
   issuesListed(items).some(({ lead, reason }) => lead === leadId && reason === "Stalled")
 
 const notStalled = (leadId: string) => Predicate.not(stalled(leadId))
 
-const answerQuestion = (f: Fixture, threadId: string, items: InboxItems) => {
+const answerQuestion = (f: Fixture, threadId: string, items: NeedsYouItems) => {
   const [question] = requestsOf(items, threadId)
   assert.strictEqual(question?._tag, "Question")
 
@@ -143,7 +146,7 @@ const answerQuestion = (f: Fixture, threadId: string, items: InboxItems) => {
   })
 }
 
-describe("Leads in the Inbox", () => {
+describe("Leads", () => {
   it.live(
     "lists each Issue that needs the user across Leads, as Stalled once its Lead says it is in progress, and neither once it is done",
     () =>
@@ -160,7 +163,7 @@ describe("Leads in the Inbox", () => {
         yield* fromDocs(filing("Document the greeting"))
         yield* fromDocs(sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "Ready for review" })))
 
-        const listed = yield* inboxWhen(
+        const listed = yield* needsYouWhen(
           f.client,
           (items) => issuesListed(items).filter(({ reason }) => reason !== "Stalled").length === 2,
         )
@@ -172,7 +175,7 @@ describe("Leads in the Inbox", () => {
 
         yield* fromGreeting(sayingWhereIssueStands(1, IssueInProgress.make({})))
 
-        const inProgress = yield* inboxWhen(f.client, stalled(greeting.id))
+        const inProgress = yield* needsYouWhen(f.client, stalled(greeting.id))
 
         assert.sameDeepMembers(issuesListed(inProgress), [
           { lead: greeting.id, number: 1, title: "Greet in French", reason: "Stalled" },
@@ -182,7 +185,7 @@ describe("Leads in the Inbox", () => {
         yield* fromGreeting(sayingWhereIssueStands(1, IssueDone.make({})))
         yield* fromDocs(sayingWhereIssueStands(1, IssueDone.make({})))
 
-        yield* inboxWhen(f.client, (items) => issuesListed(items).length === 0)
+        yield* needsYouWhen(f.client, (items) => issuesListed(items).length === 0)
       }),
   )
 
@@ -203,7 +206,10 @@ hold:lead`,
 
       yield* f.send(asking.id, "Please ask a question")
 
-      const waiting = yield* inboxWhen(f.client, (items) => requestsOf(items, asking.id).length > 0)
+      const waiting = yield* needsYouWhen(
+        f.client,
+        (items) => requestsOf(items, asking.id).length > 0,
+      )
 
       yield* answerQuestion(f, asking.id, waiting)
       yield* f.transcript(asking.id, settled(2))
@@ -222,7 +228,10 @@ hold:lead`,
       const lead = yield* f.startLead("The greeting.")
       yield* f.send(lead.id, "Please ask a question")
 
-      const waiting = yield* inboxWhen(f.client, (items) => requestsOf(items, lead.id).length > 0)
+      const waiting = yield* needsYouWhen(
+        f.client,
+        (items) => requestsOf(items, lead.id).length > 0,
+      )
 
       yield* answerQuestion(f, lead.id, waiting)
       yield* f.transcript(lead.id, settled(1))
@@ -231,8 +240,7 @@ hold:lead`,
 
       yield* f.send(lead.id, "fail:The model is gone")
 
-      const failed = yield* inboxWhen(f.client, onlyFinished(lead.id))
-      assert.strictEqual(finishedOf(failed, lead.id)?.ended.ending._tag, "Failed")
+      yield* needsYouWhen(f.client, listsUnfinished(lead.id))
     }),
   )
 
@@ -246,12 +254,12 @@ hold:lead`,
         yield* f.send(lead.id, `${creating("hold:work")}\nduring-update:hold:update`)
         const working = createdIn(callsIn(yield* f.transcript(lead.id, settled(2))).at(-1))
         yield* f.transcript(working.id, holding)
-        yield* inboxWhen(f.client, notStalled(lead.id))
+        yield* needsYouWhen(f.client, notStalled(lead.id))
 
-        const seen = yield* Ref.make<ReadonlyArray<InboxItems>>([])
+        const seen = yield* Ref.make<ReadonlyArray<NeedsYouItems>>([])
         const watching = yield* Deferred.make<void>()
 
-        yield* f.client.WatchInbox().pipe(
+        yield* f.client.WatchNeedsYou().pipe(
           Stream.runForEach((items) =>
             Ref.update(seen, (all) => [...all, items]).pipe(
               Effect.andThen(Deferred.succeed(watching, undefined)),
@@ -263,12 +271,12 @@ hold:lead`,
         yield* Deferred.await(watching)
         yield* f.release("work")
         yield* f.transcript(lead.id, (turns) => turns.length === 3 && holding(turns.slice(-1)))
-        yield* inboxWhen(f.client, notStalled(lead.id))
+        yield* needsYouWhen(f.client, notStalled(lead.id))
 
         assert.isFalse((yield* Ref.get(seen)).some(stalled(lead.id)))
 
         yield* f.release("update")
-        yield* inboxWhen(f.client, stalled(lead.id))
+        yield* needsYouWhen(f.client, stalled(lead.id))
       }),
   )
 })

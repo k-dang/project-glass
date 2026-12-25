@@ -17,8 +17,6 @@ import {
   TurnDone,
   TurnEnded,
   type TurnEnding,
-  TurnFailed,
-  TurnStopped,
   listValues,
 } from "@glass/contracts"
 import {
@@ -1581,23 +1579,6 @@ const threadEndedWith = Effect.fnUntraced(function* (
 
   return thread
 })
-
-it.live("lists a failed Turn as finished, but not one the user stopped", () =>
-  Effect.gen(function* () {
-    const f = yield* threadServicesFixture
-    yield* threadEndedWith(f, TurnStopped.make({}))
-    const failed = yield* threadEndedWith(f, TurnFailed.make({ reason: "The model is gone" }))
-
-    const finished = yield* until(f.threads.watchFinished(), (all) =>
-      all.some(({ thread }) => thread.id === failed.id),
-    )
-
-    assert.deepStrictEqual(
-      finished.map(({ thread }) => thread.id),
-      [failed.id],
-    )
-  }),
-)
 
 const settledAt = /UPDATE\s+thread\s+SET\s+settled_at\b/
 

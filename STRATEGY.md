@@ -5,7 +5,7 @@
 <!-- vision: author-approved 2026-11-22 -->
 
 `Glass` exists so that one developer can review pull requests and direct coding agents from one place, without losing track of what waits on them.
-It serves Kevin, its only user, and it turns his PRs, issues, To-dos, and agent work into one list of what needs him and a place to act on each item.
+It serves Kevin, its only user, and it turns his PRs, issues, To-dos, and agent work into one place that shows what needs him and lets him act on it there.
 It owns exactly one thing: the user's side of the loop, deciding, reviewing, steering, and fixing small things himself, while people and agents do the rest.
 
 ### Built for one person
@@ -15,10 +15,11 @@ A change serves how Kevin works today; it does not generalize for users Glass wi
 Migrations carry his one database forward, with no compatibility shims and no tests for migrations that already ran.
 What one person needs from a team tool, such as review requests from his teams, is welcome; team features for other people are not.
 
-### Many inputs, one list
+### Many inputs, answered where they live
 
-Work reaches Glass from more than GitHub: issues from a tracker such as Linear belong in the Inbox beside PRs, Check-ins, and To-dos.
-Each new input lands in the existing Inbox and starts work the existing way, such as a Thread, rather than bringing its own screen.
+Work reaches Glass from more than GitHub: issues from a tracker such as Linear belong in Glass beside PRs, Check-ins, and To-dos.
+Glass's own work asks where it runs: in the Thread, the Lead, or the Global chat, with a mark on the left rail while one waits. No second screen repeats it.
+The Inbox is for what comes from outside, such as an Outside agent's request. Each new input lands there and starts work the existing way, such as a Thread, rather than bringing its own screen.
 Glass is an interface over other sources of truth, such as GitHub and Linear, never a replacement for them; it keeps only what no other source holds, such as To-dos, Agent reviews, and Threads.
 State stays on the machine it was made on; Glass does not sync between machines.
 

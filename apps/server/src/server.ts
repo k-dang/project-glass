@@ -53,6 +53,7 @@ import { OAuthRoutes } from "./mcp/oauthHttp"
 import { GlassMcpTools, McpRoutes } from "./mcp/server"
 import { OutsideAgents } from "./OutsideAgents"
 import { Inbox } from "./Inbox"
+import { NeedsYou } from "./NeedsYou"
 import { AgentInputs } from "./AgentInputs"
 import { FollowedRepositories } from "./FollowedRepositories"
 import { PullRequestLists } from "./PullRequestLists"
@@ -180,7 +181,9 @@ const services = (
     Updates,
   )
     .pipe(
-      Layer.provide(Inbox.layer.pipe(Layer.provideMerge(GitHubSource.layer))),
+      Layer.provide(
+        Layer.merge(Inbox.layer, NeedsYou.layer).pipe(Layer.provideMerge(GitHubSource.layer)),
+      ),
       Layer.provide(
         Layer.mergeAll(
           ThreadStandings.layer,

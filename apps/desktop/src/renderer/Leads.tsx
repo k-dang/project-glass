@@ -1,20 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Issue, type Lead, type Thread, workplaceOf } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
-import { Option } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { FolderGit2, type LucideIcon } from "lucide-react"
 import { Mark, MarkPicker } from "./leadMark"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { StandingIcon, standingLooksAtom } from "./standing"
 import { currentPullRequest, useThreadPullRequests } from "./ThreadPullRequest"
-import {
-  changeLeadAtom,
-  leadIssuesAtom,
-  leadPlaceAtom,
-  repositoryName,
-  threadsAtom,
-} from "./threadsArea"
+import { changeLeadAtom, leadIssuesAtom, leadPlaceAtom, repositoryName } from "./threadsArea"
 
 interface Look {
   readonly label: string
@@ -95,12 +87,12 @@ function ThreadLine(props: { thread: Thread; look: Look }) {
   )
 }
 
-export const useOpenIssue = (leadId: string, openPane?: () => void) => {
+export const useOpenIssue = (leadId: string, openPane: () => void) => {
   const show = useAtomSet(leadPlaceAtom(leadId))
 
   return (issue: number) => {
     show({ page: "issues", issue })
-    openPane?.()
+    openPane()
   }
 }
 
@@ -116,16 +108,4 @@ export function ThreadLines(props: { label: string; threads: ReadonlyArray<Threa
       ))}
     </ul>
   )
-}
-
-export const issueThreadsLabel = (number: number) => `Threads of Issue ${number}`
-
-export function IssueThreads(props: { leadId: string; number: number }) {
-  const { leadId, number } = props
-
-  const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).filter(
-    ({ startedBy, issue }) => startedBy === leadId && issue === number,
-  )
-
-  return threads.length > 0 && <ThreadLines label={issueThreadsLabel(number)} threads={threads} />
 }

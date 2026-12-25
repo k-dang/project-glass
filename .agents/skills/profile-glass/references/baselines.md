@@ -49,7 +49,7 @@ Every sample ends at the same boundary, `readyMs`: the demo window becoming visi
 
 - **Builds**: `desktopBuildMs` (Vite and the desktop build available), `serverBuildMs` (the server build ready and the demo services starting). Absent for `reset`, which rebuilds nothing.
 - **Preparation**: `preparationMs`, from the demo services starting to their announcing the workspace. It holds `restoreMs` (snapshot restore) or a cold seed with `snapshotSaveMs`, and `servicesMs` (local GitHub, the fake model API and the agent providers starting). Preparation is a part of the launch, never a stand-in for it.
-- **Agent setup**: `servicesMs` above; for `switch`, also `permissionRequestMs`, from the backend connecting to Claude Code's Permission request reaching the Inbox.
+- **Agent setup**: `servicesMs` above; for `switch`, also `permissionRequestMs`, from the backend connecting to Claude Code's Permission request reaching `WatchNeedsYou`.
 - **Rendering**: `electronMs` (when Electron starts) and `windowMs`, from there to the visible window: the backend's boot inside Electron, the renderer and the Dashboard's paint.
 - For `reset` only: `quitMs`, until the old window has quit, and `retireMs`, from there to the new demo services starting. The launcher removes the old demo home in the background, so `retireMs` doesn't include that removal.
 

@@ -4,17 +4,14 @@ import {
   InputAttachment,
   type ImageMediaType,
   InputRequest,
-  inputRequestsOf,
   CheckInResult,
-  InboxItem,
+  InboxItems,
 } from "@glass/contracts"
-import { Context, Duration, Effect, Match, Option, Predicate, Schema, Stream } from "effect"
+import { Context, Duration, Effect, Match, Option, Predicate, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
-import { GlobalChat } from "../GlobalChat"
-import { InputRevoked } from "../inboxWaits"
-import { type GlobalChatCaller, McpCaller, type OutsideAgentCaller } from "./McpCredentials"
-import { acting, readsNotForThreads, first, GlassToolFailure } from "./glassTools"
-import { forEveryoneButThreads } from "./toolAudience"
+import { McpCaller } from "./McpCredentials"
+import { acting, readOnly, readsNotForThreads, first, GlassToolFailure } from "./glassTools"
+import { forOutsideAgents } from "./toolAudience"
 import { AskProgress } from "./AskProgress"
 import { CHECK_IN_MAX_TIMEOUT_SECONDS, CHECK_IN_TIMEOUT_SECONDS, CheckIns } from "../CheckIns"
 import { Inbox } from "../Inbox"
@@ -22,15 +19,8 @@ import { ASK_PROGRESS_SECONDS, ASK_TIMEOUT_SECONDS, AgentInputs } from "../Agent
 
 const ListInbox = Tool.make("list_inbox", {
   description:
-    "Lists pending Inbox items with each requested decision or intervention. Document contents are omitted. Blocking requests stop work. Nonblocking requests can be answered later.",
-  success: Schema.Struct({
-    items: Schema.Array(
-      Schema.Struct({
-        item: InboxItem,
-        requests: Schema.Array(InputRequest),
-      }),
-    ),
-  }),
+    "Lists what agents outside Glass wait on the user for: their requests, folder reviews and connection requests. What Glass's own Threads, Leads and Global chat need is not here. Document contents are omitted. A blocking request stops its agent; the user can answer others later.",
+  success: Schema.Struct({ items: InboxItems }),
   failure: GlassToolFailure,
 }).annotateMerge(readsNotForThreads)
 
@@ -65,7 +55,7 @@ const imageProblem = (attachments: ReadonlyArray<InputAttachment>) => {
 
 const RequestInput = Tool.make("request_input", {
   description:
-    "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
+    "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
   parameters: Schema.Struct({
     ...InputRequest.fields,
     title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2000)),
@@ -88,7 +78,7 @@ const RequestInput = Tool.make("request_input", {
   }),
   success: InputResponse,
   failure: GlassToolFailure,
-}).annotateMerge(acting.pipe(Context.merge(forEveryoneButThreads)))
+}).annotateMerge(acting.pipe(Context.merge(forOutsideAgents)))
 
 const GetInputResult = Tool.make("get_input_result", {
   description:
@@ -96,7 +86,7 @@ const GetInputResult = Tool.make("get_input_result", {
   parameters: Schema.Struct({ requestId: Schema.String }),
   success: InputResponse,
   failure: GlassToolFailure,
-}).annotateMerge(readsNotForThreads)
+}).annotateMerge(readOnly.pipe(Context.merge(forOutsideAgents)))
 
 const waitingProgress = Effect.gen(function* () {
   const progress = yield* AskProgress.current
@@ -111,17 +101,13 @@ const waitingProgress = Effect.gen(function* () {
 
 const callingAsker = McpCaller.current.pipe(
   Effect.flatMap((caller) =>
-    Predicate.isTagged(caller, "Thread")
-      ? Effect.die("Threads aren't offered the input tools")
-      : Effect.succeed(caller),
+    Predicate.isTagged(caller, "OutsideAgent")
+      ? Effect.succeed(caller)
+      : new GlassToolFailure({
+          message: "Only outside agents ask in the Inbox. Ask the user a Question instead.",
+        }),
   ),
 )
-
-const ownerOf = (caller: GlobalChatCaller | OutsideAgentCaller) =>
-  Match.valueTags(caller, {
-    OutsideAgent: ({ agentId }) => "outside:" + agentId,
-    GlobalChat: ({ sessionId }) => "global:" + sessionId,
-  })
 
 export const InputTools = Toolkit.make(ListInbox, RequestInput, GetInputResult)
 
@@ -130,18 +116,9 @@ export const InputToolHandlers = InputTools.toLayer(
     const inbox = yield* Inbox
     const agentInputs = yield* AgentInputs
     const checkIns = yield* CheckIns
-    const global = yield* GlobalChat
 
     return InputTools.of({
-      list_inbox: () =>
-        first(inbox.watch()).pipe(
-          Effect.map((items) => ({
-            items: items.map((item) => ({
-              item,
-              requests: inputRequestsOf(item),
-            })),
-          })),
-        ),
+      list_inbox: () => first(inbox.watch()).pipe(Effect.map((items) => ({ items }))),
       request_input: (args) =>
         Effect.scoped(
           Effect.gen(function* () {
@@ -165,31 +142,19 @@ export const InputToolHandlers = InputTools.toLayer(
             if (baseRef && !folder)
               return yield* new GlassToolFailure({ message: "baseRef requires a folder." })
 
-            if (
-              folder &&
-              (type !== "review" ||
-                attachments.length > 0 ||
-                !Predicate.isTagged(caller, "OutsideAgent"))
-            )
+            if (folder && (type !== "review" || attachments.length > 0))
               return yield* new GlassToolFailure({
-                message:
-                  "Only outside agents can request a folder review. Send attachments separately.",
+                message: "Only a review accepts a folder. Send attachments separately.",
               })
 
             const problem = imageProblem(attachments)
 
             if (problem) return yield* new GlassToolFailure({ message: problem })
-            const owner = ownerOf(caller)
-
-            const askedBy = Match.valueTags(caller, {
-              OutsideAgent: ({ name }) => name,
-              GlobalChat: () => "Global chat",
-            })
 
             const source = {
-              session: Predicate.isTagged(caller, "OutsideAgent") ? caller.session : owner,
-              asyncOwner: blocking ? null : owner,
-              askedBy,
+              session: caller.session,
+              asyncOwner: blocking ? null : caller.agentId,
+              askedBy: caller.name,
               timeout: Duration.seconds(
                 timeoutSeconds ??
                   (type === "review" || !blocking ? CHECK_IN_TIMEOUT_SECONDS : ASK_TIMEOUT_SECONDS),
@@ -208,7 +173,7 @@ export const InputToolHandlers = InputTools.toLayer(
                 })
                 .pipe(Effect.mapError((error) => new GlassToolFailure({ message: error.message })))
 
-            const ask = agentInputs
+            return yield* agentInputs
               .ask({
                 ...source,
                 type,
@@ -225,25 +190,15 @@ export const InputToolHandlers = InputTools.toLayer(
                     }),
                 ),
               )
-
-            if (Predicate.isTagged(caller, "OutsideAgent")) return yield* ask
-
-            const ended = global.sessions.pipe(
-              Stream.filter((id) => id !== caller.sessionId),
-              Stream.runHead,
-              Effect.asVoid,
-            )
-
-            return yield* ask.pipe(Effect.provideService(InputRevoked, ended))
           }),
         ),
       get_input_result: ({ requestId }) =>
         Effect.gen(function* () {
-          const owner = ownerOf(yield* callingAsker)
-          const result = yield* agentInputs.result(requestId, owner)
+          const { agentId } = yield* callingAsker
+          const result = yield* agentInputs.result(requestId, agentId)
 
           if (Option.isSome(result)) return result.value
-          const review = yield* checkIns.result(requestId, owner)
+          const review = yield* checkIns.result(requestId, agentId)
 
           if (Option.isSome(review)) return review.value
 

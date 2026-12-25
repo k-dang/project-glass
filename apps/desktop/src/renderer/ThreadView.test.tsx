@@ -4,7 +4,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import {
   type BackgroundTask,
   Thread,
-  InboxThread,
+  NeedsYouThread,
   AnswerQuestion,
   DenyRequest,
   AgentStatusesChanged,
@@ -57,7 +57,6 @@ import {
   TurnFailed,
   TurnStarted,
   TurnStopped,
-  WaitingRequests,
   GitHubUnavailable,
   type FeedbackNote,
   threadChanges,
@@ -2037,11 +2036,11 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
 
   const { user } = mount({
     handlers: {
-      WatchInbox: () =>
+      WatchNeedsYou: () =>
         Stream.make([
-          InboxThread.make({
+          NeedsYouThread.make({
             thread,
-            reasons: [WaitingRequests.make({ requests: [bashRequest] })],
+            requests: [bashRequest],
             since: sentAt,
           }),
         ]),

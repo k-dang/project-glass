@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { Issue, IssueNeedsYou, Thread, ThreadError } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Deferred, Effect } from "effect"
+import { DateTime, Deferred, Effect, SubscriptionRef } from "effect"
 import { expect, it } from "vite-plus/test"
 import { seedIssues, seedThreads } from "../../test/testBackend"
-import { threadFields } from "../../test/thread"
+import { needsYouIssue, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import { minimisedKey } from "./leadRequests"
 
@@ -123,4 +123,26 @@ it("answers Issues in the user's own words, with or without choices, keeping a d
   await waitFor(() =>
     expect(messages).toEqual(["lead-1 For Issue 2: Hoi", "lead-1 For Issue 1: Coucou"]),
   )
+})
+
+it("keeps a half-typed answer when the Lead rewords its Issue", async () => {
+  const asking = (title: string) =>
+    needsYouIssue(lead, decision(1, title), IssueNeedsYou.make({ what: "Pick a greeting" }))
+
+  const needsYou = Effect.runSync(SubscriptionRef.make([asking("Greet in French")]))
+
+  const { user } = mount(
+    {
+      seed: seedThreads([lead]),
+      handlers: { WatchNeedsYou: () => SubscriptionRef.changes(needsYou) },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  await user.type(await dock.findByRole("textbox", { name: "Your answer" }), "Coucou")
+
+  Effect.runSync(SubscriptionRef.set(needsYou, [asking("Say hello in French")]))
+  await dock.findByRole("button", { name: /Say hello in French/ })
+  expect(dock.getByRole("textbox", { name: "Your answer" })).toHaveProperty("value", "Coucou")
 })

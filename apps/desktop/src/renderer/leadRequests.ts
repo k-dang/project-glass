@@ -1,10 +1,8 @@
-import { InboxIssue, InboxThread, type InboxItems, type Issue } from "@glass/contracts"
-import { Match, Option, Predicate, Schema } from "effect"
-import { AsyncResult, Atom } from "effect/reactivity"
-import { watchedInboxAtom } from "./inboxArea"
-import { inboxItemKey } from "./inboxItem"
+import { type Issue, NeedsYouIssue, NeedsYouThread } from "@glass/contracts"
+import { Match, Predicate, Schema } from "effect"
+import { Atom } from "effect/reactivity"
 import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
-import { waitingRequests } from "./standing"
+import { needsYouItemsAtom } from "./needsYou"
 import { leadIssuesAtom } from "./threadsArea"
 
 export const pickedRequestAtom = Atom.family((_leadId: string) =>
@@ -19,28 +17,19 @@ export const minimisedAtom = Atom.family((leadId: string) =>
 
 export const leadRequestsAtom = Atom.family((leadId: string) =>
   Atom.make((get) => {
-    const inbox: InboxItems = Option.getOrElse(AsyncResult.value(get(watchedInboxAtom)), () => [])
+    const items = get(needsYouItemsAtom)
 
-    const requests = inbox
-      .filter(Schema.is(InboxThread))
+    const requests = items
+      .filter(Schema.is(NeedsYouThread))
       .filter((item) => item.thread.startedBy === leadId)
-      .flatMap((item) =>
-        waitingRequests(item).map((part) => ({
-          key: `request-${item.thread.id}-${part.requestId}`,
-          conversation: inboxItemKey(item),
-          thread: item.thread,
-          part,
-        })),
+      .flatMap(({ thread, requests: parts }) =>
+        parts.map((part) => ({ key: `request-${thread.id}-${part.requestId}`, thread, part })),
       )
 
-    const asked = inbox
-      .filter(Schema.is(InboxIssue))
+    const asked = items
+      .filter(Schema.is(NeedsYouIssue))
       .filter(({ lead }) => lead.id === leadId)
-      .map((issue) => ({
-        key: `issue-${issue.number}`,
-        conversation: inboxItemKey(issue),
-        issue,
-      }))
+      .map((issue) => ({ key: `issue-${issue.number}`, issue }))
 
     const needing = asked.filter(({ issue }) => Predicate.isTagged(issue.reason, "NeedsYou"))
     const stalled = asked.filter(({ issue }) => Predicate.isTagged(issue.reason, "Stalled"))

@@ -8,7 +8,7 @@ import {
 } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
 import { eventually } from "../../test/eventually"
-import { inboxWhen, requestsOf } from "../../test/inboxWhen"
+import { needsYouWhen, requestsOf } from "../../test/needsYouWhen"
 import { eventsTool } from "../../test/pullRequestUpdates"
 import {
   type Fixture,
@@ -49,7 +49,7 @@ describe("A Lead answering its Threads' Questions", () => {
 
         const answered = yield* fromLead(answering(asking.id, question.requestId, onlySourceFiles))
         const carriedOn = yield* f.transcript(asking.id, settled(2))
-        yield* inboxWhen(f.client, (items) => requestsOf(items, asking.id).length === 0)
+        yield* needsYouWhen(f.client, (items) => requestsOf(items, asking.id).length === 0)
 
         assert.deepStrictEqual(threadEventsTold(update === undefined ? [] : [update]), [
           [asking.id, "ThreadAsked"],
@@ -107,7 +107,7 @@ describe("A Lead answering its Threads' Questions", () => {
 
       assert.deepStrictEqual(refused, {
         status: "failed",
-        text: "That's a Permission request, and only the user allows or denies those, in the Inbox or the Thread. Leave it to them.",
+        text: "That's a Permission request, and only the user allows or denies those, in the Thread. Leave it to them.",
       })
       assert.equal(stillWaiting.requestId, request.requestId)
       assert.deepStrictEqual(threadEventsTold(turns), [

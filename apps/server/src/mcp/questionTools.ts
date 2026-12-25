@@ -7,7 +7,7 @@ import { forLeads } from "./toolAudience"
 
 const AnswerThreadQuestion = Tool.make("answer_thread_question", {
   description:
-    "For a Lead: answers a Question that a Thread you started asks, as the user would from the Thread. The Thread's agent gets your answer and carries on, and the user sees that you answered. Glass tells you of such a Question in an Update, with its request id, its questions and their options. The user can also answer it in the Inbox or the Thread, and whoever answers first wins, so an answer may be refused as already answered. Permission requests are the user's alone; this can't answer them.",
+    "For a Lead: answers a Question that a Thread you started asks, as the user would from the Thread. The Thread's agent gets your answer and carries on, and the user sees that you answered. Glass tells you of such a Question in an Update, with its request id, its questions and their options. The user can also answer it in the Thread or your chat, and whoever answers first wins, so an answer may be refused as already answered. Permission requests are the user's alone; this can't answer them.",
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({ description: "The id of the Thread that asks." }),
     requestId: Schema.String.annotate({

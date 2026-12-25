@@ -33,7 +33,7 @@ as it did before. Each Event names the Turn or review it is about, and the log r
 reading the same Turn end again after a restart adds nothing. Like GitHub, the Source reports only
 on subjects a Subscription covers. The Subscription asks for every kind, except that a Lead's leaves
 out `ThreadWaiting`: a Lead can answer a Thread's Question but never its Permission request, which
-stays the user's in the Inbox, so telling it would spend a Turn repeating the Inbox. Its note is the
+stays the user's on the Thread, so telling it would spend a Turn on something the Lead can't act on. Its note is the
 user's message that asked for the work.
 
 A Thread or the Global chat that messages a Thread hands it work, so Glass records and follows that
@@ -57,8 +57,8 @@ nobody there, while a Global chat that started five Threads still hears from eac
 its own Subscription.
 
 Glass still marks a started Thread's Turn seen, and an Agent review done, once an Update that told
-it finished or failed ends without failing, being cut off or being interrupted, so the Inbox doesn't
-list what the starter was already told. Glass reads which work an Update told from the ended Update
+it finished or failed ends without failing, being cut off or being interrupted, so Needs you
+doesn't list what the starter was already told. Glass reads which work an Update told from the ended Update
 itself. Telling that a Thread waits marks nothing, and an Update that failed or was lost leaves the
 work unseen, which is how its news still reaches the user. Glass can't tell whether a cut-off Update
 was heard, so it counts as unheard.

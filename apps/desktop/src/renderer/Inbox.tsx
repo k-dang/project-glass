@@ -1,51 +1,22 @@
-import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
-import {
-  AllowRequest,
-  type InboxGroup,
-  type InboxItem,
-  inboxGroupOf,
-  inboxGroups,
-} from "@glass/contracts"
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
+import type { InboxItem } from "@glass/contracts"
 import { cn } from "cn"
-import { Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Listbox, ListboxItem, ListboxItemIcon } from "@ui-sdk/react/listbox"
-import { ChevronDown, ChevronLeft, ChevronRight, Inbox as InboxIcon } from "lucide-react"
+import { ChevronLeft, ChevronRight, Inbox as InboxIcon } from "lucide-react"
 import { type ReactNode, useState, useRef, useLayoutEffect } from "react"
 import { Button } from "@/components/ui/button"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { ThreadRequest, answerRequestAtom } from "./threadsArea"
 import { InboxHeadingCount } from "./InboxCount"
 import { AnswerDraftsContext } from "./answerDraft"
-import { inboxDraftsAtom } from "./inboxDrafts"
 import { InboxDetail } from "./InboxDetail"
-import {
-  contextOf,
-  firstPermission,
-  groupLooks,
-  type InboxAction,
-  inboxItemKey,
-  inboxKeys,
-  ItemIcon,
-  previewOf,
-  requestKey,
-  titleOf,
-  turnSeenOf,
-  Waited,
-} from "./inboxItem"
-import { markTurnSeenAtom, type InboxResult, watchedInboxAtom } from "./inboxArea"
+import { contextOf, inboxDraftsAtom, ItemIcon, previewOf, titleOf, Waited } from "./inboxItem"
+import { type InboxResult, watchedInboxAtom } from "./inboxArea"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
 import { useSelectedKey } from "./useSelectedKey"
-import { useShortcuts } from "./useShortcuts"
 import { useMinuteClock } from "./age"
 
 const pickedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
-
-interface GroupRows {
-  readonly group: InboxGroup
-  readonly rows: ReadonlyArray<InboxItem>
-}
 
 function InboxRows(props: { status: InboxResult; onRetry: () => void; children: ReactNode }) {
   return AsyncResult.match(props.status, {
@@ -62,73 +33,7 @@ function InboxRows(props: { status: InboxResult; onRetry: () => void; children: 
         />
       </div>
     ),
-    onSuccess: ({ value: items }) =>
-      items.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-muted-foreground">Nothing needs you right now.</p>
-      ) : (
-        props.children
-      ),
-  })
-}
-
-function InboxGroups(props: {
-  groups: ReadonlyArray<GroupRows>
-  opened: ReadonlySet<string>
-  selectedKey: string | null
-  folded: ReadonlySet<InboxGroup>
-  now: Date
-  onPick: (key: string) => void
-  onFold: (group: InboxGroup) => void
-}) {
-  return props.groups.map(({ group, rows }) => {
-    const open = !props.folded.has(group)
-    const { label } = groupLooks[group]
-
-    return (
-      <Collapsible
-        key={group}
-        open={open}
-        onOpenChange={() => props.onFold(group)}
-        render={<section />}
-        aria-label={label}
-        className="pb-1"
-      >
-        <h2>
-          <CollapsibleTrigger
-            className={cn(
-              "flex w-full items-center gap-2 px-4 pt-3 pb-1.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              groupLooks[group].tone,
-            )}
-          >
-            {label}
-            <span className="font-normal text-muted-foreground tabular-nums">{rows.length}</span>
-            <ChevronDown
-              className={cn("ml-auto size-3.5 transition-transform", !open && "-rotate-90")}
-              aria-hidden
-            />
-          </CollapsibleTrigger>
-        </h2>
-        <CollapsibleContent>
-          <Listbox
-            aria-label={label}
-            loop={false}
-            value={props.selectedKey}
-            onValueChange={(key) => key !== null && props.onPick(key)}
-            className="px-2 outline-none"
-          >
-            {rows.map((item) => (
-              <InboxRow
-                selected={props.selectedKey === inboxItemKey(item)}
-                unread={!props.opened.has(requestKey(item))}
-                key={inboxItemKey(item)}
-                item={item}
-                now={props.now}
-              />
-            ))}
-          </Listbox>
-        </CollapsibleContent>
-      </Collapsible>
-    )
+    onSuccess: ({ value: items }) => items.length > 0 && props.children,
   })
 }
 
@@ -145,7 +50,7 @@ function InboxRow(props: { selected: boolean; unread: boolean; item: InboxItem; 
   return (
     <ListboxItem
       ref={ref}
-      value={inboxItemKey(item)}
+      value={item.id}
       className="flex cursor-pointer flex-col gap-1 rounded-lg px-3 py-2.5 text-sm outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring data-[selected]:bg-info/10 dark:data-[selected]:bg-info/15"
     >
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -176,113 +81,31 @@ function InboxRow(props: { selected: boolean; unread: boolean; item: InboxItem; 
   )
 }
 
-function InboxPane(props: {
-  status: InboxResult
-  selected: InboxItem | null
-  actions: ReadonlyArray<InboxAction>
-  now: Date
-}) {
-  return AsyncResult.match(props.status, {
-    onInitial: () => null,
-    onFailure: () => null,
-    onSuccess: ({ value: items }) =>
-      props.selected === null ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <span className="flex size-10 items-center justify-center rounded-full border bg-muted/50 text-muted-foreground">
-            <InboxIcon className="size-5" aria-hidden />
-          </span>
-          <p className="text-sm text-muted-foreground">
-            {items.length === 0
-              ? "Nothing needs you right now."
-              : "Select something that needs you."}
-          </p>
-        </div>
-      ) : (
-        <InboxDetail
-          key={inboxItemKey(props.selected)}
-          item={props.selected}
-          now={props.now}
-          actions={props.actions}
-        />
-      ),
-  })
-}
-
-function useInboxActions(selected: InboxItem | null): ReadonlyArray<InboxAction> {
-  const markTurnSeen = useAtomSet(markTurnSeenAtom)
-  const permission = selected === null ? null : firstPermission(selected)
-
-  const allow = useAtomSet(
-    answerRequestAtom(
-      new ThreadRequest({
-        threadId: permission?.threadId ?? "",
-        requestId: permission?.requestId ?? "",
-      }),
-    ),
+function EmptyInbox() {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+      <span className="flex size-10 items-center justify-center rounded-full border bg-muted/50 text-muted-foreground">
+        <InboxIcon className="size-5" aria-hidden />
+      </span>
+      <p className="text-sm text-muted-foreground">No outside agent is waiting on you.</p>
+    </div>
   )
-
-  if (selected === null) return []
-
-  const seen = Predicate.isTagged(selected, "Thread") ? turnSeenOf(selected) : null
-  const done = seen === null ? null : () => markTurnSeen(seen)
-
-  return [
-    ...(done === null ? [] : [{ key: "E" as const, label: "done", run: done }]),
-    ...(permission === null
-      ? []
-      : [{ key: "A" as const, label: "allow", run: () => allow(AllowRequest.make({})) }]),
-  ]
 }
 
 export function Inbox() {
   const status = useAtomValue(watchedInboxAtom)
   const now = useMinuteClock()
   const retry = useAtomRefresh(watchedInboxAtom)
-
-  const [folded, setFolded] = useState<ReadonlySet<InboxGroup>>(new Set())
-
   const items = AsyncResult.isSuccess(status) ? status.value : []
-
-  const groups = inboxGroups.flatMap((group): ReadonlyArray<GroupRows> => {
-    const rows = items.filter((item) => inboxGroupOf(item) === group)
-
-    return rows.length === 0 ? [] : [{ group, rows }]
-  })
-
-  const flat = groups.flatMap(({ group, rows }) => (folded.has(group) ? [] : rows))
-
-  const keys = flat.map(inboxItemKey)
+  const keys = items.map(({ id }) => id)
   const [selectedKey, setPicked] = useSelectedKey(pickedAtom, keys)
   const index = selectedKey === null ? -1 : keys.indexOf(selectedKey)
-  const selected = flat[index] ?? null
-  const actions = useInboxActions(selected)
+  const selected = items[index] ?? null
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
-  const active = selected && requestKey(selected)
 
-  if (active && !opened.has(active)) {
-    const next = new Set(items.map(requestKey).filter((key) => opened.has(key)))
-    next.add(active)
-    setOpened(next)
-  }
+  if (selectedKey !== null && !opened.has(selectedKey)) setOpened(new Set([...opened, selectedKey]))
 
   const drafts = useAtomValue(inboxDraftsAtom)
-
-  const fold = (group: InboxGroup) =>
-    setFolded((last) => {
-      const next = new Set(last)
-
-      if (!next.delete(group)) next.add(group)
-
-      return next
-    })
-
-  useShortcuts(
-    inboxKeys.map((key) => ({
-      key,
-      beforeWidgets: true,
-      run: () => actions.find((action) => action.key === key)?.run(),
-    })),
-  )
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -294,50 +117,61 @@ export function Inbox() {
         </header>
         <div className="relative min-h-0 flex-1 overflow-y-auto">
           <InboxRows status={status} onRetry={retry}>
-            <InboxGroups
-              groups={groups}
-              opened={opened}
-              selectedKey={selectedKey}
-              folded={folded}
-              now={now}
-              onPick={setPicked}
-              onFold={fold}
-            />
+            <Listbox
+              aria-label="Requests"
+              loop={false}
+              value={selectedKey}
+              onValueChange={(key) => key !== null && setPicked(key)}
+              className="p-2 outline-none"
+            >
+              {items.map((item) => (
+                <InboxRow
+                  key={item.id}
+                  selected={selectedKey === item.id}
+                  unread={!opened.has(item.id)}
+                  item={item}
+                  now={now}
+                />
+              ))}
+            </Listbox>
           </InboxRows>
         </div>
       </div>
       <article className="flex min-w-0 flex-1 flex-col">
-        {selected && (
-          <header className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-4">
-            <h2 className="mr-auto truncate text-sm font-semibold" title={titleOf(selected)}>
-              {titleOf(selected)}
-            </h2>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {index + 1} / {flat.length}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={index <= 0}
-              aria-label="Previous request"
-              onClick={() => setPicked(keys[index - 1] ?? null)}
-            >
-              <ChevronLeft />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={index === flat.length - 1}
-              aria-label="Next request"
-              onClick={() => setPicked(keys[index + 1] ?? null)}
-            >
-              <ChevronRight />
-            </Button>
-          </header>
+        {selected !== null && selectedKey !== null && (
+          <>
+            <header className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-4">
+              <h2 className="mr-auto truncate text-sm font-semibold" title={titleOf(selected)}>
+                {titleOf(selected)}
+              </h2>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {index + 1} / {items.length}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={index <= 0}
+                aria-label="Previous request"
+                onClick={() => setPicked(keys[index - 1] ?? null)}
+              >
+                <ChevronLeft />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={index === items.length - 1}
+                aria-label="Next request"
+                onClick={() => setPicked(keys[index + 1] ?? null)}
+              >
+                <ChevronRight />
+              </Button>
+            </header>
+            <AnswerDraftsContext value={{ conversation: selectedKey, drafts }}>
+              <InboxDetail key={selectedKey} item={selected} now={now} />
+            </AnswerDraftsContext>
+          </>
         )}
-        <AnswerDraftsContext value={selectedKey ? { conversation: selectedKey, drafts } : null}>
-          <InboxPane status={status} selected={selected} actions={actions} now={now} />
-        </AnswerDraftsContext>
+        {AsyncResult.isSuccess(status) && items.length === 0 && <EmptyInbox />}
       </article>
     </div>
   )

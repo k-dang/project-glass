@@ -12,7 +12,6 @@ import {
   threadsFixture,
 } from "../test/threadsFixture"
 import { connectMcp, decodeStructured } from "../test/mcpClient"
-import { until } from "../test/until"
 import { GlobalChatCaller } from "./mcp/McpCredentials"
 import { StartedItem } from "./StartedWork"
 
@@ -42,7 +41,7 @@ it.live(
 
       const caller = GlobalChatCaller.make({
         globalChatId: globalChat.id,
-        sessionId: yield* until(globalChat.sessions),
+        sessionId: "global-session",
       })
 
       const { call } = yield* connectMcp(baseUrl, yield* mcpCredentials.issue(caller))

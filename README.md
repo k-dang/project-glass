@@ -35,7 +35,7 @@ pnpm install
 pnpm dev             # Vite + watch builds + Electron, restarted on main/preload/backend changes
 pnpm dev:fake        # pnpm dev on a local GitHub with scripted agents, in fresh data with no seeded workspace
 pnpm dev:fake --scenario everyday  # seeded with demo PRs, model-free Tours, Threads and Leads
-pnpm dev:fake --scenario permission  # one Claude Code Thread waiting for approval in Inbox
+pnpm dev:fake --scenario permission  # one Claude Code Thread waiting for approval
 pnpm start           # build everything and run the app as it ships
 pnpm dist            # package an installer into apps/desktop/release
 pnpm test            # backend, renderer, and verification helper tests, at once on half the cores each
@@ -49,7 +49,7 @@ pnpm fix             # apply format and lint fixes
 
 The default `pnpm dev:fake` scenario is `empty`, which opens on first use without waiting for demo Threads. Open
 `https://github.com/octo-org/hello-world/pull/1` in Reviews to try a Tour or Agent review.
-Use `--scenario permission` to try a single Permission request. Open **Inbox** and allow or deny
+Use `--scenario permission` to try a single Permission request. Open its Thread and allow or deny
 `touch notes.txt`. Allow creates the file in the Thread's disposable worktree. Both scenarios use the
 ordinary backend with local services that stay up through Electron rebuilds. Closing dev removes the workspace.
 
@@ -68,8 +68,8 @@ In Greeter, expand a blue **Report** below the Lead’s reply to see what the Th
 Open **background updates** for routine completions and merges, or page through **Needs you** above the composer.
 In Docs, choose `docs/` or `guides/` in **Needs you** and check Issue 2 and the guides.md Note.
 The window opens on finished history with no Thread running. Start or continue a Thread yourself, or
-choose **Start live Threads** in the demo controls to fill the Inbox: waiting Claude Code requests,
-outside agent questions, a working Thread, a failed Turn and a Global chat question.
+choose **Start live Threads** in the demo controls for waiting Claude Code requests,
+outside agent questions in the Inbox, a working Thread, a failed Turn and a Global chat question.
 The demo replies are scripted. Restart the command or reset the demo for fresh data.
 
 On Windows, closing the window of `pnpm start` or the installed app leaves Glass running in the tray,

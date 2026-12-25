@@ -37,13 +37,7 @@ export const DiagnosticPullRequest = Schema.String.check(
 )
 
 export const Remounting = Schema.TaggedStruct("Remounting", {
-  component: Schema.Literals([
-    "Composer",
-    "OpenThread",
-    "InboxThreadDetail",
-    "PullRequestPage",
-    "ThreadViews",
-  ]),
+  component: Schema.Literals(["Composer", "OpenThread", "PullRequestPage", "ThreadViews"]),
   key: Schema.NullOr(Schema.Union([Schema.String.check(Schema.isUUID()), DiagnosticPullRequest])),
   mounts: Schema.Int,
   windowMs: Schema.Int,

@@ -122,10 +122,7 @@ const McpAccess = HttpRouter.middleware(
         const response = yield* Effect.raceFirst(
           httpEffect.pipe(
             Effect.provideService(McpCaller, calling),
-            Effect.provideService(
-              InputRevoked,
-              Predicate.isTagged(calling, "OutsideAgent") ? revoked : Effect.never,
-            ),
+            Effect.provideService(InputRevoked, revoked),
             Effect.provideService(AskProgress, askProgress),
           ),
           Effect.as(revoked, challenge(urls.issuer, true)),

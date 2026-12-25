@@ -1,3 +1,4 @@
+import { AsyncResult, Atom } from "effect/reactivity"
 import { createContext, use, useState } from "react"
 
 interface AnswerDraft {
@@ -9,6 +10,23 @@ export type AnswerDrafts = Map<string, AnswerDraft>
 
 export const draftKey = (conversation: string, requestId: string) =>
   JSON.stringify([conversation, requestId])
+
+export const answerDraftsAtom = <Item, E>(
+  watched: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<Item>, E>>,
+  keysOf: (item: Item) => ReadonlyArray<string>,
+) =>
+  Atom.make((get) => {
+    const drafts: AnswerDrafts = new Map()
+    get.subscribe(watched, (status) => {
+      if (!AsyncResult.isSuccess(status)) return
+
+      const pending = new Set(status.value.flatMap(keysOf))
+
+      for (const key of drafts.keys()) if (!pending.has(key)) drafts.delete(key)
+    })
+
+    return drafts
+  }).pipe(Atom.keepAlive)
 
 export const AnswerDraftsContext = createContext<{
   conversation: string

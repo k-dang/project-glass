@@ -1,5 +1,4 @@
 import {
-  type InboxThread,
   type IssueReason,
   type RequestPart,
   StandingIdle,
@@ -64,11 +63,6 @@ export const issueLook = (reason: IssueReason): StatusLabel =>
     NeedsYou: ({ what }) => ({ ...waitingLook, label: what }),
     Stalled: () => stalledLook,
   })
-
-export const waitingRequests = (waiting: InboxThread | undefined): ReadonlyArray<RequestPart> =>
-  waiting?.reasons.flatMap((reason) =>
-    Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],
-  ) ?? []
 
 const isWaitingOnYou = Predicate.isTagged("Waiting")
 

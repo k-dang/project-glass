@@ -74,7 +74,7 @@ import {
   threadStandingsAtom,
   workingOpenAtom,
 } from "./threadsArea"
-import { watchedInboxAtom } from "./inboxArea"
+import { watchedNeedsYouAtom } from "./needsYou"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { ThreadPullRequestBadge, useThreadPullRequests } from "./ThreadPullRequest"
@@ -284,7 +284,7 @@ const rowSources: ReadonlyArray<Atom.Atom<AsyncResult.AsyncResult<unknown, unkno
   threadStandingsAtom,
   failedRemovalsAtom,
   threadPullRequestsAtom,
-  watchedInboxAtom,
+  watchedNeedsYouAtom,
 ]
 
 const rowsLoadedAtom = Atom.make((get) =>

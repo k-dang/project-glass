@@ -1,6 +1,9 @@
 import {
   FollowedRepository,
+  type Issue,
+  type IssueReason,
   localPlace,
+  NeedsYouIssue,
   PartSet,
   StandingIdle,
   Thread,
@@ -15,6 +18,15 @@ import { seedSettledThreads } from "../../server/test/desktopTests"
 export const idle = StandingIdle.make({ ended: null, unseen: false })
 
 export const standingOf = (of: Thread, standing: ThreadStanding) => ({ threadId: of.id, standing })
+
+export const needsYouIssue = (lead: Thread, issue: Issue, reason: IssueReason) =>
+  NeedsYouIssue.make({
+    lead: { id: lead.id, name: lead.name },
+    number: issue.number,
+    title: issue.title,
+    reason,
+    since: issue.changedAt,
+  })
 
 export const threadFields = {
   id: "agent-1",

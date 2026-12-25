@@ -11,7 +11,7 @@ An app outside Glass, such as Claude Code in a terminal, signs in at the MCP add
 
 ## How to get to it (user POV)
 
-- Choose Inbox in the left icon rail, then the request under "Waiting on you" or "Stopped on you".
+- Choose Inbox in the left icon rail, then the request.
 - Choose Settings in the left icon rail, then Outside agents.
 
 ## Driving it with glass-verify

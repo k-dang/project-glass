@@ -68,7 +68,7 @@ A Lead gets two powers a Thread lacks, both only on Threads it started. The firs
 Question that such a Thread asks.
 Glass wakes it with the Question in an Update, and it answers with a tool when its Mandate, its
 Notes or what the user told it settles the Question, or asks the user in its reply and passes the
-answer on. The Question stays in the Inbox and on the Thread too, and whoever answers first wins.
+answer on. The Question stays on the Thread too, and whoever answers first wins.
 The answer reaches the Thread's agent the way the user's does, and Glass records on the Question
 that the Lead answered, so the user sees it. Permission requests stay the user's alone, and Glass
 doesn't tell a Lead of them: an agent allowing another agent's tool call would bypass the
@@ -131,7 +131,7 @@ replacing that Doc.
 
 ## Considered options
 
-- **A Lead that asks for a merge through its Issue**: the user could merge from the Inbox, at the Revision
+- **A Lead that asks for a merge through its Issue**: the user could merge from the request, at the Revision
   the Lead read. But a PR that waits for other people's reviews sat among the decisions only the user can
   make, and Glass had to withdraw the request whenever the PR changed or closed.
 - **Sending a Lead's lost Turn again, as for the Global chat**: the Global chat runs only pi, and Glass

@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import {
   localPlace,
-  type InboxItems,
+  type NeedsYouItems,
   IssueDone,
   IssueInProgress,
   type IssueStanding,
@@ -42,6 +42,7 @@ import { eventually } from "../test/eventually"
 import { eventsTool, fail, failed, subscribe } from "../test/pullRequestUpdates"
 import { commitIn } from "../test/syntheticCheckout"
 import { issuePullRequestFor, openPullRequest } from "../test/threadWithPullRequest"
+import { threadItem } from "../test/needsYouWhen"
 import { until } from "../test/until"
 import { toldIn } from "./GlassSource"
 
@@ -124,14 +125,9 @@ it.live(
       )
 
       yield* until(
-        f.client.WatchInbox(),
-        (items: InboxItems) =>
-          items.every(
-            (item) =>
-              !Predicate.isTagged(item, "Thread") ||
-              !started.some(({ id }) => id === item.thread.id),
-          ),
-        "the started Threads to leave the Inbox",
+        f.client.WatchNeedsYou(),
+        (items: NeedsYouItems) => started.every(({ id }) => threadItem(items, id) === undefined),
+        "the started Threads to stop needing the user",
       )
     }),
 )

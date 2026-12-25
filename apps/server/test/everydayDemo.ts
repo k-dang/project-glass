@@ -345,7 +345,7 @@ const everydayDemo = Effect.fnUntraced(function* ({
     const times = yield* Effect.all(
       {
         questions: questions.pipe(Effect.andThen(finished)),
-        live: live.pipe(Effect.map((first) => ({ first, inbox: elapsed() }))),
+        live: live.pipe(Effect.map((first) => ({ first, asking: elapsed() }))),
         settled: merging.pipe(Effect.andThen(finished)),
       },
       { concurrency: "unbounded" },
@@ -356,7 +356,7 @@ const everydayDemo = Effect.fnUntraced(function* ({
         ? ""
         : `first Claude request ${Math.round(times.live.first - started)} ms, `
 
-    return `Demo ready in ${elapsed()} ms from backend connection (outside questions ${times.questions} ms, ${claude}live Inbox ${times.live.inbox} ms, PR merges ${times.settled} ms)`
+    return `Demo ready in ${elapsed()} ms from backend connection (outside questions ${times.questions} ms, ${claude}live requests ${times.live.asking} ms, PR merges ${times.settled} ms)`
   })
 
   yield* seed.pipe(

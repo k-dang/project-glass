@@ -25,6 +25,7 @@ import { FollowedRepositories } from "./FollowedRepositories"
 import { LeadNotes } from "./LeadNotes"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { Inbox } from "./Inbox"
+import { NeedsYou } from "./NeedsYou"
 import { OutsideAgents } from "./OutsideAgents"
 import { AgentInputs } from "./AgentInputs"
 import { CheckIns } from "./CheckIns"
@@ -122,6 +123,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const checkouts = yield* LocalCheckouts
     const storage = yield* Storage
     const inbox = yield* Inbox
+    const needsYou = yield* NeedsYou
     const threadPullRequests = yield* ThreadPullRequests
     const reports = yield* Reports
     const highlights = yield* Highlights
@@ -276,6 +278,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       SettleThread: ({ threadId }) => threads.settle(threadId),
       RenameThread: ({ threadId, name }) => threads.rename(threadId, name),
       WatchInbox: tracingValues(() => inbox.watch()),
+      WatchNeedsYou: tracingValues(() => needsYou.watch()),
       MarkTurnSeen: ({ threadId, endedAt }) => threads.markTurnSeen(threadId, endedAt),
       GetInputAttachments: ({ id }) => agentInputs.attachments(id),
       AnswerAgentInput: ({ id, answer }) => agentInputs.answer(id, answer),

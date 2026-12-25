@@ -2,12 +2,12 @@
 
 An outside agent is a program Glass did not launch, such as Claude Code in a terminal. After you
 approve it, it can read your pull requests, to-dos, and agents, start and message agents, start a
-review, and request input under its approved name. Blocking requests appear in **Stopped on you**.
-Requests the agent can leave with you while it works appear in **Waiting on you**.
+review, and request input under its approved name. Its requests appear in the Inbox. Those
+the agent has stopped for come first.
 
 The sign-in is an OAuth authorization code with PKCE. Glass listens on this computer only, so the
 sign-in page opens here, in your browser, and asks you to answer in Glass. Glass shows the request
-in the Inbox under Waiting on you, with the app's name and what it will be able to do. Only Glass's
+in the Inbox, with the app's name and what it will be able to do. Only Glass's
 window can approve it: any program on this computer can open the sign-in page, so the page itself
 has no Approve button. Once you answer, the page sends your answer back to the app. A token from
 that approval works on the MCP endpoint for 30 days. It does not work as a Thread Glass launched,
@@ -42,7 +42,7 @@ unanswered ends after 10 minutes.
 
 ## Request input
 
-The Global chat and Outside agents can call `request_input` with a `title`, optional
+Outside agents can call `request_input` with a `title`, optional
 `message`, a `type` and a required `blocking` flag. Use `question` for a written answer or optional
 `choices`, `approval` for Approve or Deny, `action` for a manual step, and `review` for feedback.
 Approving here answers the agent. Glass still checks permissions, merges and connection grants
