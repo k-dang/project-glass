@@ -40,7 +40,7 @@ export const ListingRequest = Schema.Union([
     variables: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Number])),
   }),
   Schema.Struct({
-    operationName: Schema.Literal("EndedBranchPullRequests"),
+    operationName: Schema.Literals(["OpenBranchPullRequests", "EndedBranchPullRequests"]),
     variables: Schema.Record(Schema.String, Schema.String),
   }),
 ])
@@ -298,7 +298,8 @@ const queuedPullRequests = (
   return errors.length === 0 ? { data } : { data, errors }
 }
 
-const endedBranchPullRequests = (
+const branchPullRequests = (
+  wanted: (pr: FakePullRequest) => boolean,
   variables: Readonly<Record<string, string>>,
   pullRequests: ReadonlyArray<FakePullRequest>,
 ) => ({
@@ -311,9 +312,7 @@ const endedBranchPullRequests = (
         const branch = variables[`branch${index}`]
 
         const nodes = pullRequests
-          .filter(
-            (pr) => inRepo(owner, name)(pr) && pr.headBranch === branch && pr.state !== "OPEN",
-          )
+          .filter((pr) => inRepo(owner, name)(pr) && pr.headBranch === branch && wanted(pr))
           .toSorted((a, b) => b.number - a.number)
           .map((pr) => ({
             number: pr.number,
@@ -322,6 +321,7 @@ const endedBranchPullRequests = (
             state: pr.state,
             isCrossRepository: pr.isCrossRepository,
             createdAt: pr.createdAt,
+            updatedAt: pr.updatedAt,
             viewerDidAuthor: pr.author === VIEWER.login,
             mergedAt: pr.mergedAt,
             closedAt: pr.closedAt,
@@ -409,8 +409,11 @@ export const answerListing = (
         timingOutRepositories,
       )
 
+    case "OpenBranchPullRequests":
+      return branchPullRequests((pr) => pr.state === "OPEN", request.variables, pullRequests)
+
     case "EndedBranchPullRequests":
-      return endedBranchPullRequests(request.variables, pullRequests)
+      return branchPullRequests((pr) => pr.state !== "OPEN", request.variables, pullRequests)
 
     default:
       return absurd<never>(request)

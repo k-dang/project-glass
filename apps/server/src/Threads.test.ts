@@ -56,6 +56,7 @@ import { isolatedHome } from "../test/harness"
 import { pullRequestFor } from "../test/threadWithPullRequest"
 import { watchSettledIds, watchWorkingIds } from "../test/standings"
 import { moveBranch } from "../test/syntheticCheckout"
+import { eventually } from "../test/eventually"
 import { greeterPullRequest, threadWithPullRequest } from "../test/threadWithPullRequest"
 import { minutesFromNow } from "../test/pullRequestUpdates"
 import { until } from "../test/until"
@@ -738,6 +739,44 @@ it.live("keeps a branch's merged PR beside the next one opened from it", () =>
       ],
     )
     yield* settledIds(f, (ids) => !ids.includes(f.thread.id))
+  }),
+)
+
+it.live("refreshes the PR lists after a Turn only when the PR on the Thread's branch changed", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+
+    const reads = () =>
+      f.github.graphQLRequests.flatMap(({ operationName }) =>
+        operationName === "OpenBranchPullRequests" || operationName === "SearchPullRequests"
+          ? [operationName]
+          : [],
+      )
+
+    yield* eventually(Effect.sync(() => assert.include(reads(), "OpenBranchPullRequests")))
+
+    const before = reads().length
+    const since = () => reads().slice(before)
+
+    yield* f.send(f.thread.id, "Explain the greeting")
+    yield* f.transcript(f.thread.id, settled(2))
+    yield* eventually(
+      Effect.sync(() => assert.deepStrictEqual(since(), ["OpenBranchPullRequests"])),
+    )
+
+    f.pullRequest.push({ head: { sha: "h8", files: {} } })
+    yield* f.send(f.thread.id, "Push a fix")
+    yield* f.transcript(f.thread.id, settled(3))
+
+    yield* eventually(
+      Effect.sync(() =>
+        assert.deepStrictEqual(since(), [
+          "OpenBranchPullRequests",
+          "OpenBranchPullRequests",
+          "SearchPullRequests",
+        ]),
+      ),
+    )
   }),
 )
 
