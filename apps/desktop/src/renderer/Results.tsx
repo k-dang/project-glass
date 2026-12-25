@@ -118,7 +118,11 @@ const usePullRequestLook = (threadId: string) => {
     Closed: () => closedLabel,
   })
 
-  return { pullRequest, look }
+  const attention =
+    Predicate.isTagged(pullRequest.state, "Open") &&
+    (pullRequest.state.checks === "failing" || pullRequest.state.checks === "running")
+
+  return { pullRequest, look, attention }
 }
 
 const coverGapAtom = Atom.family((_threadId: string) =>
@@ -152,8 +156,9 @@ function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
   return (
     <>
       <Button
-        variant="outline"
+        variant="link"
         size="xs"
+        className="h-auto px-0"
         onClick={async () => {
           const exit = await send({ leadId, message: gapMessage(thread, report) })
 
@@ -217,28 +222,6 @@ export function HighlightsLink(props: { threadId: string }) {
   )
 }
 
-function Chip(props: {
-  look: StatusLabel
-  open?: boolean | undefined
-  onToggle?: (() => void) | undefined
-}) {
-  const { look } = props
-
-  return props.onToggle === undefined ? (
-    <span className="flex h-6 items-center gap-1 rounded-md border px-2 text-xs">
-      <StatusIcon status={look} className="size-3" />
-      {look.label}
-    </span>
-  ) : (
-    <Button variant="outline" size="xs" aria-expanded={props.open} onClick={props.onToggle}>
-      <StatusIcon status={look} className="size-3" />
-      {look.label}
-    </Button>
-  )
-}
-
-type Opened = "checked" | "gaps" | null
-
 function CheckedList(props: { report: WrittenReport; viewer: ImageViewerController }) {
   return (
     <ul aria-label="Checked" className="flex flex-col gap-2">
@@ -274,58 +257,67 @@ function GapList(props: { report: WrittenReport }) {
   )
 }
 
-const checkedLook = (report: WrittenReport): StatusLabel => ({
-  label: plural(report.checked.length, "agent check"),
-  icon: CircleCheck,
-  tone: report.checked.length === 0 ? "text-muted-foreground" : "text-added",
-})
-
-const gapsLook = (report: WrittenReport): StatusLabel =>
-  report.unchecked.length === 0
-    ? { label: "No gaps", icon: CircleCheck, tone: "text-added" }
-    : { label: plural(report.unchecked.length, "gap"), icon: CircleDashed, tone: "text-modified" }
-
 function FirstPicture(props: { report: WrittenReport; viewer: ImageViewerController }) {
   const claim = props.report.checked.find((one) => picturesOf(one).length > 0)
 
+  return claim !== undefined && <Pictures claim={claim} viewer={props.viewer} />
+}
+
+function Lines(props: { thread: Thread; report: WrittenReport }) {
+  const { checked, unchecked } = props.report
+
   return (
-    claim !== undefined && (
-      <figure className="flex flex-col gap-1.5">
-        <Pictures claim={claim} viewer={props.viewer} />
-        <figcaption className="text-xs text-pretty break-words text-muted-foreground">
-          {claim.claim}
-        </figcaption>
-      </figure>
+    <ul aria-label="What the agent did" className="flex flex-col gap-1">
+      {checked.map(({ claim, how }, index) => (
+        <li key={`checked-${index}`} className="flex gap-2">
+          <CircleCheck aria-label="Checked" className="mt-0.5 size-3.5 shrink-0 text-added" />
+          <span className="min-w-0 text-pretty break-words">
+            {claim} <span className="text-xs text-muted-foreground">· {how}</span>
+          </span>
+        </li>
+      ))}
+      {unchecked.map(({ claim, why }, index) => (
+        <li key={`gap-${index}`} className="flex gap-2">
+          <CircleDashed
+            aria-label="Not checked"
+            className="mt-0.5 size-3.5 shrink-0 text-modified"
+          />
+          <span className="min-w-0 text-pretty break-words">
+            Not checked: {claim} <span className="text-xs text-muted-foreground">· {why}</span>
+          </span>
+        </li>
+      ))}
+      {unchecked.length > 0 && (
+        <li className="pl-5.5">
+          <CoverTheGap thread={props.thread} report={props.report} />
+        </li>
+      )}
+    </ul>
+  )
+}
+
+function FailingChecks(props: { threadId: string }) {
+  const ci = usePullRequestLook(props.threadId)
+
+  return (
+    ci?.attention === true && (
+      <p className={cn("flex items-center gap-1.5 text-xs font-medium", ci.look.tone)}>
+        <StatusIcon status={ci.look} className="size-3.5" />
+        {ci.look.label}
+      </p>
     )
   )
 }
 
 function ResultBody(props: { thread: Thread; report: WrittenReport }) {
   const { thread, report } = props
-  const [opened, setOpened] = useState<Opened>(null)
   const [viewer] = useState(createImageViewer)
-  const ci = usePullRequestLook(thread.id)
-  const toggle = (which: Exclude<Opened, null>) => setOpened(opened === which ? null : which)
 
   return (
     <>
       <p className="line-clamp-4 whitespace-pre-wrap text-pretty break-words">{report.changed}</p>
       <FirstPicture report={report} viewer={viewer} />
-      <div aria-label="Checks" className="flex flex-wrap gap-1.5">
-        {ci !== null && <Chip look={ci.look} />}
-        <Chip
-          look={checkedLook(report)}
-          open={opened === "checked"}
-          onToggle={report.checked.length === 0 ? undefined : () => toggle("checked")}
-        />
-        <Chip
-          look={gapsLook(report)}
-          open={opened === "gaps"}
-          onToggle={report.unchecked.length === 0 ? undefined : () => toggle("gaps")}
-        />
-      </div>
-      {opened === "checked" && <CheckedList report={report} viewer={viewer} />}
-      {opened === "gaps" && <GapList report={report} />}
+      <Lines thread={thread} report={report} />
       <ImageViewer controller={viewer} />
     </>
   )
@@ -338,17 +330,35 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
   const openIssue = use(IssueLinks)
   const verdict = verdictOf(report)
 
+  const issue = thread.issue
+
   const title = (
-    <Link
-      to="/threads/$threadId"
-      params={{ threadId: thread.id }}
-      className="min-w-0 truncate font-medium hover:underline"
-    >
-      {thread.name}
-      {thread.issue !== null && (
-        <span className="font-normal text-muted-foreground"> · Issue {thread.issue}</span>
+    <span className="flex min-w-0 items-center gap-1 truncate">
+      <Link
+        to="/threads/$threadId"
+        params={{ threadId: thread.id }}
+        className="min-w-0 truncate font-medium hover:underline"
+      >
+        {thread.name}
+      </Link>
+      {issue !== null && (
+        <>
+          <span className="text-muted-foreground">·</span>
+          {openIssue === null ? (
+            <span className="text-muted-foreground">Issue {issue}</span>
+          ) : (
+            <Button
+              variant="link"
+              size="xs"
+              className="h-auto px-0 text-sm font-normal text-muted-foreground"
+              onClick={() => openIssue(issue)}
+            >
+              Issue {issue}
+            </Button>
+          )}
+        </>
       )}
-    </Link>
+    </span>
   )
 
   if (looked && !unfolded)
@@ -388,16 +398,9 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
           The agent changed files without writing a Report.
         </p>
       )}
+      <FailingChecks threadId={thread.id} />
       <div className="flex flex-wrap items-center gap-1.5">
         <OpenPullRequest threadId={thread.id} />
-        {thread.issue !== null && openIssue !== null && (
-          <Button variant="outline" size="xs" onClick={() => openIssue(thread.issue ?? 0)}>
-            Open Issue {thread.issue}
-          </Button>
-        )}
-        {Predicate.isTagged(report, "Written") && (
-          <CoverTheGap thread={thread} report={report.report} />
-        )}
         {!looked && <LooksGood onLooked={markLooked} />}
       </div>
     </article>

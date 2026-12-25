@@ -103,17 +103,18 @@ it("shows a finished Thread's result as a card in the Lead's chat, opening its I
   const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
 
   expect(card.getByText(report.changed)).toBeTruthy()
-  expect(card.getByRole("link", { name: `${writer.name} · Issue 1` })).toBeTruthy()
-  expect(card.queryByText("The fixture uses UTC.")).toBeNull()
-
-  await user.click(card.getByRole("button", { name: "1 gap" }))
-  expect(card.getByText("The fixture uses UTC.")).toBeTruthy()
-  await user.click(card.getByRole("button", { name: "1 agent check" }))
-  expect(card.getByText("Opened Settings in the browser")).toBeTruthy()
-  expect(card.queryByText("The fixture uses UTC.")).toBeNull()
+  expect(card.getByRole("link", { name: writer.name })).toBeTruthy()
+  expect(card.getByRole("list", { name: "What the agent did" }).textContent).toBe(
+    "The list shows three Schedules · Opened Settings in the browserNot checked: Daylight saving time · The fixture uses UTC.Cover the gap",
+  )
+  expect(card.getAllByRole("button").map(({ textContent }) => textContent)).toEqual([
+    "Issue 1",
+    "Cover the gap",
+    "Looks good",
+  ])
 
   const pane = within(await screen.findByRole("tabpanel", { name: "Lead" }))
-  await user.click(card.getByRole("button", { name: "Open Issue 1" }))
+  await user.click(card.getByRole("button", { name: "Issue 1" }))
 
   const page = within(await pane.findByRole("article", { name: "Issue 1: List every Schedule" }))
 
@@ -197,7 +198,7 @@ it("opens the Thread behind an Issue's result with its Highlights showing", asyn
   )
 
   const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
-  await user.click(card.getByRole("button", { name: "Open Issue 1" }))
+  await user.click(card.getByRole("button", { name: "Issue 1" }))
 
   const steps = within(await screen.findByRole("list", { name: "Steps" }))
   await user.click(await steps.findByRole("button", { name: "2 highlights" }))
