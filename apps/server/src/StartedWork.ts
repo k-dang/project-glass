@@ -16,6 +16,7 @@ import { SqlClient } from "effect/sql"
 import { AgentReviews } from "./AgentReviews"
 import { storedOr } from "./storedOr"
 import { Subscriptions } from "./Subscriptions"
+import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 
@@ -42,6 +43,12 @@ const startedFields = {
 
 const StartedThread = Schema.TaggedStruct("Thread", {
   thread: Thread,
+  pullRequests: Schema.Array(
+    Schema.Struct({
+      pullRequest: PullRequestRef,
+      state: Schema.Literals(["Open", "Merged", "Closed"]),
+    }),
+  ).annotate({ description: "The PRs of the Thread's branches, and whether each has ended." }),
   ...startedFields,
 })
 
@@ -150,6 +157,7 @@ export class StartedWork extends Context.Service<
       const agentReviews = yield* AgentReviews
       const transcripts = yield* Transcripts
       const subscriptions = yield* Subscriptions
+      const threadPullRequests = yield* ThreadPullRequests
 
       const rowsOf = (startedBy: string) =>
         Effect.all(
@@ -220,11 +228,12 @@ export class StartedWork extends Context.Service<
           Effect.gen(function* () {
             const { threadRows, reviewRows } = yield* rowsOf(startedBy)
 
-            const [listed, ends, waiting] = yield* Effect.all(
+            const [listed, ends, waiting, pullRequests] = yield* Effect.all(
               [
                 threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
                 transcripts.lastEnds(threadRows.map(({ thread_id }) => thread_id)),
                 transcripts.waitingNow,
+                threadPullRequests.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
               ],
               { concurrency: "unbounded" },
             )
@@ -239,6 +248,9 @@ export class StartedWork extends Context.Service<
                 : [
                     StartedThread.make({
                       thread,
+                      pullRequests: pullRequests.flatMap(({ threadId, ref, state }) =>
+                        threadId === thread.id ? [{ pullRequest: ref, state: state._tag }] : [],
+                      ),
                       state: threadState(ends.get(thread.id), waiting.has(thread.id)),
                       askedWith: row.asked_with,
                       startedAt: row.started_at,

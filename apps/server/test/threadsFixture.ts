@@ -5,7 +5,9 @@ import {
   FollowedRepository,
   type Image,
   isWaiting,
+  type Issue,
   IssueStanding,
+  listValues,
   type NewThread,
   MANDATE_NOTE,
   ReportInput,
@@ -400,6 +402,9 @@ const standingJson = Schema.encodeSync(Schema.toCodecJson(IssueStanding))
 
 export const sayingWhereIssueStands = (number: number, standing: IssueStanding) =>
   glassCall("say_where_issue_stands", { number, standing: standingJson(standing) })
+
+export const issuesWhere = (f: Fixture, arrived: (issues: ReadonlyArray<Issue>) => boolean) =>
+  until(f.client.WatchIssues().pipe(listValues), arrived)
 
 const reportJson = Schema.encodeSync(Schema.toCodecJson(ReportInput))
 

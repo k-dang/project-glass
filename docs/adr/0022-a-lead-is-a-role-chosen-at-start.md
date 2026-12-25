@@ -27,7 +27,8 @@ PRs of every repository a Thread works in, Followed or not, so their Issues move
 PR lists still show only Followed repositories.
 
 A Lead says where each Issue stands, and Glass derives nothing: no list of conditions for done, and
-no recorded ruling on a Thread's work. What "done" means is the Lead's judgement, stated in its own
+no recorded ruling on a Thread's work. The one standing Glass sets is one the Lead decided ahead, described
+below. What "done" means is the Lead's judgement, stated in its own
 words when it tells the user an Issue needs them. An Issue needs the user only for a decision or an
 answer. A PR that is ready to merge is neither, since it may still wait for other people's reviews: its
 Issue stays in progress, the Lead says in its reply that the PR is ready, and the user merges it from its
@@ -36,8 +37,16 @@ side panel can list it as ready for the user without asking anything of them. It
 checks: the panel says they are running, and shows the PR as ready once they pass, without a Turn. If they fail instead, the panel
 says so, and an agent wakes to fix them only if it subscribed to the PR. Only the head counts: a new
 commit needs a new check, but a merge to the base branch would withdraw every PR at once. An open PR the
-Lead hasn't checked says so, however green it is. When it merges or closes, the Lead gets an Update and decides what that means for the
-Issue.
+Lead hasn't checked says so, however green it is.
+
+When the Lead names a PR as ready, it also says whether merging it finishes the Issue. If it does, Glass
+marks the Issue done when the PR merges at the head the Lead checked, and the Lead gets no Update. Most
+merges end their Issue, and waking the Lead for each spent a Turn on marking it done. When work waits on
+the merge, the head moved, the Lead never named the PR, or the PR closes, the Lead gets an Update and
+decides what that means for the Issue, unless it had already marked the Issue done before the merge. Glass
+writes the Issue before it lists the PR as merged, so nothing sees one without the other. Since a merge can
+pass in silence, `list_started_work` gives each Thread's PRs. The cost is that a Lead can say a merge finishes the Issue and forget a
+follow-up, which the user then has to ask for.
 
 The user names a Lead and describes its area in ordinary conversation. The Lead writes a short
 description and its own standing instructions in the Mandate, which it reads every Turn. It puts

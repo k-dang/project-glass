@@ -9,7 +9,6 @@ import {
   SandboxPlace,
   type Turn,
   threadLists,
-  listValues,
 } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { mkdirSync } from "node:fs"
@@ -24,6 +23,7 @@ import {
   threadsFixture,
   threadsWithGit,
   holding,
+  issuesWhere,
   repository,
   scriptedHost,
   settled,
@@ -580,15 +580,12 @@ describe("A Lead", () => {
 
       const subscriptions = until(f.client.WatchSubscriptions({ subscriber: lead.id }))
 
-      const issues = (arrived: (issues: ReadonlyArray<unknown>) => boolean) =>
-        until(f.client.WatchIssues().pipe(listValues), arrived)
-
       assert.lengthOf(yield* subscriptions, 1)
-      yield* issues((filed) => filed.length === 1)
+      yield* issuesWhere(f, (filed) => filed.length === 1)
       yield* f.client.RemoveThread({ threadId: lead.id })
 
       assert.deepStrictEqual(yield* subscriptions, [])
-      assert.deepStrictEqual(yield* issues(() => true), [])
+      assert.deepStrictEqual(yield* issuesWhere(f, () => true), [])
       assert.deepStrictEqual(
         (yield* f.threads).map(({ id, startedBy }) => [id, startedBy]),
         [[child.id, lead.id]],

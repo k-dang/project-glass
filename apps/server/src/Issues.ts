@@ -1,11 +1,14 @@
 import {
   Issue,
+  IssueDone,
   IssueInProgress,
   IssueStanding,
   type PullRequestRef,
+  readyAt,
   sameReference,
   type Thread,
   ThreadError,
+  type ThreadPullRequestState,
 } from "@glass/contracts"
 import {
   Array as Arr,
@@ -14,6 +17,7 @@ import {
   Effect,
   Layer,
   Option,
+  Predicate,
   Schema,
   Stream,
   SubscriptionRef,
@@ -49,7 +53,14 @@ const stored = storedOr(() => new ThreadError({ message: "Couldn't save the Issu
 
 export interface IssuePullRequest extends Pick<Issue, "leadId" | "number"> {
   readonly pullRequest: PullRequestRef
+  readonly state: ThreadPullRequestState
 }
+
+const finishedBy =
+  ({ standing }: Issue) =>
+  ({ pullRequest, state }: IssuePullRequest) =>
+    Predicate.isTagged(state, "Merged") &&
+    readyAt(standing, pullRequest, state.head)?.mergeFinishesIssue === true
 
 export interface IssueWording {
   readonly title?: string | undefined
@@ -76,7 +87,7 @@ export class Issues extends Context.Service<
       number: number,
       standing: IssueStanding,
     ) => Effect.Effect<Issue, ThreadError>
-    readonly keepPullRequests: (
+    readonly followPullRequests: (
       found: ReadonlyArray<IssuePullRequest>,
     ) => Effect.Effect<void, ThreadError>
     readonly forNewThread: (
@@ -235,26 +246,31 @@ export class Issues extends Context.Service<
             apply: publish,
           })
         }),
-        keepPullRequests: Effect.fn("Issues.keepPullRequests")(function* (found) {
+        followPullRequests: Effect.fn("Issues.followPullRequests")(function* (found) {
           yield* issuesLock.step({
-            check: SubscriptionRef.get(issues).pipe(
-              Effect.map((current) =>
-                current.flatMap((issue) => {
-                  const ofIssue = found.flatMap(({ leadId, number, pullRequest }) =>
-                    leadId === issue.leadId && number === issue.number ? [pullRequest] : [],
-                  )
+            check: Effect.gen(function* () {
+              const changedAt = yield* DateTime.now
 
-                  const pullRequests = Arr.dedupeWith(
-                    [...issue.pullRequests, ...ofIssue],
-                    sameReference,
-                  )
+              return (yield* SubscriptionRef.get(issues)).flatMap((issue) => {
+                const ofIssue = found.filter(
+                  ({ leadId, number }) => leadId === issue.leadId && number === issue.number,
+                )
 
-                  return pullRequests.length === issue.pullRequests.length
-                    ? []
-                    : [issueWith(issue, { pullRequests })]
-                }),
-              ),
-            ),
+                const pullRequests = Arr.dedupeWith(
+                  [...issue.pullRequests, ...ofIssue.map(({ pullRequest }) => pullRequest)],
+                  sameReference,
+                )
+
+                if (ofIssue.some(finishedBy(issue)))
+                  return [
+                    issueWith(issue, { pullRequests, standing: IssueDone.make({}), changedAt }),
+                  ]
+
+                return pullRequests.length === issue.pullRequests.length
+                  ? []
+                  : [issueWith(issue, { pullRequests })]
+              })
+            }),
             save: persistAll,
             apply: publishAll,
           })

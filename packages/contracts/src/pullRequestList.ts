@@ -35,6 +35,7 @@ export type PullRequestOpen = typeof PullRequestOpen.Type
 
 export const PullRequestMerged = Schema.TaggedStruct("Merged", {
   mergedAt: Schema.DateTimeUtcFromString,
+  head: Schema.optionalKey(Schema.String),
 })
 
 export const PullRequestClosed = Schema.TaggedStruct("Closed", {

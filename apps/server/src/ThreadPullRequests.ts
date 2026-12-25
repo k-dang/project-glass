@@ -265,12 +265,12 @@ const issuePullRequests = (
 ): ReadonlyArray<IssuePullRequest> => {
   const threadsById = new Map(threads.map((thread) => [thread.id, thread]))
 
-  return found.flatMap(({ threadId, ref }) => {
+  return found.flatMap(({ threadId, ref, state }) => {
     const { startedBy = null, issue = null } = threadsById.get(threadId) ?? {}
 
     return startedBy === null || issue === null
       ? []
-      : [{ leadId: startedBy, number: issue, pullRequest: ref }]
+      : [{ leadId: startedBy, number: issue, pullRequest: ref, state }]
   })
 }
 
@@ -313,9 +313,9 @@ export class ThreadPullRequests extends Context.Service<
 
       const foundAtStart = listOf(threadsAtStart, yield* mirror.saved, yield* Ref.get(saved))
 
-      // WARNING: list only once kept; a listed PR can settle its Thread, which can then be removed.
+      // WARNING: list only once the Issues follow; a listed PR can settle its Thread, and its merge reads whether the Issue is Done.
       yield* issues
-        .keepPullRequests(issuePullRequests(threadsAtStart, foundAtStart))
+        .followPullRequests(issuePullRequests(threadsAtStart, foundAtStart))
         .pipe(Effect.orDie)
 
       const listed = yield* SubscriptionRef.make(foundAtStart)
@@ -457,7 +457,7 @@ export class ThreadPullRequests extends Context.Service<
 
         const found = listOf(current, mirrored, yield* Ref.get(saved))
 
-        const kept = yield* issues.keepPullRequests(issuePullRequests(current, found)).pipe(
+        const kept = yield* issues.followPullRequests(issuePullRequests(current, found)).pipe(
           Effect.as(true),
           Effect.catch((error) =>
             warn("Couldn't save the Issues' PRs", error).pipe(Effect.as(false)),

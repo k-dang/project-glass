@@ -36,6 +36,7 @@ const GitHubEndedPullRequest = Schema.Union([
     ...endedFields,
     state: Schema.Literal("MERGED"),
     mergedAt: Schema.DateTimeUtcFromString,
+    headRefOid: Schema.String,
   }),
   Schema.Struct({
     ...endedFields,
@@ -88,7 +89,7 @@ export const EndedBranchPullRequests = aliasedLookup({
   selection: (index) =>
     `repository(owner: $owner${index}, name: $name${index}) { pullRequests(headRefName: $branch${index}, states: [MERGED, CLOSED], first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...EndedPullRequest } } }`,
   fragment: `fragment EndedPullRequest on PullRequest {
-  number url title state isCrossRepository createdAt viewerDidAuthor mergedAt closedAt
+  number url title state isCrossRepository createdAt viewerDidAuthor mergedAt closedAt headRefOid
 }`,
   answer: Schema.Struct({
     pullRequests: Schema.Struct({ nodes: Schema.Array(GitHubEndedPullRequest) }),
@@ -108,7 +109,7 @@ export const EndedBranchPullRequests = aliasedLookup({
         viewerIsAuthor: node.viewerDidAuthor,
         state:
           node.state === "MERGED"
-            ? PullRequestMerged.make({ mergedAt: node.mergedAt })
+            ? PullRequestMerged.make({ mergedAt: node.mergedAt, head: node.headRefOid })
             : PullRequestClosed.make({ closedAt: node.closedAt }),
       })),
 })
