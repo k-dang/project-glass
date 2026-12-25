@@ -64,7 +64,7 @@ import { shownVisualization } from "../../test/visualization"
 import { RECENT_TURNS } from "../../../server/test/desktopTests"
 import { openWith } from "../../../server/test/openWith"
 import { base } from "../../test/pullRequests"
-import { linkedCheckout } from "../../test/checkouts"
+import { linkedCheckout, linkedFolder } from "../../test/checkouts"
 
 const since = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -413,6 +413,17 @@ it("starts a Lead in a repository once one is chosen", async () => {
   const created = await next(creating)
   expect(created.payload.checkout).toEqual(threadFields.checkout)
   created.proceed()
+})
+
+it("says a Lead started in a folder without git works directly in it", async () => {
+  const { user } = mount(linkedFolder("notes"), "/threads")
+
+  await user.click(await screen.findByRole("button", { name: "New Lead" }))
+  const dialog = await screen.findByRole("dialog", { name: "New Lead" })
+  await user.click(await within(dialog).findByRole("combobox", { name: "Repository" }))
+  await user.click(await screen.findByRole("option", { name: "notes" }))
+
+  expect(await within(dialog).findByText(/^The agent works directly in this folder/)).toBeTruthy()
 })
 
 const numberedTurn = (index: number) =>

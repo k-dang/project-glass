@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import { harnessDefinitions, type ThreadDestination } from "@glass/contracts"
+import { harnessDefinitions, type ThreadDestination, workplaceOf } from "@glass/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { Sparkles } from "lucide-react"
 import { threadsAtom, placeNames, repositoryName } from "./threadsArea"
@@ -45,7 +45,7 @@ function LastThread(props: { destination: ThreadDestination }) {
           }}
           name={thread.name}
           icon={Sparkles}
-          subtitle={`Threads · ${repositoryName(thread.checkout?.repository)} · ${harnessDefinitions[thread.harness].name} · ${placeNames[thread.place._tag]}`}
+          subtitle={`Threads · ${repositoryName(workplaceOf(thread))} · ${harnessDefinitions[thread.harness].name} · ${placeNames[thread.place._tag]}`}
         />
       )
     })

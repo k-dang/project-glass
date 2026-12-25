@@ -130,7 +130,10 @@ describe("Glass's Thread tools over MCP", () => {
           local: {
             harnesses: ["claude-code", "pi", "codex"],
             localCheckouts: [
-              { repository: { owner: "glass-demo", repo: "greeter" }, path: f.clone.checkout },
+              {
+                repository: { owner: "glass-demo", repo: "greeter" },
+                path: f.clone.checkout,
+              },
             ],
           },
           sandboxProviders: [

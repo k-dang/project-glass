@@ -575,6 +575,7 @@ const OpenThread = memo(function OpenThread(props: {
           details={{
             place: thread.place,
             checkout: thread.checkout,
+            usersFolder: thread.usersFolder,
             branch: thread.branch ?? undefined,
             pullRequests,
             subscriptions: <ThreadSubscriptions threadId={thread.id} pullRequests={pullRequests} />,

@@ -5,7 +5,7 @@ import {
   RequestNotWaiting,
 } from "@glass/contracts"
 import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
-import { PICTURES, threadInstructions } from "./threadInstructions"
+import { instructionsWithoutCheckout, PICTURES, threadInstructions } from "./threadInstructions"
 import { join } from "node:path"
 import {
   Context,
@@ -286,6 +286,7 @@ export class HostThreads extends Context.Service<
         review,
         skills,
         lead,
+        hasCheckout,
       }: ThreadStart) {
         const adapter = yield* harnesses.adapter(harness)
 
@@ -300,7 +301,9 @@ export class HostThreads extends Context.Service<
 
             if (review !== null) return yield* adapter.startReview({ ...options, review })
 
-            yield* keepPicturesOutOfGit(folder)
+            if (hasCheckout) yield* keepPicturesOutOfGit(folder)
+
+            const instructions = hasCheckout ? threadInstructions : instructionsWithoutCheckout
 
             const tools = yield* glassTools.access({
               threadId,
@@ -312,10 +315,10 @@ export class HostThreads extends Context.Service<
               ...options,
               tools,
               instructions: lead
-                ? `${threadInstructions}
+                ? `${instructions}
 ${leadInstructions}
 ${leadNotesInstructions}`
-                : threadInstructions,
+                : instructions,
             })
           }),
         ).pipe(Effect.tapError(() => harnesses.recheck(harness)))

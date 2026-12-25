@@ -12,8 +12,9 @@ import {
   isGone,
   isOutOfReach,
   type PlaceTag,
-  repositoryKey,
   type SandboxStatus,
+  isLocalFolder,
+  workplaceOf,
 } from "@glass/contracts"
 import { Link, Outlet, useParams } from "@tanstack/react-router"
 import { DateTime, Option } from "effect"
@@ -21,6 +22,7 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import {
   Check,
   ChevronRight,
+  Folder,
   FolderGit2,
   GitBranch,
   LoaderCircle,
@@ -939,6 +941,19 @@ const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Th
   )
 })
 
+function Origin(props: { id?: string; baseBranch: string | null }) {
+  const Icon = props.baseBranch === null ? Folder : GitBranch
+
+  return (
+    <>
+      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <span id={props.id} className="min-w-0 flex-1 truncate">
+        {props.baseBranch === null ? "in your folder" : `from ${props.baseBranch}`}
+      </span>
+    </>
+  )
+}
+
 function StartingRow(props: { starting: StartingThread }) {
   const { startId, input } = props.starting
   const arrival = useArrival<HTMLLIElement>(true)
@@ -952,7 +967,11 @@ function StartingRow(props: { starting: StartingThread }) {
     >
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{repositoryKey(input.checkout.repository)}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {repositoryName(
+            isLocalFolder(input.checkout) ? input.checkout : input.checkout.repository,
+          )}
+        </span>
         <span className={cn("flex shrink-0 items-center gap-1 font-medium", workingLook.tone)}>
           <LoaderCircle
             aria-hidden
@@ -963,8 +982,7 @@ function StartingRow(props: { starting: StartingThread }) {
       </span>
       <span className="truncate text-sm font-semibold text-muted-foreground">{input.message}</span>
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <GitBranch aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">from {input.checkout.baseBranch}</span>
+        <Origin baseBranch={isLocalFolder(input.checkout) ? null : input.checkout.baseBranch} />
         <AgentHarnessIcon harness={input.harness} className="size-3 shrink-0" />
         <span className="sr-only">{harnessDefinitions[input.harness].name}</span>
       </span>
@@ -1065,7 +1083,7 @@ const ThreadRow = memo(function ThreadRow(
           )}
           <span id={repositoryId} className="min-w-0 flex-1 truncate">
             {selected && <span className="sr-only">Selected </span>}
-            {repositoryName(thread.checkout?.repository)}
+            {repositoryName(workplaceOf(thread))}
           </span>
           <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
             {marker === null ? (
@@ -1095,12 +1113,7 @@ const ThreadRow = memo(function ThreadRow(
         />
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {sandboxText === null ? (
-            <>
-              <GitBranch aria-hidden className="size-3.5 shrink-0" />
-              <span id={originId} className="min-w-0 flex-1 truncate">
-                from {thread.checkout?.baseBranch}
-              </span>
-            </>
+            <Origin id={originId} baseBranch={thread.checkout?.baseBranch ?? null} />
           ) : (
             <span
               id={originId}

@@ -542,13 +542,21 @@ function Retire(props: { thread: Thread }) {
       <ConfirmationDialog
         open={confirming}
         title={`Retire ${thread.name}?`}
-        description={`Glass removes its transcript and ${thread.checkout === null ? "its folder, with any files it left there" : "its copy of the repository, with any work there that isn't pushed"}. The Threads it started stay as they are.`}
+        description={`Glass removes its transcript and ${removedWith(thread)}. The Threads it started stay as they are.`}
         confirmLabel="Retire Lead"
         onConfirm={retireNow}
         onCancel={() => setConfirming(false)}
       />
     </>
   )
+}
+
+const removedWith = ({ checkout, usersFolder }: Thread) => {
+  if (usersFolder !== null) return `leaves ${usersFolder.path} as it is`
+
+  return checkout === null
+    ? "its folder, with any files it left there"
+    : "its copy of the repository, with any work there that isn't pushed"
 }
 
 export function LeadPane(props: { lead: LeadThread }) {

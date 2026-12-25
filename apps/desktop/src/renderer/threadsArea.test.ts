@@ -1,5 +1,8 @@
 import {
   emptyTranscript,
+  FollowedRepository,
+  LocalFolder,
+  LocalRepository,
   StatusChanged,
   TranscriptSnapshot,
   StandingSettled,
@@ -22,6 +25,7 @@ import {
   cachedTranscriptAtom,
   createThread,
   removeSettledThreads,
+  repositoryName,
   startingThreadsAtom,
   threadsAtom,
   threadStandingsAtom,
@@ -31,6 +35,13 @@ import {
 vi.mock("@/components/ui/toast", () => ({ toast: vi.fn<typeof toast>() }))
 
 const threadOf = (id: string, name: string) => new Thread({ ...threadFields, id, name })
+
+it("names a repository on GitHub by owner and name, and any other folder by its own name", () => {
+  const greeter = new FollowedRepository({ owner: "octo-org", repo: "greeter" })
+  expect(repositoryName(greeter)).toBe("octo-org/greeter")
+  expect(repositoryName(new LocalRepository({ path: "C:\\code\\journal" }))).toBe("journal")
+  expect(repositoryName(new LocalFolder({ path: "/home/me/Notes" }))).toBe("Notes")
+})
 
 it("sends only what changed and rebuilds each list, keeping unchanged Threads' objects", async () => {
   const first = [threadOf("b", "agent/b"), threadOf("a", "agent/a")]

@@ -211,7 +211,7 @@ _Avoid_: Task, action item
 **Thread**:
 The named, lasting history of the user's work with one agent from Glass, run by an Agent harness
 and a model and working in one place: a worktree on this device, a Sandbox, a checkout of an
-Agent review's Revision, or, for a Lead without a repository, a plain folder on this device. The user starts one, or the Global chat or another
+Agent review's Revision, the user's own folder when it isn't a git repository, or, for a Lead without a repository, a plain folder on this device. The user starts one, or the Global chat or another
 Thread's agent does for them. Any Thread can create and message other Threads through Glass's
 tools, but never one that asks the user less than it does, and never itself; one in a Sandbox can
 reach only Threads in a Sandbox. A Thread it creates gets its own Permission mode, or the broadest
@@ -322,8 +322,9 @@ How hard a Thread's model works on each Turn, from the levels its Agent harness 
 _Avoid_: Thinking level, reasoning budget
 
 **Local checkout**:
-A clone of a repository on this device that the user links in Glass, from which each local
-Thread gets a worktree of its own.
+A folder on this device that the user links in Glass for local Threads to work in. From a git
+repository, on GitHub or not, each Thread gets a worktree of its own. In a folder without git, every
+Thread works directly in the user's files, with no branch or Changes.
 
 **Setup command**:
 A shell command the user gives a Local checkout, such as `pnpm install`, which Glass runs in each new

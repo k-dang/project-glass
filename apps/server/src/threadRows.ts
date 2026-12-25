@@ -4,6 +4,10 @@ import {
   Thread,
   type ThreadPlace,
   FollowedRepository,
+  LocalFolder,
+  LocalRepository,
+  isOnGitHub,
+  type ThreadRepository,
   SandboxPlace,
   localPlace,
 } from "@glass/contracts"
@@ -24,6 +28,8 @@ const StoredThread = Schema.Struct({
   sandboxProvider: Schema.NullOr(Schema.String),
   owner: Schema.NullOr(FollowedRepository.fields.owner),
   repo: Schema.NullOr(FollowedRepository.fields.repo),
+  repositoryPath: Schema.NullOr(Schema.String),
+  usersFolder: Schema.BooleanFromBit,
   baseBranch: Schema.NullOr(Schema.String),
   branch: Thread.fields.branch,
   harness: Thread.fields.harness,
@@ -46,9 +52,31 @@ const StoredThread = Schema.Struct({
 
 export const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredThread))
 
+const repositoryOf = ({
+  owner,
+  repo,
+  repositoryPath,
+}: Pick<typeof StoredThread.Type, "owner" | "repo" | "repositoryPath">) => {
+  if (repositoryPath !== null) return new LocalRepository({ path: repositoryPath })
+
+  return owner === null || repo === null ? null : new FollowedRepository({ owner, repo })
+}
+
+export const repositoryColumns = (repository: ThreadRepository | null) => {
+  const none = { owner: null, repo: null, repository_path: null }
+
+  if (repository === null) return none
+
+  return isOnGitHub(repository)
+    ? { ...none, owner: repository.owner, repo: repository.repo }
+    : { ...none, repository_path: repository.path }
+}
+
 export const toRow = ({
   owner,
   repo,
+  repositoryPath,
+  usersFolder,
   baseBranch,
   folder,
   sandboxProvider,
@@ -59,29 +87,31 @@ export const toRow = ({
   changed,
   visited,
   ...thread
-}: Omit<typeof StoredThread.Type, "removing">): ThreadRow => ({
-  thread: new Thread({
-    ...thread,
+}: Omit<typeof StoredThread.Type, "removing">): ThreadRow => {
+  const repository = repositoryOf({ owner, repo, repositoryPath })
+
+  return {
+    thread: new Thread({
+      ...thread,
+      forReview,
+      lead: leadMark === null ? null : { mark: leadMark },
+      place:
+        sandboxProvider === null ? localPlace : SandboxPlace.make({ providerId: sandboxProvider }),
+      checkout: repository === null || baseBranch === null ? null : { repository, baseBranch },
+      usersFolder: usersFolder ? new LocalFolder({ path: folder }) : null,
+      sandbox: null,
+    }),
+    folder,
     forReview,
-    lead: leadMark === null ? null : { mark: leadMark },
-    place:
-      sandboxProvider === null ? localPlace : SandboxPlace.make({ providerId: sandboxProvider }),
-    checkout:
-      owner === null || repo === null || baseBranch === null
-        ? null
-        : { repository: new FollowedRepository({ owner, repo }), baseBranch },
-    sandbox: null,
-  }),
-  folder,
-  forReview,
-  branchNaming,
-  head: head === null ? null : { commit: head, changed },
-  visited,
-})
+    branchNaming,
+    head: head === null ? null : { commit: head, changed },
+    visited,
+  }
+}
 
 export const branchesHeldBesides = (
   threadId: string,
-  repository: FollowedRepository,
+  repository: ThreadRepository,
   rows: ReadonlyArray<ThreadRow>,
 ) =>
   rows.flatMap(({ thread: other, branchNaming }) =>

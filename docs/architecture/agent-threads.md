@@ -74,7 +74,7 @@ same path before its next Turn starts, since both harnesses find a session by it
 ## Removing a Thread
 
 Removing a Thread saves `removing` on its row before anything is torn down, and the Thread leaves
-the list. Glass then stops its Turn on the host, deletes its worktree, plain folder, Sandbox or review checkout,
+the list. Glass then stops its Turn on the host, deletes its worktree, plain folder (never the user's own), Sandbox or review checkout,
 deletes its transcript and other rows in one transaction, stops its Turn again for one delivered
 before the first stop, and deletes the row. Each step can run again, so the saved flag is the whole
 state: a removal that fails is listed under "Couldn't remove" until you retry it, and one Glass

@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { AgentHarness } from "./harness"
 import { PlaceTag } from "./thread"
 import { Draft } from "./draft"
-import { FollowedRepository } from "./followedRepository"
+import { ThreadRepository } from "./followedRepository"
 import { PullRequestRef } from "./pullRequest"
 import { ReviewDecision } from "./review"
 import { Revision } from "./revision"
@@ -51,7 +51,7 @@ export const ToDoDone = Schema.TaggedStruct("ToDoDone", { toDo: ActivityToDo })
 export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   threadId: Schema.String,
   name: Schema.String,
-  repository: Schema.NullOr(FollowedRepository),
+  repository: Schema.NullOr(ThreadRepository),
   machine: PlaceTag,
   harness: AgentHarness,
   message: Schema.String,
