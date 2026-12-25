@@ -17,7 +17,13 @@ import { DateTime, Effect, Stream } from "effect"
 import { beforeEach, expect, it } from "vite-plus/test"
 import { threadFields, turnEvents } from "../../test/thread"
 import { mount } from "../../test/threadApp"
-import { seedIssues, seedReport, seedThreads, seedTranscript } from "../../test/testBackend"
+import {
+  seedIssues,
+  seedReport,
+  seedThreadHead,
+  seedThreads,
+  seedTranscript,
+} from "../../test/testBackend"
 
 const since = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -206,4 +212,107 @@ it("opens the Thread behind an Issue's result with its Highlights showing", asyn
   const highlights = await screen.findByRole("tabpanel", { name: "Highlights" })
   expect(within(highlights).getByRole("button", { name: /Schedules/ })).toBeTruthy()
   expect(screen.getByRole("heading", { name: writer.name })).toBeTruthy()
+})
+
+it("warns on the Issue page when the result was written before the Thread's latest commits", async () => {
+  const { user } = mount(
+    { seed: Effect.andThen(seed, seedThreadHead(writer.id, { commit: "f00ba12", changed: true })) },
+    `/threads/${lead.id}`,
+  )
+
+  const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
+  await user.click(card.getByRole("button", { name: "Issue 1" }))
+
+  const steps = within(await screen.findByRole("list", { name: "Steps" }))
+  expect(
+    await steps.findByText(/^Outdated: written before the branch's latest commits/),
+  ).toBeTruthy()
+})
+
+it("still shows the Report of a Thread that was removed", async () => {
+  mount(
+    {
+      seed: Effect.all([
+        seedThreads([lead]),
+        seedTranscript(
+          lead.id,
+          turnEvents({
+            id: "update",
+            message: "",
+            sentAt: since,
+            ended: { at: since, ending: TurnDone.make({}) },
+            parts: [TextPart.make({ text: "The Schedule list is ready." })],
+            context: finished,
+          }),
+        ),
+      ]),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
+  expect(await update.findByText(report.changed)).toBeTruthy()
+  expect(update.getByText(`${writer.name} · finished`)).toBeTruthy()
+})
+
+it("keeps each of a Thread's results folded once the user says it looks good", async () => {
+  const earlier = new Report({
+    checked: report.checked,
+    unchecked: report.unchecked,
+    commit: report.commit,
+    changed: "Settings lists the first Schedule.",
+    writtenAt: DateTime.subtract(since, { hours: 1 }),
+  })
+
+  const update = (id: number, written: Report) =>
+    new LoggedEvent({
+      id,
+      source: "glass",
+      occurredAt: written.writtenAt,
+      event: ThreadFinishedEvent.make({
+        threadId: writer.id,
+        name: writer.name,
+        endedAt: written.writtenAt,
+        report: ReportWritten.make({ report: written, outdated: false }),
+      }),
+    })
+
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        seedThreads([lead, writer]),
+        seedIssues([issue]),
+        seedReport(writer.id, report),
+        seedTranscript(
+          lead.id,
+          turnEvents({
+            id: "update",
+            message: "",
+            sentAt: since,
+            ended: { at: since, ending: TurnDone.make({}) },
+            parts: [TextPart.make({ text: "Two results." })],
+            context: Update.make({
+              subscriptions: [
+                {
+                  subscriptionId: "sub",
+                  subject: ThreadSubject.make({ threadId: writer.id }),
+                  note: "",
+                  events: [update(1, earlier), update(2, report)],
+                },
+              ],
+            }),
+          }),
+        ),
+      ]),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const chat = within(await screen.findByRole("list", { name: "Update from Glass" }))
+  const [first, second] = await chat.findAllByRole("article")
+  await user.click(within(second!).getByRole("button", { name: "Looks good" }))
+  expect(chat.getAllByRole("article")).toEqual([first])
+  await user.click(within(first!).getByRole("button", { name: "Looks good" }))
+  expect(chat.queryAllByRole("article")).toEqual([])
+  expect(chat.getAllByText("Looked at")).toHaveLength(2)
 })

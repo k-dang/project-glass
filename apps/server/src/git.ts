@@ -84,8 +84,15 @@ export class Git extends Context.Service<
   )
 }
 
+// WARNING: isOutsideGit recognizes only English errors, so run its git command with these.
+export const englishErrors = { LC_ALL: "C" }
+
 export const topLevelOf = (git: Git["Service"], path: string) =>
-  git.run(path, ["rev-parse", "--show-toplevel"]).pipe(Effect.map((printed) => resolve(printed)))
+  git
+    .run(path, ["rev-parse", "--show-toplevel"], englishErrors)
+    .pipe(Effect.map((printed) => resolve(printed)))
+
+export const isOutsideGit = ({ stderr }: GitFailed) => /not a git repository \(or any/.test(stderr)
 
 export const renameBranch = (git: Git["Service"], folder: string, from: string, to: string) =>
   git.run(folder, ["switch", "--no-track", "-c", to]).pipe(
@@ -96,6 +103,9 @@ export const renameBranch = (git: Git["Service"], folder: string, from: string, 
       ),
     ),
   )
+
+export const checkedOutBranchOf = (git: Git["Service"], path: string) =>
+  git.run(path, ["symbolic-ref", "--short", "HEAD"]).pipe(Effect.option)
 
 export const defaultBranchOf = (git: Git["Service"], path: string, remote: string) =>
   git.run(path, ["symbolic-ref", "--short", `refs/remotes/${remote}/HEAD`]).pipe(

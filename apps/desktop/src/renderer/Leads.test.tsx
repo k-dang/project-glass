@@ -7,6 +7,8 @@ import {
   IssueDone,
   IssueInProgress,
   IssueNeedsYou,
+  type IssueReason,
+  IssueStalled,
   IssueStanding,
   LoggedEvent,
   MAX_NOTE_CHARS,
@@ -62,7 +64,7 @@ import { shownVisualization } from "../../test/visualization"
 import { RECENT_TURNS } from "../../../server/test/desktopTests"
 import { openWith } from "../../../server/test/openWith"
 import { base } from "../../test/pullRequests"
-import { linkedCheckout } from "../../test/checkouts"
+import { linkedCheckout, linkedFolder } from "../../test/checkouts"
 
 const since = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -164,17 +166,20 @@ const waitingOn = (...threads: ReadonlyArray<Thread>) =>
     ),
   )
 
+const inboxIssue = ({ number, title, description }: Issue, reason: IssueReason) =>
+  InboxIssue.make({
+    lead: { id: lead.id, name: lead.name, mark: "compass" },
+    number,
+    title,
+    description,
+    reason,
+    since,
+  })
+
 const withListing = (...threads: Thread[]) =>
   Stream.map(waitingOn(...threads), (items) => [
     ...items,
-    InboxIssue.make({
-      lead: { id: lead.id, name: lead.name, mark: "compass" },
-      number: 1,
-      title: listing.title,
-      description: listing.description,
-      reason: IssueNeedsYou.make({ what: "Pick a default time" }),
-      since,
-    }),
+    inboxIssue(listing, IssueNeedsYou.make({ what: "Pick a default time" })),
   ])
 
 const agentHost = {
@@ -408,6 +413,17 @@ it("starts a Lead in a repository once one is chosen", async () => {
   const created = await next(creating)
   expect(created.payload.checkout).toEqual(threadFields.checkout)
   created.proceed()
+})
+
+it("says a Lead started in a folder without git works directly in it", async () => {
+  const { user } = mount(linkedFolder("notes"), "/threads")
+
+  await user.click(await screen.findByRole("button", { name: "New Lead" }))
+  const dialog = await screen.findByRole("dialog", { name: "New Lead" })
+  await user.click(await within(dialog).findByRole("combobox", { name: "Repository" }))
+  await user.click(await screen.findByRole("option", { name: "notes" }))
+
+  expect(await within(dialog).findByText(/^The agent works directly in this folder/)).toBeTruthy()
 })
 
 const numberedTurn = (index: number) =>
@@ -860,17 +876,13 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
         WatchInbox: () =>
           Stream.map(waitingOn(asking), (items) => [
             ...items,
-            InboxIssue.make({
-              lead: { id: lead.id, name: lead.name, mark: "compass" },
-              number: 1,
-              title: listing.title,
-              description: listing.description,
-              reason: IssueNeedsYou.make({
+            inboxIssue(
+              listing,
+              IssueNeedsYou.make({
                 what: "Choose the default time",
                 choices: ["Morning", "Evening"],
               }),
-              since,
-            }),
+            ),
           ]),
         SendMessage: ({ threadId, message }) =>
           Effect.sync(() => void messages.push(threadId + " " + message)),
@@ -930,6 +942,54 @@ it("shows only live work on the Lead pane's Home, bringing up a request in the c
   expect(within(card).getByRole("button", { name: `Issue 1 · ${listing.title}` })).toBeTruthy()
 })
 
+it("lists a Stalled Issue on its Lead after what needs an answer, and asks the Lead again", async () => {
+  const messages: string[] = []
+
+  const { user } = mount(
+    {
+      seed: Effect.all([leadThreads, seedIssues([listing, editing])]),
+      handlers: {
+        WatchThreadStandings: () =>
+          Stream.make([lead, asking, working].map((one) => standingOf(one, idle))),
+        WatchInbox: () =>
+          Stream.map(withListing(), (items) => [
+            inboxIssue(editing, IssueStalled.make({})),
+            ...items,
+          ]),
+        SendMessage: ({ threadId, message }) =>
+          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const leads = await screen.findByRole("region", { name: "Leads" })
+  expect(
+    await within(leads).findByRole("link", {
+      name: "Desktop",
+      description: "1 waiting on you · 1 stalled",
+    }),
+  ).toBeTruthy()
+
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
+  expect(rowsOf(await within(pane).findByRole("region", { name: "Needs you" }))).toEqual([
+    `${listing.title}Pick a default time · Issue 1`,
+    `${editing.title}Stalled · Issue 2`,
+  ])
+  await openPage(user, pane, "Issues")
+  expect(rowsOf(within(pane).getByRole("region", { name: "Stalled" }))).toEqual([
+    expect.stringMatching(/^Edit a Schedule's noteIssue 2/),
+  ])
+
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  await user.click(dock.getByRole("button", { name: "Next request" }))
+  expect(dock.getByText(/Nothing is working on this Issue/)).toBeTruthy()
+  await user.click(dock.getByRole("button", { name: "Ask again" }))
+  await waitFor(() =>
+    expect(messages).toEqual([`${lead.id} Please revisit Issue 2 and update where it stands.`]),
+  )
+})
+
 const pullRequestOf = (
   threadId: string,
   number: number,
@@ -975,6 +1035,7 @@ it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", a
             standingOf(working, StandingWorking.make({})),
           ]),
         WatchThreadPullRequests: () => Stream.make(pullRequests),
+        WatchInbox: () => Stream.make([]),
       },
     },
     `/threads/${lead.id}`,
@@ -1246,13 +1307,25 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
   expect(await within(mandate).findByText("Only Settings.", { selector: "p" })).toBeTruthy()
 })
 
-it("previews a Lead's Notes and Issue descriptions as Markdown, and edits a previewed Note as text", async () => {
+it("shows a Lead's Notes and Issue descriptions as Markdown with their line breaks and <placeholders>, opens their links, and edits a Note as text", async () => {
+  const written =
+    "## Scope\nThe desktop app.\nNot the server, nor feat/<slug>.\n\nSee [the goal](glass://issue/2)."
+
   const { user } = mount(
     {
       seed: Effect.all([
         leadThreads,
-        seedNotes(noteOf("Mandate", "## Scope", null)),
-        seedIssues([issueOf(2, "Edit a note", IssueInProgress.make({}), 0, [], "## Goal")]),
+        seedNotes(noteOf("Mandate", written, null)),
+        seedIssues([
+          issueOf(
+            2,
+            "Edit a note",
+            IssueInProgress.make({}),
+            0,
+            [],
+            "## Goal\n[Setup](docs/setup.md)",
+          ),
+        ]),
       ]),
     },
     `/threads/${lead.id}`,
@@ -1260,21 +1333,20 @@ it("previews a Lead's Notes and Issue descriptions as Markdown, and edits a prev
 
   const pane = await notesPage(user, 1)
   const mandate = within(pane).getByRole("region", { name: "Mandate" })
-  expect(within(mandate).getByText("## Scope")).toBeTruthy()
-
-  await user.click(within(mandate).getByRole("button", { name: "Preview" }))
-  expect(await within(mandate).findByRole("heading", { name: "Scope" })).toBeTruthy()
+  expect(within(mandate).getByRole("heading", { name: "Scope" })).toBeTruthy()
+  expect(
+    within(mandate)
+      .getByText(/Not the server, nor feat\/<slug>\./)
+      .querySelectorAll("br"),
+  ).toHaveLength(1)
 
   await user.click(within(mandate).getByRole("button", { name: "Edit" }))
-  expect(within(mandate).getByRole("textbox")).toHaveProperty("value", "## Scope")
+  expect(within(mandate).getByRole("textbox")).toHaveProperty("value", written)
 
-  await user.click(within(pane).getByRole("button", { name: "Back to Home" }))
-  await openPage(user, pane, "Issues")
-  await user.click(await within(pane).findByRole("button", { name: /Issue 2/ }))
+  await user.click(within(mandate).getByRole("button", { name: "Cancel" }))
+  await user.click(within(mandate).getByRole("button", { name: "the goal" }))
   expect(await within(pane).findByRole("heading", { name: "Goal" })).toBeTruthy()
-
-  await user.click(within(pane).getByRole("button", { name: "Preview" }))
-  expect(within(pane).getByText("## Goal")).toBeTruthy()
+  expect(within(pane).getByText("Setup (docs/setup.md)")).toBeTruthy()
 })
 
 it("suggests a fresh check for the Rules, adds it to the draft, and suggests it again once the user removes it", async () => {

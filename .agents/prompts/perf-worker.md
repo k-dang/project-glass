@@ -19,7 +19,7 @@ Improve at least one of the four judged `Bench` metrics without regressing the o
 
 Do not guess a bottleneck.
 
-1. List recent merged and open pull requests titled `perf` or labeled `perf`. Skip work that is already done or in flight.
+1. List recent merged and open pull requests titled `perf` or labeled `perf`. Skip work that is already done or in flight. Read GitHub issue `#970` (body and comments). Skip ideas already tried and logged there unless the relevant code path has meaningfully changed since the logged base SHA.
 2. Follow `.agents/skills/profile-glass/SKILL.md`. Name the action, the observable end state, and the metric. Trace or profile a real bottleneck with enough headroom that a fix can clear the 10% bar.
 3. Keep the machine quiet. Treat noisy or undersampled results as inconclusive.
 
@@ -60,3 +60,7 @@ If no change produces a real, reproducible win that clears the bar, exit without
 - Apply the `perf` label so `Bench` runs. If you cannot apply it, say so in the pull request.
 - Fill `.github/pull_request_template.md`, including Door, Blast radius, and local before/after evidence.
 - Never merge.
+
+## Log the run
+
+On every run — whether you open a pull request or bail out — append one short comment to GitHub issue `#970` using the format in that issue's body: date, branch or idea, base SHA, outcome, what was tried, local Bench numbers and verdict, and notes or why you stopped. If this environment cannot post to GitHub issues, include the formatted entry in the final report so it can be logged.

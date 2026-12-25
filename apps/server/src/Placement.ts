@@ -1,12 +1,13 @@
 import {
   type Thread,
   type ThreadCheckout,
+  type ThreadRepository,
+  type ThreadStart,
   type AgentCommand,
   type AgentHarness,
   ThreadError,
   type ConnectionError,
   type HarnessStatuses,
-  FollowedRepository,
   InvalidLocalCheckout,
 } from "@glass/contracts"
 import { type Effect, type Option, Predicate, type Scope, type Stream } from "effect"
@@ -61,26 +62,25 @@ export interface Placement extends ThreadHosting {
   readonly refreshHarness: (harness: AgentHarness) => Effect.Effect<void>
   readonly commands: (
     harness: AgentHarness,
-    repository: FollowedRepository,
+    repository: ThreadRepository,
     skills: ReadonlyArray<SkillSource>,
   ) => Effect.Effect<ReadonlyArray<AgentCommand>, InvalidLocalCheckout | ThreadError>
   readonly defaultBranch: (
-    repository: FollowedRepository,
+    repository: ThreadRepository,
   ) => Effect.Effect<string | null, InvalidLocalCheckout | ConnectionError | ThreadError>
   readonly branches: (
-    repository: FollowedRepository,
+    repository: ThreadRepository,
   ) => Effect.Effect<ReadonlyArray<string>, InvalidLocalCheckout | ConnectionError | ThreadError>
   readonly files: (
-    repository: FollowedRepository,
-    baseBranch: string,
+    from: ThreadStart,
   ) => Effect.Effect<ReadonlyArray<string>, InvalidLocalCheckout | ThreadError>
   readonly place: (
     threadId: string,
-    checkout: ThreadCheckout | null,
+    from: ThreadStart | null,
     branch: string,
   ) => Effect.Effect<Placed, InvalidLocalCheckout | ThreadError>
   readonly takenBranches: (
-    repository: FollowedRepository,
+    repository: ThreadRepository,
     prefix: string,
   ) => Effect.Effect<ReadonlyArray<string>, ThreadError>
 }

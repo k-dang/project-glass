@@ -33,21 +33,30 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
         })),
       )
 
-    const issues = inbox.filter(Schema.is(InboxIssue)).flatMap((issue) => {
-      const { lead, number, reason } = issue
+    const asked = inbox
+      .filter(Schema.is(InboxIssue))
+      .filter(({ lead }) => lead.id === leadId)
+      .map((issue) => ({
+        key: `issue-${issue.number}`,
+        conversation: inboxItemKey(issue),
+        issue,
+      }))
 
-      return lead.id === leadId && Predicate.isTagged(reason, "NeedsYou")
-        ? [{ key: `issue-${number}`, conversation: inboxItemKey(issue), issue, needs: reason }]
-        : []
-    })
+    const needing = asked.filter(({ issue }) => Predicate.isTagged(issue.reason, "NeedsYou"))
+    const stalled = asked.filter(({ issue }) => Predicate.isTagged(issue.reason, "Stalled"))
+    const issues = [...needing, ...stalled]
 
-    const asks = [...requests, ...issues]
-
-    return { requests, issues, asks }
+    return {
+      requests,
+      issues,
+      stalled,
+      asks: [...requests, ...issues],
+      waiting: requests.length + needing.length,
+    }
   }),
 )
 
-export type IssueGroup = "Needs you" | "In progress" | "Done"
+export type IssueGroup = "Needs you" | "Stalled" | "In progress" | "Done"
 
 export interface GroupedIssue {
   readonly issue: Issue
@@ -57,7 +66,7 @@ export interface GroupedIssue {
 
 export const groupedIssuesAtom = Atom.family((leadId: string) =>
   Atom.make((get): ReadonlyArray<GroupedIssue> => {
-    const { requests } = get(leadRequestsAtom(leadId))
+    const { requests, stalled } = get(leadRequestsAtom(leadId))
 
     const progressAsk = (number: number) => {
       const asking = new Set(
@@ -73,6 +82,9 @@ export const groupedIssuesAtom = Atom.family((leadId: string) =>
       Match.valueTags(issue.standing, {
         NeedsYou: ({ what }): GroupedIssue => ({ issue, group: "Needs you", ask: what }),
         InProgress: (): GroupedIssue => {
+          if (stalled.some((asked) => asked.issue.number === issue.number))
+            return { issue, group: "Stalled", ask: null }
+
           const ask = progressAsk(issue.number)
 
           return { issue, group: ask === null ? "In progress" : "Needs you", ask }

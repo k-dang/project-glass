@@ -1,5 +1,5 @@
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import { type LocalCheckout, repositoryKey } from "@glass/contracts"
+import { isLocalFolder, type LocalCheckout, repositoryKey } from "@glass/contracts"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { useId, useState } from "react"
@@ -14,7 +14,8 @@ export function LocalCheckoutsSettings() {
   const result = useAtomValue(localCheckoutsAtom)
   const reload = useAtomRefresh(localCheckoutsAtom)
   const [saved, save] = useAtom(setSetupCommandAtom)
-  const checkouts = Option.getOrNull(AsyncResult.value(result))
+  const listed = Option.getOrNull(AsyncResult.value(result))
+  const checkouts = listed?.filter(({ repository }) => !isLocalFolder(repository)) ?? null
   const loadProblem = settledProblem(result)
   const saveProblem = settledProblem(saved)
 

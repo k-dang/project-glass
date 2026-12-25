@@ -4,6 +4,7 @@ import {
   PullRequestRef,
   referenceKey,
   repositoryKey,
+  githubCheckoutOf,
   type Thread,
   ThreadPullRequest,
 } from "@glass/contracts"
@@ -85,19 +86,22 @@ const byKey = (pullRequests: ReadonlyArray<SavedPullRequest>): Saved =>
   new Map(pullRequests.map((pullRequest) => [threadPullRequestKey(pullRequest), pullRequest]))
 
 const branchesOf = (
-  { id, checkout, branch }: Thread,
+  thread: Thread,
   visited: Visited,
   known: ReadonlyArray<SavedPullRequest>,
-): ReadonlyArray<Branch> =>
-  checkout === null
+): ReadonlyArray<Branch> => {
+  const checkout = githubCheckoutOf(thread)
+
+  return checkout === null
     ? []
     : Arr.dedupe([
-        ...(branch === null ? [] : [branch]),
-        ...(visited.get(id) ?? []),
+        ...(thread.branch === null ? [] : [thread.branch]),
+        ...(visited.get(thread.id) ?? []),
         ...known.map((pullRequest) => pullRequest.branch),
       ])
         .filter((name) => name !== checkout.baseBranch)
         .map((name) => ({ repository: checkout.repository, branch: name }))
+}
 
 const byThread = (saved: Saved) => Arr.groupBy(saved.values(), ({ threadId }) => threadId)
 
@@ -138,9 +142,11 @@ const endedLookups = (
   const savedOf = byThread(saved)
 
   return threads
-    .filter(
-      ({ checkout }) => checkout !== null && mirrorOf(mirror, checkout.repository) !== undefined,
-    )
+    .filter((thread) => {
+      const checkout = githubCheckoutOf(thread)
+
+      return checkout !== null && mirrorOf(mirror, checkout.repository) !== undefined
+    })
     .flatMap((thread) => {
       const ofThread = savedOf[thread.id] ?? []
 
@@ -215,7 +221,10 @@ const listOf = (
 ): ReadonlyArray<ThreadPullRequest> => {
   const savedOf = byThread(saved)
 
-  return threads.flatMap(({ id: threadId, checkout, branch }) => {
+  return threads.flatMap((thread) => {
+    const { id: threadId, branch } = thread
+    const checkout = githubCheckoutOf(thread)
+
     const kept = (savedOf[threadId] ?? []).map(({ ref, url, title, openedAt, ended }) => {
       const open = mirror === undefined ? undefined : mirroredPullRequest(mirror, ref)
 
@@ -332,7 +341,8 @@ export class ThreadPullRequests extends Context.Service<
           if (thread === undefined) return
 
           const known = byThread(yield* Ref.get(saved))[threadId] ?? []
-          const { branch: checkedOut, checkout } = thread
+          const { branch: checkedOut } = thread
+          const checkout = githubCheckoutOf(thread)
 
           const branches = [
             ...branchesOf(thread, visited, known),

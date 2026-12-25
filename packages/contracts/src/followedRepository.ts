@@ -5,8 +5,35 @@ export class FollowedRepository extends Schema.Class<FollowedRepository>("Follow
   repo: Schema.String.check(Schema.isPattern(/^(?!\.{1,2}$)[a-z0-9_.-]{1,100}$/)),
 }) {}
 
-export const repositoryKey = ({ owner, repo }: Pick<FollowedRepository, "owner" | "repo">) =>
-  `${owner.toLowerCase()}/${repo.toLowerCase()}`
+export class LocalRepository extends Schema.TaggedClass<LocalRepository>()("LocalRepository", {
+  path: Schema.String,
+}) {}
+
+export class LocalFolder extends Schema.TaggedClass<LocalFolder>()("LocalFolder", {
+  path: Schema.String,
+}) {}
+
+export const GitRepository = Schema.Union([FollowedRepository, LocalRepository])
+
+export type GitRepository = typeof GitRepository.Type
+
+export const ThreadRepository = Schema.Union([...GitRepository.members, LocalFolder])
+
+export type ThreadRepository = typeof ThreadRepository.Type
+
+export const isLocalFolder = Schema.is(LocalFolder)
+
+export const isOnGitHub = Schema.is(FollowedRepository)
+
+export const repositoryKey = (
+  repository: Pick<FollowedRepository, "owner" | "repo"> | LocalRepository | LocalFolder,
+) =>
+  "path" in repository
+    ? repository.path
+    : `${repository.owner.toLowerCase()}/${repository.repo.toLowerCase()}`
+
+export const folderName = ({ path }: LocalRepository | LocalFolder) =>
+  path.split(/[\\/]/).findLast((part) => part !== "") ?? path
 
 export class InvalidRepositoryInput extends Schema.TaggedError<InvalidRepositoryInput>()(
   "InvalidRepositoryInput",
@@ -26,15 +53,23 @@ const parseGitHubRemote = (url: string) => {
     : decodeRepository({ owner: owner.toLowerCase(), repo: repo.toLowerCase() })
 }
 
-export const githubRemoteOf = (remotes: string) => {
-  const onGitHub = remotes.split(/\r?\n/).flatMap((line) => {
+const remotesIn = (config: string) =>
+  config.split(/\r?\n/).flatMap((line) => {
     const [, remote, url = ""] = /^remote\.(.+)\.url\s+(.+)$/.exec(line) ?? []
-    const repository = parseGitHubRemote(url)
 
-    return remote === undefined || Option.isNone(repository)
-      ? []
-      : [{ remote, repository: repository.value }]
+    return remote === undefined ? [] : [{ remote, url }]
   })
 
-  return onGitHub.find(({ remote }) => remote === "origin") ?? onGitHub[0]
-}
+const preferred = <A extends { readonly remote: string }>(remotes: ReadonlyArray<A>) =>
+  remotes.find(({ remote }) => remote === "origin") ?? remotes[0]
+
+export const preferredRemoteOf = (config: string) => preferred(remotesIn(config))?.remote
+
+export const githubRemoteOf = (config: string) =>
+  preferred(
+    remotesIn(config).flatMap(({ remote, url }) => {
+      const repository = parseGitHubRemote(url)
+
+      return Option.isNone(repository) ? [] : [{ remote, repository: repository.value }]
+    }),
+  )

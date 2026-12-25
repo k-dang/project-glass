@@ -12,8 +12,9 @@ import {
   isGone,
   isOutOfReach,
   type PlaceTag,
-  repositoryKey,
   type SandboxStatus,
+  isLocalFolder,
+  workplaceOf,
 } from "@glass/contracts"
 import { Link, Outlet, useParams } from "@tanstack/react-router"
 import { DateTime, Option } from "effect"
@@ -21,6 +22,7 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import {
   Check,
   ChevronRight,
+  Folder,
   FolderGit2,
   GitBranch,
   LoaderCircle,
@@ -36,6 +38,7 @@ import { cn } from "cn"
 import {
   type ComponentProps,
   createContext,
+  Fragment,
   memo,
   type ReactNode,
   type RefObject,
@@ -101,6 +104,7 @@ import {
   isBusy,
   markerOf,
   pullRequestsLook,
+  stalledLook,
   StandingIcon,
   standingsAtom,
   threadsWithStandingAtom,
@@ -766,21 +770,26 @@ function LeadRow(
   const renaming = useIsRenaming(lead.id)
   const summaryId = useId()
   const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
-  const askCount = useAtomValue(leadRequestsAtom(lead.id), ({ asks }) => asks.length)
-  const needing = askCount + Number(marker === waitingLook)
+  const stalled = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.stalled.length)
+  const waiting = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.waiting)
+  const needing = waiting + Number(marker === waitingLook)
 
   const working = useAtomValue(standingsAtom, (standingOf) =>
     started.reduce((count, { id }) => count + Number(isBusy(standingOf(id))), 0),
   )
 
-  const counts = [needing > 0 && `${needing} waiting on you`, working > 0 && `${working} working`]
-    .filter(Boolean)
-    .join(" · ")
+  const counts = [
+    { count: needing, label: "waiting on you", look: waitingLook },
+    { count: stalled, label: "stalled", look: stalledLook },
+    { count: working, label: "working", look: workingLook },
+  ].filter(({ count }) => count > 0)
 
   const ownMarker =
-    marker === waitingLook || (needing > 0 && marker === turnEndingLooks.Done) ? null : marker
+    marker === waitingLook || (needing + stalled > 0 && marker === turnEndingLooks.Done)
+      ? null
+      : marker
 
-  const look = ownMarker ?? (needing > 0 ? waitingLook : working > 0 ? workingLook : null)
+  const look = ownMarker ?? counts[0]?.look ?? null
 
   const fold = () =>
     setFolded((current) => {
@@ -837,10 +846,18 @@ function LeadRow(
             )}
           </div>
           <span id={summaryId} className="truncate text-xs text-muted-foreground tabular-nums">
-            {counts !== "" && ownMarker !== null && (
+            {counts.length > 0 && ownMarker !== null && (
               <span className="sr-only">{ownMarker.label} </span>
             )}
-            {counts || (ownMarker?.label ?? "All quiet")}
+            {counts.map(({ count, label, look: counted }, index) => (
+              <Fragment key={label}>
+                {index > 0 && " · "}
+                <span
+                  className={cn(counted === stalledLook && counted.tone)}
+                >{`${count} ${label}`}</span>
+              </Fragment>
+            ))}
+            {counts.length === 0 && (ownMarker?.label ?? "All quiet")}
           </span>
         </div>
         {look !== null && <StandingIcon look={look} />}
@@ -924,6 +941,19 @@ const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Th
   )
 })
 
+function Origin(props: { id?: string; baseBranch: string | null }) {
+  const Icon = props.baseBranch === null ? Folder : GitBranch
+
+  return (
+    <>
+      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <span id={props.id} className="min-w-0 flex-1 truncate">
+        {props.baseBranch === null ? "in your folder" : `from ${props.baseBranch}`}
+      </span>
+    </>
+  )
+}
+
 function StartingRow(props: { starting: StartingThread }) {
   const { startId, input } = props.starting
   const arrival = useArrival<HTMLLIElement>(true)
@@ -937,7 +967,11 @@ function StartingRow(props: { starting: StartingThread }) {
     >
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{repositoryKey(input.checkout.repository)}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {repositoryName(
+            isLocalFolder(input.checkout) ? input.checkout : input.checkout.repository,
+          )}
+        </span>
         <span className={cn("flex shrink-0 items-center gap-1 font-medium", workingLook.tone)}>
           <LoaderCircle
             aria-hidden
@@ -948,8 +982,7 @@ function StartingRow(props: { starting: StartingThread }) {
       </span>
       <span className="truncate text-sm font-semibold text-muted-foreground">{input.message}</span>
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <GitBranch aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">from {input.checkout.baseBranch}</span>
+        <Origin baseBranch={isLocalFolder(input.checkout) ? null : input.checkout.baseBranch} />
         <AgentHarnessIcon harness={input.harness} className="size-3 shrink-0" />
         <span className="sr-only">{harnessDefinitions[input.harness].name}</span>
       </span>
@@ -1050,7 +1083,7 @@ const ThreadRow = memo(function ThreadRow(
           )}
           <span id={repositoryId} className="min-w-0 flex-1 truncate">
             {selected && <span className="sr-only">Selected </span>}
-            {repositoryName(thread.checkout?.repository)}
+            {repositoryName(workplaceOf(thread))}
           </span>
           <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
             {marker === null ? (
@@ -1080,12 +1113,7 @@ const ThreadRow = memo(function ThreadRow(
         />
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {sandboxText === null ? (
-            <>
-              <GitBranch aria-hidden className="size-3.5 shrink-0" />
-              <span id={originId} className="min-w-0 flex-1 truncate">
-                from {thread.checkout?.baseBranch}
-              </span>
-            </>
+            <Origin id={originId} baseBranch={thread.checkout?.baseBranch ?? null} />
           ) : (
             <span
               id={originId}
