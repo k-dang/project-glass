@@ -22,7 +22,6 @@ import {
   PartSet,
   PullRequestClosed,
   PullRequestMerged,
-  PullRequestOpen,
   PullRequestRef,
   PullRequestStatus,
   ThreadPullRequest,
@@ -132,6 +131,7 @@ import { BackgroundToolCalls } from "./toolCalls"
 import { PartView } from "./TurnParts"
 import { base, diff, seedGreeting } from "../../test/pullRequests"
 import { pullRequestRef, revision } from "../../test/workspace"
+import { openWith } from "../../../server/test/openWith"
 
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -1318,8 +1318,8 @@ it("shows each open PR of a Thread, and folds the ended ones", async () => {
       WatchThreadPullRequests: () =>
         Stream.succeed([
           listedPullRequest(264, "Add contracts", PullRequestMerged.make({ mergedAt: at })),
-          listedPullRequest(265, "Track it", PullRequestOpen.make({ checks: "failing" })),
-          listedPullRequest(266, "Show it", PullRequestOpen.make({ checks: "passing" })),
+          listedPullRequest(265, "Track it", openWith("failing")),
+          listedPullRequest(266, "Show it", openWith("passing")),
           listedPullRequest(267, "Try it", PullRequestClosed.make({ closedAt: at })),
         ]),
     },

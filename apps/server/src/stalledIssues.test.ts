@@ -2,7 +2,6 @@ import { assert, describe, it } from "@effect/vitest"
 import {
   EverySchedule,
   OnceSchedule,
-  PullRequestOpen,
   PullRequestRef,
   ScheduleSubject,
   ThreadFinishedEvent,
@@ -27,6 +26,7 @@ import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 import { deliveredOf, GIVES_UP_AFTER } from "./updateDelivery"
 import { pendingOf } from "./Updates"
+import { openWith } from "../test/openWith"
 
 const LEAD = "thread"
 
@@ -40,7 +40,7 @@ const openPullRequestOf = (threadId: string) =>
     ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 }),
     url: "https://github.com/glass-demo/greeter/pull/7",
     title: "Greet in French",
-    state: PullRequestOpen.make({ checks: "passing" }),
+    state: openWith("passing"),
   })
 
 const issueFiledInALeadsTurn = Effect.gen(function* () {

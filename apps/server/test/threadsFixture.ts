@@ -32,7 +32,7 @@ import { ToolCallOrigin } from "../src/mcp/GlassToolRelay"
 import { missingLogin, noCapacity, SandboxGone } from "../src/sandboxFailures"
 import { placeholderBranch } from "../src/ThreadNames"
 import { emptyCheckouts } from "./scriptedCheckouts"
-import { startFakeGitHub } from "./fakeGitHub"
+import { type FakeGitHubOptions, startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 import { fakeSandboxes, fakeSandboxProvider } from "./fakeSandboxProvider"
 import { copiedClone } from "./gitRepositories"
@@ -108,14 +108,16 @@ export const threadsFixtureWith = ({
   agentRunners,
   git = false,
   clock,
+  beforeRequest,
 }: {
   readonly agentHostBundle?: string
   readonly agentRunners?: TestServerOptions["agentRunners"]
   readonly git?: boolean
   readonly clock?: Clock.Clock
+  readonly beforeRequest?: FakeGitHubOptions["beforeRequest"]
 } = {}) =>
   Effect.gen(function* () {
-    const github = yield* startFakeGitHub()
+    const github = yield* startFakeGitHub({ beforeRequest })
     const home = yield* isolatedHome
     const repositories = yield* isolatedHome
     const gates = join(home, "gates")

@@ -187,7 +187,15 @@ it.effect(
                     new Map([
                       [
                         "pr-7",
-                        { isOpen: true, base: "b0", head: "h1", checks: "failing" as const },
+                        {
+                          isOpen: true,
+                          isDraft: false,
+                          base: "b0",
+                          head: "h1",
+                          checks: "failing" as const,
+                          mergeConflict: false,
+                          changesRequested: false,
+                        },
                       ],
                     ]),
                   ),

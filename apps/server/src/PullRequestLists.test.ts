@@ -768,6 +768,8 @@ describe("Watching", () => {
         head: "h1",
         headBranch: null,
         checks: "passing",
+        mergeConflict: null,
+        changesRequested: false,
         details: null,
         viewerIsAuthor: true,
         viewerHasDrafts: false,

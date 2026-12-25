@@ -47,7 +47,7 @@ export const SEARCH_PULL_REQUESTS_QUERY = `query SearchPullRequests($query: Stri
 
 export const PULL_REQUEST_OBSERVATIONS_QUERY = `query PullRequestObservations($ids: [ID!]!) {
   nodes(ids: $ids) {
-    ... on PullRequest { id state headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+    ... on PullRequest { id state isDraft headRefOid mergeable latestOpinionatedReviews(first: 100) { nodes { state } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
   }
 }`
 
@@ -185,13 +185,23 @@ export const RepositoryPullRequestsData = Schema.Struct({
 
 export const SearchPullRequestsData = Schema.Struct({ search: CandidatesConnection })
 
+const Mergeable = Schema.Literals(["MERGEABLE", "CONFLICTING", "UNKNOWN"])
+
+const mergeConflictOf = ({ mergeable }: { readonly mergeable: typeof Mergeable.Type }) =>
+  mergeable === "UNKNOWN" ? null : mergeable === "CONFLICTING"
+
 export const PullRequestObservationsData = Schema.Struct({
   nodes: Schema.Array(
     Schema.NullOr(
       Schema.Struct({
         id: Schema.String,
         state: GitHubPullRequestState,
+        isDraft: Schema.Boolean,
         headRefOid: Schema.String,
+        mergeable: Mergeable,
+        latestOpinionatedReviews: Schema.Struct({
+          nodes: Schema.Array(Schema.Struct({ state: ReviewState })),
+        }),
         commits: Schema.Struct({
           nodes: Schema.Array(
             Schema.Struct({
@@ -208,8 +218,11 @@ export const PullRequestObservationsData = Schema.Struct({
 
 export interface PullRequestObservation {
   readonly isOpen: boolean
+  readonly isDraft: boolean
   readonly head: string
   readonly checks: Checks
+  readonly mergeConflict: boolean | null
+  readonly changesRequested: boolean
 }
 
 export const toObservations = (
@@ -224,8 +237,13 @@ export const toObservations = (
               node.id,
               {
                 isOpen: node.state === "OPEN",
+                isDraft: node.isDraft,
                 head: node.headRefOid,
                 checks: checksOfRollup(node.commits.nodes[0]?.commit.statusCheckRollup),
+                mergeConflict: mergeConflictOf(node),
+                changesRequested: node.latestOpinionatedReviews.nodes.some(
+                  ({ state }) => state === "CHANGES_REQUESTED",
+                ),
               },
             ] as const,
           ],
@@ -274,7 +292,7 @@ export const SubscribedPullRequestsData = Schema.Struct({
         id: Schema.String,
         headRefOid: Schema.String,
         baseRefOid: Schema.String,
-        mergeable: Schema.Literals(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
+        mergeable: Mergeable,
         commits: CheckContexts,
         latestOpinionatedReviews: Schema.Struct({
           nodes: Schema.Array(
@@ -348,9 +366,6 @@ type SubscribedNode = NonNullable<(typeof SubscribedPullRequestsData.Type)["node
 
 const awaitsReply = ({ isResolved, comments }: SubscribedNode["reviewThreads"]["nodes"][number]) =>
   !isResolved && comments.nodes.at(-1)?.viewerDidAuthor === false
-
-const mergeConflictOf = ({ mergeable }: SubscribedNode) =>
-  mergeable === "UNKNOWN" ? null : mergeable === "CONFLICTING"
 
 const reviewEventAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
 

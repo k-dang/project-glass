@@ -239,7 +239,9 @@ export class PullRequestLists extends Context.Service<
             return { kind: "synced" as const, failures }
           }).pipe(
             Effect.tapError((problem) =>
-              SubscriptionRef.update(lastSync, ({ failures }) => ({ failures, problem })),
+              SubscriptionRef.update(lastSync, ({ failures }) => ({ failures, problem })).pipe(
+                Effect.andThen(pullRequests.forgetMergeConflicts),
+              ),
             ),
           ),
           save: (prepared) =>

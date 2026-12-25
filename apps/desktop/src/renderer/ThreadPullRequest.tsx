@@ -38,7 +38,7 @@ export const isOpen = ({ state }: { state: ThreadPullRequestState | null }) =>
 export const currentPullRequest = (pullRequests: ReadonlyArray<ThreadPullRequest>) =>
   pullRequests.findLast(isOpen) ?? pullRequests.at(-1)
 
-export const pullRequestStatus = (state: ThreadPullRequestState): StatusLabel =>
+const pullRequestStatus = (state: ThreadPullRequestState): StatusLabel =>
   Match.valueTags(state, {
     Open: ({ checks }) => ({
       ...checksLabels[checks],

@@ -186,6 +186,7 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRep
     pullRequests: () =>
       [...opened.values()].map(({ fake }) => ({
         number: fake.number,
+        head: fake.head.sha,
         merged: fake.state === "MERGED",
       })),
   }

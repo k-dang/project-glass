@@ -160,6 +160,8 @@ const nextCall = (
     : [{ toolCall: { id: `${prefix}${messages.length}`, ...next } }]
 }
 
+const standingJson = Schema.encodeSync(Schema.toCodecJson(IssueInProgress))
+
 const leadUpdateReply = (
   ready: ReadonlyArray<ReadyPullRequest>,
   input: FakeModelRequest,
@@ -170,9 +172,7 @@ const leadUpdateReply = (
 
   const heard = ready.filter((one) => update.includes(one.heard))
 
-  if (heard.length > 0) return [{ text: heard.map(({ reply }) => reply).join("\n\n") }]
-
-  if (update.includes("asks a Question"))
+  if (heard.length === 0 && update.includes("asks a Question"))
     return [{ text: "I need your call on how broadly to search. Answer in Needs you below." }]
 
   const done = ready.filter(({ thread, pullRequest }) =>
@@ -181,9 +181,21 @@ const leadUpdateReply = (
     ),
   )
 
-  const calls = done.map(({ issue }) =>
-    glassTool("say_where_issue_stands", { number: issue, standing: IssueDone.make({}) }),
-  )
+  const calls = [
+    ...heard.map(({ issue, pullRequest }) =>
+      glassTool("say_where_issue_stands", {
+        number: issue,
+        standing: standingJson(
+          IssueInProgress.make({
+            ready: { pullRequest: new PullRequestRef(pullRequest), head: pullRequest.head.sha },
+          }),
+        ),
+      }),
+    ),
+    ...done.map(({ issue }) =>
+      glassTool("say_where_issue_stands", { number: issue, standing: IssueDone.make({}) }),
+    ),
+  ]
 
   return (
     nextCall(
@@ -191,7 +203,7 @@ const leadUpdateReply = (
       input.messages.slice(askedIndex(input)).filter(({ role }) => role === "tool").length,
       input,
       "demo-update-",
-    ) ?? []
+    ) ?? heard.map(({ reply }, index) => ({ text: index === 0 ? reply : `\n\n${reply}` }))
   )
 }
 
