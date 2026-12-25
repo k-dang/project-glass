@@ -116,10 +116,16 @@ it("shows a Lead's plan as a card in its chat, answered with the option the user
   await user.click(card.getByRole("button", { name: "What the Thread will do" }))
   expect(await card.findByText("webhook_retry")).toBeTruthy()
 
+  const dock = within(screen.getByRole("region", { name: "Lead requests" }))
+  await user.type(card.getByRole("textbox", { name: "Or answer in your own words" }), "Cap it")
+  expect(dock.getByRole("textbox", { name: "Or answer in your own words" })).toHaveProperty(
+    "value",
+    "Cap it",
+  )
+
   await user.click(card.getByRole("button", { name: "Retry from a queue" }))
   await waitFor(() => expect(messages).toEqual(["lead-1 For Issue 5, go with Retry from a queue."]))
 
-  const dock = within(screen.getByRole("region", { name: "Lead requests" }))
   expect((await dock.findByRole("status")).textContent).toBe("Sent Retry from a queue to Server")
   expect(dock.queryByRole("button", { name: "Retry inline" })).toBeNull()
 })

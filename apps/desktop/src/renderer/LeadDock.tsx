@@ -24,6 +24,10 @@ import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { useSelectedKey } from "./useSelectedKey"
 
+const issueDraftAtom = Atom.family((_askKey: string) =>
+  Atom.make<string | null>(null).pipe(Atom.keepAlive),
+)
+
 const sentIssueAnswerAtom = Atom.family((_askKey: string) =>
   Atom.make<{ shown: string; since: number } | null>(null).pipe(Atom.keepAlive),
 )
@@ -44,9 +48,16 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
   const result = useAtomValue(atom)
   const problem = settledProblem(result)
   const send = useAtomSet(atom, { mode: "promiseExit" })
-  const [draft, update] = useAnswerDraft(askKey)
+  const [saved, save] = useAnswerDraft(askKey)
+  const [shared, share] = useAtom(issueDraftAtom(askKey))
   const [sent, setSent] = useAtom(sentIssueAnswerAtom(askKey))
-  const typed = draft.text[0] ?? ""
+  const typed = shared ?? saved.text[0] ?? ""
+
+  const type = (text: string) => {
+    share(text)
+    save({ chosen: [], text: [text] })
+  }
+
   const answer = typed.trim()
 
   const reply = async (shown: string, message: string) => {
@@ -54,7 +65,7 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
 
     if (Exit.isFailure(exit)) return
 
-    update({ chosen: [], text: [] })
+    type("")
     setSent({ shown, since })
   }
 
@@ -114,7 +125,7 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
               hasChoices={replies.length > 0}
               typed={typed}
               readOnly={result.waiting}
-              onType={(text) => update({ ...draft, text: [text] })}
+              onType={type}
             />
             <ConfirmationAction type="submit" disabled={result.waiting || answer === ""}>
               Answer
