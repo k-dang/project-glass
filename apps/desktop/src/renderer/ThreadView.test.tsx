@@ -3127,6 +3127,35 @@ it("plays a video in the Artifact view, pausing it on another Artifact and picki
   expect(view.getByRole("button", { name: "Open in its default app" })).toBeTruthy()
 })
 
+it("tries a Sandbox's video again from where it stopped playing", async () => {
+  vi.stubGlobal("glass", {
+    backendEndpoint: async () => ({ url: "ws://127.0.0.1:4000/rpc", token: "secret" }),
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const { user } = mount({
+    handlers: {
+      WatchThreads: () => threadChanges(Stream.make([inSandboxWith("reachable")])),
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      WatchTranscript: fileTurn("Recorded `demo.webm`.").watch,
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "demo.webm" }))
+
+  const view = within(await screen.findByRole("dialog"))
+  const video = await view.findByLabelText<HTMLVideoElement>("demo.webm")
+
+  Object.defineProperty(video, "readyState", { value: HTMLMediaElement.HAVE_METADATA })
+  video.currentTime = 12
+  fireEvent.error(video)
+  await user.click(view.getByRole("button", { name: "Try again" }))
+
+  expect(view.getByLabelText<HTMLVideoElement>("demo.webm").src).toMatch(/#t=12$/)
+})
+
 it("reloads an HTML file in the Artifact view when the next Turn ends, as the agent may have changed it", async () => {
   const turn = fileTurn("Wrote `docs/plan.html`.")
 

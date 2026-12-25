@@ -56,13 +56,14 @@ function Player(props: VideoProps & { source: string }) {
     if (background) video.current?.pause()
   }, [background])
 
-  const reload = () => {
+  const position = () => {
     const shown = video.current
 
-    setLoad({
-      at: Date.now(),
-      from: shown === null || shown.readyState === 0 ? load.from : shown.currentTime,
-    })
+    return shown === null || shown.readyState === 0 ? load.from : shown.currentTime
+  }
+
+  const reload = () => {
+    setLoad({ at: Date.now(), from: position() })
     setFailed(false)
   }
 
@@ -91,10 +92,12 @@ function Player(props: VideoProps & { source: string }) {
       // WARNING: Chromium replays a video it already loaded from the same address, even after the file changed.
       src={`${props.source}&as-of=${load.at}#t=${load.from}`}
       controls
+      controlsList="nodownload"
       className="size-full object-contain"
       onPlay={() => setPlaying(true)}
       onPause={() => setPlaying(false)}
       onError={() => {
+        setLoad({ at: load.at, from: position() })
         setPlaying(false)
         setFailed(true)
       }}
