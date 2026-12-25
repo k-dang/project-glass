@@ -293,6 +293,13 @@ The PR is then ready for the user until a new commit, or until something else ge
 It is Glass's own record, not a GitHub issue.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
+**Plan**:
+What a Lead brings the user when an Issue needs them to choose how work goes before it starts: the
+plan it recommends in one sentence, small diagrams, two to four options with one recommended, and
+folded details. It shows as a card in the Lead's chat and its options as replies in Needs you. The
+Lead revises it by asking again, and Glass folds the earlier card.
+_Avoid_: Proposal, design doc, Brief
+
 **Stalled**:
 An Issue in progress with nothing working on it: none of its Threads has a Turn running or waiting
 on the user or has an open PR, and its Lead is idle with no one-time Schedule to come. The user can

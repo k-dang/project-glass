@@ -57,12 +57,12 @@ const ChangeIssue = Tool.make("change_issue", {
 
 const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   description:
-    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue. When the user must choose how work goes before you start it, give a plan in NeedsYou instead of choices: the one-sentence plan you recommend, a small Mermaid figure or two, two to four options with exactly one recommended, and folded details. Glass shows it as a card in your chat with a button for each option and a reply box. To revise it after the user replies, call this again with the new plan.",
   parameters: Schema.Struct({
     number: IssueNumber,
     standing: IssueStanding.annotate({
       description:
-        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"InProgress","ready":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"head":"<revision.head>"}}, {"_tag":"NeedsYou","what":"Pick a name for the setting"} or {"_tag":"Done"}.',
+        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"InProgress","ready":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"head":"<revision.head>"}}, {"_tag":"NeedsYou","what":"Pick a name for the setting"}, {"_tag":"NeedsYou","what":"Choose how failed webhooks retry","plan":{"answer":"Save failed webhooks to a queue and retry them with backoff.","figures":[{"mermaid":"flowchart LR\\n  A[Webhook fails] --> B[Saved to queue] --> C[Retried with backoff] --> D[Inbox]","caption":"What happens to a failed webhook"}],"options":[{"label":"Retry from a queue","why":"Survives a restart, in two PRs.","recommended":true},{"label":"Retry inline","why":"One small PR, but a restart loses retries."}],"details":[{"title":"What the Thread will do","markdown":"1. Add a table.\\n2. Retry what is due on a Schedule."}]}} or {"_tag":"Done"}.',
     }),
   }),
   success: Schema.Struct({
@@ -146,6 +146,12 @@ export const IssueToolHandlers = IssueTools.toLayer(
         asLead(
           Effect.fnUntraced(function* (leadId) {
             const ready = Predicate.isTagged(standing, "InProgress") ? standing.ready : undefined
+
+            if (Predicate.isTagged(standing, "NeedsYou") && standing.plan && standing.choices)
+              return yield* new GlassToolFailure({
+                message:
+                  "A plan's options are the user's choices. Leave out choices when you give a plan.",
+              })
             const checked = ready === undefined ? {} : yield* checkReady(leadId, number, ready)
 
             const issue = yield* issues

@@ -47,6 +47,7 @@ import { MermaidDiagram } from "./MermaidDiagram"
 import { GlassLink, glassLinkOf, remarkGlassLinks } from "./glassLinks"
 import { FileImage, FileLink, localFilePath, remarkLocalFiles } from "./ThreadFiles"
 import { Visualization } from "./Visualization"
+import { PlanInChat, plannedIssueOf } from "./Plan"
 import {
   BackgroundToolCalls,
   callStatus,
@@ -58,6 +59,10 @@ import {
 } from "./toolCalls"
 
 const builtInView = (call: typeof ToolCallPart.Type) => {
+  const planned = plannedIssueOf(call)
+
+  if (planned !== null) return <PlanInChat planned={planned} />
+
   const visualization = shownVisualizationOf(call)
 
   return visualization === null ? null : (

@@ -1,0 +1,230 @@
+import { useAtomValue } from "@effect/atom-react"
+import {
+  Issue,
+  type IssuePlan,
+  type PlanFigure,
+  type PlanOption,
+  type ToolCallPart,
+} from "@glass/contracts"
+import { cn } from "cn"
+import { Option, Predicate, Schema } from "effect"
+import { ChevronRight, CircleCheck, Map as PlanIcon } from "lucide-react"
+import { use, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { IssueLinks } from "./glassLinks"
+import { IssueReplies } from "./LeadDock"
+import { leadRequestsAtom } from "./leadRequests"
+import { MermaidDiagram } from "./MermaidDiagram"
+import { leadIssuesAtom } from "./threadsArea"
+import { ThreadMarkdown } from "./TurnParts"
+
+export const SAY_WHERE_ISSUE_STANDS_TOOL = "say_where_issue_stands"
+
+const StoodIssue = Schema.fromJsonString(Schema.Struct({ issue: Issue }))
+
+const decodeStood = Schema.decodeUnknownOption(StoodIssue)
+
+export interface PlannedIssue {
+  readonly issue: Issue
+  readonly plan: IssuePlan
+}
+
+export const plannedIssueOf = (call: typeof ToolCallPart.Type): PlannedIssue | null => {
+  if (call.name !== SAY_WHERE_ISSUE_STANDS_TOOL || call.status !== "done" || call.output === null)
+    return null
+
+  return Option.match(decodeStood(call.output), {
+    onNone: () => null,
+    onSome: ({ issue }) =>
+      Predicate.isTagged(issue.standing, "NeedsYou") && issue.standing.plan !== undefined
+        ? { issue, plan: issue.standing.plan }
+        : null,
+  })
+}
+
+export const optionsInOrder = (plan: IssuePlan): ReadonlyArray<PlanOption> =>
+  plan.options.toSorted(
+    (one, other) => Number(other.recommended ?? false) - Number(one.recommended ?? false),
+  )
+
+export const planReplies = (number: number, plan: IssuePlan) =>
+  optionsInOrder(plan).map(({ label, recommended }) => ({
+    label,
+    message: `For Issue ${number}, go with ${label}.`,
+    recommended: recommended ?? false,
+  }))
+
+const samePlan = (one: IssuePlan, other: IssuePlan) => JSON.stringify(one) === JSON.stringify(other)
+
+function Figure({ figure }: { figure: PlanFigure }) {
+  const [invalid, setInvalid] = useState(false)
+
+  return (
+    <figure className="flex flex-col gap-1.5">
+      {invalid ? (
+        <pre className="overflow-x-auto rounded-md bg-muted p-2 font-mono text-xs">
+          {figure.mermaid}
+        </pre>
+      ) : (
+        <MermaidDiagram
+          source={figure.mermaid}
+          onInvalid={() => setInvalid(true)}
+          className="rounded-md border bg-background p-2"
+        />
+      )}
+      <figcaption className="text-xs text-muted-foreground">{figure.caption}</figcaption>
+    </figure>
+  )
+}
+
+function Tradeoffs({ option }: { option: PlanOption }) {
+  if (option.tradeoffs === undefined) return null
+
+  return (
+    <dl className="mt-1.5 grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-x-3 gap-y-1">
+      {option.tradeoffs.map(({ quality, score }) => (
+        <div key={quality} className="flex flex-col gap-1">
+          <dt className="text-2xs text-muted-foreground">{quality}</dt>
+          <dd className="h-1.5 rounded-full bg-muted">
+            <span className="sr-only">{score} of 5</span>
+            <span
+              aria-hidden
+              className="block h-full rounded-full bg-muted-foreground"
+              style={{ width: `${score * 20}%` }}
+            />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function PlanBody({ plan }: { plan: IssuePlan }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-base leading-snug font-medium text-pretty">{plan.answer}</p>
+      {plan.figures?.map((figure, index) => (
+        <Figure key={index} figure={figure} />
+      ))}
+      <ul aria-label="Options" className="flex flex-col gap-2">
+        {optionsInOrder(plan).map((option) => (
+          <li
+            key={option.label}
+            className={cn(
+              "rounded-md border p-2.5",
+              option.recommended && "border-foreground/40 bg-muted/40",
+            )}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{option.label}</span>
+              {option.recommended && (
+                <span className="rounded-full border border-added/40 px-1.5 text-2xs text-added">
+                  Recommended
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-pretty text-muted-foreground">{option.why}</p>
+            <Tradeoffs option={option} />
+          </li>
+        ))}
+      </ul>
+      {plan.details !== undefined && plan.details.length > 0 && (
+        <div className="flex flex-col border-t pt-1">
+          {plan.details.map((detail) => (
+            <Collapsible key={detail.title}>
+              <CollapsibleTrigger className="group flex w-full items-center gap-1.5 py-1 text-left text-sm font-medium">
+                <ChevronRight
+                  aria-hidden
+                  className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 group-data-[panel-open]:rotate-90"
+                />
+                {detail.title}
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pb-2 pl-5 text-sm">
+                <ThreadMarkdown text={detail.markdown} />
+              </CollapsibleContent>
+            </Collapsible>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const asking = (issue: Issue, plan: IssuePlan) =>
+  Predicate.isTagged(issue.standing, "NeedsYou") &&
+  issue.standing.plan !== undefined &&
+  samePlan(issue.standing.plan, plan)
+
+export function PlanInChat({ planned }: { planned: PlannedIssue }) {
+  const { issue: asked, plan } = planned
+  const { leadId, number } = asked
+  const current = useAtomValue(leadIssuesAtom(leadId)).find((one) => one.number === number)
+  const { issues } = useAtomValue(leadRequestsAtom(leadId))
+  const listed = issues.find(({ issue }) => issue.number === number)?.issue
+  const openIssue = use(IssueLinks)
+  const [unfolded, setUnfolded] = useState(false)
+  const live = current !== undefined && asking(current, plan)
+  const title = current?.title ?? asked.title
+
+  const heading = (
+    <span className="min-w-0 truncate font-medium">
+      Plan{" "}
+      <span className="font-normal text-muted-foreground">
+        · Issue {number} · {title}
+      </span>
+    </span>
+  )
+
+  if (!live && !unfolded) {
+    const revised =
+      current !== undefined &&
+      Predicate.isTagged(current.standing, "NeedsYou") &&
+      current.standing.plan !== undefined
+
+    return (
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
+        <span className="shrink-0">{revised ? "Revised" : "Answered"}</span>
+        {heading}
+        <Button variant="link" size="xs" className="px-0" onClick={() => setUnfolded(true)}>
+          Show plan
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <article
+      aria-label={`Plan for Issue ${number}`}
+      className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
+    >
+      <header className="flex items-center gap-2">
+        <PlanIcon aria-hidden className="size-4 shrink-0 text-info" />
+        {heading}
+        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+          {live ? "Needs your call" : "Answered"}
+        </span>
+      </header>
+      <PlanBody plan={plan} />
+      {live && listed !== undefined ? (
+        <div className="border-t pt-1">
+          <IssueReplies issue={listed} />
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {openIssue !== null && (
+            <Button variant="outline" size="xs" onClick={() => openIssue(number)}>
+              Open Issue {number}
+            </Button>
+          )}
+          {!live && (
+            <Button variant="ghost" size="xs" onClick={() => setUnfolded(false)}>
+              Fold
+            </Button>
+          )}
+        </div>
+      )}
+    </article>
+  )
+}

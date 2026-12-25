@@ -15,6 +15,7 @@ import { IssueLinks } from "./glassLinks"
 import { inboxDraftsAtom } from "./inboxDrafts"
 import { issueAskKey } from "./inboxItem"
 import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
+import { planReplies } from "./Plan"
 import { problemText, settledProblem } from "./problems"
 import { OwnAnswer, RequestCard } from "./RequestCard"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
@@ -60,13 +61,20 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
     )
 
   const replies = Match.valueTags(reason, {
-    NeedsYou: ({ choices }) =>
-      [...new Set(choices)].map((label) => ({
-        label,
-        message: `For Issue ${number}, I choose ${label}`,
-      })),
+    NeedsYou: ({ choices, plan }) =>
+      plan
+        ? planReplies(number, plan)
+        : [...new Set(choices)].map((label) => ({
+            label,
+            message: `For Issue ${number}, I choose ${label}`,
+            recommended: false,
+          })),
     Stalled: () => [
-      { label: "Ask again", message: `Please revisit Issue ${number} and update where it stands.` },
+      {
+        label: "Ask again",
+        message: `Please revisit Issue ${number} and update where it stands.`,
+        recommended: false,
+      },
     ],
   })
 
@@ -74,11 +82,11 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
     <div className="mt-2 flex flex-col gap-2">
       {replies.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {replies.map(({ label, message }) => (
+          {replies.map(({ label, message, recommended }) => (
             <Button
               key={label}
               size="sm"
-              variant="outline"
+              variant={recommended ? "default" : "outline"}
               className="h-auto min-h-7 whitespace-normal break-words"
               disabled={result.waiting}
               onClick={() => reply(label, message)}
