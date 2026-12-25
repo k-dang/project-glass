@@ -12,6 +12,22 @@ const png = Buffer.from(
   "base64",
 )
 
+const getFrom =
+  (baseUrl: string) => (place: string, threadId: string, path: string, range?: string) =>
+    Effect.promise(async () => {
+      const response = await fetch(
+        `${baseUrl}${THREAD_FILES_PATH}/${place}/${threadId}/${path}?${TOKEN_PARAM}=${LAUNCH_TOKEN}`,
+        { headers: range === undefined ? {} : { range } },
+      )
+
+      return {
+        status: response.status,
+        type: response.headers.get("content-type"),
+        range: response.headers.get("content-range"),
+        body: Buffer.from(await response.arrayBuffer()),
+      }
+    })
+
 const real = (path: string) => Effect.promise(() => realpath(path))
 
 it.live(
@@ -32,30 +48,18 @@ it.live(
         await writeFile(join(worktree, "docs", "my plan", "shot.png"), png)
       })
 
-      const get = (place: string, threadId: string, path: string) =>
-        Effect.promise(async () => {
-          const response = await fetch(
-            `${f.baseUrl}${THREAD_FILES_PATH}/${place}/${threadId}/${path}?${TOKEN_PARAM}=${LAUNCH_TOKEN}`,
-          )
-
-          return {
-            status: response.status,
-            type: response.headers.get("content-type"),
-            body: Buffer.from(await response.arrayBuffer()),
-          }
-        })
-
+      const get = getFrom(f.baseUrl)
       const page = yield* get("local", local.id, "docs/my%20plan/index.html")
       assert.deepStrictEqual(
         { ...page, body: page.body.toString() },
-        { status: 200, type: "text/html; charset=utf-8", body: "<h1>Plan</h1>" },
+        { status: 200, type: "text/html; charset=utf-8", range: null, body: "<h1>Plan</h1>" },
       )
 
       const style = yield* get("local", local.id, "docs/my%20plan/style.css")
       assert.equal(style.type, "text/css; charset=utf-8")
 
       const image = yield* get("local", local.id, "docs/my%20plan/shot.png")
-      assert.deepStrictEqual(image, { status: 200, type: "image/png", body: png })
+      assert.deepStrictEqual(image, { status: 200, type: "image/png", range: null, body: png })
 
       assert.equal((yield* get("local", local.id, "..%2F..%2Fsecrets.txt")).status, 404)
       assert.equal((yield* get("local", local.id, "docs/missing.html")).status, 404)
@@ -88,21 +92,7 @@ it.live(
         await writeFile(join(f.sandboxes.checkout(sandboxed.id), "demo.webm"), video)
       })
 
-      const get = (place: string, threadId: string, path: string, range: string) =>
-        Effect.promise(async () => {
-          const response = await fetch(
-            `${f.baseUrl}${THREAD_FILES_PATH}/${place}/${threadId}/${path}?${TOKEN_PARAM}=${LAUNCH_TOKEN}`,
-            { headers: { range } },
-          )
-
-          return {
-            status: response.status,
-            type: response.headers.get("content-type"),
-            range: response.headers.get("content-range"),
-            body: Buffer.from(await response.arrayBuffer()),
-          }
-        })
-
+      const get = getFrom(f.baseUrl)
       assert.deepStrictEqual(yield* get("local", local.id, "demo.mp4", "bytes=0-"), {
         status: 206,
         type: "video/mp4",

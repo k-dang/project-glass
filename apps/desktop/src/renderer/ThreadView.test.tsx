@@ -3070,7 +3070,7 @@ it("opens a local Thread's PDF in its default app and shows its other files in t
 })
 
 const recordingAsOf = (turnId: string) =>
-  `http://127.0.0.1:4000/thread-files/local/${thread.id}/out/demo%20run.webm?token=secret&as-of=${turnId}`
+  `http://127.0.0.1:4000/thread-files/local/${thread.id}/out%2Fdemo%20run.webm?token=secret&as-of=${turnId}`
 
 it("plays a video in the Artifact view, pausing it on another Artifact and picking up a new recording where the user stopped", async () => {
   vi.stubGlobal("glass", {
@@ -3115,13 +3115,15 @@ it("plays a video in the Artifact view, pausing it on another Artifact and picki
   await user.click(view.getByRole("button", { name: "Next" }))
   expect(pause).toHaveBeenCalled()
   fireEvent.pause(video)
+  expect(video.src).toBe(recordingAsOf("turn-1"))
+
+  await user.click(view.getByRole("button", { name: "Previous" }))
   await waitFor(() => expect(video.src).toBe(recordingAsOf("turn-2")))
 
   video.currentTime = 0
   fireEvent.loadedMetadata(video)
   expect(video.currentTime).toBe(12)
 
-  await user.click(view.getByRole("button", { name: "Previous" }))
   fireEvent.error(video)
   expect(view.getByText(/Couldn't play this video/)).toBeTruthy()
   expect(view.getByRole("button", { name: "Open in its default app" })).toBeTruthy()

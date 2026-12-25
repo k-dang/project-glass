@@ -433,7 +433,7 @@ function FileOfThread(props: { threadId: string; path: string; lastEnded: string
 const extension = (path: string) => /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase() ?? ""
 
 export const opensInApp = (thread: Thread, path: string) =>
-  Predicate.isTagged(thread.place, "local") && !isVideoFile(path) && opensInDefaultApp(path)
+  Predicate.isTagged(thread.place, "local") && opensInDefaultApp(path)
 
 export const isVideoFile = (path: string) => videoTypeOf(path) !== undefined
 

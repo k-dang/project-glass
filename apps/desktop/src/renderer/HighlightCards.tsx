@@ -34,11 +34,14 @@ export const useOpenTarget = (thread: Thread, readFile?: (path: string) => void)
   const withFile = useLocatedFile(thread.id)
   const openLink = useOpenLink()
 
+  const show = (target: string) =>
+    showArtifact({ threadId: thread.id, artifact: { kind: "target", target } })
+
   return (target: string) => {
     if (isWebAddress(target) && !isLoopback(target)) openLink(target)
+    else if (isForArtifactView(target)) show(target)
     else if (opensInApp(thread, target)) void withFile(target, window.glass.openFile)
-    else if (readFile !== undefined && !isForArtifactView(target)) readFile(target)
-    else showArtifact({ threadId: thread.id, artifact: { kind: "target", target } })
+    else (readFile ?? show)(target)
   }
 }
 
