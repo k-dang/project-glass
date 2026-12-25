@@ -10,6 +10,7 @@ import {
   jobFinished,
   IssueInProgress,
   IssueNeedsYou,
+  type IssuePlan,
   type IssueStanding,
   type NewLead,
   MANDATE_NOTE,
@@ -46,6 +47,7 @@ import { changelogThread, greetingHeadingThread, type ReadyPullRequest } from ".
 import {
   bash,
   glassTool,
+  lines,
   scriptedThread,
   slowReply,
   type ScriptedTurn,
@@ -344,7 +346,87 @@ const mapGreeterCode = scriptedThread({
 const greeterBrief =
   "Get the greeting tests unstuck, check the README and health check PRs, and record what we learned from the Node upgrade and code walkthrough."
 
-const docsBrief = "Write a local setup guide and check where we should keep future guides."
+const docsBrief =
+  "Write a local setup guide, check where we should keep future guides, and plan how to stop the docs going stale."
+
+const DOCS_PLAN_ISSUE = 3
+
+const checkDocsInCi = "Check docs in CI"
+
+const reviewDocsMonthly = "Review docs monthly"
+
+const docsPlan: IssuePlan = {
+  answer: "Run the commands in the docs on every PR, and fail the PR when one breaks.",
+  figures: [
+    {
+      mermaid: lines(
+        "flowchart LR",
+        "  A[PR opens] --> B[CI runs the docs' commands]",
+        "  B -->|all pass| C[Ready to merge]",
+        "  B -->|one breaks| D[PR fails, naming the doc]",
+      ),
+      caption: "What happens when a PR breaks a doc",
+    },
+  ],
+  options: [
+    {
+      label: reviewDocsMonthly,
+      why: "Nothing to build, but a broken command can stay for weeks.",
+      tradeoffs: [
+        { quality: "Catches breaks early", score: 2 },
+        { quality: "Little to maintain", score: 4 },
+      ],
+    },
+    {
+      label: checkDocsInCi,
+      why: "Catches a broken command before it merges, for about a minute more of CI.",
+      recommended: true,
+      tradeoffs: [
+        { quality: "Catches breaks early", score: 5 },
+        { quality: "Little to maintain", score: 3 },
+      ],
+    },
+  ],
+  details: [
+    {
+      title: "What the Thread will do",
+      markdown: lines(
+        "1. Add a script that runs each `sh` block in `docs/`.",
+        "2. Call it from the CI workflow.",
+        "3. Fix the commands that already fail.",
+      ),
+    },
+    {
+      title: "Still open",
+      markdown: "Commands that need a login are skipped. I'd list them in the PR.",
+    },
+  ],
+}
+
+const revisedDocsPlan: IssuePlan = {
+  ...docsPlan,
+  answer: "Run the commands in the docs on every PR, but only warn when one breaks.",
+  figures: [
+    {
+      mermaid: lines(
+        "flowchart LR",
+        "  A[PR opens] --> B[CI runs the docs' commands]",
+        "  B -->|all pass| C[Ready to merge]",
+        "  B -->|one breaks| D[Comment names the doc]",
+        "  D --> C",
+      ),
+      caption: "A broken doc no longer blocks the PR",
+    },
+  ],
+  options: docsPlan.options.map((option) =>
+    option.recommended
+      ? { ...option, why: "Names a broken command on the PR, but someone still has to fix it." }
+      : option,
+  ),
+}
+
+const planDocs = (plan: IssuePlan) =>
+  IssueNeedsYou.make({ what: "Choose how to keep the docs from going stale", plan })
 
 const rememberGreeter = "Save the entry point and CI details for the next Thread."
 
@@ -1051,7 +1133,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       name: "Docs",
       brief: docsBrief,
       reply:
-        "The [setup guide](glass://issue/1) is underway. For [Issue 2](glass://issue/2), should we put future guides in docs/ or guides/? Reply with either folder.",
+        "The [setup guide](glass://issue/1) is underway. For [Issue 2](glass://issue/2), should we put future guides in docs/ or guides/? Reply with either folder. My plan for [Issue 3](glass://issue/3) is in the card above.",
       mark: "leaf",
       mandate: "The docs folder: keep it accurate and short.",
       rules: "- Plain words; no marketing.",
@@ -1070,6 +1152,12 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
           what: "Where should new guides go?",
           choices: ["docs/", "guides/"],
         }),
+      },
+      {
+        title: "Keep the docs from going stale",
+        description:
+          "Commands in the docs break without anyone noticing. Choose how to catch that before starting work.",
+        standing: planDocs(docsPlan),
       },
     ],
     [{ name: "Draft the local setup guide", message: draftRunningLocally, issue: 1 }],
@@ -1128,6 +1216,24 @@ class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: s
 
 class DemoTurnFailed extends Data.TaggedError("DemoTurnFailed")<{ message: string }> {}
 
+const pickDocsPlan = (label: string, message: string): ScriptedTurn => [
+  `For Issue ${DOCS_PLAN_ISSUE}, go with ${label}.`,
+  [
+    {
+      tools: [
+        glassTool("say_where_issue_stands", {
+          number: DOCS_PLAN_ISSUE,
+          standing: standingJson(IssueInProgress.make({})),
+        }),
+      ],
+    },
+    { tools: [createThread({ name: label, message, issue: DOCS_PLAN_ISSUE })] },
+    {
+      text: `Started a Thread for [Issue ${DOCS_PLAN_ISSUE}](glass://issue/${DOCS_PLAN_ISSUE}): ${label}.`,
+    },
+  ],
+]
+
 export const scriptDocsChoices = (showcase: DemoShowcase) => {
   showcase.leads.push(
     scriptedThread({
@@ -1157,6 +1263,24 @@ export const scriptDocsChoices = (showcase: DemoShowcase) => {
             },
           ),
         ),
+        pickDocsPlan(checkDocsInCi, "Add a CI check that runs the commands in docs/."),
+        pickDocsPlan(reviewDocsMonthly, "Write a monthly checklist for reviewing docs/."),
+      ],
+      startingWith: [
+        `For Issue ${DOCS_PLAN_ISSUE}: `,
+        [
+          {
+            tools: [
+              glassTool("say_where_issue_stands", {
+                number: DOCS_PLAN_ISSUE,
+                standing: planDocs(revisedDocsPlan),
+              }),
+            ],
+          },
+          {
+            text: "I revised the plan so a broken doc warns instead of blocking. See the card above.",
+          },
+        ],
       ],
     }),
   )
