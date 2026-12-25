@@ -614,7 +614,7 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
     report: ReportWritten.make({ report, outdated: true }),
   })
 
-  const { user } = mount(
+  mount(
     {
       seed: Effect.andThen(
         leadThreads,
@@ -676,11 +676,11 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
   })
 
   const card = within(written!)
-  expect(card.getByRole("link", { name: working.name + " · Issue 1" })).toBeTruthy()
+  expect(card.getByRole("link", { name: working.name })).toBeTruthy()
+  expect(card.getByRole("button", { name: "Issue 1" })).toBeTruthy()
   expect(card.getByText(report.changed)).toBeTruthy()
   expect(card.getByText(/Outdated/)).toBeTruthy()
-  await user.click(card.getByRole("button", { name: "1 gap" }))
-  expect(card.getByText("The fixture uses UTC.")).toBeTruthy()
+  expect(card.getByText("The fixture uses UTC.", { exact: false })).toBeTruthy()
   expect(
     within(unwritten!).getByText("The agent changed files without writing a Report."),
   ).toBeTruthy()
