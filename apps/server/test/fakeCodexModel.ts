@@ -42,7 +42,7 @@ const replyTo = ({ input }: typeof Request.Type): Answer => {
 
   if (call === undefined)
     return /\bslowly\b/i.test(words)
-      ? { text: slowReply, delay: 300 }
+      ? { text: slowReply, delay: 40 }
       : { text: `Fake reply to: ${words}` }
 
   if ("command" in call)

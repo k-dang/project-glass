@@ -516,7 +516,7 @@ const chunkDelay =
 
     if (scripted(input) !== undefined) return 0
 
-    return workingSlowly(input) || answersFollowUp(input) ? 300 : 0
+    return workingSlowly(input) || answersFollowUp(input) ? 40 : 0
   }
 
 const isStructuredOutput = Schema.is(Schema.Struct({ name: Schema.Literal("StructuredOutput") }))
