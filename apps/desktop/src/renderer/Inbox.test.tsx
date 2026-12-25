@@ -6,6 +6,7 @@ import {
   CheckInApproved,
   CheckInResult,
   emptyTranscript,
+  InboxGlobalChat,
   InboxIssue,
   type InboxItems,
   InboxThread,
@@ -601,7 +602,7 @@ it("counts what waits in the Inbox on its link from another area, and dots Threa
   await screen.findByRole("link", { name: "Inbox", description: "1 waiting" })
   expect(screen.queryByRole("link", { name: "Dashboard", description: /waiting/ })).toBeNull()
   expect(
-    await screen.findByRole("link", { name: "Threads", description: "In your Inbox" }),
+    await screen.findByRole("link", { name: "Threads", description: "Needs you" }),
   ).toBeTruthy()
 
   await call((client) => client.MarkTurnSeen({ threadId: thread.id, endedAt }))
@@ -610,6 +611,41 @@ it("counts what waits in the Inbox on its link from another area, and dots Threa
     expect(screen.queryByRole("link", { name: "Inbox", description: /waiting/ })).toBeNull(),
   )
   await waitFor(() => expect(screen.getByRole("link", { name: "Threads" }).textContent).toBe(""))
+})
+
+it("dots Threads for a Lead's Issue, and the closed Global chat while it waits on you", async () => {
+  const issue = InboxIssue.make({
+    lead: { id: desktopLead.id, name: desktopLead.name, mark: "compass" },
+    number: editingIssue.number,
+    title: editingIssue.title,
+    description: editingIssue.description,
+    reason: IssueNeedsYou.make({ what: "Ready for review" }),
+    since: editingIssue.changedAt,
+  })
+
+  const waitingChat = InboxGlobalChat.make({ requests: [bashRequest], since: ago({ minutes: 1 }) })
+
+  const inbox = await run(SubscriptionRef.make<InboxItems>([issue]))
+
+  const { user } = mount(
+    { handlers: { WatchInbox: () => SubscriptionRef.changes(inbox) } },
+    "/to-dos",
+  )
+
+  await screen.findByRole("link", { name: "Threads", description: "Needs you" })
+  expect(screen.queryByText("Waiting on you")).toBeNull()
+
+  await run(SubscriptionRef.set(inbox, [waitingChat]))
+
+  const chat = await screen.findByRole("button", {
+    name: "Global chat",
+    description: "Waiting on you",
+  })
+
+  expect(screen.queryByText("Needs you")).toBeNull()
+
+  await user.click(chat)
+  await waitFor(() => expect(within(chat).queryByText("Waiting on you")).toBeNull())
 })
 
 it("moves through a group with the arrow keys, Home and End, opening each item", async () => {
