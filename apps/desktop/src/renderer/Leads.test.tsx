@@ -1248,7 +1248,16 @@ it("shows a Lead's Notes and Issue descriptions as Markdown with their line brea
       seed: Effect.all([
         leadThreads,
         seedNotes(noteOf("Mandate", written, null)),
-        seedIssues([issueOf(2, "Edit a note", IssueInProgress.make({}), 0, [], "## Goal")]),
+        seedIssues([
+          issueOf(
+            2,
+            "Edit a note",
+            IssueInProgress.make({}),
+            0,
+            [],
+            "## Goal\n[Setup](docs/setup.md)",
+          ),
+        ]),
       ]),
     },
     `/threads/${lead.id}`,
@@ -1269,6 +1278,7 @@ it("shows a Lead's Notes and Issue descriptions as Markdown with their line brea
   await user.click(within(mandate).getByRole("button", { name: "Cancel" }))
   await user.click(within(mandate).getByRole("button", { name: "the goal" }))
   expect(await within(pane).findByRole("heading", { name: "Goal" })).toBeTruthy()
+  expect(within(pane).getByText("Setup (docs/setup.md)")).toBeTruthy()
 })
 
 it("suggests a fresh check for the Rules, adds it to the draft, and suggests it again once the user removes it", async () => {

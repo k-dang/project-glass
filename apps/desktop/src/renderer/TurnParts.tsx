@@ -46,7 +46,13 @@ import { BrowserLinks } from "./BrowserPane"
 import { RequestCard } from "./RequestCard"
 import { MermaidDiagram } from "./MermaidDiagram"
 import { GlassLink, glassLinkOf, remarkGlassLinks } from "./glassLinks"
-import { FileImage, FileLink, localFilePath, remarkLocalFiles } from "./ThreadFiles"
+import {
+  FileImage,
+  FileLink,
+  localFilePath,
+  remarkLocalFiles,
+  remarkShowFilePaths,
+} from "./ThreadFiles"
 import { Visualization } from "./Visualization"
 import {
   BackgroundToolCalls,
@@ -431,7 +437,7 @@ function remarkHtmlAsText(this: { data: () => object }) {
   ]
 }
 
-const leadTextPlugins = [...remarkPlugins, remarkHtmlAsText, remarkBreaks]
+const leadTextPlugins = [remarkShowFilePaths, ...remarkPlugins, remarkHtmlAsText, remarkBreaks]
 
 export function ThreadMarkdown(props: { text: string; streaming?: boolean; leadText?: boolean }) {
   return (
