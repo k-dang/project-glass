@@ -205,16 +205,19 @@ export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string })
     </span>
   )
 
-  if (!live && !unfolded) {
-    const revised =
-      current !== undefined &&
-      Predicate.isTagged(current.standing, "NeedsYou") &&
-      current.standing.plan !== undefined
+  const revised =
+    !live &&
+    current !== undefined &&
+    Predicate.isTagged(current.standing, "NeedsYou") &&
+    current.standing.plan !== undefined
 
+  const status = live ? "Needs your call" : revised ? "Revised" : "Answered"
+
+  if (!live && !unfolded) {
     return (
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
-        <span className="shrink-0">{revised ? "Revised" : "Answered"}</span>
+        <span className="shrink-0">{status}</span>
         {heading}
         <Button variant="link" size="xs" className="px-0" onClick={() => setUnfolded(true)}>
           Show plan
@@ -231,9 +234,7 @@ export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string })
       <header className="flex items-center gap-2">
         <PlanIcon aria-hidden className="size-4 shrink-0 text-info" />
         {heading}
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-          {live ? "Needs your call" : "Answered"}
-        </span>
+        <span className="ml-auto shrink-0 text-xs text-muted-foreground">{status}</span>
       </header>
       <PlanBody plan={plan} />
       {live && listed !== undefined ? (

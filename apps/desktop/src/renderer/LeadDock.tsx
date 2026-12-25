@@ -5,7 +5,7 @@ import { cn } from "cn"
 import { DateTime, Exit, Match, Predicate } from "effect"
 import { Atom } from "effect/reactivity"
 import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp } from "lucide-react"
-import { use, useState } from "react"
+import { use } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
@@ -21,6 +21,10 @@ import { OwnAnswer, RequestCard } from "./RequestCard"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { useSelectedKey } from "./useSelectedKey"
+
+const sentIssueAnswerAtom = Atom.family((_askKey: string) =>
+  Atom.make<{ shown: string; since: number } | null>(null).pipe(Atom.keepAlive),
+)
 
 const answerIssueAtom = Atom.family((_askKey: string) =>
   backendRuntime.fn(({ leadId, message }: { leadId: string; message: string }) =>
@@ -39,7 +43,7 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
   const problem = settledProblem(result)
   const send = useAtomSet(atom, { mode: "promiseExit" })
   const [draft, update] = useAnswerDraft(askKey)
-  const [sent, setSent] = useState<{ shown: string; since: number } | null>(null)
+  const [sent, setSent] = useAtom(sentIssueAnswerAtom(askKey))
   const typed = draft.text[0] ?? ""
   const answer = typed.trim()
 

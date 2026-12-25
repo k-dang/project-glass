@@ -118,6 +118,10 @@ it("shows a Lead's plan as a card in its chat, answered with the option the user
 
   await user.click(card.getByRole("button", { name: "Retry from a queue" }))
   await waitFor(() => expect(messages).toEqual(["lead-1 For Issue 5, go with Retry from a queue."]))
+
+  const dock = within(screen.getByRole("region", { name: "Lead requests" }))
+  expect((await dock.findByRole("status")).textContent).toBe("Sent Retry from a queue to Server")
+  expect(dock.queryByRole("button", { name: "Retry inline" })).toBeNull()
 })
 
 it("folds a plan once its Issue moved on, and unfolds it on request", async () => {
