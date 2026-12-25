@@ -29,7 +29,10 @@ sudo mount -o remount,size=2g /dev/shm
 
 # The sandbox's proxy signs in HTTPS requests to GitHub, but not SSH.
 sudo git config --system url.https://github.com/.insteadOf git@github.com:
-git config --global user.name "$(gh api user --jq '.name // .login')"
-git config --global user.email "$(gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"')"
+# Assigned first, because set -e ignores a gh failure inside git config's arguments.
+git_name=$(gh api user --jq '.name // .login')
+git_email=$(gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"')
+git config --global user.name "$git_name"
+git config --global user.email "$git_email"
 
 pnpm install
