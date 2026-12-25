@@ -28,7 +28,9 @@ Before using ui-sdk (`@ui-sdk/react`, `@ui-sdk/core` in `apps/desktop`), read `a
 
 ## Tests
 
-- After a change, run `pnpm test --since-last-run` in the app. It misses code that runs in a spawned bundle (`src/agentHost.ts`, the scripted hosts) and files read from disk (`test/recordings/`), so run the full suite for those, and once before you finish.
+- After a change, run the test files that cover it, or `pnpm test --since-last-run` in the app when you can't name them, then `pnpm check`, which includes the type check. CI runs the full suites and e2e on every PR, so leave those to it.
+- Run an app's full suite locally only for what CI or `--since-last-run` misses: code that runs in a spawned bundle (`src/agentHost.ts`, the scripted hosts), files read from disk (`test/recordings/`), and Windows-specific behavior such as paths, processes and file locks, since CI runs on Linux.
+- Pass test arguments without `--`: `pnpm --filter @glass/server test src/Threads.test.ts`. After a `--`, Vitest ignores the file and flags and runs the whole suite.
 - Wait on the event, not on time: `until` (`apps/server/test/until.ts`) for a stream, and Testing Library's `waitFor` or the app's `test/eventually.ts` for the DOM or a file. They set the time limit, so don't add your own. Never assert elapsed time, and set product deadlines in success-path tests far above the test timeout.
 - When what Glass sends an agent changes, or a pinned agent version moves, re-record with `pnpm --filter @glass/server record:sessions` or `record:runners`. They use Kevin's logins and cost a few cents.
 - Vitest shuffles test order. Before calling a failure flaky, rerun with the printed `--sequence.seed`; a test that fails on that seed or alone with `-t` depends on an earlier test, so fix it.
