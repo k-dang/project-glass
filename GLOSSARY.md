@@ -381,8 +381,9 @@ _Avoid_: Pins (for the whole list), bookmarks, files changed
 
 **Artifact view**:
 A large dialog over Glass showing one of a Thread's Artifacts beside that Thread's chat, where the
-user can step to the next one or reply. A Highlight's card opens it, as does expanding a
-Visualization. It doesn't show PRs, public websites, or files that open in their default app.
+user can step to the next one or reply. An HTML file, a local page, an image or an expanded
+Visualization opens in it. A text file opens in a File pane instead, or here when its Thread isn't
+the one in view. It doesn't show PRs, public websites, or files that open in their default app.
 _Avoid_: Pop-out, lightbox, modal, preview
 
 **Side panel**:
@@ -391,9 +392,9 @@ pane, a PR, or a Lead's work. Hiding it keeps its tabs. A New tab lists the pane
 _Avoid_: Right panel, drawer, dock
 
 **File pane**:
-A file from a Thread's folder shown beside the Thread, opened from a path the agent
-named. An HTML file opens in the Browser pane instead, and a local Thread's video, audio, PDF or
-Office file opens in its default app.
+A text file from a Thread's folder, such as Markdown or code, shown beside the Thread, opened from a
+path the agent named or its Highlight. An HTML file or image opens in the Artifact view instead, and
+a local Thread's video, audio, PDF or Office file opens in its default app.
 _Avoid_: Artifact, preview, viewer
 
 **Browser pane**:

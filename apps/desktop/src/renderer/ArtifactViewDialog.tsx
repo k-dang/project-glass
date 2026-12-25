@@ -18,7 +18,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { BrowserLinks, BrowserPane } from "./BrowserPane"
 import { threadFileAddress } from "./browserAddress"
 import { fileName } from "./fileName"
-import { opensInArtifactView, useOpenTarget } from "./HighlightCards"
+import { isForArtifactView, useOpenTarget } from "./HighlightCards"
 import { highlightItems, placeOf, useHighlights } from "./HighlightsPane"
 import { artifactKey, type Artifact, artifactViewAtom } from "./artifactView"
 import { refusedHeldEscape } from "./refusedHeldEscape"
@@ -57,12 +57,11 @@ const visualizationsAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>)
 )
 
 const entriesOf = (
-  thread: Thread,
   highlights: Highlights,
   visualizations: ReadonlyArray<Entry>,
 ): ReadonlyArray<Entry> => [
   ...highlightItems(highlights)
-    .filter(({ target }) => opensInArtifactView(thread, target))
+    .filter(({ target }) => isForArtifactView(target))
     .map(({ target, title, note }) => ({
       artifact: { kind: "target", target } as const,
       title,
@@ -117,7 +116,7 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact }) {
   const openTarget = useOpenTarget(thread)
   const fileLinks = useFileLinks(thread.id, endedTurns, loaded, openTarget)
   const visualizations = useAtomValue(visualizationsAtom(transcript))
-  const listed = entriesOf(thread, useHighlights(thread.id), visualizations)
+  const listed = entriesOf(useHighlights(thread.id), visualizations)
 
   const key = artifactKey(artifact)
   const listedAt = listed.findIndex((entry) => artifactKey(entry.artifact) === key)

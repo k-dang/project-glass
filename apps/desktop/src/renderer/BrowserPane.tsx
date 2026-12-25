@@ -14,11 +14,9 @@ import {
   type FormEvent,
   type KeyboardEvent,
   memo,
-  type Ref,
   useCallback,
   useEffect,
   useEffectEvent,
-  useImperativeHandle,
   useMemo,
   useReducer,
   useRef,
@@ -37,11 +35,7 @@ export const BrowserLinks = createContext<{
   readonly open: (address: string) => void
 } | null>(null)
 
-export interface BrowserPaneHandle {
-  readonly open: (address: string) => void
-}
-
-export const rememberAddress = (threadId: string, url: string) => {
+const rememberAddress = (threadId: string, url: string) => {
   if (url !== "about:blank") localStorage.setItem(rememberedKey(threadId), url)
 }
 
@@ -67,9 +61,8 @@ export const BrowserPane = memo(function BrowserPane(props: {
   sandbox: boolean
   lastEnded: string | null
   address?: string
-  ref?: Ref<BrowserPaneHandle>
 }) {
-  const { threadId, sandbox, lastEnded, ref } = props
+  const { threadId, sandbox, lastEnded } = props
   const inArtifactView = props.address !== undefined
 
   const [first] = useState(() => props.address ?? localStorage.getItem(rememberedKey(threadId)))
@@ -95,8 +88,6 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
     setRequest({ address })
   }
-
-  useImperativeHandle(ref, () => ({ open }))
 
   useEffect(() => {
     if (view !== null && request.address !== null) load(view, request.address)
@@ -214,36 +205,35 @@ export const BrowserPane = memo(function BrowserPane(props: {
   const pickable = view !== null && page !== null && canPick(state)
   const editing = noteEditorOf(notes) !== null
 
+  const actions = (
+    <>
+      {web !== null && !(sandbox && isLoopback(web.href)) && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Open in your browser"
+          onClick={() => window.open(web.href)}
+        >
+          <ExternalLink aria-hidden />
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Open DevTools"
+        title="Open DevTools"
+        disabled={view === null}
+        onClick={() => view?.openDevTools()}
+      >
+        <Bug aria-hidden />
+      </Button>
+    </>
+  )
+
   return (
     <>
       {!inArtifactView && (
-        <PaneHeader
-          heading={title || file || web?.host || "Browser"}
-          actions={
-            <>
-              {web !== null && !(sandbox && isLoopback(web.href)) && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Open in your browser"
-                  onClick={() => window.open(web.href)}
-                >
-                  <ExternalLink aria-hidden />
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Open DevTools"
-                title="Open DevTools"
-                disabled={view === null}
-                onClick={() => view?.openDevTools()}
-              >
-                <Bug aria-hidden />
-              </Button>
-            </>
-          }
-        />
+        <PaneHeader heading={title || file || web?.host || "Browser"} actions={actions} />
       )}
       <div role="presentation" className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
         <div className="flex items-center gap-1 border-b px-3 py-1.5">
@@ -311,6 +301,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
             <MousePointerClick data-icon="inline-start" aria-hidden />
             Pick element
           </Toggle>
+          {inArtifactView && actions}
         </div>
         {pickable && (
           <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">

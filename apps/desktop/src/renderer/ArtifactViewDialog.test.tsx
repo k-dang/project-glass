@@ -77,28 +77,35 @@ it("puts each Highlight under the Turn that made it, and pages through them besi
     ),
     handlers: {
       ...showing({
-        pinned: [{ title: "The plan", note: "Is it enough?", target: "plan.md", turnId: "second" }],
-        files: [{ path: "notes.md", turnId: "first" }],
+        pinned: [
+          { title: "The plan", note: "Is it enough?", target: "plan.png", turnId: "second" },
+        ],
+        files: [
+          { path: "chart.svg", turnId: "first" },
+          { path: "notes.md", turnId: "first" },
+        ],
       }),
       SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)),
     },
   })
 
   const cards = await screen.findAllByRole("list", { name: "Highlights" })
-  expect(cards.map(({ textContent }) => textContent)).toEqual(["notes.md", "The plan"])
+  expect(cards.map(({ textContent }) => textContent)).toEqual(["chart.svgnotes.md", "The plan"])
 
   await user.click(within(cards[1]!).getByRole("button", { name: "The plan" }))
 
   const dialog = within(await artifactView())
-  expect(await dialog.findByRole("heading", { name: "Contents of plan.md" })).toBeTruthy()
+  expect(dialog.getByRole("heading", { name: "The plan" })).toBeTruthy()
   expect(dialog.getByText("Is it enough?")).toBeTruthy()
   expect(dialog.getByText("1 of 3")).toBeTruthy()
 
   expect(dialog.queryByRole("link", { name: "Open the Thread" })).toBeNull()
 
   await user.click(dialog.getByRole("button", { name: "Next" }))
-  expect(await dialog.findByRole("heading", { name: "Contents of notes.md" })).toBeTruthy()
-  expect(dialog.getByRole("button", { name: "notes.md" }).getAttribute("aria-current")).toBe("true")
+  expect(dialog.getByRole("heading", { name: "chart.svg" })).toBeTruthy()
+  expect(dialog.getByRole("button", { name: "chart.svg" }).getAttribute("aria-current")).toBe(
+    "true",
+  )
 
   await user.click(dialog.getByRole("button", { name: "Next" }))
   expect(dialog.getByRole("heading", { name: "Latency by week" })).toBeTruthy()
@@ -114,13 +121,26 @@ it("puts each Highlight under the Turn that made it, and pages through them besi
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 })
 
+it("opens a text file's card beside the chat, not in the Artifact view", async () => {
+  const { user } = mount({
+    seed: seeded(...turn("first", [TextPart.make({ text: "Wrote the notes." })])),
+    handlers: showing({ pinned: [], files: [{ path: "notes.md", turnId: "first" }] }),
+  })
+
+  await user.click(await screen.findByRole("button", { name: "notes.md" }))
+
+  const pane = await screen.findByRole("tabpanel", { name: "notes.md" })
+  expect(await within(pane).findByRole("heading", { name: "Contents of notes.md" })).toBeTruthy()
+  expect(screen.queryByRole("dialog")).toBeNull()
+})
+
 it("expands a running Turn's Visualization into the Artifact view, among the Thread's other Artifacts", async () => {
   const { user } = mount({
     seed: seeded(
       ...turn("first", [TextPart.make({ text: "Wrote the notes." })]),
       ...turn("second", [shownVisualization], null),
     ),
-    handlers: showing({ pinned: [], files: [{ path: "notes.md", turnId: "first" }] }),
+    handlers: showing({ pinned: [], files: [{ path: "chart.svg", turnId: "first" }] }),
   })
 
   await user.click(await screen.findByRole("button", { name: "Expand Latency by week" }))

@@ -7,6 +7,8 @@ import { isLoopback } from "./browserAddress"
 import { type HighlightItem, highlightItems, placeOf, useHighlights } from "./HighlightsPane"
 import {
   endedTurnsStateAtom,
+  FileLinks,
+  isHtmlFile,
   isImageFile,
   opensInApp,
   useLocatedFile,
@@ -21,19 +23,19 @@ const SHOWN = 4
 export const cardsCouldWakeSandbox = ({ sandbox }: Thread) =>
   sandbox !== null && isOutOfReach(sandbox.reach)
 
-export const opensInArtifactView = (thread: Thread, target: string) =>
-  isWebAddress(target) ? isLoopback(target) : !opensInApp(thread, target)
+export const isForArtifactView = (target: string) =>
+  isWebAddress(target) ? isLoopback(target) : isHtmlFile(target) || isImageFile(target)
 
-export const useOpenTarget = (thread: Thread) => {
+export const useOpenTarget = (thread: Thread, readFile?: (path: string) => void) => {
   const showArtifact = useAtomSet(artifactViewAtom)
   const withFile = useLocatedFile(thread.id)
   const openLink = useOpenLink()
 
   return (target: string) => {
-    if (opensInArtifactView(thread, target))
-      showArtifact({ threadId: thread.id, artifact: { kind: "target", target } })
-    else if (isWebAddress(target)) openLink(target)
-    else void withFile(target, window.glass.openFile)
+    if (isWebAddress(target) && !isLoopback(target)) openLink(target)
+    else if (opensInApp(thread, target)) void withFile(target, window.glass.openFile)
+    else if (readFile !== undefined && !isForArtifactView(target)) readFile(target)
+    else showArtifact({ threadId: thread.id, artifact: { kind: "target", target } })
   }
 }
 
@@ -106,7 +108,10 @@ export function HighlightCards(props: {
   lastEnded?: string | null
 }) {
   const { thread, turnIds } = props
-  const open = useOpenTarget(thread)
+  const fileLinks = use(FileLinks)
+
+  const open = useOpenTarget(thread, fileLinks?.threadId === thread.id ? fileLinks.open : undefined)
+
   const [all, setAll] = useState(false)
 
   const items = highlightItems(useHighlights(thread.id)).filter(

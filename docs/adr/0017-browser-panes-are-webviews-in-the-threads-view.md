@@ -1,7 +1,6 @@
 # Browser panes are webviews in the Thread's view, and agents don't drive them
 
-A Thread's Browser pane is for the user: a page beside the Thread, such as a dev server or the
-Thread's Sandbox, where the user can also leave Feedback notes on the page. Its page is a
+A Thread's Browser pane is for the user: a page beside the Thread, at an address they typed, where the user can also leave Feedback notes on the page. Its page is a
 `<webview>` rendered inside the pane. It stays loaded behind another tab of the side panel, and
 hiding the panel unloads it. Leaving the Thread closes the pane and its page. Reopening it loads the
 Thread's last address again. The Artifact view shows a Thread's HTML files and local pages in a

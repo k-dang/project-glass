@@ -2728,7 +2728,7 @@ it("keeps pasted lines and To-do mentions as written", async () => {
   await waitFor(() => expect(sent).toEqual([pasted]))
 })
 
-it("links the files a Turn named once it ends, and opens HTML in the Browser pane from the Thread's folder", async () => {
+it("links the files a Turn named once it ends, and opens HTML in the Artifact view from the Thread's folder", async () => {
   const ended = Deferred.makeUnsafe<void>()
   const asked: Array<ReadonlyArray<string>> = []
 
@@ -2779,7 +2779,7 @@ it("links the files a Turn named once it ends, and opens HTML in the Browser pan
   expect(within(transcript).queryByRole("button", { name: "notes.md" })).toBeNull()
   expect(asked).toContainEqual(["docs/explainer.html", "notes.md"])
 
-  await screen.findByRole("tabpanel", { name: "Browser" })
+  await screen.findByRole("dialog")
   const { page, loaded } = attachPage()
 
   expect(page.getAttribute("partition")).toBe(BROWSER_PARTITION)
@@ -2831,7 +2831,7 @@ it("lists a Thread's Highlights, opens each where it belongs, and returns to its
   )
 
   await user.click(screen.getByRole("button", { name: /Preview/ }))
-  await screen.findByRole("tabpanel", { name: "Browser" })
+  await screen.findByRole("dialog")
   const { loaded } = attachPage()
   await waitFor(() => expect(loaded).toEqual(["http://localhost:4321/pricing"]))
 })
@@ -3019,7 +3019,7 @@ it("shows a Turn's Markdown images and links to Windows paths in the Thread's fo
   )
 })
 
-it("opens an image in the File pane at full size in the image viewer", async () => {
+it("opens an image in the Artifact view, and from there in the image viewer", async () => {
   const { user } = mount({
     seed: replied("Screenshot: `.verify/after.png`."),
     handlers: {
@@ -3030,10 +3030,16 @@ it("opens an image in the File pane at full size in the image viewer", async () 
 
   await user.click(await screen.findByRole("button", { name: ".verify/after.png" }))
 
-  const pane = await screen.findByRole("tabpanel", { name: "after.png" })
-  await user.click(await within(pane).findByRole("button", { name: "after.png" }))
+  const view = await screen.findByRole("dialog", { name: "after.png" })
+  await user.click(await within(view).findByRole("button", { name: "after.png" }))
 
-  const viewer = await screen.findByRole("dialog", { name: "after.png" })
+  const viewer = await waitFor(() => {
+    const top = screen.getAllByRole("dialog", { name: "after.png" }).at(-1)!
+    expect(top).not.toBe(view)
+
+    return top
+  })
+
   expect(within(viewer).getByRole("img").getAttribute("src")).toBe("data:image/png;base64,shot")
 })
 
@@ -3063,7 +3069,7 @@ it("opens a local Thread's video in its default app and shows its other files in
   expect(openFile).toHaveBeenCalledOnce()
 })
 
-it("reloads an HTML file in the Browser pane when the next Turn ends, as the agent may have changed it", async () => {
+it("reloads an HTML file in the Artifact view when the next Turn ends, as the agent may have changed it", async () => {
   const turn = fileTurn("Wrote `docs/plan.html`.")
 
   const { user } = mount({
@@ -3093,7 +3099,7 @@ it("drops an unsaved Feedback note's editor when the page loads again, as its pa
 
   await user.click(await screen.findByRole("button", { name: "docs/plan.html" }))
 
-  await screen.findByRole("tabpanel", { name: "Browser" })
+  await screen.findByRole("dialog")
   const { navigate, fromPage, toPage } = attachPage()
   navigate(threadFileAddress(thread.id, "docs/plan.html"))
   fromPage({ type: "ready" })
@@ -3120,16 +3126,21 @@ it("drops an unsaved Feedback note's editor when the page loads again, as its pa
   )
 })
 
-const appLinkTurn = replied("It runs at [the app](http://localhost:3000/settings).")
+const openInBrowserPane = async (user: ReturnType<typeof userEvent.setup>, address: string) => {
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  await user.click(await screen.findByRole("button", { name: "Browser" }))
+  await screen.findByRole("tabpanel", { name: "Browser" })
+  const page = attachPage()
+  await user.type(screen.getByRole("textbox", { name: "Address" }), `${address}{Enter}`)
+  await waitFor(() => expect(page.loaded).toEqual([address]))
+}
 
 const tabNames = () => screen.getAllByRole("tab").map(({ textContent }) => textContent)
 
 it("keeps each open pane in a tab, as the user left it, until the user closes it", async () => {
-  const { user } = mount({ seed: appLinkTurn })
+  const { user } = mount()
 
-  await user.click(await screen.findByRole("link", { name: "the app" }))
-  const { loaded } = attachPage()
-  await waitFor(() => expect(loaded).toEqual(["http://localhost:3000/settings"]))
+  await openInBrowserPane(user, "http://localhost:3000/settings")
   const page = document.querySelector("webview")
 
   await user.click(screen.getByRole("button", { name: "New tab" }))
@@ -3157,11 +3168,9 @@ it("keeps each open pane in a tab, as the user left it, until the user closes it
 })
 
 it("closes a Thread's Browser pane when the user leaves the Thread", async () => {
-  const { user } = mount({ seed: Effect.andThen(seedThreads([otherThread]), appLinkTurn) })
+  const { user } = mount({ seed: seedThreads([otherThread]) })
 
-  await user.click(await screen.findByRole("link", { name: "the app" }))
-  const { loaded } = attachPage()
-  await waitFor(() => expect(loaded).toEqual(["http://localhost:3000/settings"]))
+  await openInBrowserPane(user, "http://localhost:3000/settings")
 
   await user.click(await screen.findByRole("link", { name: otherThread.name }))
   await screen.findByRole("heading", { name: otherThread.name })
@@ -3171,7 +3180,7 @@ it("closes a Thread's Browser pane when the user leaves the Thread", async () =>
   expect(screen.queryByRole("tabpanel", { name: "Browser" })).toBeNull()
 })
 
-it("leaves a Feedback note on the part of a page in the Browser pane the page reports, and sends it with the next message", async () => {
+it("leaves a Feedback note on the part of a page in the Artifact view the page reports, and sends it with the next message", async () => {
   const saved: Array<{ note: FeedbackNote }> = []
   const sent: Array<{ message: string; feedback: ReadonlyArray<string> }> = []
 
@@ -3187,7 +3196,7 @@ it("leaves a Feedback note on the part of a page in the Browser pane the page re
 
   await user.click(await screen.findByRole("button", { name: "docs/plan.html" }))
 
-  await screen.findByRole("tabpanel", { name: "Browser" })
+  const view = within(await screen.findByRole("dialog"))
   const { toPage, navigate, fromPage } = attachPage()
   navigate(threadFileAddress(thread.id, "docs/plan.html"))
 
@@ -3208,7 +3217,7 @@ it("leaves a Feedback note on the part of a page in the Browser pane the page re
   )
   await user.keyboard("{Control>}{Enter}{/Control}")
 
-  const attached = await screen.findByRole("region", { name: "Feedback attached to this message" })
+  const attached = await view.findByRole("region", { name: "Feedback attached to this message" })
   await user.click(within(attached).getByText("1 Feedback note attached to this message"))
   expect(within(attached).getByText("docs/plan.html · “refill of five per minute”")).toBeTruthy()
   expect(within(attached).getByText("Make this ten")).toBeTruthy()
@@ -3221,11 +3230,11 @@ it("leaves a Feedback note on the part of a page in the Browser pane the page re
   fromPage({ type: "open", id: note.id, rect: { top: 10, left: 10, bottom: 30, right: 200 } })
   await screen.findByRole("form", { name: "Edit Feedback note" })
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true),
+    expect(view.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true),
   )
 
   await user.click(screen.getByRole("button", { name: "Cancel" }))
-  await user.type(screen.getByRole("textbox", { name: "Message" }), "{Enter}")
+  await user.type(view.getByRole("textbox", { name: "Message" }), "{Enter}")
 
   await waitFor(() => expect(sent).toEqual([{ message: "", feedback: [note.id] }]))
   await waitFor(() => expect(toPage.at(-1)).toEqual({ notes: [], mode: { type: "reading" } }))

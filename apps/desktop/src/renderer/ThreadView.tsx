@@ -31,16 +31,7 @@ import {
   PanelRightOpen,
   Plus,
 } from "lucide-react"
-import {
-  memo,
-  type MouseEvent,
-  type ReactNode,
-  use,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react"
+import { memo, type MouseEvent, type ReactNode, use, useContext, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
@@ -49,6 +40,7 @@ import { BackgroundToolCalls, emptyBackgroundCalls } from "./toolCalls"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadDetailsIsland, ThreadFrame } from "./ThreadFrame"
+import { useOpenTarget } from "./HighlightCards"
 import { highlightCount, HighlightsPane, useHighlights } from "./HighlightsPane"
 import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
@@ -104,18 +96,8 @@ import { type Problem, problemText, settledProblem, streamProblem } from "./prob
 import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
-import { BrowserLinks, BrowserPane, type BrowserPaneHandle, rememberAddress } from "./BrowserPane"
-import { threadFileAddress } from "./browserAddress"
-import {
-  endedTurnsStateAtom,
-  fileIcon,
-  FileLinks,
-  FilePane,
-  isHtmlFile,
-  opensInApp,
-  useFileLinks,
-  useLocatedFile,
-} from "./ThreadFiles"
+import { BrowserLinks, BrowserPane } from "./BrowserPane"
+import { endedTurnsStateAtom, fileIcon, FileLinks, FilePane, useFileLinks } from "./ThreadFiles"
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
 import { useWindowFocused } from "./useWindowFocused"
@@ -381,26 +363,10 @@ const OpenThread = memo(function OpenThread(props: {
   if (background && panel.panes.some(({ kind }) => kind === "browser"))
     setPanel(closePane(panel, "browser"))
 
-  const browserPane = useRef<BrowserPaneHandle>(null)
-
-  const openBrowser = (address: string) => {
-    if (browserPane.current === null) rememberAddress(thread.id, address)
-    else browserPane.current.open(address)
-
-    show({ kind: "browser" })
-  }
-
   const local = Predicate.isTagged(thread.place, "local")
-  const withFile = useLocatedFile(thread.id)
-
-  const openFile = (path: string) => {
-    if (isHtmlFile(path)) openBrowser(threadFileAddress(thread.id, path))
-    else if (opensInApp(thread, path)) void withFile(path, window.glass.openFile)
-    else show({ kind: "file", path })
-  }
-
-  const browserLinks = { open: openBrowser }
-  const fileLinks = useFileLinks(thread.id, ended.endedTurns, ended.loaded, openFile)
+  const openTarget = useOpenTarget(thread, (path) => show({ kind: "file", path }))
+  const browserLinks = { open: openTarget }
+  const fileLinks = useFileLinks(thread.id, ended.endedTurns, ended.loaded, openTarget)
 
   const openPullRequestPane = (pullRequest: PullRequestRef) =>
     show({ kind: "pullRequest", pullRequest })
@@ -522,7 +488,7 @@ const OpenThread = memo(function OpenThread(props: {
         }),
         highlights: () => ({
           ...paneLooks.highlights,
-          content: <HighlightsPane highlights={highlights} openFile={openFile} />,
+          content: <HighlightsPane highlights={highlights} openFile={openTarget} />,
         }),
         file: (tab) => ({
           label: fileName(tab.path),
@@ -544,7 +510,6 @@ const OpenThread = memo(function OpenThread(props: {
               threadId={thread.id}
               sandbox={Predicate.isTagged(thread.place, "sandbox")}
               lastEnded={ended.lastEnded}
-              ref={browserPane}
             />
           ),
         }),
