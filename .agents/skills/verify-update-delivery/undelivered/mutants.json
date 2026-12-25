@@ -4,5 +4,6 @@
   "DropOldNews": "UndeliveredNewsIsOwed",
   "DoNotWait": "BusyAgentLeftAlone",
   "ForgetCutOffTurn": "SentAgainOnceFree",
+  "OnlyPreviousTurn": "SentAgainOnceFree",
   "RefusedTurnCounts": "BusyAgentLeftAlone"
 }

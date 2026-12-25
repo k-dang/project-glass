@@ -5,7 +5,7 @@ const WAKES_AT_MOST = 3
 
 interface PastTurn extends Pick<Turn, "message" | "images" | "context" | "feedback" | "ended"> {
   readonly unprompted: boolean
-  readonly outlivedByPrevious: boolean
+  readonly outlivedByEarlier: boolean
 }
 
 export interface OwedWork extends Pick<Turn, "images" | "feedback"> {
@@ -91,7 +91,7 @@ export const owedWork = (sinceLastUpdate: ReadonlyArray<PastTurn>, isLead: boole
   const wasWake = wakesBefore > 0 && givenBackTurns.includes(first)
 
   const agentIsFree =
-    wasInterrupted(first) || first.outlivedByPrevious || since.some((turn) => !agentWasBusy(turn))
+    wasInterrupted(first) || first.outlivedByEarlier || since.some((turn) => !agentWasBusy(turn))
 
   return {
     ...owed,

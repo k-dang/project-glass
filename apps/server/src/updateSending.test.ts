@@ -572,6 +572,52 @@ for (const [subscriber, launch] of kinds) {
       }),
   )
 
+  for (const [alsoRefused, message] of [
+    ["an earlier Update", null],
+    ["the user's message", "Are you there?"],
+  ] as const) {
+    it.effect(
+      `tells ${subscriber} a refused Update again once the cut-off Turn ends, when the agent refused ${alsoRefused} in between`,
+      () =>
+        Effect.gen(function* () {
+          const s = yield* launch
+          yield* s.subscribedThread("thread", [
+            [7, "PullRequestMerged"],
+            [8, "PullRequestMerged"],
+            [99, "MergeConflict"],
+          ])
+
+          yield* s.send("thread", "Ship the parser")
+          const cutOff = (yield* s.turns("thread")).at(-1)!
+          yield* s.record(mergedPullRequest(7))
+          yield* s.lose("thread")
+          yield* s.updateStarted("thread")
+          yield* s.refuseAsBusy("thread")
+
+          if (message !== null) {
+            yield* s.send("thread", message)
+            yield* s.refuseAsBusy("thread")
+          }
+
+          yield* s.record(mergedPullRequest(8))
+          yield* s.updateStarted("thread")
+          yield* s.refuseAsBusy("thread")
+          yield* TestClock.adjust("1 second")
+          yield* s.hostEnds("thread", cutOff.id)
+          const again = (yield* s.updateStarted("thread")).at(-1)!
+
+          yield* s.refuseAsBusy("thread")
+          const after = yield* s.considered("thread")
+
+          assert.deepStrictEqual(told(again), [
+            ["PR 7", mergedPullRequest(7)],
+            ["PR 8", mergedPullRequest(8)],
+          ])
+          assert.strictEqual(after.at(-1)?.id, again.id)
+        }),
+    )
+  }
+
   it.effect(`tells ${subscriber} an Update Glass quit before handing over again`, () =>
     Effect.gen(function* () {
       const s = yield* launch
