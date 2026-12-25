@@ -145,7 +145,7 @@ const decodePastTurns = Schema.decodeUnknownEffect(
     Schema.Struct({
       ...TurnRow.fields,
       unprompted: Schema.BooleanFromBit,
-      outlivedByPrevious: Schema.BooleanFromBit,
+      outlivedByEarlier: Schema.BooleanFromBit,
       isLead: Schema.BooleanFromBit,
     }),
   ),
@@ -1049,11 +1049,11 @@ export class Transcripts extends Context.Service<
         const sinceLastUpdate = yield* sql`
           SELECT id, message, context, feedback, sent_at AS sentAt, ended, unprompted,
             ${isLead} AS isLead,
-            COALESCE((
-              SELECT json_extract(previous.ended, '$.at') > t.sent_at FROM thread_turn previous
-              WHERE ${sql.in("previous.thread_id", history)} AND previous.rowid < t.rowid
-              ORDER BY previous.rowid DESC LIMIT 1
-            ), 0) AS outlivedByPrevious,
+            CASE WHEN ${neverReachedAgent} AND ${isUpdate} THEN EXISTS (
+              SELECT 1 FROM thread_turn earlier
+              WHERE ${sql.in("earlier.thread_id", history)} AND earlier.rowid < t.rowid
+                AND json_extract(earlier.ended, '$.at') > t.sent_at
+            ) ELSE 0 END AS outlivedByEarlier,
             CASE
               WHEN ${neverReachedAgent} AND ${isUpdate} THEN images
               WHEN json_extract(ended, '$.ending._tag') IN ('CutOff', 'Interrupted') AND ${isLead}
