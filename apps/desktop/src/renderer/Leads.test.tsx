@@ -598,7 +598,7 @@ const restarting = issueOf(3, "Keep Schedules across a restart", IssueDone.make(
 
 const naming = issueOf(4, "Name the Schedules", IssueDone.make({}), 30)
 
-it("attributes a Report snapshot to the renamed Thread and opens its evidence in the Lead", async () => {
+it("attributes a Report snapshot to the renamed Thread and shows it as a result card in the Lead", async () => {
   const report = new Report({
     changed: "Kept the next run on Monday.",
     checked: [],
@@ -668,15 +668,22 @@ it("attributes a Report snapshot to the renamed Thread and opens its evidence in
 
   const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
   expect(screen.getByText("Check the timezone first.")).toBeTruthy()
-  expect(update.queryByText(report.changed)).toBeNull()
   expect(screen.queryByRole("button", { name: /background update/ })).toBeNull()
   expect(update.queryByText(/finished/)).toBeNull()
-  await user.click(update.getByRole("button", { name: /Report.*schedule-list.*Issue 1.*Outdated/ }))
-  expect(await update.findByRole("link", { name: working.name + " · Issue 1" })).toBeTruthy()
-  expect(update.getByText(report.changed)).toBeTruthy()
-  expect(update.getByText("The fixture uses UTC.")).toBeTruthy()
-  await user.click(update.getByRole("button", { name: /No Report/ }))
-  expect(await update.findByText("The agent changed files without writing one.")).toBeTruthy()
+
+  const [written, unwritten] = await update.findAllByRole("article", {
+    name: `Result of ${working.name}`,
+  })
+
+  const card = within(written!)
+  expect(card.getByRole("link", { name: working.name + " · Issue 1" })).toBeTruthy()
+  expect(card.getByText(report.changed)).toBeTruthy()
+  expect(card.getByText(/Outdated/)).toBeTruthy()
+  await user.click(card.getByRole("button", { name: "1 gap" }))
+  expect(card.getByText("The fixture uses UTC.")).toBeTruthy()
+  expect(
+    within(unwritten!).getByText("The agent changed files without writing a Report."),
+  ).toBeTruthy()
 })
 
 it("says in the transcript why a Lead started working again after a cut-off Turn", async () => {

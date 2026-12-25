@@ -1,0 +1,208 @@
+// @vitest-environment happy-dom
+import {
+  Issue,
+  IssueInProgress,
+  LoggedEvent,
+  Report,
+  ReportWritten,
+  TextPart,
+  Thread,
+  ThreadFinishedEvent,
+  ThreadSubject,
+  TurnDone,
+  Update,
+} from "@glass/contracts"
+import { screen, waitFor, within } from "@testing-library/react"
+import { DateTime, Effect, Stream } from "effect"
+import { beforeEach, expect, it } from "vite-plus/test"
+import { threadFields, turnEvents } from "../../test/thread"
+import { mount } from "../../test/threadApp"
+import { seedIssues, seedReport, seedThreads, seedTranscript } from "../../test/testBackend"
+
+const since = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
+
+const lead = new Thread({
+  ...threadFields,
+  id: "lead-1",
+  name: "Desktop",
+  lead: { mark: "compass" },
+})
+
+const writer = new Thread({
+  ...threadFields,
+  id: "writer-1",
+  name: "agent/schedule-list",
+  branch: "agent/schedule-list",
+  startedBy: lead.id,
+  issue: 1,
+})
+
+const issue = new Issue({
+  leadId: lead.id,
+  number: 1,
+  title: "List every Schedule",
+  description: "List every Schedule in Settings, as the user asked.",
+  standing: IssueInProgress.make({}),
+  pullRequests: [],
+  changedAt: since,
+})
+
+const report = new Report({
+  changed: "Settings lists every Schedule with its next run.",
+  checked: [{ claim: "The list shows three Schedules", how: "Opened Settings in the browser" }],
+  unchecked: [{ claim: "Daylight saving time", why: "The fixture uses UTC." }],
+  commit: "abc1234",
+  writtenAt: since,
+})
+
+const finished = Update.make({
+  subscriptions: [
+    {
+      subscriptionId: "sub",
+      subject: ThreadSubject.make({ threadId: writer.id }),
+      note: "",
+      events: [
+        new LoggedEvent({
+          id: 1,
+          source: "glass",
+          occurredAt: since,
+          event: ThreadFinishedEvent.make({
+            threadId: writer.id,
+            name: writer.name,
+            endedAt: since,
+            report: ReportWritten.make({ report, outdated: false }),
+          }),
+        }),
+      ],
+    },
+  ],
+})
+
+const seed = Effect.all([
+  seedThreads([lead, writer]),
+  seedIssues([issue]),
+  seedReport(writer.id, report),
+  seedTranscript(
+    lead.id,
+    turnEvents({
+      id: "update",
+      message: "",
+      sentAt: since,
+      ended: { at: since, ending: TurnDone.make({}) },
+      parts: [TextPart.make({ text: "The Schedule list is ready." })],
+      context: finished,
+    }),
+  ),
+])
+
+beforeEach(() => localStorage.clear())
+
+it("shows a finished Thread's result as a card in the Lead's chat, opening its Issue's steps beside it", async () => {
+  const { user } = mount({ seed }, `/threads/${lead.id}`)
+
+  const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
+
+  expect(card.getByText(report.changed)).toBeTruthy()
+  expect(card.getByRole("link", { name: `${writer.name} · Issue 1` })).toBeTruthy()
+  expect(card.queryByText("The fixture uses UTC.")).toBeNull()
+
+  await user.click(card.getByRole("button", { name: "1 gap" }))
+  expect(card.getByText("The fixture uses UTC.")).toBeTruthy()
+  await user.click(card.getByRole("button", { name: "1 agent check" }))
+  expect(card.getByText("Opened Settings in the browser")).toBeTruthy()
+  expect(card.queryByText("The fixture uses UTC.")).toBeNull()
+
+  const pane = within(await screen.findByRole("tabpanel", { name: "Lead" }))
+  await user.click(card.getByRole("button", { name: "Open Issue 1" }))
+
+  const page = within(await pane.findByRole("article", { name: "Issue 1: List every Schedule" }))
+
+  const steps = within(page.getByRole("list", { name: "Steps" }))
+
+  expect(
+    steps.getAllByRole("listitem", { name: /./ }).map((step) => step.getAttribute("aria-label")),
+  ).toEqual(["You asked", `${writer.name} changed`, "Checked", "Gap", "You decide"])
+  expect(steps.getByText(issue.description)).toBeTruthy()
+  expect(steps.getByText(report.changed)).toBeTruthy()
+  expect(steps.getByText("The fixture uses UTC.")).toBeTruthy()
+  expect(page.getByRole("region", { name: "Threads" })).toBeTruthy()
+})
+
+it("lists results to look at on the Lead's Home until the user says one looks good", async () => {
+  const { user } = mount({ seed }, `/threads/${lead.id}`)
+
+  const pane = within(await screen.findByRole("tabpanel", { name: "Lead" }))
+  const results = within(await pane.findByRole("region", { name: "Results to look at" }))
+
+  await user.click(
+    results.getByRole("button", { name: /agent\/schedule-list.*1 thing not checked · Issue 1/ }),
+  )
+
+  const steps = within(await pane.findByRole("list", { name: "Steps" }))
+  await user.click(steps.getByRole("button", { name: "Looks good" }))
+  expect(await steps.findByText("You looked at this result")).toBeTruthy()
+
+  const chat = within(await screen.findByRole("list", { name: "Update from Glass" }))
+  await waitFor(() => expect(chat.queryByRole("article")).toBeNull())
+  expect(chat.getByText("Looked at")).toBeTruthy()
+
+  await user.click(pane.getByRole("button", { name: "Back to Issues" }))
+  await user.click(pane.getByRole("button", { name: "Back to Home" }))
+  expect(pane.queryByRole("region", { name: "Results to look at" })).toBeNull()
+
+  await user.click(chat.getByRole("button", { name: "Show result" }))
+  expect(chat.getByRole("article", { name: `Result of ${writer.name}` })).toBeTruthy()
+})
+
+it("asks the Lead to cover the gaps a Report left", async () => {
+  const messages: string[] = []
+
+  const { user } = mount(
+    {
+      seed,
+      handlers: {
+        SendMessage: ({ threadId, message }) =>
+          Effect.sync(() => {
+            messages.push(`${threadId}: ${message}`)
+          }),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
+  await user.click(card.getByRole("button", { name: "Cover the gap" }))
+  expect(await card.findByText("Asked the Lead to cover it")).toBeTruthy()
+  expect(messages).toEqual([
+    `${lead.id}: Cover the gaps ${writer.name} (Issue 1) left in its Report:\n- Daylight saving time: The fixture uses UTC.`,
+  ])
+})
+
+it("opens the Thread behind an Issue's result with its Highlights showing", async () => {
+  const { user } = mount(
+    {
+      seed,
+      handlers: {
+        WatchHighlights: ({ threadId }) =>
+          Stream.make({
+            pinned:
+              threadId === writer.id
+                ? [{ title: "Schedules", note: "The new list", target: "shots/list.png" }]
+                : [],
+            files: threadId === writer.id ? ["docs/schedules.md"] : [],
+          }).pipe(Stream.concat(Stream.never)),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
+  await user.click(card.getByRole("button", { name: "Open Issue 1" }))
+
+  const steps = within(await screen.findByRole("list", { name: "Steps" }))
+  await user.click(await steps.findByRole("button", { name: "2 highlights" }))
+
+  const highlights = await screen.findByRole("tabpanel", { name: "Highlights" })
+  expect(within(highlights).getByRole("button", { name: /Schedules/ })).toBeTruthy()
+  expect(screen.getByRole("heading", { name: writer.name })).toBeTruthy()
+})

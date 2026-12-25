@@ -352,8 +352,10 @@ A Thread's agent's own short statement of the work in its folder: what changed, 
 matter and how it made them, with pictures it saved in its folder, and the gaps you might act on. It
 can end with a learning for the Lead that started the Thread. A Thread has at most one, replaced by
 the next and outdated once its branch moves on. The page of the Thread's PR shows it beside the
-checks, flagged when written at another commit than the PR's head. It is kept on this device and
-never published. A
+checks, flagged when written at another commit than the PR's head. The Lead's chat shows it as a
+result card when the Thread finishes, its Issue's page lays the latest one out as steps for you to
+decide on, and the Lead's Home lists results you haven't said look good. It is kept on this device
+and never published. A
 Thread with changes can finish without one, and Glass says so.
 _Avoid_: Evidence, handover, summary
 
