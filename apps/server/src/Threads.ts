@@ -797,6 +797,7 @@ export class Threads extends Context.Service<
                   review: brief,
                   skills,
                   lead: lead !== null,
+                  hasCheckout: row.thread.checkout !== null,
                 }),
                 HOST_START_DEADLINE,
               )

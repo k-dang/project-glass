@@ -146,6 +146,7 @@ it.live("checks a harness again when a Thread fails to start on it", () =>
         review: null,
         skills: [],
         lead: false,
+        hasCheckout: true,
       })
       .pipe(Effect.flip)
 
