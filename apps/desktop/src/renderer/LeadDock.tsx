@@ -5,23 +5,30 @@ import { cn } from "cn"
 import { DateTime, Exit, Match, Predicate } from "effect"
 import { Atom } from "effect/reactivity"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
-import { use, useState } from "react"
+import { use } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
 import { Age } from "./age"
-import { AnswerDraftsContext, useAnswerDraft } from "./answerDraft"
+import { AnswerDraftsContext, draftKey } from "./answerDraft"
 import { Backend, backendRuntime } from "./backend"
 import { IssueLinks } from "./glassLinks"
 import { inboxDraftsAtom } from "./inboxDrafts"
-import { issueAskKey } from "./inboxItem"
+import { inboxItemKey, issueAskKey } from "./inboxItem"
 import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
+import { planReplies } from "./Plan"
 import { problemText, settledProblem } from "./problems"
 import { OwnAnswer, RequestCard } from "./RequestCard"
 import { StandingIcon, stalledLook, waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { useSelectedKey } from "./useSelectedKey"
+
+const draftEditsAtom = Atom.family((_askKey: string) => Atom.make(0).pipe(Atom.keepAlive))
+
+const sentIssueAnswerAtom = Atom.family((_askKey: string) =>
+  Atom.make<{ shown: string; since: number } | null>(null).pipe(Atom.keepAlive),
+)
 
 const answerIssueAtom = Atom.family((_askKey: string) =>
   backendRuntime.fn(({ leadId, message }: { leadId: string; message: string }) =>
@@ -39,9 +46,17 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
   const result = useAtomValue(atom)
   const problem = settledProblem(result)
   const send = useAtomSet(atom, { mode: "promiseExit" })
-  const [draft, update] = useAnswerDraft(askKey)
-  const [sent, setSent] = useState<{ shown: string; since: number } | null>(null)
-  const typed = draft.text[0] ?? ""
+  const drafts = useAtomValue(inboxDraftsAtom)
+  const [, bump] = useAtom(draftEditsAtom(askKey))
+  const [sent, setSent] = useAtom(sentIssueAnswerAtom(askKey))
+  const key = draftKey(inboxItemKey(issue), askKey)
+  const typed = drafts.get(key)?.text[0] ?? ""
+
+  const type = (text: string) => {
+    drafts.set(key, { chosen: [], text: [text] })
+    bump((n) => n + 1)
+  }
+
   const answer = typed.trim()
 
   const reply = async (shown: string, message: string) => {
@@ -49,7 +64,7 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
 
     if (Exit.isFailure(exit)) return
 
-    update({ chosen: [], text: [] })
+    type("")
     setSent({ shown, since })
   }
 
@@ -62,13 +77,20 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
     )
 
   const replies = Match.valueTags(reason, {
-    NeedsYou: ({ choices }) =>
-      [...new Set(choices)].map((label) => ({
-        label,
-        message: `For Issue ${number}, I choose ${label}`,
-      })),
+    NeedsYou: ({ choices, plan }) =>
+      plan
+        ? planReplies(number, plan)
+        : [...new Set(choices)].map((label) => ({
+            label,
+            message: `For Issue ${number}, I choose ${label}`,
+            recommended: false,
+          })),
     Stalled: () => [
-      { label: "Ask again", message: `Please revisit Issue ${number} and update where it stands.` },
+      {
+        label: "Ask again",
+        message: `Please revisit Issue ${number} and update where it stands.`,
+        recommended: false,
+      },
     ],
   })
 
@@ -76,11 +98,11 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
     <div className="mt-2 flex flex-col gap-2">
       {replies.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {replies.map(({ label, message }) => (
+          {replies.map(({ label, message, recommended }) => (
             <Button
               key={label}
               size="sm"
-              variant="outline"
+              variant={recommended ? "default" : "outline"}
               className="h-auto min-h-7 whitespace-normal break-words"
               disabled={result.waiting}
               onClick={() => reply(label, message)}
@@ -102,7 +124,7 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
               hasChoices={replies.length > 0}
               typed={typed}
               readOnly={result.waiting}
-              onType={(text) => update({ ...draft, text: [text] })}
+              onType={type}
             />
             <ConfirmationAction type="submit" disabled={result.waiting || answer === ""}>
               Answer
