@@ -9,7 +9,6 @@ import { PULL_REQUEST_STATUS_FIELDS, PullRequestStatusFields } from "./pullReque
 import {
   RepositoryPullRequestsData,
   SearchPullRequestsData,
-  PullRequestAttentionData,
   PullRequestObservationsData,
   ReviewRequestsConnection,
   SubscribedPullRequestsData,
@@ -207,8 +206,6 @@ export const RepositoryPullRequestsResponse = GraphQLResponse(RepositoryPullRequ
 export const SearchPullRequestsResponse = GraphQLResponse(SearchPullRequestsData)
 
 export const PullRequestObservationsResponse = GraphQLResponse(PullRequestObservationsData)
-
-export const PullRequestAttentionResponse = GraphQLResponse(PullRequestAttentionData)
 
 export const SubscribedPullRequestsResponse = GraphQLResponse(SubscribedPullRequestsData)
 

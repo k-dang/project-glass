@@ -51,18 +51,6 @@ export const PULL_REQUEST_OBSERVATIONS_QUERY = `query PullRequestObservations($i
   }
 }`
 
-export const PULL_REQUEST_ATTENTION_QUERY = `query PullRequestAttention($ids: [ID!]!) {
-  nodes(ids: $ids) {
-    ... on PullRequest {
-      id
-      mergeStateStatus
-      mergeable
-      reviewThreads(first: 100) { nodes { isResolved comments(last: 1) { nodes { viewerDidAuthor } } } }
-      ${CHECK_CONTEXTS_FIELDS}
-    }
-  }
-}`
-
 export const REVIEW_REQUESTS_QUERY = `query PullRequestReviewRequests($id: ID!, $after: String) {
   node(id: $id) { ... on PullRequest {
     connection: reviewRequests(first: 100, after: $after) {
@@ -262,58 +250,6 @@ export const toObservations = (
     ),
   )
 
-const attentionFields = {
-  id: Schema.String,
-  mergeStateStatus: Schema.String,
-  mergeable: Mergeable,
-  commits: CheckContexts,
-}
-
-const AttentionNode = Schema.Struct({
-  ...attentionFields,
-  reviewThreads: Schema.Struct({
-    nodes: Schema.Array(
-      Schema.Struct({
-        isResolved: Schema.Boolean,
-        comments: Schema.Struct({
-          nodes: Schema.Array(Schema.Struct({ viewerDidAuthor: Schema.Boolean })),
-        }),
-      }),
-    ),
-  }),
-})
-
-export const PullRequestAttentionData = Schema.Struct({
-  nodes: Schema.Array(Schema.NullOr(AttentionNode)),
-})
-
-export const Attention = Schema.Struct({
-  mergeClean: Schema.Boolean,
-  awaitingReply: Schema.Int,
-  failingChecks: Schema.Array(Check),
-})
-
-export type Attention = typeof Attention.Type
-
-const cleanMergeStates = new Set(["CLEAN", "HAS_HOOKS"])
-
-const awaitsReply = ({
-  isResolved,
-  comments,
-}: (typeof AttentionNode.Type)["reviewThreads"]["nodes"][number]) =>
-  !isResolved && comments.nodes.at(-1)?.viewerDidAuthor === false
-
-const attentionOf = (node: typeof AttentionNode.Type): Attention => ({
-  mergeClean: cleanMergeStates.has(node.mergeStateStatus),
-  awaitingReply: node.reviewThreads.nodes.filter(awaitsReply).length,
-  failingChecks: checksOfCommits(node.commits).filter((check) => check.state === "failed"),
-})
-
-export const toAttention = (
-  data: typeof PullRequestAttentionData.Type,
-): ReadonlyMap<string, Attention> =>
-  new Map(data.nodes.flatMap((node) => (node === null ? [] : [[node.id, attentionOf(node)]])))
-
 const MAX_THREAD_COMMENTS = 20
 
 const MAX_COMMENTS = 50
@@ -324,7 +260,6 @@ export const SUBSCRIBED_PULL_REQUESTS_QUERY = `query SubscribedPullRequests($ids
       id
       headRefOid
       baseRefOid
-      mergeStateStatus
       mergeable
       latestOpinionatedReviews(first: 100) { nodes { id state authorAssociation author { login } } }
       reviewThreads(first: 100) { nodes {
@@ -354,9 +289,11 @@ export const SubscribedPullRequestsData = Schema.Struct({
   nodes: Schema.Array(
     Schema.NullOr(
       Schema.Struct({
-        ...attentionFields,
+        id: Schema.String,
         headRefOid: Schema.String,
         baseRefOid: Schema.String,
+        mergeable: Mergeable,
+        commits: CheckContexts,
         latestOpinionatedReviews: Schema.Struct({
           nodes: Schema.Array(
             Schema.Struct({ id: Schema.String, state: ReviewState, ...gitHubAuthorFields }),
@@ -400,6 +337,7 @@ export const SubscribedDetails = Schema.Struct({
   head: Schema.String,
   base: Schema.String,
   mergeConflict: Schema.NullOr(Schema.Boolean),
+  failingChecks: Schema.Array(Check).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   reviewThreads: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -424,10 +362,10 @@ export const SubscribedDetails = Schema.Struct({
 
 export type SubscribedDetails = typeof SubscribedDetails.Type
 
-export interface SubscribedPullRequest {
-  readonly attention: Attention
-  readonly details: SubscribedDetails
-}
+type SubscribedNode = NonNullable<(typeof SubscribedPullRequestsData.Type)["nodes"][number]>
+
+const awaitsReply = ({ isResolved, comments }: SubscribedNode["reviewThreads"]["nodes"][number]) =>
+  !isResolved && comments.nodes.at(-1)?.viewerDidAuthor === false
 
 const reviewEventAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
 
@@ -442,11 +380,7 @@ const authorOf = ({
   countsForReviewEvents: reviewEventAssociations.has(authorAssociation),
 })
 
-const viewerCommentsOf = ({
-  comments,
-  reviews,
-  reviewThreads,
-}: NonNullable<(typeof SubscribedPullRequestsData.Type)["nodes"][number]>) => {
+const viewerCommentsOf = ({ comments, reviews, reviewThreads }: SubscribedNode) => {
   const written = [
     ...[...comments.nodes, ...reviews.nodes].map((comment) => ({ ...comment, reviewThread: null })),
     ...reviewThreads.nodes.flatMap(({ id, path, line, comments: { nodes } }) =>
@@ -463,9 +397,9 @@ const viewerCommentsOf = ({
   return Arr.sortWith(written, ({ postedAt }) => postedAt, DateTime.Order)
 }
 
-export const toSubscribedPullRequests = (
+export const toSubscribedDetails = (
   data: typeof SubscribedPullRequestsData.Type,
-): ReadonlyMap<string, SubscribedPullRequest> =>
+): ReadonlyMap<string, SubscribedDetails> =>
   new Map(
     data.nodes.flatMap((node) =>
       node === null
@@ -474,26 +408,26 @@ export const toSubscribedPullRequests = (
             [
               node.id,
               {
-                attention: attentionOf(node),
-                details: {
-                  head: node.headRefOid,
-                  base: node.baseRefOid,
-                  mergeConflict: mergeConflictOf(node),
-                  reviewThreads: node.reviewThreads.nodes.filter(awaitsReply).map((thread) => ({
-                    id: thread.id,
-                    path: thread.path,
-                    line: thread.line,
-                    comments: thread.comments.nodes.map((comment) => ({
-                      id: comment.id,
-                      body: comment.body,
-                      ...authorOf(comment),
-                    })),
+                head: node.headRefOid,
+                base: node.baseRefOid,
+                mergeConflict: mergeConflictOf(node),
+                failingChecks: checksOfCommits(node.commits).filter(
+                  (check) => check.state === "failed",
+                ),
+                reviewThreads: node.reviewThreads.nodes.filter(awaitsReply).map((thread) => ({
+                  id: thread.id,
+                  path: thread.path,
+                  line: thread.line,
+                  comments: thread.comments.nodes.map((comment) => ({
+                    id: comment.id,
+                    body: comment.body,
+                    ...authorOf(comment),
                   })),
-                  changesRequested: node.latestOpinionatedReviews.nodes
-                    .filter(({ state }) => state === "CHANGES_REQUESTED")
-                    .map((review) => ({ reviewId: review.id, ...authorOf(review) })),
-                  viewerComments: viewerCommentsOf(node),
-                },
+                })),
+                changesRequested: node.latestOpinionatedReviews.nodes
+                  .filter(({ state }) => state === "CHANGES_REQUESTED")
+                  .map((review) => ({ reviewId: review.id, ...authorOf(review) })),
+                viewerComments: viewerCommentsOf(node),
               },
             ] as const,
           ],

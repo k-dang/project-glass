@@ -35,7 +35,7 @@ const checksEvents = (
 
   if (!moved) return []
 
-  const checks = (now.attention?.failingChecks ?? []).map(({ name, url }) => ({ name, url }))
+  const checks = now.details.failingChecks.map(({ name, url }) => ({ name, url }))
 
   if (now.checks === "failing" && Arr.isReadonlyArrayNonEmpty(checks))
     return [ChecksFailedEvent.make({ pullRequest, head: now.head, checks })]

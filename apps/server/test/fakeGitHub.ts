@@ -923,7 +923,6 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
       case "RepositoryPullRequests":
       case "SearchPullRequests":
       case "PullRequestObservations":
-      case "PullRequestAttention":
       case "SubscribedPullRequests":
       case "QueuedPullRequests":
       case "EndedBranchPullRequests":

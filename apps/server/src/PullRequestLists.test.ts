@@ -770,7 +770,6 @@ describe("Watching", () => {
         checks: "passing",
         mergeConflict: null,
         changesRequested: false,
-        attention: null,
         details: null,
         viewerIsAuthor: true,
         viewerHasDrafts: false,

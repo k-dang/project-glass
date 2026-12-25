@@ -27,11 +27,9 @@ import { EventLog } from "./EventLog"
 import { eventsBetween, recorded } from "./gitHubEvents"
 import { GitHubClient } from "./github/GitHubClient"
 import {
-  Attention,
   type Candidate,
   type CandidatesPage,
   type PullRequestObservation,
-  type SubscribedPullRequest,
   SubscribedDetails,
 } from "./github/repositoryPullRequests"
 import { ServerConfig } from "./ServerConfig"
@@ -72,7 +70,6 @@ const MirroredPullRequest = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
   changesRequested: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-  attention: Schema.NullOr(Attention),
   details: Schema.NullOr(SubscribedDetails),
   viewerIsAuthor: Schema.Boolean,
   viewerHasDrafts: Schema.Boolean,
@@ -249,7 +246,6 @@ export class PullRequestMirror extends Context.Service<
           checks: known?.head === fields.head ? known.checks : "unavailable",
           mergeConflict: null,
           changesRequested: known?.changesRequested ?? false,
-          attention: known?.attention ?? null,
           details: known?.details ?? null,
           requestedUsers,
           requestedTeams,
@@ -321,24 +317,13 @@ export class PullRequestMirror extends Context.Service<
           ]),
         )
 
-      const latestAttention = (pullRequests: ReadonlyArray<MirroredPullRequest>) =>
-        github
-          .pullRequestAttention(pullRequests.flatMap((pr) => (pr.viewerIsAuthor ? [pr.id] : [])))
-          .pipe(
-            Effect.catch((error) =>
-              warn("Couldn't read what the user's PRs wait on", error).pipe(
-                Effect.as(new Map<string, Attention>()),
-              ),
-            ),
-          )
-
       const latestSubscribed = (pullRequests: ReadonlyArray<MirroredPullRequest>) =>
         github
           .subscribedPullRequests(pullRequests.map((pr) => pr.id))
           .pipe(
             Effect.catch((error) =>
               warn("Couldn't read the PRs with a Subscription", error).pipe(
-                Effect.as(new Map<string, SubscribedPullRequest>()),
+                Effect.as(new Map<string, SubscribedDetails>()),
               ),
             ),
           )
@@ -366,8 +351,8 @@ export class PullRequestMirror extends Context.Service<
             }),
           )
 
-        const [result, attention, ofSubscribed] = yield* Effect.all(
-          [latestObservations, latestAttention(others), latestSubscribed(subscribed)],
+        const [result, ofSubscribed] = yield* Effect.all(
+          [latestObservations, latestSubscribed(subscribed)],
           { concurrency: "unbounded" },
         )
 
@@ -385,15 +370,13 @@ export class PullRequestMirror extends Context.Service<
                 if (observed?.isOpen === false) return []
 
                 const read = ofSubscribed.get(pr.id)
-                const latest = read?.attention ?? attention.get(pr.id)
 
                 const details =
                   read === undefined
                     ? pr.details
                     : {
-                        ...read.details,
-                        mergeConflict:
-                          read.details.mergeConflict ?? pr.details?.mergeConflict ?? null,
+                        ...read,
+                        mergeConflict: read.mergeConflict ?? pr.details?.mergeConflict ?? null,
                       }
 
                 return [
@@ -404,7 +387,6 @@ export class PullRequestMirror extends Context.Service<
                     checks: observed?.checks ?? pr.checks,
                     mergeConflict: observed?.mergeConflict ?? null,
                     changesRequested: observed?.changesRequested ?? pr.changesRequested,
-                    attention: latest ?? pr.attention,
                     details: subscribedIds.has(pr.id) ? details : null,
                   },
                 ]

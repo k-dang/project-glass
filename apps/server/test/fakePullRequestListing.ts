@@ -32,10 +32,6 @@ export const ListingRequest = Schema.Union([
     variables: Schema.Struct({ ids: Schema.Array(Schema.String) }),
   }),
   Schema.Struct({
-    operationName: Schema.Literal("PullRequestAttention"),
-    variables: Schema.Struct({ ids: Schema.Array(Schema.String) }),
-  }),
-  Schema.Struct({
     operationName: Schema.Literal("SubscribedPullRequests"),
     variables: Schema.Struct({ ids: Schema.Array(Schema.String) }),
   }),
@@ -53,46 +49,15 @@ const checksNode = (pr: FakePullRequest) => ({
   nodes: [{ commit: { statusCheckRollup: pr.checks === null ? null : { state: pr.checks } } }],
 })
 
-const mergeStateStatus = (pr: FakePullRequest) => {
-  if (pr.isDraft) return "DRAFT"
-
-  if (pr.mergeable === "CONFLICTING") return "DIRTY"
-
-  if (pr.mergeable === "UNKNOWN") return "UNKNOWN"
-
-  if (pr.reviewDecision === "REVIEW_REQUIRED" || pr.reviewDecision === "CHANGES_REQUESTED") {
-    return "BLOCKED"
-  }
-
-  if (pr.mergeStateStatus === "BEHIND") return "BEHIND"
-
-  return pr.checks === null || pr.checks === "SUCCESS" ? "CLEAN" : "UNSTABLE"
-}
-
-const attentionNode = (pr: FakePullRequest) => ({
-  id: pr.id,
-  mergeStateStatus: mergeStateStatus(pr),
-  mergeable: pr.mergeable,
-  latestOpinionatedReviews: { nodes: latestOpinionatedReviews(pr) },
-  reviewThreads: {
-    nodes: pr.reviewThreads.map((reviewThread) => ({
-      isResolved: reviewThread.resolved,
-      comments: {
-        nodes: reviewThread.comments
-          .slice(-1)
-          .map((comment) => ({ viewerDidAuthor: comment.author === VIEWER.login })),
-      },
-    })),
-  },
-  commits: checkContextsNode(pr),
-})
-
 const text = (html: string) => html.replaceAll(/<[^>]+>/g, "")
 
 const subscribedNode = (pr: FakePullRequest) => ({
-  ...attentionNode(pr),
+  id: pr.id,
   headRefOid: pr.head.sha,
   baseRefOid: pr.base.sha,
+  mergeable: pr.mergeable,
+  latestOpinionatedReviews: { nodes: latestOpinionatedReviews(pr) },
+  commits: checkContextsNode(pr),
   reviewThreads: {
     nodes: [
       ...pr.reviewThreads.map((reviewThread) => ({
@@ -424,17 +389,6 @@ export const answerListing = (
                   latestOpinionatedReviews: { nodes: latestOpinionatedReviews(pr) },
                   commits: checksNode(pr),
                 }
-          }),
-        },
-      }
-
-    case "PullRequestAttention":
-      return {
-        data: {
-          nodes: request.variables.ids.map((id) => {
-            const pr = pullRequests.find((candidate) => candidate.id === id)
-
-            return pr === undefined ? null : attentionNode(pr)
           }),
         },
       }
