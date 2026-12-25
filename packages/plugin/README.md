@@ -15,7 +15,8 @@ last saved event after a dropped connection. After a Glass upgrade that changes 
 the host, Glass calls `startHost` again to replace the one the Sandbox still runs.
 
 To write one, start from [`examples/fake-sandboxes`](../../examples/fake-sandboxes), see real
-ones in [`examples/vercel-sandboxes`](../../examples/vercel-sandboxes) and
-[`examples/upstash-boxes`](../../examples/upstash-boxes), or paste
+ones in [`examples/vercel-sandboxes`](../../examples/vercel-sandboxes),
+[`examples/upstash-boxes`](../../examples/upstash-boxes), and
+[`examples/docker-sandboxes`](../../examples/docker-sandboxes), or paste
 [`examples/sandbox-provider-prompt.md`](../../examples/sandbox-provider-prompt.md) into your coding
 agent.
