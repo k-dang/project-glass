@@ -513,11 +513,7 @@ const OpenThread = memo(function OpenThread(props: {
         }),
         highlights: () => ({
           ...paneLooks.highlights,
-          content: (
-            <BrowserLinks value={browserLinks}>
-              <HighlightsPane highlights={highlights} openFile={openFile} />
-            </BrowserLinks>
-          ),
+          content: <HighlightsPane highlights={highlights} openFile={openFile} />,
         }),
         file: (tab) => ({
           label: fileName(tab.path),
@@ -594,28 +590,28 @@ const OpenThread = memo(function OpenThread(props: {
           }}
         >
           <TranscriptProblem />
-          <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
-            <SidePanelMain>
-              <FileLinks value={fileLinks}>
-                <BrowserLinks value={browserLinks}>
-                  <IssueLinks value={isLead(thread) ? openIssue : null}>
+          <FileLinks value={fileLinks}>
+            <BrowserLinks value={browserLinks}>
+              <IssueLinks value={isLead(thread) ? openIssue : null}>
+                <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
+                  <SidePanelMain>
                     <ThreadChat thread={thread} place="thread" />
-                  </IssueLinks>
-                </BrowserLinks>
-              </FileLinks>
-            </SidePanelMain>
-            {pane !== undefined && (
-              <TabbedSidePanel
-                tabs={panel.panes.map((tab) => ({ id: paneId(tab), ...tabOf(tab) }))}
-                ref={setPanelElement}
-                selected={paneId(pane)}
-                width={thread.lead === null ? threadPaneWidthAtom : leadPaneWidthAtom}
-                onSelect={(id) => setPanel((current) => selectPane(current, id))}
-                onClose={(id) => setPanel((current) => closePane(current, id))}
-                onNewTab={() => show({ kind: "picker" })}
-              />
-            )}
-          </SidePanelLayout>
+                  </SidePanelMain>
+                  {pane !== undefined && (
+                    <TabbedSidePanel
+                      tabs={panel.panes.map((tab) => ({ id: paneId(tab), ...tabOf(tab) }))}
+                      ref={setPanelElement}
+                      selected={paneId(pane)}
+                      width={thread.lead === null ? threadPaneWidthAtom : leadPaneWidthAtom}
+                      onSelect={(id) => setPanel((current) => selectPane(current, id))}
+                      onClose={(id) => setPanel((current) => closePane(current, id))}
+                      onNewTab={() => show({ kind: "picker" })}
+                    />
+                  )}
+                </SidePanelLayout>
+              </IssueLinks>
+            </BrowserLinks>
+          </FileLinks>
         </ThreadFrame>
       </PullRequestPanes>
     </ThreadAtomsContext>

@@ -16,6 +16,7 @@ import { CheckIcon, ChevronDownIcon } from "lucide-react"
 
 interface ValueChange {
   reason: SelectValueChangeReason
+  cancel: () => void
 }
 
 interface SelectRootProps<T> {

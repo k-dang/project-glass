@@ -34,7 +34,6 @@ import {
 } from "./leadRequests"
 import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
-import { LeadText, PreviewToggle } from "./LeadText"
 import { issueName, issueThreadsLabel, type LeadThread, leadRow, ThreadLines } from "./Leads"
 import { usePreloadOnHover } from "./preloadPullRequest"
 import { usePullRequestLabel } from "./pullRequestLabel"
@@ -57,6 +56,7 @@ import {
   removeThread,
   threadsAtom,
 } from "./threadsArea"
+import { ThreadMarkdown } from "./TurnParts"
 
 interface LeadWork {
   readonly lead: LeadThread
@@ -425,11 +425,8 @@ function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlac
           <StandingIcon look={look} />
           {ask === null ? group : `${group} · ${ask}`}
         </p>
-        <div className="flex items-start gap-2 text-muted-foreground">
-          <div className="min-w-0 flex-1">
-            <LeadText text={issue.description} className="text-sm" />
-          </div>
-          <PreviewToggle />
+        <div className="text-muted-foreground">
+          <ThreadMarkdown text={issue.description} leadText />
         </div>
       </div>
       {pullRequests.length > 0 && (

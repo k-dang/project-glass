@@ -786,6 +786,15 @@
   font-size: 0.875rem;
 }
 
+/* No heading in a Lead's Note or Issue is larger than the Issue's own title. */
+.thread-markdown.lead-text h1 {
+  font-size: 1rem;
+}
+
+.thread-markdown.lead-text :is(h2, h3) {
+  font-size: 0.875rem;
+}
+
 .thread-markdown :is(ul, ol) {
   padding-inline-start: 1.25rem;
   list-style-position: outside;

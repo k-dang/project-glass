@@ -55,6 +55,8 @@ export function ChipSelect<Value extends string>(props: {
       onOpenChange={props.onOpenChange}
       onValueChange={(chosen, change) => {
         if (chosen === ACTION_KEY) {
+          change.cancel()
+
           if (change.reason !== "list-navigation") props.action?.onSelect()
         } else if (chosen !== null) props.onValueChange(chosen)
       }}
