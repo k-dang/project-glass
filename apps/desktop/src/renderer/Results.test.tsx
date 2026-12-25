@@ -257,7 +257,9 @@ it("still shows the Report of a Thread that was removed", async () => {
 
 it("keeps each of a Thread's results folded once the user says it looks good", async () => {
   const earlier = new Report({
-    ...report,
+    checked: report.checked,
+    unchecked: report.unchecked,
+    commit: report.commit,
     changed: "Settings lists the first Schedule.",
     writtenAt: DateTime.subtract(since, { hours: 1 }),
   })
