@@ -98,15 +98,17 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
       attached && Effect.succeed(attached.feedback),
     )
 
-  const endTurn = Effect.fnUntraced(function* (threadId: string) {
-    const turnId = yield* transcripts.runningTurn(threadId)
-
+  const hostEnds = Effect.fnUntraced(function* (threadId: string, turnId: string) {
     yield* transcripts.save(threadId, [
       TurnEnded.make({
-        turnId: turnId!,
+        turnId,
         ended: { at: yield* DateTime.now, ending: TurnDone.make({}) },
       }),
     ])
+  })
+
+  const endTurn = Effect.fnUntraced(function* (threadId: string) {
+    yield* hostEnds(threadId, (yield* transcripts.runningTurn(threadId))!)
   })
 
   const subscribe = Effect.fnUntraced(function* (
@@ -155,6 +157,7 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
 
   return {
     send,
+    hostEnds,
     endTurn,
     record,
     turns,
@@ -537,6 +540,34 @@ for (const [subscriber, launch] of kinds) {
 
         assert.lengthOf(whileBusy, 3)
         assert.deepStrictEqual(told(again), [["PR 7", checksFailed(7)]])
+        assert.strictEqual(after.at(-1)?.id, again.id)
+      }),
+  )
+
+  it.effect(
+    `tells ${subscriber} a refused Update again once the cut-off Turn its agent was still on ends`,
+    () =>
+      Effect.gen(function* () {
+        const s = yield* launch
+        yield* s.subscribedThread("thread", [
+          [7, "PullRequestMerged"],
+          [99, "MergeConflict"],
+        ])
+
+        yield* s.send("thread", "Ship the parser")
+        const cutOff = (yield* s.turns("thread")).at(-1)!
+        yield* s.record(mergedPullRequest(7))
+        yield* s.lose("thread")
+        yield* s.updateStarted("thread")
+        yield* s.refuseAsBusy("thread")
+        yield* TestClock.adjust("1 second")
+        yield* s.hostEnds("thread", cutOff.id)
+        const again = (yield* s.updateStarted("thread")).at(-1)!
+
+        yield* s.refuseAsBusy("thread")
+        const after = yield* s.considered("thread")
+
+        assert.deepStrictEqual(told(again), [["PR 7", mergedPullRequest(7)]])
         assert.strictEqual(after.at(-1)?.id, again.id)
       }),
   )

@@ -107,7 +107,8 @@ subscriber, not only a Lead, is told its Events again by the next Update. That h
 before handing the Update over, or when the agent was busy with a Turn it had started by itself, such as
 for background work reporting back. In the first case Glass sends it again once the Thread is idle. In
 the second it waits until the agent has run another Turn, unless there is something new to tell, since
-the refusal can arrive before Glass knows what the agent is busy with. An Update that failed for a reason
+the refusal can arrive before Glass knows what the agent is busy with. When that was a Turn Glass had
+already ended as cut off, its real end is the sign that the agent is free. An Update that failed for a reason
 the user has to fix, such as a harness that isn't signed in, isn't sent again.
 
 Two things a wake doesn't do. It can't change the Mandate or Rules, which still takes a direct

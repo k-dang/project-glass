@@ -3,5 +3,6 @@
   "ForgetInterrupted": "UndeliveredNewsIsOwed",
   "DropOldNews": "UndeliveredNewsIsOwed",
   "DoNotWait": "BusyAgentLeftAlone",
+  "ForgetCutOffTurn": "SentAgainOnceFree",
   "RefusedTurnCounts": "BusyAgentLeftAlone"
 }

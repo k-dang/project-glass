@@ -1,5 +1,5 @@
 ------------------------------ MODULE Undelivered ------------------------------
-EXTENDS Naturals, Sequences
+EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS MaxTurns, MaxEvents, MaxOwnTurns, MaxMessages, MaxQuits, Broken
 
@@ -10,6 +10,7 @@ VARIABLES
     cursor,
     call,
     host,
+    cutOff,
     unsaved,
     ownTurns,
     messages,
@@ -18,8 +19,8 @@ VARIABLES
     toldTwice,
     refusals
 
-vars == <<globalChat, turns, logged, cursor, call, host, unsaved, ownTurns, messages, quits, heard,
-          toldTwice, refusals>>
+vars == <<globalChat, turns, logged, cursor, call, host, cutOff, unsaved, ownTurns, messages, quits,
+          heard, toldTwice, refusals>>
 
 Mutant(name) == name \in Broken
 
@@ -30,6 +31,7 @@ Init ==
     /\ cursor = 0
     /\ call = "none"
     /\ host = "none"
+    /\ cutOff = 0
     /\ unsaved = <<>>
     /\ ownTurns = 0
     /\ messages = 0
@@ -58,9 +60,14 @@ Unheard ==
 
 Owed == IF Unheard THEN turns[LastUpdate].events ELSE {}
 
+\* The Turn right before this one ended Cut off while the host still ran it, and the host has since
+\* reported its end.
+OutlivedByPrevious(i) == i > 1 /\ turns[i - 1].outlives /\ turns[i - 1].end = "finished"
+
 AgentIsFree ==
     \/ turns[LastUpdate].end = "interrupted"
     \/ Mutant("DoNotWait")
+    \/ OutlivedByPrevious(LastUpdate) /\ ~Mutant("ForgetCutOffTurn")
     \/ \E i \in LastUpdate + 1..Last :
            turns[i].end # "undelivered" \/ Mutant("RefusedTurnCounts")
 
@@ -69,7 +76,7 @@ SendsAgain == Unheard /\ AgentIsFree
 Pending == {e \in 1..logged : e > cursor}
 
 Start(by, events) ==
-    /\ turns' = Append(turns, [by |-> by, end |-> "running", events |-> events])
+    /\ turns' = Append(turns, [by |-> by, end |-> "running", events |-> events, outlives |-> FALSE])
     /\ call' = "toHand"
 
 End(ending) == [turns EXCEPT ![Last].end = ending]
@@ -77,7 +84,7 @@ End(ending) == [turns EXCEPT ![Last].end = ending]
 RecordEvent ==
     /\ logged < MaxEvents
     /\ logged' = logged + 1
-    /\ UNCHANGED <<globalChat, turns, cursor, call, host, unsaved, ownTurns, messages, quits, heard,
+    /\ UNCHANGED <<cutOff, globalChat, turns, cursor, call, host, unsaved, ownTurns, messages, quits, heard,
                    toldTwice, refusals>>
 
 \* sendUpdate in apps/server/src/Updates.ts, with withLostNews.
@@ -88,7 +95,7 @@ SendUpdate ==
     /\ Last < MaxTurns
     /\ Start("update", Pending \cup (IF Mutant("DropOldNews") /\ Pending # {} THEN {} ELSE Owed))
     /\ cursor' = logged
-    /\ UNCHANGED <<globalChat, logged, host, unsaved, ownTurns, messages, quits, heard, toldTwice,
+    /\ UNCHANGED <<cutOff, globalChat, logged, host, unsaved, ownTurns, messages, quits, heard, toldTwice,
                    refusals>>
 
 YouWrite ==
@@ -98,7 +105,7 @@ YouWrite ==
     /\ messages' = messages + 1
     /\ Last < MaxTurns
     /\ Start("you", {})
-    /\ UNCHANGED <<globalChat, logged, cursor, host, unsaved, ownTurns, quits, heard, toldTwice,
+    /\ UNCHANGED <<cutOff, globalChat, logged, cursor, host, unsaved, ownTurns, quits, heard, toldTwice,
                    refusals>>
 
 \* The harness starts a Turn by itself, which Glass learns once it saves TurnStarted.
@@ -108,14 +115,14 @@ AgentStartsTurn ==
     /\ ownTurns' = ownTurns + 1
     /\ host' = "own"
     /\ unsaved' = Append(unsaved, "started")
-    /\ UNCHANGED <<globalChat, turns, logged, cursor, call, messages, quits, heard, toldTwice,
+    /\ UNCHANGED <<cutOff, globalChat, turns, logged, cursor, call, messages, quits, heard, toldTwice,
                    refusals>>
 
 \* dispatch in apps/server/src/ThreadTurns.ts saves the hand-over, then calls StartTurn.
 HandOver ==
     /\ call = "toHand"
     /\ call' = "going"
-    /\ UNCHANGED <<globalChat, turns, logged, cursor, host, unsaved, ownTurns, messages, quits, heard,
+    /\ UNCHANGED <<cutOff, globalChat, turns, logged, cursor, host, unsaved, ownTurns, messages, quits, heard,
                    toldTwice, refusals>>
 
 \* begin in apps/server/src/agentHost/turnLoop.ts takes the Turn, or refuses it with agentBusy.
@@ -130,13 +137,27 @@ HostAnswers ==
        ELSE /\ call' = "busy"
             /\ refusals' = refusals + 1
             /\ UNCHANGED <<host, heard, toldTwice>>
-    /\ UNCHANGED <<globalChat, turns, logged, cursor, unsaved, ownTurns, messages, quits>>
+    /\ UNCHANGED <<cutOff, globalChat, turns, logged, cursor, unsaved, ownTurns, messages, quits>>
 
 \* A Turn that was displaced meanwhile has ended, so the answer changes nothing.
 ReplyArrives ==
     /\ call \in {"accepted", "busy"}
     /\ call' = "none"
     /\ turns' = IF call = "busy" /\ turns[Last].by # "own" THEN End("undelivered") ELSE turns
+    /\ UNCHANGED <<cutOff, globalChat, logged, cursor, host, unsaved, ownTurns, messages, quits, heard,
+                   toldTwice, refusals>>
+
+\* deliveryLost in turnState.ts: the connection drops before the reply arrives, so Glass ends the Turn
+\* Cut off while the host may still run it. An Update to the Global chat keeps running instead.
+ReplyLost ==
+    /\ call \in {"accepted", "busy"}
+    /\ cutOff = 0
+    /\ ~Idle
+    /\ turns[Last].by # "own"
+    /\ ~(globalChat /\ turns[Last].by = "update")
+    /\ call' = "none"
+    /\ turns' = End("cutOff")
+    /\ cutOff' = IF call = "accepted" THEN Last ELSE 0
     /\ UNCHANGED <<globalChat, logged, cursor, host, unsaved, ownTurns, messages, quits, heard,
                    toldTwice, refusals>>
 
@@ -147,7 +168,8 @@ HostTurnEnds ==
     /\ unsaved = <<>>
     /\ host' = "none"
     /\ unsaved' = <<"ended">>
-    /\ UNCHANGED <<globalChat, turns, logged, cursor, call, ownTurns, messages, quits, heard,
+    /\ turns' = IF cutOff = 0 THEN turns ELSE [turns EXCEPT ![cutOff].outlives = cutOff < Last]
+    /\ UNCHANGED <<cutOff, globalChat, logged, cursor, call, ownTurns, messages, quits, heard,
                    toldTwice, refusals>>
 
 \* writeApplied in Transcripts.ts: the agent's own Turn displaces the running one.
@@ -157,16 +179,17 @@ SaveStarted ==
     /\ Last < MaxTurns
     /\ unsaved' = Tail(unsaved)
     /\ turns' = Append(IF Idle THEN turns ELSE End("undelivered"),
-                       [by |-> "own", end |-> "running", events |-> {}])
+                       [by |-> "own", end |-> "running", events |-> {}, outlives |-> FALSE])
     /\ call' = IF call = "toHand" THEN "none" ELSE call
-    /\ UNCHANGED <<globalChat, logged, cursor, host, ownTurns, messages, quits, heard, toldTwice,
+    /\ UNCHANGED <<cutOff, globalChat, logged, cursor, host, ownTurns, messages, quits, heard, toldTwice,
                    refusals>>
 
 SaveEnded ==
     /\ unsaved # <<>>
     /\ Head(unsaved) = "ended"
     /\ unsaved' = Tail(unsaved)
-    /\ turns' = End("finished")
+    /\ turns' = IF cutOff = 0 THEN End("finished") ELSE [turns EXCEPT ![cutOff].end = "finished"]
+    /\ cutOff' = 0
     /\ UNCHANGED <<globalChat, logged, cursor, call, host, ownTurns, messages, quits, heard, toldTwice,
                    refusals>>
 
@@ -179,12 +202,13 @@ GlassQuits ==
     /\ \E kept \in BOOLEAN :
            LET redelivers == globalChat /\ ~Idle /\ turns[Last].by = "update"
                waiting == ~Idle /\ call = "toHand"
-               hostHasIt == \/ host = "glass"
+               hostHasIt == \/ host = "glass" /\ cutOff = 0
                             \/ host = "own" /\ ~Idle /\ turns[Last].by = "own"
-                            \/ unsaved = <<"ended">>
+                            \/ unsaved = <<"ended">> /\ cutOff = 0
            IN
            /\ kept => ~globalChat /\ (Idle \/ waiting \/ hostHasIt)
            /\ host' = IF kept THEN host ELSE "none"
+           /\ cutOff' = IF kept THEN cutOff ELSE 0
            /\ unsaved' = IF kept THEN unsaved ELSE <<>>
            /\ call' = IF redelivers THEN "toHand" ELSE "none"
            /\ turns' = IF Idle \/ redelivers THEN turns
@@ -202,6 +226,7 @@ Next ==
     \/ HandOver
     \/ HostAnswers
     \/ ReplyArrives
+    \/ ReplyLost
     \/ HostTurnEnds
     \/ SaveStarted
     \/ SaveEnded
@@ -216,10 +241,12 @@ UndeliveredNewsIsOwed == 1..cursor \subseteq MayHaveHeard \cup Owed
 
 ToldOnceHeard == ~toldTwice
 
-\* Only an Event, a message, or the end of an earlier Turn of the agent's own gives Glass a reason to
-\* call again.
+\* Only an Event, a message, or the end of an earlier Turn of the agent's own or of a Cut off one gives
+\* Glass a reason to call again. A Cut off Turn counts by itself too: Glass can't tell whether the
+\* agent took it.
 BusyAgentLeftAlone ==
     refusals <= logged + messages + (IF ownTurns = 0 THEN 0 ELSE ownTurns - 1)
+                       + Cardinality({i \in Indexes : turns[i].outlives \/ turns[i].end = "cutOff"})
 
 RanSince(i) == \E j \in i + 1..Last : turns[j].end \in {"finished", "cutOff"}
 
@@ -230,6 +257,6 @@ SentAgainOnceFree ==
     /\ call = "none"
     /\ LastUpdate # 0
     /\ \/ turns[LastUpdate].end = "interrupted"
-       \/ turns[LastUpdate].end = "undelivered" /\ RanSince(LastUpdate)
+       \/ turns[LastUpdate].end = "undelivered" /\ (RanSince(LastUpdate) \/ OutlivedByPrevious(LastUpdate))
     => MaySend
 ==============================================================================
