@@ -37,7 +37,8 @@ import { Transcripts } from "../src/Transcripts"
 import { type FakeGitHub as StartedFakeGitHub, startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 import { removeGlassHome } from "./glassHome"
-import { testConfig, testServer } from "./testServer"
+import { testConfig } from "./testConfig"
+import { testServer } from "./testServer"
 import { useMigratedDatabase } from "./useMigratedDatabase"
 
 export type SeedServices =

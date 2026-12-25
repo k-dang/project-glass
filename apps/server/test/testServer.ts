@@ -1,17 +1,9 @@
-import { ConfigProvider, Layer } from "effect"
+import { Layer } from "effect"
 import { AgentRunners } from "../src/agentRunners"
 import { Checkouts } from "../src/Checkouts"
 import { GlassMcpTools } from "../src/mcp/server"
 import { serve } from "../src/server"
-import { ServerConfig } from "../src/ServerConfig"
 import { withCommands } from "./fixedSettings"
-
-export const testConfig = (env: Readonly<Record<string, string>>) =>
-  ServerConfig.layer.pipe(
-    Layer.provideMerge(
-      ConfigProvider.layer(ConfigProvider.fromEnvRecord({ GLASS_PORT: "0", ...env })),
-    ),
-  )
 
 export interface TestServerOptions {
   readonly agentRunners?: Parameters<typeof serve>[0] | undefined
