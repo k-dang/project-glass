@@ -149,7 +149,7 @@ const usePullRequestLook = (threadId: string) => {
 }
 
 const gapSentForAtom = Atom.family((_threadId: string) =>
-  Atom.make<string | null>(null).pipe(Atom.keepAlive),
+  Atom.make<ReadonlyArray<number>>([]).pipe(Atom.keepAlive),
 )
 
 const coverGapAtom = Atom.family((_threadId: string) =>
@@ -178,7 +178,7 @@ function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
 
   const leadId = thread.startedBy
 
-  if (sentFor === String(report.writtenAt.epochMilliseconds))
+  if (sentFor.includes(report.writtenAt.epochMilliseconds))
     return <output className="text-xs text-muted-foreground">Asked the Lead to cover it</output>
 
   return (
@@ -191,7 +191,7 @@ function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
         onClick={async () => {
           const exit = await send({ leadId, message: gapMessage(thread, report) })
 
-          if (Exit.isSuccess(exit)) setSentFor(String(report.writtenAt.epochMilliseconds))
+          if (Exit.isSuccess(exit)) setSentFor([...sentFor, report.writtenAt.epochMilliseconds])
         }}
       >
         <MessageSquareText aria-hidden />
@@ -550,19 +550,36 @@ export function ResultRow(props: { result: ThreadResult; onOpen: () => void }) {
   const { thread, report } = props.result
   const verdict = verdictOf(report)
 
+  const [, markLooked] = useLooked(thread.id, report)
+
   return (
-    <Button variant="bare" className={cn(leadRow, "items-start")} onClick={props.onOpen}>
-      <verdict.icon
-        aria-hidden
-        className={cn("mt-0.5 size-3.5 shrink-0", verdict.warns ? "text-modified" : "text-added")}
-      />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-medium">{thread.name}</span>
-        <span className="truncate text-xs text-muted-foreground">
-          {verdict.text}
-          {thread.issue !== null && ` · Issue ${thread.issue}`}
+    <div className="flex items-start gap-1">
+      <Button
+        variant="bare"
+        className={cn(leadRow, "min-w-0 flex-1 items-start")}
+        onClick={props.onOpen}
+      >
+        <verdict.icon
+          aria-hidden
+          className={cn("mt-0.5 size-3.5 shrink-0", verdict.warns ? "text-modified" : "text-added")}
+        />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-medium">{thread.name}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {verdict.text}
+            {thread.issue !== null && ` · Issue ${thread.issue}`}
+          </span>
         </span>
-      </span>
-    </Button>
+      </Button>
+      <Button
+        variant="ghost"
+        size="xs"
+        aria-label={`Looks good: ${thread.name}`}
+        title="Looks good"
+        onClick={markLooked}
+      >
+        <CircleCheck aria-hidden />
+      </Button>
+    </div>
   )
 }
