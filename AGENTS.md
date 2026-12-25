@@ -28,7 +28,8 @@ Before using ui-sdk (`@ui-sdk/react`, `@ui-sdk/core` in `apps/desktop`), read `a
 
 ## Tests
 
-- After a change, run the test files that cover it, or `pnpm test --since-last-run` in the app when you can't name them, then `pnpm check`, which includes the type check. CI runs the full suites and e2e on every PR, so leave those to it.
+- After a change, run the test files that cover it, or `pnpm test --since-last-run` in the app when you can't name them, then `pnpm check`, which includes the type check. CI runs the full suites and all of e2e on every PR, so leave those to it.
+- When you change a flow or wording that an e2e test covers (`apps/desktop/e2e/`), run that one file: `pnpm test:e2e e2e/review.test.ts`, which builds first.
 - Run an app's full suite locally only for what CI or `--since-last-run` misses: code that runs in a spawned bundle (`src/agentHost.ts`, the scripted hosts), files read from disk (`test/recordings/`), and Windows-specific behavior such as paths, processes and file locks, since CI runs on Linux.
 - Pass test arguments without `--`: `pnpm --filter @glass/server test src/Threads.test.ts`. After a `--`, Vitest ignores the file and flags and runs the whole suite.
 - Wait on the event, not on time: `until` (`apps/server/test/until.ts`) for a stream, and Testing Library's `waitFor` or the app's `test/eventually.ts` for the DOM or a file. They set the time limit, so don't add your own. Never assert elapsed time, and set product deadlines in success-path tests far above the test timeout.
