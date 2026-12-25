@@ -29,6 +29,7 @@ import { join } from "node:path"
 import { type HostEvent, ReviewBrief } from "../src/agentHost/protocol"
 import { DatabaseLive } from "../src/Database"
 import { reviewColumns } from "../src/reviewHosting"
+import { repositoryColumns } from "../src/threadRows"
 import { RecordJson, type SandboxRecord } from "../src/sandboxRecord"
 import type { serve } from "../src/server"
 import { SettingsStore } from "../src/SettingsStore"
@@ -70,15 +71,15 @@ export const seedThreads = (threads: ReadonlyArray<Thread>) =>
     const { directory } = yield* GlassHome
 
     for (const thread of threads) {
-      const folder = join(directory, "checkouts", thread.id)
+      const folder = thread.usersFolder?.path ?? join(directory, "checkouts", thread.id)
       mkdirSync(folder, { recursive: true })
 
       yield* sql`INSERT INTO thread ${sql.insert({
         id: thread.id,
         name: thread.name,
         sandbox_provider: "providerId" in thread.place ? thread.place.providerId : null,
-        owner: thread.checkout?.repository.owner ?? null,
-        repo: thread.checkout?.repository.repo ?? null,
+        ...repositoryColumns(thread.checkout?.repository ?? null),
+        users_folder: thread.usersFolder === null ? 0 : 1,
         base_branch: thread.checkout?.baseBranch ?? null,
         branch: thread.branch,
         harness: thread.harness,

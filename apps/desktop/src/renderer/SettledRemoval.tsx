@@ -58,7 +58,7 @@ export function SettledRemovalDialog() {
             ? "Remove 1 Settled Thread?"
             : `Remove ${threads.length} Settled Threads?`
         }
-        description="Glass removes each one, deleting its worktree or Sandbox and its transcript. Branches and their commits stay. It asks again before removing any with uncommitted changes."
+        description="Glass removes each one, deleting its worktree or Sandbox and its transcript. Branches, their commits and your own folders stay. It asks again before removing any with uncommitted changes."
         confirmLabel="Remove Threads"
         onConfirm={() => void remove(threads, false)}
         onCancel={() => setRemoval(null)}

@@ -4,6 +4,7 @@ import {
   parsePullRequestReference,
   type PullRequestRef,
   referenceText,
+  workplaceOf,
 } from "@glass/contracts"
 import { fuzzyScore } from "@ui-sdk/core/text-match"
 import {
@@ -383,10 +384,12 @@ function useJumps(onOpen: Destinations["onOpen"], onOpenThread: Destinations["on
 
   const threadRows: Array<Row> = []
 
-  for (const { id, name, branch, checkout, forReview } of threads) {
+  for (const thread of threads) {
+    const { id, name, branch, forReview } = thread
+
     if (forReview) continue
 
-    const repoKey = repositoryName(checkout?.repository)
+    const repoKey = repositoryName(workplaceOf(thread))
 
     threadRows.push({
       id: `thread:${id}`,

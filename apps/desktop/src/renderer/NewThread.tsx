@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
-import { type MessageInput, repositoryKey } from "@glass/contracts"
+import type { MessageInput, ThreadStart } from "@glass/contracts"
 import { useNavigate, useRouter } from "@tanstack/react-router"
 import { Data, Exit } from "effect"
 import { LoaderCircle } from "lucide-react"
@@ -55,7 +55,7 @@ function useRevisits() {
 type Start = Data.TaggedEnum<{
   Draft: {}
   Failed: { readonly problem: Problem }
-  Starting: { readonly sent: MessageInput; readonly key: string; readonly baseBranch: string }
+  Starting: { readonly sent: MessageInput; readonly startsIn: ThreadStart }
 }>
 
 const Start = Data.taggedEnum<Start>()
@@ -77,10 +77,9 @@ function useLeft() {
 }
 
 function Draft(props: { setup: Setup }) {
-  const { where, repository, baseBranch, input } = props.setup
+  const { where, repository, startsIn, input } = props.setup
   const navigate = useNavigate()
   const [composed, setComposed] = usePersistedComposer(newThreadComposer)
-  const key = repository === undefined ? undefined : repositoryKey(repository)
   const registry = useContext(RegistryContext)
 
   const commands = useAtomValue(
@@ -109,8 +108,7 @@ function Draft(props: { setup: Setup }) {
           setStart(
             Start.Starting({
               sent: message,
-              key: repositoryKey(checkout.repository),
-              baseBranch: checkout.baseBranch,
+              startsIn: checkout,
             }),
           ),
         ),
@@ -155,7 +153,7 @@ function Draft(props: { setup: Setup }) {
           <DitherGlow className="absolute inset-0 -z-10" />
           <div className="flex flex-1 flex-col items-center justify-end gap-2 px-6 pb-4 text-center">
             <h2 className="text-2xl font-semibold tracking-tight">What should we work on?</h2>
-            <p className="max-w-md text-sm text-muted-foreground">{where.describe(key)}</p>
+            <p className="max-w-md text-sm text-muted-foreground">{where.describe(repository)}</p>
           </div>
         </>
       ) : (
@@ -169,7 +167,7 @@ function Draft(props: { setup: Setup }) {
                 <TraceIcon>
                   <LoaderCircle className="animate-spin" />
                 </TraceIcon>
-                <TraceTitle>{where.starting(starting.key, starting.baseBranch)}</TraceTitle>
+                <TraceTitle>{where.starting(starting.startsIn)}</TraceTitle>
               </TraceLine>
             </Trace>
           </MessageGroup>
@@ -188,11 +186,7 @@ function Draft(props: { setup: Setup }) {
         recall={null}
         onStop={null}
         commands={commands}
-        fileSource={
-          repository === undefined || baseBranch === null
-            ? undefined
-            : { place: where.place, repository, baseBranch }
-        }
+        fileSource={startsIn === null ? undefined : { place: where.place, from: startsIn }}
         pickers={props.setup.pickers}
       >
         {starting === null && (

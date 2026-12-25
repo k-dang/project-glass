@@ -1,4 +1,5 @@
 import { Effect } from "effect"
+import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { gitIn, seedClone } from "../../server/test/desktopTests"
 import { GlassHome, type TestBackend } from "./testBackend"
@@ -10,6 +11,16 @@ interface Repository {
 
 export const checkoutPath = ({ repo }: Repository) =>
   Effect.map(GlassHome, ({ directory }) => join(directory, "repositories", repo))
+
+export const linkedFolder = (name: string): TestBackend => ({
+  setup: (client) =>
+    Effect.gen(function* () {
+      const { directory } = yield* GlassHome
+      const path = join(directory, "folders", name)
+      mkdirSync(path, { recursive: true })
+      yield* client.LinkLocalCheckout({ path })
+    }),
+})
 
 export const linkedCheckout = (
   repository: Repository,

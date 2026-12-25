@@ -245,8 +245,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListNewThreadCommands: ({ harness, place, repository, localSkills }) =>
         threads.newThreadCommands(harness, place, repository, localSkills),
       ListThreadCommands: ({ threadId }) => threads.commands(threadId),
-      SearchNewThreadFiles: ({ place, repository, baseBranch, query }) =>
-        threads.searchNewThreadFiles(place, repository, baseBranch, query),
+      SearchNewThreadFiles: ({ place, from, query }) =>
+        threads.searchNewThreadFiles(place, from, query),
       SearchThreadFiles: ({ threadId, query }) => threads.searchFiles(threadId, query),
       FindThreadFiles: ({ threadId, paths }) => threads.existingFiles(threadId, paths),
       GetThreadFile: ({ threadId, path }) => threads.file(threadId, path),
