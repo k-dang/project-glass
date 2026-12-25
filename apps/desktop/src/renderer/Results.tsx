@@ -47,7 +47,7 @@ const lookedAtAtom = Atom.family((threadId: string) =>
 
 const markOf = (report: ThreadReport) =>
   Predicate.isTagged(report, "Written")
-    ? String(report.report.writtenAt.epochMilliseconds)
+    ? `${report.report.writtenAt.epochMilliseconds}${report.outdated ? ":outdated" : ""}`
     : "no-report"
 
 const useLooked = (threadId: string, report: ThreadReport) => {
@@ -103,15 +103,21 @@ const lookedAtAllAtom = Atom.make((get) => (results: ReadonlyArray<ThreadResult>
 const newestFirst = (results: ReadonlyArray<ThreadResult>) =>
   results.toSorted((one, other) => writtenAt(other) - writtenAt(one))
 
-const latestPerIssue = (results: ReadonlyArray<ThreadResult>) =>
-  newestFirst(results).filter(
-    ({ thread }, index, all) =>
-      thread.issue === null ||
-      all.findIndex((other) => other.thread.issue === thread.issue) === index,
-  )
+export interface ResultToLookAt extends ThreadResult {
+  readonly onIssuePage: boolean
+}
 
-export const useResultsToLookAt = (threads: ReadonlyArray<Thread>) =>
-  useAtomValue(lookedAtAllAtom)(latestPerIssue(useResults(threads)))
+export const useResultsToLookAt = (
+  threads: ReadonlyArray<Thread>,
+): ReadonlyArray<ResultToLookAt> => {
+  const all = newestFirst(useResults(threads))
+  const shownOn = (issue: number) => all.find(({ thread }) => thread.issue === issue)?.thread.id
+
+  return useAtomValue(lookedAtAllAtom)(all).map((result) => ({
+    ...result,
+    onIssuePage: result.thread.issue !== null && shownOn(result.thread.issue) === result.thread.id,
+  }))
+}
 
 export const useLatestResult = (threads: ReadonlyArray<Thread>) =>
   newestFirst(useResults(threads)).at(0)
@@ -142,6 +148,10 @@ const usePullRequestLook = (threadId: string) => {
   return { pullRequest, look, attention }
 }
 
+const gapSentForAtom = Atom.family((_threadId: string) =>
+  Atom.make<string | null>(null).pipe(Atom.keepAlive),
+)
+
 const coverGapAtom = Atom.family((_threadId: string) =>
   backendRuntime.fn(({ leadId, message }: { leadId: string; message: string }) =>
     Backend.use((backend) =>
@@ -162,7 +172,7 @@ function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
   const result = useAtomValue(atom)
   const problem = settledProblem(result)
   const send = useAtomSet(atom, { mode: "promiseExit" })
-  const [sentFor, setSentFor] = useState<string | null>(null)
+  const [sentFor, setSentFor] = useAtom(gapSentForAtom(thread.id))
 
   if (thread.startedBy === null || report.unchecked.length === 0) return null
 

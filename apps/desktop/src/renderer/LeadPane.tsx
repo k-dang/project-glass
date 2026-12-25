@@ -256,7 +256,7 @@ function Home(props: LeadWork) {
               <ResultRow
                 result={result}
                 onOpen={() =>
-                  result.thread.issue === null
+                  result.thread.issue === null || !result.onIssuePage
                     ? void navigate({
                         to: "/threads/$threadId",
                         params: { threadId: result.thread.id },
