@@ -7,10 +7,12 @@ import {
   Draft,
   DraftNotFound,
   DraftsBlockReply,
+  type DraftToFind,
   type FileContents,
   type FollowedRepository,
   FileNotFound,
   FileTooLarge,
+  type FoundDraft,
   GitHubConnection,
   GitHubUnavailable,
   LinePlace,
@@ -78,6 +80,7 @@ import {
   ADD_DRAFT_MUTATION,
   DELETE_COMMENT_MUTATION,
   DRAFT_STATE_QUERY,
+  draftsMatching,
   toDrafts,
   UPDATE_DRAFT_MUTATION,
 } from "./drafts"
@@ -210,13 +213,22 @@ const pendingReviewLock = WriteLock.keyed("GitHubClient.pendingReview")
 const withPendingReview = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   pendingReviewLock.exclusive("reviews", effect)
 
+const TimeoutAdvice = Context.Reference<string>("@glass/server/TimeoutAdvice", {
+  defaultValue: () => "Reload before trying again.",
+})
+
+const withDraft = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  withPendingReview(Effect.provideService(effect, TimeoutAdvice, "Try again in a moment."))
+
 const withGitHubDeadline = Effect.timeoutOrElse({
   duration: "30 seconds",
   orElse: () =>
-    Effect.fail(
-      new GitHubUnavailable({
-        message: "GitHub took too long answering. Reload before trying again.",
-      }),
+    Effect.flatMap(TimeoutAdvice, (advice) =>
+      Effect.fail(
+        new GitHubUnavailable({
+          message: `GitHub took too long answering. ${advice}`,
+        }),
+      ),
     ),
 })
 
@@ -346,6 +358,9 @@ export class GitHubClient extends Context.Service<
       viewed: boolean,
     ) => Effect.Effect<void, StaleRevision | ConnectionError>
     readonly createDraft: (draft: NewDraft) => Effect.Effect<Draft, StaleRevision | ConnectionError>
+    readonly findDrafts: (
+      draft: DraftToFind,
+    ) => Effect.Effect<ReadonlyArray<FoundDraft>, ConnectionError>
     readonly updateDraft: (
       id: string,
       body: string,
@@ -683,15 +698,18 @@ export class GitHubClient extends Context.Service<
         )
       }
 
+      const reviewThreadNodes = (pullRequestId: string) =>
+        allNodes(
+          "PullRequestReviewThreads",
+          REVIEW_THREADS_QUERY,
+          GitHubReviewThread,
+          pullRequestId,
+        )
+
       const publishedCommentNodes = (pullRequestId: string) =>
         Effect.all(
           [
-            allNodes(
-              "PullRequestReviewThreads",
-              REVIEW_THREADS_QUERY,
-              GitHubReviewThread,
-              pullRequestId,
-            ),
+            reviewThreadNodes(pullRequestId),
             allNodes("PullRequestComments", COMMENTS_QUERY, GitHubComment, pullRequestId),
             allNodes("PullRequestReviews", REVIEWS_QUERY, GitHubReview, pullRequestId),
           ],
@@ -1111,7 +1129,11 @@ export class GitHubClient extends Context.Service<
           }),
           body: comment.body,
         })
-      }, withPendingReview)
+      }, withDraft)
+
+      const findDrafts = Effect.fn("GitHubClient.findDrafts")(function* (draft: DraftToFind) {
+        return draftsMatching(draft, yield* reviewThreadNodes(draft.pullRequestId))
+      }, withDraft)
 
       const draftState = Effect.fnUntraced(function* (id: string) {
         const { node } = yield* graphql({
@@ -1137,7 +1159,7 @@ export class GitHubClient extends Context.Service<
           response: MutationResponse,
           domainError: ({ type }) => (type === "NOT_FOUND" ? new DraftNotFound({ id }) : undefined),
         })
-      }, withPendingReview)
+      }, withDraft)
 
       const deleteComment = (id: string) =>
         graphql({
@@ -1161,7 +1183,7 @@ export class GitHubClient extends Context.Service<
       const deleteDraft = Effect.fn("GitHubClient.deleteDraft")(
         deletePending,
         Effect.asVoid,
-        withPendingReview,
+        withDraft,
       )
 
       const submitReview = Effect.fn("GitHubClient.submitReview")(function* (
@@ -1311,6 +1333,7 @@ export class GitHubClient extends Context.Service<
         repositoryDefaultBranch,
         setFileViewed,
         createDraft,
+        findDrafts,
         updateDraft,
         deleteDraft,
         submitReview,

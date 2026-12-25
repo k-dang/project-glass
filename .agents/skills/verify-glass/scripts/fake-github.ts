@@ -7,13 +7,19 @@ import {
 } from "../../../../apps/server/test/fakeGitHub.ts"
 import { VIEWER, wideFiles, wideTitle } from "../../../../apps/server/test/fakePullRequest.ts"
 
-export const FAKE_MODES = ["ok", "401", "500", "down", "busy-500"] as const
+export const FAKE_MODES = ["ok", "401", "500", "down", "busy-500", "lose-draft-replies"] as const
 
 const FakeMode = Schema.Literals(FAKE_MODES)
 
 export const isFakeMode = Schema.is(FakeMode)
 
 const decodeMode = Schema.decodeUnknownSync(FakeMode)
+
+const DRAFT_WRITES: ReadonlySet<string | undefined> = new Set([
+  "AddPullRequestReviewThread",
+  "UpdatePullRequestReviewComment",
+  "DeletePullRequestReviewComment",
+])
 
 const samples = [
   {
@@ -192,7 +198,11 @@ const startVerificationGitHub = Effect.fnUntraced(function* (modeFile: string) {
   return yield* startFakeGitHub({
     beforeRequest: (request, github) => {
       const mode = decodeMode(readFileSync(modeFile, "utf8").trim())
-      console.log(`${request.method} ${request.path} -> ${mode}`)
+      console.log(
+        [request.method, request.path, request.graphql?.operationName, "->", mode]
+          .filter((part) => part !== undefined)
+          .join(" "),
+      )
 
       const repository = repositoryOf(request)
 
@@ -213,6 +223,8 @@ const startVerificationGitHub = Effect.fnUntraced(function* (modeFile: string) {
           return 500
         case "down":
           return "disconnect"
+        case "lose-draft-replies":
+          return DRAFT_WRITES.has(request.graphql?.operationName) ? "lose-reply" : undefined
         case "busy-500":
           return repository?.[1] === "busy" &&
             (request.graphql?.operationName === "RepositoryPullRequests" ||

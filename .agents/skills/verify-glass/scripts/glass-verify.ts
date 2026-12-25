@@ -129,7 +129,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          js-click to frame times, long tasks, and CPU self time
   choose-folder <folder> | --cancel      answer the next "Choose folder…" pick with <folder>, or
                                          cancel it; a pick with nothing set is cancelled
-  fake-github <ok|401|500|down|busy-500> change what the run's fake GitHub answers (demo: ok or down)
+  fake-github <ok|401|500|down|busy-500|lose-draft-replies> change what the run's fake GitHub answers (demo: ok or down)
   fake-github comment                    queue a comment on Rate-limit the public API in a demo
   fake-model <hold|release>              pause or resume scripted agent replies in a demo
   kill-backend                           kill the backend process, as a crash would

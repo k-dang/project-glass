@@ -38,6 +38,7 @@ afterEach(() => {
 
 const draftStore = (...drafts: ReadonlyArray<Draft>) => {
   const creates: Array<ParkedCall<"CreateDraft">> = []
+  const finds: Array<ParkedCall<"FindDrafts">> = []
   const updates: Array<ParkedCall<"UpdateDraft">> = []
   const deletes: Array<ParkedCall<"DeleteDraft">> = []
   const submits: Array<ParkedCall<"SubmitReview">> = []
@@ -46,6 +47,7 @@ const draftStore = (...drafts: ReadonlyArray<Draft>) => {
 
   const registry = storeRegistry({
     CreateDraft: park(creates),
+    FindDrafts: park(finds),
     UpdateDraft: park(updates),
     DeleteDraft: park(deletes),
     SubmitReview: park(submits),
@@ -64,17 +66,23 @@ const draftStore = (...drafts: ReadonlyArray<Draft>) => {
     workspace,
     ids: drafts.map(({ id }) => id),
     creates,
+    finds,
     updates,
     deletes,
     submits,
     recorded,
-    made: () => creates.length + updates.length + deletes.length,
+    made: () => creates.length + finds.length + updates.length + deletes.length,
   }
 }
 
 const saved = Effect.succeed(
   new Draft({ id: "created", path: hi.path, place: hi.place, body: "Why" }),
 )
+
+const lost = Effect.fail(new GitHubUnavailable({ message: "Timed out" }))
+
+const failed = (store: DraftStore, key: string) =>
+  eventually(() => expect(store.view(key)?.feedback?.type).toBe("failed"))
 
 const save = (store: DraftStore, key: string, body: string) => {
   store.edit(key, body)
@@ -463,7 +471,7 @@ describe("DraftStore", () => {
 
     save(store, loaded!, "Hi!")
     ;(await next(updates)).answer(Effect.fail(new GitHubUnavailable({ message: "Down" })))
-    await eventually(() => expect(store.view(loaded!)?.feedback?.type).toBe("failed"))
+    await failed(store, loaded!)
 
     expect(await store.submit("approve", "")).toMatchObject({ type: "failed" })
     expect(store.submission()).toMatchObject({
@@ -569,4 +577,122 @@ describe("DraftStore", () => {
       expect(store.view(loaded!)?.body).toBe("Editable")
     },
   )
+
+  describe("after a lost reply", () => {
+    it("retries a creation without making a second Draft", async () => {
+      const { store, creates, finds, submits, made } = draftStore()
+      const key = start(store)
+
+      save(store, key, "Why")
+      ;(await next(creates)).answer(lost)
+      await failed(store, key)
+      store.save(key)
+
+      const find = await next(finds)
+      expect(find.payload).toMatchObject({ path: "greet.ts", side: "new", line: 2, body: "Why" })
+      find.answer(Effect.succeed([{ id: "created", body: "Why" }]))
+      await eventually(() => expect(store.view(key)?.feedback).toEqual({ type: "draft" }))
+      expect(made()).toBe(0)
+
+      const submitting = store.submit("comment", "")
+
+      ;(await next(submits)).answer(Effect.void)
+      expect(await submitting).toEqual({ type: "submitted", published: 1 })
+    })
+
+    it("deletes a created Draft with its card, holding the Review until it is gone", async () => {
+      const { store, creates, finds, deletes, submits } = draftStore()
+      const key = start(store)
+
+      save(store, key, "Why")
+      ;(await next(creates)).answer(lost)
+      await failed(store, key)
+      store.remove(key)
+
+      const submitting = store.submit("comment", "")
+
+      ;(await next(finds)).answer(Effect.succeed([{ id: "created", body: "Why" }]))
+      const deletion = await next(deletes)
+      expect(deletion.payload).toEqual({ id: "created" })
+      expect(submits).toHaveLength(0)
+      deletion.answer(Effect.void)
+      ;(await next(submits)).answer(Effect.void)
+
+      expect(await submitting).toEqual({ type: "submitted", published: 0 })
+    })
+
+    it("sends text changed back to its saved version before submitting", async () => {
+      const {
+        store,
+        updates,
+        submits,
+        ids: [loaded],
+      } = draftStore(hi)
+
+      save(store, loaded!, "Hi!")
+      ;(await next(updates)).answer(lost)
+      await failed(store, loaded!)
+      store.edit(loaded!, "Hi")
+      expect(store.view(loaded!)?.feedback).toEqual({ type: "unsaved" })
+
+      const submitting = store.submit("comment", "")
+      const update = await next(updates)
+      expect(update.payload).toEqual({ id: loaded, body: "Hi" })
+      expect(submits).toHaveLength(0)
+      update.answer(Effect.void)
+      ;(await next(submits)).answer(Effect.void)
+
+      expect(await submitting).toEqual({ type: "submitted", published: 1 })
+    })
+
+    it("puts back a deleted Draft whose text is typed again before submitting", async () => {
+      const {
+        store,
+        creates,
+        updates,
+        deletes,
+        submits,
+        ids: [loaded],
+      } = draftStore(hi)
+
+      save(store, loaded!, "")
+      ;(await next(deletes)).answer(lost)
+      await failed(store, loaded!)
+      store.edit(loaded!, "Hi")
+
+      const submitting = store.submit("comment", "")
+
+      ;(await next(updates)).answer(Effect.fail(new DraftNotFound({ id: loaded! })))
+      const create = await next(creates)
+      expect(create.payload).toMatchObject({ body: "Hi" })
+      expect(submits).toHaveLength(0)
+      create.answer(Effect.succeed(hi))
+      ;(await next(submits)).answer(Effect.void)
+
+      expect(await submitting).toEqual({ type: "submitted", published: 1 })
+    })
+
+    it("gives two cards with the same text a Draft each when both look at once", async () => {
+      const { store, creates, finds } = draftStore()
+
+      store.add("greet.ts", "new", 2, "Why")
+      store.add("greet.ts", "new", 2, "Why")
+
+      const [one, two] = store.views().map(({ key }) => key)
+
+      ;(await next(creates)).answer(lost)
+      ;(await next(creates)).answer(lost)
+      await failed(store, one!)
+      await failed(store, two!)
+      store.save(one!)
+      store.save(two!)
+
+      const finding = [await next(finds), await next(finds)]
+
+      for (const find of finding) find.answer(Effect.succeed([{ id: "only", body: "Why" }]))
+
+      expect((await next(creates)).payload).toMatchObject({ body: "Why" })
+      expect(creates).toHaveLength(0)
+    })
+  })
 })

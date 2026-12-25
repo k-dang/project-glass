@@ -36,7 +36,7 @@ interface FakeGraphQLError {
   readonly message: string
 }
 
-type FakeFailure = number | "disconnect"
+type FakeFailure = number | "disconnect" | "lose-reply"
 
 const PullRequestVariables = Schema.Struct({
   owner: Schema.String,
@@ -552,7 +552,9 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
           (Effect.isEffect(decided) ? yield* decided : decided) ??
           (failing === -1 ? undefined : failures.splice(failing, 1)[0]?.failure)
 
-        if (failure === "disconnect") {
+        if (failure === "lose-reply") yield* route
+
+        if (failure === "disconnect" || failure === "lose-reply") {
           NodeHttpServerRequest.toIncomingMessage(request).socket.destroy()
 
           return HttpServerResponse.empty()
