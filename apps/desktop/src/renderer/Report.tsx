@@ -11,8 +11,6 @@ import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { ChevronRight, CircleCheck, CircleDashed, FileQuestion } from "lucide-react"
 import { type ReactNode, useState } from "react"
-import { Link } from "@tanstack/react-router"
-import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Age } from "./age"
@@ -33,19 +31,17 @@ const pictureAtom = Atom.family((id: string) =>
 
 const SIDES = { before: "Before", after: "After" } as const
 
-export const verdictOf = (report: ThreadReport, head?: string) =>
+export const verdictOf = (report: ThreadReport) =>
   Match.valueTags(report, {
     NoReport: () => ({ text: "No Report", warns: true, icon: FileQuestion }),
-    Written: ({ report: { unchecked, commit } }) =>
-      head !== undefined && commit !== head
-        ? { text: "Report is for another commit", warns: true, icon: CircleDashed }
-        : unchecked.length === 0
-          ? { text: "No gaps flagged", warns: false, icon: CircleCheck }
-          : {
-              text: `${plural(unchecked.length, "thing")} not checked`,
-              warns: true,
-              icon: CircleDashed,
-            },
+    Written: ({ report: { unchecked } }) =>
+      unchecked.length === 0
+        ? { text: "No gaps flagged", warns: false, icon: CircleCheck }
+        : {
+            text: `${plural(unchecked.length, "thing")} not checked`,
+            warns: true,
+            icon: CircleDashed,
+          },
   })
 
 function Picture(props: {
@@ -166,8 +162,8 @@ function Claims(props: { report: WrittenReport }) {
   )
 }
 
-function Verdict(props: { report: ThreadReport; head?: string | undefined; children?: ReactNode }) {
-  const verdict = verdictOf(props.report, props.head)
+function Verdict(props: { report: ThreadReport; children?: ReactNode }) {
+  const verdict = verdictOf(props.report)
 
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -185,27 +181,20 @@ function Verdict(props: { report: ThreadReport; head?: string | undefined; child
   )
 }
 
-export function ReportSummary(props: { report: ThreadReport; head?: string | undefined }) {
-  const { report, head } = props
+export function ReportSummary(props: { report: ThreadReport }) {
+  const { report } = props
 
   return (
     <section aria-label="Report" className="flex flex-col gap-3 text-sm">
       {Predicate.isTagged(report, "Written") ? (
         <>
-          {head === undefined
-            ? report.outdated && (
-                <p className="text-xs text-pretty text-modified">
-                  Outdated: written before the branch's latest commits.
-                </p>
-              )
-            : report.report.commit !== head && (
-                <p className="text-xs text-pretty text-modified">
-                  Written at <ShortSha sha={report.report.commit} />, not at the PR's head{" "}
-                  <ShortSha sha={head} />.
-                </p>
-              )}
+          {report.outdated && (
+            <p className="text-xs text-pretty text-modified">
+              Outdated: written before the branch's latest commits.
+            </p>
+          )}
           <p className="whitespace-pre-wrap text-pretty break-words">{report.report.changed}</p>
-          <Verdict report={report} head={head}>
+          <Verdict report={report}>
             <span className="text-xs text-muted-foreground">
               Report at <ShortSha sha={report.report.commit} /> ·{" "}
               <Age at={report.report.writtenAt} className="" />
@@ -227,18 +216,6 @@ export function ReportSummary(props: { report: ThreadReport; head?: string | und
 
 export const useThreadReport = (threadId: string) =>
   Option.getOrNull(AsyncResult.value(useAtomValue(threadReportAtom(threadId))))
-
-export function ThreadReportCard(props: { threadId: string }) {
-  const report = useThreadReport(props.threadId)
-
-  return (
-    report !== null && (
-      <div className="rounded-lg border bg-card px-4 py-3">
-        <ReportSummary report={report} />
-      </div>
-    )
-  )
-}
 
 export function ThreadReportChip(props: { threadId: string }) {
   const report = useThreadReport(props.threadId)
@@ -268,45 +245,5 @@ export function ThreadReportChip(props: { threadId: string }) {
         </Popover>
       </div>
     </div>
-  )
-}
-
-export function PullRequestReportChip(props: { threadId: string; head: string }) {
-  const report = useThreadReport(props.threadId)
-
-  if (report === null) return null
-
-  const verdict = verdictOf(report, props.head)
-
-  return (
-    <Popover>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="outline"
-            size="xs"
-            className="h-6 gap-1 rounded-full px-2 text-xs font-normal text-foreground"
-          />
-        }
-      >
-        <verdict.icon
-          aria-hidden
-          className={cn("size-3.5", verdict.warns ? "text-modified" : "text-added")}
-        />
-        {Predicate.isTagged(report, "Written") && report.report.commit === props.head
-          ? `Report · ${verdict.text}`
-          : verdict.text}
-      </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[70vh] w-96 gap-3 overflow-y-auto p-4">
-        <ReportSummary report={report} head={props.head} />
-        <Link
-          to="/threads/$threadId"
-          params={{ threadId: props.threadId }}
-          className="text-xs text-info hover:underline"
-        >
-          Open the Thread that wrote it
-        </Link>
-      </PopoverContent>
-    </Popover>
   )
 }

@@ -742,7 +742,7 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
             : "contents"
         }
       >
-        {props.place === "thread" && <ThreadReportChip threadId={thread.id} />}
+        <ThreadReportChip threadId={thread.id} />
         <ThreadAgentStatuses threadId={thread.id} />
         {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
         {readOnly !== null ? (

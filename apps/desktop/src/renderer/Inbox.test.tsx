@@ -711,7 +711,11 @@ const reportOf = async (head: string, report: Report | null) => {
   )
   await screen.findByRole("heading", { name: thread.name })
 
-  return within(await within(articleOf(thread.name)).findByRole("region", { name: "Report" }))
+  await userEvent.click(
+    await within(articleOf(thread.name)).findByRole("button", { name: /Report|No Report/ }),
+  )
+
+  return within(await screen.findByRole("region", { name: "Report" }))
 }
 
 it("leads a failed Thread's Report with what changed, then what it did not check, and marks it outdated once the branch moved on", async () => {
@@ -763,5 +767,5 @@ it("says when a Thread with changes finished without a Report, and shows none fo
     "/inbox",
   )
   await screen.findByRole("heading", { name: thread.name })
-  expect(within(articleOf(thread.name)).queryByRole("region", { name: "Report" })).toBeNull()
+  expect(within(articleOf(thread.name)).queryByRole("button", { name: /Report/ })).toBeNull()
 })
