@@ -22,6 +22,7 @@ import { Mark } from "./leadMark"
 import { Link } from "@tanstack/react-router"
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible"
 import { ReportSummary } from "./Report"
+import { ResultCard } from "./Results"
 
 const participantsAtom = Atom.make((get) => {
   const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => [])
@@ -85,26 +86,16 @@ export function LeadUpdate(
             if (report)
               return (
                 <li key={id}>
-                  <Collapsible>
-                    <CollapsibleTrigger
-                      className={`group flex items-center gap-1 text-left text-xs hover:underline ${Predicate.isTagged(report, "Written") ? "text-info" : "text-modified"}`}
-                    >
-                      <ChevronRight
-                        aria-hidden
-                        className="size-3.5 shrink-0 group-data-open:rotate-90"
-                      />
-                      {Predicate.isTagged(report, "Written") ? "Report" : "No Report"} ·{" "}
-                      {participant?.name ?? event.name}
-                      {participant?.issue != null && " · Issue " + participant.issue}
-                      {Predicate.isTagged(report, "Written") && report.outdated && (
-                        <span className="text-modified"> · Outdated</span>
-                      )}
-                    </CollapsibleTrigger>
-                    <CollapsibleContent className="mt-2 flex flex-col gap-2 border-l-2 border-info/40 pl-3">
-                      {link}
+                  {participant === undefined ? (
+                    <div className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+                      <span className="text-xs text-muted-foreground">
+                        {event.name} · {eventText(event)}
+                      </span>
                       <ReportSummary report={report} />
-                    </CollapsibleContent>
-                  </Collapsible>
+                    </div>
+                  ) : (
+                    <ResultCard thread={participant} report={report} />
+                  )}
                 </li>
               )
 

@@ -36,6 +36,7 @@ import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPul
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { issueName, issueThreadsLabel, type LeadThread, leadRow, ThreadLines } from "./Leads"
 import { usePreloadOnHover } from "./preloadPullRequest"
+import { IssueSteps, ResultRow, useResultsToLookAt } from "./Results"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import {
   finishedLook,
@@ -214,6 +215,7 @@ function Home(props: LeadWork) {
   const openPullRequests = useAtomValue(leadPullRequestsAtom)(issues, started).filter(isOpen)
   const working = started.filter(({ id }) => isBusy(standingOf(id)))
   const titleOf = (number: number | null) => issues.find((issue) => issue.number === number)?.title
+  const navigate = useNavigate()
 
   const counts: Record<LeadPage, string> = {
     issues: `${issues.filter(({ standing }) => !Predicate.isTagged(standing, "Done")).length} open`,
@@ -222,7 +224,13 @@ function Home(props: LeadWork) {
     notes: String(notes.length),
   }
 
-  const quiet = asks.length === 0 && openPullRequests.length === 0 && working.length === 0
+  const results = useResultsToLookAt(started)
+
+  const quiet =
+    asks.length === 0 &&
+    results.length === 0 &&
+    openPullRequests.length === 0 &&
+    working.length === 0
 
   const pages = pageOrder.map((page) => {
     const { label, icon: Icon } = leadPages[page]
@@ -241,6 +249,25 @@ function Home(props: LeadWork) {
   return (
     <>
       <NeedsYou {...props} titleOf={titleOf} />
+      {results.length > 0 && (
+        <Group label="Results to look at" count={results.length}>
+          {results.map((result) => (
+            <li key={result.thread.id}>
+              <ResultRow
+                result={result}
+                onOpen={() =>
+                  result.thread.issue === null || !result.onIssuePage
+                    ? void navigate({
+                        to: "/threads/$threadId",
+                        params: { threadId: result.thread.id },
+                      })
+                    : show({ page: "issues", issue: result.thread.issue })
+                }
+              />
+            </li>
+          ))}
+        </Group>
+      )}
       {openPullRequests.length > 0 && (
         <Group
           label="Pull requests"
@@ -413,6 +440,7 @@ function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlac
   const threads = started.filter((thread) => thread.issue === issue.number)
   const pullRequests = useAtomValue(leadPullRequestsAtom)([issue], threads)
   const title = useRef<HTMLHeadingElement>(null)
+  const standingOf = useAtomValue(standingsAtom)
 
   useEffect(() => {
     if (place.page === "issues") title.current?.scrollIntoView({ block: "nearest" })
@@ -428,10 +456,16 @@ function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlac
           <StandingIcon look={look} />
           {ask === null ? group : `${group} · ${ask}`}
         </p>
-        <div className="text-muted-foreground">
-          <ThreadMarkdown text={issue.description} leadText />
-        </div>
       </div>
+      <IssueSteps
+        threads={threads}
+        working={threads.some(({ id }) => isBusy(standingOf(id)))}
+        asked={
+          <div className="text-muted-foreground">
+            <ThreadMarkdown text={issue.description} leadText />
+          </div>
+        }
+      />
       {pullRequests.length > 0 && (
         <Part label="Pull requests">
           <ul aria-label={`Pull requests of Issue ${issue.number}`} className="flex flex-col">

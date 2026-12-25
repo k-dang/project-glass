@@ -1,4 +1,4 @@
-import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomSet, useAtomSubscribe, useAtomValue } from "@effect/atom-react"
 import {
   type BackgroundTask,
   type Thread,
@@ -56,6 +56,7 @@ import {
   openPane,
   type Pane,
   paneId,
+  requestedPaneAtom,
   selectPane,
   shownPane,
   type SidePanelState,
@@ -368,6 +369,19 @@ const OpenThread = memo(function OpenThread(props: {
 
     setPanel((current) => openPane(current, next))
   }
+
+  const requestPane = useAtomSet(requestedPaneAtom(thread.id))
+
+  useAtomSubscribe(
+    requestedPaneAtom(thread.id),
+    (requested) => {
+      if (requested === null) return
+
+      requestPane(null)
+      setPanel((current) => openPane(current, requested))
+    },
+    { immediate: true },
+  )
 
   if (background && panel.panes.some(({ kind }) => kind === "browser"))
     setPanel(closePane(panel, "browser"))
@@ -725,7 +739,7 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
             : "contents"
         }
       >
-        {props.place === "thread" && <ThreadReportChip threadId={thread.id} />}
+        <ThreadReportChip threadId={thread.id} />
         <ThreadAgentStatuses threadId={thread.id} />
         {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
         {readOnly !== null ? (

@@ -21,7 +21,7 @@ import { plural } from "./plural"
 import { ShortSha } from "./shortSha"
 import { threadColumn } from "./threadColumn"
 
-const threadReportAtom = Atom.family((threadId: string) =>
+export const threadReportAtom = Atom.family((threadId: string) =>
   watchBackend((backend) => backend.WatchThreadReport({ threadId })),
 )
 
@@ -31,7 +31,7 @@ const pictureAtom = Atom.family((id: string) =>
 
 const SIDES = { before: "Before", after: "After" } as const
 
-const verdictOf = (report: ThreadReport) =>
+export const verdictOf = (report: ThreadReport) =>
   Match.valueTags(report, {
     NoReport: () => ({ text: "No Report", warns: true, icon: FileQuestion }),
     Written: ({ report: { unchecked } }) =>
@@ -44,7 +44,12 @@ const verdictOf = (report: ThreadReport) =>
           },
   })
 
-function Picture(props: { id: string; label: string; viewer: ImageViewerController }) {
+function Picture(props: {
+  id: string
+  label: string
+  viewer: ImageViewerController
+  small?: boolean | undefined
+}) {
   const picture = useAtomValue(pictureAtom(props.id))
 
   const src = Option.match(AsyncResult.value(picture), {
@@ -55,7 +60,12 @@ function Picture(props: { id: string; label: string; viewer: ImageViewerControll
   return (
     <figure className="flex flex-col gap-1">
       {src === null ? (
-        <span className="block h-28 w-44 rounded-md border bg-muted" />
+        <span
+          className={cn(
+            "block rounded-md border bg-muted",
+            props.small ? "h-20 w-32" : "h-28 w-44",
+          )}
+        />
       ) : (
         <DialogTrigger
           controller={props.viewer}
@@ -67,7 +77,10 @@ function Picture(props: { id: string; label: string; viewer: ImageViewerControll
             src={src}
             alt=""
             decoding="async"
-            className="h-28 w-44 rounded-md border object-cover object-top"
+            className={cn(
+              "rounded-md border object-cover object-top",
+              props.small ? "h-20 w-32" : "h-28 w-44",
+            )}
           />
         </DialogTrigger>
       )}
@@ -76,13 +89,17 @@ function Picture(props: { id: string; label: string; viewer: ImageViewerControll
   )
 }
 
-function Pictures(props: { claim: CheckedClaim; viewer: ImageViewerController }) {
+export function Pictures(props: {
+  claim: CheckedClaim
+  viewer: ImageViewerController
+  small?: boolean | undefined
+}) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       {picturesOf(props.claim).map(({ side, id }, index) => (
         <div key={id} className="flex items-center gap-3">
           {index > 0 && <ChevronRight aria-hidden className="size-4 text-muted-foreground" />}
-          <Picture id={id} label={SIDES[side]} viewer={props.viewer} />
+          <Picture id={id} label={SIDES[side]} viewer={props.viewer} small={props.small} />
         </div>
       ))}
     </div>
@@ -199,18 +216,6 @@ export function ReportSummary(props: { report: ThreadReport }) {
 
 export const useThreadReport = (threadId: string) =>
   Option.getOrNull(AsyncResult.value(useAtomValue(threadReportAtom(threadId))))
-
-export function ThreadReportCard(props: { threadId: string }) {
-  const report = useThreadReport(props.threadId)
-
-  return (
-    report !== null && (
-      <div className="rounded-lg border bg-card px-4 py-3">
-        <ReportSummary report={report} />
-      </div>
-    )
-  )
-}
 
 export function ThreadReportChip(props: { threadId: string }) {
   const report = useThreadReport(props.threadId)

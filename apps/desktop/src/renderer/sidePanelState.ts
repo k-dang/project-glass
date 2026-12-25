@@ -1,4 +1,5 @@
 import { type PullRequestRef, referenceKey } from "@glass/contracts"
+import { Atom } from "effect/reactivity"
 
 export type Pane =
   | { readonly kind: "picker" }
@@ -56,3 +57,5 @@ export const openPane = (panel: SidePanelState, pane: Pane): SidePanelState => {
 
 export const togglePanel = (panel: SidePanelState): SidePanelState =>
   panel.panes.length === 0 ? openPane(panel, { kind: "picker" }) : { ...panel, open: !panel.open }
+
+export const requestedPaneAtom = Atom.family((_threadId: string) => Atom.make<Pane | null>(null))
