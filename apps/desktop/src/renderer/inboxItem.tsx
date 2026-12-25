@@ -26,7 +26,7 @@ import { fileName } from "./fileName"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { Mark } from "./leadMark"
 import { ago } from "./age"
-import { requestNames } from "./standing"
+import { issueLook, requestNames } from "./standing"
 import { turnEndingLooks } from "./status"
 import { repositoryName } from "./threadsArea"
 
@@ -88,12 +88,7 @@ const reasonsOf = (item: InboxItem): ReadonlyArray<Reason> =>
             TurnFinished: ({ ended }) => [turnEndingLooks[ended.ending._tag]],
           }),
         ),
-      Issue: ({ reason }) => [
-        Match.valueTags(reason, {
-          NeedsYou: ({ what }) => ({ label: what, tone: "text-modified" }),
-          Stalled: () => ({ label: "Stalled", tone: "text-deleted" }),
-        }),
-      ],
+      Issue: ({ reason }) => [issueLook(reason)],
       AgentInput: ({ type }) => [{ label: labels[type], tone: "text-modified" }],
       CheckIn: () => [{ label: "Check-in", tone: "text-modified" }],
       OutsideAgentRequest: () => [{ label: "Outside agent", tone: "text-modified" }],

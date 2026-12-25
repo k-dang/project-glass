@@ -36,6 +36,7 @@ import { cn } from "cn"
 import {
   type ComponentProps,
   createContext,
+  Fragment,
   memo,
   type ReactNode,
   type RefObject,
@@ -101,6 +102,7 @@ import {
   isBusy,
   markerOf,
   pullRequestsLook,
+  stalledLook,
   StandingIcon,
   standingsAtom,
   threadsWithStandingAtom,
@@ -766,21 +768,26 @@ function LeadRow(
   const renaming = useIsRenaming(lead.id)
   const summaryId = useId()
   const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
-  const askCount = useAtomValue(leadRequestsAtom(lead.id), ({ asks }) => asks.length)
-  const needing = askCount + Number(marker === waitingLook)
+  const stalled = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.stalled.length)
+  const waiting = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.waiting)
+  const needing = waiting + Number(marker === waitingLook)
 
   const working = useAtomValue(standingsAtom, (standingOf) =>
     started.reduce((count, { id }) => count + Number(isBusy(standingOf(id))), 0),
   )
 
-  const counts = [needing > 0 && `${needing} waiting on you`, working > 0 && `${working} working`]
-    .filter(Boolean)
-    .join(" · ")
+  const counts = [
+    { count: needing, label: "waiting on you", look: waitingLook },
+    { count: stalled, label: "stalled", look: stalledLook },
+    { count: working, label: "working", look: workingLook },
+  ].filter(({ count }) => count > 0)
 
   const ownMarker =
-    marker === waitingLook || (needing > 0 && marker === turnEndingLooks.Done) ? null : marker
+    marker === waitingLook || (needing + stalled > 0 && marker === turnEndingLooks.Done)
+      ? null
+      : marker
 
-  const look = ownMarker ?? (needing > 0 ? waitingLook : working > 0 ? workingLook : null)
+  const look = ownMarker ?? counts[0]?.look ?? null
 
   const fold = () =>
     setFolded((current) => {
@@ -837,10 +844,18 @@ function LeadRow(
             )}
           </div>
           <span id={summaryId} className="truncate text-xs text-muted-foreground tabular-nums">
-            {counts !== "" && ownMarker !== null && (
+            {counts.length > 0 && ownMarker !== null && (
               <span className="sr-only">{ownMarker.label} </span>
             )}
-            {counts || (ownMarker?.label ?? "All quiet")}
+            {counts.map(({ count, label, look: counted }, index) => (
+              <Fragment key={label}>
+                {index > 0 && " · "}
+                <span
+                  className={cn(counted === stalledLook && counted.tone)}
+                >{`${count} ${label}`}</span>
+              </Fragment>
+            ))}
+            {counts.length === 0 && (ownMarker?.label ?? "All quiet")}
           </span>
         </div>
         {look !== null && <StandingIcon look={look} />}
