@@ -21,7 +21,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { SqlClient } from "effect/sql"
-import type { Branch, EndedPullRequest } from "./github/branchPullRequests"
+import type { Branch, EndedPullRequest, OpenPullRequest } from "./github/branchPullRequests"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { type IssuePullRequest, Issues } from "./Issues"
@@ -103,6 +103,25 @@ const byThread = (saved: Saved) => Arr.groupBy(saved.values(), ({ threadId }) =>
 
 const openOn = (mirror: Mirror, { repository, branch }: Branch) =>
   mirrorOf(mirror, repository)?.pullRequests.find((pr) => pr.headBranch === branch)
+
+const changedSince = (
+  mirror: Mirror | undefined,
+  { repository, branch }: Branch,
+  open: ReadonlyArray<OpenPullRequest>,
+) => {
+  const mirrored = mirror === undefined ? undefined : mirrorOf(mirror, repository)
+  const known = (mirrored?.pullRequests ?? []).filter((pr) => pr.headBranch === branch)
+
+  return (
+    known.length !== open.length ||
+    open.some(
+      ({ number, updatedAt }) =>
+        !known.some(
+          (pr) => pr.ref.number === number && DateTime.Equivalence(pr.updatedAt, updatedAt),
+        ),
+    )
+  )
+}
 
 interface Lookup extends Branch {
   readonly threadId: string
@@ -298,9 +317,43 @@ export class ThreadPullRequests extends Context.Service<
       } | null>(null)
 
       const afterTurn = (threadId: string) =>
-        threads.followBranch(threadId).pipe(
-          Effect.flatMap((head) => (Option.isSome(head) ? lists.refreshSoon : Effect.void)),
-          Effect.catchCause((cause) => warn("Couldn't read a Thread's branch", cause)),
+        Effect.gen(function* () {
+          if (Option.isNone(yield* threads.followBranch(threadId))) return
+
+          const latest = yield* Stream.zipLatest(threads.watch(), threads.visitedBranches()).pipe(
+            Stream.runHead,
+          )
+
+          if (Option.isNone(latest)) return
+
+          const [current, visited] = latest.value
+          const thread = current.find(({ id }) => id === threadId)
+
+          if (thread === undefined) return
+
+          const known = byThread(yield* Ref.get(saved))[threadId] ?? []
+          const { branch: checkedOut, checkout } = thread
+
+          const branches = [
+            ...branchesOf(thread, visited, known),
+            ...(checkout !== null && checkedOut === checkout.baseBranch
+              ? [{ repository: checkout.repository, branch: checkedOut }]
+              : []),
+          ]
+
+          const open = yield* github.openBranchPullRequests(branches)
+          const mirrored = yield* mirror.saved
+
+          const changed = branches.some((branch, index) => {
+            const found = open[index] ?? null
+
+            return found !== null && changedSince(mirrored, branch, found)
+          })
+
+          if (changed) yield* lists.refreshSoon
+        }).pipe(
+          Effect.provideService(BackgroundGitHubRequest, true),
+          Effect.catchCause((cause) => warn("Couldn't check a Thread's branch for its PR", cause)),
           withUnit("ThreadPullRequests.afterTurn"),
         )
 
