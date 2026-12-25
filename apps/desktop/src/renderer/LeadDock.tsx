@@ -25,7 +25,7 @@ import { threadColumn } from "./threadColumn"
 import { useSelectedKey } from "./useSelectedKey"
 
 const issueDraftAtom = Atom.family((_askKey: string) =>
-  Atom.make<string | null>(null).pipe(Atom.keepAlive),
+  Atom.make<{ text: string; since: number } | null>(null).pipe(Atom.keepAlive),
 )
 
 const sentIssueAnswerAtom = Atom.family((_askKey: string) =>
@@ -51,10 +51,10 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
   const [saved, save] = useAnswerDraft(askKey)
   const [shared, share] = useAtom(issueDraftAtom(askKey))
   const [sent, setSent] = useAtom(sentIssueAnswerAtom(askKey))
-  const typed = shared ?? saved.text[0] ?? ""
+  const typed = (shared?.since === since ? shared.text : saved.text[0]) ?? ""
 
   const type = (text: string) => {
-    share(text)
+    share({ text, since })
     save({ chosen: [], text: [text] })
   }
 
