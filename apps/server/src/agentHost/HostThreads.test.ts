@@ -842,7 +842,10 @@ it.effect("keeps the harness's own Turn running when it refuses Glass's Turn", (
 
     const refused = yield* threads.startTurn("a", "turn-1", go, defaults).pipe(Effect.flip)
 
-    assert.equal(refused.message, "The Thread is still working on a Turn.")
+    assert.deepInclude(refused, {
+      message: "The Thread is still working on a Turn.",
+      agentBusy: true,
+    })
     assert.deepStrictEqual(yield* SubscriptionRef.get(threads.runningTurns), new Map([["a", own]]))
   }).pipe(Effect.scoped),
 )

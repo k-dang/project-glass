@@ -17,6 +17,7 @@ A running Turn has one phase, saved in `thread_turn.phase`: `sent` (Glass saved 
 | `OrdinaryTurnsEnd` | A running Turn that doesn't redeliver is always on the host, being delivered, or has its end waiting in the journal. | The Thread shows "running" forever and every message you send only queues. |
 | `StoppedTurnsEnd` | A Turn you are stopping is always on the host, being delivered, or has its end waiting in the journal. | The Turn you stopped stays running, or runs again after a restart. |
 | `SentTurnsGetDelivered` | A sent Turn is always being delivered, or, after its agent host refused it, waits for Glass to restart. | An Update to the Global chat whose host went away stays sent and never reaches the agent until Glass restarts. |
+| `TurnedAwaySaysSo` | A Turn the busy agent refused, or its own Turn displaced, ends marked `undelivered`, unless you were stopping it. | An Update the agent never got looks like any other failure, so its Events are never told again. |
 | `InterruptedNeverHandedOver` | Only a Turn Glass never handed to an agent host ends Interrupted. | A Turn an agent worked on says "Interrupted when Glass quit", as if it had never started. |
 | `FinalEndingsStay` | Once a Turn is Done, Failed, Stopped, or Interrupted, its ending never changes. Only Cut off can be replaced. | The transcript and Started work outcomes change after the fact. |
 
@@ -26,11 +27,11 @@ A running Turn has one phase, saved in `thread_turn.phase`: `sent` (Glass saved 
 node tools/tla/check.ts .agents/skills/verify-turn-lifecycle/model/TurnLifecycle.tla --mutants
 ```
 
-Expect `Result: ok`: every rule holds and every mutant is caught. The full check takes about 40 seconds on 16 cores. [`tools/tla/README.md`](../../../tools/tla/README.md) explains the output. Read a counterexample, or chart the model, with the `/statechart` skill. It retells each broken rule as its shortest path in plain words.
+Expect `Result: ok`: every rule holds and every mutant is caught. The full check takes about three minutes on four cores. [`tools/tla/README.md`](../../../tools/tla/README.md) explains the output. Read a counterexample, or chart the model, with the `/statechart` skill. It retells each broken rule as its shortest path in plain words.
 
 ## Coverage
 
-Synced with the code at commit `0d92f003`. Before you trust a result, run `git diff 0d92f003 -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `0d92f003`. Before you trust a result, run `git diff 0d92f003 -- <files below>`. If a covered function changed, compare it with its actions first. `busy`, `displaced` and the agent's own Turn were checked later, with the change that added them.
 
 The model follows a Turn through the host reply. The overlap test in `apps/server/src/Sandboxes.test.ts` covers removal waiting for all deliveries, including a stopped Turn whose startup outlasts the next Turn.
 
@@ -39,14 +40,14 @@ The model follows a Turn through the host reply. The overlap test in `apps/serve
 | `Step`, `Redelivered`, `TakesParts` | `stepTurn` (its state and its `redeliver` effect) and `takesParts` in `apps/server/src/turnState.ts` |
 | `YouSend`, `YouSendQueued`, `GlobalChatStartsUpdate`, `StartTurn`, `Settle` | `stepThread` in `apps/server/src/threadState.ts`; `execute`, `insertTurn` and `settle` in `apps/server/src/Transcripts.ts`; `startIfIdle` with `redelivers` in `apps/server/src/Updates.ts`. The Update that wakes a Lead after a lost Turn starts like `YouSend`: it doesn't redeliver and can start ahead of a Queued message. The `verify-update-delivery` skill checks when |
 | `PrepareFails`, `HandOver`, `HostRefuses`, `GlassGetsReply`, `DeliveryTimesOut`, `Refuse` | `deliver`, `dispatch`, `settleUndelivered` in `apps/server/src/ThreadTurns.ts` and `ensureStarted` in `Threads.ts` (the startup deadline also takes `PrepareFails`); `advance` and `writeStep` in `Transcripts.ts`; `begin` in `apps/server/src/agentHost/turnLoop.ts` |
-| `HostAccepts`, `HostRefuses` | `startTurn` in `apps/server/src/agentHost/HostThreads.ts`, which refuses a Turn whose harness is turned off (`adapter` in `apps/server/src/agentHost/HostHarnesses.ts`) |
-| `GlassSavesJournal` | `save` and `writeApplied` in `Transcripts.ts` |
+| `HostAccepts`, `HostRefuses` | `begin` in `turnLoop.ts`, which refuses with `agentBusy` while another Turn runs, and `startTurn` in `apps/server/src/agentHost/HostThreads.ts`, which refuses a Turn whose harness is turned off (`adapter` in `apps/server/src/agentHost/HostHarnesses.ts`) |
+| `GlassSavesJournal` | `save` and `writeApplied` in `Transcripts.ts`, where a `TurnStarted` from the host displaces the running Turn |
 | `YouStop` | `stop` and `stopHost` in `ThreadTurns.ts`; `stop` in `turnLoop.ts` |
 | `ConnectionDrops` | `whileOpen` in `follow` in `apps/server/src/Sandboxes.ts` failing `StartTurn` calls on a released connection |
 | `GlassCutsOffLostHost`, `LoseHost` | `serve` (the `lost` stream) in `ThreadTurns.ts`; `advanceThreads` with `notOnHost`, and `advance` publishing a Turn to deliver again to `subscribeStarted`, in `Transcripts.ts`; `stop` in `apps/server/src/LocalAgentHost.ts` |
 | `GlassReconnects`, `AgentHostReplaced` | `placeLostTurn` in `Sandboxes.ts` |
 | `GlassRestarts`, `HostKept`, `Carried` | `serve` in `ThreadTurns.ts`, which reads `unfinishedTurns` before `restarted`, then calls `advance` with `glassRestarted` on each, and with `notOnHost` on those whose host is gone; `restarted` in `apps/server/src/Threads.ts` and `apps/server/src/GlobalChat.ts`; `carriedOn` and `glassStartedNoOtherTurn` in `LocalAgentHost.ts`; `unacknowledgedTurns` in `HostThreads.ts` |
-| `AgentWritesPart`, `AgentEndsTurn` | The harness adapters' `report` into `Journal.append` (`apps/server/src/agentHost/`) |
+| `AgentWritesPart`, `AgentStartsTurn`, `AgentEndsTurn` | The harness adapters' `report` into `Journal.append` (`apps/server/src/agentHost/`) |
 
 ## When a change touches this code
 
@@ -57,4 +58,4 @@ The model follows a Turn through the host reply. The overlap test in `apps/serve
 
 ## Scope
 
-Bounds: 3 Turns, 1 queued message, 2 journal entries waiting, one Thread, one agent host at a time. Treated as one step: a Transcripts transaction under the Thread's lock. `ConnectionDrops` fails the `StartTurn` calls on the dropped connection in the same step; the `verify-sandbox-host-link` skill checks a call that fails after Glass reconnects. `GlassRestarts` is one step too, so it leaves out a Turn a resumed agent host's journal starts while Glass restarts; `serve` steps only the Turns unfinished before `restarted` and delivers that one like any new Turn. Left out: Steers and their requeueing, with `thread_turn.host_ended` (`hostEnded` and the `handBackSteers` effect of `stepTurn`), which the `verify-host-turn-stops` skill checks, a Turn the agent starts by itself and the Turn it displaces, part contents, Questions and Permission requests, several Threads sharing a host, and the Sandbox's `Gone` record. The `verify-sandbox-host-link` skill covers how a Sandbox Thread's lost Turn ends.
+Bounds: 3 Turns, one of which the agent may start by itself, 1 queued message, 2 journal entries waiting, one Thread, one agent host at a time. Treated as one step: a Transcripts transaction under the Thread's lock. `ConnectionDrops` fails the `StartTurn` calls on the dropped connection in the same step; the `verify-sandbox-host-link` skill checks a call that fails after Glass reconnects. `GlassRestarts` is one step too, so it leaves out a Turn a resumed agent host's journal starts while Glass restarts; `serve` steps only the Turns unfinished before `restarted` and delivers that one like any new Turn. Left out: Steers and their requeueing, with `thread_turn.host_ended` (`hostEnded` and the `handBackSteers` effect of `stepTurn`), which the `verify-host-turn-stops` skill checks, part contents, Questions and Permission requests, several Threads sharing a host, and the Sandbox's `Gone` record. The `verify-sandbox-host-link` skill covers how a Sandbox Thread's lost Turn ends.

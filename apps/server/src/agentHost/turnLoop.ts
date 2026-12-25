@@ -157,7 +157,10 @@ export const runTurns = Effect.fnUntraced(function* <
 
     if (Phase.$is("Exited")(begun.before)) return yield* stoppedError()
 
-    return yield* new HostThreadError({ message: "The Thread is still working on a Turn." })
+    return yield* new HostThreadError({
+      message: "The Thread is still working on a Turn.",
+      agentBusy: true,
+    })
   })
 
   yield* options.events.pipe(

@@ -184,6 +184,7 @@ export const failedToolCall = (reason: string) =>
 export class HostThreadError extends Schema.TaggedError<HostThreadError>()("HostThreadError", {
   message: Schema.String,
   deliveryUncertain: Schema.optional(Schema.Literal(true)),
+  agentBusy: Schema.optional(Schema.Literal(true)),
 }) {}
 
 export const ThreadHead = Schema.Struct({ commit: Schema.String, changed: Schema.Boolean })

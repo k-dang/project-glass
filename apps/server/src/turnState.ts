@@ -55,6 +55,7 @@ export type TurnEvent =
         | "notOnHost"
         | "glassRestarted"
         | "displaced"
+        | "busy"
     }
   | { readonly type: "refused"; readonly reason: string }
   | { readonly type: "hostEnded"; readonly ended: TurnEnd }
@@ -67,6 +68,8 @@ export interface TurnStep {
 }
 
 export const displacedReason = "The agent started a Turn of its own before this one reached it."
+
+const neverReached = TurnFailed.make({ reason: displacedReason, undelivered: true })
 
 const kept = (state: TurnState): TurnStep => ({ state, effect: "none" })
 
@@ -119,7 +122,8 @@ const stepSent = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc): Tu
       glassRestarted: () =>
         state.redelivers ? sentAgain(state, "redeliver") : ends(TurnInterrupted.make({})),
       hostEnded: ({ ended }) => runningEndedByHost(state, ended),
-      displaced: () => ends(TurnFailed.make({ reason: displacedReason })),
+      displaced: () => ends(neverReached),
+      busy: () => kept(state),
     }),
   )
 }
@@ -139,7 +143,8 @@ const stepDelivered = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc
         state.redelivers ? sentAgain(state, "redeliver") : ends(TurnCutOff.make({})),
       glassRestarted: () => kept(state),
       hostEnded: ({ ended }) => runningEndedByHost(state, ended),
-      displaced: () => ends(TurnFailed.make({ reason: displacedReason })),
+      displaced: () => ends(neverReached),
+      busy: () => ends(neverReached),
     }),
   )
 }
@@ -157,6 +162,7 @@ const stepStopping = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc)
       deliveryLost: stopped,
       notOnHost: stopped,
       displaced: stopped,
+      busy: stopped,
       hostEnded: ({ ended }) => hostEnded(ended),
     }),
   )

@@ -6,7 +6,8 @@ running on quit, so a Turn keeps going after Glass quits, as a Sandbox's does (A
 next launch the backend finds the host from a record in the data directory, asks which Turns it
 hasn't yet handed over the end of, and follows its journal from what each Thread last saved. Every
 other running Turn ends cut off, or interrupted when no host had it yet. An ordinary Thread then
-waits for the user. A Lead is woken to carry on (ADR 0022).
+waits for the user, except that an Update no host had yet is told again. A Lead is woken to carry on
+(ADR 0022).
 
 The host stops itself, rather than on a timer, once no backend follows its journal, no Turn is
 running, and a backend has acknowledged everything in the journal. The journal lives only in the

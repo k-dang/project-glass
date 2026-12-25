@@ -11,6 +11,7 @@ import {
   type Turn,
   TurnDone,
   TurnEnded,
+  TurnStarted,
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Exit, Layer, Predicate, Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
@@ -18,6 +19,7 @@ import { TestClock } from "effect/testing"
 import { databaseWithAThread, subscriptionServices } from "../test/subscriptionStore"
 import { cutOffIn } from "../test/threadsFixture"
 import { until } from "../test/until"
+import { randomUUID } from "node:crypto"
 import { EventLog } from "./EventLog"
 import { recorded } from "./gitHubEvents"
 import { GlobalChat } from "./GlobalChat"
@@ -29,18 +31,29 @@ import { ToDos } from "./ToDos"
 import { Transcripts } from "./Transcripts"
 import { Updates } from "./Updates"
 
+const SESSION = "session"
+
+const settled = new Set<string>()
+
 const services = Updates.pipe(
   Layer.provide(
-    Layer.unwrap(Effect.map(ThreadTurns, ({ whenIdle }) => Layer.mock(Threads)({ whenIdle }))),
+    Layer.unwrap(
+      Effect.map(ThreadTurns, ({ whenIdle }) =>
+        Layer.merge(
+          Layer.mock(Threads)({ whenIdle }),
+          Layer.mock(GlobalChat)({
+            id: "global-chat",
+            whenIdle: (effect) => whenIdle(SESSION, effect),
+          }),
+        ),
+      ),
+    ),
   ),
   Layer.provide(
-    Layer.mergeAll(
-      Layer.mock(GlobalChat)({ id: "global-chat" }),
-      Layer.mock(ThreadStandings)({
-        isSettled: () => Effect.succeed(false),
-        watchSettled: () => Stream.empty,
-      }),
-    ),
+    Layer.mock(ThreadStandings)({
+      isSettled: (threadId) => Effect.sync(() => settled.has(threadId)),
+      watchSettled: () => Stream.empty,
+    }),
   ),
   Layer.provideMerge(ThreadTurns.layer),
   Layer.provide(Layer.mock(ToDos)({})),
@@ -75,6 +88,9 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
   const turns = (threadId: string) =>
     transcripts.read(threadId).pipe(Effect.map((transcript) => transcript.turns))
 
+  const watched = (threadId: string) =>
+    transcripts.watch(threadId).pipe(Stream.mapEffect(() => turns(threadId)))
+
   const send = (threadId: string, message: string, attached?: Pick<Turn, "images" | "feedback">) =>
     threadTurns.send(
       threadId,
@@ -82,15 +98,17 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
       attached && Effect.succeed(attached.feedback),
     )
 
-  const endTurn = Effect.fnUntraced(function* (threadId: string) {
-    const turnId = yield* transcripts.runningTurn(threadId)
-
+  const hostEnds = Effect.fnUntraced(function* (threadId: string, turnId: string) {
     yield* transcripts.save(threadId, [
       TurnEnded.make({
-        turnId: turnId!,
+        turnId,
         ended: { at: yield* DateTime.now, ending: TurnDone.make({}) },
       }),
     ])
+  })
+
+  const endTurn = Effect.fnUntraced(function* (threadId: string) {
+    yield* hostEnds(threadId, (yield* transcripts.runningTurn(threadId))!)
   })
 
   const subscribe = Effect.fnUntraced(function* (
@@ -139,6 +157,7 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
 
   return {
     send,
+    hostEnds,
     endTurn,
     record,
     turns,
@@ -148,15 +167,34 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
         type: "stop",
       })
     }),
+    agentStartsItsOwnTurn: Effect.fnUntraced(function* (threadId: string) {
+      yield* transcripts.save(threadId, [
+        TurnStarted.make({
+          turnId: randomUUID(),
+          message: "",
+          images: [],
+          context: null,
+          feedback: [],
+          sentAt: yield* DateTime.now,
+        }),
+      ])
+    }),
+    refuseAsBusy: Effect.fnUntraced(function* (threadId: string) {
+      const turnId = yield* transcripts.runningTurn(threadId)
+
+      yield* transcripts.advance(threadId, turnId!, { type: "handOver" })
+      yield* transcripts.advance(threadId, turnId!, { type: "busy" })
+    }),
     quitBeforeHandOver: (threadId: string) =>
       transcripts.advanceThreads([threadId], { type: "glassRestarted" }),
     woken: (threadId: string) =>
       until(
-        transcripts.watch(threadId).pipe(Stream.mapEffect(() => turns(threadId))),
+        watched(threadId),
         (all) => all.at(-1)?.ended === null && cutOffIn(all.at(-1)) !== undefined,
         `Glass to wake ${threadId}`,
       ).pipe(Effect.map((all) => all.at(-1)!)),
     considered,
+    watched,
     told: toldIn,
     subscribedThread: Effect.fnUntraced(function* (
       threadId: string,
@@ -173,7 +211,7 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
     }),
     updateStarted: (threadId: string) =>
       until(
-        subscriptions.changes.pipe(Stream.mapEffect(() => turns(threadId))),
+        watched(threadId),
         (all) => {
           const last = all.at(-1)
 
@@ -196,6 +234,12 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
 })
 
 const sending = Effect.flatMap(databaseWithAThread, sendingOn)
+
+const mergedPullRequest = (number: number) =>
+  PullRequestMergedEvent.make({
+    pullRequest: greeter(number),
+    mergedAt: DateTime.makeUnsafe("2026-11-20T00:00:00Z"),
+  })
 
 it.effect("covers every Subscription of the Thread with something it asked for in one Update", () =>
   Effect.gen(function* () {
@@ -227,10 +271,7 @@ it.effect(
       yield* s.subscribedThread("asked", [[7, "PullRequestMerged"]])
       yield* s.subscribedThread("quiet", [[7, "ChecksFailed"]])
 
-      const merged = PullRequestMergedEvent.make({
-        pullRequest: greeter(7),
-        mergedAt: DateTime.makeUnsafe("2026-11-20T00:00:00Z"),
-      })
+      const merged = mergedPullRequest(7)
 
       yield* s.record(merged)
       yield* s.allEnded
@@ -340,10 +381,7 @@ it.effect(
         [99, "MergeConflict"],
       ])
 
-      const merged = PullRequestMergedEvent.make({
-        pullRequest: greeter(8),
-        mergedAt: DateTime.makeUnsafe("2026-11-20T00:00:00Z"),
-      })
+      const merged = mergedPullRequest(8)
 
       yield* s.record(checksFailed(7), merged)
       yield* s.updateStarted("thread")
@@ -442,4 +480,246 @@ it.effect("wakes neither a Lead the user stopped nor a Thread that isn't a Lead"
     assert.lengthOf(yield* lead.considered("thread"), 2)
     assert.lengthOf(yield* other.considered("thread"), 2)
   }),
+)
+
+const kinds: ReadonlyArray<
+  readonly [string, Effect.Effect<Effect.Success<typeof sending>, unknown, Scope.Scope>]
+> = [
+  ["a Thread", sending],
+  ["a Lead", Effect.flatMap(withALead, ({ launch }) => launch)],
+]
+
+for (const [subscriber, launch] of kinds) {
+  it.effect(
+    `tells ${subscriber} an Update its agent's own Turn displaced again, with what came since`,
+    () =>
+      Effect.gen(function* () {
+        const s = yield* launch
+        yield* s.subscribedThread("thread", [
+          [7, "ChecksFailed"],
+          [8, "PullRequestMerged"],
+        ])
+
+        yield* s.record(checksFailed(7), mergedPullRequest(8))
+        yield* s.updateStarted("thread")
+        yield* s.agentStartsItsOwnTurn("thread")
+        yield* s.record(checksFailed(7, 2))
+        yield* s.endTurn("thread")
+        const again = (yield* s.updateStarted("thread")).at(-1)!
+
+        assert.deepStrictEqual(told(again), [
+          ["PR 7", checksFailed(7), checksFailed(7, 2)],
+          ["PR 8", mergedPullRequest(8)],
+        ])
+        assert.isUndefined(cutOffIn(again))
+      }),
+  )
+
+  it.effect(
+    `tells ${subscriber} an Update its busy agent refused again, once the agent ran another Turn`,
+    () =>
+      Effect.gen(function* () {
+        const s = yield* launch
+        yield* s.subscribedThread("thread", [
+          [7, "ChecksFailed"],
+          [99, "MergeConflict"],
+        ])
+
+        yield* s.record(checksFailed(7))
+        yield* s.updateStarted("thread")
+        yield* s.refuseAsBusy("thread")
+        yield* s.send("thread", "How is it going?")
+        yield* s.refuseAsBusy("thread")
+        const whileBusy = yield* s.considered("thread")
+
+        yield* s.agentStartsItsOwnTurn("thread")
+        yield* s.endTurn("thread")
+        const again = (yield* s.updateStarted("thread")).at(-1)!
+        yield* s.endTurn("thread")
+        const after = yield* s.considered("thread")
+
+        assert.lengthOf(whileBusy, 3)
+        assert.deepStrictEqual(told(again), [["PR 7", checksFailed(7)]])
+        assert.strictEqual(after.at(-1)?.id, again.id)
+      }),
+  )
+
+  it.effect(
+    `tells ${subscriber} a refused Update again once the cut-off Turn its agent was still on ends`,
+    () =>
+      Effect.gen(function* () {
+        const s = yield* launch
+        yield* s.subscribedThread("thread", [
+          [7, "PullRequestMerged"],
+          [99, "MergeConflict"],
+        ])
+
+        yield* s.send("thread", "Ship the parser")
+        const cutOff = (yield* s.turns("thread")).at(-1)!
+        yield* s.record(mergedPullRequest(7))
+        yield* s.lose("thread")
+        yield* s.updateStarted("thread")
+        yield* s.refuseAsBusy("thread")
+        yield* TestClock.adjust("1 second")
+        yield* s.hostEnds("thread", cutOff.id)
+        const again = (yield* s.updateStarted("thread")).at(-1)!
+
+        yield* s.refuseAsBusy("thread")
+        const after = yield* s.considered("thread")
+
+        assert.deepStrictEqual(told(again), [["PR 7", mergedPullRequest(7)]])
+        assert.strictEqual(after.at(-1)?.id, again.id)
+      }),
+  )
+
+  it.effect(`tells ${subscriber} an Update Glass quit before handing over again`, () =>
+    Effect.gen(function* () {
+      const s = yield* launch
+      yield* s.subscribedThread("thread", [[7, "PullRequestMerged"]])
+
+      yield* s.record(mergedPullRequest(7))
+      const [, lost] = yield* s.updateStarted("thread")
+      yield* s.quitBeforeHandOver("thread")
+
+      const again = yield* until(
+        s.watched("thread"),
+        (all) => all.length === 3,
+        "the Update to be sent again",
+      )
+
+      assert.deepStrictEqual(told(again.at(-1)!), told(lost!))
+    }),
+  )
+}
+
+it.effect("gives a Lead back the message of a wake its agent's own Turn displaced", () =>
+  Effect.gen(function* () {
+    const s = yield* (yield* withALead).launch
+    yield* s.subscribedThread("thread", [[99, "MergeConflict"]])
+    yield* s.send("thread", "Ship the parser", attached)
+    yield* s.lose("thread")
+    yield* s.woken("thread")
+    yield* s.agentStartsItsOwnTurn("thread")
+    yield* s.endTurn("thread")
+    const again = yield* s.woken("thread")
+
+    assert.deepStrictEqual(cutOffIn(again), { inARow: 1, messages: [fromUser("Ship the parser")] })
+    assert.deepStrictEqual({ images: again.images, feedback: again.feedback }, attached)
+  }),
+)
+
+it.effect(
+  "doesn't wake a Lead with nothing to say once the user wrote after a lost or refused wake",
+  () =>
+    Effect.gen(function* () {
+      const s = yield* (yield* withALead).launch
+      yield* s.subscribedThread("thread", [[99, "MergeConflict"]])
+      yield* s.send("thread", "Ship the parser")
+      yield* s.lose("thread")
+
+      for (const _ of [1, 2, 3]) {
+        yield* s.woken("thread")
+        yield* s.lose("thread")
+      }
+
+      yield* s.send("thread", "Leave it")
+      yield* s.endTurn("thread")
+      const afterLosses = yield* s.considered("thread")
+
+      yield* s.send("thread", "Ship the linter")
+      yield* s.lose("thread")
+      yield* s.woken("thread")
+      yield* s.refuseAsBusy("thread")
+      yield* s.send("thread", "Leave that too")
+      yield* s.endTurn("thread")
+      const afterRefusal = yield* s.considered("thread")
+
+      assert.strictEqual(afterLosses.at(-1)?.message, "Leave it")
+      assert.strictEqual(afterRefusal.at(-1)?.message, "Leave that too")
+    }),
+)
+
+it.effect(
+  "gives a Lead back a wake's message when the busy agent refused the user's next one too",
+  () =>
+    Effect.gen(function* () {
+      const s = yield* (yield* withALead).launch
+      yield* s.subscribedThread("thread", [[99, "MergeConflict"]])
+      yield* s.send("thread", "Ship the parser")
+      yield* s.lose("thread")
+      yield* s.woken("thread")
+      yield* s.refuseAsBusy("thread")
+      yield* s.send("thread", "How is it going?")
+      yield* s.refuseAsBusy("thread")
+      yield* s.agentStartsItsOwnTurn("thread")
+      yield* s.endTurn("thread")
+
+      assert.deepStrictEqual(cutOffIn(yield* s.woken("thread"))?.messages, [
+        fromUser("Ship the parser"),
+      ])
+    }),
+)
+
+it.effect("tells a Settled Thread only the PR's end again, and nothing once settled by hand", () =>
+  Effect.gen(function* () {
+    const database = yield* databaseWithAThread
+    const s = yield* sendingOn(database)
+
+    yield* s.subscribedThread("thread", [
+      [7, "ChecksFailed"],
+      [8, "PullRequestMerged"],
+    ])
+    yield* s.record(checksFailed(7), mergedPullRequest(8))
+    yield* s.updateStarted("thread")
+    yield* s.agentStartsItsOwnTurn("thread")
+    yield* Effect.acquireRelease(
+      Effect.sync(() => settled.add("thread")),
+      () => Effect.sync(() => settled.delete("thread")),
+    )
+    yield* s.endTurn("thread")
+    const again = (yield* s.updateStarted("thread")).at(-1)!
+
+    yield* s.agentStartsItsOwnTurn("thread")
+    yield* SqlClient.SqlClient.pipe(
+      Effect.flatMap(
+        (sql) =>
+          sql`UPDATE thread SET settled_at = ${DateTime.formatIso(DateTime.makeUnsafe("2026-12-01"))}`,
+      ),
+      Effect.provide(database),
+    )
+    yield* s.endTurn("thread")
+    yield* s.record(checksFailed(7, 2))
+    yield* s.allEnded
+    const after = yield* s.turns("thread")
+
+    assert.deepStrictEqual(told(again), [["PR 8", mergedPullRequest(8)]])
+    assert.lengthOf(after, 5)
+  }),
+)
+
+it.effect(
+  "tells the Global chat an Update its busy agent refused again after the user starts fresh",
+  () =>
+    Effect.gen(function* () {
+      const database = yield* databaseWithAThread
+      const sql = yield* SqlClient.SqlClient.pipe(Effect.provide(database))
+      yield* sql`INSERT INTO global_chat ${sql.insert({ id: "global-chat", model: null, effort: null })}`
+      yield* sql`INSERT INTO global_chat_session ${sql.insert([
+        { id: "ended", started_at: "2026-11-20", ended_at: "2026-11-21" },
+        { id: SESSION, started_at: "2026-11-21", ended_at: null },
+      ])}`
+
+      const s = yield* sendingOn(database)
+      yield* s.subscribedThread("thread", [[7, "PullRequestMerged"]])
+      yield* s.record(mergedPullRequest(7))
+      yield* s.updateStarted("thread")
+      yield* s.refuseAsBusy("thread")
+      yield* sql`UPDATE thread_turn SET thread_id = 'ended' WHERE thread_id = 'thread'`
+
+      yield* s.send(SESSION, "Good morning")
+      yield* s.endTurn(SESSION)
+      const again = (yield* s.updateStarted(SESSION)).at(-1)!
+
+      assert.deepStrictEqual(told(again), [["PR 7", mergedPullRequest(7)]])
+    }),
 )

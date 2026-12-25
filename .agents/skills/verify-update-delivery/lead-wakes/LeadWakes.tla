@@ -11,9 +11,10 @@ VARIABLES
     restarts,
     restartedAt,
     neededNoWake,
+    saidNothing,
     streak
 
-vars == <<turns, logged, cursor, queued, restarts, restartedAt, neededNoWake, streak>>
+vars == <<turns, logged, cursor, queued, restarts, restartedAt, neededNoWake, saidNothing, streak>>
 
 Mutant(name) == name \in Broken
 
@@ -25,6 +26,7 @@ Init ==
     /\ restarts = 0
     /\ restartedAt = 0
     /\ neededNoWake = FALSE
+    /\ saidNothing = FALSE
     /\ streak = 0
 
 Last == Len(turns)
@@ -41,27 +43,46 @@ LastBy(by) ==
 
 LastUpdate == LastBy("update")
 
+\* The user's last message that their busy agent didn't refuse.
+LastFromUser ==
+    LET theirs == {i \in Indexes : turns[i].by = "user" /\ turns[i].end # "undelivered"}
+    IN IF theirs = {} THEN 0 ELSE CHOOSE i \in theirs : \A j \in theirs : j <= i
+
 \* glassWentAway in apps/server/src/cutOffTurns.ts: Cut off or Interrupted.
 WasLost(i) ==
     \/ turns[i].end = "lost"
     \/ turns[i].end = "stopped" /\ Mutant("StopCountsAsLost")
 
-\* lostWork in cutOffTurns.ts, over the Turns lostWorkOf in Transcripts.ts reads: from the last
+\* The last Update, when its busy agent never got it.
+Undelivered ==
+    /\ LastUpdate # 0
+    /\ turns[LastUpdate].end = "undelivered"
+    /\ ~Mutant("ForgetUndelivered")
+
+\* owedWork in cutOffTurns.ts, over the Turns owedWorkOf in Transcripts.ts reads: from the last
 \* Update, and only since the user's last message for what isn't news.
 News ==
-    IF LastUpdate # 0 /\ WasLost(LastUpdate) /\ ~Mutant("ForgetNews")
+    IF LastUpdate # 0 /\ (WasLost(LastUpdate) \/ Undelivered) /\ ~Mutant("ForgetNews")
     THEN turns[LastUpdate].events ELSE {}
 
 LostTurns ==
-    LET from == IF LastBy("user") > LastUpdate THEN LastBy("user") ELSE LastUpdate
+    LET from == IF LastFromUser > LastUpdate THEN LastFromUser ELSE LastUpdate
         first == IF Mutant("HeardUpdateStaysLost") \/ from = 0 THEN 1 ELSE from
     IN {i \in first..Last : WasLost(i)}
 
-Messages ==
-    UNION {IF turns[i].by # "update" THEN {i}
-           ELSE IF Mutant("ForgetMessages") THEN {} ELSE turns[i].messages : i \in LostTurns}
+GivenBack ==
+    LostTurns \cup (IF Undelivered /\ LastFromUser <= LastUpdate THEN {LastUpdate} ELSE {})
 
-Owed == LostTurns # {} \/ News # {}
+Messages ==
+    UNION {IF turns[i].by = "own" THEN {}
+           ELSE IF turns[i].by # "update" THEN {i}
+           ELSE IF Mutant("ForgetMessages") THEN {} ELSE turns[i].messages : i \in GivenBack}
+
+HasSomethingToSay == News # {} \/ GivenBack # {} \/ Mutant("WakeWithNothing")
+
+Owed ==
+    /\ LostTurns # {} \/ (LastUpdate # 0 /\ WasLost(LastUpdate))
+    /\ HasSomethingToSay
 
 InARow ==
     IF /\ Last # 0
@@ -69,9 +90,16 @@ InARow ==
        /\ turns[Last].by = "update"
        /\ ~(Mutant("RestartForgetsCount") /\ Last <= restartedAt)
     THEN turns[Last].inARow + 1
+    ELSE IF ~Owed /\ Undelivered THEN turns[LastUpdate].inARow
     ELSE 1
 
 Wakes == Owed /\ (InARow <= WakesAtMost \/ Mutant("NeverGiveUp"))
+
+\* A Turn the agent turned away doesn't show that it is free.
+SendsAgain ==
+    /\ Undelivered
+    /\ HasSomethingToSay
+    /\ \E i \in LastUpdate + 1..Last : turns[i].end # "undelivered"
 
 Pending == {e \in 1..logged : e > cursor}
 
@@ -88,7 +116,7 @@ CanStart == Last < MaxTurns
 RecordEvent ==
     /\ logged < MaxEvents
     /\ logged' = logged + 1
-    /\ UNCHANGED <<turns, cursor, queued, restarts, restartedAt, neededNoWake, streak>>
+    /\ UNCHANGED <<turns, cursor, queued, restarts, restartedAt, neededNoWake, streak, saidNothing>>
 
 \* A lost Turn no Update has told the Lead of since, which is all that may wake it.
 Untold == \E i \in Indexes :
@@ -97,21 +125,23 @@ Untold == \E i \in Indexes :
 
 \* sendUpdate in apps/server/src/Updates.ts: one transaction starts the Turn and moves the cursor.
 \* Waiting for one of the three places is this action not happening yet.
+\* Sending an undelivered Update again isn't a wake.
 StartUpdate ==
     /\ CanStart
     /\ MayUpdate
-    /\ Pending # {} \/ Wakes
-    /\ Start(Turn("update", News \cup Pending, Messages, IF Owed THEN InARow ELSE 0))
+    /\ Pending # {} \/ Wakes \/ SendsAgain
+    /\ Start(Turn("update", News \cup Pending, Messages, IF Owed \/ Undelivered THEN InARow ELSE 0))
     /\ cursor' = logged
-    /\ neededNoWake' = (neededNoWake \/ (Pending = {} /\ ~Untold))
-    /\ streak' = IF Pending = {} THEN streak + 1 ELSE 0
+    /\ neededNoWake' = (neededNoWake \/ (Pending = {} /\ ~Untold /\ ~SendsAgain))
+    /\ saidNothing' = (saidNothing \/ (Pending = {} /\ News = {} /\ GivenBack = {}))
+    /\ streak' = IF Pending # {} THEN 0 ELSE IF Wakes THEN streak + 1 ELSE streak
     /\ UNCHANGED <<logged, queued, restarts, restartedAt>>
 
 MessageSent(by) ==
     /\ IF Idle
        THEN CanStart /\ Start(Turn(by, {}, {}, 0)) /\ streak' = 0 /\ UNCHANGED queued
        ELSE by = "user" /\ ~queued /\ queued' = TRUE /\ UNCHANGED <<turns, streak>>
-    /\ UNCHANGED <<logged, cursor, restarts, restartedAt, neededNoWake>>
+    /\ UNCHANGED <<logged, cursor, restarts, restartedAt, neededNoWake, saidNothing>>
 
 SendQueued ==
     /\ Idle
@@ -120,7 +150,7 @@ SendQueued ==
     /\ Start(Turn("user", {}, {}, 0))
     /\ queued' = FALSE
     /\ streak' = 0
-    /\ UNCHANGED <<logged, cursor, restarts, restartedAt, neededNoWake>>
+    /\ UNCHANGED <<logged, cursor, restarts, restartedAt, neededNoWake, saidNothing>>
 
 Ended(end) == [turns EXCEPT ![Last].end = end]
 
@@ -132,18 +162,39 @@ TurnFinishes ==
                 ELSE Ended("finished")
     /\ queued' = FALSE
     /\ streak' = 0
-    /\ UNCHANGED <<logged, cursor, restarts, restartedAt, neededNoWake>>
+    /\ UNCHANGED <<logged, cursor, restarts, restartedAt, neededNoWake, saidNothing>>
+
+\* The agent is busy with a Turn of its own, so the running one ends Failed, and Glass starts the
+\* next Queued message as after any failure.
+AgentTurnsAway ==
+    /\ ~Idle
+    /\ queued => CanStart
+    /\ turns' = IF queued THEN Append(Ended("undelivered"), Turn("user", {}, {}, 0))
+                ELSE Ended("undelivered")
+    /\ queued' = FALSE
+    /\ streak' = IF queued THEN 0 ELSE streak
+    /\ UNCHANGED <<logged, cursor, restarts, restartedAt, neededNoWake, saidNothing>>
+
+\* The Turn the agent started by itself, once Glass saves it.
+AgentStartsTurn ==
+    /\ Idle
+    /\ Last # 0
+    /\ turns[Last].end = "undelivered"
+    /\ CanStart
+    /\ Start(Turn("own", {}, {}, 0))
+    /\ streak' = 0
+    /\ UNCHANGED <<logged, cursor, queued, restarts, restartedAt, neededNoWake, saidNothing>>
 
 YouStop ==
     /\ ~Idle
     /\ turns' = Ended("stopped")
     /\ streak' = 0
-    /\ UNCHANGED <<logged, cursor, queued, restarts, restartedAt, neededNoWake>>
+    /\ UNCHANGED <<logged, cursor, queued, restarts, restartedAt, neededNoWake, saidNothing>>
 
 HostGoesAway ==
     /\ ~Idle
     /\ turns' = Ended("lost")
-    /\ UNCHANGED <<logged, cursor, queued, restarts, restartedAt, neededNoWake, streak>>
+    /\ UNCHANGED <<logged, cursor, queued, restarts, restartedAt, neededNoWake, streak, saidNothing>>
 
 \* A kept agent host goes on with its Turn; otherwise the Turn ends Cut off or Interrupted.
 GlassRestarts ==
@@ -152,7 +203,7 @@ GlassRestarts ==
     /\ restartedAt' = Last
     /\ \/ UNCHANGED turns
        \/ ~Idle /\ turns' = Ended("lost")
-    /\ UNCHANGED <<logged, cursor, queued, neededNoWake, streak>>
+    /\ UNCHANGED <<logged, cursor, queued, neededNoWake, streak, saidNothing>>
 
 Next ==
     \/ RecordEvent
@@ -161,6 +212,8 @@ Next ==
     \/ MessageSent("agent")
     \/ SendQueued
     \/ TurnFinishes
+    \/ AgentTurnsAway
+    \/ AgentStartsTurn
     \/ YouStop
     \/ HostGoesAway
     \/ GlassRestarts
@@ -171,20 +224,24 @@ WokenOncePerLoss == ~neededNoWake
 
 GivesUpWaking == streak <= WakesAtMost
 
+Missed(i) == turns[i].end \in {"lost", "undelivered"}
+
+WakesSaySomething == ~saidNothing
+
 NewsComesBack ==
     \A e \in 1..cursor :
         \/ e \in News
         \/ \E i \in Indexes :
-               turns[i].by = "update" /\ turns[i].end # "lost" /\ e \in turns[i].events
+               turns[i].by = "update" /\ ~Missed(i) /\ e \in turns[i].events
 
 MessageComesBack ==
     \A i \in Indexes :
-        turns[i].end = "lost" /\ turns[i].by # "update" =>
+        turns[i].end = "lost" /\ turns[i].by \notin {"update", "own"} =>
             \/ i \in Messages
             \/ \E j \in Indexes :
                    /\ j > i
-                   /\ \/ turns[j].by = "user"
-                      \/ turns[j].by = "update" /\ turns[j].end # "lost" /\ i \in turns[j].messages
+                   /\ \/ turns[j].by = "user" /\ turns[j].end # "undelivered"
+                      \/ turns[j].by = "update" /\ ~Missed(j) /\ i \in turns[j].messages
 
 QueuedNeverStuck ==
     queued /\ Idle /\ Last # 0 /\ turns[Last].end = "lost" /\ InARow <= WakesAtMost => MayUpdate

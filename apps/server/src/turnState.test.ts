@@ -32,6 +32,8 @@ const hostEnded = (ending: TurnEnding): TurnEvent => ({
   ended: { at, ending },
 })
 
+const neverReached = TurnFailed.make({ reason: displacedReason, undelivered: true })
+
 const restarted: TurnEvent = { type: "glassRestarted" }
 
 const keeps = (name: string, before: TurnState, event: TurnEvent) =>
@@ -153,7 +155,38 @@ const cases: ReadonlyArray<readonly [string, TurnState, TurnEvent, TurnState, Tu
     "fails a Turn the agent's own Turn displaced",
     turn("delivered"),
     { type: "displaced" },
-    ended(TurnFailed.make({ reason: displacedReason })),
+    ended(neverReached),
+    "closeParts",
+  ],
+  [
+    "fails a sent Turn that redelivers when the agent's own Turn displaced it",
+    turn("sent", true),
+    { type: "displaced" },
+    ended(neverReached),
+    "closeParts",
+  ],
+  [
+    "fails a Turn the busy agent refused",
+    turn("delivered"),
+    { type: "busy" },
+    ended(neverReached),
+    "closeParts",
+  ],
+  [
+    "fails a Turn that redelivers when the busy agent refused it",
+    turn("delivered", true),
+    { type: "busy" },
+    ended(neverReached),
+    "closeParts",
+  ],
+  keeps("ignores a busy agent's late answer for a Turn sent again", turn("sent", true), {
+    type: "busy",
+  }),
+  [
+    "stops a stopping Turn the busy agent refused",
+    turn("stopping"),
+    { type: "busy" },
+    ended(TurnStopped.make({})),
     "closeParts",
   ],
 ]

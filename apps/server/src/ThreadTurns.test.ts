@@ -37,6 +37,7 @@ import { type ClaimedThread, type Served, type ThreadHost, ThreadTurns } from ".
 import { HOST_CONTROL_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
 import { migrationLoader } from "./Migrations"
 import { ToDos } from "./ToDos"
+import { displacedReason } from "./turnState"
 import { Transcripts } from "./Transcripts"
 import { wideEvents } from "./wideEvents"
 import { HostThreadError, notRunning } from "./agentHost/protocol"
@@ -307,6 +308,23 @@ it.live("fails a Turn whose harness won't start, then starts the next queued mes
     const { turns } = yield* h.transcript
     assert.deepStrictEqual(turns[0]?.ended?.ending, TurnFailed.make({ reason: "No such folder" }))
     assert.equal(turns[1]?.id, h.dispatched[0])
+  }).pipe(Effect.provide(layer)),
+)
+
+it.live("marks a Turn the busy agent refused as undelivered", () =>
+  Effect.gen(function* () {
+    const h = yield* harness(
+      () => Effect.void,
+      () => Effect.fail(new HostThreadError({ message: "Still working", agentBusy: true })),
+    )
+
+    yield* h.turns.send("agent-1", sent("Build it"))
+
+    assert.deepStrictEqual(yield* h.delivered(1), ["failed"])
+    assert.deepStrictEqual(
+      (yield* h.transcript).turns[0]?.ended?.ending,
+      TurnFailed.make({ reason: displacedReason, undelivered: true }),
+    )
   }).pipe(Effect.provide(layer)),
 )
 
