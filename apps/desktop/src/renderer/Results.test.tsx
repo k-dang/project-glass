@@ -194,9 +194,16 @@ it("opens the Thread behind an Issue's result with its Highlights showing", asyn
           Stream.make({
             pinned:
               threadId === writer.id
-                ? [{ title: "Schedules", note: "The new list", target: "shots/list.png" }]
+                ? [
+                    {
+                      title: "Schedules",
+                      note: "The new list",
+                      target: "shots/list.png",
+                      turnId: "turn-1",
+                    },
+                  ]
                 : [],
-            files: threadId === writer.id ? ["docs/schedules.md"] : [],
+            files: threadId === writer.id ? [{ path: "docs/schedules.md", turnId: "turn-1" }] : [],
           }).pipe(Stream.concat(Stream.never)),
       },
     },

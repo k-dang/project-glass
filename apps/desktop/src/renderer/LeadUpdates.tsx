@@ -1,4 +1,5 @@
 import {
+  emptyTranscript,
   type Event,
   type PullRequestRef,
   type Turn,
@@ -7,7 +8,7 @@ import {
   type Update,
   type UpdatedSubscription,
 } from "@glass/contracts"
-import { Array as Arr, Option, Predicate, Filter } from "effect"
+import { Array as Arr, Equal, Option, Predicate, Filter } from "effect"
 import { Bell, ChevronRight } from "lucide-react"
 import { callStatus } from "./toolCalls"
 import { TurnParts } from "./TurnParts"
@@ -16,11 +17,13 @@ import { plural } from "./plural"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { useAtomValue } from "@effect/atom-react"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { threadsAtom } from "./threadsArea"
+import { useActiveTranscriptAtom, useThreadAtoms } from "./thread"
+import { threadsAtom, type TranscriptResult } from "./threadsArea"
 import type { LeadThread } from "./Leads"
 import { Mark } from "./leadMark"
 import { Link } from "@tanstack/react-router"
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible"
+import { cardsCouldWakeSandbox, HighlightCards } from "./HighlightCards"
 import { ReportSummary } from "./Report"
 import { ResultCard } from "./Results"
 
@@ -29,6 +32,25 @@ const participantsAtom = Atom.make((get) => {
 
   return new Map(threads.map((thread) => [thread.id, thread]))
 })
+
+const reportsIn = ({ context }: Turn) =>
+  Predicate.isTagged(context, "Update")
+    ? context.subscriptions.flatMap(({ events }) =>
+        events.flatMap(({ id, event }) =>
+          Predicate.isTagged(event, "ThreadFinished") && event.report
+            ? [[event.threadId, id] as const]
+            : [],
+        ),
+      )
+    : []
+
+const latestReportsAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+  Atom.map(transcript, (result): ReadonlySet<number> => {
+    const { turns } = Option.getOrElse(AsyncResult.value(result), () => emptyTranscript)
+
+    return new Set(new Map(turns.flatMap(reportsIn)).values())
+  }).pipe(Atom.withEquality(Equal.equals)),
+)
 
 const showsNews = ({ cutOff, subscriptions }: Update) =>
   cutOff !== undefined || subscriptions.length > 0
@@ -39,6 +61,7 @@ export function LeadUpdate(
   },
 ) {
   const participants = useAtomValue(participantsAtom)
+  const latestReports = useAtomValue(latestReportsAtom(useActiveTranscriptAtom(useThreadAtoms())))
 
   return (
     <div className="flex flex-col gap-3">
@@ -96,6 +119,9 @@ export function LeadUpdate(
                   ) : (
                     <ResultCard thread={participant} report={report} />
                   )}
+                  {participant !== undefined &&
+                    latestReports.has(id) &&
+                    !cardsCouldWakeSandbox(participant) && <HighlightCards thread={participant} />}
                 </li>
               )
 

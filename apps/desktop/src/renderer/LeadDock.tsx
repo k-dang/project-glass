@@ -122,16 +122,21 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
 function IssueAsk({ issue }: { issue: InboxIssue }) {
   const open = use(IssueLinks)
   const { number, title, reason } = issue
+  const name = `Issue ${number} · ${title}`
 
   return (
     <div className="text-sm">
-      <Button
-        variant="bare"
-        className="text-left font-medium break-words hover:underline"
-        onClick={() => open?.(number)}
-      >
-        Issue {number} · {title}
-      </Button>
+      {open === null ? (
+        <p className="font-medium break-words">{name}</p>
+      ) : (
+        <Button
+          variant="bare"
+          className="text-left font-medium break-words hover:underline"
+          onClick={() => open(number)}
+        >
+          {name}
+        </Button>
+      )}
       <p className="text-muted-foreground break-words">
         {Predicate.isTagged(reason, "NeedsYou") ? (
           reason.what

@@ -31,7 +31,7 @@ import {
   PanelRightOpen,
   Plus,
 } from "lucide-react"
-import { memo, type ReactNode, use, useContext, useEffect, useRef, useState } from "react"
+import { memo, type MouseEvent, type ReactNode, use, useContext, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
@@ -40,6 +40,7 @@ import { BackgroundToolCalls, emptyBackgroundCalls } from "./toolCalls"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadDetailsIsland, ThreadFrame } from "./ThreadFrame"
+import { useOpenTarget } from "./HighlightCards"
 import { highlightCount, HighlightsPane, useHighlights } from "./HighlightsPane"
 import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
@@ -96,23 +97,13 @@ import { type Problem, problemText, settledProblem, streamProblem } from "./prob
 import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
-import { BrowserLinks, BrowserPane, type BrowserPaneHandle, rememberAddress } from "./BrowserPane"
-import { opensInDefaultApp } from "@glass/contracts/desktop"
-import { threadFileAddress } from "./browserAddress"
-import {
-  endedTurnsStateAtom,
-  fileIcon,
-  FileLinks,
-  FilePane,
-  isHtmlFile,
-  ShowInFolder,
-  useFileLinks,
-  useLocatedFile,
-} from "./ThreadFiles"
+import { BrowserLinks, BrowserPane } from "./BrowserPane"
+import { endedTurnsStateAtom, fileIcon, FileLinks, FilePane, useFileLinks } from "./ThreadFiles"
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
 import { useWindowFocused } from "./useWindowFocused"
 import { InBackground, KeptView } from "./inBackground"
+import { TranscriptThread } from "./artifactView"
 
 const paneLooks = {
   lead: { label: "Lead", icon: LayoutList },
@@ -318,7 +309,7 @@ const composerStateAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) 
   }).pipe(Atom.withEquality(sameComposerState)),
 )
 
-function MarkTurnSeen(props: { threadId: string; hidden: boolean }) {
+export function MarkTurnSeen(props: { threadId: string; hidden: boolean }) {
   const atoms = useThreadAtoms()
   const background = use(InBackground)
   const transcript = useActiveTranscriptAtom(atoms)
@@ -386,26 +377,10 @@ const OpenThread = memo(function OpenThread(props: {
   if (background && panel.panes.some(({ kind }) => kind === "browser"))
     setPanel(closePane(panel, "browser"))
 
-  const browserPane = useRef<BrowserPaneHandle>(null)
-
-  const openBrowser = (address: string) => {
-    if (browserPane.current === null) rememberAddress(thread.id, address)
-    else browserPane.current.open(address)
-
-    show({ kind: "browser" })
-  }
-
   const local = Predicate.isTagged(thread.place, "local")
-  const withFile = useLocatedFile(thread.id)
-
-  const openFile = (path: string) => {
-    if (isHtmlFile(path)) openBrowser(threadFileAddress(thread.id, path))
-    else if (local && opensInDefaultApp(path)) void withFile(path, window.glass.openFile)
-    else show({ kind: "file", path })
-  }
-
-  const browserLinks = { open: openBrowser }
-  const fileLinks = useFileLinks(thread.id, ended.endedTurns, ended.loaded, openFile)
+  const openTarget = useOpenTarget(thread, (path) => show({ kind: "file", path }))
+  const browserLinks = { open: openTarget }
+  const fileLinks = useFileLinks(thread.id, ended.endedTurns, ended.loaded, openTarget)
 
   const openPullRequestPane = (pullRequest: PullRequestRef) =>
     show({ kind: "pullRequest", pullRequest })
@@ -527,17 +502,19 @@ const OpenThread = memo(function OpenThread(props: {
         }),
         highlights: () => ({
           ...paneLooks.highlights,
-          content: <HighlightsPane highlights={highlights} openFile={openFile} />,
+          content: <HighlightsPane highlights={highlights} openFile={openTarget} />,
         }),
         file: (tab) => ({
           label: fileName(tab.path),
           hint: tab.path,
           icon: fileIcon(tab.path),
           content: (
-            <>
-              {local && <ShowInFolder threadId={thread.id} path={tab.path} />}
-              <FilePane threadId={thread.id} path={tab.path} lastEnded={ended.lastEnded} />
-            </>
+            <FilePane
+              threadId={thread.id}
+              path={tab.path}
+              local={local}
+              lastEnded={ended.lastEnded}
+            />
           ),
         }),
         browser: () => ({
@@ -547,7 +524,6 @@ const OpenThread = memo(function OpenThread(props: {
               threadId={thread.id}
               sandbox={Predicate.isTagged(thread.place, "sandbox")}
               lastEnded={ended.lastEnded}
-              ref={browserPane}
             />
           ),
         }),
@@ -650,7 +626,11 @@ export function TranscriptProblem() {
   )
 }
 
-function ThreadTranscript(props: { thread: Thread; place: "thread" | "inbox" }) {
+function ThreadTranscript(props: {
+  thread: Thread
+  place: "thread" | "inbox"
+  inArtifactView: boolean
+}) {
   const { thread } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
@@ -674,6 +654,7 @@ function ThreadTranscript(props: { thread: Thread; place: "thread" | "inbox" }) 
       lead={lead}
       latestOnly={props.place === "inbox"}
       waitingInInbox={waitingInInbox}
+      narrow={props.inArtifactView}
     />
   )
 }
@@ -714,8 +695,12 @@ function measureComposer(element: HTMLDivElement | null) {
   }
 }
 
-export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" }) {
-  const { thread } = props
+export function ThreadChat(props: {
+  thread: Thread
+  place: "thread" | "inbox"
+  inArtifactView?: boolean
+}) {
+  const { thread, inArtifactView = false } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
   const backgroundCalls = backgroundToolCallsAtom(activeTranscript)
@@ -727,9 +712,11 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
   )
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <div data-thread-chat className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <BackgroundToolCalls value={backgroundCalls}>
-        <ThreadTranscript thread={thread} place={props.place} />
+        <TranscriptThread value={thread}>
+          <ThreadTranscript thread={thread} place={props.place} inArtifactView={inArtifactView} />
+        </TranscriptThread>
       </BackgroundToolCalls>
       <div
         ref={props.place === "thread" ? measureComposer : undefined}
@@ -754,7 +741,7 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
         ) : props.place === "inbox" ? (
           <InboxReplyBox />
         ) : (
-          <Composer thread={thread} dock={dock} />
+          <Composer thread={thread} dock={dock} beam={!inArtifactView} />
         )}
       </div>
     </div>
@@ -797,8 +784,12 @@ const composerPlaceholder = (
 function WaitingNotice(props: { waiting: RequestPart }) {
   const { waiting } = props
 
-  const show = () =>
-    Array.from(document.querySelectorAll<HTMLElement>("[data-request-id]"))
+  const show = (event: MouseEvent<HTMLElement>) =>
+    Array.from(
+      event.currentTarget
+        .closest("[data-thread-chat]")
+        ?.querySelectorAll<HTMLElement>("[data-request-id]") ?? [],
+    )
       .find((card) => card.dataset.requestId === waiting.requestId && card.checkVisibility())
       ?.scrollIntoView({ behavior: "smooth", block: "center" })
 
@@ -835,7 +826,7 @@ function UnreachableNotice({ threadId }: { threadId: string }) {
   )
 }
 
-function Composer(props: { thread: Thread; dock: ReactNode }) {
+function Composer(props: { thread: Thread; dock: ReactNode; beam: boolean }) {
   const { thread } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
@@ -861,7 +852,7 @@ function Composer(props: { thread: Thread; dock: ReactNode }) {
       idlePlaceholder={
         isLead(thread) && state.empty ? `What should ${thread.name} look after?` : placeholder
       }
-      beam
+      beam={props.beam}
       problem={settledProblem(changed) ?? settledProblem(modeChanged)}
       pickers={
         <>

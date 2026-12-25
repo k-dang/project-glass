@@ -24,7 +24,16 @@ import {
   Sparkles,
   SquarePen,
 } from "lucide-react"
-import { type ComponentType, type ReactNode, useContext, useEffect, useId, useState } from "react"
+import {
+  type ComponentType,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useEffect,
+  useId,
+  useState,
+} from "react"
 import { Toggle } from "@/components/ui/toggle"
 import { TooltipHint } from "@/components/ui/tooltip"
 import { backendReachableAtom } from "./backend"
@@ -45,6 +54,7 @@ import {
   listSearchAtom,
   reviewsLinkAtom,
 } from "./reviewsArea"
+import { artifactViewAtom } from "./artifactView"
 import { flushPlaces } from "./savedPlace"
 import { RailResourceUsage, railResourceUsageAtom } from "./ResourceUsage"
 import { ShellPanelSlot, ShellTitleSlot, useShellSlot } from "./shellSlots"
@@ -93,6 +103,10 @@ function GlassMark() {
   )
 }
 
+const ArtifactViewDialog = lazy(() =>
+  import("./ArtifactViewDialog").then((module) => ({ default: module.ArtifactViewDialog })),
+)
+
 export function AppShell() {
   const registry = useContext(RegistryContext)
   const areas = useAreas()
@@ -117,6 +131,8 @@ export function AppShell() {
 
     return () => cancelIdleCallback(idle)
   }, [chatting])
+
+  const viewsArtifact = useAtomValue(artifactViewAtom).shown !== null
 
   const toggleChatting = () => setChatting((open) => !open)
 
@@ -173,6 +189,11 @@ export function AppShell() {
         rail={<AreaRail areas={areas} chatting={chatting} onToggleChatting={toggleChatting} />}
       />
       {GlobalChatDialog && <GlobalChatDialog />}
+      {viewsArtifact && (
+        <Suspense fallback={null}>
+          <ArtifactViewDialog />
+        </Suspense>
+      )}
       <CommandMenu
         current={current}
         onOpen={(ref) => void navigate({ to: "/reviews/$owner/$repo/$number", params: ref })}

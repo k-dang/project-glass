@@ -101,7 +101,7 @@ function ReportNoteOpen(props: { threadId: string; onChange: (open: boolean) => 
   const { onChange } = props
   const noteOpen = useNoteOpen()
 
-  useNoteEditorOpen(props.threadId, "changes", noteOpen === "saved")
+  useNoteEditorOpen(props.threadId, noteOpen === "saved")
   useEffect(() => onChange(noteOpen !== "none"), [noteOpen, onChange])
 
   return null

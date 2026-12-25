@@ -58,7 +58,7 @@ export function PageNotes(props: {
   const editor = gone === null ? open : null
   const mode = editor?.of ?? (notes.tag === "picking" ? picking : reading)
 
-  useNoteEditorOpen(threadId, "page", editor?.tag === "editing")
+  useNoteEditorOpen(threadId, editor?.tag === "editing")
 
   useEffect(() => {
     if (gone !== null) dispatch({ type: "closed", of: gone })

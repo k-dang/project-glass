@@ -2,13 +2,8 @@ import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-
 import { type FeedbackNote, isLineNote, type LineNote } from "@glass/contracts"
 import { type Effect, Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { useEffect } from "react"
-import {
-  feedbackNotesAtom,
-  type NoteEditor,
-  noteEditorsAtom,
-  writtenFeedbackAtom,
-} from "./threadsArea"
+import { useEffect, useId } from "react"
+import { feedbackNotesAtom, noteEditorsAtom, writtenFeedbackAtom } from "./threadsArea"
 import { Backend, type BackendError, useBackendRuntime } from "./backend"
 import { type Problem, problemOf } from "./problems"
 
@@ -90,12 +85,12 @@ export function useFeedbackNotes(threadId: string): FeedbackNotesStore {
   }
 }
 
-export function useNoteEditorOpen(threadId: string, editor: NoteEditor, open: boolean) {
+export function useNoteEditorOpen(threadId: string, open: boolean) {
+  const editor = useId()
   const setEditors = useAtomSet(noteEditorsAtom(threadId))
 
   useEffect(() => {
-    const closed = (editors: ReadonlyArray<NoteEditor>) =>
-      editors.filter((other) => other !== editor)
+    const closed = (editors: ReadonlyArray<string>) => editors.filter((other) => other !== editor)
 
     setEditors((editors) => (open ? [...closed(editors), editor] : closed(editors)))
 

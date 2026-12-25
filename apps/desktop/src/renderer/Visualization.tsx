@@ -1,3 +1,4 @@
+import { useAtomSet } from "@effect/atom-react"
 import {
   parsePullRequestReference,
   VISUALIZATION_THEME_PARAM,
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
+import { artifactViewAtom, TranscriptThread } from "./artifactView"
 import { useOpenPullRequest } from "./ThreadPullRequest"
 
 const MIN_HEIGHT = 80
@@ -56,7 +58,7 @@ interface VisualizationProps {
   readonly title: string
 }
 
-function VisualizationFrame(props: VisualizationProps) {
+export function VisualizationFrame(props: VisualizationProps) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(MIN_HEIGHT)
   const openLink = useEffectEvent(useOpenLink())
@@ -103,6 +105,17 @@ function VisualizationFrame(props: VisualizationProps) {
 
 export const Visualization = memo(function Visualization(props: VisualizationProps) {
   const [expanded, setExpanded] = useState(false)
+  const thread = use(TranscriptThread)
+  const showArtifact = useAtomSet(artifactViewAtom)
+
+  const expand = () => {
+    if (thread === null) setExpanded(true)
+    else
+      showArtifact({
+        threadId: thread.id,
+        artifact: { kind: "visualization", id: props.id, title: props.title },
+      })
+  }
 
   return (
     <div className="group/visualization relative">
@@ -112,7 +125,7 @@ export const Visualization = memo(function Visualization(props: VisualizationPro
         size="icon-sm"
         variant="outline"
         className="absolute top-2 right-2 opacity-0 transition-opacity group-hover/visualization:opacity-100 focus-visible:opacity-100"
-        onClick={() => setExpanded(true)}
+        onClick={expand}
       >
         <Maximize2 />
       </Button>

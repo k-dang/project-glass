@@ -57,6 +57,7 @@ import {
   BackgroundUpdates,
   transcriptRows,
 } from "./LeadUpdates"
+import { TurnHighlights } from "./HighlightCards"
 import { UpdateMessage, subjectText } from "./UpdateMessage"
 import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
@@ -74,6 +75,7 @@ export function Transcript(props: {
   lead?: LeadThread | null
   latestOnly?: boolean
   waitingInInbox?: boolean
+  narrow?: boolean
 }) {
   const [revealed, setRevealed] = useState(!props.latestOnly)
   const chains = useMemo(() => chainsOf(props.turns), [props.turns])
@@ -115,7 +117,12 @@ export function Transcript(props: {
     <MessageScrollerProvider autoScroll scrollEdgeThreshold={24} scrollMargin={16}>
       <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
         <MessageScroller className="min-h-0 flex-1">
-          <MessageScrollerViewport className="scroll-pb-[var(--composer-inset,0px)] px-9 pt-4 pb-[calc(1rem+var(--composer-inset,0px))]">
+          <MessageScrollerViewport
+            className={cn(
+              "scroll-pb-[var(--composer-inset,0px)] pt-4 pb-[calc(1rem+var(--composer-inset,0px))]",
+              props.narrow ? "px-3.5" : "px-9",
+            )}
+          >
             <MessageScrollerContent className={cn(threadColumn, "w-full")}>
               {props.above}
               {collapsed ? (
@@ -171,20 +178,26 @@ export function Transcript(props: {
                     ) : (
                       <BackgroundUpdates leadId={row.lead.id} turns={row.background} />
                     )}
+                    <TurnHighlights
+                      turnIds={"reply" in row ? [id] : row.background.map((turn) => turn.id)}
+                    />
                   </MessageScrollerItem>
                 )
               })}
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton className="mb-[var(--composer-inset,0px)]" />
-          {revealed && (rows.length > 1 || props.earlierTurns > 0) && !background && (
-            <TranscriptRail
-              rows={rows}
-              status={props.status}
-              earlierTurns={props.earlierTurns}
-              onShowEarlier={showEarlier}
-            />
-          )}
+          {revealed &&
+            !props.narrow &&
+            (rows.length > 1 || props.earlierTurns > 0) &&
+            !background && (
+              <TranscriptRail
+                rows={rows}
+                status={props.status}
+                earlierTurns={props.earlierTurns}
+                onShowEarlier={showEarlier}
+              />
+            )}
         </MessageScroller>
       </section>
     </MessageScrollerProvider>
@@ -473,6 +486,7 @@ const TurnChain = memo(
                   )}
                 </>
               )}
+              {last.ended !== null && <TurnHighlights turnIds={turns.map(({ id }) => id)} />}
             </MessageContent>
           </Message>
         </MessageGroup>

@@ -14,11 +14,9 @@ import {
   type FormEvent,
   type KeyboardEvent,
   memo,
-  type Ref,
   useCallback,
   useEffect,
   useEffectEvent,
-  useImperativeHandle,
   useMemo,
   useReducer,
   useRef,
@@ -37,11 +35,7 @@ export const BrowserLinks = createContext<{
   readonly open: (address: string) => void
 } | null>(null)
 
-export interface BrowserPaneHandle {
-  readonly open: (address: string) => void
-}
-
-export const rememberAddress = (threadId: string, url: string) => {
+const rememberAddress = (threadId: string, url: string) => {
   if (url !== "about:blank") localStorage.setItem(rememberedKey(threadId), url)
 }
 
@@ -50,27 +44,29 @@ const LOAD_ABORTED = -3
 const load = (view: HTMLWebViewElement, address: string) =>
   void view.loadURL(address).catch(() => undefined)
 
-function useWhenTurnEnds(lastEnded: string | null, run: () => void) {
+function useWhenTurnEnds(lastEnded: string | null, held: boolean, run: () => void) {
   const seen = useRef(lastEnded)
   const onEnded = useEffectEvent(run)
 
   useEffect(() => {
-    if (seen.current === lastEnded) return
+    if (held || seen.current === lastEnded) return
 
     seen.current = lastEnded
     onEnded()
-  }, [lastEnded])
+  }, [lastEnded, held])
 }
 
 export const BrowserPane = memo(function BrowserPane(props: {
   threadId: string
   sandbox: boolean
   lastEnded: string | null
-  ref: Ref<BrowserPaneHandle>
+  address?: string
+  reopens?: number
 }) {
-  const { threadId, sandbox, lastEnded, ref } = props
+  const { threadId, sandbox, lastEnded, reopens = 0 } = props
+  const inArtifactView = props.address !== undefined
 
-  const [first] = useState(() => localStorage.getItem(rememberedKey(threadId)))
+  const [first] = useState(() => props.address ?? localStorage.getItem(rememberedKey(threadId)))
   const [state, dispatch] = useReducer(browserPane, first, browserPaneOf)
   const [view, setReadyView] = useState<HTMLWebViewElement | null>(null)
   const [request, setRequest] = useState({ address: first })
@@ -94,8 +90,6 @@ export const BrowserPane = memo(function BrowserPane(props: {
     setRequest({ address })
   }
 
-  useImperativeHandle(ref, () => ({ open }))
-
   useEffect(() => {
     if (view !== null && request.address !== null) load(view, request.address)
   }, [view, request])
@@ -112,7 +106,8 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
       const navigated = (url: string) => {
         navigation.current += 1
-        rememberAddress(threadId, url)
+
+        if (!inArtifactView) rememberAddress(threadId, url)
         dispatch({ type: "navigated", url })
         setHistory({ back: guest.canGoBack(), forward: guest.canGoForward() })
       }
@@ -175,7 +170,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
         guest.removeEventListener("did-stop-loading", onLoaded)
       }
     },
-    [sandbox, threadId],
+    [inArtifactView, sandbox, threadId],
   )
 
   const { shows, address, notes } = state
@@ -187,9 +182,19 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
   const showsFile = page !== null && Predicate.isTagged(page, "FilePage")
 
-  useWhenTurnEnds(lastEnded, () => {
+  const editing = noteEditorOf(notes) !== null
+
+  useWhenTurnEnds(lastEnded, editing, () => {
     if (showsFile) view?.reload()
   })
+
+  const onReopened = useEffectEvent(() => {
+    if (view !== null && first !== null && !editing) load(view, first)
+  })
+
+  useEffect(() => {
+    if (reopens > 0) onReopened()
+  }, [reopens])
 
   const go = (event: FormEvent) => {
     event.preventDefault()
@@ -200,43 +205,46 @@ export const BrowserPane = memo(function BrowserPane(props: {
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") dispatch({ type: "pickToggled", on: false })
+    if (event.key !== "Escape" || notes.tag !== "picking") return
+
+    event.preventDefault()
+    dispatch({ type: "pickToggled", on: false })
   }
 
   const web = webAddress(address)
   const file = showsFile ? fileName(page.path) : null
   const pickable = view !== null && page !== null && canPick(state)
-  const editing = noteEditorOf(notes) !== null
+
+  const actions = (
+    <>
+      {web !== null && !(sandbox && isLoopback(web.href)) && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Open in your browser"
+          onClick={() => window.open(web.href)}
+        >
+          <ExternalLink aria-hidden />
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Open DevTools"
+        title="Open DevTools"
+        disabled={view === null}
+        onClick={() => view?.openDevTools()}
+      >
+        <Bug aria-hidden />
+      </Button>
+    </>
+  )
 
   return (
     <>
-      <PaneHeader
-        heading={title || file || web?.host || "Browser"}
-        actions={
-          <>
-            {web !== null && !(sandbox && isLoopback(web.href)) && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Open in your browser"
-                onClick={() => window.open(web.href)}
-              >
-                <ExternalLink aria-hidden />
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Open DevTools"
-              title="Open DevTools"
-              disabled={view === null}
-              onClick={() => view?.openDevTools()}
-            >
-              <Bug aria-hidden />
-            </Button>
-          </>
-        }
-      />
+      {!inArtifactView && (
+        <PaneHeader heading={title || file || web?.host || "Browser"} actions={actions} />
+      )}
       <div role="presentation" className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
         <div className="flex items-center gap-1 border-b px-3 py-1.5">
           <Button
@@ -303,6 +311,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
             <MousePointerClick data-icon="inline-start" aria-hidden />
             Pick element
           </Toggle>
+          {inArtifactView && actions}
         </div>
         {pickable && (
           <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">

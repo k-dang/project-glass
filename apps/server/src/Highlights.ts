@@ -3,6 +3,7 @@ import {
   type Highlights as ThreadHighlights,
   MAX_FOUND_FILES,
   Pin,
+  type PinnedHighlight,
   PIN_HIGHLIGHT_TOOL,
   isWebAddress,
   Unpin,
@@ -16,7 +17,7 @@ import { fileCreatingTools, filesCreatedBy } from "./agentHost/toolCalls"
 import { warn } from "./diagnosticLog"
 import { Threads } from "./Threads"
 import type { PlacedFile } from "./agentHost/protocol"
-import { Transcripts } from "./Transcripts"
+import { type DoneCall, Transcripts } from "./Transcripts"
 
 export class HighlightRefused extends Schema.TaggedError<HighlightRefused>()("HighlightRefused", {
   message: Schema.String,
@@ -30,7 +31,7 @@ const highlightingTools = [PIN_HIGHLIGHT_TOOL, UNPIN_HIGHLIGHT_TOOL, ...fileCrea
 
 const readable = /\.(?:md|markdown|html?|png|jpe?g|gif|webp|svg)$/i
 
-type Calls = ReadonlyArray<typeof ToolCallPart.Type>
+type Calls = ReadonlyArray<DoneCall>
 
 type Placed = ReadonlyMap<string, PlacedFile>
 
@@ -41,7 +42,7 @@ export const filesNamedIn = (calls: Calls, also: ReadonlyArray<string>) =>
   [
     ...new Set([
       ...also,
-      ...calls.toReversed().flatMap((call) => {
+      ...calls.toReversed().flatMap(({ call }) => {
         const target = targetOf(call)
 
         return [
@@ -57,10 +58,10 @@ const keyIn = (placed: Placed) => (target: string) =>
 
 export const highlightsOf = (calls: Calls, placed: Placed): ThreadHighlights => {
   const keyOf = keyIn(placed)
-  const pins = new Map<string, Pin>()
-  const created = new Set<string>()
+  const pins = new Map<string, PinnedHighlight>()
+  const created = new Map<string, string>()
 
-  for (const call of calls) {
+  for (const { turnId, call } of calls) {
     const pin = acceptedPinOf(call)
     const target = targetOf(call)
 
@@ -69,7 +70,7 @@ export const highlightsOf = (calls: Calls, placed: Placed): ThreadHighlights => 
 
       pins.delete(key)
 
-      if (pin !== null) pins.set(key, { ...pin, target: key })
+      if (pin !== null) pins.set(key, { ...pin, target: key, turnId })
     }
 
     for (const written of filesCreatedBy(call)) {
@@ -78,11 +79,17 @@ export const highlightsOf = (calls: Calls, placed: Placed): ThreadHighlights => 
       const path = keyOf(written)
 
       created.delete(path)
-      created.add(path)
+      created.set(path, turnId)
+
+      const pinned = pins.get(path)
+
+      if (pinned !== undefined) pins.set(path, { ...pinned, turnId })
     }
   }
 
-  const files = [...created].filter((path) => readable.test(path) && !pins.has(path))
+  const files = [...created].flatMap(([path, turnId]) =>
+    readable.test(path) && !pins.has(path) ? [{ path, turnId }] : [],
+  )
 
   return {
     pinned: [...pins.values()].toReversed(),

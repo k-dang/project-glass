@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { createRef } from "react"
+import { useLayoutEffect } from "react"
 import { expect, it, vi } from "vite-plus/test"
 import { backendLayerAtom } from "./backend"
-import { BrowserPane, type BrowserPaneHandle, rememberAddress } from "./BrowserPane"
+import { rememberedKey } from "./browserAddress"
+import { BrowserPane } from "./BrowserPane"
 import { testLayer } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
 
@@ -13,15 +14,21 @@ const navigate = (url: string) =>
     .querySelector("webview")!
     .dispatchEvent(Object.assign(new Event("did-navigate"), { url }))
 
+function Mounted(props: { run: () => void }) {
+  const { run } = props
+  useLayoutEffect(() => run(), [run])
+
+  return null
+}
+
 const browserPane = (
   threadId: string,
   sandbox: boolean,
   address: string | null,
   ready: "early" | "later" | "now" = "now",
 ) => {
-  if (address !== null) rememberAddress(threadId, address)
+  if (address !== null) localStorage.setItem(rememberedKey(threadId), address)
 
-  const pane = createRef<BrowserPaneHandle>()
   const loads: string[] = []
 
   const attach = () => {
@@ -42,18 +49,8 @@ const browserPane = (
 
   render(
     <RegistryProvider initialValues={[[backendLayerAtom, testLayer()]]}>
-      <BrowserPane
-        threadId={threadId}
-        sandbox={sandbox}
-        lastEnded={null}
-        ref={
-          ready === "early"
-            ? (handle) => {
-                if (handle !== null) attach()
-              }
-            : pane
-        }
-      />
+      <BrowserPane threadId={threadId} sandbox={sandbox} lastEnded={null} />
+      {ready === "early" && <Mounted run={attach} />}
     </RegistryProvider>,
   )
 
@@ -63,7 +60,6 @@ const browserPane = (
 
   return {
     page,
-    pane,
     loads,
     attach,
     navigates: (url: string) => act(() => navigate(url)),
@@ -82,6 +78,11 @@ const browserPane = (
 }
 
 const addressBar = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Address" })
+
+const go = (address: string) => {
+  fireEvent.change(addressBar(), { target: { value: address } })
+  fireEvent.submit(addressBar().form!)
+}
 
 const pickElement = () => screen.getByRole<HTMLButtonElement>("button", { name: "Pick element" })
 
@@ -114,10 +115,10 @@ it("loads the opening address when the guest is ready before effects run", () =>
 })
 
 it("opens an address submitted in the same turn as the guest becomes ready", () => {
-  const { loads, attach, pane } = browserPane("during", true, null, "later")
+  const { loads, attach } = browserPane("during", true, null, "later")
   act(() => {
     attach()
-    pane.current!.open("http://localhost:3001/")
+    go("http://localhost:3001/")
   })
   expect(loads).toEqual(["http://localhost:3001/"])
 })
@@ -128,10 +129,10 @@ it("ignores an old Sandbox status while the next page is opening", async ({ onTe
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
-  const { pane, page, failsToLoad } = browserPane("next", true, null)
+  const { page, failsToLoad } = browserPane("next", true, null)
   failsToLoad("http://localhost:3000/")
   Object.assign(page, { loadURL: async () => undefined })
-  act(() => pane.current!.open("http://localhost:3001/"))
+  go("http://localhost:3001/")
   await act(async () => {
     status.resolve(true)
     await status.promise

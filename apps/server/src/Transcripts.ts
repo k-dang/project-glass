@@ -351,6 +351,11 @@ const mayChangeDoneCalls = (update: TranscriptUpdate, names: ReadonlyArray<strin
 
 const publishNoClear = (_threadId: string): Effect.Effect<void> => Effect.void
 
+export interface DoneCall {
+  readonly turnId: string
+  readonly call: typeof ToolCallPart.Type
+}
+
 export class Transcripts extends Context.Service<
   Transcripts,
   {
@@ -363,7 +368,7 @@ export class Transcripts extends Context.Service<
     readonly watchDoneCalls: (
       threadId: string,
       names: ReadonlyArray<string>,
-    ) => Stream.Stream<ReadonlyArray<typeof ToolCallPart.Type>, ThreadError>
+    ) => Stream.Stream<ReadonlyArray<DoneCall>, ThreadError>
     readonly read: (threadId: string, turns?: number) => Effect.Effect<Transcript, ThreadError>
     readonly loadEarlier: (threadId: string, before: string) => Effect.Effect<void, ThreadError>
     readonly advance: (
@@ -1384,7 +1389,9 @@ export class Transcripts extends Context.Service<
         `.pipe(
           Effect.flatMap(decodeParts),
           Effect.map((rows) =>
-            rows.flatMap(({ part }) => (Predicate.isTagged(part, "ToolCall") ? [part] : [])),
+            rows.flatMap(({ turnId, part }): ReadonlyArray<DoneCall> =>
+              Predicate.isTagged(part, "ToolCall") ? [{ turnId, call: part }] : [],
+            ),
           ),
           stored("read a Thread's tool calls"),
         )

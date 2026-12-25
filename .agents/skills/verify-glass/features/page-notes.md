@@ -1,17 +1,18 @@
 # Feedback notes on a page
 
-A Thread's HTML file, or any page the user opens by address, shows in the Browser pane beside the Chat. The user selects text in the page, or turns on Pick element and clicks part of it, and leaves a Feedback note in an editor over the page. Each note is pinned on the page, numbered, and attached to the next message at once. Sending the message delivers the notes with what each points at, and their pins leave the page.
+A Thread's HTML file shows in the Artifact view, and any page the user opens by address in the Browser pane, each beside the Chat. The user selects text in the page, or turns on Pick element and clicks part of it, and leaves a Feedback note in an editor over the page. Each note is pinned on the page, numbered, and attached to the next message at once. Sending the message delivers the notes with what each points at, and their pins leave the page.
 
 ## Sub-features
 
 - Pick element: hover outlines and names the part of the page; a click opens the note editor on it instead of reaching the page, and ends picking.
 - Selecting text shows Add Feedback note beside the selection.
 - Saved notes show as numbered pins and in the composer's Feedback attached to this message.
+- A note being written stays, with its page, while the user pages to another Artifact and back. Its page holds off reloading for an ended Turn until the note is saved or cancelled. Closing the Artifact view drops it.
 - Sending delivers a `<glass_feedback>` block of page notes, and the pins leave the page.
 
 ## How to get to it (user POV)
 
-Open a Thread whose agent named an `.html` file in inline code or a Markdown link, and click that path once the Turn ends; or click Browser in the Thread's Details and type an address. The Browser pane shows the page under its address bar and the line "Select text, or pick an element, to leave a Feedback note.", with a Pick element button.
+Open a Thread whose agent named an `.html` file in inline code or a Markdown link, and click that path once the Turn ends; or click Browser in the Thread's Details and type an address. The Artifact view or the Browser pane shows the page under its address bar and the line "Select text, or pick an element, to leave a Feedback note.", with a Pick element button.
 
 ## Driving it with glass-verify
 

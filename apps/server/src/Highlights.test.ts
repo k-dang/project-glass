@@ -12,8 +12,14 @@ import { callsFrom, glassCall, settled, threadsFixture } from "../test/threadsFi
 import { until } from "../test/until"
 import { filesNamedIn, highlightsOf } from "./Highlights"
 
-const call = (name: string, input: Schema.JsonObject, status: "done" | "failed" = "done") =>
-  ToolCallPart.make({
+const call = (
+  name: string,
+  input: Schema.JsonObject,
+  status: "done" | "failed" = "done",
+  turnId = "turn-1",
+) => ({
+  turnId,
+  call: ToolCallPart.make({
     toolCallId: name,
     name,
     inputSummary: "",
@@ -21,15 +27,16 @@ const call = (name: string, input: Schema.JsonObject, status: "done" | "failed" 
     output: "",
     status,
     parentToolCallId: null,
-  })
+  }),
+})
 
-const pin = (input: Readonly<Record<string, string>>, status?: "failed") =>
-  call(PIN_HIGHLIGHT_TOOL, { title: "Mockup", note: "Look.", ...input }, status)
+const pin = (input: Readonly<Record<string, string>>, status?: "failed", turnId?: string) =>
+  call(PIN_HIGHLIGHT_TOOL, { title: "Mockup", note: "Look.", ...input }, status, turnId)
 
 const found = (path: string) => ({ path, found: true })
 
 describe("highlightsOf", () => {
-  it("lists the documents each harness created, newest first, without code, edits, failed writes or deleted files", () => {
+  it("lists the documents each harness created, newest first under the Turn that last wrote them, without code, edits, failed writes or deleted files", () => {
     const placed = new Map([
       ["/work/app/docs/plan.md", found("docs/plan.md")],
       ["./chart.svg", found("chart.svg")],
@@ -47,15 +54,19 @@ describe("highlightsOf", () => {
         call("write", { path: "failed.md", content: "" }, "failed"),
         call("write", { path: "gone.md", content: "" }),
         call("apply_patch", { path: "a.html, README.md", added: ["/work/app/a.html"] }),
-        call("Write", { file_path: "docs/plan.md", content: "" }),
+        call("Write", { file_path: "docs/plan.md", content: "" }, "done", "turn-2"),
       ],
       placed,
     )
 
-    assert.deepStrictEqual(files, ["docs/plan.md", "a.html", "chart.svg"])
+    assert.deepStrictEqual(files, [
+      { path: "docs/plan.md", turnId: "turn-2" },
+      { path: "a.html", turnId: "turn-1" },
+      { path: "chart.svg", turnId: "turn-1" },
+    ])
   })
 
-  it("keeps the latest pin of a file or page on top, and leaves pinned files out of the written ones", () => {
+  it("keeps the latest pin of a file or page on top under the Turn that last made it, and leaves pinned files out of the written ones", () => {
     const placed = new Map([
       ["C:\\work\\app\\mock.html", found("mock.html")],
       ["mock.html", found("mock.html")],
@@ -69,14 +80,15 @@ describe("highlightsOf", () => {
         pin({ target: "http://localhost:4321" }),
         pin({ target: "https://example.com" }, "failed"),
         pin({ target: "c:\\work\\app\\mock.html", note: "Second." }),
-        pin({ target: "http://localhost:4321/", note: "Again." }),
+        pin({ target: "http://localhost:4321/", note: "Again." }, undefined, "turn-2"),
+        call("Write", { file_path: "mock.html", content: "" }, "done", "turn-3"),
       ],
       placed,
     )
 
     assert.deepStrictEqual(pinned, [
-      { title: "Mockup", note: "Again.", target: "http://localhost:4321/" },
-      { title: "Mockup", note: "Second.", target: "mock.html" },
+      { title: "Mockup", note: "Again.", target: "http://localhost:4321/", turnId: "turn-2" },
+      { title: "Mockup", note: "Second.", target: "mock.html", turnId: "turn-3" },
     ])
     assert.deepStrictEqual(files, [])
   })
@@ -97,10 +109,13 @@ describe("highlightsOf", () => {
       unpin({ target: "http://localhost:4321" }),
     ]
 
-    assert.deepStrictEqual(highlightsOf(calls, placed), { pinned: [], files: ["plan.md"] })
+    assert.deepStrictEqual(highlightsOf(calls, placed), {
+      pinned: [],
+      files: [{ path: "plan.md", turnId: "turn-1" }],
+    })
 
     assert.deepStrictEqual(highlightsOf([...calls, pin({ target: "plan.md" })], placed), {
-      pinned: [{ title: "Mockup", note: "Look.", target: "plan.md" }],
+      pinned: [{ title: "Mockup", note: "Look.", target: "plan.md", turnId: "turn-1" }],
       files: [],
     })
   })
@@ -157,7 +172,10 @@ describe("pin_highlight and unpin_highlight", () => {
         yield* Effect.promise(() => rm(file))
 
         const { pinned } = yield* highlights((listed) => listed.pinned.length > 0)
-        assert.deepStrictEqual(pinned, [{ title: "Plan", note: "Read.", target: "plan.md" }])
+        assert.deepStrictEqual(
+          pinned.map(({ title, note, target }) => ({ title, note, target })),
+          [{ title: "Plan", note: "Read.", target: "plan.md" }],
+        )
 
         const unknown = yield* unpinning({ target: "https://example.com" })
         assert.include(unknown.text, "isn't pinned. Your Thread's pins: plan.md.")
