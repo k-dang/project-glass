@@ -791,6 +791,21 @@ it.live("refreshes the PR lists after a Turn only when the PR on the Thread's br
   }),
 )
 
+it.live("finds the PR of the base branch its agent switched to once the Turn ends", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+    const { baseBranch } = f.thread.checkout!
+    moveBranch(f.worktree(f.thread.id), { branch: baseBranch })
+    f.github.seedPullRequest(greeterPullRequest(8, baseBranch))
+
+    yield* f.send(f.thread.id, "Carry on from the base branch")
+
+    yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
+      listed.some(({ threadId, ref }) => threadId === f.thread.id && ref.number === 8),
+    )
+  }),
+)
+
 it.live("settles a Thread whose PR merged after its branch was renamed", () =>
   Effect.gen(function* () {
     const f = yield* threadWithPullRequest

@@ -322,7 +322,15 @@ export class ThreadPullRequests extends Context.Service<
           if (thread === undefined) return
 
           const known = byThread(yield* Ref.get(saved))[threadId] ?? []
-          const branches = branchesOf(thread, visited, known)
+          const { branch: checkedOut, checkout } = thread
+
+          const branches = [
+            ...branchesOf(thread, visited, known),
+            ...(checkout !== null && checkedOut === checkout.baseBranch
+              ? [{ repository: checkout.repository, branch: checkedOut }]
+              : []),
+          ]
+
           const open = yield* github.openBranchPullRequests(branches)
           const mirrored = yield* mirror.saved
 
