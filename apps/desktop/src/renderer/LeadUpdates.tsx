@@ -21,6 +21,7 @@ import type { LeadThread } from "./Leads"
 import { Mark } from "./leadMark"
 import { Link } from "@tanstack/react-router"
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible"
+import { ReportSummary } from "./Report"
 import { ResultCard } from "./Results"
 
 const participantsAtom = Atom.make((get) => {
@@ -82,10 +83,19 @@ export function LeadUpdate(
               </Link>
             )
 
-            if (report && participant !== undefined)
+            if (report)
               return (
                 <li key={id}>
-                  <ResultCard thread={participant} report={report} />
+                  {participant === undefined ? (
+                    <div className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+                      <span className="text-xs text-muted-foreground">
+                        {event.name} · {eventText(event)}
+                      </span>
+                      <ReportSummary report={report} />
+                    </div>
+                  ) : (
+                    <ResultCard thread={participant} report={report} />
+                  )}
                 </li>
               )
 

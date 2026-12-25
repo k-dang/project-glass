@@ -144,13 +144,13 @@ function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
   const atom = coverGapAtom(thread.id)
   const problem = settledProblem(useAtomValue(atom))
   const send = useAtomSet(atom, { mode: "promiseExit" })
-  const [sent, setSent] = useState(false)
+  const [sentFor, setSentFor] = useState<string | null>(null)
 
   if (thread.startedBy === null || report.unchecked.length === 0) return null
 
   const leadId = thread.startedBy
 
-  if (sent)
+  if (sentFor === report.commit)
     return <output className="text-xs text-muted-foreground">Asked the Lead to cover it</output>
 
   return (
@@ -162,7 +162,7 @@ function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
         onClick={async () => {
           const exit = await send({ leadId, message: gapMessage(thread, report) })
 
-          if (Exit.isSuccess(exit)) setSent(true)
+          if (Exit.isSuccess(exit)) setSentFor(report.commit)
         }}
       >
         <MessageSquareText aria-hidden />
@@ -475,6 +475,12 @@ export function IssueSteps(props: {
       ) : (
         <>
           <Step label={`${result.thread.name} changed`} look="done">
+            {Predicate.isTagged(result.report, "Written") && result.report.outdated && (
+              <p className="text-xs text-pretty text-modified">
+                Outdated: written before the branch's latest commits, so these checks may not cover
+                them.
+              </p>
+            )}
             <p className="text-sm whitespace-pre-wrap text-pretty break-words">
               {written?.changed ?? "The agent changed files without writing a Report."}
             </p>
