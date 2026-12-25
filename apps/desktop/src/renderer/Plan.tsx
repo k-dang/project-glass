@@ -197,11 +197,23 @@ export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string })
   const title = current?.title ?? asked.title
 
   const heading = (
-    <span className="min-w-0 truncate font-medium">
-      Plan{" "}
-      <span className="font-normal text-muted-foreground">
-        · Issue {number} · {title}
-      </span>
+    <span className="flex min-w-0 items-center gap-1 truncate">
+      <span className="shrink-0 font-medium">Plan</span>
+      <span className="text-muted-foreground">·</span>
+      {openIssue === null ? (
+        <span className="text-muted-foreground">Issue {number}</span>
+      ) : (
+        <Button
+          variant="link"
+          size="xs"
+          className="h-auto shrink-0 px-0 text-sm font-normal text-muted-foreground"
+          onClick={() => openIssue(number)}
+        >
+          Issue {number}
+        </Button>
+      )}
+      <span className="text-muted-foreground">·</span>
+      <span className="min-w-0 truncate text-muted-foreground">{title}</span>
     </span>
   )
 
@@ -244,18 +256,13 @@ export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string })
           </AnswerDraftsContext>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-1.5">
-          {openIssue !== null && (
-            <Button variant="outline" size="xs" onClick={() => openIssue(number)}>
-              Open Issue {number}
-            </Button>
-          )}
-          {!live && (
+        !live && (
+          <div className="flex flex-wrap gap-1.5">
             <Button variant="ghost" size="xs" onClick={() => setUnfolded(false)}>
               Fold
             </Button>
-          )}
-        </div>
+          </div>
+        )
       )}
     </article>
   )
