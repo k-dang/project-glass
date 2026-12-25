@@ -29,7 +29,11 @@ const checksEvents = (
   was: Detailed | undefined,
   now: Detailed,
 ): ReadonlyArray<PullRequestEvent> => {
-  const moved = was === undefined || was.head !== now.head || was.checks !== now.checks
+  const moved =
+    was === undefined ||
+    was.head !== now.head ||
+    was.checks !== now.checks ||
+    was.details.failingChecks.length === 0
 
   const checks = now.details.failingChecks.map(({ name, url }) => ({ name, url }))
 

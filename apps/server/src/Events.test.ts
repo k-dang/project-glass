@@ -21,6 +21,7 @@ import {
   failed,
   minutesFromNow,
   pass,
+  rerun,
   subscribe,
 } from "../test/pullRequestUpdates"
 import { globalTurns, holding, sendGlobal, settled, threadsFixture } from "../test/threadsFixture"
@@ -70,6 +71,31 @@ describe("Events from GitHub", () => {
           }),
           ChecksFailedEvent.make({
             pullRequest: ref(watched!),
+            head: "h7",
+            checks: [{ name: "lint", url: "https://ci.test/lint/1" }],
+          }),
+        ])
+      }),
+  )
+
+  it.live(
+    "records failing checks once when their names are only read after the PR reads as failing",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* subscribedTo([7, "feature/watched"])
+        const [pr] = f.pullRequests
+        rerun(pr!)
+        yield* f.read
+
+        pr!.checks = "FAILURE"
+        yield* f.read
+        fail(pr!, failed("lint"))
+        yield* f.read
+        yield* f.read
+
+        assert.deepStrictEqual(yield* f.events(), [
+          ChecksFailedEvent.make({
+            pullRequest: ref(pr!),
             head: "h7",
             checks: [{ name: "lint", url: "https://ci.test/lint/1" }],
           }),
