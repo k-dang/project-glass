@@ -204,7 +204,7 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact }) {
                 />
                 <MarkTurnSeen threadId={thread.id} hidden={false} />
                 <TranscriptProblem />
-                <ThreadChat thread={thread} place="thread" />
+                <ThreadChat thread={thread} place="thread" inArtifactView />
               </SidePanel>
             )}
           </SidePanelLayout>

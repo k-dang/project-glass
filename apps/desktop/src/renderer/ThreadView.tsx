@@ -647,7 +647,11 @@ export function TranscriptProblem() {
   )
 }
 
-function ThreadTranscript(props: { thread: Thread; place: "thread" | "inbox" }) {
+function ThreadTranscript(props: {
+  thread: Thread
+  place: "thread" | "inbox"
+  inArtifactView: boolean
+}) {
   const { thread } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
@@ -671,6 +675,7 @@ function ThreadTranscript(props: { thread: Thread; place: "thread" | "inbox" }) 
       lead={lead}
       latestOnly={props.place === "inbox"}
       waitingInInbox={waitingInInbox}
+      narrow={props.inArtifactView}
     />
   )
 }
@@ -711,8 +716,12 @@ function measureComposer(element: HTMLDivElement | null) {
   }
 }
 
-export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" }) {
-  const { thread } = props
+export function ThreadChat(props: {
+  thread: Thread
+  place: "thread" | "inbox"
+  inArtifactView?: boolean
+}) {
+  const { thread, inArtifactView = false } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
   const backgroundCalls = backgroundToolCallsAtom(activeTranscript)
@@ -727,7 +736,7 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
     <div data-thread-chat className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <BackgroundToolCalls value={backgroundCalls}>
         <TranscriptThread value={thread}>
-          <ThreadTranscript thread={thread} place={props.place} />
+          <ThreadTranscript thread={thread} place={props.place} inArtifactView={inArtifactView} />
         </TranscriptThread>
       </BackgroundToolCalls>
       <div
@@ -753,7 +762,7 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
         ) : props.place === "inbox" ? (
           <InboxReplyBox />
         ) : (
-          <Composer thread={thread} dock={dock} />
+          <Composer thread={thread} dock={dock} beam={!inArtifactView} />
         )}
       </div>
     </div>
@@ -838,7 +847,7 @@ function UnreachableNotice({ threadId }: { threadId: string }) {
   )
 }
 
-function Composer(props: { thread: Thread; dock: ReactNode }) {
+function Composer(props: { thread: Thread; dock: ReactNode; beam: boolean }) {
   const { thread } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
@@ -864,7 +873,7 @@ function Composer(props: { thread: Thread; dock: ReactNode }) {
       idlePlaceholder={
         isLead(thread) && state.empty ? `What should ${thread.name} look after?` : placeholder
       }
-      beam
+      beam={props.beam}
       problem={settledProblem(changed) ?? settledProblem(modeChanged)}
       pickers={
         <>
