@@ -85,23 +85,20 @@ import { fromGitHubSide, toGitHubSide } from "./diffSide"
 import { GitHubAuth } from "./GitHubAuth"
 import { GitHubErrorResponse, GitHubRequestPolicy } from "./GitHubRequestPolicy"
 import {
-  type Attention,
   type PullRequestObservation,
   type CandidatesPage,
-  PULL_REQUEST_ATTENTION_QUERY,
   PULL_REQUEST_OBSERVATIONS_QUERY,
   REPOSITORY_PULL_REQUESTS_QUERY,
   REVIEW_REQUESTS_QUERY,
   type ReviewRequestsPage,
   SEARCH_PULL_REQUESTS_QUERY,
   SUBSCRIBED_PULL_REQUESTS_QUERY,
-  type SubscribedPullRequest,
+  type SubscribedDetails,
   updatedSinceSearch,
-  toAttention,
   toCandidatesPage,
   toObservations,
   toReviewRequestsPage,
-  toSubscribedPullRequests,
+  toSubscribedDetails,
 } from "./repositoryPullRequests"
 import { HEAD_MOVED, mergeOperation } from "./merging"
 import { toPullRequestStatus } from "./pullRequestStatus"
@@ -139,7 +136,6 @@ import {
   FileContentsResponse,
   RepositoryPullRequestsResponse,
   SearchPullRequestsResponse,
-  PullRequestAttentionResponse,
   PullRequestObservationsResponse,
   SubscribedPullRequestsResponse,
   ReviewRequestsResponse,
@@ -191,8 +187,6 @@ const GitTree = Schema.Struct({
 type RepositoryName = Pick<FollowedRepository, "owner" | "repo">
 
 const OBSERVATIONS_BATCH_SIZE = 100
-
-const ATTENTION_BATCH_SIZE = 50
 
 const SUBSCRIBED_BATCH_SIZE = 10
 
@@ -305,12 +299,9 @@ export class GitHubClient extends Context.Service<
     readonly pullRequestObservations: (
       pullRequestIds: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyMap<string, PullRequestObservation>, ConnectionError>
-    readonly pullRequestAttention: (
-      pullRequestIds: ReadonlyArray<string>,
-    ) => Effect.Effect<ReadonlyMap<string, Attention>, ConnectionError>
     readonly subscribedPullRequests: (
       pullRequestIds: ReadonlyArray<string>,
-    ) => Effect.Effect<ReadonlyMap<string, SubscribedPullRequest>, ConnectionError>
+    ) => Effect.Effect<ReadonlyMap<string, SubscribedDetails>, ConnectionError>
     readonly queuedPullRequests: (
       refs: ReadonlyArray<PullRequestRef>,
     ) => Effect.Effect<ReadonlyArray<LookedUpPullRequest | null>, ConnectionError>
@@ -874,20 +865,6 @@ export class GitHubClient extends Context.Service<
           ),
       )
 
-      const pullRequestAttention = Effect.fn("GitHubClient.pullRequestAttention")(
-        (pullRequestIds: ReadonlyArray<string>) =>
-          nodesById(
-            {
-              name: "PullRequestAttention",
-              query: PULL_REQUEST_ATTENTION_QUERY,
-              response: PullRequestAttentionResponse,
-              batchSize: ATTENTION_BATCH_SIZE,
-              decode: toAttention,
-            },
-            pullRequestIds,
-          ),
-      )
-
       const subscribedPullRequests = Effect.fn("GitHubClient.subscribedPullRequests")(
         (pullRequestIds: ReadonlyArray<string>) =>
           nodesById(
@@ -896,7 +873,7 @@ export class GitHubClient extends Context.Service<
               query: SUBSCRIBED_PULL_REQUESTS_QUERY,
               response: SubscribedPullRequestsResponse,
               batchSize: SUBSCRIBED_BATCH_SIZE,
-              decode: toSubscribedPullRequests,
+              decode: toSubscribedDetails,
             },
             pullRequestIds,
           ),
@@ -1309,7 +1286,6 @@ export class GitHubClient extends Context.Service<
         repositoryPullRequests,
         pullRequestsUpdatedSince,
         pullRequestObservations,
-        pullRequestAttention,
         subscribedPullRequests,
         queuedPullRequests,
         endedBranchPullRequests,
