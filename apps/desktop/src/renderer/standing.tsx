@@ -117,6 +117,8 @@ export const threadsWithStandingAtom = threadIdsWhere(() => true)
 
 export const settledThreadsAtom = threadIdsWhere(Predicate.isTagged("Settled"))
 
+export const busyThreadsAtom = threadIdsWhere(isBusy)
+
 export const workingThreadsAtom = threadIdsWhere((standing) => markerOf(standing) === workingLook)
 
 export const standingLooksAtom = Atom.make((get) => {

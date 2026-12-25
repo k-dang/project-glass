@@ -1,4 +1,4 @@
-export const PI_QUESTION_TOOL = "ask_user"
+export const PI_QUESTION_TOOL = "glass_ask_user"
 
 const questionDescription =
   "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words."

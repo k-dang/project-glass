@@ -214,7 +214,7 @@ const services = (
       Layer.provide(Layer.mergeAll(ActivityLog.layer, EventLog.layer, Storage.layer)),
       Layer.provideMerge(OutsideAgents.layer),
       Layer.provideMerge(McpOAuth.layer),
-      Layer.provide(GlassToolRelay.layer),
+      Layer.provideMerge(GlassToolRelay.layer),
       Layer.provide(DatabaseLive),
       Layer.provide(FollowedRepositories.layer),
       Layer.provide(SettingsStore.layer),

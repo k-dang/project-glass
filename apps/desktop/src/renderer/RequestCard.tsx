@@ -195,7 +195,7 @@ function Questions(props: {
     return (
       asked?.freeText && (
         <OwnAnswer
-          asked={asked}
+          hasChoices={asked.options.length > 0}
           chosen={chosen[index] ?? []}
           typed={typed[index] ?? ""}
           onType={(text) => update({ ...draft, text: change(typed, index, text) })}
@@ -254,14 +254,15 @@ function Questions(props: {
   )
 }
 
-function OwnAnswer(props: {
-  asked: AskedQuestion
-  chosen: ReadonlyArray<string>
+export function OwnAnswer(props: {
+  hasChoices: boolean
+  chosen?: ReadonlyArray<string>
   typed: string
+  readOnly?: boolean
   onType: (text: string) => void
 }) {
   const textId = useId()
-  const label = props.asked.options.length > 0 ? "Or answer in your own words" : "Your answer"
+  const label = props.hasChoices ? "Or answer in your own words" : "Your answer"
 
   return (
     <>
@@ -270,8 +271,9 @@ function OwnAnswer(props: {
       </Label>
       <Input
         id={textId}
-        placeholder={props.chosen.length ? "Add context…" : label}
+        placeholder={props.chosen?.length ? "Add context…" : label}
         value={props.typed}
+        readOnly={props.readOnly}
         onChange={(event) => props.onType(event.target.value)}
       />
     </>

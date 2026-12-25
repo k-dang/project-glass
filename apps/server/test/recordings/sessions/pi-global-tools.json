@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--tools",
-        "ask_user,mcp__glass__*",
+        "glass_ask_user,mcp__glass__*",
         "--no-extensions",
         "--no-mcp",
         "--no-skills",
@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-18-43-819Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-46-01-764Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,10 +105,10 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798093123945,
+              "timestamp": 1798155961856,
               "toolsAdded": [
                 {
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                   "parameters": {
                     "type": "object",
@@ -201,7 +201,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -219,6 +219,21 @@
                               "_tag": {
                                 "type": "string",
                                 "enum": ["InProgress"]
+                              },
+                              "ready": {
+                                "type": "object",
+                                "properties": {
+                                  "pullRequest": {
+                                    "$ref": "#/$defs/PullRequestRefEncoded"
+                                  },
+                                  "head": {
+                                    "type": "string",
+                                    "description": "The full head commit you checked, from the revision read_pull_request returned. Don't shorten it."
+                                  }
+                                },
+                                "required": ["pullRequest", "head"],
+                                "additionalProperties": true,
+                                "description": "The Issue's PR you have checked and have nothing to send back on, which the user then sees as ready for them."
                               }
                             },
                             "required": ["_tag"],
@@ -265,11 +280,31 @@
                             "additionalProperties": true
                           }
                         ],
-                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\"}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                       }
                     },
                     "required": ["number", "standing"],
-                    "additionalProperties": true
+                    "additionalProperties": true,
+                    "$defs": {
+                      "PullRequestRefEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "owner": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": ["owner", "repo", "number"],
+                        "additionalProperties": true
+                      }
+                    }
                   }
                 },
                 {
@@ -1157,10 +1192,10 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798093123945,
+              "timestamp": 1798155961856,
               "toolsAdded": [
                 {
-                  "name": "ask_user",
+                  "name": "glass_ask_user",
                   "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                   "parameters": {
                     "type": "object",
@@ -1253,7 +1288,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1271,6 +1306,21 @@
                               "_tag": {
                                 "type": "string",
                                 "enum": ["InProgress"]
+                              },
+                              "ready": {
+                                "type": "object",
+                                "properties": {
+                                  "pullRequest": {
+                                    "$ref": "#/$defs/PullRequestRefEncoded"
+                                  },
+                                  "head": {
+                                    "type": "string",
+                                    "description": "The full head commit you checked, from the revision read_pull_request returned. Don't shorten it."
+                                  }
+                                },
+                                "required": ["pullRequest", "head"],
+                                "additionalProperties": true,
+                                "description": "The Issue's PR you have checked and have nothing to send back on, which the user then sees as ready for them."
                               }
                             },
                             "required": ["_tag"],
@@ -1317,11 +1367,31 @@
                             "additionalProperties": true
                           }
                         ],
-                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\"}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                       }
                     },
                     "required": ["number", "standing"],
-                    "additionalProperties": true
+                    "additionalProperties": true,
+                    "$defs": {
+                      "PullRequestRefEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "owner": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": ["owner", "repo", "number"],
+                        "additionalProperties": true
+                      }
+                    }
                   }
                 },
                 {
@@ -2213,7 +2283,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798093123943
+              "timestamp": 1798155961855
             }
           }
         },
@@ -2228,7 +2298,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798093123943
+              "timestamp": 1798155961855
             }
           }
         },
@@ -2256,7 +2326,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798093123978
+              "timestamp": 1798155961880
             }
           }
         },
@@ -2369,10 +2439,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798093123978,
+              "timestamp": 1798155961880,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 14,
+              "durationMs": 10,
               "thinkingLevel": "off"
             }
           }
@@ -2417,7 +2487,7 @@
               ],
               "isError": false,
               "durationMs": 4,
-              "timestamp": 1798093123999
+              "timestamp": 1798155961897
             }
           }
         },
@@ -2436,7 +2506,7 @@
               ],
               "isError": false,
               "durationMs": 4,
-              "timestamp": 1798093123999
+              "timestamp": 1798155961897
             }
           }
         },
@@ -2471,10 +2541,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798093123978,
+              "timestamp": 1798155961880,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 14,
+              "durationMs": 10,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2490,7 +2560,7 @@
                 ],
                 "isError": false,
                 "durationMs": 4,
-                "timestamp": 1798093123999
+                "timestamp": 1798155961897
               }
             ]
           }
@@ -2524,7 +2594,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798093124005
+              "timestamp": 1798155961901
             }
           }
         },
@@ -2628,7 +2698,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798093124005,
+              "timestamp": 1798155961901,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2665,7 +2735,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798093124005,
+              "timestamp": 1798155961901,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2682,10 +2752,10 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798093123945,
+                "timestamp": 1798155961856,
                 "toolsAdded": [
                   {
-                    "name": "ask_user",
+                    "name": "glass_ask_user",
                     "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.",
                     "parameters": {
                       "type": "object",
@@ -2778,7 +2848,7 @@
                   },
                   {
                     "name": "mcp__glass__say_where_issue_stands",
-                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -2796,6 +2866,21 @@
                                 "_tag": {
                                   "type": "string",
                                   "enum": ["InProgress"]
+                                },
+                                "ready": {
+                                  "type": "object",
+                                  "properties": {
+                                    "pullRequest": {
+                                      "$ref": "#/$defs/PullRequestRefEncoded"
+                                    },
+                                    "head": {
+                                      "type": "string",
+                                      "description": "The full head commit you checked, from the revision read_pull_request returned. Don't shorten it."
+                                    }
+                                  },
+                                  "required": ["pullRequest", "head"],
+                                  "additionalProperties": true,
+                                  "description": "The Issue's PR you have checked and have nothing to send back on, which the user then sees as ready for them."
                                 }
                               },
                               "required": ["_tag"],
@@ -2842,11 +2927,31 @@
                               "additionalProperties": true
                             }
                           ],
-                          "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
+                          "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\"}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
                         }
                       },
                       "required": ["number", "standing"],
-                      "additionalProperties": true
+                      "additionalProperties": true,
+                      "$defs": {
+                        "PullRequestRefEncoded": {
+                          "type": "object",
+                          "properties": {
+                            "owner": {
+                              "type": "string"
+                            },
+                            "repo": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "integer",
+                              "maximum": 2147483647,
+                              "exclusiveMinimum": 0
+                            }
+                          },
+                          "required": ["owner", "repo", "number"],
+                          "additionalProperties": true
+                        }
+                      }
                     }
                   },
                   {
@@ -3738,7 +3843,7 @@
                     "text": "What are my To-dos?"
                   }
                 ],
-                "timestamp": 1798093123943
+                "timestamp": 1798155961855
               },
               {
                 "role": "assistant",
@@ -3768,10 +3873,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798093123978,
+                "timestamp": 1798155961880,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 14,
+                "durationMs": 10,
                 "thinkingLevel": "off"
               },
               {
@@ -3786,7 +3891,7 @@
                 ],
                 "isError": false,
                 "durationMs": 4,
-                "timestamp": 1798093123999
+                "timestamp": 1798155961897
               },
               {
                 "role": "assistant",
@@ -3814,7 +3919,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798093124005,
+                "timestamp": 1798155961901,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 3,
@@ -3865,7 +3970,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-18-43-819Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-46-01-764Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
@@ -3913,7 +4018,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798093124016
+              "timestamp": 1798155961908
             }
           }
         },
@@ -3928,7 +4033,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798093124016
+              "timestamp": 1798155961908
             }
           }
         },
@@ -3973,7 +4078,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798093124021
+              "timestamp": 1798155961911
             }
           }
         },
@@ -4106,10 +4211,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798093124021,
+              "timestamp": 1798155961911,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 5,
+              "durationMs": 4,
               "thinkingLevel": "off"
             }
           }
@@ -4147,7 +4252,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 36
+            "durationMs": 28
           }
         },
         {
@@ -4165,8 +4270,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 36,
-              "timestamp": 1798093124065
+              "durationMs": 28,
+              "timestamp": 1798155961945
             }
           }
         },
@@ -4185,8 +4290,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 36,
-              "timestamp": 1798093124065
+              "durationMs": 28,
+              "timestamp": 1798155961945
             }
           }
         },
@@ -4231,10 +4336,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798093124021,
+              "timestamp": 1798155961911,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 5,
+              "durationMs": 4,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -4250,8 +4355,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 36,
-                "timestamp": 1798093124065
+                "durationMs": 28,
+                "timestamp": 1798155961945
               }
             ]
           }
@@ -4285,7 +4390,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798093124070
+              "timestamp": 1798155961948
             }
           }
         },
@@ -4389,10 +4494,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798093124070,
+              "timestamp": 1798155961948,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 6,
+              "durationMs": 2,
               "thinkingLevel": "off"
             }
           }
@@ -4426,10 +4531,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798093124070,
+              "timestamp": 1798155961948,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 6,
+              "durationMs": 2,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -4447,7 +4552,7 @@
                     "text": "Read acme/api#42 at a stale Revision."
                   }
                 ],
-                "timestamp": 1798093124016
+                "timestamp": 1798155961908
               },
               {
                 "role": "assistant",
@@ -4487,10 +4592,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798093124021,
+                "timestamp": 1798155961911,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 5,
+                "durationMs": 4,
                 "thinkingLevel": "off"
               },
               {
@@ -4505,8 +4610,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 36,
-                "timestamp": 1798093124065
+                "durationMs": 28,
+                "timestamp": 1798155961945
               },
               {
                 "role": "assistant",
@@ -4534,10 +4639,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798093124070,
+                "timestamp": 1798155961948,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 6,
+                "durationMs": 2,
                 "thinkingLevel": "off"
               }
             ],
@@ -4585,7 +4690,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T06-18-43-819Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-46-01-764Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 9,

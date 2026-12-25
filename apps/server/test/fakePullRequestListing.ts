@@ -32,10 +32,6 @@ export const ListingRequest = Schema.Union([
     variables: Schema.Struct({ ids: Schema.Array(Schema.String) }),
   }),
   Schema.Struct({
-    operationName: Schema.Literal("PullRequestAttention"),
-    variables: Schema.Struct({ ids: Schema.Array(Schema.String) }),
-  }),
-  Schema.Struct({
     operationName: Schema.Literal("SubscribedPullRequests"),
     variables: Schema.Struct({ ids: Schema.Array(Schema.String) }),
   }),
@@ -44,7 +40,7 @@ export const ListingRequest = Schema.Union([
     variables: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Number])),
   }),
   Schema.Struct({
-    operationName: Schema.Literal("EndedBranchPullRequests"),
+    operationName: Schema.Literals(["OpenBranchPullRequests", "EndedBranchPullRequests"]),
     variables: Schema.Record(Schema.String, Schema.String),
   }),
 ])
@@ -53,46 +49,15 @@ const checksNode = (pr: FakePullRequest) => ({
   nodes: [{ commit: { statusCheckRollup: pr.checks === null ? null : { state: pr.checks } } }],
 })
 
-const mergeStateStatus = (pr: FakePullRequest) => {
-  if (pr.isDraft) return "DRAFT"
-
-  if (pr.mergeable === "CONFLICTING") return "DIRTY"
-
-  if (pr.mergeable === "UNKNOWN") return "UNKNOWN"
-
-  if (pr.reviewDecision === "REVIEW_REQUIRED" || pr.reviewDecision === "CHANGES_REQUESTED") {
-    return "BLOCKED"
-  }
-
-  if (pr.mergeStateStatus === "BEHIND") return "BEHIND"
-
-  return pr.checks === null || pr.checks === "SUCCESS" ? "CLEAN" : "UNSTABLE"
-}
-
-const attentionNode = (pr: FakePullRequest) => ({
-  id: pr.id,
-  mergeStateStatus: mergeStateStatus(pr),
-  mergeable: pr.mergeable,
-  latestOpinionatedReviews: { nodes: latestOpinionatedReviews(pr) },
-  reviewThreads: {
-    nodes: pr.reviewThreads.map((reviewThread) => ({
-      isResolved: reviewThread.resolved,
-      comments: {
-        nodes: reviewThread.comments
-          .slice(-1)
-          .map((comment) => ({ viewerDidAuthor: comment.author === VIEWER.login })),
-      },
-    })),
-  },
-  commits: checkContextsNode(pr),
-})
-
 const text = (html: string) => html.replaceAll(/<[^>]+>/g, "")
 
 const subscribedNode = (pr: FakePullRequest) => ({
-  ...attentionNode(pr),
+  id: pr.id,
   headRefOid: pr.head.sha,
   baseRefOid: pr.base.sha,
+  mergeable: pr.mergeable,
+  latestOpinionatedReviews: { nodes: latestOpinionatedReviews(pr) },
+  commits: checkContextsNode(pr),
   reviewThreads: {
     nodes: [
       ...pr.reviewThreads.map((reviewThread) => ({
@@ -333,11 +298,15 @@ const queuedPullRequests = (
   return errors.length === 0 ? { data } : { data, errors }
 }
 
-const endedBranchPullRequests = (
+const branchPullRequests = (
+  wanted: (pr: FakePullRequest) => boolean,
   variables: Readonly<Record<string, string>>,
   pullRequests: ReadonlyArray<FakePullRequest>,
-) => ({
-  data: Object.fromEntries(
+  unavailableRepositories: ReadonlySet<string>,
+) => {
+  const errors: Array<{ type: string; path: ReadonlyArray<string>; message: string }> = []
+
+  const data = Object.fromEntries(
     Array.from(
       { length: Object.keys(variables).filter((name) => name.startsWith("owner")).length },
       (_, index) => {
@@ -345,10 +314,18 @@ const endedBranchPullRequests = (
         const name = variables[`name${index}`]!
         const branch = variables[`branch${index}`]
 
+        if (unavailableRepositories.has(`${owner}/${name}`)) {
+          errors.push({
+            type: "FORBIDDEN",
+            path: [`lookup${index}`],
+            message: "Resource protected by organization SAML enforcement.",
+          })
+
+          return [`lookup${index}`, null]
+        }
+
         const nodes = pullRequests
-          .filter(
-            (pr) => inRepo(owner, name)(pr) && pr.headBranch === branch && pr.state !== "OPEN",
-          )
+          .filter((pr) => inRepo(owner, name)(pr) && pr.headBranch === branch && wanted(pr))
           .toSorted((a, b) => b.number - a.number)
           .map((pr) => ({
             number: pr.number,
@@ -357,6 +334,7 @@ const endedBranchPullRequests = (
             state: pr.state,
             isCrossRepository: pr.isCrossRepository,
             createdAt: pr.createdAt,
+            updatedAt: pr.updatedAt,
             viewerDidAuthor: pr.author === VIEWER.login,
             mergedAt: pr.mergedAt,
             closedAt: pr.closedAt,
@@ -365,8 +343,10 @@ const endedBranchPullRequests = (
         return [`lookup${index}`, { pullRequests: { nodes } }]
       },
     ),
-  ),
-})
+  )
+
+  return errors.length === 0 ? { data } : { data, errors }
+}
 
 interface ListingFaults {
   readonly unavailableRepositories: ReadonlySet<string>
@@ -418,20 +398,12 @@ export const answerListing = (
               : {
                   id: pr.id,
                   state: pr.state,
+                  isDraft: pr.isDraft,
                   headRefOid: pr.head.sha,
+                  mergeable: pr.mergeable,
+                  latestOpinionatedReviews: { nodes: latestOpinionatedReviews(pr) },
                   commits: checksNode(pr),
                 }
-          }),
-        },
-      }
-
-    case "PullRequestAttention":
-      return {
-        data: {
-          nodes: request.variables.ids.map((id) => {
-            const pr = pullRequests.find((candidate) => candidate.id === id)
-
-            return pr === undefined ? null : attentionNode(pr)
           }),
         },
       }
@@ -455,8 +427,21 @@ export const answerListing = (
         timingOutRepositories,
       )
 
+    case "OpenBranchPullRequests":
+      return branchPullRequests(
+        (pr) => pr.state === "OPEN",
+        request.variables,
+        pullRequests,
+        unavailableRepositories,
+      )
+
     case "EndedBranchPullRequests":
-      return endedBranchPullRequests(request.variables, pullRequests)
+      return branchPullRequests(
+        (pr) => pr.state !== "OPEN",
+        request.variables,
+        pullRequests,
+        unavailableRepositories,
+      )
 
     default:
       return absurd<never>(request)

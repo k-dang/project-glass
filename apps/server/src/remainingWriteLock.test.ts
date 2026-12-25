@@ -187,32 +187,31 @@ it.effect(
                     new Map([
                       [
                         "pr-7",
-                        { isOpen: true, base: "b0", head: "h1", checks: "failing" as const },
+                        {
+                          isOpen: true,
+                          isDraft: false,
+                          base: "b0",
+                          head: "h1",
+                          checks: "failing" as const,
+                          mergeConflict: false,
+                          changesRequested: false,
+                        },
                       ],
                     ]),
                   ),
-                pullRequestAttention: () => Effect.succeed(new Map()),
                 subscribedPullRequests: () =>
                   Effect.succeed(
                     new Map([
                       [
                         "pr-7",
                         {
-                          attention: {
-                            changesRequested: false,
-                            approved: false,
-                            mergeClean: true,
-                            awaitingReply: 0,
-                            failingChecks: [new Check({ name: "ci", state: "failed", url: null })],
-                          },
-                          details: {
-                            head: "h1",
-                            base: "b0",
-                            mergeConflict: false,
-                            reviewThreads: [],
-                            changesRequested: [],
-                            viewerComments: [],
-                          },
+                          head: "h1",
+                          base: "b0",
+                          mergeConflict: false,
+                          failingChecks: [new Check({ name: "ci", state: "failed", url: null })],
+                          reviewThreads: [],
+                          changesRequested: [],
+                          viewerComments: [],
                         },
                       ],
                     ]),

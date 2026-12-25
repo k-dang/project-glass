@@ -41,7 +41,7 @@ The backend defines Glass's tools once. It answers them on two paths:
 - **Through the host**: every Thread calls the MCP endpoint its host serves on loopback, except an
   Agent review's. The host defines no tools of its own there. It forwards each call over the
   WebSocket connection Glass already holds to it, so a Sandbox opens no new way into this device
-  (ADR 0015).
+  (ADR 0015). It lists the tools only a Lead can use to Leads alone.
 
 ## One relayed call
 
@@ -59,7 +59,7 @@ local Thread that isn't running an Agent review.
 one; `StartGlobalChat` starts the Global chat. The host writes Local skills and Skill
 packs into a folder beside the Thread's folder. Claude Code loads them as plugins, pi loads them with
 `--skill`, and Codex takes their folders as extra skill roots. Tools that need nothing from the backend,
-`submit_review`, `suggest_draft` and `ask_user`, are defined in the host and answered there.
+`submit_review`, `suggest_draft` and `glass_ask_user`, are defined in the host and answered there.
 
 ## Agent reviews' Threads
 

@@ -240,8 +240,8 @@
                   }
                 },
                 {
-                  "name": "ask_user",
-                  "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.\n\nCodemode: `tools.ask_user(args)` resolves to a string.",
+                  "name": "glass_ask_user",
+                  "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.\n\nCodemode: `tools.glass_ask_user(args)` resolves to a string.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -401,8 +401,8 @@
                   }
                 },
                 {
-                  "name": "ask_user",
-                  "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.\n\nCodemode: `tools.ask_user(args)` resolves to a string.",
+                  "name": "glass_ask_user",
+                  "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.\n\nCodemode: `tools.glass_ask_user(args)` resolves to a string.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -2120,8 +2120,8 @@
                     }
                   },
                   {
-                    "name": "ask_user",
-                    "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.\n\nCodemode: `tools.ask_user(args)` resolves to a string.",
+                    "name": "glass_ask_user",
+                    "description": "Ask the user one question and wait for their answer. Give options when the answer is one of a few choices; leave them out for the user to answer in their own words.\n\nCodemode: `tools.glass_ask_user(args)` resolves to a string.",
                     "parameters": {
                       "type": "object",
                       "properties": {

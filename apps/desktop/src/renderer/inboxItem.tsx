@@ -4,6 +4,7 @@ import {
   type InputType,
   type InboxGroup,
   type InboxItem,
+  type InboxIssue,
   type InboxThread,
   type RequestPart,
   TurnFinished,
@@ -223,6 +224,9 @@ export const requestKey = (item: InboxItem) =>
     DateTime.toEpochMillis(item.since),
     ...requestsOf(item).map((r) => r.requestId),
   ])
+
+export const issueAskKey = (issue: InboxIssue) =>
+  JSON.stringify([inboxItemKey(issue), issue.reason])
 
 export function Waited(props: { since: DateTime.Utc; now: Date }) {
   const since = DateTime.toDateUtc(props.since)

@@ -44,6 +44,7 @@ export interface Evidence {
   readonly notes: Readonly<Record<string, string>>
   readonly pullRequests: ReadonlyArray<{
     readonly number: number
+    readonly head: string
     readonly merged: boolean
   }>
   readonly leadChangedFiles: string

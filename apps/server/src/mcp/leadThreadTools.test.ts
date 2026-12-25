@@ -120,13 +120,12 @@ describe("A Lead redirecting the Threads it started", () => {
       ]
 
       const ordinary = yield* f.start(steering(thread.id, "Change course"))
-      yield* f.transcript(ordinary.id, callsSettled(1))
-      yield* f.send(ordinary.id, stopping(thread.id))
-      const calls = callsIn(yield* f.transcript(ordinary.id, callsSettled(2)))
+      const [steered] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
+      const stopped = yield* f.pastTheHost(ordinary.id, "stop_thread", { threadId: thread.id })
       const [untouched] = yield* f.transcript(other.id, holding)
 
       assert.deepStrictEqual(
-        [...notStarted, ...calls.map(calledBy)],
+        [...notStarted, calledBy(steered), stopped],
         [
           refused(
             "You didn't start that Thread, so you can't steer it. Send the message without steer, or ask the user to steer it.",

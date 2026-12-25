@@ -2,6 +2,7 @@ import { InboxIssue, InboxThread, type InboxItems, type Issue } from "@glass/con
 import { Match, Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { watchedInboxAtom } from "./inboxArea"
+import { inboxItemKey } from "./inboxItem"
 import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
 import { waitingRequests } from "./standing"
 import { leadIssuesAtom } from "./threadsArea"
@@ -26,6 +27,7 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
       .flatMap((item) =>
         waitingRequests(item).map((part) => ({
           key: `request-${item.thread.id}-${part.requestId}`,
+          conversation: inboxItemKey(item),
           thread: item.thread,
           part,
         })),
@@ -35,7 +37,7 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
       const { lead, number, reason } = issue
 
       return lead.id === leadId && Predicate.isTagged(reason, "NeedsYou")
-        ? [{ key: `issue-${number}`, issue, needs: reason }]
+        ? [{ key: `issue-${number}`, conversation: inboxItemKey(issue), issue, needs: reason }]
         : []
     })
 

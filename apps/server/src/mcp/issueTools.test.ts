@@ -4,6 +4,7 @@ import {
   IssueDone,
   IssueInProgress,
   IssueNeedsYou,
+  PullRequestRef,
   type ThreadPullRequest,
   listValues,
   referenceText,
@@ -32,6 +33,10 @@ import { watchSettledIds } from "../../test/standings"
 import { until } from "../../test/until"
 
 const decodeIssue = decodeCall(Schema.Struct({ issue: Issue }))
+
+const decodeStood = decodeCall(
+  Schema.Struct({ issue: Issue, note: Schema.optionalKey(Schema.String) }),
+)
 
 const issuesWhere = (f: Fixture, arrived: (issues: ReadonlyArray<Issue>) => boolean) =>
   until(f.client.WatchIssues().pipe(listValues), arrived)
@@ -71,11 +76,15 @@ describe("A Lead's Issues", () => {
 
       const fromOther = yield* callsFrom(f, other.id)(sayingWhereIssueStands(1, IssueDone.make({})))
 
-      const ordinary = yield* f.start(filing("Greet in German"))
-      const [fromOrdinary] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
+      const ordinary = yield* f.start()
+
+      const fromOrdinary = yield* f.pastTheHost(ordinary.id, "file_issue", {
+        title: "Greet in German",
+        description: "Say hallo, not hello.",
+      })
 
       assert.deepStrictEqual(
-        [fromOther, calledBy(fromOrdinary)],
+        [fromOther, fromOrdinary],
         [
           {
             status: "failed",
@@ -242,6 +251,75 @@ describe("A Lead's Issues", () => {
         [["glass-demo/greeter#7"], []],
       )
       assert.deepStrictEqual(after, kept(before))
+    }),
+  )
+
+  it.live("name a PR as ready only at a head commit Glass can match", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+      const lead = yield* f.startLead("The greeting.")
+      const fromLead = callsFrom(f, lead.id)
+      yield* fromLead(filing("Greet in French"))
+      yield* fromLead(filing("Greet in German"))
+      const { pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7)
+
+      const ref = new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 })
+      const head = "7".repeat(40)
+      const newer = "8".repeat(40)
+
+      pullRequest.push({ head: { sha: head, files: {} } })
+      yield* f.client.ListPullRequests()
+      yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
+        listed.some(({ state }) => Predicate.isTagged(state, "Open") && state.head === head),
+      )
+
+      const naming = (number: number, commit: string) =>
+        fromLead(
+          sayingWhereIssueStands(
+            number,
+            IssueInProgress.make({ ready: { pullRequest: ref, head: commit } }),
+          ),
+        )
+
+      const standing = issuesWhere(f, () => true).pipe(
+        Effect.map((issues) => issues.find(({ number }) => number === 1)?.standing),
+      )
+
+      const named = decodeStood(yield* naming(1, head))
+      assert.isUndefined(named.note)
+      assert.deepStrictEqual(
+        yield* standing,
+        IssueInProgress.make({ ready: { pullRequest: ref, head } }),
+      )
+
+      const shortened = yield* naming(1, newer.slice(0, 7))
+      assert.equal(shortened.status, "failed")
+      assert.include(shortened.text, "isn't a full commit")
+
+      const elsewhere = yield* naming(2, head)
+      assert.equal(elsewhere.status, "failed")
+      assert.include(elsewhere.text, "isn't the PR of any Thread working on Issue 2")
+
+      const unmatched = decodeStood(yield* naming(1, newer))
+      assert.include(
+        unmatched.note,
+        `the head commit Glass last read is ${head}, and you named ${newer}`,
+      )
+
+      yield* fromLead(sayingWhereIssueStands(1, IssueInProgress.make({})))
+      assert.deepStrictEqual(yield* standing, IssueInProgress.make({}))
+
+      pullRequest.edit({ state: "MERGED" })
+      yield* f.client.ListPullRequests()
+      yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
+        listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
+      )
+
+      const merged = yield* naming(1, head)
+      assert.equal(merged.status, "failed")
+      assert.include(merged.text, "has already merged")
+      assert.deepStrictEqual(yield* standing, IssueInProgress.make({}))
     }),
   )
 })

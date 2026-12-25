@@ -5,6 +5,7 @@ export interface PiSettings {
   readonly defaultModel?: string
   readonly enabledModels?: ReadonlyArray<string>
   readonly defaultTools?: ReadonlyArray<string>
+  readonly extensions?: ReadonlyArray<string>
   readonly retry?: {
     readonly enabled: boolean
     readonly maxRetries?: number

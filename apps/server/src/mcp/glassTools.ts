@@ -51,7 +51,7 @@ import { BackgroundGitHubRequest } from "../github/GitHubRequestPolicy"
 import { FollowedRepositories } from "../FollowedRepositories"
 import { LocalCheckouts } from "../LocalCheckouts"
 
-import { forEveryoneButThreads, forThreads } from "./toolAudience"
+import { forEveryoneButThreads, forLeads } from "./toolAudience"
 import { callingThreadId, McpCaller, type McpCallerIdentity } from "./McpCredentials"
 
 import { Sandboxes } from "../Sandboxes"
@@ -300,7 +300,7 @@ const StopThread = Tool.make("stop_thread", {
     }),
   }),
   failure: GlassToolFailure,
-}).annotateMerge(acting.pipe(Context.merge(forThreads)))
+}).annotateMerge(acting.pipe(Context.merge(forLeads)))
 
 const ReadAgentReview = Tool.make("read_agent_review", {
   description:
@@ -393,7 +393,7 @@ export const explained = (error: ServiceFailure) =>
         ThreadError: ({ message }) => message,
         AgentReviewFailure: ({ message }) => message,
         RequestWaiting: () =>
-          "The Thread's agent is waiting for the user to answer its Question or Permission request, so it took no message. The user answers it in the Inbox or the Thread; the Lead that started the Thread can answer a Question with answer_thread_question.",
+          "The Thread's agent is waiting for the user to answer its Question or Permission request, so it took no message. The user answers it in the Inbox or the Thread; the Lead that started the Thread can answer a Question too.",
         RequestNotWaiting: () =>
           "That Question is no longer waiting: the user may have answered it first, or its Turn ended. Read the Thread's transcript to see what happened.",
         QueueError: ({ message }) => message,

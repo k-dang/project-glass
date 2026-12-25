@@ -11,7 +11,7 @@ user's own lists (PRs, the Queue, To-dos, the Inbox, Activity), recent Events, I
 Agent reviews: they don't serve a Thread's work and would crowd its context, and a Thread's
 Subscriptions already bring it Events. A Thread asks the user with a Question, not an Inbox request,
 and asking never needs a Permission request: Claude Code and Codex have their own tools for it, and the
-host gives pi `ask_user`. Outside plan mode Codex refuses its tool unless a feature it marks as under
+host gives pi `glass_ask_user`. Outside plan mode Codex refuses its tool unless a feature it marks as under
 development is on, so Glass turns that on for its own Threads and tells them to use the tool. A Codex
 without that feature ignores the setting and refuses the tool, which leaves asking in a reply.
 
@@ -19,6 +19,15 @@ The host serves an MCP endpoint of its own on loopback, with a credential it iss
 its agent starts and drops when the agent stops. It handles no tool itself: it relays each call over
 the connection Glass already holds to it, and the backend answers it with the same handlers, as that
 Thread.
+
+Among Threads, only Leads are offered the tools only a Lead can use: those for its Issues, for
+answering a Question and for stopping a Thread. They would only crowd another Thread's context. The
+Global chat is still offered the Issue tools, though each refuses it. Threads share one MCP client
+name, so that can't tell a Lead apart. Each such tool is marked where it is defined, the backend sends
+the mark along when it offers its tools, and the host shows a marked one only to a credential it
+issued a Lead. A Lead stays one for good (ADR 0022), so what a Thread is offered doesn't depend on
+when it asks. Hiding a tool is not the check: the backend still refuses a call from a Thread that
+isn't a Lead.
 
 Glass decides which Thread a call comes from per connection, never from the host's word alone: a
 Sandbox's host can call only as its own Thread, and a Thread in a Sandbox can create and message

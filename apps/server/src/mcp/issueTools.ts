@@ -1,16 +1,27 @@
-import { Issue, IssueDescription, IssueStanding, IssueTitle } from "@glass/contracts"
-import { Context, Effect, Schema } from "effect"
+import {
+  Issue,
+  IssueDescription,
+  type IssueReadyPullRequest,
+  IssueStanding,
+  IssueTitle,
+  referenceText,
+  sameReference,
+} from "@glass/contracts"
+import { Context, Effect, Predicate, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { Issues } from "../Issues"
+import { ThreadPullRequests } from "../ThreadPullRequests"
 import { Threads } from "../Threads"
-import { acting, callingLead, explained, GlassToolFailure } from "./glassTools"
-import { forThreadsAndTheGlobalChat } from "./toolAudience"
+import { acting, callingLead, explained, first, GlassToolFailure } from "./glassTools"
+import { forLeadsAndTheGlobalChat } from "./toolAudience"
+
+const FULL_COMMIT = /^[0-9a-f]{40}$/
 
 const IssueNumber = Schema.Int.annotate({
   description: "The Issue's number among your Issues, from file_issue.",
 })
 
-const forLeads = acting.pipe(Context.merge(forThreadsAndTheGlobalChat))
+const actingForLeads = acting.pipe(Context.merge(forLeadsAndTheGlobalChat))
 
 const ShortTitle = IssueTitle.annotate({
   description: "What the work is, in a few plain words.",
@@ -30,7 +41,7 @@ const FileIssue = Tool.make("file_issue", {
   }),
   success: Schema.Struct({ issue: Issue }),
   failure: GlassToolFailure,
-}).annotateMerge(forLeads)
+}).annotateMerge(actingForLeads)
 
 const ChangeIssue = Tool.make("change_issue", {
   description:
@@ -42,21 +53,26 @@ const ChangeIssue = Tool.make("change_issue", {
   }),
   success: Schema.Struct({ issue: Issue }),
   failure: GlassToolFailure,
-}).annotateMerge(forLeads)
+}).annotateMerge(actingForLeads)
 
 const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   description:
-    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
   parameters: Schema.Struct({
     number: IssueNumber,
     standing: IssueStanding.annotate({
       description:
-        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"NeedsYou","what":"Pick a name for the setting"} or {"_tag":"Done"}.',
+        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"InProgress","ready":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"head":"<revision.head>"}}, {"_tag":"NeedsYou","what":"Pick a name for the setting"} or {"_tag":"Done"}.',
     }),
   }),
-  success: Schema.Struct({ issue: Issue }),
+  success: Schema.Struct({
+    issue: Issue,
+    note: Schema.optionalKey(Schema.String).annotate({
+      description: "Why the PR you named doesn't show as ready yet.",
+    }),
+  }),
   failure: GlassToolFailure,
-}).annotateMerge(forLeads)
+}).annotateMerge(actingForLeads)
 
 export const IssueTools = Toolkit.make(FileIssue, ChangeIssue, SayWhereIssueStands)
 
@@ -69,22 +85,76 @@ export const IssueToolHandlers = IssueTools.toLayer(
   Effect.gen(function* () {
     const issues = yield* Issues
     const threads = yield* Threads
+    const threadPullRequests = yield* ThreadPullRequests
 
-    const asLead = (work: (leadId: string) => Effect.Effect<Issue, GlassToolFailure>) =>
-      callingLead(threads, notALead).pipe(
-        Effect.flatMap((lead) => work(lead.id)),
-        Effect.map((issue) => ({ issue })),
-      )
+    const asLead = <A>(work: (leadId: string) => Effect.Effect<A, GlassToolFailure>) =>
+      callingLead(threads, notALead).pipe(Effect.flatMap((lead) => work(lead.id)))
+
+    const checkReady = Effect.fnUntraced(function* (
+      leadId: string,
+      number: number,
+      { pullRequest, head }: IssueReadyPullRequest,
+    ) {
+      const issue = yield* issues.find(leadId, number).pipe(Effect.mapError(explained))
+      const listed = yield* first(threadPullRequests.watch()).pipe(Effect.mapError(explained))
+      const reference = referenceText(pullRequest)
+
+      const found = issue.pullRequests.some((ref) => sameReference(ref, pullRequest))
+        ? listed.find(({ ref }) => sameReference(ref, pullRequest))
+        : undefined
+
+      if (found === undefined)
+        return yield* new GlassToolFailure({
+          message: `${reference} isn't the PR of any Thread working on Issue ${number}. Name only a PR one of the Issue's Threads opened. If one opened it just now, try again in a moment.`,
+        })
+
+      if (!Predicate.isTagged(found.state, "Open"))
+        return yield* new GlassToolFailure({
+          message: `${reference} has already ${Predicate.isTagged(found.state, "Merged") ? "merged" : "closed"}, so it can't be ready for the user.`,
+        })
+
+      if (!FULL_COMMIT.test(head))
+        return yield* new GlassToolFailure({
+          message: `"${head}" isn't a full commit. Name all 40 characters of the head commit you checked, as read_pull_request returns it in revision.head.`,
+        })
+
+      const current = found.state.head
+
+      return current === head
+        ? {}
+        : {
+            note: `${reference} doesn't show as ready yet: ${current === null ? "Glass hasn't read its head commit" : `the head commit Glass last read is ${current}`}, and you named ${head}. If read_pull_request still returns ${head}, it shows once Glass catches up. Otherwise check the PR again and name its current head.`,
+          }
+    })
 
     return IssueTools.of({
       file_issue: (filed) =>
-        asLead((leadId) => issues.file(leadId, filed).pipe(Effect.mapError(explained))),
+        asLead((leadId) =>
+          issues.file(leadId, filed).pipe(
+            Effect.mapError(explained),
+            Effect.map((issue) => ({ issue })),
+          ),
+        ),
       change_issue: ({ number, title, description }) =>
         asLead((leadId) =>
-          issues.describe(leadId, number, { title, description }).pipe(Effect.mapError(explained)),
+          issues.describe(leadId, number, { title, description }).pipe(
+            Effect.mapError(explained),
+            Effect.map((issue) => ({ issue })),
+          ),
         ),
       say_where_issue_stands: ({ number, standing }) =>
-        asLead((leadId) => issues.stand(leadId, number, standing).pipe(Effect.mapError(explained))),
+        asLead(
+          Effect.fnUntraced(function* (leadId) {
+            const ready = Predicate.isTagged(standing, "InProgress") ? standing.ready : undefined
+            const checked = ready === undefined ? {} : yield* checkReady(leadId, number, ready)
+
+            const issue = yield* issues
+              .stand(leadId, number, standing)
+              .pipe(Effect.mapError(explained))
+
+            return { issue, ...checked }
+          }),
+        ),
     })
   }),
 )

@@ -13,6 +13,8 @@ afterEach(disposeRegistries)
 
 afterEach(() => toast.dismiss())
 
+if ("window" in globalThis) Object.assign(window, { glass: { testCopy: false } })
+
 if ("document" in globalThis && !("startViewTransition" in document))
   Object.defineProperty(document, "startViewTransition", {
     configurable: true,

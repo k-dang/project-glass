@@ -11,7 +11,6 @@ import {
   MergeConflictEvent,
   OnceSchedule,
   PullRequestMergedEvent,
-  PullRequestOpen,
   PullRequestRef,
   PullRequestSubject,
   ReviewFeedbackEvent,
@@ -30,6 +29,7 @@ import { beforeEach, expect, it, vi } from "vite-plus/test"
 import { turnEvents, thread } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import { seedSubscriptions, seedTranscript } from "../../test/testBackend"
+import { openWith } from "../../../server/test/openWith"
 
 const own = new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 264 })
 
@@ -132,7 +132,7 @@ it("subscribes the Thread to its open PR, and ends that, with only the toggle be
             ref: own,
             url: "https://github.com/glass-demo/greeter/pull/264",
             title: "Greet by name",
-            state: PullRequestOpen.make({ checks: "failing" }),
+            state: openWith("failing"),
           }),
         ]),
       WatchSubscriptions: () => SubscriptionRef.changes(subscriptions),

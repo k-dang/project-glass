@@ -3,6 +3,7 @@ import {
   ThreadStarted,
   LineNote,
   Merge,
+  PullRequestOpen,
   PullRequestRef,
   SandboxPlace,
   TextPatch,
@@ -56,6 +57,7 @@ import { isolatedHome } from "../test/harness"
 import { pullRequestFor } from "../test/threadWithPullRequest"
 import { watchSettledIds, watchWorkingIds } from "../test/standings"
 import { moveBranch } from "../test/syntheticCheckout"
+import { eventually } from "../test/eventually"
 import { greeterPullRequest, threadWithPullRequest } from "../test/threadWithPullRequest"
 import { minutesFromNow } from "../test/pullRequestUpdates"
 import { until } from "../test/until"
@@ -741,6 +743,139 @@ it.live("keeps a branch's merged PR beside the next one opened from it", () =>
   }),
 )
 
+it.live("refreshes the PR lists after a Turn only when the PR on the Thread's branch changed", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+
+    const reads = () =>
+      f.github.graphQLRequests.flatMap(({ operationName }) =>
+        operationName === "OpenBranchPullRequests" || operationName === "SearchPullRequests"
+          ? [operationName]
+          : [],
+      )
+
+    yield* eventually(Effect.sync(() => assert.include(reads(), "OpenBranchPullRequests")))
+
+    const before = reads().length
+    const since = () => reads().slice(before)
+
+    yield* f.send(f.thread.id, "Explain the greeting")
+    yield* f.transcript(f.thread.id, settled(2))
+    yield* eventually(
+      Effect.sync(() => assert.deepStrictEqual(since(), ["OpenBranchPullRequests"])),
+    )
+
+    f.github.unavailableRepositories.add("glass-demo/greeter")
+    yield* f.send(f.thread.id, "Explain it again")
+    yield* f.transcript(f.thread.id, settled(3))
+    yield* eventually(
+      Effect.sync(() =>
+        assert.deepStrictEqual(since(), ["OpenBranchPullRequests", "OpenBranchPullRequests"]),
+      ),
+    )
+
+    f.github.unavailableRepositories.clear()
+    f.pullRequest.push({ head: { sha: "h8", files: {} } })
+    yield* f.send(f.thread.id, "Push a fix")
+    yield* f.transcript(f.thread.id, settled(4))
+
+    yield* eventually(
+      Effect.sync(() =>
+        assert.deepStrictEqual(since(), [
+          "OpenBranchPullRequests",
+          "OpenBranchPullRequests",
+          "OpenBranchPullRequests",
+          "SearchPullRequests",
+        ]),
+      ),
+    )
+  }),
+)
+
+it.live("finds the PR of the base branch its agent switched to once the Turn ends", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+    const { baseBranch } = f.thread.checkout!
+    moveBranch(f.worktree(f.thread.id), { branch: baseBranch })
+    f.github.seedPullRequest(greeterPullRequest(8, baseBranch))
+
+    yield* f.send(f.thread.id, "Carry on from the base branch")
+
+    yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
+      listed.some(({ threadId, ref }) => threadId === f.thread.id && ref.number === 8),
+    )
+  }),
+)
+
+it.live(
+  "says what GitHub knows of a Thread's open PR, and that conflicts are unknown when Glass can't read them",
+  () =>
+    Effect.gen(function* () {
+      let failing: string | null = null
+
+      const f = yield* threadsFixtureWith({
+        beforeRequest: ({ path, graphql }) =>
+          failing === (graphql?.operationName ?? path) ? 500 : undefined,
+      })
+
+      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+
+      const { pullRequest } = yield* pullRequestFor(f, 7, undefined, {
+        isDraft: true,
+        checks: "SUCCESS",
+        mergeable: "CONFLICTING",
+      })
+
+      pullRequest.addReview({ author: "mona", state: "CHANGES_REQUESTED" })
+
+      const listsAs = Effect.fnUntraced(function* (mergeConflict: boolean | null, isDraft = true) {
+        yield* Effect.ignore(f.client.ListPullRequests())
+
+        const [found] = yield* until(
+          f.client.WatchThreadPullRequests().pipe(listValues),
+          ([one]) =>
+            one !== undefined &&
+            Predicate.isTagged(one.state, "Open") &&
+            one.state.changesRequested &&
+            one.state.isDraft === isDraft &&
+            one.state.mergeConflict === mergeConflict,
+        )
+
+        assert.deepStrictEqual(
+          found?.state,
+          PullRequestOpen.make({
+            head: "h7",
+            checks: "passing",
+            isDraft,
+            mergeConflict,
+            changesRequested: true,
+          }),
+        )
+      })
+
+      yield* listsAs(true)
+
+      pullRequest.mergeable = "MERGEABLE"
+      yield* listsAs(false)
+
+      for (const request of ["PullRequestObservations", "/user"]) {
+        failing = request
+        yield* listsAs(null)
+
+        failing = null
+        yield* listsAs(false)
+      }
+
+      failing = "SearchPullRequests"
+      pullRequest.edit({ isDraft: false })
+      yield* listsAs(false, false)
+
+      failing = null
+      pullRequest.mergeable = "UNKNOWN"
+      yield* listsAs(null, false)
+    }),
+)
+
 it.live("settles a Thread whose PR merged after its branch was renamed", () =>
   Effect.gen(function* () {
     const f = yield* threadWithPullRequest
@@ -793,6 +928,20 @@ const heldNamer = (answer: Effect.Effect<ThreadNameAnswer>) =>
     }),
   )
 
+const threadListed = (
+  client: Pick<Effect.Success<typeof threadsFixture>["client"], "WatchThreads">,
+  threadId: string,
+  arrived: (found: Thread) => boolean,
+) =>
+  until(
+    client.WatchThreads().pipe(
+      threadLists,
+      Stream.map((threads) => threads.find(({ id }) => id === threadId)),
+    ),
+    (found): found is Thread => found !== undefined && arrived(found),
+    `Thread listed with ${arrived.toString()}`,
+  )
+
 it.live("keeps the branch a Local Thread's agent switched to before its name arrived", () =>
   Effect.gen(function* () {
     const named = yield* Deferred.make<void>()
@@ -803,14 +952,7 @@ it.live("keeps the branch a Local Thread's agent switched to before its name arr
     })
 
     const listed = (arrived: (found: Thread) => boolean) =>
-      until(
-        f.client.WatchThreads().pipe(
-          threadLists,
-          Stream.map((threads) => threads.find(({ id }) => id === thread.id)),
-        ),
-        (found): found is Thread => found !== undefined && arrived(found),
-        `Thread listed with ${arrived.toString()}`,
-      )
+      threadListed(f.client, thread.id, arrived)
 
     const thread = yield* f.start("hold:first")
     yield* f.transcript(thread.id, holding)
@@ -1023,6 +1165,48 @@ it.live(
 
       assert.notInclude(settledNow, thread.id)
     }),
+)
+
+it.live("keeps the name the user gave while Glass was naming, and still names the branch", () =>
+  Effect.gen(function* () {
+    const asked = yield* Deferred.make<void>()
+    const answered = yield* Deferred.make<void>()
+
+    const f = yield* threadsFixtureWith({
+      git: true,
+      agentRunners: heldNamer(
+        Deferred.succeed(asked, undefined).pipe(
+          Effect.andThen(Deferred.await(answered)),
+          Effect.as(greetingName),
+        ),
+      ),
+    })
+
+    const thread = yield* f.start()
+    yield* Deferred.await(asked)
+
+    yield* f.client.RenameThread({ threadId: thread.id, name: "My greeting" })
+    assert.equal(
+      (yield* threadListed(f.client, thread.id, ({ name }) => name === "My greeting")).branch,
+      thread.branch,
+    )
+
+    yield* Deferred.succeed(answered, undefined)
+
+    const named = yield* threadListed(
+      f.client,
+      thread.id,
+      ({ branch }) => branch === greetingName.branch,
+    )
+
+    assert.equal(named.name, "My greeting")
+    assert.equal(gitIn(f.worktree(thread.id), "branch", "--show-current"), greetingName.branch)
+
+    const restarted = yield* threadListed(yield* f.restart, thread.id, () => true)
+
+    assert.equal(restarted.name, "My greeting")
+    assert.equal(restarted.branch, greetingName.branch)
+  }),
 )
 
 it.live("names a Lead's branch but keeps the Lead's own name", () =>

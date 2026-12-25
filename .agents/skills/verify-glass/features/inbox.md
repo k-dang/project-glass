@@ -1,12 +1,12 @@
 # Inbox
 
-The Inbox rail area collects everything waiting on the user, and the rail link shows how many. Its list has two sections, "Stopped on you" and "Waiting on you", each row naming where the request comes from (a Lead's Issue, a Thread with its repository and harness, the Global chat, or "Asked by <agent>" for an agent outside Glass), how long it has waited, its title, and what it asks. The detail beside the list shows the chosen request with "i / N" and Previous request and Next request. A Lead's Issue question offers its choices as buttons; choosing one sends that answer to the Lead as a message, and "Open <Lead> at this Issue" opens the Lead there. A Thread's Permission request or Question shows the same card as in its transcript, with "Open the Thread". An outside agent's question offers its choices and a text box, sent with Send. A Thread whose Turn failed stays until Done. A PR that is ready to merge never appears here.
+The Inbox rail area collects everything waiting on the user, and the rail link shows how many. Its list has two sections, "Stopped on you" and "Waiting on you", each row naming where the request comes from (a Lead's Issue, a Thread with its repository and harness, the Global chat, or "Asked by <agent>" for an agent outside Glass), how long it has waited, its title, and what it asks. The detail beside the list shows the chosen request with "i / N" and Previous request and Next request. A Lead's Issue question offers its choices as buttons, if it has any, and a text box, sent with Answer; either sends the answer to the Lead as a message, and "Open <Lead> at this Issue" opens the Lead there. A Thread's Permission request or Question shows the same card as in its transcript, with "Open the Thread". An outside agent's question offers its choices and a text box, sent with Send. A Thread whose Turn failed stays until Done. A PR that is ready to merge never appears here.
 
 ## Sub-features
 
 - `inbox-list` groups waiting requests under Stopped on you and Waiting on you, with counts in the heading and on the rail link.
 - `inbox-step` moves through requests with Previous request and Next request.
-- `inbox-answer` answers a Lead Issue's question by its choice buttons, sending the answer to the Lead.
+- `inbox-answer` answers a Lead Issue's question by its choice buttons or in the user's own words, sending the answer to the Lead.
 - `inbox-outside` answers an outside agent's question with Send.
 - `inbox-done` clears a failed Thread with Done.
 - `inbox-open` opens the Lead or Thread behind a request.

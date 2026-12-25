@@ -41,6 +41,7 @@ import {
   type DialogReply,
   type PiModel,
   type PiRpc,
+  type PiStopped,
   PromptAccepted,
   SessionState,
   startPiRpc,
@@ -131,8 +132,16 @@ const piMessage = (type: "prompt" | "steer", delivered: DeliveredTurn) => ({
   })),
 })
 
+const stoppedOn = (error: string | PiStopped) =>
+  new HostThreadError({
+    message: stoppedReason(Predicate.isTagged(error, "PiStopped") ? error.lastError : null),
+  })
+
 const refused = (what: "model" | "effort") =>
   warn(`pi refused a ${what}`).pipe(Effect.andThen(Effect.fail(couldNotSwitch("pi", what))))
+
+const switchFailed = (what: "model" | "effort") => (error: string | PiStopped) =>
+  Predicate.isTagged(error, "PiStopped") ? Effect.fail(stoppedOn(error)) : refused(what)
 
 const flagFile = (flag: string, name: string, source: string) =>
   storedFile(piFilesFolder, name, source).pipe(Effect.map((path) => [flag, path]))
@@ -241,6 +250,15 @@ const logProviderError = (event: PiEvent) =>
   event.type === "message_end" && event.message.stopReason === "error"
     ? warn("pi's model provider returned an error")
     : Effect.void
+
+const refusedUnlessStopped = (
+  turnId: string,
+  error: string | PiStopped,
+  offer: (input: Input) => Effect.Effect<unknown>,
+) =>
+  Predicate.isTagged(error, "PiStopped")
+    ? Effect.void
+    : Effect.asVoid(offer(Input.Refused({ turnId })))
 
 const listCommands = (rpc: PiRpc) =>
   rpc.request({ type: "get_commands" }, AvailableCommands).pipe(
@@ -371,11 +389,16 @@ export const piAdapter = (command: string) =>
         return showStatuses
       }
 
+      let lastError: string | null = null
+
       const turns = yield* runTurns({
         harness: "pi",
         machine: {
           ...machine,
           begin: (turnId, sent, at) => beginTurn(turnId, sent, at, retriesDelivery(sent)),
+          get exitInput() {
+            return Input.Exited({ lastError })
+          },
         },
         events: Stream.fromQueue(inbox),
         report,
@@ -421,7 +444,7 @@ export const piAdapter = (command: string) =>
                 )
               }).pipe(
                 Effect.tapError((error) => warn("pi refused a held Steer", error)),
-                Effect.catch(() => offer(Input.Refused({ turnId }))),
+                Effect.catch((error) => refusedUnlessStopped(turnId, error, offer)),
                 Effect.forkIn(scope),
                 Effect.asVoid,
               ),
@@ -439,6 +462,11 @@ export const piAdapter = (command: string) =>
       )
 
       yield* rpc.exited.pipe(
+        Effect.tap((stopped) =>
+          Effect.sync(() => {
+            lastError = stopped.lastError
+          }),
+        ),
         Effect.andThen(Queue.end(inbox)),
         Effect.andThen(
           Effect.suspend(() => {
@@ -453,21 +481,23 @@ export const piAdapter = (command: string) =>
 
       const startingModel = (yield* rpc.request({ type: "get_state" }, SessionState).pipe(
         Effect.tapError((error) => warn("pi didn't report its state", error)),
-        Effect.mapError(() => new HostThreadError({ message: stoppedReason })),
+        Effect.mapError(stoppedOn),
       )).model
 
       const startMessage = Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
         yield* turns.begin(turnId, withContextOf(sent))
 
-        const answer = yield* rpc.request(piMessage("prompt", sent), PromptAccepted).pipe(
-          Effect.map(({ disposition }) =>
-            Input.Accepted({ turnId, handled: disposition === "handled" }),
-          ),
+        yield* rpc.request(piMessage("prompt", sent), PromptAccepted).pipe(
           Effect.tapError((error) => warn("pi refused a message", error)),
-          Effect.orElseSucceed(() => Input.Refused({ turnId })),
+          Effect.matchEffect({
+            onSuccess: ({ disposition }) =>
+              Effect.asVoid(
+                Queue.offer(inbox, Input.Accepted({ turnId, handled: disposition === "handled" })),
+              ),
+            onFailure: (error) =>
+              refusedUnlessStopped(turnId, error, (input) => Queue.offer(inbox, input)),
+          }),
         )
-
-        yield* Queue.offer(inbox, answer)
       })
 
       const startRedelivered = Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
@@ -522,14 +552,14 @@ export const piAdapter = (command: string) =>
               { type: "set_model", provider: target.provider, modelId: target.id },
               Schema.Unknown,
             )
-            .pipe(Effect.catch(() => refused("model")))
+            .pipe(Effect.catch(switchFailed("model")))
 
         const level = effort ?? (target == null ? null : freshThinkingLevel(effortSettings, target))
 
         if (level !== null)
           yield* rpc
             .request({ type: "set_thinking_level", level }, Schema.Unknown)
-            .pipe(Effect.catch(() => refused("effort")))
+            .pipe(Effect.catch(switchFailed("effort")))
 
         return undefined
       })

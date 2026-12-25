@@ -7,7 +7,24 @@ const OneLine = Schema.Trimmed.check(
   Schema.isPattern(/^[^\n]*$/),
 )
 
-export const IssueInProgress = Schema.TaggedStruct("InProgress", {})
+export const IssueReadyPullRequest = Schema.Struct({
+  pullRequest: PullRequestRef,
+  head: Schema.String.annotate({
+    description:
+      "The full head commit you checked, from the revision read_pull_request returned. Don't shorten it.",
+  }),
+})
+
+export type IssueReadyPullRequest = typeof IssueReadyPullRequest.Type
+
+export const IssueInProgress = Schema.TaggedStruct("InProgress", {
+  ready: Schema.optionalKey(
+    IssueReadyPullRequest.annotate({
+      description:
+        "The Issue's PR you have checked and have nothing to send back on, which the user then sees as ready for them.",
+    }),
+  ),
+})
 
 export const IssueNeedsYou = Schema.TaggedStruct("NeedsYou", {
   what: OneLine.annotate({

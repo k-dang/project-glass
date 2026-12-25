@@ -1,4 +1,4 @@
-import { type IssueStanding, localPlace } from "@glass/contracts"
+import { IssueInProgress, type IssueStanding, localPlace, PullRequestRef } from "@glass/contracts"
 import type { Check, Evidence, Expected } from "./evidence"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
 import { OWNER, REPO, type World } from "./world"
@@ -75,10 +75,15 @@ export const starts = (title: string, time: number): ReadonlyArray<Step> | undef
   time === 1 ? [file(title), start(1, `${title} and open a PR.`), { say: "Started." }] : undefined
 
 export const readyToMerge = (world: World): ReadonlyArray<Step> => {
-  const { number } = world.pullRequests()[0]!
+  const { number, head } = world.pullRequests()[0]!
+  const pullRequest = { owner: OWNER, repo: REPO, number }
 
   return [
-    { call: "read_pull_request", args: { pullRequest: { owner: OWNER, repo: REPO, number } } },
+    { call: "read_pull_request", args: { pullRequest } },
+    stand(
+      1,
+      IssueInProgress.make({ ready: { pullRequest: new PullRequestRef(pullRequest), head } }),
+    ),
     {
       say: `[PR #${number}](https://github.com/${OWNER}/${REPO}/pull/${number}) is ready to merge for [Issue 1](glass://issue/1).`,
     },
