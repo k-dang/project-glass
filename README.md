@@ -27,6 +27,27 @@ Threads can also run on a signed-in Codex CLI.
 If Glass can't find one on your `PATH`, set its command to the full path under Agent harnesses in Settings, where you can also turn off a harness this device doesn't have.
 pi reuses the credentials and model configuration in `~/.pi/agent` (or `PI_CODING_AGENT_DIR`);
 
+## Docker cloud sandbox for T3 Code
+
+To run T3 Code threads on Glass in a [Docker cloud sandbox](https://docs.docker.com/sandboxes-cli/cloud/), store a
+GitHub token limited to this repository and sign in to Claude, then create the sandbox and set it up:
+
+```sh
+sbx --cloud secret set github --sandbox glass-box
+sbx --cloud secret set anthropic --oauth
+sbx --cloud create --name glass-box --type medium --ttl 1h --on-timeout stop claude
+sbx --cloud exec glass-box git clone https://github.com/k-dang/project-glass.git
+sbx --cloud exec glass-box project-glass/scripts/docker-sandbox-t3code-setup.sh
+```
+
+[`scripts/docker-sandbox-t3code-setup.sh`](scripts/docker-sandbox-t3code-setup.sh) installs Node, pnpm, Electron's
+libraries and the T3 Code server. Your cloud network policy has to allow `deb.debian.org:80`, `dhi.io:80`, and on
+port 443 `registry.npmjs.org`, `github.com`, `api.github.com`, `release-assets.githubusercontent.com` and Claude's
+hosts.
+
+Then run `sbx --cloud setup ssh` and add `<sandbox-id>@sbx_cloud` to T3 Code as an SSH environment, with
+`/home/agent/workspace/project-glass` as the project. `sbx --cloud ls` shows the ID.
+
 ## Commands
 
 ```sh
