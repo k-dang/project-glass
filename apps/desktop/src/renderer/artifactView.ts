@@ -9,22 +9,42 @@ export type Artifact =
 export const artifactKey = (artifact: Artifact) =>
   artifact.kind === "target" ? artifact.target : `visualization:${artifact.id}`
 
-interface ArtifactViewState {
-  readonly open: boolean
-  readonly shown: { readonly threadId: string; readonly artifact: Artifact } | null
+interface Shown {
+  readonly threadId: string
+  readonly artifact: Artifact
 }
 
-const closed: ArtifactViewState = { open: false, shown: null }
+interface ArtifactViewState {
+  readonly open: boolean
+  readonly shown: Shown | null
+  readonly reopens: number
+}
+
+const closed: ArtifactViewState = { open: false, shown: null, reopens: 0 }
+
+const isSame = (one: Shown | null, other: Shown) =>
+  one !== null &&
+  one.threadId === other.threadId &&
+  artifactKey(one.artifact) === artifactKey(other.artifact)
 
 const artifactViewStateAtom = Atom.make(closed).pipe(Atom.keepAlive)
 
 export const artifactViewAtom = Atom.writable(
   (get) => get(artifactViewStateAtom),
-  (ctx, shown: ArtifactViewState["shown"]) =>
+  (ctx, shown: Shown | null) => {
+    const state = ctx.get(artifactViewStateAtom)
+
     ctx.set(
       artifactViewStateAtom,
-      shown === null ? { ...ctx.get(artifactViewStateAtom), open: false } : { open: true, shown },
-    ),
+      shown === null
+        ? { ...state, open: false }
+        : {
+            open: true,
+            shown,
+            reopens: state.open && isSame(state.shown, shown) ? state.reopens + 1 : 0,
+          },
+    )
+  },
 )
 
 export const TranscriptThread = createContext<Thread | null>(null)

@@ -3293,6 +3293,50 @@ it("keeps a Feedback note being written while the user pages away and back, and 
   await waitFor(() => expect(reloads()).toBe(1))
 })
 
+it("returns to a link's page when the user clicks it again in the Artifact view, unless they're writing a Feedback note", async () => {
+  const address = "http://localhost:3000/"
+
+  const { user } = mount({
+    handlers: {
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      GetThreadFile: () => Effect.succeed(ImageFile.make({ mediaType: "image/png", data: "shot" })),
+      WatchTranscript: fileTurn(
+        `Running at [the app](${address}), drawn in [the chart](chart.png).`,
+      ).watch,
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: "the app" }))
+
+  const view = within(await screen.findByRole("dialog"))
+  const { loaded, navigate, fromPage, toPage } = attachPage()
+  await waitFor(() => expect(loaded).toEqual([address]))
+  navigate(`${address}settings`)
+
+  await user.click(await view.findByRole("button", { name: "the chart" }))
+  await user.click(view.getByRole("link", { name: "the app" }))
+  expect(loaded).toEqual([address])
+
+  await user.click(view.getByRole("link", { name: "the app" }))
+  await waitFor(() => expect(loaded).toEqual([address, address]))
+
+  navigate(address)
+  fromPage({ type: "ready" })
+  await waitFor(() => expect(toPage).not.toHaveLength(0))
+  fromPage({
+    type: "part",
+    pick: 1,
+    part: PageText.make({ selector: "body > p", heading: null, excerpt: "five per minute" }),
+    rect: { top: 10, left: 10, bottom: 30, right: 200 },
+  })
+
+  const note = { name: "Feedback on the selected part of the page" }
+  await user.type(await view.findByRole("textbox", note), "Make this ten")
+  await user.click(view.getByRole("link", { name: "the app" }))
+  expect(view.getByRole<HTMLTextAreaElement>("textbox", note).value).toBe("Make this ten")
+  expect(loaded).toEqual([address, address])
+})
+
 it("compares NamedPathsKey structurally and avoids redundant FindThreadFiles RPCs during streaming", async () => {
   const firstKey = NamedPathsKey.fromPaths(thread.id, ["a.ts", "b.ts"])
   const secondKey = NamedPathsKey.fromPaths(thread.id, ["a.ts", "b.ts"])

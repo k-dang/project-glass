@@ -61,8 +61,9 @@ export const BrowserPane = memo(function BrowserPane(props: {
   sandbox: boolean
   lastEnded: string | null
   address?: string
+  reopens?: number
 }) {
-  const { threadId, sandbox, lastEnded } = props
+  const { threadId, sandbox, lastEnded, reopens = 0 } = props
   const inArtifactView = props.address !== undefined
 
   const [first] = useState(() => props.address ?? localStorage.getItem(rememberedKey(threadId)))
@@ -186,6 +187,14 @@ export const BrowserPane = memo(function BrowserPane(props: {
   useWhenTurnEnds(lastEnded, editing, () => {
     if (showsFile) view?.reload()
   })
+
+  const onReopened = useEffectEvent(() => {
+    if (view !== null && first !== null && !editing) load(view, first)
+  })
+
+  useEffect(() => {
+    if (reopens > 0) onReopened()
+  }, [reopens])
 
   const go = (event: FormEvent) => {
     event.preventDefault()
