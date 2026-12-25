@@ -1239,12 +1239,14 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
   expect(await within(mandate).findByText("Only Settings.", { selector: "p" })).toBeTruthy()
 })
 
-it("previews a Lead's Notes and Issue descriptions as Markdown, and edits a previewed Note as text", async () => {
+it("shows a Lead's Notes and Issue descriptions as Markdown with their line breaks and <placeholders>, and edits a Note as text", async () => {
+  const written = "## Scope\nThe desktop app.\nNot the server, nor feat/<slug>."
+
   const { user } = mount(
     {
       seed: Effect.all([
         leadThreads,
-        seedNotes(noteOf("Mandate", "## Scope", null)),
+        seedNotes(noteOf("Mandate", written, null)),
         seedIssues([issueOf(2, "Edit a note", IssueInProgress.make({}), 0, [], "## Goal")]),
       ]),
     },
@@ -1253,21 +1255,20 @@ it("previews a Lead's Notes and Issue descriptions as Markdown, and edits a prev
 
   const pane = await notesPage(user, 1)
   const mandate = within(pane).getByRole("region", { name: "Mandate" })
-  expect(within(mandate).getByText("## Scope")).toBeTruthy()
-
-  await user.click(within(mandate).getByRole("button", { name: "Preview" }))
-  expect(await within(mandate).findByRole("heading", { name: "Scope" })).toBeTruthy()
+  expect(within(mandate).getByRole("heading", { name: "Scope" })).toBeTruthy()
+  expect(
+    within(mandate)
+      .getByText(/Not the server, nor feat\/<slug>\./)
+      .querySelectorAll("br"),
+  ).toHaveLength(1)
 
   await user.click(within(mandate).getByRole("button", { name: "Edit" }))
-  expect(within(mandate).getByRole("textbox")).toHaveProperty("value", "## Scope")
+  expect(within(mandate).getByRole("textbox")).toHaveProperty("value", written)
 
   await user.click(within(pane).getByRole("button", { name: "Back to Home" }))
   await openPage(user, pane, "Issues")
   await user.click(await within(pane).findByRole("button", { name: /Issue 2/ }))
   expect(await within(pane).findByRole("heading", { name: "Goal" })).toBeTruthy()
-
-  await user.click(within(pane).getByRole("button", { name: "Preview" }))
-  expect(within(pane).getByText("## Goal")).toBeTruthy()
 })
 
 it("suggests a fresh check for the Rules, adds it to the draft, and suggests it again once the user removes it", async () => {

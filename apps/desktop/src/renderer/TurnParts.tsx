@@ -17,6 +17,7 @@ import {
   Streamdown,
   useIsCodeFenceIncomplete,
 } from "streamdown"
+import remarkBreaks from "remark-breaks"
 import {
   CodeBlock,
   CodeBlockActions,
@@ -422,13 +423,23 @@ const markdownComponents: Components = {
 
 const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkLocalFiles, remarkGlassLinks]
 
-export function ThreadMarkdown(props: { text: string; streaming?: boolean }) {
+function remarkHtmlAsText(this: { data: () => object }) {
+  const data: { micromarkExtensions?: ReadonlyArray<unknown> } = this.data()
+  data.micromarkExtensions = [
+    ...(data.micromarkExtensions ?? []),
+    { disable: { null: ["htmlFlow", "htmlText"] } },
+  ]
+}
+
+const leadTextPlugins = [...remarkPlugins, remarkHtmlAsText, remarkBreaks]
+
+export function ThreadMarkdown(props: { text: string; streaming?: boolean; leadText?: boolean }) {
   return (
     <Streamdown
       mode={props.streaming ? "streaming" : "static"}
-      className="thread-markdown text-sm"
+      className={cn("thread-markdown text-sm", props.leadText && "lead-text")}
       components={markdownComponents}
-      remarkPlugins={remarkPlugins}
+      remarkPlugins={props.leadText ? leadTextPlugins : remarkPlugins}
     >
       {props.text}
     </Streamdown>
