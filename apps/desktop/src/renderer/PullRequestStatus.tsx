@@ -17,7 +17,6 @@ import {
   CircleDotDashed,
   CircleMinus,
   CircleX,
-  FileDiff,
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
@@ -29,26 +28,20 @@ import {
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
-import type { StatusLabel } from "./status"
+import { changesRequestedLabel, conflictsLabel, type StatusLabel } from "./status"
 
 const approved: StatusLabel = { label: "Approved", icon: CircleCheck, tone: "text-added" }
 
-const changesRequested: StatusLabel = {
-  label: "Changes requested",
-  icon: FileDiff,
-  tone: "text-deleted",
-}
-
 const approvalSummaries: Record<Approval, StatusLabel> = {
   approved,
-  "changes-requested": changesRequested,
+  "changes-requested": changesRequestedLabel,
   "review-required": { label: "Review required", icon: Users, tone: "text-modified" },
 }
 
 const reviewersSummary = (reviewers: ReadonlyArray<Reviewer>): StatusLabel => {
   const has = (state: ReviewerState) => reviewers.some((r) => r.state === state)
 
-  if (has("changes-requested")) return changesRequested
+  if (has("changes-requested")) return changesRequestedLabel
 
   if (has("approved")) return approved
 
@@ -72,7 +65,7 @@ const checksSummary = (checks: ReadonlyArray<Check>): StatusLabel => {
 
 const reviewerStates: Record<ReviewerState, StatusLabel> = {
   approved,
-  "changes-requested": changesRequested,
+  "changes-requested": changesRequestedLabel,
   requested: { label: "Awaiting review", icon: CircleDotDashed, tone: "text-modified" },
 }
 
@@ -355,11 +348,7 @@ function ConflictsChip(props: { pullRequest: PullRequest; look: Look }) {
       tone: "text-modified",
       title: `${baseBranch} has moved ahead. Update this branch on GitHub before it can merge.`,
     },
-    conflicting: {
-      label: "Conflicts",
-      icon: TriangleAlert,
-      tone: "text-deleted",
-    },
+    conflicting: conflictsLabel,
     checking: {
       label: "Checking conflicts",
       icon: CircleDashed,

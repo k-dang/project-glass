@@ -474,12 +474,14 @@ export interface FakeGitHubRequest {
   readonly graphql: FakeGraphQLRequest | undefined
 }
 
-interface FakeGitHubOptions {
+export interface FakeGitHubOptions {
   readonly git?: boolean
-  readonly beforeRequest?: (
-    request: FakeGitHubRequest,
-    github: FakeGitHub,
-  ) => FakeFailure | undefined | Effect.Effect<FakeFailure | undefined>
+  readonly beforeRequest?:
+    | ((
+        request: FakeGitHubRequest,
+        github: FakeGitHub,
+      ) => FakeFailure | undefined | Effect.Effect<FakeFailure | undefined>)
+    | undefined
 }
 
 export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubOptions = {}) {

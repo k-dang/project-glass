@@ -3,6 +3,7 @@ import {
   ThreadStarted,
   LineNote,
   Merge,
+  PullRequestOpen,
   PullRequestRef,
   SandboxPlace,
   TextPatch,
@@ -739,6 +740,75 @@ it.live("keeps a branch's merged PR beside the next one opened from it", () =>
     )
     yield* settledIds(f, (ids) => !ids.includes(f.thread.id))
   }),
+)
+
+it.live(
+  "says what GitHub knows of a Thread's open PR, and that conflicts are unknown when Glass can't read them",
+  () =>
+    Effect.gen(function* () {
+      let failing: string | null = null
+
+      const f = yield* threadsFixtureWith({
+        beforeRequest: ({ path, graphql }) =>
+          failing === (graphql?.operationName ?? path) ? 500 : undefined,
+      })
+
+      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+
+      const { pullRequest } = yield* pullRequestFor(f, 7, undefined, {
+        isDraft: true,
+        checks: "SUCCESS",
+        mergeable: "CONFLICTING",
+      })
+
+      pullRequest.addReview({ author: "mona", state: "CHANGES_REQUESTED" })
+
+      const listsAs = Effect.fnUntraced(function* (mergeConflict: boolean | null, isDraft = true) {
+        yield* Effect.ignore(f.client.ListPullRequests())
+
+        const [found] = yield* until(
+          f.client.WatchThreadPullRequests().pipe(listValues),
+          ([one]) =>
+            one !== undefined &&
+            Predicate.isTagged(one.state, "Open") &&
+            one.state.changesRequested &&
+            one.state.isDraft === isDraft &&
+            one.state.mergeConflict === mergeConflict,
+        )
+
+        assert.deepStrictEqual(
+          found?.state,
+          PullRequestOpen.make({
+            head: "h7",
+            checks: "passing",
+            isDraft,
+            mergeConflict,
+            changesRequested: true,
+          }),
+        )
+      })
+
+      yield* listsAs(true)
+
+      pullRequest.mergeable = "MERGEABLE"
+      yield* listsAs(false)
+
+      for (const request of ["PullRequestObservations", "/user"]) {
+        failing = request
+        yield* listsAs(null)
+
+        failing = null
+        yield* listsAs(false)
+      }
+
+      failing = "SearchPullRequests"
+      pullRequest.edit({ isDraft: false })
+      yield* listsAs(false, false)
+
+      failing = null
+      pullRequest.mergeable = "UNKNOWN"
+      yield* listsAs(null, false)
+    }),
 )
 
 it.live("settles a Thread whose PR merged after its branch was renamed", () =>

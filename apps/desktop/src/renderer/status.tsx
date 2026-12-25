@@ -6,9 +6,11 @@ import {
   CircleDotDashed,
   CircleStop,
   CircleX,
+  FileDiff,
   GitMerge,
   GitPullRequestClosed,
   type LucideIcon,
+  TriangleAlert,
 } from "lucide-react"
 
 export interface StatusLabel {
@@ -22,6 +24,18 @@ export const checksLabels: Record<Checks, StatusLabel> = {
   failing: { label: "Failing", icon: CircleX, tone: "text-deleted" },
   running: { label: "Running", icon: CircleDotDashed, tone: "text-modified" },
   unavailable: { label: "Unavailable", icon: CircleDashed, tone: "text-muted-foreground/60" },
+}
+
+export const changesRequestedLabel: StatusLabel = {
+  label: "Changes requested",
+  icon: FileDiff,
+  tone: "text-deleted",
+}
+
+export const conflictsLabel: StatusLabel = {
+  label: "Conflicts",
+  icon: TriangleAlert,
+  tone: "text-deleted",
 }
 
 export const mergedLabel: StatusLabel = {

@@ -11,6 +11,7 @@ import {
   LoggedEvent,
   MAX_NOTE_CHARS,
   Note,
+  PullRequestMerged,
   PullRequestRef,
   QuestionPart,
   Report,
@@ -21,6 +22,7 @@ import {
   Thread,
   ThreadError,
   ThreadFinishedEvent,
+  ThreadPullRequest,
   ThreadPullRequestMergedEvent,
   NoReport,
   StandingBackgrounded,
@@ -58,6 +60,7 @@ import {
 } from "../../test/testBackend"
 import { shownVisualization } from "../../test/visualization"
 import { RECENT_TURNS } from "../../../server/test/desktopTests"
+import { openWith } from "../../../server/test/openWith"
 import { base } from "../../test/pullRequests"
 import { linkedCheckout } from "../../test/checkouts"
 
@@ -500,7 +503,7 @@ it("opens a Lead beside its pane, answering its Thread's Question above the comp
   const pullRequests = await openPage(user, pane, "Pull requests")
   await user.click(
     await within(pullRequests).findByRole("link", {
-      name: /^#512 List every Schedule in Settings, checks /,
+      name: /^#512 List every Schedule in Settings, Thread still working$/,
     }),
   )
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/glass-demo/greeter/512"))
@@ -920,6 +923,95 @@ it("shows only live work on the Lead pane's Home, bringing up a request in the c
   expect(within(card).getByRole("button", { name: `Issue 1 · ${listing.title}` })).toBeTruthy()
 })
 
+const pullRequestOf = (
+  threadId: string,
+  number: number,
+  title: string,
+  state: ThreadPullRequest["state"],
+) =>
+  new ThreadPullRequest({
+    threadId,
+    ref: greeter(number),
+    url: `https://github.com/glass-demo/greeter/pull/${number}`,
+    title,
+    state,
+  })
+
+const readyAt = (issue: number, number: number, head: string) =>
+  issueOf(
+    issue,
+    `Work on #${number}`,
+    IssueInProgress.make({ ready: { pullRequest: greeter(number), head } }),
+    0,
+  )
+
+it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", async () => {
+  const pullRequests = [
+    pullRequestOf(asking.id, 510, "Drop the old list", PullRequestMerged.make({ mergedAt: since })),
+    pullRequestOf(asking.id, 511, "Rename a Schedule", openWith("passing", "h511")),
+    pullRequestOf(asking.id, 514, "Sort the list", openWith("passing", "h514-pushed")),
+    pullRequestOf(asking.id, 513, "Widen the list", openWith("running")),
+    pullRequestOf(working.id, 512, "List every Schedule", openWith("passing")),
+  ]
+
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        leadThreads,
+        seedIssues([readyAt(1, 511, "h511"), readyAt(2, 514, "h514")]),
+      ]),
+      handlers: {
+        WatchThreadStandings: () =>
+          Stream.make([
+            standingOf(lead, idle),
+            standingOf(asking, idle),
+            standingOf(working, StandingWorking.make({})),
+          ]),
+        WatchThreadPullRequests: () => Stream.make(pullRequests),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
+  const group = await within(pane).findByRole("region", { name: "Pull requests" })
+
+  const rows = () =>
+    within(group)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("aria-label"))
+
+  await waitFor(() =>
+    expect(rows()).toEqual([
+      "#511 Rename a Schedule, Ready for you",
+      "#514 Sort the list, Lead hasn't checked it",
+      "#513 Widen the list, Checks running",
+      "#512 List every Schedule, Thread still working",
+    ]),
+  )
+
+  expect(within(pane).queryByRole("region", { name: "Needs you" })).toBeNull()
+  expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull()
+  expect(screen.queryByText(/waiting on you/)).toBeNull()
+
+  await user.click(within(group).getByRole("button", { name: "All pull requests" }))
+  const page = await within(pane).findByRole("list", { name: "Pull requests" })
+  expect(
+    within(page)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("aria-label")),
+  ).toEqual([
+    "#511 Rename a Schedule, Ready for you",
+    "#514 Sort the list, Lead hasn't checked it",
+    "#513 Widen the list, Checks running",
+    "#512 List every Schedule, Thread still working",
+    "#510 Drop the old list, Merged",
+  ])
+
+  await user.click(within(page).getByRole("link", { name: /^#511/ }))
+  await waitFor(() => expect(window.location.hash).toBe("#/reviews/glass-demo/greeter/511"))
+})
+
 it("lists a Thread still running in the background as Working even when its last Turn failed", async () => {
   const running = StandingBackgrounded.make({
     ended: { at: since, ending: TurnFailed.make({ reason: "It broke." }) },
@@ -982,7 +1074,9 @@ it("groups every Issue on the Issues page, counting one whose Thread asks as nee
 
   expect(issue.getByText("List every Schedule, as the user asked.")).toBeTruthy()
   expect(
-    issue.getByRole("link", { name: /^#512 List every Schedule in Settings, checks / }),
+    issue.getByRole("link", {
+      name: /^#512 List every Schedule in Settings, Thread still working$/,
+    }),
   ).toBeTruthy()
   expect(await issue.findByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
 
@@ -1061,8 +1155,8 @@ it("keeps the PRs of an Issue whose Threads are gone, on its page and among the 
       .map((link) => [link.getAttribute("aria-label"), link.getAttribute("href")])
 
   const kept = [
-    ["#512 List every Schedule", "/#/reviews/glass-demo/greeter/512"],
     ["#513 List every Schedule", "/#/reviews/glass-demo/greeter/513"],
+    ["#512 List every Schedule", "/#/reviews/glass-demo/greeter/512"],
   ]
 
   await openPage(user, pane, "Pull requests")
