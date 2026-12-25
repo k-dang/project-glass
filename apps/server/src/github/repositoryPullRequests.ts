@@ -47,7 +47,7 @@ export const SEARCH_PULL_REQUESTS_QUERY = `query SearchPullRequests($query: Stri
 
 export const PULL_REQUEST_OBSERVATIONS_QUERY = `query PullRequestObservations($ids: [ID!]!) {
   nodes(ids: $ids) {
-    ... on PullRequest { id state headRefOid mergeable latestOpinionatedReviews(first: 100) { nodes { state } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+    ... on PullRequest { id state isDraft headRefOid mergeable latestOpinionatedReviews(first: 100) { nodes { state } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
   }
 }`
 
@@ -208,6 +208,7 @@ export const PullRequestObservationsData = Schema.Struct({
       Schema.Struct({
         id: Schema.String,
         state: GitHubPullRequestState,
+        isDraft: Schema.Boolean,
         headRefOid: Schema.String,
         mergeable: Mergeable,
         latestOpinionatedReviews: Schema.Struct({
@@ -229,6 +230,7 @@ export const PullRequestObservationsData = Schema.Struct({
 
 export interface PullRequestObservation {
   readonly isOpen: boolean
+  readonly isDraft: boolean
   readonly head: string
   readonly checks: Checks
   readonly mergeConflict: boolean | null
@@ -247,6 +249,7 @@ export const toObservations = (
               node.id,
               {
                 isOpen: node.state === "OPEN",
+                isDraft: node.isDraft,
                 head: node.headRefOid,
                 checks: checksOfRollup(node.commits.nodes[0]?.commit.statusCheckRollup),
                 mergeConflict: mergeConflictOf(node),

@@ -418,6 +418,7 @@ export const answerListing = (
               : {
                   id: pr.id,
                   state: pr.state,
+                  isDraft: pr.isDraft,
                   headRefOid: pr.head.sha,
                   mergeable: pr.mergeable,
                   latestOpinionatedReviews: { nodes: latestOpinionatedReviews(pr) },

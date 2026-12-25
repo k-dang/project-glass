@@ -399,6 +399,7 @@ export class PullRequestMirror extends Context.Service<
                 return [
                   {
                     ...pr,
+                    isDraft: observed?.isDraft ?? pr.isDraft,
                     head: observed?.head ?? pr.head,
                     checks: observed?.checks ?? pr.checks,
                     mergeConflict: observed?.mergeConflict ?? null,

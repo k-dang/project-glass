@@ -37,8 +37,13 @@ it("calls a PR ready only when its Lead checked it and Glass knows nothing is in
   expect(label({ isDraft: true })).toBe("Draft")
   expect(label({}, true)).toBe("Thread still working")
   expect(label({ checks: "running" })).toBe("Checks running")
-  expect(label({ checks: "unavailable" })).toBe("Checks unavailable")
+  expect(label({ checks: "unavailable", mergeConflict: null })).toBe("Checks unavailable")
   expect(label({ mergeConflict: null })).toBe("Conflicts unknown")
+})
+
+it("calls a PR without any checks ready once its Lead checked it", () => {
+  expect(openStatus(openWith("unavailable"), checked)).toBe(readyLook)
+  expect(openStatus(openWith("unavailable"), unchecked).label).toBe("Lead hasn't checked it")
 })
 
 it("shows the status most in the way as each one above it clears", () => {

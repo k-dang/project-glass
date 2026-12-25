@@ -763,7 +763,7 @@ it.live(
 
       pullRequest.addReview({ author: "mona", state: "CHANGES_REQUESTED" })
 
-      const listsAs = Effect.fnUntraced(function* (mergeConflict: boolean | null) {
+      const listsAs = Effect.fnUntraced(function* (mergeConflict: boolean | null, isDraft = true) {
         yield* Effect.ignore(f.client.ListPullRequests())
 
         const [found] = yield* until(
@@ -772,6 +772,7 @@ it.live(
             one !== undefined &&
             Predicate.isTagged(one.state, "Open") &&
             one.state.changesRequested &&
+            one.state.isDraft === isDraft &&
             one.state.mergeConflict === mergeConflict,
         )
 
@@ -780,7 +781,7 @@ it.live(
           PullRequestOpen.make({
             head: "h7",
             checks: "passing",
-            isDraft: true,
+            isDraft,
             mergeConflict,
             changesRequested: true,
           }),
@@ -800,8 +801,13 @@ it.live(
         yield* listsAs(false)
       }
 
+      failing = "SearchPullRequests"
+      pullRequest.edit({ isDraft: false })
+      yield* listsAs(false, false)
+
+      failing = null
       pullRequest.mergeable = "UNKNOWN"
-      yield* listsAs(null)
+      yield* listsAs(null, false)
     }),
 )
 

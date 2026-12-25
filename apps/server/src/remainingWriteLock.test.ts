@@ -189,6 +189,7 @@ it.effect(
                         "pr-7",
                         {
                           isOpen: true,
+                          isDraft: false,
                           base: "b0",
                           head: "h1",
                           checks: "failing" as const,
