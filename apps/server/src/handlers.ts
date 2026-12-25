@@ -185,6 +185,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       SetFileViewed: ({ pullRequestId, revision, path, viewed }) =>
         github.setFileViewed(pullRequestId, revision, path, viewed),
       CreateDraft: (draft) => github.createDraft(draft),
+      FindDrafts: (draft) => github.findDrafts(draft),
       UpdateDraft: ({ id, body }) => github.updateDraft(id, body),
       DeleteDraft: ({ id }) => github.deleteDraft(id),
       SubmitReview: ({ pullRequestId, revision, decision, summary }) =>

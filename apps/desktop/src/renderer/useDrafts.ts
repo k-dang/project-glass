@@ -59,28 +59,25 @@ const mayHaveSubmittedProblem: Problem = {
   fixedByReload: true,
 }
 
+const mayHaveHappened = (cause: Cause.Cause<BackendError>) =>
+  Option.match(Cause.findErrorOption(cause), {
+    onNone: () => true,
+    onSome: (error) =>
+      Predicate.isTagged(error, "GitHubUnavailable") || Predicate.isTagged(error, "RpcClientError"),
+  })
+
+const failedWith = (cause: Cause.Cause<BackendError>, tag: BackendError["_tag"]) =>
+  Option.exists(Cause.findErrorOption(cause), Predicate.isTagged(tag))
+
 const submitFailure = (
   cause: Cause.Cause<BackendError>,
 ): { readonly type: "editable" | "reload-required"; readonly problem: Problem } =>
-  Option.match(Cause.findErrorOption(cause), {
-    onSome: (error) => {
-      if (
-        Predicate.isTagged(error, "GitHubUnavailable") ||
-        Predicate.isTagged(error, "RpcClientError")
-      ) {
-        return { type: "reload-required", problem: mayHaveSubmittedProblem }
-      }
-
-      return {
-        type: Predicate.isTagged(error, "StaleRevision") ? "reload-required" : "editable",
+  mayHaveHappened(cause)
+    ? { type: "reload-required", problem: mayHaveSubmittedProblem }
+    : {
+        type: failedWith(cause, "StaleRevision") ? "reload-required" : "editable",
         problem: problemOf(cause),
       }
-    },
-    onNone: () => ({ type: "reload-required", problem: mayHaveSubmittedProblem }),
-  })
-
-const isDraftNotFound = (cause: Cause.Cause<unknown>) =>
-  Option.exists(Cause.findErrorOption(cause), Predicate.isTagged("DraftNotFound"))
 
 export class DraftStore {
   readonly #runtime: BackendRuntime
@@ -355,17 +352,8 @@ export class DraftStore {
   }
 
   discardUnsaved() {
-    this.registry.update(this.#entriesAtom, (entries) => {
-      const saved = new Map<string, DraftEntry>()
-
-      for (const [key, entry] of entries) {
-        const restored = stepDraft(entry, { type: "discard" }).entry
-
-        if (restored !== null) saved.set(key, restored)
-      }
-
-      return saved
-    })
+    for (const key of this.registry.get(this.#entriesAtom).keys())
+      this.#transition(key, { type: "discard" })
 
     this.#started = null
     this.registry.set(this.summaryAtom, "")
@@ -386,6 +374,7 @@ export class DraftStore {
   #add(fields: Pick<DraftEntry, "key" | "path" | "place" | "body" | "saved">) {
     const entry: DraftEntry = {
       ...fields,
+      unsure: null,
       intent: "edit",
       sync: { type: "idle" },
     }
@@ -393,11 +382,15 @@ export class DraftStore {
     this.registry.update(this.#entriesAtom, (entries) => new Map(entries).set(entry.key, entry))
   }
 
-  #run(write: DraftWrite): Effect.Effect<SavedDraft | null, BackendError, Backend> {
+  #run(write: DraftWrite): Effect.Effect<ReadonlyArray<SavedDraft>, BackendError, Backend> {
     const { pullRequest, revision } = this.workspace
 
     return Match.value(write).pipe(
       Match.discriminatorsExhaustive("type")({
+        find: ({ path, side, line, body }) =>
+          Backend.use((backend) =>
+            backend.FindDrafts({ pullRequestId: pullRequest.id, path, side, line, body }),
+          ),
         create: ({ path, side, line, body }) =>
           Backend.use((backend) =>
             backend.CreateDraft({
@@ -408,12 +401,20 @@ export class DraftStore {
               line,
               body,
             }),
-          ).pipe(Effect.map(({ id }) => ({ id, body }))),
+          ).pipe(Effect.map(({ id }) => [{ id, body }])),
         update: ({ id, body }) =>
-          Backend.use((backend) => backend.UpdateDraft({ id, body })).pipe(Effect.as({ id, body })),
+          Backend.use((backend) => backend.UpdateDraft({ id, body })).pipe(
+            Effect.as([{ id, body }]),
+          ),
         delete: ({ id }) =>
-          Backend.use((backend) => backend.DeleteDraft({ id })).pipe(Effect.as(null)),
+          Backend.use((backend) => backend.DeleteDraft({ id })).pipe(Effect.as([])),
       }),
+    )
+  }
+
+  #isAnotherCards(key: string, id: string) {
+    return [...this.registry.get(this.#entriesAtom).values()].some(
+      (entry) => entry.key !== key && entry.saved?.id === id,
     )
   }
 
@@ -445,10 +446,18 @@ export class DraftStore {
       this.#transition(
         key,
         Exit.isSuccess(exit)
-          ? { type: "saved", saved: exit.value }
-          : isDraftNotFound(exit.cause)
+          ? {
+              type: "saved",
+              // WARNING: Choose as the answer arrives, since two cards can look for the same text at once.
+              saved: exit.value.find(({ id }) => !this.#isAnotherCards(key, id)) ?? null,
+            }
+          : failedWith(exit.cause, "DraftNotFound")
             ? { type: "missing" }
-            : { type: "failed", problem: problemOf(exit.cause) },
+            : {
+                type: "failed",
+                problem: problemOf(exit.cause),
+                lost: mayHaveHappened(exit.cause),
+              },
       )
     })
 

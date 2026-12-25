@@ -1,6 +1,12 @@
-import { type ChangedFile, Draft, FlaggedPlace, LinePlace } from "@glass/contracts"
+import {
+  type ChangedFile,
+  Draft,
+  type DraftToFind,
+  FlaggedPlace,
+  LinePlace,
+} from "@glass/contracts"
 import { Schema } from "effect"
-import { GitHubDiffSide } from "./diffSide"
+import { fromGitHubSide, GitHubDiffSide } from "./diffSide"
 import { type GitHubReviewThread, reviewAnchor, textDiffPaths } from "./comments"
 
 export const ADD_DRAFT_MUTATION = `mutation AddPullRequestReviewThread($pullRequestId: ID!, $path: String!, $line: Int!, $side: DiffSide!, $body: String!) {
@@ -73,3 +79,27 @@ export const toDrafts = (
 
   return drafts
 }
+
+const comparable = (body: string) => body.replaceAll("\r\n", "\n").trim()
+
+export const draftsMatching = (
+  { path, side, line, body }: DraftToFind,
+  reviewThreads: ReadonlyArray<typeof GitHubReviewThread.Type>,
+) =>
+  reviewThreads.flatMap((reviewThread) => {
+    const { subjectType, diffSide, originalLine } = reviewThread
+
+    if (
+      subjectType !== "LINE" ||
+      reviewThread.path !== path ||
+      fromGitHubSide(diffSide) !== side ||
+      (reviewThread.line !== line && originalLine !== line)
+    )
+      return []
+
+    return reviewThread.comments.nodes.flatMap((comment) =>
+      comment.state === "PENDING" && comparable(comment.body) === comparable(body)
+        ? [{ id: comment.id, body: comment.body }]
+        : [],
+    )
+  })

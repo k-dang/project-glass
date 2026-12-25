@@ -101,7 +101,7 @@ describe("GitHub request deadlines", () => {
         assert.deepStrictEqual(
           yield* Fiber.join(first),
           new GitHubUnavailable({
-            message: "GitHub took too long answering. Reload before trying again.",
+            message: "GitHub took too long answering. Try again in a moment.",
           }),
         )
         yield* Deferred.await(aborted)

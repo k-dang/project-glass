@@ -3,6 +3,7 @@ import {
   type DiffSide,
   Draft,
   DraftNotFound,
+  GitHubUnavailable,
   FlaggedPlace,
   LinePlace,
   PullRequestRef,
@@ -205,6 +206,77 @@ describe("Drafts", () => {
 
         yield* client.DeleteDraft({ id: two!.id })
       }),
+  )
+
+  it.live("finds a Draft GitHub saved though its reply was lost, even after a push", () =>
+    Effect.gen(function* () {
+      const { github, client } = yield* startSignedInBackend
+      const pr = github.seedPullRequest({ base, head, changedFiles })
+
+      const { pullRequest, revision } = yield* client.LoadPullRequest({
+        pullRequest: new PullRequestRef(pr),
+      })
+
+      const place = {
+        pullRequestId: pullRequest.id,
+        path: "greet.ts",
+        side: "new",
+        line: 2,
+      } as const
+
+      const sought = { ...place, body: "Why?\nReally " }
+
+      github.beforeNext("/graphql", () =>
+        github.beforeNext("/graphql", () => github.failNext("/graphql", "lose-reply")),
+      )
+      const error = yield* client.CreateDraft({ ...sought, revision }).pipe(Effect.flip)
+      const { id } = pr.pendingReview!.drafts[0]!
+
+      yield* client.CreateDraft({ ...place, revision, line: 3, body: sought.body })
+      yield* client.CreateDraft({ ...place, revision, body: "Something else" })
+
+      assert.instanceOf(error, GitHubUnavailable)
+      assert.deepStrictEqual(yield* client.FindDrafts(sought), [{ id, body: sought.body }])
+
+      pr.push({ head: { sha: "h2", files: head.files }, outdatedDrafts: [id] })
+      assert.deepStrictEqual(
+        (yield* client.FindDrafts(sought)).map((draft) => draft.id),
+        [id],
+      )
+
+      pr.submitPendingReview()
+      assert.deepStrictEqual(yield* client.FindDrafts(sought), [])
+    }),
+  )
+
+  it.live("finds a Draft whose line endings and outer spaces GitHub changed", () =>
+    Effect.gen(function* () {
+      const { github, client } = yield* startSignedInBackend
+
+      const pr = github.seedPullRequest({
+        base,
+        head,
+        changedFiles,
+        pendingReview: {
+          drafts: [
+            { path: "greet.ts", line: 2, side: "RIGHT", body: "Why?\r\nReally", diffHunk: patch },
+          ],
+        },
+      })
+
+      const found = yield* client.FindDrafts({
+        pullRequestId: pr.id,
+        path: "greet.ts",
+        side: "new",
+        line: 2,
+        body: "Why?\nReally ",
+      })
+
+      assert.deepStrictEqual(
+        found.map(({ body }) => body),
+        ["Why?\r\nReally"],
+      )
+    }),
   )
 
   it.live("flags Drafts GitHub reports outdated after a push, with the hunk they were on", () =>

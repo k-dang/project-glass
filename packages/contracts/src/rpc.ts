@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Schema, Struct } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import {
   ACTIVITY_PAGE_SIZE,
@@ -138,6 +138,14 @@ export const NewDraft = Schema.Struct({
 })
 
 export type NewDraft = typeof NewDraft.Type
+
+export const DraftToFind = NewDraft.mapFields(Struct.omit(["revision"]))
+
+export type DraftToFind = typeof DraftToFind.Type
+
+export const FoundDraft = Schema.Struct({ id: Schema.String, body: Schema.String })
+
+export type FoundDraft = typeof FoundDraft.Type
 
 const toDoSave = {
   success: Schema.Struct({ id: Schema.Int, savedImages: Schema.Int }),
@@ -304,6 +312,11 @@ export class GlassRpcs extends RpcGroup.make(
     payload: NewDraft,
     success: Draft,
     error: CreateDraftError,
+  }),
+  Rpc.make("FindDrafts", {
+    payload: DraftToFind,
+    success: Schema.Array(FoundDraft),
+    error: ConnectionError,
   }),
   Rpc.make("UpdateDraft", {
     payload: { id: Schema.String, body: Schema.NonEmptyString },

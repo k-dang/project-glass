@@ -28,7 +28,7 @@ export interface SavedDraft {
 
 export type DraftWrite =
   | {
-      readonly type: "create"
+      readonly type: "find" | "create"
       readonly path: string
       readonly side: DiffSide
       readonly line: number
@@ -39,7 +39,7 @@ export type DraftWrite =
 
 type Sync =
   | { readonly type: "idle" }
-  | { readonly type: "writing"; readonly action: DraftAction }
+  | { readonly type: "writing"; readonly action: DraftAction; readonly write: DraftWrite }
   | { readonly type: "failed"; readonly action: DraftAction; readonly problem: Problem }
 
 export interface DraftEntry {
@@ -48,6 +48,7 @@ export interface DraftEntry {
   readonly place: DraftPlace
   readonly body: string
   readonly saved: SavedDraft | null
+  readonly unsure: string | null
   readonly intent: "edit" | "save" | "remove"
   readonly sync: Sync
 }
@@ -56,7 +57,7 @@ export type DraftEvent =
   | { readonly type: "edit"; readonly body: string }
   | { readonly type: "save" | "remove" | "discard" | "missing" }
   | { readonly type: "saved"; readonly saved: SavedDraft | null }
-  | { readonly type: "failed"; readonly problem: Problem }
+  | { readonly type: "failed"; readonly problem: Problem; readonly lost: boolean }
 
 interface Step {
   readonly entry: DraftEntry | null
@@ -64,12 +65,16 @@ interface Step {
 }
 
 const pendingDraftWrite = (entry: DraftEntry): DraftWrite | null => {
-  const { saved, body, place, path } = entry
+  const { saved, unsure, body, place, path } = entry
+
+  if (saved === null && unsure !== null && Predicate.isTagged(place, "LinePlace"))
+    return { type: "find", path, side: place.side, line: place.line, body: unsure }
 
   if (entry.intent === "remove" || body.trim() === "")
     return saved === null ? null : { type: "delete", id: saved.id }
 
-  if (saved !== null) return body === saved.body ? null : { type: "update", id: saved.id, body }
+  if (saved !== null)
+    return body === saved.body && unsure === null ? null : { type: "update", id: saved.id, body }
 
   return Predicate.isTagged(place, "LinePlace")
     ? { type: "create", path, side: place.side, line: place.line, body }
@@ -77,15 +82,16 @@ const pendingDraftWrite = (entry: DraftEntry): DraftWrite | null => {
 }
 
 export const isUnsaved = (entry: DraftEntry) =>
-  entry.saved === null ? entry.body.trim() !== "" : pendingDraftWrite(entry) !== null
+  pendingDraftWrite(entry) !== null || (entry.saved === null && entry.body.trim() !== "")
 
 const needsDraftWrite = (entry: DraftEntry) =>
   entry.sync.type === "writing" || pendingDraftWrite(entry) !== null
 
 export const isLocalDraft = (entry: DraftEntry) =>
-  entry.saved === null && entry.sync.type !== "writing"
+  entry.saved === null && entry.unsure === null && entry.sync.type !== "writing"
 
-const actionOf = (write: DraftWrite): DraftAction => (write.type === "delete" ? "delete" : "save")
+const actionOf = (entry: DraftEntry, write: DraftWrite): DraftAction =>
+  entry.intent === "remove" || write.type === "delete" ? "delete" : "save"
 
 const feedbackOf = (entry: DraftEntry): Feedback => {
   if (entry.sync.type === "failed") return entry.sync
@@ -110,8 +116,6 @@ export const draftView = (entry: DraftEntry): DraftView => ({
 const reconcile = (entry: DraftEntry): Step => {
   if (entry.sync.type === "writing") return { entry, write: null }
 
-  if (entry.intent === "remove" && entry.saved === null) return { entry: null, write: null }
-
   const ready: DraftEntry = {
     ...entry,
     intent: entry.intent === "remove" ? "remove" : "edit",
@@ -119,9 +123,13 @@ const reconcile = (entry: DraftEntry): Step => {
 
   const write = pendingDraftWrite(ready)
 
+  if (write === null && ready.intent === "remove") return { entry: null, write: null }
+
   return {
     entry:
-      write === null ? ready : { ...ready, sync: { type: "writing", action: actionOf(write) } },
+      write === null
+        ? ready
+        : { ...ready, sync: { type: "writing", action: actionOf(ready, write), write } },
     write,
   }
 }
@@ -146,44 +154,52 @@ export const stepDraft = (entry: DraftEntry, event: DraftEvent): Step =>
           ? reconcile({ ...entry, intent: entry.intent === "remove" ? "remove" : "save" })
           : { entry, write: null },
       remove: () => reconcile({ ...entry, intent: "remove" }),
-      discard: () => ({
-        entry:
-          entry.saved === null
-            ? null
-            : {
+      discard: () =>
+        entry.saved === null
+          ? reconcile({ ...entry, intent: "remove" })
+          : {
+              entry: {
                 ...entry,
                 body: entry.saved.body,
                 intent: entry.intent === "save" ? "save" : "edit",
                 sync: entry.sync.type === "failed" ? { type: "idle" } : entry.sync,
               },
-        write: null,
-      }),
+              write: null,
+            },
       saved: ({ saved }) => {
         if (entry.sync.type !== "writing") return { entry, write: null }
 
-        const settled: DraftEntry = { ...entry, saved, sync: { type: "idle" } }
+        const settled: DraftEntry = { ...entry, saved, unsure: null, sync: { type: "idle" } }
 
-        return settled.intent === "edit" ? { entry: settled, write: null } : reconcile(settled)
+        return settled.intent === "edit" && entry.sync.write.type !== "find"
+          ? { entry: settled, write: null }
+          : reconcile(settled)
       },
       missing: () =>
         entry.sync.type === "writing"
           ? reconcile({
               ...entry,
               saved: null,
+              unsure: null,
               intent: entry.intent === "remove" ? "remove" : "save",
               sync: { type: "idle" },
             })
           : { entry, write: null },
-      failed: ({ problem }) => {
+      failed: ({ problem, lost }) => {
         if (entry.sync.type !== "writing") return { entry, write: null }
 
-        if (entry.intent === "remove" && entry.sync.action === "save")
-          return reconcile({ ...entry, sync: { type: "idle" } })
+        const { action, write } = entry.sync
+        const sent = write.type === "delete" ? (entry.saved?.body ?? null) : write.body
+        const unsure = lost ? sent : entry.unsure
+
+        if (entry.intent === "remove" && action === "save")
+          return reconcile({ ...entry, unsure, sync: { type: "idle" } })
 
         return {
           entry: {
             ...entry,
-            sync: { type: "failed", action: entry.sync.action, problem },
+            unsure,
+            sync: { type: "failed", action, problem },
           },
           write: null,
         }
