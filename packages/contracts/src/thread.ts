@@ -1010,7 +1010,7 @@ const videoTypes = new Map([
 ])
 
 export const videoTypeOf = (path: string) =>
-  videoTypes.get(path.slice(path.lastIndexOf(".") + 1).toLowerCase())
+  videoTypes.get(/\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase() ?? "")
 
 export const MAX_FOUND_FILES = 500
 

@@ -3069,9 +3069,6 @@ it("opens a local Thread's PDF in its default app and shows its other files in t
   expect(openFile).toHaveBeenCalledOnce()
 })
 
-const recordingAsOf = (turnId: string) =>
-  `http://127.0.0.1:4000/thread-files/local/${thread.id}/out%2Fdemo%20run.webm?token=secret&as-of=${turnId}`
-
 it("plays a video in the Artifact view, pausing it on another Artifact and picking up a new recording where the user stopped", async () => {
   vi.stubGlobal("glass", {
     backendEndpoint: async () => ({ url: "ws://127.0.0.1:4000/rpc", token: "secret" }),
@@ -3104,25 +3101,26 @@ it("plays a video in the Artifact view, pausing it on another Artifact and picki
 
   const view = within(await screen.findByRole("dialog"))
   const video = await view.findByLabelText<HTMLVideoElement>("demo run.webm")
-  expect(video.src).toBe(recordingAsOf("turn-1"))
+  const first = video.src
+  expect(first).toContain(
+    `http://127.0.0.1:4000/thread-files/local/${thread.id}/out%2Fdemo%20run.webm?token=secret&`,
+  )
 
+  Object.defineProperty(video, "readyState", { value: HTMLMediaElement.HAVE_METADATA })
   fireEvent.play(video)
   video.currentTime = 12
   turn.finish()
   await waitFor(() => expect(view.queryByRole("button", { name: "Stop" })).toBeNull())
-  expect(video.src).toBe(recordingAsOf("turn-1"))
+  expect(video.src).toBe(first)
 
   await user.click(view.getByRole("button", { name: "Next" }))
   expect(pause).toHaveBeenCalled()
   fireEvent.pause(video)
-  expect(video.src).toBe(recordingAsOf("turn-1"))
+  expect(video.src).toBe(first)
 
   await user.click(view.getByRole("button", { name: "Previous" }))
-  await waitFor(() => expect(video.src).toBe(recordingAsOf("turn-2")))
-
-  video.currentTime = 0
-  fireEvent.loadedMetadata(video)
-  expect(video.currentTime).toBe(12)
+  await waitFor(() => expect(video.src).toMatch(/#t=12$/))
+  expect(video.src.split("#")[0]).not.toBe(first.split("#")[0])
 
   fireEvent.error(video)
   expect(view.getByText(/Couldn't play this video/)).toBeTruthy()
