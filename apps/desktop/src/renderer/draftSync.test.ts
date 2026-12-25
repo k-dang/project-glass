@@ -87,7 +87,7 @@ it("retains a missing Flagged draft's text without recreating it on an invalid l
   expect(missing.write).toBeNull()
   expect(draftView(missing.entry!)).toMatchObject({
     body: "First",
-    feedback: null,
+    feedback: { type: "unsaved" },
     local: true,
   })
 })
