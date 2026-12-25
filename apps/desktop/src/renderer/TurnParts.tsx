@@ -61,7 +61,7 @@ import {
 const builtInView = (call: typeof ToolCallPart.Type) => {
   const planned = plannedIssueOf(call)
 
-  if (planned !== null) return <PlanInChat planned={planned} />
+  if (planned !== null) return <PlanInChat planned={planned} toolCallId={call.toolCallId} />
 
   const visualization = shownVisualizationOf(call)
 

@@ -61,26 +61,25 @@ const issue = (standing: IssueStanding) =>
     changedAt: threadFields.createdAt,
   })
 
+const standCall = ToolCallPart.make({
+  toolCallId: "stand",
+  name: "say_where_issue_stands",
+  inputSummary: "",
+  input: "{}",
+  output: Schema.encodeSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))({
+    issue: issue(asked),
+  }),
+  status: "done",
+  parentToolCallId: null,
+})
+
 const transcript = turnEvents({
   id: "turn-1",
   message: "Make failed webhooks retry.",
   context: null,
   sentAt: threadFields.createdAt,
   ended: { at: DateTime.add(threadFields.createdAt, { minutes: 1 }), ending: TurnDone.make({}) },
-  parts: [
-    ToolCallPart.make({
-      toolCallId: "stand",
-      name: "say_where_issue_stands",
-      inputSummary: "",
-      input: "{}",
-      output: Schema.encodeSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))({
-        issue: issue(asked),
-      }),
-      status: "done",
-      parentToolCallId: null,
-    }),
-    TextPart.make({ text: "Here's the plan." }),
-  ],
+  parts: [standCall, TextPart.make({ text: "Here's the plan." })],
 })
 
 it("shows a Lead's plan as a card in its chat, answered with the option the user picks", async () => {
@@ -138,6 +137,37 @@ it("folds a plan once its Issue moved on, and unfolds it on request", async () =
   const card = within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
   expect(card.getByText(plan.answer)).toBeTruthy()
   expect(card.queryByRole("button", { name: "Retry from a queue" })).toBeNull()
+})
+
+it("keeps only the latest card asking when the Lead asks again with the same plan", async () => {
+  const again = turnEvents({
+    id: "turn-2",
+    message: "Ask me again.",
+    context: null,
+    sentAt: DateTime.add(threadFields.createdAt, { minutes: 2 }),
+    ended: { at: DateTime.add(threadFields.createdAt, { minutes: 3 }), ending: TurnDone.make({}) },
+    parts: [
+      ToolCallPart.make({
+        ...standCall,
+        toolCallId: "stand-again",
+      }),
+    ],
+  })
+
+  mount(
+    {
+      seed: Effect.all([
+        seedThreads([lead]),
+        seedIssues([issue(asked)]),
+        seedTranscript(lead.id, [...transcript, ...again]),
+      ]),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  await screen.findByRole("article", { name: "Plan for Issue 5" })
+  expect(screen.getAllByRole("article", { name: "Plan for Issue 5" })).toHaveLength(1)
+  expect(screen.getByRole("button", { name: "Show plan" })).toBeTruthy()
 })
 
 it("refuses a plan without exactly one recommended option or with mismatched tradeoffs", () => {

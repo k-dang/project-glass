@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import {
   Issue,
   type IssuePlan,
+  IssueStanding,
   type PlanFigure,
   type PlanOption,
   type ToolCallPart,
@@ -9,14 +10,17 @@ import {
 import { cn } from "cn"
 import { Option, Predicate, Schema } from "effect"
 import { ChevronRight, CircleCheck, Map as PlanIcon } from "lucide-react"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { AnswerDraftsContext } from "./answerDraft"
 import { IssueLinks } from "./glassLinks"
+import { inboxDraftsAtom } from "./inboxDrafts"
 import { IssueReplies } from "./LeadDock"
 import { leadRequestsAtom } from "./leadRequests"
 import { MermaidDiagram } from "./MermaidDiagram"
-import { leadIssuesAtom } from "./threadsArea"
+import { leadIssuesAtom, transcriptAtom } from "./threadsArea"
 import { ThreadMarkdown } from "./TurnParts"
 
 export const SAY_WHERE_ISSUE_STANDS_TOOL = "say_where_issue_stands"
@@ -54,8 +58,6 @@ export const planReplies = (number: number, plan: IssuePlan) =>
     message: `For Issue ${number}, go with ${label}.`,
     recommended: recommended ?? false,
   }))
-
-const samePlan = (one: IssuePlan, other: IssuePlan) => JSON.stringify(one) === JSON.stringify(other)
 
 function Figure({ figure }: { figure: PlanFigure }) {
   const [invalid, setInvalid] = useState(false)
@@ -151,20 +153,47 @@ export function PlanBody({ plan }: { plan: IssuePlan }) {
   )
 }
 
-const asking = (issue: Issue, plan: IssuePlan) =>
-  Predicate.isTagged(issue.standing, "NeedsYou") &&
-  issue.standing.plan !== undefined &&
-  samePlan(issue.standing.plan, plan)
+const sameStanding = (one: Issue, other: Issue) =>
+  JSON.stringify(Schema.encodeSync(IssueStanding)(one.standing)) ===
+  JSON.stringify(Schema.encodeSync(IssueStanding)(other.standing))
 
-export function PlanInChat({ planned }: { planned: PlannedIssue }) {
-  const { issue: asked, plan } = planned
+const latestPlanCallAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const [leadId = "", number = ""] = key.split("#")
+    const transcript = AsyncResult.value(get(transcriptAtom(leadId)))
+
+    if (Option.isNone(transcript)) return null
+
+    const calls = transcript.value.turns.flatMap((turn) =>
+      turn.parts.flatMap((part) => {
+        if (!Predicate.isTagged(part, "ToolCall")) return []
+
+        const planned = plannedIssueOf(part)
+
+        return planned !== null && String(planned.issue.number) === number ? [part.toolCallId] : []
+      }),
+    )
+
+    return calls.at(-1) ?? null
+  }),
+)
+
+export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string }) {
+  const { issue: asked, plan } = props.planned
   const { leadId, number } = asked
   const current = useAtomValue(leadIssuesAtom(leadId)).find((one) => one.number === number)
+  const latest = useAtomValue(latestPlanCallAtom(`${leadId}#${number}`))
   const { issues } = useAtomValue(leadRequestsAtom(leadId))
-  const listed = issues.find(({ issue }) => issue.number === number)?.issue
+  const listed = issues.find(({ issue }) => issue.number === number)
+  const drafts = useAtomValue(inboxDraftsAtom)
   const openIssue = use(IssueLinks)
   const [unfolded, setUnfolded] = useState(false)
-  const live = current !== undefined && asking(current, plan)
+
+  const live =
+    current !== undefined &&
+    sameStanding(current, asked) &&
+    (latest === null || latest === props.toolCallId)
+
   const title = current?.title ?? asked.title
 
   const heading = (
@@ -209,7 +238,9 @@ export function PlanInChat({ planned }: { planned: PlannedIssue }) {
       <PlanBody plan={plan} />
       {live && listed !== undefined ? (
         <div className="border-t pt-1">
-          <IssueReplies issue={listed} />
+          <AnswerDraftsContext value={{ conversation: listed.conversation, drafts }}>
+            <IssueReplies issue={listed.issue} />
+          </AnswerDraftsContext>
         </div>
       ) : (
         <div className="flex flex-wrap gap-1.5">
