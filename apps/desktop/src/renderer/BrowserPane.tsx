@@ -16,7 +16,6 @@ import {
   memo,
   useCallback,
   useEffect,
-  useEffectEvent,
   useMemo,
   useReducer,
   useRef,
@@ -30,6 +29,7 @@ import { browserPane, browserPaneOf, canPick, noteEditorOf } from "./browserPane
 import { fileName } from "./fileName"
 import { PageNotes } from "./PageNotes"
 import { PaneHeader } from "./SidePanel"
+import { useWhenTurnEnds } from "./useWhenTurnEnds"
 
 export const BrowserLinks = createContext<{
   readonly open: (address: string) => void
@@ -43,18 +43,6 @@ const LOAD_ABORTED = -3
 
 const load = (view: HTMLWebViewElement, address: string) =>
   void view.loadURL(address).catch(() => undefined)
-
-function useWhenTurnEnds(lastEnded: string | null, held: boolean, run: () => void) {
-  const seen = useRef(lastEnded)
-  const onEnded = useEffectEvent(run)
-
-  useEffect(() => {
-    if (held || seen.current === lastEnded) return
-
-    seen.current = lastEnded
-    onEnded()
-  }, [lastEnded, held])
-}
 
 export const BrowserPane = memo(function BrowserPane(props: {
   threadId: string

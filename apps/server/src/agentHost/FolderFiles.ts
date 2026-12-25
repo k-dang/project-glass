@@ -1,9 +1,11 @@
 import { BinaryFile, type ThreadFile, FileTooLarge, ImageFile, TextFile } from "@glass/contracts"
-import { Context, Effect, FileSystem, Layer } from "effect"
+import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { extname, isAbsolute, relative, resolve, sep } from "node:path"
-import { failure, type HostThreadError, type PlacedFile } from "./protocol"
+import { failure, type FilePart, type HostThreadError, type PlacedFile } from "./protocol"
 
 export const MAX_FILE_BYTES = 10_000_000
+
+export const MAX_PART_BYTES = 1_000_000
 
 const imageTypes = new Map([
   [".gif", "image/gif"],
@@ -34,6 +36,12 @@ export const isInside = (root: string, path: string) => {
 
 const shown = (root: string, file: string) => relative(root, file).split(sep).join("/")
 
+const unreadable = (path: string) =>
+  failure(
+    "Couldn't read a file in the Thread's folder.",
+    `Couldn't read ${path} in the Thread's folder.`,
+  )
+
 export class FolderFiles extends Context.Service<
   FolderFiles,
   {
@@ -46,6 +54,12 @@ export class FolderFiles extends Context.Service<
       paths: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<PlacedFile>, HostThreadError>
     readonly read: (folder: string, path: string) => Effect.Effect<ThreadFile, HostThreadError>
+    readonly readPart: (
+      folder: string,
+      path: string,
+      start: number,
+      end: number,
+    ) => Effect.Effect<FilePart, HostThreadError>
   }
 >()("@glass/server/agentHost/FolderFiles") {
   static readonly layer = Layer.effect(
@@ -109,12 +123,21 @@ export class FolderFiles extends Context.Service<
             const text = textOf(bytes)
 
             return text === null ? BinaryFile.make({}) : TextFile.make({ text })
-          }).pipe(
-            failure(
-              "Couldn't read a file in the Thread's folder.",
-              `Couldn't read ${path} in the Thread's folder.`,
-            ),
-          ),
+          }).pipe(unreadable(path)),
+        readPart: (folder, path, start, end) =>
+          Effect.gen(function* () {
+            const { file, size } = yield* fileIn(yield* fs.realPath(folder), path)
+            const opened = yield* fs.open(file)
+
+            const bytes = yield* opened.readAlloc(Math.min(end - start, MAX_PART_BYTES), {
+              position: BigInt(start),
+            })
+
+            return {
+              size: Number(size),
+              data: Buffer.from(Option.getOrElse(bytes, () => new Uint8Array())).toString("base64"),
+            }
+          }).pipe(Effect.scoped, unreadable(path)),
       })
     }),
   )

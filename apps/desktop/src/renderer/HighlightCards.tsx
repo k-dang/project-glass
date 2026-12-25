@@ -10,6 +10,7 @@ import {
   FileLinks,
   isHtmlFile,
   isImageFile,
+  isVideoFile,
   opensInApp,
   useLocatedFile,
   useThreadImage,
@@ -24,7 +25,9 @@ export const cardsCouldWakeSandbox = ({ sandbox }: Thread) =>
   sandbox !== null && isOutOfReach(sandbox.reach)
 
 export const isForArtifactView = (target: string) =>
-  isWebAddress(target) ? isLoopback(target) : isHtmlFile(target) || isImageFile(target)
+  isWebAddress(target)
+    ? isLoopback(target)
+    : isHtmlFile(target) || isImageFile(target) || isVideoFile(target)
 
 export const useOpenTarget = (thread: Thread, readFile?: (path: string) => void) => {
   const showArtifact = useAtomSet(artifactViewAtom)

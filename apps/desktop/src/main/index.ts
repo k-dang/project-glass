@@ -91,7 +91,7 @@ const CONTENT_SECURITY_POLICY = [
   "script-src 'self'",
   STYLES_FOR_INLINE_DIFFS,
   "img-src 'self' data: https://github.com https://*.githubusercontent.com",
-  "media-src https://github.com https://*.githubusercontent.com",
+  "media-src http://127.0.0.1:* https://github.com https://*.githubusercontent.com",
   "connect-src ws://127.0.0.1:*",
   `frame-src ${VISUALIZATION_SCHEME}:`,
   "object-src 'none'",

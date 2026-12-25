@@ -3043,14 +3043,14 @@ it("opens an image in the Artifact view, and from there in the image viewer", as
   expect(within(viewer).getByRole("img").getAttribute("src")).toBe("data:image/png;base64,shot")
 })
 
-it("opens a local Thread's video in its default app and shows its other files in their folder", async () => {
+it("opens a local Thread's PDF in its default app and shows its other files in their folder", async () => {
   const openFile = vi.fn<typeof window.glass.openFile>().mockResolvedValue()
   const showInFolder = vi.fn<typeof window.glass.showInFolder>().mockResolvedValue()
   vi.stubGlobal("glass", { openFile, showInFolder })
   onTestFinished(() => void vi.unstubAllGlobals())
 
   const { user } = mount({
-    seed: replied("Recorded `demo.mp4` from `run.log`."),
+    seed: replied("Printed `demo.pdf` from `run.log`."),
     handlers: {
       FindThreadFiles: ({ paths }) => Effect.succeed(paths),
       GetThreadFile: () => Effect.succeed(TextFile.make({ text: "ran" })),
@@ -3058,15 +3058,73 @@ it("opens a local Thread's video in its default app and shows its other files in
     },
   })
 
-  await user.click(await screen.findByRole("button", { name: "demo.mp4" }))
-  await waitFor(() => expect(openFile.mock.calls).toEqual([["/work/demo.mp4"]]))
-  expect(screen.queryByRole("tabpanel", { name: "demo.mp4" })).toBeNull()
+  await user.click(await screen.findByRole("button", { name: "demo.pdf" }))
+  await waitFor(() => expect(openFile.mock.calls).toEqual([["/work/demo.pdf"]]))
+  expect(screen.queryByRole("tabpanel", { name: "demo.pdf" })).toBeNull()
 
   await user.click(screen.getByRole("button", { name: "run.log" }))
   const pane = await screen.findByRole("tabpanel", { name: "run.log" })
   await user.click(within(pane).getByRole("button", { name: "Show in folder" }))
   await waitFor(() => expect(showInFolder.mock.calls).toEqual([["/work/run.log"]]))
   expect(openFile).toHaveBeenCalledOnce()
+})
+
+const recordingAsOf = (turnId: string) =>
+  `http://127.0.0.1:4000/thread-files/local/${thread.id}/out/demo%20run.webm?token=secret&as-of=${turnId}`
+
+it("plays a video in the Artifact view, pausing it on another Artifact and picking up a new recording where the user stopped", async () => {
+  vi.stubGlobal("glass", {
+    backendEndpoint: async () => ({ url: "ws://127.0.0.1:4000/rpc", token: "secret" }),
+  })
+  const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue()
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    pause.mockRestore()
+  })
+
+  const turn = fileTurn("Recorded `out/demo run.webm`, or [the recording](<out/demo run.webm>).")
+
+  const { user } = mount({
+    handlers: {
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      GetThreadFile: () => Effect.succeed(ImageFile.make({ mediaType: "image/png", data: "shot" })),
+      WatchTranscript: turn.watch,
+      WatchHighlights: () =>
+        Stream.make({
+          pinned: [],
+          files: [
+            { path: "out/demo run.webm", turnId: "turn-1" },
+            { path: "chart.png", turnId: "turn-1" },
+          ],
+        }).pipe(Stream.concat(Stream.never)),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "the recording" }))
+
+  const view = within(await screen.findByRole("dialog"))
+  const video = await view.findByLabelText<HTMLVideoElement>("demo run.webm")
+  expect(video.src).toBe(recordingAsOf("turn-1"))
+
+  fireEvent.play(video)
+  video.currentTime = 12
+  turn.finish()
+  await waitFor(() => expect(view.queryByRole("button", { name: "Stop" })).toBeNull())
+  expect(video.src).toBe(recordingAsOf("turn-1"))
+
+  await user.click(view.getByRole("button", { name: "Next" }))
+  expect(pause).toHaveBeenCalled()
+  fireEvent.pause(video)
+  await waitFor(() => expect(video.src).toBe(recordingAsOf("turn-2")))
+
+  video.currentTime = 0
+  fireEvent.loadedMetadata(video)
+  expect(video.currentTime).toBe(12)
+
+  await user.click(view.getByRole("button", { name: "Previous" }))
+  fireEvent.error(video)
+  expect(view.getByText(/Couldn't play this video/)).toBeTruthy()
+  expect(view.getByRole("button", { name: "Open in its default app" })).toBeTruthy()
 })
 
 it("reloads an HTML file in the Artifact view when the next Turn ends, as the agent may have changed it", async () => {

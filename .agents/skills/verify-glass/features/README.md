@@ -53,7 +53,7 @@ Each feature file has an H1 title, one paragraph of user-visible behavior, then 
 - [Backend access](./backend-access.md): the standalone backend's secret and origin checks, for when it is promoted to a server.
 - [Agent reviews](./agent-reviews.md): private criticism beside the PR diff and its opening on Overview.
 - [Thread changes](./thread-changes.md): local worktree changes pinned until Show latest.
-- [Thread artifacts](./thread-artifacts.md): what an agent shows from its worktree: HTML files and images opening in the Artifact view, text files in a File pane, Highlights, a Mermaid block in a reply, and attached images full size.
+- [Thread artifacts](./thread-artifacts.md): what an agent shows from its worktree: HTML files, images and videos opening in the Artifact view, text files in a File pane, Highlights, a Mermaid block in a reply, and attached images full size.
 - [Browser pane](./browser-pane.md): a web page beside a Thread, opened by address, with Sandbox Threads kept off this device.
 - [Feedback notes on a page](./page-notes.md): pointing at parts of a page in the Artifact view or the Browser pane, its pinned notes, and sending them with the next message.
 - [Outside agents and Check-ins](./outside-agents.md): approving or denying an outside app's connection, reading the changes it asks about in a folder, answering with Feedback notes or an approval, and disconnecting it in Settings.

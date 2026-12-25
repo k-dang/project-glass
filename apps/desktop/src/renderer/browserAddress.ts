@@ -1,10 +1,40 @@
-import { FilePage, type PageLocation, WebPage } from "@glass/contracts"
-import { isLoopbackHost, THREAD_FILE_SCHEME } from "@glass/contracts/desktop"
+import {
+  FilePage,
+  type PageLocation,
+  type PlaceTag,
+  THREAD_FILES_PATH,
+  TOKEN_PARAM,
+  WebPage,
+} from "@glass/contracts"
+import { type BackendEndpoint, isLoopbackHost, THREAD_FILE_SCHEME } from "@glass/contracts/desktop"
 
 export const rememberedKey = (threadId: string) => `glass.browserPane.${threadId}`
 
+const encodedPath = (path: string) =>
+  path.replaceAll("\\", "/").split("/").map(encodeURIComponent).join("/")
+
 export const threadFileAddress = (threadId: string, path: string) =>
-  `${THREAD_FILE_SCHEME}://${threadId}/${path.replaceAll("\\", "/").split("/").map(encodeURIComponent).join("/")}`
+  `${THREAD_FILE_SCHEME}://${threadId}/${encodedPath(path)}`
+
+export const threadFileSource = (
+  { url, token }: BackendEndpoint,
+  place: PlaceTag,
+  threadId: string,
+  path: string,
+  asOf: string | null,
+) => {
+  const source = new URL(
+    `${THREAD_FILES_PATH}/${place}/${threadId}/${encodedPath(path)}`,
+    url.replace(/^ws/, "http"),
+  )
+
+  source.searchParams.set(TOKEN_PARAM, token)
+
+  // WARNING: Chromium replays a video it already loaded from the same address, even after the file changed.
+  source.searchParams.set("as-of", asOf ?? "")
+
+  return source.href
+}
 
 const threadFileOf = (url: URL) => {
   try {

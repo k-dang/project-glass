@@ -5,6 +5,7 @@ export const demoImages = {
   before: "demoHeadingBefore.png",
   after: "demoHeadingAfter.png",
   sketch: "demoSketch.png",
+  recording: "demoRecording.webm",
 }
 
 export const demoImagePath = (file: string) =>

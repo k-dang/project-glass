@@ -12,7 +12,9 @@ declare global {
   }
 }
 
-const rpcUrl = Effect.promise(() => window.glass.backendEndpoint()).pipe(
+const backendEndpoint = Effect.promise(() => window.glass.backendEndpoint())
+
+const rpcUrl = backendEndpoint.pipe(
   Effect.map((endpoint) => {
     const url = new URL(endpoint.url)
     url.searchParams.set(TOKEN_PARAM, endpoint.token)
@@ -29,6 +31,12 @@ export const backendReachableAtom = Atom.map(
   backendConnectedAtom,
   (connected) => connected !== false,
 )
+
+export const backendEndpointAtom = Atom.make((get) => {
+  get(backendReachableAtom)
+
+  return backendEndpoint
+})
 
 const connectionHooks = Layer.effect(
   RpcClient.ConnectionHooks,
