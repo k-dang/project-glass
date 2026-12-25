@@ -82,7 +82,9 @@ export const readyToMerge = (world: World): ReadonlyArray<Step> => {
     { call: "read_pull_request", args: { pullRequest } },
     stand(
       1,
-      IssueInProgress.make({ ready: { pullRequest: new PullRequestRef(pullRequest), head } }),
+      IssueInProgress.make({
+        ready: { pullRequest: new PullRequestRef(pullRequest), head, mergeFinishesIssue: true },
+      }),
     ),
     {
       say: `[PR #${number}](https://github.com/${OWNER}/${REPO}/pull/${number}) is ready to merge for [Issue 1](glass://issue/1).`,

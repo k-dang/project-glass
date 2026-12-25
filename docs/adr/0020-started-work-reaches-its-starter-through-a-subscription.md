@@ -14,7 +14,9 @@ when its agent asks a Question, `ThreadWaiting` when it waits on a Permission re
 `ThreadPullRequestMerged` or `ThreadPullRequestClosed` when one of the Thread's PRs ends, once for each PR.
 These name the Thread rather than repeat GitHub's `PullRequestMerged` and `PullRequestClosed`: the
 starter subscribes to the Thread, whose PRs aren't known when the work starts, and the
-PR's end is what settles its Issue. A Turn the user stopped reports nothing. A finish reports
+PR's end is what settles its Issue. When the Issue is already done as the PR merges (ADR 0022),
+the Event names its Lead in `doneIssueOf`, and the Lead's Subscription passes over it as if it hadn't
+asked, while any other subscriber still hears it. A Turn the user stopped reports nothing. A finish reports
 `ThreadFinished` only when it carries news: it is the Thread's first, the Thread wrote a new report
 or its branch moved past its report since the last one reported, or a Turn someone sent it ran
 since then. A Thread wakes by itself for an Update or for background work that ended,

@@ -24,6 +24,7 @@ import {
   forIssue,
   glassCall,
   holding,
+  issuesWhere,
   sayingWhereIssueStands,
   settled,
   thisDevice,
@@ -37,9 +38,6 @@ const decodeIssue = decodeCall(Schema.Struct({ issue: Issue }))
 const decodeStood = decodeCall(
   Schema.Struct({ issue: Issue, note: Schema.optionalKey(Schema.String) }),
 )
-
-const issuesWhere = (f: Fixture, arrived: (issues: ReadonlyArray<Issue>) => boolean) =>
-  until(f.client.WatchIssues().pipe(listValues), arrived)
 
 const settledIds = (f: Fixture, arrived: (ids: ReadonlyArray<string>) => boolean) =>
   until(watchSettledIds(f.client), arrived)
@@ -262,23 +260,22 @@ describe("A Lead's Issues", () => {
       const fromLead = callsFrom(f, lead.id)
       yield* fromLead(filing("Greet in French"))
       yield* fromLead(filing("Greet in German"))
-      const { pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7)
-
-      const ref = new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 })
       const head = "7".repeat(40)
       const newer = "8".repeat(40)
 
-      pullRequest.push({ head: { sha: head, files: {} } })
-      yield* f.client.ListPullRequests()
-      yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
-        listed.some(({ state }) => Predicate.isTagged(state, "Open") && state.head === head),
-      )
+      const { pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7, {
+        head: { sha: head, files: {} },
+      })
+
+      const ref = new PullRequestRef(pullRequest)
 
       const naming = (number: number, commit: string) =>
         fromLead(
           sayingWhereIssueStands(
             number,
-            IssueInProgress.make({ ready: { pullRequest: ref, head: commit } }),
+            IssueInProgress.make({
+              ready: { pullRequest: ref, head: commit, mergeFinishesIssue: false },
+            }),
           ),
         )
 
@@ -290,7 +287,7 @@ describe("A Lead's Issues", () => {
       assert.isUndefined(named.note)
       assert.deepStrictEqual(
         yield* standing,
-        IssueInProgress.make({ ready: { pullRequest: ref, head } }),
+        IssueInProgress.make({ ready: { pullRequest: ref, head, mergeFinishesIssue: false } }),
       )
 
       const shortened = yield* naming(1, newer.slice(0, 7))

@@ -1008,7 +1008,9 @@ const readyAt = (issue: number, number: number, head: string) =>
   issueOf(
     issue,
     `Work on #${number}`,
-    IssueInProgress.make({ ready: { pullRequest: greeter(number), head } }),
+    IssueInProgress.make({
+      ready: { pullRequest: greeter(number), head, mergeFinishesIssue: false },
+    }),
     0,
   )
 

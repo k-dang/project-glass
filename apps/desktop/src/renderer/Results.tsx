@@ -38,7 +38,7 @@ const lookedAtAtom = Atom.family((threadId: string) =>
   Atom.writable(
     () => readMarks(threadId),
     (ctx, mark: string) => {
-      const marks = [...readMarks(threadId).filter((one) => one !== mark), mark].slice(-20)
+      const marks = [...readMarks(threadId).filter((one) => one !== mark), mark]
       localStorage.setItem(lookedKey(threadId), JSON.stringify(marks))
       ctx.setSelf(marks)
     },
@@ -47,7 +47,7 @@ const lookedAtAtom = Atom.family((threadId: string) =>
 
 const markOf = (report: ThreadReport) =>
   Predicate.isTagged(report, "Written")
-    ? String(report.report.writtenAt.epochMilliseconds)
+    ? `${report.report.writtenAt.epochMilliseconds}${report.outdated ? ":outdated" : ""}`
     : "no-report"
 
 const useLooked = (threadId: string, report: ThreadReport) => {
@@ -103,15 +103,21 @@ const lookedAtAllAtom = Atom.make((get) => (results: ReadonlyArray<ThreadResult>
 const newestFirst = (results: ReadonlyArray<ThreadResult>) =>
   results.toSorted((one, other) => writtenAt(other) - writtenAt(one))
 
-const latestPerIssue = (results: ReadonlyArray<ThreadResult>) =>
-  newestFirst(results).filter(
-    ({ thread }, index, all) =>
-      thread.issue === null ||
-      all.findIndex((other) => other.thread.issue === thread.issue) === index,
-  )
+export interface ResultToLookAt extends ThreadResult {
+  readonly onIssuePage: boolean
+}
 
-export const useResultsToLookAt = (threads: ReadonlyArray<Thread>) =>
-  useAtomValue(lookedAtAllAtom)(latestPerIssue(useResults(threads)))
+export const useResultsToLookAt = (
+  threads: ReadonlyArray<Thread>,
+): ReadonlyArray<ResultToLookAt> => {
+  const all = newestFirst(useResults(threads))
+  const shownOn = (issue: number) => all.find(({ thread }) => thread.issue === issue)?.thread.id
+
+  return useAtomValue(lookedAtAllAtom)(all).map((result) => ({
+    ...result,
+    onIssuePage: result.thread.issue !== null && shownOn(result.thread.issue) === result.thread.id,
+  }))
+}
 
 export const useLatestResult = (threads: ReadonlyArray<Thread>) =>
   newestFirst(useResults(threads)).at(0)
@@ -142,6 +148,10 @@ const usePullRequestLook = (threadId: string) => {
   return { pullRequest, look, attention }
 }
 
+const gapSentForAtom = Atom.family((_threadId: string) =>
+  Atom.make<ReadonlyArray<number>>([]).pipe(Atom.keepAlive),
+)
+
 const coverGapAtom = Atom.family((_threadId: string) =>
   backendRuntime.fn(({ leadId, message }: { leadId: string; message: string }) =>
     Backend.use((backend) =>
@@ -162,13 +172,13 @@ function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
   const result = useAtomValue(atom)
   const problem = settledProblem(result)
   const send = useAtomSet(atom, { mode: "promiseExit" })
-  const [sentFor, setSentFor] = useState<string | null>(null)
+  const [sentFor, setSentFor] = useAtom(gapSentForAtom(thread.id))
 
   if (thread.startedBy === null || report.unchecked.length === 0) return null
 
   const leadId = thread.startedBy
 
-  if (sentFor === String(report.writtenAt.epochMilliseconds))
+  if (sentFor.includes(report.writtenAt.epochMilliseconds))
     return <output className="text-xs text-muted-foreground">Asked the Lead to cover it</output>
 
   return (
@@ -181,7 +191,7 @@ function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
         onClick={async () => {
           const exit = await send({ leadId, message: gapMessage(thread, report) })
 
-          if (Exit.isSuccess(exit)) setSentFor(String(report.writtenAt.epochMilliseconds))
+          if (Exit.isSuccess(exit)) setSentFor([...sentFor, report.writtenAt.epochMilliseconds])
         }}
       >
         <MessageSquareText aria-hidden />
@@ -540,19 +550,36 @@ export function ResultRow(props: { result: ThreadResult; onOpen: () => void }) {
   const { thread, report } = props.result
   const verdict = verdictOf(report)
 
+  const [, markLooked] = useLooked(thread.id, report)
+
   return (
-    <Button variant="bare" className={cn(leadRow, "items-start")} onClick={props.onOpen}>
-      <verdict.icon
-        aria-hidden
-        className={cn("mt-0.5 size-3.5 shrink-0", verdict.warns ? "text-modified" : "text-added")}
-      />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-medium">{thread.name}</span>
-        <span className="truncate text-xs text-muted-foreground">
-          {verdict.text}
-          {thread.issue !== null && ` · Issue ${thread.issue}`}
+    <div className="flex items-start gap-1">
+      <Button
+        variant="bare"
+        className={cn(leadRow, "min-w-0 flex-1 items-start")}
+        onClick={props.onOpen}
+      >
+        <verdict.icon
+          aria-hidden
+          className={cn("mt-0.5 size-3.5 shrink-0", verdict.warns ? "text-modified" : "text-added")}
+        />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-medium">{thread.name}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {verdict.text}
+            {thread.issue !== null && ` · Issue ${thread.issue}`}
+          </span>
         </span>
-      </span>
-    </Button>
+      </Button>
+      <Button
+        variant="ghost"
+        size="xs"
+        aria-label={`Looks good: ${thread.name}`}
+        title="Looks good"
+        onClick={markLooked}
+      >
+        <CircleCheck aria-hidden />
+      </Button>
+    </div>
   )
 }

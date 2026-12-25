@@ -39,11 +39,6 @@ export const ChecksFailedEvent = Schema.TaggedStruct("ChecksFailed", {
   checks: Schema.NonEmptyArray(FailingCheck),
 })
 
-export const ChecksPassedEvent = Schema.TaggedStruct("ChecksPassed", {
-  pullRequest: PullRequestRef,
-  head: Schema.String,
-})
-
 export const ReviewFeedbackEvent = Schema.TaggedStruct("ReviewFeedback", {
   pullRequest: PullRequestRef,
   reviewThreads: Schema.NonEmptyArray(WaitingReviewThread),
@@ -102,6 +97,11 @@ export const ThreadPullRequestMergedEvent = Schema.TaggedStruct("ThreadPullReque
   name: Schema.String,
   pullRequest: PullRequestRef,
   mergedAt: Schema.DateTimeUtcFromString,
+  doneIssueOf: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "The id of the Lead whose Issue is Done with this merge, so it gets no Update.",
+    }),
+  ),
 })
 
 export const ThreadPullRequestClosedEvent = Schema.TaggedStruct("ThreadPullRequestClosed", {
@@ -141,7 +141,6 @@ export const ScheduleDueEvent = Schema.TaggedStruct("ScheduleDue", {
 
 export const Event = Schema.Union([
   ChecksFailedEvent,
-  ChecksPassedEvent,
   ReviewFeedbackEvent,
   UserCommentEvent,
   ChangesRequestedEvent,
@@ -168,7 +167,6 @@ export type PullRequestEvent = Extract<Event, { readonly _tag: typeof PullReques
 
 export const PullRequestEventKind = Schema.Literals([
   "ChecksFailed",
-  "ChecksPassed",
   "ReviewFeedback",
   "UserComment",
   "ChangesRequested",
@@ -203,7 +201,6 @@ export const EventKind = Schema.Literals([
 
 export const eventKindWords: Record<EventKind, string> = {
   ChecksFailed: "failing checks",
-  ChecksPassed: "passing checks",
   ReviewFeedback: "review feedback",
   UserComment: "user comments",
   ChangesRequested: "changes requested",

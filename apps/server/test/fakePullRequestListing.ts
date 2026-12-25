@@ -338,6 +338,7 @@ const branchPullRequests = (
             viewerDidAuthor: pr.author === VIEWER.login,
             mergedAt: pr.mergedAt,
             closedAt: pr.closedAt,
+            headRefOid: pr.head.sha,
           }))
 
         return [`lookup${index}`, { pullRequests: { nodes } }]

@@ -477,6 +477,59 @@ describe("DraftStore", () => {
     expect(store.locked()).toBe(false)
   })
 
+  it("submits no Review while a Flagged draft's text is missing from GitHub, until its card is deleted", async () => {
+    const {
+      store,
+      updates,
+      submits,
+      recorded,
+      ids: [loaded],
+    } = draftStore(flagged)
+
+    store.edit(loaded!, "Was this hi on purpose?")
+
+    const blocked = store.submit("comment", "")
+
+    ;(await next(updates)).answer(Effect.fail(new DraftNotFound({ id: loaded! })))
+
+    expect(await blocked).toMatchObject({
+      type: "failed",
+      problem: { title: "Some Drafts haven't saved to GitHub" },
+    })
+    expect(submits).toHaveLength(0)
+    expect(recorded).toEqual([])
+    expect(store.view(loaded!)).toMatchObject({
+      body: "Was this hi on purpose?",
+      feedback: { type: "unsaved" },
+    })
+
+    store.remove(loaded!)
+
+    const submitting = store.submit("comment", "")
+
+    ;(await next(submits)).answer(Effect.void)
+
+    expect(await submitting).toEqual({ type: "submitted", published: 0 })
+  })
+
+  it("discards a Flagged draft's text that is missing from GitHub", async () => {
+    const {
+      store,
+      updates,
+      ids: [loaded],
+    } = draftStore(flagged)
+
+    save(store, loaded!, "Was this hi on purpose?")
+    ;(await next(updates)).answer(Effect.fail(new DraftNotFound({ id: loaded! })))
+    await eventually(() => expect(store.view(loaded!)?.feedback).toEqual({ type: "unsaved" }))
+    expect(store.hasUnsaved()).toBe(true)
+
+    store.discardUnsaved()
+
+    expect(store.views()).toEqual([])
+    expect(store.hasUnsaved()).toBe(false)
+  })
+
   it.each(["draining", "submitting"])(
     "keeps a hand-off hold after publication finishes from %s",
     async (phase) => {

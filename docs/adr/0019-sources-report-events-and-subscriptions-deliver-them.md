@@ -14,8 +14,8 @@ Event is told once, also across a restart. The one exception is a Lead whose Upd
 Glass or its agent host: the Update that wakes it tells the same Events again (ADR 0022). Glass
 waits until the subscriber is idle and sends one Update with the new Events of the kinds the
 Subscription asked for, oldest first; the cursor moves past the other kinds untold. Glass doesn't
-decide whether an Event still holds: checks that failed and passed again while the subscriber was
-busy arrive as both Events, and the agent judges what is left to do.
+decide whether an Event still holds: a merge conflict that came and cleared while the subscriber was
+busy arrives as both Events, and the agent judges what is left to do.
 
 A Source only reports Events with a schema and checks what a Subscription may be about. Delivery,
 who may subscribe, giving up after three Updates in a row, and running three at once know nothing
@@ -62,6 +62,9 @@ had checked out, such as one from a subagent's own worktree.
   cuts into the user's work.
 - **No log, one derived stream per reaction**: what Glass had. Each reaction reinvents delivery,
   and "why did this Thread wake?" has no answer.
+- **An Event when checks pass**: what Glass had. A Thread woke only to say its PR was green, and its
+  finish then woke its Lead a second time for the same PR. Glass already shows a PR's checks, and a
+  Lead's ready mark waits for them (ADR 0022).
 - **Webhooks**: need a public address or a relay the user doesn't run.
 - **A mark agents put in what they post**: would tell every agent's comments apart, also during a
   Turn, but one forgotten mark makes an agent answer itself without end.

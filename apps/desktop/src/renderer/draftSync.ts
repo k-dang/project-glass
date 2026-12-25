@@ -63,7 +63,7 @@ interface Step {
   readonly write: DraftWrite | null
 }
 
-export const pendingDraftWrite = (entry: DraftEntry): DraftWrite | null => {
+const pendingDraftWrite = (entry: DraftEntry): DraftWrite | null => {
   const { saved, body, place, path } = entry
 
   if (entry.intent === "remove" || body.trim() === "")
@@ -75,6 +75,9 @@ export const pendingDraftWrite = (entry: DraftEntry): DraftWrite | null => {
     ? { type: "create", path, side: place.side, line: place.line, body }
     : null
 }
+
+export const isUnsaved = (entry: DraftEntry) =>
+  entry.saved === null ? entry.body.trim() !== "" : pendingDraftWrite(entry) !== null
 
 const needsDraftWrite = (entry: DraftEntry) =>
   entry.sync.type === "writing" || pendingDraftWrite(entry) !== null
@@ -89,7 +92,7 @@ const feedbackOf = (entry: DraftEntry): Feedback => {
 
   if (entry.sync.type === "writing") return { type: "sending", action: entry.sync.action }
 
-  if (pendingDraftWrite(entry) !== null) return { type: "unsaved" }
+  if (isUnsaved(entry)) return { type: "unsaved" }
 
   return entry.saved === null ? null : { type: "draft" }
 }

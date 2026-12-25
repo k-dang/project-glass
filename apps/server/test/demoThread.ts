@@ -19,7 +19,6 @@ import {
   Merge,
   PullRequestRef,
   referenceKey,
-  referenceText,
   RPC_PATH,
   localPlace,
   subjectKey,
@@ -175,27 +174,20 @@ const leadUpdateReply = (
   if (heard.length === 0 && update.includes("asks a Question"))
     return [{ text: "I need your call on how broadly to search. Answer in Needs you below." }]
 
-  const done = ready.filter(({ thread, pullRequest }) =>
-    update.includes(
-      `The PR ${referenceText(new PullRequestRef(pullRequest))} of the Thread "${thread.name}" merged.`,
-    ),
+  const calls = heard.map(({ issue, pullRequest }) =>
+    glassTool("say_where_issue_stands", {
+      number: issue,
+      standing: standingJson(
+        IssueInProgress.make({
+          ready: {
+            pullRequest: new PullRequestRef(pullRequest),
+            head: pullRequest.head.sha,
+            mergeFinishesIssue: true,
+          },
+        }),
+      ),
+    }),
   )
-
-  const calls = [
-    ...heard.map(({ issue, pullRequest }) =>
-      glassTool("say_where_issue_stands", {
-        number: issue,
-        standing: standingJson(
-          IssueInProgress.make({
-            ready: { pullRequest: new PullRequestRef(pullRequest), head: pullRequest.head.sha },
-          }),
-        ),
-      }),
-    ),
-    ...done.map(({ issue }) =>
-      glassTool("say_where_issue_stands", { number: issue, standing: IssueDone.make({}) }),
-    ),
-  ]
 
   return (
     nextCall(

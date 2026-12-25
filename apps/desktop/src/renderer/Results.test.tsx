@@ -255,7 +255,7 @@ it("still shows the Report of a Thread that was removed", async () => {
   expect(update.getByText(`${writer.name} · finished`)).toBeTruthy()
 })
 
-it("keeps each of a Thread's results folded once the user says it looks good", async () => {
+it("keeps each of a Thread's results folded and asked about on its own", async () => {
   const earlier = new Report({
     checked: report.checked,
     unchecked: report.unchecked,
@@ -277,8 +277,16 @@ it("keeps each of a Thread's results folded once the user says it looks good", a
       }),
     })
 
+  const sent: string[] = []
+
   const { user } = mount(
     {
+      handlers: {
+        SendMessage: ({ message }) =>
+          Effect.sync(() => {
+            sent.push(message)
+          }),
+      },
       seed: Effect.all([
         seedThreads([lead, writer]),
         seedIssues([issue]),
@@ -310,9 +318,60 @@ it("keeps each of a Thread's results folded once the user says it looks good", a
 
   const chat = within(await screen.findByRole("list", { name: "Update from Glass" }))
   const [first, second] = await chat.findAllByRole("article")
+  await user.click(within(first!).getByRole("button", { name: "Cover the gap" }))
+  await user.click(within(second!).getByRole("button", { name: "Cover the gap" }))
+  expect(chat.getAllByText("Asked the Lead to cover it")).toHaveLength(2)
+  expect(sent).toHaveLength(2)
+
   await user.click(within(second!).getByRole("button", { name: "Looks good" }))
   expect(chat.getAllByRole("article")).toEqual([first])
   await user.click(within(first!).getByRole("button", { name: "Looks good" }))
   expect(chat.queryAllByRole("article")).toEqual([])
   expect(chat.getAllByText("Looked at")).toHaveLength(2)
+})
+
+it("lists another Thread's result on Home after the Issue's newest one looks good, opening that Thread", async () => {
+  const second = new Thread({
+    ...threadFields,
+    id: "writer-2",
+    name: "agent/schedule-sort",
+    startedBy: lead.id,
+    issue: 1,
+  })
+
+  const older = new Report({
+    checked: [],
+    unchecked: [],
+    commit: "0ld0ld0",
+    changed: "Settings sorts Schedules by name.",
+    writtenAt: DateTime.subtract(since, { hours: 1 }),
+  })
+
+  const { user } = mount(
+    { seed: Effect.all([seed, seedThreads([second]), seedReport(second.id, older)]) },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = within(await screen.findByRole("tabpanel", { name: "Lead" }))
+  const results = within(await pane.findByRole("region", { name: "Results to look at" }))
+  await waitFor(() => expect(results.getAllByRole("listitem")).toHaveLength(2))
+
+  const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
+  await user.click(card.getByRole("button", { name: "Looks good" }))
+  await waitFor(() => expect(results.getAllByRole("listitem")).toHaveLength(1))
+
+  await user.click(results.getByRole("button", { name: new RegExp(`^${second.name}`) }))
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${second.id}`))
+})
+
+it("clears a result from the Lead's Home with its own Looks good", async () => {
+  const { user } = mount({ seed }, `/threads/${lead.id}`)
+
+  const pane = within(await screen.findByRole("tabpanel", { name: "Lead" }))
+  const results = within(await pane.findByRole("region", { name: "Results to look at" }))
+  await user.click(results.getByRole("button", { name: `Looks good: ${writer.name}` }))
+  await waitFor(() => expect(pane.queryByRole("region", { name: "Results to look at" })).toBeNull())
+
+  const chat = within(await screen.findByRole("list", { name: "Update from Glass" }))
+  expect(chat.getByText("Looked at")).toBeTruthy()
 })

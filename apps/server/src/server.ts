@@ -182,11 +182,14 @@ const services = (
     .pipe(
       Layer.provide(Inbox.layer.pipe(Layer.provideMerge(GitHubSource.layer))),
       Layer.provide(
-        Layer.mergeAll(ThreadStandings.layer, Reports.layer, Highlights.layer).pipe(
-          Layer.provideMerge(ThreadPullRequests.layer),
-        ),
+        Layer.mergeAll(
+          ThreadStandings.layer,
+          Reports.layer,
+          Highlights.layer,
+          StartedWork.layer,
+        ).pipe(Layer.provideMerge(ThreadPullRequests.layer)),
       ),
-      Layer.provideMerge(Layer.merge(StartedWork.layer, ScheduleList.layer)),
+      Layer.provideMerge(ScheduleList.layer),
       Layer.provide(PullRequestLists.layer),
       Layer.provide(TrackedRepositories.layer),
       Layer.provide(PullRequestMirror.layer),

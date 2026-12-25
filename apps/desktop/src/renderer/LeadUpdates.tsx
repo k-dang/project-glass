@@ -143,7 +143,6 @@ const isMerge = Predicate.or(
 const routineEvent = (event: Event) =>
   (Predicate.isTagged(event, "ThreadFinished") && !event.report) ||
   isMerge(event) ||
-  Predicate.isTagged(event, "ChecksPassed") ||
   Predicate.isTagged(event, "MergeConflictCleared")
 
 function splitUpdates(subscriptions: Update["subscriptions"]) {
