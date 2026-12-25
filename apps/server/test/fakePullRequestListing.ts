@@ -302,14 +302,27 @@ const branchPullRequests = (
   wanted: (pr: FakePullRequest) => boolean,
   variables: Readonly<Record<string, string>>,
   pullRequests: ReadonlyArray<FakePullRequest>,
-) => ({
-  data: Object.fromEntries(
+  unavailableRepositories: ReadonlySet<string>,
+) => {
+  const errors: Array<{ type: string; path: ReadonlyArray<string>; message: string }> = []
+
+  const data = Object.fromEntries(
     Array.from(
       { length: Object.keys(variables).filter((name) => name.startsWith("owner")).length },
       (_, index) => {
         const owner = variables[`owner${index}`]!
         const name = variables[`name${index}`]!
         const branch = variables[`branch${index}`]
+
+        if (unavailableRepositories.has(`${owner}/${name}`)) {
+          errors.push({
+            type: "FORBIDDEN",
+            path: [`lookup${index}`],
+            message: "Resource protected by organization SAML enforcement.",
+          })
+
+          return [`lookup${index}`, null]
+        }
 
         const nodes = pullRequests
           .filter((pr) => inRepo(owner, name)(pr) && pr.headBranch === branch && wanted(pr))
@@ -330,8 +343,10 @@ const branchPullRequests = (
         return [`lookup${index}`, { pullRequests: { nodes } }]
       },
     ),
-  ),
-})
+  )
+
+  return errors.length === 0 ? { data } : { data, errors }
+}
 
 interface ListingFaults {
   readonly unavailableRepositories: ReadonlySet<string>
@@ -410,10 +425,20 @@ export const answerListing = (
       )
 
     case "OpenBranchPullRequests":
-      return branchPullRequests((pr) => pr.state === "OPEN", request.variables, pullRequests)
+      return branchPullRequests(
+        (pr) => pr.state === "OPEN",
+        request.variables,
+        pullRequests,
+        unavailableRepositories,
+      )
 
     case "EndedBranchPullRequests":
-      return branchPullRequests((pr) => pr.state !== "OPEN", request.variables, pullRequests)
+      return branchPullRequests(
+        (pr) => pr.state !== "OPEN",
+        request.variables,
+        pullRequests,
+        unavailableRepositories,
+      )
 
     default:
       return absurd<never>(request)

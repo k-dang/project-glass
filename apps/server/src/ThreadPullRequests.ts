@@ -326,8 +326,13 @@ export class ThreadPullRequests extends Context.Service<
           const open = yield* github.openBranchPullRequests(branches)
           const mirrored = yield* mirror.saved
 
-          if (branches.some((branch, index) => changedSince(mirrored, branch, open[index] ?? [])))
-            yield* lists.refreshSoon
+          const changed = branches.some((branch, index) => {
+            const found = open[index] ?? null
+
+            return found !== null && changedSince(mirrored, branch, found)
+          })
+
+          if (changed) yield* lists.refreshSoon
         }).pipe(
           Effect.provideService(BackgroundGitHubRequest, true),
           Effect.catchCause((cause) => warn("Couldn't check a Thread's branch for its PR", cause)),

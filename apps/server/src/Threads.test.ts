@@ -764,13 +764,24 @@ it.live("refreshes the PR lists after a Turn only when the PR on the Thread's br
       Effect.sync(() => assert.deepStrictEqual(since(), ["OpenBranchPullRequests"])),
     )
 
+    f.github.unavailableRepositories.add("glass-demo/greeter")
+    yield* f.send(f.thread.id, "Explain it again")
+    yield* f.transcript(f.thread.id, settled(3))
+    yield* eventually(
+      Effect.sync(() =>
+        assert.deepStrictEqual(since(), ["OpenBranchPullRequests", "OpenBranchPullRequests"]),
+      ),
+    )
+
+    f.github.unavailableRepositories.clear()
     f.pullRequest.push({ head: { sha: "h8", files: {} } })
     yield* f.send(f.thread.id, "Push a fix")
-    yield* f.transcript(f.thread.id, settled(3))
+    yield* f.transcript(f.thread.id, settled(4))
 
     yield* eventually(
       Effect.sync(() =>
         assert.deepStrictEqual(since(), [
+          "OpenBranchPullRequests",
           "OpenBranchPullRequests",
           "OpenBranchPullRequests",
           "SearchPullRequests",
