@@ -32,7 +32,9 @@ words when it tells the user an Issue needs them. An Issue needs the user only f
 answer. A PR that is ready to merge is neither, since it may still wait for other people's reviews: its
 Issue stays in progress, the Lead says in its reply that the PR is ready, and the user merges it from its
 page or on GitHub. The Lead also names the PR on the Issue as ready, with the head commit it checked, so its
-side panel can list it as ready for the user without asking anything of them. Only the head counts: a new
+side panel can list it as ready for the user without asking anything of them. It doesn't wait for the PR's
+checks: the panel says they are running, and shows the PR as ready once they pass, without a Turn. If they fail instead, the panel
+says so, and an agent wakes to fix them only if it subscribed to the PR. Only the head counts: a new
 commit needs a new check, but a merge to the base branch would withdraw every PR at once. An open PR the
 Lead hasn't checked says so, however green it is. When it merges or closes, the Lead gets an Update and decides what that means for the
 Issue.

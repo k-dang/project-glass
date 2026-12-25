@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-46-00-244Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-04-611Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798155960447,
+              "timestamp": 1798167904723,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -528,7 +528,7 @@
                 },
                 {
                   "name": "mcp__glass__list_thread_places",
-                  "description": "Lists where the user can start a Thread. A Thread on this device works in a copy of a Local checkout, so its repository must be one of localCheckouts. A Thread in a Sandbox works in any followed repository, in a Sandbox from one of sandboxProviders. Each place runs only the Agent harnesses listed with it.",
+                  "description": "Lists where the user can start a Thread. A Thread on this device works in a copy of a Local checkout, so its repository must be one of localCheckouts, named by owner and repo, or by path when it isn't on GitHub. A LocalFolder is a plain folder without git: a Thread there works directly in the user's files, with no branch, Changes or PR. A Thread in a Sandbox works in any followed repository, in a Sandbox from one of sandboxProviders. Each place runs only the Agent harnesses listed with it.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -570,7 +570,17 @@
                         ]
                       },
                       "repository": {
-                        "$ref": "#/$defs/FollowedRepositoryEncoded"
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/FollowedRepositoryEncoded"
+                          },
+                          {
+                            "$ref": "#/$defs/LocalRepositoryEncoded"
+                          },
+                          {
+                            "$ref": "#/$defs/LocalFolderEncoded"
+                          }
+                        ]
                       },
                       "harness": {
                         "type": "string",
@@ -592,22 +602,67 @@
                         },
                         "required": ["owner", "repo"],
                         "additionalProperties": true
+                      },
+                      "LocalRepositoryEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "_tag": {
+                            "type": "string",
+                            "enum": ["LocalRepository"]
+                          },
+                          "path": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["_tag", "path"],
+                        "additionalProperties": true
+                      },
+                      "LocalFolderEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "_tag": {
+                            "type": "string",
+                            "enum": ["LocalFolder"]
+                          },
+                          "path": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["_tag", "path"],
+                        "additionalProperties": true
                       }
                     }
                   }
                 },
                 {
                   "name": "mcp__glass__create_thread",
-                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository, or directly in a plain folder. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                   "parameters": {
                     "type": "object",
                     "properties": {
                       "repository": {
-                        "$ref": "#/$defs/FollowedRepositoryEncoded"
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/FollowedRepositoryEncoded"
+                          },
+                          {
+                            "$ref": "#/$defs/LocalRepositoryEncoded"
+                          },
+                          {
+                            "$ref": "#/$defs/LocalFolderEncoded"
+                          }
+                        ]
                       },
                       "baseBranch": {
-                        "type": "string",
-                        "description": "The branch the Thread's branch starts from."
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The branch the Thread's branch starts from, or null for a LocalFolder."
                       },
                       "place": {
                         "anyOf": [
@@ -708,6 +763,34 @@
                           }
                         },
                         "required": ["owner", "repo"],
+                        "additionalProperties": true
+                      },
+                      "LocalRepositoryEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "_tag": {
+                            "type": "string",
+                            "enum": ["LocalRepository"]
+                          },
+                          "path": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["_tag", "path"],
+                        "additionalProperties": true
+                      },
+                      "LocalFolderEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "_tag": {
+                            "type": "string",
+                            "enum": ["LocalFolder"]
+                          },
+                          "path": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["_tag", "path"],
                         "additionalProperties": true
                       }
                     }
@@ -914,7 +997,7 @@
                 },
                 {
                   "name": "mcp__glass__list_recent_events",
-                  "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing or passing, review feedback waiting, changes requested, a merge conflict appearing or clearing, the PR merging or closing, and a Schedule coming due. Glass keeps Events for 30 days.",
+                  "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing, review feedback waiting, changes requested, a merge conflict appearing or clearing, the PR merging or closing, and a Schedule coming due. Glass keeps Events for 30 days.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1037,7 +1120,6 @@
                               "type": "string",
                               "enum": [
                                 "ChecksFailed",
-                                "ChecksPassed",
                                 "ReviewFeedback",
                                 "UserComment",
                                 "ChangesRequested",
@@ -1049,7 +1131,7 @@
                             },
                             "minItems": 1,
                             "uniqueItems": true,
-                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
+                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
                           },
                           {
                             "type": "null"
@@ -1090,7 +1172,7 @@
                 },
                 {
                   "name": "mcp__glass__schedule",
-                  "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To hear when a PR's checks fail, or when it gets review feedback, merges, or closes, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1192,7 +1274,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798155960447,
+              "timestamp": 1798167904723,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -1615,7 +1697,7 @@
                 },
                 {
                   "name": "mcp__glass__list_thread_places",
-                  "description": "Lists where the user can start a Thread. A Thread on this device works in a copy of a Local checkout, so its repository must be one of localCheckouts. A Thread in a Sandbox works in any followed repository, in a Sandbox from one of sandboxProviders. Each place runs only the Agent harnesses listed with it.",
+                  "description": "Lists where the user can start a Thread. A Thread on this device works in a copy of a Local checkout, so its repository must be one of localCheckouts, named by owner and repo, or by path when it isn't on GitHub. A LocalFolder is a plain folder without git: a Thread there works directly in the user's files, with no branch, Changes or PR. A Thread in a Sandbox works in any followed repository, in a Sandbox from one of sandboxProviders. Each place runs only the Agent harnesses listed with it.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -1657,7 +1739,17 @@
                         ]
                       },
                       "repository": {
-                        "$ref": "#/$defs/FollowedRepositoryEncoded"
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/FollowedRepositoryEncoded"
+                          },
+                          {
+                            "$ref": "#/$defs/LocalRepositoryEncoded"
+                          },
+                          {
+                            "$ref": "#/$defs/LocalFolderEncoded"
+                          }
+                        ]
                       },
                       "harness": {
                         "type": "string",
@@ -1679,22 +1771,67 @@
                         },
                         "required": ["owner", "repo"],
                         "additionalProperties": true
+                      },
+                      "LocalRepositoryEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "_tag": {
+                            "type": "string",
+                            "enum": ["LocalRepository"]
+                          },
+                          "path": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["_tag", "path"],
+                        "additionalProperties": true
+                      },
+                      "LocalFolderEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "_tag": {
+                            "type": "string",
+                            "enum": ["LocalFolder"]
+                          },
+                          "path": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["_tag", "path"],
+                        "additionalProperties": true
                       }
                     }
                   }
                 },
                 {
                   "name": "mcp__glass__create_thread",
-                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository, or directly in a plain folder. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                   "parameters": {
                     "type": "object",
                     "properties": {
                       "repository": {
-                        "$ref": "#/$defs/FollowedRepositoryEncoded"
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/FollowedRepositoryEncoded"
+                          },
+                          {
+                            "$ref": "#/$defs/LocalRepositoryEncoded"
+                          },
+                          {
+                            "$ref": "#/$defs/LocalFolderEncoded"
+                          }
+                        ]
                       },
                       "baseBranch": {
-                        "type": "string",
-                        "description": "The branch the Thread's branch starts from."
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The branch the Thread's branch starts from, or null for a LocalFolder."
                       },
                       "place": {
                         "anyOf": [
@@ -1795,6 +1932,34 @@
                           }
                         },
                         "required": ["owner", "repo"],
+                        "additionalProperties": true
+                      },
+                      "LocalRepositoryEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "_tag": {
+                            "type": "string",
+                            "enum": ["LocalRepository"]
+                          },
+                          "path": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["_tag", "path"],
+                        "additionalProperties": true
+                      },
+                      "LocalFolderEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "_tag": {
+                            "type": "string",
+                            "enum": ["LocalFolder"]
+                          },
+                          "path": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["_tag", "path"],
                         "additionalProperties": true
                       }
                     }
@@ -2001,7 +2166,7 @@
                 },
                 {
                   "name": "mcp__glass__list_recent_events",
-                  "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing or passing, review feedback waiting, changes requested, a merge conflict appearing or clearing, the PR merging or closing, and a Schedule coming due. Glass keeps Events for 30 days.",
+                  "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing, review feedback waiting, changes requested, a merge conflict appearing or clearing, the PR merging or closing, and a Schedule coming due. Glass keeps Events for 30 days.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -2124,7 +2289,6 @@
                               "type": "string",
                               "enum": [
                                 "ChecksFailed",
-                                "ChecksPassed",
                                 "ReviewFeedback",
                                 "UserComment",
                                 "ChangesRequested",
@@ -2136,7 +2300,7 @@
                             },
                             "minItems": 1,
                             "uniqueItems": true,
-                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
+                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
                           },
                           {
                             "type": "null"
@@ -2177,7 +2341,7 @@
                 },
                 {
                   "name": "mcp__glass__schedule",
-                  "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To hear when a PR's checks fail, or when it gets review feedback, merges, or closes, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -2283,7 +2447,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1798155960445
+              "timestamp": 1798167904721
             }
           }
         },
@@ -2298,7 +2462,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1798155960445
+              "timestamp": 1798167904721
             }
           }
         },
@@ -2326,7 +2490,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798155960479
+              "timestamp": 1798167904757
             }
           }
         },
@@ -2445,7 +2609,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798155960479,
+              "timestamp": 1798167904757,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 10,
@@ -2467,7 +2631,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "fb281642-39ad-4bbb-ad07-1a4bc8c5501f",
+            "id": "ff17b727-58f6-44ac-a8d4-719699bcc8a8",
             "method": "select",
             "title": "Which greeting?",
             "options": ["Hi", "Hello"]
@@ -2476,7 +2640,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "fb281642-39ad-4bbb-ad07-1a4bc8c5501f",
+            "id": "ff17b727-58f6-44ac-a8d4-719699bcc8a8",
             "value": "Hello"
           }
         },
@@ -2494,7 +2658,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 2
+            "durationMs": 1
           }
         },
         {
@@ -2511,8 +2675,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 2,
-              "timestamp": 1798155960494
+              "durationMs": 1,
+              "timestamp": 1798167904771
             }
           }
         },
@@ -2530,8 +2694,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 2,
-              "timestamp": 1798155960494
+              "durationMs": 1,
+              "timestamp": 1798167904771
             }
           }
         },
@@ -2569,7 +2733,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798155960479,
+              "timestamp": 1798167904757,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 10,
@@ -2587,8 +2751,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 2,
-                "timestamp": 1798155960494
+                "durationMs": 1,
+                "timestamp": 1798167904771
               }
             ]
           }
@@ -2622,7 +2786,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798155960497
+              "timestamp": 1798167904775
             }
           }
         },
@@ -2726,7 +2890,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798155960497,
+              "timestamp": 1798167904775,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2763,7 +2927,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798155960497,
+              "timestamp": 1798167904775,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2780,7 +2944,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798155960447,
+                "timestamp": 1798167904723,
                 "toolsAdded": [
                   {
                     "name": "glass_ask_user",
@@ -3203,7 +3367,7 @@
                   },
                   {
                     "name": "mcp__glass__list_thread_places",
-                    "description": "Lists where the user can start a Thread. A Thread on this device works in a copy of a Local checkout, so its repository must be one of localCheckouts. A Thread in a Sandbox works in any followed repository, in a Sandbox from one of sandboxProviders. Each place runs only the Agent harnesses listed with it.",
+                    "description": "Lists where the user can start a Thread. A Thread on this device works in a copy of a Local checkout, so its repository must be one of localCheckouts, named by owner and repo, or by path when it isn't on GitHub. A LocalFolder is a plain folder without git: a Thread there works directly in the user's files, with no branch, Changes or PR. A Thread in a Sandbox works in any followed repository, in a Sandbox from one of sandboxProviders. Each place runs only the Agent harnesses listed with it.",
                     "parameters": {
                       "type": "object",
                       "additionalProperties": false
@@ -3245,7 +3409,17 @@
                           ]
                         },
                         "repository": {
-                          "$ref": "#/$defs/FollowedRepositoryEncoded"
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/FollowedRepositoryEncoded"
+                            },
+                            {
+                              "$ref": "#/$defs/LocalRepositoryEncoded"
+                            },
+                            {
+                              "$ref": "#/$defs/LocalFolderEncoded"
+                            }
+                          ]
                         },
                         "harness": {
                           "type": "string",
@@ -3267,22 +3441,67 @@
                           },
                           "required": ["owner", "repo"],
                           "additionalProperties": true
+                        },
+                        "LocalRepositoryEncoded": {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": ["LocalRepository"]
+                            },
+                            "path": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["_tag", "path"],
+                          "additionalProperties": true
+                        },
+                        "LocalFolderEncoded": {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": ["LocalFolder"]
+                            },
+                            "path": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["_tag", "path"],
+                          "additionalProperties": true
                         }
                       }
                     }
                   },
                   {
                     "name": "mcp__glass__create_thread",
-                    "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                    "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository, or directly in a plain folder. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                     "parameters": {
                       "type": "object",
                       "properties": {
                         "repository": {
-                          "$ref": "#/$defs/FollowedRepositoryEncoded"
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/FollowedRepositoryEncoded"
+                            },
+                            {
+                              "$ref": "#/$defs/LocalRepositoryEncoded"
+                            },
+                            {
+                              "$ref": "#/$defs/LocalFolderEncoded"
+                            }
+                          ]
                         },
                         "baseBranch": {
-                          "type": "string",
-                          "description": "The branch the Thread's branch starts from."
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The branch the Thread's branch starts from, or null for a LocalFolder."
                         },
                         "place": {
                           "anyOf": [
@@ -3383,6 +3602,34 @@
                             }
                           },
                           "required": ["owner", "repo"],
+                          "additionalProperties": true
+                        },
+                        "LocalRepositoryEncoded": {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": ["LocalRepository"]
+                            },
+                            "path": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["_tag", "path"],
+                          "additionalProperties": true
+                        },
+                        "LocalFolderEncoded": {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": ["LocalFolder"]
+                            },
+                            "path": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["_tag", "path"],
                           "additionalProperties": true
                         }
                       }
@@ -3594,7 +3841,7 @@
                   },
                   {
                     "name": "mcp__glass__list_recent_events",
-                    "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing or passing, review feedback waiting, changes requested, a merge conflict appearing or clearing, the PR merging or closing, and a Schedule coming due. Glass keeps Events for 30 days.",
+                    "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing, review feedback waiting, changes requested, a merge conflict appearing or clearing, the PR merging or closing, and a Schedule coming due. Glass keeps Events for 30 days.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3717,7 +3964,6 @@
                                 "type": "string",
                                 "enum": [
                                   "ChecksFailed",
-                                  "ChecksPassed",
                                   "ReviewFeedback",
                                   "UserComment",
                                   "ChangesRequested",
@@ -3729,7 +3975,7 @@
                               },
                               "minItems": 1,
                               "uniqueItems": true,
-                              "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
+                              "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
                             },
                             {
                               "type": "null"
@@ -3770,7 +4016,7 @@
                   },
                   {
                     "name": "mcp__glass__schedule",
-                    "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                    "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To hear when a PR's checks fail, or when it gets review feedback, merges, or closes, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3871,7 +4117,7 @@
                     "text": "Ask me which greeting I prefer."
                   }
                 ],
-                "timestamp": 1798155960445
+                "timestamp": 1798167904721
               },
               {
                 "role": "assistant",
@@ -3904,7 +4150,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798155960479,
+                "timestamp": 1798167904757,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 10,
@@ -3921,8 +4167,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 2,
-                "timestamp": 1798155960494
+                "durationMs": 1,
+                "timestamp": 1798167904771
               },
               {
                 "role": "assistant",
@@ -3950,7 +4196,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798155960497,
+                "timestamp": 1798167904775,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 3,
@@ -4001,7 +4247,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-46-00-244Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-04-611Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

@@ -120,8 +120,8 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<pi-home>--/2026-12-24T05-28-59-234Z_01a2a686-2661-7455-a749-3c66cab4f87c.jsonl",
-              "sessionId": "01a2a686-2661-7455-a749-3c66cab4f87c",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<pi-home>--/2026-12-25T03-05-12-194Z_01a2ab28-df01-7077-b24a-81f0b1db2707.jsonl",
+              "sessionId": "01a2ab28-df01-7077-b24a-81f0b1db2707",
               "autoCompactionEnabled": true,
               "messageCount": 0,
               "pendingMessageCount": 0

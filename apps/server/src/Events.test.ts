@@ -3,7 +3,6 @@ import { assert, describe, it } from "@effect/vitest"
 import {
   ChangesRequestedEvent,
   ChecksFailedEvent,
-  ChecksPassedEvent,
   MergeConflictClearedEvent,
   MergeConflictEvent,
   PullRequestClosedEvent,
@@ -69,7 +68,6 @@ describe("Events from GitHub", () => {
             head: "h9",
             checks: [{ name: "lint", url: "https://ci.test/lint/2" }],
           }),
-          ChecksPassedEvent.make({ pullRequest: ref(watched!), head: "h7" }),
           ChecksFailedEvent.make({
             pullRequest: ref(watched!),
             head: "h7",
@@ -259,14 +257,14 @@ describe("Events from GitHub", () => {
       fail(pr!, failed("lint"))
       yield* f.read
       const since = yield* DateTime.now
-      pass(pr!)
+      pr!.mergeable = "CONFLICTING"
       yield* f.read
 
       assert.deepStrictEqual(
         (yield* f.events({ pullRequest: { owner: "Glass-Demo", repo: "greeter", number: 7 } })).map(
           ({ _tag }) => _tag,
         ),
-        ["ChecksPassed", "ChecksFailed"],
+        ["MergeConflict", "ChecksFailed"],
       )
       assert.deepStrictEqual(
         yield* f.events({ pullRequest: { owner: "glass-demo", repo: "greeter", number: 8 } }),
@@ -274,7 +272,7 @@ describe("Events from GitHub", () => {
       )
       assert.deepStrictEqual(
         (yield* f.events({ since: DateTime.formatIso(since) })).map(({ _tag }) => _tag),
-        ["ChecksPassed"],
+        ["MergeConflict"],
       )
     }),
   )
@@ -305,9 +303,9 @@ const checksFailed = {
   }),
 }
 
-const checksPassed = {
+const mergeConflict = {
   subject: "glass-demo/greeter#7",
-  event: ChecksPassedEvent.make({ pullRequest: greeterSeven, head: "h7" }),
+  event: MergeConflictEvent.make({ pullRequest: greeterSeven, base: "b0" }),
 }
 
 const kindsIn = (log: EventLog["Service"]) =>
@@ -322,9 +320,9 @@ describe("The Event log", () => {
         BEGIN SELECT RAISE(FAIL, 'refused'); END
       `
 
-      yield* log.record("github", [checksFailed, checksPassed])
+      yield* log.record("github", [checksFailed, mergeConflict])
 
-      assert.deepStrictEqual(yield* kindsIn(log), ["ChecksPassed"])
+      assert.deepStrictEqual(yield* kindsIn(log), ["MergeConflict"])
     }),
   )
 
@@ -354,12 +352,12 @@ describe("The Event log", () => {
       yield* log.record("github", [checksFailed])
 
       yield* TestClock.adjust("29 days")
-      yield* log.record("github", [checksPassed])
-      assert.deepStrictEqual(yield* kindsIn(log), ["ChecksPassed", "ChecksFailed"])
+      yield* log.record("github", [mergeConflict])
+      assert.deepStrictEqual(yield* kindsIn(log), ["MergeConflict", "ChecksFailed"])
 
       yield* TestClock.adjust("2 days")
       yield* log.record("github", [checksFailed])
-      assert.deepStrictEqual(yield* kindsIn(log), ["ChecksFailed", "ChecksPassed"])
+      assert.deepStrictEqual(yield* kindsIn(log), ["ChecksFailed", "MergeConflict"])
     }),
   )
 })
