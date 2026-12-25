@@ -88,7 +88,7 @@ const titleOf = (artifact: Artifact) => {
 }
 
 export function ArtifactViewDialog() {
-  const [{ open, shown }, show] = useAtom(artifactViewAtom)
+  const [{ open, shown, reopens }, show] = useAtom(artifactViewAtom)
   const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
   const thread = threads.find(({ id }) => id === shown?.threadId)
 
@@ -106,7 +106,12 @@ export function ArtifactViewDialog() {
       >
         {thread !== undefined && shown !== null && (
           <ThreadAtomsContext value={threadAtoms(thread.id)}>
-            <ArtifactView key={thread.id} thread={thread} artifact={shown.artifact} />
+            <ArtifactView
+              key={thread.id}
+              thread={thread}
+              artifact={shown.artifact}
+              reopens={reopens}
+            />
           </ThreadAtomsContext>
         )}
       </DialogContent>
@@ -123,8 +128,8 @@ function useKeptArtifacts(shown: Artifact) {
   return kept
 }
 
-function ArtifactView(props: { thread: Thread; artifact: Artifact }) {
-  const { thread, artifact } = props
+function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: number }) {
+  const { thread, artifact, reopens } = props
   const show = useAtomSet(artifactViewAtom)
   const router = useRouter()
   const inView = useMatch({ from: "/threads/$threadId", shouldThrow: false })?.params.threadId
@@ -198,7 +203,12 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact }) {
               <div className="relative min-h-0 min-w-0 flex-1">
                 {kept.map((each) => (
                   <KeptView key={artifactKey(each)} shown={artifactKey(each) === key}>
-                    <ArtifactContent thread={thread} artifact={each} lastEnded={lastEnded} />
+                    <ArtifactContent
+                      thread={thread}
+                      artifact={each}
+                      lastEnded={lastEnded}
+                      reopens={artifactKey(each) === key ? reopens : 0}
+                    />
                   </KeptView>
                 ))}
               </div>
@@ -231,8 +241,13 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact }) {
   )
 }
 
-function ArtifactContent(props: { thread: Thread; artifact: Artifact; lastEnded: string | null }) {
-  const { thread, artifact, lastEnded } = props
+function ArtifactContent(props: {
+  thread: Thread
+  artifact: Artifact
+  lastEnded: string | null
+  reopens: number
+}) {
+  const { thread, artifact, lastEnded, reopens } = props
 
   if (artifact.kind === "visualization")
     return (
@@ -250,6 +265,7 @@ function ArtifactContent(props: { thread: Thread; artifact: Artifact; lastEnded:
         sandbox={Predicate.isTagged(thread.place, "sandbox")}
         lastEnded={lastEnded}
         address={isWebAddress(target) ? target : threadFileAddress(thread.id, target)}
+        reopens={reopens}
       />
     )
 
