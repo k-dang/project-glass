@@ -1,10 +1,12 @@
 # Browser panes are webviews in the Thread's view, and agents don't drive them
 
-A Thread's Browser pane is for the user: a page beside the Thread, at an address they typed, where the user can also leave Feedback notes on the page. Its page is a
-`<webview>` rendered inside the pane. It stays loaded behind another tab of the side panel, and
-hiding the panel unloads it. Leaving the Thread closes the pane and its page. Reopening it loads the
-Thread's last address again. The Artifact view shows a Thread's HTML files and local pages in a
-`<webview>` of its own, which closes with it and leaves the pane's address alone.
+A Thread's Browser pane is for the user: a page beside the Thread, at an address they typed, where
+the user can also leave Feedback notes on the page. Its page is a `<webview>` rendered inside the
+pane. It stays loaded behind another tab of the side panel, and hiding the panel unloads it. Leaving
+the Thread closes the pane and its page. Reopening it loads the Thread's last address again. The
+Artifact view shows each of a Thread's HTML files and local pages in a `<webview>` of its own, which
+stays loaded while the user pages to another Artifact, closes with the view, and leaves the pane's
+address alone.
 
 A Thread's agent has no tools for the pane. An agent that needs a browser runs its own, such as
 headless Playwright, inside its Thread's folder or Sandbox, and attaches the screenshots it saves

@@ -21,6 +21,7 @@ import { fileName } from "./fileName"
 import { isForArtifactView, useOpenTarget } from "./HighlightCards"
 import { highlightItems, placeOf, useHighlights } from "./HighlightsPane"
 import { artifactKey, type Artifact, artifactViewAtom } from "./artifactView"
+import { KeptView } from "./inBackground"
 import { refusedHeldEscape } from "./refusedHeldEscape"
 import { PaneHeader, SidePanel, SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom, useThreadAtoms } from "./thread"
@@ -105,6 +106,15 @@ export function ArtifactViewDialog() {
   )
 }
 
+function useKeptArtifacts(shown: Artifact) {
+  const [kept, setKept] = useState<ReadonlyArray<Artifact>>([shown])
+
+  if (!kept.some((artifact) => artifactKey(artifact) === artifactKey(shown)))
+    setKept([...kept, shown])
+
+  return kept
+}
+
 function ArtifactView(props: { thread: Thread; artifact: Artifact }) {
   const { thread, artifact } = props
   const show = useAtomSet(artifactViewAtom)
@@ -118,6 +128,7 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact }) {
   const visualizations = useAtomValue(visualizationsAtom(transcript))
   const listed = entriesOf(useHighlights(thread.id), visualizations)
 
+  const kept = useKeptArtifacts(artifact)
   const key = artifactKey(artifact)
   const listedAt = listed.findIndex((entry) => artifactKey(entry.artifact) === key)
   const { title, note }: Entry = listed[listedAt] ?? { artifact, title: titleOf(artifact) }
@@ -176,13 +187,12 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact }) {
         <BrowserLinks value={{ open: openTarget }}>
           <SidePanelLayout label="Artifact view layout">
             <SidePanelMain>
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <ArtifactContent
-                  key={key}
-                  thread={thread}
-                  artifact={artifact}
-                  lastEnded={lastEnded}
-                />
+              <div className="relative min-h-0 min-w-0 flex-1">
+                {kept.map((each) => (
+                  <KeptView key={artifactKey(each)} shown={artifactKey(each) === key}>
+                    <ArtifactContent thread={thread} artifact={each} lastEnded={lastEnded} />
+                  </KeptView>
+                ))}
               </div>
             </SidePanelMain>
             {chatting && (

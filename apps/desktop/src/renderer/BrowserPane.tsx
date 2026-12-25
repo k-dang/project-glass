@@ -44,16 +44,16 @@ const LOAD_ABORTED = -3
 const load = (view: HTMLWebViewElement, address: string) =>
   void view.loadURL(address).catch(() => undefined)
 
-function useWhenTurnEnds(lastEnded: string | null, run: () => void) {
+function useWhenTurnEnds(lastEnded: string | null, held: boolean, run: () => void) {
   const seen = useRef(lastEnded)
   const onEnded = useEffectEvent(run)
 
   useEffect(() => {
-    if (seen.current === lastEnded) return
+    if (held || seen.current === lastEnded) return
 
     seen.current = lastEnded
     onEnded()
-  }, [lastEnded])
+  }, [lastEnded, held])
 }
 
 export const BrowserPane = memo(function BrowserPane(props: {
@@ -181,7 +181,9 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
   const showsFile = page !== null && Predicate.isTagged(page, "FilePage")
 
-  useWhenTurnEnds(lastEnded, () => {
+  const editing = noteEditorOf(notes) !== null
+
+  useWhenTurnEnds(lastEnded, editing, () => {
     if (showsFile) view?.reload()
   })
 
@@ -203,7 +205,6 @@ export const BrowserPane = memo(function BrowserPane(props: {
   const web = webAddress(address)
   const file = showsFile ? fileName(page.path) : null
   const pickable = view !== null && page !== null && canPick(state)
-  const editing = noteEditorOf(notes) !== null
 
   const actions = (
     <>

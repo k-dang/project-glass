@@ -7,6 +7,7 @@ A Thread's HTML file shows in the Artifact view, and any page the user opens by 
 - Pick element: hover outlines and names the part of the page; a click opens the note editor on it instead of reaching the page, and ends picking.
 - Selecting text shows Add Feedback note beside the selection.
 - Saved notes show as numbered pins and in the composer's Feedback attached to this message.
+- A note being written stays, with its page, while the user pages to another Artifact and back. Its page holds off reloading for an ended Turn until the note is saved or cancelled. Closing the Artifact view drops it.
 - Sending delivers a `<glass_feedback>` block of page notes, and the pins leave the page.
 
 ## How to get to it (user POV)

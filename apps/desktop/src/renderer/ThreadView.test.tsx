@@ -3081,6 +3081,7 @@ it("reloads an HTML file in the Artifact view when the next Turn ends, as the ag
 
   await user.click(await screen.findByRole("button", { name: "docs/plan.html" }))
 
+  await screen.findByRole("dialog")
   const { navigate, reloads } = attachPage()
 
   navigate(threadFileAddress(thread.id, "docs/plan.html"))
@@ -3238,6 +3239,58 @@ it("leaves a Feedback note on the part of a page in the Artifact view the page r
 
   await waitFor(() => expect(sent).toEqual([{ message: "", feedback: [note.id] }]))
   await waitFor(() => expect(toPage.at(-1)).toEqual({ notes: [], mode: { type: "reading" } }))
+})
+
+it("keeps a Feedback note being written while the user pages away and back, and reloads its page only once it closes", async () => {
+  const turn = fileTurn("Wrote `docs/plan.html`.")
+
+  const { user } = mount({
+    handlers: {
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      GetThreadFile: () => Effect.succeed(ImageFile.make({ mediaType: "image/png", data: "shot" })),
+      WatchTranscript: turn.watch,
+      WatchHighlights: () =>
+        Stream.make({
+          pinned: [],
+          files: [
+            { path: "docs/plan.html", turnId: "turn-1" },
+            { path: "chart.png", turnId: "turn-1" },
+          ],
+        }).pipe(Stream.concat(Stream.never)),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "docs/plan.html" }))
+
+  const view = within(await screen.findByRole("dialog"))
+  const { navigate, fromPage, toPage, reloads } = attachPage()
+  navigate(threadFileAddress(thread.id, "docs/plan.html"))
+  fromPage({ type: "ready" })
+  await waitFor(() => expect(toPage).not.toHaveLength(0))
+  fromPage({
+    type: "part",
+    pick: 1,
+    part: PageText.make({ selector: "body > p", heading: null, excerpt: "five per minute" }),
+    rect: { top: 10, left: 10, bottom: 30, right: 200 },
+  })
+
+  const note = { name: "Feedback on the selected part of the page" }
+  await user.type(await view.findByRole("textbox", note), "Make this ten")
+
+  await user.click(await view.findByRole("button", { name: "Next" }))
+  expect(view.getByRole("heading", { name: "chart.png" })).toBeTruthy()
+  expect(view.queryByRole("textbox", note)).toBeNull()
+
+  expect(view.getByRole("button", { name: "Stop" })).toBeTruthy()
+  turn.finish()
+  await waitFor(() => expect(view.queryByRole("button", { name: "Stop" })).toBeNull())
+
+  await user.click(view.getByRole("button", { name: "Previous" }))
+  expect(view.getByRole<HTMLTextAreaElement>("textbox", note).value).toBe("Make this ten")
+  expect(reloads()).toBe(0)
+
+  await user.click(view.getByRole("button", { name: "Cancel" }))
+  await waitFor(() => expect(reloads()).toBe(1))
 })
 
 it("compares NamedPathsKey structurally and avoids redundant FindThreadFiles RPCs during streaming", async () => {
