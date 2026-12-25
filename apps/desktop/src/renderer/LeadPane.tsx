@@ -40,7 +40,9 @@ import { usePullRequestLabel } from "./pullRequestLabel"
 import {
   finishedLook,
   isBusy,
+  issueLook,
   requestNames,
+  stalledLook,
   StandingIcon,
   standingsAtom,
   waitingLook,
@@ -69,11 +71,12 @@ interface LeadWork {
 
 const issueLooks: Record<IssueGroup, StatusLabel> = {
   "Needs you": { label: "Needs you", icon: CircleDot, tone: "text-modified" },
+  Stalled: stalledLook,
   "In progress": { ...workingLook, label: "In progress" },
   Done: { ...finishedLook, label: "Done" },
 }
 
-const issueGroups: ReadonlyArray<IssueGroup> = ["Needs you", "In progress", "Done"]
+const issueGroups: ReadonlyArray<IssueGroup> = ["Needs you", "Stalled", "In progress", "Done"]
 
 function PullRequestIcon(props: { status: StatusLabel | null; className: string }) {
   return props.status === null ? (
@@ -164,24 +167,24 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
 
   if (asks.length === 0) return null
 
-  const waiting = [
+  const rows = [
     ...requests.map(({ key, thread, part }) => ({
       key,
+      look: { ...waitingLook, label: requestNames[part._tag] },
       title: thread.name,
-      what: requestNames[part._tag],
       about: props.titleOf(thread.issue),
     })),
-    ...issues.map(({ key, issue, needs }) => ({
+    ...issues.map(({ key, issue }) => ({
       key,
+      look: issueLook(issue.reason),
       title: issue.title,
-      what: needs.what,
       about: `Issue ${issue.number}`,
     })),
   ]
 
   return (
     <Group label="Needs you" count={asks.length}>
-      {waiting.map(({ key, title, what, about }) => (
+      {rows.map(({ key, look, title, about }) => (
         <li key={key}>
           <Button
             variant="bare"
@@ -192,9 +195,9 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
               setMinimised(false)
             }}
           >
-            <StandingIcon look={waitingLook} className="mt-0.5" />
+            <StandingIcon look={look} className="mt-0.5" />
             <TwoLines title={title}>
-              <span className="font-medium text-modified">{what}</span>
+              <span className={cn("font-medium", look.tone)}>{look.label}</span>
               {about !== undefined && ` · ${about}`}
             </TwoLines>
           </Button>
