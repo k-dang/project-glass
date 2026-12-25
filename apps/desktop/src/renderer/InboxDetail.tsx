@@ -36,7 +36,6 @@ import { ThreadChat, TranscriptProblem } from "./ThreadView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
 import { IssueReplies } from "./LeadDock"
 import { IssueThreads, useOpenIssue } from "./Leads"
-import { ThreadReportCard } from "./Report"
 import {
   contextOf,
   type InboxAction,
@@ -378,9 +377,6 @@ function ThreadDetail(props: DetailProps<InboxThread> & WithActions) {
       <div className="flex min-h-0 flex-1 flex-col">
         <div className={cn(detailWidth, "flex flex-col gap-4 pt-6 pb-2")}>
           <DetailHeader item={props.item} now={props.now} />
-          <div className="max-h-[40vh] overflow-y-auto empty:hidden">
-            <ThreadReportCard threadId={thread.id} />
-          </div>
         </div>
         <TranscriptProblem />
         <ThreadChat thread={thread} place="inbox" />
