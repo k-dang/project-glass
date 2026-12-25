@@ -134,8 +134,8 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<pi-home>--/2026-12-24T05-29-25-097Z_01a2a686-8b68-7099-a475-6d6b1e153935.jsonl",
-              "sessionId": "01a2a686-8b68-7099-a475-6d6b1e153935",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<pi-home>--/2026-12-25T03-05-15-736Z_01a2ab28-ecd7-77fe-999d-85c8460b5fa8.jsonl",
+              "sessionId": "01a2ab28-ecd7-77fe-999d-85c8460b5fa8",
               "autoCompactionEnabled": true,
               "messageCount": 0,
               "pendingMessageCount": 0

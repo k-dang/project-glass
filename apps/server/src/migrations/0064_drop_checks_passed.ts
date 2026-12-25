@@ -34,11 +34,6 @@ export default Effect.gen(function* () {
       WHERE json_array_length((${eventsLeft})) > 0
     )))
     WHERE json_extract(context, '$._tag') = 'Update'
-      AND EXISTS (
-        SELECT 1
-        FROM json_each(context, '$.subscriptions') AS told,
-          json_each(told.value, '$.events') AS logged
-        WHERE json_extract(logged.value, '$.event._tag') = 'ChecksPassed'
-      )
+      AND context LIKE '%"ChecksPassed"%'
   `
 })

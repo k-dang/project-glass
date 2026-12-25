@@ -3,7 +3,7 @@
   "program": "codex-cli 0.177.3",
   "processes": [
     {
-      "args": ["app-server"],
+      "args": [],
       "cwd": "",
       "frames": [
         {
@@ -32,6 +32,18 @@
           }
         },
         {
+          "in": {
+            "method": "remoteControl/status/changed",
+            "params": {
+              "status": "disabled",
+              "serverName": "<redacted>",
+              "installationId": "<redacted>",
+              "environmentId": null
+            },
+            "emittedAtMs": 1798167766677
+          }
+        },
+        {
           "out": {
             "method": "initialized"
           }
@@ -45,25 +57,13 @@
         },
         {
           "in": {
-            "method": "remoteControl/status/changed",
-            "params": {
-              "status": "disabled",
-              "serverName": "<redacted>",
-              "installationId": "<redacted>",
-              "environmentId": null
-            },
-            "emittedAtMs": 1797127057244
-          }
-        },
-        {
-          "in": {
             "method": "account/updated",
             "params": {
               "authMode": "chatgpt",
               "planType": "prolite",
               "reason": "workspaceRoutingReady"
             },
-            "emittedAtMs": 1797127057634
+            "emittedAtMs": 1798167767091
           }
         },
         {
@@ -119,60 +119,42 @@
                 "browser_use": null,
                 "computer_use": null,
                 "desktop": null,
-                "memories": null,
-                "project_doc_max_bytes": 32768,
-                "cli_auth_credentials_store": "file",
-                "model_catalog_json": null,
-                "profile": null,
-                "experimental_realtime_ws_model": null,
-                "include_collaboration_mode_instructions": true,
-                "experimental_realtime_ws_startup_context": null,
-                "marketplaces": {},
-                "notify": null,
-                "oss_provider": null,
-                "check_for_update_on_startup": null,
-                "experimental_use_unified_exec_tool": null,
-                "windows": null,
-                "auto_review": null,
-                "mcp_enterprise_managed_auth": null,
-                "include_environment_context": true,
-                "background_terminal_max_timeout": 300000,
-                "code_mode": null,
-                "hide_agent_reasoning": false,
-                "plan_mode_reasoning_effort": null,
-                "default_permissions": null,
-                "model_instructions_file": null,
-                "permissions": null,
-                "history": {
-                  "persistence": "save-all",
-                  "max_bytes": null
-                },
-                "experimental_thread_store": null,
-                "suppress_unstable_features_warning": null,
-                "tool_suggest": null,
-                "disable_paste_burst": null,
-                "audio": null,
-                "experimental_realtime_ws_base_url": null,
-                "experimental_compact_prompt_file": null,
-                "chatgpt_base_url": "https://chatgpt.com/backend-api/",
-                "rollout_trace": null,
-                "notice": null,
-                "include_environment_context_time": true,
-                "profiles": {},
-                "project_root_markers": [".git"],
-                "otel": null,
-                "tui": null,
-                "experimental_realtime_webrtc_call_base_url": null,
-                "mcp_servers": {},
-                "include_apps_instructions": true,
-                "mcp_optional_startup_grace_ms": null,
-                "skills": null,
+                "tool_output_token_limit": null,
+                "mcp_oauth_callback_url": null,
                 "project_doc_fallback_filenames": [],
-                "experimental_realtime_start_instructions": null,
-                "responses": null,
-                "ghost_snapshot": null,
-                "agents": null,
+                "chatgpt_base_url": "https://chatgpt.com/backend-api/",
                 "log_dir": null,
+                "include_permissions_instructions": true,
+                "goals": null,
+                "include_environment_context": true,
+                "mcp_oauth_credentials_store": "auto",
+                "suppress_unstable_features_warning": null,
+                "project_root_markers": [".git"],
+                "experimental_use_unified_exec_tool": null,
+                "cli_auth_credentials_store": "file",
+                "js_repl_node_module_dirs": null,
+                "profile": null,
+                "tool_suggest": null,
+                "otel": null,
+                "orchestrator": null,
+                "plugins": {},
+                "oss_provider": null,
+                "profiles": {},
+                "mcp_oauth_callback_port": null,
+                "realtime": null,
+                "ghost_snapshot": null,
+                "check_for_update_on_startup": null,
+                "include_collaboration_mode_instructions": true,
+                "js_repl_node_path": null,
+                "rollout_trace": null,
+                "show_raw_agent_reasoning": null,
+                "apps_mcp_product_sku": null,
+                "mcp_servers": {},
+                "hide_agent_reasoning": false,
+                "model_providers": {},
+                "experimental_realtime_ws_model": null,
+                "allow_symlinked_codex_home": null,
+                "plan_mode_reasoning_effort": null,
                 "shell_environment_policy": {
                   "inherit": null,
                   "ignore_default_excludes": null,
@@ -182,20 +164,39 @@
                   "filters": null,
                   "experimental_use_profile": null
                 },
-                "responses_api_metadata": null,
                 "experimental_realtime_ws_backend_prompt": null,
-                "allow_symlinked_codex_home": null,
+                "include_apps_instructions": true,
+                "model_instructions_file": null,
+                "model_catalog_json": null,
+                "responses": null,
+                "mcp_enterprise_managed_auth": null,
+                "allow_login_shell": true,
+                "default_permissions": null,
+                "agents": null,
+                "notify": null,
+                "history": {
+                  "persistence": "save-all",
+                  "max_bytes": null
+                },
+                "file_opener": "vscode",
+                "experimental_thread_store": null,
                 "cloud": null,
-                "include_permissions_instructions": true,
-                "feedback": null,
-                "plugins": {},
-                "js_repl_node_module_dirs": null,
-                "sqlite_home": null,
-                "show_raw_agent_reasoning": null,
-                "personality": null,
-                "js_repl_node_path": null,
-                "experimental_thread_store_endpoint": null,
+                "permissions": null,
                 "projects": null,
+                "memories": null,
+                "model_post_turn_compact_threshold_percent": null,
+                "responses_api_metadata": null,
+                "audio": null,
+                "experimental_realtime_ws_base_url": null,
+                "auto_review": null,
+                "openai_base_url": null,
+                "skills": null,
+                "thread_unload_delay_secs": null,
+                "experimental_realtime_ws_startup_context": null,
+                "hooks": null,
+                "marketplaces": {},
+                "feedback": null,
+                "experimental_compact_prompt_file": null,
                 "features": {
                   "api_key_cyber_access_programs": "<redacted>",
                   "api_key_model_discovery": "<redacted>",
@@ -215,25 +216,24 @@
                   "tool_suggest": true,
                   "windows_sandbox_service": false
                 },
-                "mcp_oauth_callback_port": null,
-                "mcp_oauth_credentials_store": "auto",
-                "tool_output_token_limit": null,
-                "file_opener": "vscode",
-                "model_post_turn_compact_threshold_percent": null,
-                "openai_base_url": null,
-                "hooks": null,
-                "model_providers": {},
-                "apps_mcp_product_sku": null,
-                "orchestrator": null,
-                "thread_unload_delay_secs": null,
-                "mcp_oauth_callback_url": null,
-                "realtime": null,
+                "experimental_realtime_webrtc_call_base_url": null,
+                "tui": null,
+                "background_terminal_max_timeout": 300000,
+                "code_mode": null,
+                "include_environment_context_time": true,
+                "personality": null,
                 "daybreak": null,
-                "allow_login_shell": true,
-                "goals": null
+                "project_doc_max_bytes": 32768,
+                "experimental_realtime_start_instructions": null,
+                "sqlite_home": null,
+                "experimental_thread_store_endpoint": null,
+                "disable_paste_burst": null,
+                "notice": null,
+                "windows": null,
+                "mcp_optional_startup_grace_ms": null
               },
               "origins": {
-                "model": {
+                "model_reasoning_effort": {
                   "name": {
                     "type": "user",
                     "file": "<codex-home>/config.toml",
@@ -241,7 +241,7 @@
                   },
                   "version": "sha256:c40a88f200f893a51415ce2928bb55ac4a296b4ffa4dbd27403cc5ddfaa975f7"
                 },
-                "model_reasoning_effort": {
+                "model": {
                   "name": {
                     "type": "user",
                     "file": "<codex-home>/config.toml",
@@ -325,13 +325,13 @@
                   "isDefault": true
                 },
                 {
-                  "id": "gpt-6.2-sol",
-                  "model": "gpt-6.2-sol",
+                  "id": "gpt-6.2-astra",
+                  "model": "gpt-6.2-astra",
                   "upgrade": null,
                   "upgradeInfo": null,
                   "availabilityNux": null,
-                  "displayName": "GPT-6.2-Sol",
-                  "description": "Fast, go-to model for coding and everyday work.",
+                  "displayName": "GPT-6.2-Astra",
+                  "description": "Previous generation model for complex coding and professional work.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [
@@ -380,13 +380,13 @@
                   "isDefault": false
                 },
                 {
-                  "id": "gpt-6.2-astra",
-                  "model": "gpt-6.2-astra",
+                  "id": "gpt-6.2-sol",
+                  "model": "gpt-6.2-sol",
                   "upgrade": null,
                   "upgradeInfo": null,
                   "availabilityNux": null,
-                  "displayName": "GPT-6.2-Astra",
-                  "description": "Previous generation model for complex coding and professional work.",
+                  "displayName": "GPT-6.2-Sol",
+                  "description": "Fast, go-to model for coding and everyday work.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [

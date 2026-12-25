@@ -31,11 +31,9 @@ const checksEvents = (
 ): ReadonlyArray<PullRequestEvent> => {
   const moved = was === undefined || was.head !== now.head || was.checks !== now.checks
 
-  if (!moved) return []
-
   const checks = now.details.failingChecks.map(({ name, url }) => ({ name, url }))
 
-  return now.checks === "failing" && Arr.isReadonlyArrayNonEmpty(checks)
+  return moved && now.checks === "failing" && Arr.isReadonlyArrayNonEmpty(checks)
     ? [ChecksFailedEvent.make({ pullRequest: now.ref, head: now.head, checks })]
     : []
 }
