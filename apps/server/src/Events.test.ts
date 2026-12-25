@@ -250,6 +250,45 @@ describe("Events from GitHub", () => {
       }),
   )
 
+  it.live("records each end of a subscribed PR that closes, reopens, then merges", () =>
+    Effect.gen(function* () {
+      const f = yield* subscribedTo([7, "feature/watched"])
+      const pr = f.pullRequests[0]!
+      yield* f.read
+
+      pr.edit({ state: "CLOSED" })
+
+      const closed = PullRequestClosedEvent.make({
+        pullRequest: ref(pr),
+        closedAt: DateTime.makeUnsafe(pr.closedAt ?? ""),
+      })
+
+      yield* f.read
+      yield* eventually(
+        f.events().pipe(Effect.map((recorded) => assert.deepStrictEqual(recorded, [closed]))),
+      )
+
+      pr.edit({ state: "OPEN" })
+      yield* f.read
+      const again = yield* f.start(subscribe("Watch it again", pr, ["PullRequestMerged"]))
+      yield* f.transcript(again.id, settled(1))
+
+      pr.edit({ state: "MERGED" })
+
+      const merged = PullRequestMergedEvent.make({
+        pullRequest: ref(pr),
+        mergedAt: DateTime.makeUnsafe(pr.mergedAt ?? ""),
+      })
+
+      yield* f.read
+      yield* eventually(
+        f
+          .events()
+          .pipe(Effect.map((recorded) => assert.deepStrictEqual(recorded, [merged, closed]))),
+      )
+    }),
+  )
+
   it.live("lists one PR's Events, and the Events since a time", () =>
     Effect.gen(function* () {
       const f = yield* subscribedTo([7, "feature/watched"])
