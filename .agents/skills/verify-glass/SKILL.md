@@ -19,7 +19,7 @@ node $V help
 Choose one launch for the recipe. Never pipe `launch` on Windows. Detached processes can hold the pipe open.
 
 - `node $V launch` starts with fake GitHub and Claude Code and pi disabled. Use it for ordinary PR flows and GitHub failures.
-- `node $V launch --demo` provides local GitHub, git remotes and scripted model responses. Use it for Threads, Tours and Agent reviews. Run `node $V seeded` before relying on live Threads or Inbox requests. The Dashboard can paint while seeding is underway.
+- `node $V launch --demo` provides local GitHub, git remotes and scripted model responses. Use it for Threads, Tours and Agent reviews. Run `node $V seeded` before relying on live Threads or requests. The Dashboard can paint while seeding is underway.
 - Add `--scenario empty` to a demo for first use or `--scenario permission` for a waiting Permission request. See [demo controls](references/demo-controls.md) for offline retries, comments, holding replies and resetting state.
 
 Keep GitHub and providers local unless explicitly authorized. `--github real` can write to live GitHub despite the isolated home. `--real-agents` can incur charges. See [launch options](references/launch-options.md) for setup, fake data, credentials and failure modes.

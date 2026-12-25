@@ -22,6 +22,7 @@ import { cutOffIn, threadsFixture, holding, lastText, settled } from "../test/th
 import { withSkippableWaits } from "../test/deadlines"
 import { hostExited, runningHost } from "../test/agentHostProcesses"
 import { LAUNCH_TOKEN } from "../test/harness"
+import { requestsOf } from "../test/needsYouWhen"
 import { until } from "../test/until"
 import {
   HOST_TOKEN_HEADER,
@@ -116,14 +117,8 @@ it.live(
       assert.deepStrictEqual(cutOff?.ended?.ending, TurnCutOff.make({}))
       assert.equal(cutOff?.parts.find(isRequestPart)?.status, "expired")
 
-      const inbox = yield* until(f.client.WatchInbox())
-      assert.isFalse(
-        inbox.some(
-          (item) =>
-            Predicate.isTagged(item, "Thread") &&
-            item.reasons.some(Predicate.isTagged("WaitingRequests")),
-        ),
-      )
+      const needsYou = yield* until(f.client.WatchNeedsYou())
+      assert.isEmpty(requestsOf(needsYou, thread.id))
 
       const refused = yield* f.client
         .AnswerRequest({

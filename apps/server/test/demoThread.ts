@@ -80,7 +80,7 @@ import {
   toolNames,
 } from "./fakeModelProvider"
 import { seedClone } from "./gitRepositories"
-import { inboxWhen, requestsOf, threadItem } from "./inboxWhen"
+import { listsUnfinished, needsYouWhen, requestsOf } from "./needsYouWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
 import { installedProgram } from "./replay"
 import { watchSettledIds } from "./standings"
@@ -1397,7 +1397,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
           request.release()
 
           yield* until(
-            client.WatchInbox(),
+            client.WatchNeedsYou(),
             (items) => requestsOf(items, request.id).length > 0,
             `${request.name} to ask`,
           ).pipe(
@@ -1414,22 +1414,22 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         }
 
         failed.release()
-        // WARNING: Successful Turns never enter the Inbox, so detect an unexpected success in the transcript.
+        // WARNING: Successful Turns never need the user, so detect an unexpected success in the transcript.
         const { turns } = yield* untilTurnsEnd(client, failed, 2)
 
         if (!Predicate.isTagged(turns.at(-1)?.ended?.ending, "Failed"))
           yield* new DemoTurnFailed({ message: "Expected the dependency check to fail" })
 
-        yield* inboxWhen(
+        yield* needsYouWhen(
           client,
           (items) =>
             asking.every(({ id }) => requestsOf(items, id).length > 0) &&
-            threadItem(items, failed.id)?.reasons.some(Predicate.isTagged("TurnFinished")) === true,
+            listsUnfinished(failed.id)(items),
         )
       }),
     )
 
-    yield* inboxWhen(client, (items) => items.some(Predicate.isTagged("GlobalChat")))
+    yield* needsYouWhen(client, (items) => items.some(Predicate.isTagged("GlobalChat")))
 
     return firstClaudeRequest
   }).pipe(Effect.raceFirst(greeterFailed))

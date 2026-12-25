@@ -26,6 +26,11 @@ export const forLeads = Context.merge(forThreads, leadsOnly)
 
 export const forLeadsAndTheGlobalChat = Context.merge(forThreadsAndTheGlobalChat, leadsOnly)
 
+export const forOutsideAgents = Context.make(
+  McpSchema.EnabledWhen,
+  ({ clientInfo }) => clientInfo === undefined || !agentsGlassRuns.has(clientInfo.name),
+)
+
 export const forEveryoneButThreads = Context.make(
   McpSchema.EnabledWhen,
   ({ clientInfo }) => clientInfo?.name !== RELAY_CLIENT_NAME,

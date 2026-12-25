@@ -163,7 +163,7 @@ describe("Glass tools over MCP", () => {
   )
 
   it.live(
-    "offers the user's lists, input and review tools to every caller but Threads' hosts",
+    "offers the user's lists and review tools to every caller but Threads' hosts, and the input tools to Outside agents alone",
     () =>
       Effect.gen(function* () {
         const { baseUrl, mcpCredentials, outsideAgents } = yield* startGlass
@@ -183,19 +183,33 @@ describe("Glass tools over MCP", () => {
           "read_agent_review",
           "start_agent_review",
           "list_inbox",
-          "request_input",
-          "get_input_result",
           "list_recent_events",
         ]
+
+        const input = ["request_input", "get_input_result"]
 
         const outsideAgent = yield* outsideAgents.issue("Claude Code")
         const toThreads = yield* offered(globalChat, RELAY_CLIENT_NAME)
 
-        assert.includeMembers(yield* offered(globalChat, PI_CLIENT_NAME), notForThreads)
-        assert.includeMembers(yield* offered(outsideAgent, "Claude Code"), notForThreads)
+        const toGlobalChat = yield* offered(globalChat, PI_CLIENT_NAME)
+
+        const refused = yield* (yield* connectMcp(baseUrl, globalChat)).call("request_input", {
+          type: "question",
+          blocking: false,
+          title: "Ship it?",
+        })
+
+        assert.includeMembers(toGlobalChat, notForThreads)
+        assert.notIncludeMembers(toGlobalChat, input)
+        assert.isTrue(refused.isError)
+        assert.include(toolText(refused), "Only outside agents ask in the Inbox")
+        assert.includeMembers(yield* offered(outsideAgent, "Claude Code"), [
+          ...notForThreads,
+          ...input,
+        ])
         assert.include(toThreads, "list_threads")
         assert.deepStrictEqual(
-          toThreads.filter((name) => notForThreads.includes(name)),
+          toThreads.filter((name) => [...notForThreads, ...input].includes(name)),
           [],
         )
       }),

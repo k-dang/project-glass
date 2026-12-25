@@ -1,6 +1,6 @@
 # Demo controls
 
-`launch --demo` defaults to `everyday`; `pnpm dev:fake` defaults to `empty`. Choose `empty` for a first-use workspace with no seeded Threads, Leads or Queue. Try `https://github.com/octo-org/hello-world/pull/1` in Reviews. Choose `permission` to open Inbox with one Claude Code Thread waiting to run `touch notes.txt`. All three run the ordinary backend with a separate local GitHub and scripted providers. `relaunch` preserves the workspace and services. `stop` removes both. Only everyday supports scale. Omit GitHub, credential and real-agent overrides for all three.
+`launch --demo` defaults to `everyday`; `pnpm dev:fake` defaults to `empty`. Choose `empty` for a first-use workspace with no seeded Threads, Leads or Queue. Try `https://github.com/octo-org/hello-world/pull/1` in Reviews. Choose `permission` for one Claude Code Thread waiting to run `touch notes.txt`. All three run the ordinary backend with a separate local GitHub and scripted providers. `relaunch` preserves the workspace and services. `stop` removes both. Only everyday supports scale. Omit GitHub, credential and real-agent overrides for all three.
 
 After a demo launch is ready, use `node $V fake-github down --run <id>` to drop local GitHub
 requests and `fake-github ok` to reconnect. Click **Try again** in Glass. Check the failed request

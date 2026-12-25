@@ -1,6 +1,6 @@
 # Global chat
 
-The Global chat opens over any Area from the rail or with ⌘J (Ctrl+J elsewhere), and closes back to it. Under the transcript it says what a message will carry: "Sends with" the PR or Thread in view, or "No PR or Thread in view". While it asks a Question, the Inbox lists it too, its rail button has a dot while the chat is closed, its composer reads "Answer the Question above first", and Start fresh is off, its tooltip saying why. Start fresh asks first, then empties the chat for a new Session; the old one moves to Earlier Sessions, listed by when it started and ended, to read but not continue. Work it starts reports back as an "Update from Glass".
+The Global chat opens over any Area from the rail or with ⌘J (Ctrl+J elsewhere), and closes back to it. Under the transcript it says what a message will carry: "Sends with" the PR or Thread in view, or "No PR or Thread in view". While it asks a Question, its rail button has a dot while the chat is closed, its composer reads "Answer the Question above first", and Start fresh is off, its tooltip saying why. Start fresh asks first, then empties the chat for a new Session; the old one moves to Earlier Sessions, listed by when it started and ended, to read but not continue. Work it starts reports back as an "Update from Glass".
 
 ## Sub-features
 
@@ -14,7 +14,6 @@ The Global chat opens over any Area from the rail or with ⌘J (Ctrl+J elsewhere
 ## How to get to it (user POV)
 
 - Choose Global chat at the bottom of the left icon rail, or press ⌘J (Ctrl+J elsewhere).
-- Choose its row in the Inbox, then "Open the Global chat".
 
 ## Driving it with glass-verify
 
@@ -31,4 +30,3 @@ Preconditions: `node $V launch --demo`, doctor, then `node $V seeded`, which lea
 ## Gotchas
 
 - The demo's Global chat answers by its prompt: "ask" brings a Question, "this PR" reads the PR in view, the "Start a Thread in …" line starts one, and anything else gets "Fake reply to: …".
-- Opening the chat from its Inbox row isn't driven here.

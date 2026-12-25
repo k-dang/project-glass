@@ -45,7 +45,8 @@ import { ConnectionMenu } from "./ConnectionMenu"
 import { globalChatOpenAtom, globalUnseenAtom } from "./globalChat"
 import { HistoryNav } from "./HistoryNav"
 import { InboxBadge } from "./InboxCount"
-import { globalChatWaitingAtom, inboxCountAtom, threadsNeedYouAtom } from "./inboxArea"
+import { inboxCountAtom } from "./inboxArea"
+import { globalChatWaitingAtom, threadsNeedYouAtom } from "./needsYou"
 import {
   confirmLeave,
   discardPromptAtom,

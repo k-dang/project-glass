@@ -68,15 +68,10 @@ import { Note, NoteChanged, NoteRefused } from "./leadNote"
 import { CheckInAnswer, CheckInChanges, CheckInError, CheckInNotWaiting } from "./checkIn"
 import { FollowedRepository, InvalidRepositoryInput, ThreadRepository } from "./followedRepository"
 import { MergeAction, MergePullRequestError } from "./merge"
-import {
-  InputAttachment,
-  InboxItems,
-  AgentInputAnswer,
-  AgentInputNotWaiting,
-  TurnSeen,
-} from "./inbox"
+import { InputAttachment, InboxItems, AgentInputAnswer, AgentInputNotWaiting } from "./inbox"
 import { Issue } from "./issue"
 import { ListChange } from "./listChange"
+import { NeedsYouItems, TurnSeen } from "./needsYou"
 import {
   OutsideAgent,
   OutsideAgentDecision,
@@ -457,6 +452,7 @@ export class GlassRpcs extends RpcGroup.make(
     stream: true,
   }),
   Rpc.make("WatchInbox", { success: InboxItems, stream: true }),
+  Rpc.make("WatchNeedsYou", { success: NeedsYouItems, stream: true }),
   Rpc.make("MarkTurnSeen", {
     payload: TurnSeen,
     error: ThreadError,

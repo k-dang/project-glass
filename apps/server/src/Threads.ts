@@ -54,7 +54,6 @@ import {
   mentionedToDoIds,
   type Transcript,
   type TranscriptUpdate,
-  type TurnEnd,
   type SentMessage,
   type SteerDelivery,
   StartedByLead,
@@ -110,7 +109,6 @@ import {
   type ThreadRow,
 } from "./threadRows"
 import { threadRemovals } from "./threadRemoval"
-import { shownEnd } from "./threadStanding"
 import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
@@ -259,11 +257,6 @@ export interface WaitingThread {
   readonly requests: Arr.NonEmptyReadonlyArray<WaitingRequest>
 }
 
-export interface FinishedThread {
-  readonly thread: Thread
-  readonly ended: TurnEnd
-}
-
 export interface SettlementHistory {
   readonly thread: Thread
   readonly keptGoing: DateTime.Utc | undefined
@@ -298,7 +291,6 @@ export class Threads extends Context.Service<
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<Thread>, ThreadError>
     readonly watchWaiting: () => Stream.Stream<ReadonlyArray<WaitingThread>>
-    readonly watchFinished: () => Stream.Stream<ReadonlyArray<FinishedThread>>
     readonly watchThreadCleanup: () => Stream.Stream<ReadonlyArray<string>, ThreadError>
     readonly confirmThreadCleanup: (threadId: string) => Effect.Effect<void, ThreadError>
     readonly watchFailedRemovals: () => Stream.Stream<ReadonlyArray<FailedRemoval>>
@@ -1606,7 +1598,7 @@ export class Threads extends Context.Service<
         if (Predicate.isTagged(part, "PermissionRequest"))
           return yield* new ThreadError({
             message:
-              "That's a Permission request, and only the user allows or denies those, in the Inbox or the Thread. Leave it to them.",
+              "That's a Permission request, and only the user allows or denies those, in the Thread. Leave it to them.",
           })
 
         const given = LeadAnswer.make({ answers, lead: lead.name })
@@ -1732,19 +1724,6 @@ export class Threads extends Context.Service<
           }),
         ),
       )
-
-      const finishedFrom = (source: Stream.Stream<ReadonlyArray<ThreadRow>>) =>
-        Stream.zipLatest(source, transcripts.unseen).pipe(
-          Stream.map(([current, unseen]) =>
-            current.flatMap(({ thread }): ReadonlyArray<FinishedThread> => {
-              const ended = unseen.get(thread.id)
-
-              return ended === undefined || shownEnd(thread, ended) === null
-                ? []
-                : [{ thread, ended }]
-            }),
-          ),
-        )
 
       yield* removals.resume
       yield* Effect.forEach(
@@ -1886,7 +1865,6 @@ export class Threads extends Context.Service<
               }),
             ),
           ),
-        watchFinished: () => finishedFrom(placed),
         watchThreadCleanup: removals.watchCleanup,
         confirmThreadCleanup: removals.cleaned,
         watchFailedRemovals: removals.watchFailed,

@@ -9,7 +9,7 @@ import { followLauncher, markDemoFailed, markDemoSeeded } from "./demoHome"
 import { startDemoServices } from "./demoServices"
 import { demoCheckout, demoRepository, startDemoProviders } from "./demoThread"
 import { FAKE_PI_MODEL } from "./fakeModelProvider"
-import { inboxWhen, requestsOf } from "./inboxWhen"
+import { needsYouWhen, requestsOf } from "./needsYouWhen"
 
 const launcher = followLauncher()
 
@@ -37,7 +37,7 @@ const requestPermission = Effect.fnUntraced(function* (checkout: string, address
     localSkills: false,
   })
 
-  yield* inboxWhen(client, (items) =>
+  yield* needsYouWhen(client, (items) =>
     requestsOf(items, thread.id).some(Predicate.isTagged("PermissionRequest")),
   )
 })

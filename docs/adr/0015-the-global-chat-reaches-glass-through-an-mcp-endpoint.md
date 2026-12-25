@@ -9,8 +9,11 @@ Every other Thread working on a branch reaches Glass's tools through its agent h
 device or in a Sandbox (ADR 0007); an Agent review's Thread gets none. A Thread isn't offered the
 user's own lists (PRs, the Queue, To-dos, the Inbox, Activity), recent Events, Inbox requests or
 Agent reviews: they don't serve a Thread's work and would crowd its context, and a Thread's
-Subscriptions already bring it Events. A Thread asks the user with a Question, not an Inbox request,
-and asking never needs a Permission request: Claude Code and Codex have their own tools for it, and the
+Subscriptions already bring it Events.
+
+Only an Outside agent asks in the Inbox, because Glass has no other place to show what it asks. A
+Thread and the Global chat ask with a Question, answered where they work, and a Lead asks through its
+Issue. In a Thread, asking never needs a Permission request: Claude Code and Codex have their own tools for it, and the
 host gives pi `glass_ask_user`. Outside plan mode Codex refuses its tool unless a feature it marks as under
 development is on, so Glass turns that on for its own Threads and tells them to use the tool. A Codex
 without that feature ignores the setting and refuses the tool, which leaves asking in a reply.
@@ -37,6 +40,9 @@ connection midway says it may or may not have happened rather than running twice
 
 ## Considered options
 
+- **One Inbox for Glass's own requests too**: every request had a second copy beside the Thread, Lead
+  or Global chat that asked, with its own reply box and its own way to clear it. The user answered
+  where the work was, and the copies only had to be kept in step.
 - **Tools defined in the agent host**, as the Suggested draft tool is (ADR 0010): the host serves
   the endpoint for its Threads, but defining the tools and their handlers there would need
   its own path to every backend service, and Claude Code's SDK tools and a pi extension would each

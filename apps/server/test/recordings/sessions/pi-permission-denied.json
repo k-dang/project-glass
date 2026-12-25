@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "9ee5ab7b-4ba3-4bd8-ba60-9002e91525a7",
+        "c11aeeaf-27b0-45a0-8500-9d4d274dc7ad",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
@@ -32,9 +32,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "66b68e7e-5bf1-4d07-944b-035d5e384a22",
+            "id": "9c479288-da17-4e03-99d7-a7f2cbbd5384",
             "method": "setStatus",
-            "statusKey": "9ee5ab7b-4ba3-4bd8-ba60-9002e91525a7",
+            "statusKey": "c11aeeaf-27b0-45a0-8500-9d4d274dc7ad",
             "statusText": "{}"
           }
         },
@@ -67,7 +67,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-46-47-364Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-13-384Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -111,7 +111,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798170407603,
+              "timestamp": 1798218013601,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -295,7 +295,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue. When the user must choose how work goes before you start it, give a plan in NeedsYou instead of choices: the one-sentence plan you recommend, a small Mermaid figure or two, two to four options with exactly one recommended, and folded details. Glass shows it as a card in your chat with a button for each option and a reply box. To revise it after the user replies, call this again with the new plan.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -361,6 +361,128 @@
                                 },
                                 "minItems": 2,
                                 "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for open-ended requests."
+                              },
+                              "plan": {
+                                "type": "object",
+                                "properties": {
+                                  "answer": {
+                                    "type": "string",
+                                    "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "description": "The plan you recommend, in one sentence the user can act on without reading further."
+                                  },
+                                  "figures": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "mermaid": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 3000,
+                                          "description": "A small Mermaid diagram of one part of the plan, such as a flowchart of what happens. Keep it to a handful of short labels."
+                                        },
+                                        "caption": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "description": "What the figure shows, in one line."
+                                        }
+                                      },
+                                      "required": ["mermaid", "caption"],
+                                      "additionalProperties": true
+                                    },
+                                    "maxItems": 3,
+                                    "description": "Up to three small diagrams, one for each part worth seeing."
+                                  },
+                                  "options": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "label": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 60,
+                                          "description": "The option in a few words, such as \"Retry from a queue\". The user replies with it."
+                                        },
+                                        "why": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "description": "What choosing it means, in one sentence."
+                                        },
+                                        "recommended": {
+                                          "type": "boolean",
+                                          "enum": [true],
+                                          "description": "Mark the one option you recommend."
+                                        },
+                                        "tradeoffs": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "quality": {
+                                                "type": "string",
+                                                "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                                "minLength": 1,
+                                                "maxLength": 30,
+                                                "description": "A quality the options differ in, such as \"Survives a restart\"."
+                                              },
+                                              "score": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 5,
+                                                "description": "How well the option does on it, from 1 to 5."
+                                              }
+                                            },
+                                            "required": ["quality", "score"],
+                                            "additionalProperties": true
+                                          },
+                                          "minItems": 1,
+                                          "maxItems": 4,
+                                          "description": "Scores for the qualities the options trade off, the same qualities in the same order on every option. Omit on all options when they don't trade off qualities."
+                                        }
+                                      },
+                                      "required": ["label", "why"],
+                                      "additionalProperties": true
+                                    },
+                                    "minItems": 2,
+                                    "maxItems": 4
+                                  },
+                                  "details": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "title": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "description": "What the section holds, such as \"What the Thread will do\"."
+                                        },
+                                        "markdown": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 4000
+                                        }
+                                      },
+                                      "required": ["title", "markdown"],
+                                      "additionalProperties": true
+                                    },
+                                    "maxItems": 4,
+                                    "description": "Folded sections for what the user may want to open: the steps, what you didn't decide, the files it touches."
+                                  }
+                                },
+                                "required": ["answer", "options"],
+                                "additionalProperties": true
                               }
                             },
                             "required": ["_tag", "what"],
@@ -378,7 +500,7 @@
                             "additionalProperties": true
                           }
                         ],
-                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\",\"mergeFinishesIssue\":true}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\",\"mergeFinishesIssue\":true}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Choose how failed webhooks retry\",\"plan\":{\"answer\":\"Save failed webhooks to a queue and retry them with backoff.\",\"figures\":[{\"mermaid\":\"flowchart LR\\n  A[Webhook fails] --> B[Saved to queue] --> C[Retried with backoff] --> D[Inbox]\",\"caption\":\"What happens to a failed webhook\"}],\"options\":[{\"label\":\"Retry from a queue\",\"why\":\"Survives a restart, in two PRs.\",\"recommended\":true},{\"label\":\"Retry inline\",\"why\":\"One small PR, but a restart loses retries.\"}],\"details\":[{\"title\":\"What the Thread will do\",\"markdown\":\"1. Add a table.\\n2. Retry what is due on a Schedule.\"}]}} or {\"_tag\":\"Done\"}."
                       }
                     },
                     "required": ["number", "standing"],
@@ -927,170 +1049,10 @@
                 },
                 {
                   "name": "mcp__glass__list_inbox",
-                  "description": "Lists pending Inbox items with each requested decision or intervention. Document contents are omitted. Blocking requests stop work. Nonblocking requests can be answered later.",
+                  "description": "Lists what agents outside Glass wait on the user for: their requests, folder reviews and connection requests. What Glass's own Threads, Leads and Global chat need is not here. Document contents are omitted. A blocking request stops its agent; the user can answer others later.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
-                  }
-                },
-                {
-                  "name": "mcp__glass__request_input",
-                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "enum": ["question", "approval", "review", "action"]
-                      },
-                      "blocking": {
-                        "type": "boolean"
-                      },
-                      "title": {
-                        "type": "string",
-                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                        "minLength": 1,
-                        "maxLength": 2000
-                      },
-                      "message": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                            "minLength": 1,
-                            "maxLength": 8000
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "choices": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                              "minLength": 1,
-                              "maxLength": 200
-                            },
-                            "minItems": 1,
-                            "maxItems": 8,
-                            "uniqueItems": true
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "attachments": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "properties": {
-                                    "name": {
-                                      "type": "string",
-                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                      "minLength": 1,
-                                      "maxLength": 200
-                                    },
-                                    "markdown": {
-                                      "type": "string",
-                                      "minLength": 1,
-                                      "maxLength": 100000
-                                    }
-                                  },
-                                  "required": ["name", "markdown"],
-                                  "additionalProperties": true
-                                },
-                                {
-                                  "type": "object",
-                                  "properties": {
-                                    "name": {
-                                      "type": "string",
-                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                      "minLength": 1,
-                                      "maxLength": 200
-                                    },
-                                    "mediaType": {
-                                      "type": "string",
-                                      "enum": ["image/png", "image/jpeg", "image/gif", "image/webp"]
-                                    },
-                                    "data": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": ["name", "mediaType", "data"],
-                                  "additionalProperties": true
-                                }
-                              ]
-                            },
-                            "minItems": 1,
-                            "maxItems": 4
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "folder": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                            "minLength": 1
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "baseRef": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                            "minLength": 1
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "timeoutSeconds": {
-                        "anyOf": [
-                          {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 7200
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": ["type", "blocking", "title"],
-                    "additionalProperties": true
-                  }
-                },
-                {
-                  "name": "mcp__glass__get_input_result",
-                  "description": "Read your own nonblocking request by requestId. Returns Pending until answered or timed out. Check after other work. Results expire after one hour or when Glass closes.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "requestId": {
-                        "type": "string"
-                      }
-                    },
-                    "required": ["requestId"],
-                    "additionalProperties": true
                   }
                 },
                 {
@@ -1380,7 +1342,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798170407603,
+              "timestamp": 1798218013601,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -1564,7 +1526,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue. When the user must choose how work goes before you start it, give a plan in NeedsYou instead of choices: the one-sentence plan you recommend, a small Mermaid figure or two, two to four options with exactly one recommended, and folded details. Glass shows it as a card in your chat with a button for each option and a reply box. To revise it after the user replies, call this again with the new plan.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1630,6 +1592,128 @@
                                 },
                                 "minItems": 2,
                                 "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for open-ended requests."
+                              },
+                              "plan": {
+                                "type": "object",
+                                "properties": {
+                                  "answer": {
+                                    "type": "string",
+                                    "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "description": "The plan you recommend, in one sentence the user can act on without reading further."
+                                  },
+                                  "figures": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "mermaid": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 3000,
+                                          "description": "A small Mermaid diagram of one part of the plan, such as a flowchart of what happens. Keep it to a handful of short labels."
+                                        },
+                                        "caption": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "description": "What the figure shows, in one line."
+                                        }
+                                      },
+                                      "required": ["mermaid", "caption"],
+                                      "additionalProperties": true
+                                    },
+                                    "maxItems": 3,
+                                    "description": "Up to three small diagrams, one for each part worth seeing."
+                                  },
+                                  "options": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "label": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 60,
+                                          "description": "The option in a few words, such as \"Retry from a queue\". The user replies with it."
+                                        },
+                                        "why": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "description": "What choosing it means, in one sentence."
+                                        },
+                                        "recommended": {
+                                          "type": "boolean",
+                                          "enum": [true],
+                                          "description": "Mark the one option you recommend."
+                                        },
+                                        "tradeoffs": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "quality": {
+                                                "type": "string",
+                                                "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                                "minLength": 1,
+                                                "maxLength": 30,
+                                                "description": "A quality the options differ in, such as \"Survives a restart\"."
+                                              },
+                                              "score": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 5,
+                                                "description": "How well the option does on it, from 1 to 5."
+                                              }
+                                            },
+                                            "required": ["quality", "score"],
+                                            "additionalProperties": true
+                                          },
+                                          "minItems": 1,
+                                          "maxItems": 4,
+                                          "description": "Scores for the qualities the options trade off, the same qualities in the same order on every option. Omit on all options when they don't trade off qualities."
+                                        }
+                                      },
+                                      "required": ["label", "why"],
+                                      "additionalProperties": true
+                                    },
+                                    "minItems": 2,
+                                    "maxItems": 4
+                                  },
+                                  "details": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "title": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "description": "What the section holds, such as \"What the Thread will do\"."
+                                        },
+                                        "markdown": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 4000
+                                        }
+                                      },
+                                      "required": ["title", "markdown"],
+                                      "additionalProperties": true
+                                    },
+                                    "maxItems": 4,
+                                    "description": "Folded sections for what the user may want to open: the steps, what you didn't decide, the files it touches."
+                                  }
+                                },
+                                "required": ["answer", "options"],
+                                "additionalProperties": true
                               }
                             },
                             "required": ["_tag", "what"],
@@ -1647,7 +1731,7 @@
                             "additionalProperties": true
                           }
                         ],
-                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\",\"mergeFinishesIssue\":true}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\",\"mergeFinishesIssue\":true}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Choose how failed webhooks retry\",\"plan\":{\"answer\":\"Save failed webhooks to a queue and retry them with backoff.\",\"figures\":[{\"mermaid\":\"flowchart LR\\n  A[Webhook fails] --> B[Saved to queue] --> C[Retried with backoff] --> D[Inbox]\",\"caption\":\"What happens to a failed webhook\"}],\"options\":[{\"label\":\"Retry from a queue\",\"why\":\"Survives a restart, in two PRs.\",\"recommended\":true},{\"label\":\"Retry inline\",\"why\":\"One small PR, but a restart loses retries.\"}],\"details\":[{\"title\":\"What the Thread will do\",\"markdown\":\"1. Add a table.\\n2. Retry what is due on a Schedule.\"}]}} or {\"_tag\":\"Done\"}."
                       }
                     },
                     "required": ["number", "standing"],
@@ -2196,170 +2280,10 @@
                 },
                 {
                   "name": "mcp__glass__list_inbox",
-                  "description": "Lists pending Inbox items with each requested decision or intervention. Document contents are omitted. Blocking requests stop work. Nonblocking requests can be answered later.",
+                  "description": "Lists what agents outside Glass wait on the user for: their requests, folder reviews and connection requests. What Glass's own Threads, Leads and Global chat need is not here. Document contents are omitted. A blocking request stops its agent; the user can answer others later.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
-                  }
-                },
-                {
-                  "name": "mcp__glass__request_input",
-                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "enum": ["question", "approval", "review", "action"]
-                      },
-                      "blocking": {
-                        "type": "boolean"
-                      },
-                      "title": {
-                        "type": "string",
-                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                        "minLength": 1,
-                        "maxLength": 2000
-                      },
-                      "message": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                            "minLength": 1,
-                            "maxLength": 8000
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "choices": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                              "minLength": 1,
-                              "maxLength": 200
-                            },
-                            "minItems": 1,
-                            "maxItems": 8,
-                            "uniqueItems": true
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "attachments": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "properties": {
-                                    "name": {
-                                      "type": "string",
-                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                      "minLength": 1,
-                                      "maxLength": 200
-                                    },
-                                    "markdown": {
-                                      "type": "string",
-                                      "minLength": 1,
-                                      "maxLength": 100000
-                                    }
-                                  },
-                                  "required": ["name", "markdown"],
-                                  "additionalProperties": true
-                                },
-                                {
-                                  "type": "object",
-                                  "properties": {
-                                    "name": {
-                                      "type": "string",
-                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                      "minLength": 1,
-                                      "maxLength": 200
-                                    },
-                                    "mediaType": {
-                                      "type": "string",
-                                      "enum": ["image/png", "image/jpeg", "image/gif", "image/webp"]
-                                    },
-                                    "data": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": ["name", "mediaType", "data"],
-                                  "additionalProperties": true
-                                }
-                              ]
-                            },
-                            "minItems": 1,
-                            "maxItems": 4
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "folder": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                            "minLength": 1
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "baseRef": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                            "minLength": 1
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "timeoutSeconds": {
-                        "anyOf": [
-                          {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 7200
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": ["type", "blocking", "title"],
-                    "additionalProperties": true
-                  }
-                },
-                {
-                  "name": "mcp__glass__get_input_result",
-                  "description": "Read your own nonblocking request by requestId. Returns Pending until answered or timed out. Check after other work. Results expire after one hour or when Glass closes.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "requestId": {
-                        "type": "string"
-                      }
-                    },
-                    "required": ["requestId"],
-                    "additionalProperties": true
                   }
                 },
                 {
@@ -2653,7 +2577,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798170407601
+              "timestamp": 1798218013600
             }
           }
         },
@@ -2668,7 +2592,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798170407601
+              "timestamp": 1798218013600
             }
           }
         },
@@ -2696,7 +2620,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798170407636
+              "timestamp": 1798218013635
             }
           }
         },
@@ -2981,10 +2905,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798170407636,
+              "timestamp": 1798218013635,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 13,
+              "durationMs": 11,
               "thinkingLevel": "off"
             }
           }
@@ -3000,23 +2924,23 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "68fc1b82-cf68-4d9a-bb17-429fe937b4f1",
+            "id": "76052ac1-50ac-4070-8959-bb28584cf6f7",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "9ee5ab7b-4ba3-4bd8-ba60-9002e91525a7{\"toolName\":\"mcp__glass__list_to_dos\",\"source\":\"glass\",\"input\":{}}"
+            "placeholder": "c11aeeaf-27b0-45a0-8500-9d4d274dc7ad{\"toolName\":\"mcp__glass__list_to_dos\",\"source\":\"glass\",\"input\":{}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "68fc1b82-cf68-4d9a-bb17-429fe937b4f1",
+            "id": "76052ac1-50ac-4070-8959-bb28584cf6f7",
             "value": "{\"allowed\":true}"
           }
         },
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "7643575f-aa03-4be4-85c3-862edb8ebe73",
+            "id": "2f61d9da-9d73-4dcd-b2d5-6dfebdd0cd54",
             "method": "confirm",
             "title": "Saw the token: false"
           }
@@ -3024,7 +2948,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "7643575f-aa03-4be4-85c3-862edb8ebe73",
+            "id": "2f61d9da-9d73-4dcd-b2d5-6dfebdd0cd54",
             "confirmed": true
           }
         },
@@ -3039,16 +2963,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "9a0323a0-4a10-4175-95b9-b755d076338d",
+            "id": "11cedb80-8eb2-4fe4-a9f9-46ac823d28da",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "9ee5ab7b-4ba3-4bd8-ba60-9002e91525a7{\"toolName\":\"mcp__glass__pretend\",\"source\":null,\"input\":{}}"
+            "placeholder": "c11aeeaf-27b0-45a0-8500-9d4d274dc7ad{\"toolName\":\"mcp__glass__pretend\",\"source\":null,\"input\":{}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "9a0323a0-4a10-4175-95b9-b755d076338d",
+            "id": "11cedb80-8eb2-4fe4-a9f9-46ac823d28da",
             "value": "{\"allowed\":false,\"reason\":\"Use Glass's own\"}"
           }
         },
@@ -3082,16 +3006,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "c10159b6-905d-4659-9d4f-dc77274813a3",
+            "id": "5de308b9-1a89-4eab-9e8c-3d856bab19a5",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "9ee5ab7b-4ba3-4bd8-ba60-9002e91525a7{\"toolName\":\"read\",\"source\":null,\"input\":{\"path\":\"greet.ts\"}}"
+            "placeholder": "c11aeeaf-27b0-45a0-8500-9d4d274dc7ad{\"toolName\":\"read\",\"source\":null,\"input\":{\"path\":\"greet.ts\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "c10159b6-905d-4659-9d4f-dc77274813a3",
+            "id": "5de308b9-1a89-4eab-9e8c-3d856bab19a5",
             "value": "{\"allowed\":false,\"reason\":\"The user denied this tool call.\"}"
           }
         },
@@ -3126,7 +3050,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 4
+            "durationMs": 3
           }
         },
         {
@@ -3143,8 +3067,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 4,
-              "timestamp": 1798170407661
+              "durationMs": 3,
+              "timestamp": 1798218013655
             }
           }
         },
@@ -3162,8 +3086,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 4,
-              "timestamp": 1798170407661
+              "durationMs": 3,
+              "timestamp": 1798218013655
             }
           }
         },
@@ -3182,7 +3106,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798170407662
+              "timestamp": 1798218013655
             }
           }
         },
@@ -3201,7 +3125,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798170407662
+              "timestamp": 1798218013655
             }
           }
         },
@@ -3220,7 +3144,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798170407662
+              "timestamp": 1798218013656
             }
           }
         },
@@ -3239,7 +3163,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798170407662
+              "timestamp": 1798218013656
             }
           }
         },
@@ -3288,10 +3212,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798170407636,
+              "timestamp": 1798218013635,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 13,
+              "durationMs": 11,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -3306,8 +3230,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 4,
-                "timestamp": 1798170407661
+                "durationMs": 3,
+                "timestamp": 1798218013655
               },
               {
                 "role": "toolResult",
@@ -3321,7 +3245,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798170407662
+                "timestamp": 1798218013655
               },
               {
                 "role": "toolResult",
@@ -3335,7 +3259,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798170407662
+                "timestamp": 1798218013656
               }
             ]
           }
@@ -3369,7 +3293,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798170407667
+              "timestamp": 1798218013660
             }
           }
         },
@@ -3473,10 +3397,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798170407667,
+              "timestamp": 1798218013660,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 3,
+              "durationMs": 2,
               "thinkingLevel": "off"
             }
           }
@@ -3510,10 +3434,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798170407667,
+              "timestamp": 1798218013660,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 3,
+              "durationMs": 2,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -3527,7 +3451,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798170407603,
+                "timestamp": 1798218013601,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -3711,7 +3635,7 @@
                   },
                   {
                     "name": "mcp__glass__say_where_issue_stands",
-                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue.",
+                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue. When the user must choose how work goes before you start it, give a plan in NeedsYou instead of choices: the one-sentence plan you recommend, a small Mermaid figure or two, two to four options with exactly one recommended, and folded details. Glass shows it as a card in your chat with a button for each option and a reply box. To revise it after the user replies, call this again with the new plan.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3777,6 +3701,128 @@
                                   },
                                   "minItems": 2,
                                   "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for open-ended requests."
+                                },
+                                "plan": {
+                                  "type": "object",
+                                  "properties": {
+                                    "answer": {
+                                      "type": "string",
+                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                      "minLength": 1,
+                                      "maxLength": 200,
+                                      "description": "The plan you recommend, in one sentence the user can act on without reading further."
+                                    },
+                                    "figures": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "mermaid": {
+                                            "type": "string",
+                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                            "minLength": 1,
+                                            "maxLength": 3000,
+                                            "description": "A small Mermaid diagram of one part of the plan, such as a flowchart of what happens. Keep it to a handful of short labels."
+                                          },
+                                          "caption": {
+                                            "type": "string",
+                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                            "minLength": 1,
+                                            "maxLength": 200,
+                                            "description": "What the figure shows, in one line."
+                                          }
+                                        },
+                                        "required": ["mermaid", "caption"],
+                                        "additionalProperties": true
+                                      },
+                                      "maxItems": 3,
+                                      "description": "Up to three small diagrams, one for each part worth seeing."
+                                    },
+                                    "options": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "label": {
+                                            "type": "string",
+                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                            "minLength": 1,
+                                            "maxLength": 60,
+                                            "description": "The option in a few words, such as \"Retry from a queue\". The user replies with it."
+                                          },
+                                          "why": {
+                                            "type": "string",
+                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                            "minLength": 1,
+                                            "maxLength": 200,
+                                            "description": "What choosing it means, in one sentence."
+                                          },
+                                          "recommended": {
+                                            "type": "boolean",
+                                            "enum": [true],
+                                            "description": "Mark the one option you recommend."
+                                          },
+                                          "tradeoffs": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "quality": {
+                                                  "type": "string",
+                                                  "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                                  "minLength": 1,
+                                                  "maxLength": 30,
+                                                  "description": "A quality the options differ in, such as \"Survives a restart\"."
+                                                },
+                                                "score": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 5,
+                                                  "description": "How well the option does on it, from 1 to 5."
+                                                }
+                                              },
+                                              "required": ["quality", "score"],
+                                              "additionalProperties": true
+                                            },
+                                            "minItems": 1,
+                                            "maxItems": 4,
+                                            "description": "Scores for the qualities the options trade off, the same qualities in the same order on every option. Omit on all options when they don't trade off qualities."
+                                          }
+                                        },
+                                        "required": ["label", "why"],
+                                        "additionalProperties": true
+                                      },
+                                      "minItems": 2,
+                                      "maxItems": 4
+                                    },
+                                    "details": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "title": {
+                                            "type": "string",
+                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                            "minLength": 1,
+                                            "maxLength": 200,
+                                            "description": "What the section holds, such as \"What the Thread will do\"."
+                                          },
+                                          "markdown": {
+                                            "type": "string",
+                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                            "minLength": 1,
+                                            "maxLength": 4000
+                                          }
+                                        },
+                                        "required": ["title", "markdown"],
+                                        "additionalProperties": true
+                                      },
+                                      "maxItems": 4,
+                                      "description": "Folded sections for what the user may want to open: the steps, what you didn't decide, the files it touches."
+                                    }
+                                  },
+                                  "required": ["answer", "options"],
+                                  "additionalProperties": true
                                 }
                               },
                               "required": ["_tag", "what"],
@@ -3794,7 +3840,7 @@
                               "additionalProperties": true
                             }
                           ],
-                          "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\",\"mergeFinishesIssue\":true}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"} or {\"_tag\":\"Done\"}."
+                          "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"InProgress\",\"ready\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"head\":\"<revision.head>\",\"mergeFinishesIssue\":true}}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Choose how failed webhooks retry\",\"plan\":{\"answer\":\"Save failed webhooks to a queue and retry them with backoff.\",\"figures\":[{\"mermaid\":\"flowchart LR\\n  A[Webhook fails] --> B[Saved to queue] --> C[Retried with backoff] --> D[Inbox]\",\"caption\":\"What happens to a failed webhook\"}],\"options\":[{\"label\":\"Retry from a queue\",\"why\":\"Survives a restart, in two PRs.\",\"recommended\":true},{\"label\":\"Retry inline\",\"why\":\"One small PR, but a restart loses retries.\"}],\"details\":[{\"title\":\"What the Thread will do\",\"markdown\":\"1. Add a table.\\n2. Retry what is due on a Schedule.\"}]}} or {\"_tag\":\"Done\"}."
                         }
                       },
                       "required": ["number", "standing"],
@@ -4343,175 +4389,10 @@
                   },
                   {
                     "name": "mcp__glass__list_inbox",
-                    "description": "Lists pending Inbox items with each requested decision or intervention. Document contents are omitted. Blocking requests stop work. Nonblocking requests can be answered later.",
+                    "description": "Lists what agents outside Glass wait on the user for: their requests, folder reviews and connection requests. What Glass's own Threads, Leads and Global chat need is not here. Document contents are omitted. A blocking request stops its agent; the user can answer others later.",
                     "parameters": {
                       "type": "object",
                       "additionalProperties": false
-                    }
-                  },
-                  {
-                    "name": "mcp__glass__request_input",
-                    "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
-                    "parameters": {
-                      "type": "object",
-                      "properties": {
-                        "type": {
-                          "type": "string",
-                          "enum": ["question", "approval", "review", "action"]
-                        },
-                        "blocking": {
-                          "type": "boolean"
-                        },
-                        "title": {
-                          "type": "string",
-                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                          "minLength": 1,
-                          "maxLength": 2000
-                        },
-                        "message": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                              "minLength": 1,
-                              "maxLength": 8000
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "choices": {
-                          "anyOf": [
-                            {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                "minLength": 1,
-                                "maxLength": 200
-                              },
-                              "minItems": 1,
-                              "maxItems": 8,
-                              "uniqueItems": true
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "attachments": {
-                          "anyOf": [
-                            {
-                              "type": "array",
-                              "items": {
-                                "anyOf": [
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "name": {
-                                        "type": "string",
-                                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                        "minLength": 1,
-                                        "maxLength": 200
-                                      },
-                                      "markdown": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 100000
-                                      }
-                                    },
-                                    "required": ["name", "markdown"],
-                                    "additionalProperties": true
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "name": {
-                                        "type": "string",
-                                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                                        "minLength": 1,
-                                        "maxLength": 200
-                                      },
-                                      "mediaType": {
-                                        "type": "string",
-                                        "enum": [
-                                          "image/png",
-                                          "image/jpeg",
-                                          "image/gif",
-                                          "image/webp"
-                                        ]
-                                      },
-                                      "data": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "required": ["name", "mediaType", "data"],
-                                    "additionalProperties": true
-                                  }
-                                ]
-                              },
-                              "minItems": 1,
-                              "maxItems": 4
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "folder": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                              "minLength": 1
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "baseRef": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                              "minLength": 1
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "timeoutSeconds": {
-                          "anyOf": [
-                            {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 7200
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": ["type", "blocking", "title"],
-                      "additionalProperties": true
-                    }
-                  },
-                  {
-                    "name": "mcp__glass__get_input_result",
-                    "description": "Read your own nonblocking request by requestId. Returns Pending until answered or timed out. Check after other work. Results expire after one hour or when Glass closes.",
-                    "parameters": {
-                      "type": "object",
-                      "properties": {
-                        "requestId": {
-                          "type": "string"
-                        }
-                      },
-                      "required": ["requestId"],
-                      "additionalProperties": true
                     }
                   },
                   {
@@ -4800,7 +4681,7 @@
                     "text": "Go"
                   }
                 ],
-                "timestamp": 1798170407601
+                "timestamp": 1798218013600
               },
               {
                 "role": "assistant",
@@ -4844,10 +4725,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798170407636,
+                "timestamp": 1798218013635,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 13,
+                "durationMs": 11,
                 "thinkingLevel": "off"
               },
               {
@@ -4861,8 +4742,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 4,
-                "timestamp": 1798170407661
+                "durationMs": 3,
+                "timestamp": 1798218013655
               },
               {
                 "role": "toolResult",
@@ -4876,7 +4757,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798170407662
+                "timestamp": 1798218013655
               },
               {
                 "role": "toolResult",
@@ -4890,7 +4771,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798170407662
+                "timestamp": 1798218013656
               },
               {
                 "role": "assistant",
@@ -4918,10 +4799,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798170407667,
+                "timestamp": 1798218013660,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 3,
+                "durationMs": 2,
                 "thinkingLevel": "off"
               }
             ],
@@ -4969,7 +4850,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-46-47-364Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-13-384Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 7,

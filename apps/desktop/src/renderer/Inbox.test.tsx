@@ -1,31 +1,13 @@
 // @vitest-environment happy-dom
 import {
-  AllowRequest,
   InputAnswered,
   InputResult,
   CheckInApproved,
   CheckInResult,
-  emptyTranscript,
-  InboxGlobalChat,
-  InboxIssue,
-  type InboxItems,
-  InboxThread,
-  Issue,
-  IssueNeedsYou,
-  IssueStanding,
   LineNote,
-  PermissionRequestPart,
-  Report,
-  TextPart,
-  Thread,
-  TranscriptSnapshot,
-  type Turn,
-  TurnFailed,
-  WaitingRequests,
 } from "@glass/contracts"
-import { cleanup, screen, waitFor, within } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
-import { Cause, DateTime, Deferred, Effect, Exit, Predicate, Stream, SubscriptionRef } from "effect"
+import { screen, waitFor, within } from "@testing-library/react"
+import { Cause, Deferred, Effect, Exit, Stream } from "effect"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vite-plus/test"
@@ -37,27 +19,12 @@ import {
   checkIn,
   signIn,
 } from "../../../server/test/desktopTests"
-import { turnEvents, thread, threadFields } from "../../test/thread"
 import { mount, pixel } from "../../test/threadApp"
-import {
-  combined,
-  GlassHome,
-  type Handlers,
-  run,
-  seedIssues,
-  seedReport,
-  seedThreadHead,
-  seedThreads,
-  seedTranscript,
-  type TestBackend,
-} from "../../test/testBackend"
+import { GlassHome, run } from "../../test/testBackend"
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
-
-const ago = (parts: Partial<DateTime.DateTime.PartsForMath>) =>
-  DateTime.subtract(DateTime.nowUnsafe(), parts)
 
 const articleOf = (name: string) => {
   const article = screen.getByRole("heading", { name }).closest("article")
@@ -66,152 +33,6 @@ const articleOf = (name: string) => {
 
   return article
 }
-
-const laterThread = new Thread({ ...threadFields, id: "agent-2", name: "agent/quiet-lynx" })
-
-const bashRequest = PermissionRequestPart.make({
-  requestId: "bash-1",
-  toolName: "Bash",
-  inputSummary: "pnpm test",
-  input: '{ "command": "pnpm test" }',
-  status: "waiting",
-  reason: null,
-})
-
-const laterRequest = PermissionRequestPart.make({ ...bashRequest, requestId: "bash-2" })
-
-const seeded = (threads: ReadonlyArray<Thread>) =>
-  seedThreads(threads.filter(({ id }) => id !== thread.id))
-
-const waitingOn = (
-  asker: Thread,
-  request: typeof PermissionRequestPart.Type,
-  since: DateTime.Utc,
-) =>
-  InboxThread.make({
-    thread: asker,
-    reasons: [WaitingRequests.make({ requests: [request] })],
-    since,
-  })
-
-const runningTurn = (request: typeof PermissionRequestPart.Type): Turn => ({
-  id: "turn-1",
-  message: "Run the tests",
-  images: [],
-  context: null,
-  feedback: [],
-  sentAt: ago({ days: 2 }),
-  parts: [request],
-  ended: null,
-})
-
-const failedTurn = (
-  finisher: Thread,
-  endedAt: DateTime.Utc,
-  replies: ReadonlyArray<string> = ["Fixed and tested."],
-): TestBackend => ({
-  seed: Effect.andThen(
-    seeded([finisher]),
-    seedTranscript(
-      finisher.id,
-      replies.flatMap((reply, index) =>
-        turnEvents({
-          id: `${finisher.id}-turn-${index}`,
-          message: `Message ${index}`,
-          context: null,
-          sentAt: ago({ days: 2 }),
-          parts: [TextPart.make({ text: reply })],
-          ended: {
-            at: index === replies.length - 1 ? endedAt : ago({ minutes: 9 }),
-            ending: TurnFailed.make({ reason: "Connection lost" }),
-          },
-        }),
-      ),
-    ),
-  ),
-})
-
-const desktopLead = new Thread({
-  ...threadFields,
-  id: "lead-1",
-  name: "Desktop",
-  lead: { mark: "compass" },
-})
-
-const serverLead = new Thread({
-  ...threadFields,
-  id: "lead-2",
-  name: "Server",
-  lead: { mark: "anchor" },
-})
-
-const editingThread = new Thread({
-  ...threadFields,
-  id: "editing-1",
-  name: "agent/schedule-note",
-  startedBy: desktopLead.id,
-  issue: 2,
-})
-
-const filed = (
-  lead: Thread,
-  number: number,
-  title: string,
-  standing: IssueStanding,
-  changedAt: DateTime.Utc,
-) =>
-  new Issue({
-    leadId: lead.id,
-    number,
-    title,
-    description: `${title}, as the user asked.`,
-    standing,
-    pullRequests: [],
-    changedAt,
-  })
-
-const editingIssue = filed(
-  desktopLead,
-  2,
-  "Edit a Schedule's note",
-  IssueNeedsYou.make({ what: "Ready for review" }),
-  ago({ hours: 3 }),
-)
-
-const restartIssue = filed(
-  serverLead,
-  1,
-  "Keep Schedules across a restart",
-  IssueNeedsYou.make({ what: "Pick a default time" }),
-  ago({ hours: 1 }),
-)
-
-const leading = (
-  issues: ReadonlyArray<Issue>,
-  workers: ReadonlyArray<Thread> = [],
-): TestBackend => ({
-  seed: Effect.andThen(seedThreads([desktopLead, serverLead, ...workers]), seedIssues(issues)),
-})
-
-const reported = (
-  reporter: Thread,
-  head: { readonly commit: string; readonly changed: boolean },
-  report: Report | null,
-): TestBackend => ({
-  seed: Effect.andThen(
-    seedThreadHead(reporter.id, head),
-    report === null ? Effect.void : seedReport(reporter.id, report),
-  ),
-})
-
-const greetingReport = (unchecked: Report["unchecked"]) =>
-  new Report({
-    changed: "The greeting names the user.",
-    checked: [{ claim: "It greets Ada by name.", how: "Ran the greeter." }],
-    unchecked,
-    commit: "a1b2c3d4e5",
-    writtenAt: ago({ minutes: 3 }),
-  })
 
 const changedFolder = (name: string) =>
   Effect.map(GlassHome, ({ directory }) => {
@@ -230,7 +51,7 @@ it("keeps a loading Inbox from reading as empty", async () => {
   await user.click(screen.getByRole("link", { name: "Inbox" }))
 
   expect(await screen.findByText("Loading…")).toBeTruthy()
-  expect(screen.queryByText("Nothing needs you right now.")).toBeNull()
+  expect(screen.queryByText("No outside agent is waiting on you.")).toBeNull()
   expect(screen.getByRole("heading", { name: "Inbox" }).textContent).not.toContain("0")
 })
 
@@ -247,147 +68,15 @@ it("shows a failed Inbox as a failure, not as empty", async () => {
   const inbox = within(await screen.findByRole("main", { name: "Inbox" }))
   expect((await inbox.findByRole("alert")).textContent).toContain("Something went wrong in Glass")
   expect(inbox.getByRole("button", { name: "Retry" })).toBeTruthy()
-  expect(screen.queryByText("Nothing needs you right now.")).toBeNull()
+  expect(screen.queryByText("No outside agent is waiting on you.")).toBeNull()
   expect(screen.queryByRole("heading", { name: "Inbox 0" })).toBeNull()
 })
 
-it("works a failed Thread from the Inbox: reads its latest reply, replies, or marks it done", async () => {
-  const sent: Array<string> = []
-
-  const { user } = mount(
-    combined(
-      failedTurn(thread, ago({ minutes: 2 }), ["It's in greet.ts.", "Fixed and tested."]),
-      failedTurn(laterThread, ago({ minutes: 1 })),
-      { handlers: { SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)) } },
-    ),
-    "/inbox",
-  )
-
-  await screen.findByRole("heading", { name: thread.name })
-  const detail = articleOf(thread.name)
-  expect(await within(detail).findByText("Fixed and tested.")).toBeTruthy()
-  expect(within(detail).queryByText("It's in greet.ts.")).toBeNull()
-
-  await user.click(within(detail).getByRole("button", { name: "Show earlier Turns" }))
-  expect(within(detail).getByText("It's in greet.ts.")).toBeTruthy()
-
-  await user.type(within(detail).getByRole("textbox", { name: "Reply" }), "Open a PR{Enter}")
-  await waitFor(() => expect(sent).toEqual(["Open a PR"]))
-
-  await user.click(within(detail).getByRole("button", { name: "Done" }))
-  expect(await screen.findByRole("heading", { name: laterThread.name })).toBeTruthy()
-  expect(screen.queryByRole("option", { name: /agent\/swift-otter/ })).toBeNull()
-
-  await user.keyboard("e")
-  expect(await screen.findAllByText("Nothing needs you right now.")).not.toHaveLength(0)
-})
-
-it("keeps the remaining request's draft when a sibling leaves the Inbox", async () => {
-  const first = InboxThread.make({
-    thread,
-    reasons: [WaitingRequests.make({ requests: [bashRequest, laterRequest] })],
-    since: ago({ hours: 2 }),
-  })
-
-  const inbox = Effect.runSync(
-    SubscriptionRef.make<InboxItems>([
-      first,
-      waitingOn(laterThread, bashRequest, ago({ minutes: 5 })),
-    ]),
-  )
-
-  const { user } = mount(
-    {
-      seed: seeded([laterThread]),
-      handlers: {
-        WatchInbox: () => SubscriptionRef.changes(inbox),
-        WatchTranscript: ({ threadId }) =>
-          Stream.make(
-            TranscriptSnapshot.make({
-              ...emptyTranscript,
-              turns: [runningTurn(threadId === thread.id ? laterRequest : bashRequest)],
-            }),
-          ),
-      },
-    },
-    "/inbox",
-  )
-
-  const label = { name: "Why not? (optional)" }
-  await user.type(await screen.findByRole("textbox", label), "Run locally")
-  await user.click(screen.getByRole("button", { name: "Next request" }))
-  await screen.findByRole("heading", { name: laterThread.name })
-  expect(await screen.findByRole("textbox", label)).toHaveProperty("value", "")
-  await run(SubscriptionRef.set(inbox, [waitingOn(thread, laterRequest, ago({ hours: 1 }))]))
-  await screen.findByRole("heading", { name: thread.name })
-  expect(await screen.findByRole("textbox", label)).toHaveProperty("value", "Run locally")
-})
-
-it("answers a permission in the detail pane or with a, selecting the next item when that one leaves", async () => {
-  const answers: Array<Parameters<Handlers["AnswerRequest"]>[0]> = []
-
-  const inbox = Effect.runSync(
-    SubscriptionRef.make<InboxItems>([
-      waitingOn(thread, bashRequest, ago({ days: 2 })),
-      waitingOn(laterThread, laterRequest, ago({ hours: 1 })),
-    ]),
-  )
-
-  const turns = new Map([
-    [thread.id, [runningTurn(bashRequest)]],
-    [laterThread.id, [runningTurn(laterRequest)]],
-  ])
-
-  const { user } = mount(
-    {
-      seed: seeded([laterThread]),
-      handlers: {
-        WatchInbox: () => SubscriptionRef.changes(inbox),
-        WatchTranscript: ({ threadId }) =>
-          Stream.make(
-            TranscriptSnapshot.make({
-              ...emptyTranscript,
-              turns: turns.get(threadId) ?? [],
-            }),
-          ),
-        AnswerRequest: (payload) =>
-          Effect.sync(() => void answers.push(payload)).pipe(
-            Effect.andThen(
-              SubscriptionRef.update(inbox, (items) =>
-                items.filter(
-                  (item) =>
-                    !(Predicate.isTagged(item, "Thread") && item.thread.id === payload.threadId),
-                ),
-              ),
-            ),
-          ),
-      },
-    },
-    "/inbox",
-  )
-
-  await screen.findByRole("heading", { name: thread.name })
-  await user.click(await within(articleOf(thread.name)).findByRole("button", { name: "Allow" }))
-
-  const laterRow = await screen.findByRole("option", { name: /agent\/quiet-lynx/ })
-  expect(await screen.findByRole("heading", { name: "agent/quiet-lynx" })).toBeTruthy()
-  expect(screen.queryByRole("option", { name: /agent\/swift-otter/ })).toBeNull()
-  expect(laterRow.getAttribute("aria-selected")).toBe("true")
-
-  await user.keyboard("a")
-  await waitFor(() =>
-    expect(answers).toEqual([
-      { threadId: thread.id, requestId: "bash-1", answer: AllowRequest.make({}) },
-      { threadId: laterThread.id, requestId: "bash-2", answer: AllowRequest.make({}) },
-    ]),
-  )
-})
-
-it("approves an Outside agent request in Waiting on you", async () => {
+it("approves an Outside agent request", async () => {
   const { user, call } = mount({}, "/inbox")
   const asked = await call((client) => askToConnect(client))
 
-  const waiting = await screen.findByRole("region", { name: "Waiting on you" })
+  const waiting = await screen.findByRole("listbox", { name: "Requests" })
   expect(within(waiting).getByRole("option", { name: /Claude Code wants to connect/ })).toBeTruthy()
   expect(within(waiting).getByText("Sends the approval to 127.0.0.1:53682")).toBeTruthy()
 
@@ -395,7 +84,7 @@ it("approves an Outside agent request in Waiting on you", async () => {
     within(articleOf("Claude Code wants to connect")).getByRole("button", { name: "Approve" }),
   )
 
-  expect(await screen.findAllByText("Nothing needs you right now.")).not.toHaveLength(0)
+  expect(await screen.findByText("No outside agent is waiting on you.")).toBeTruthy()
   expect((await run(asked.decision)).status).toBe(302)
 })
 
@@ -434,7 +123,7 @@ it("opens a Check-in's changes on their own page and approves them, with the not
     "/inbox",
   )
 
-  const waiting = await screen.findByRole("region", { name: "Stopped on you" })
+  const waiting = await screen.findByRole("listbox", { name: "Requests" })
   expect(within(waiting).getByRole("option", { name: /Retry three times/ })).toBeTruthy()
 
   const pane = within(articleOf("Retry three times"))
@@ -493,7 +182,7 @@ it.skipIf(process.platform === "win32")(
       "/inbox",
     )
 
-    const waiting = await screen.findByRole("region", { name: "Stopped on you" })
+    const waiting = await screen.findByRole("listbox", { name: "Requests" })
     expect(within(waiting).getByRole("option", { name: /Retry three times/ })).toBeTruthy()
     expect(bringToFront).not.toHaveBeenCalled()
 
@@ -576,7 +265,7 @@ it("keeps a nonblocking design review pending until the user sends a decision", 
     "/inbox",
   )
 
-  const waiting = await screen.findByRole("listbox", { name: "Waiting on you" })
+  const waiting = await screen.findByRole("listbox", { name: "Requests" })
   expect(within(waiting).getByText(title)).toBeDefined()
   const pane = within(articleOf(title))
   await pane.findByRole("heading", { name: "Backoff" })
@@ -594,218 +283,34 @@ it("keeps a nonblocking design review pending until the user sends a decision", 
   await waitFor(() => expect(screen.queryByRole("heading", { name: title })).toBeNull())
 })
 
-it("counts what waits in the Inbox on its link from another area, and dots Threads while a Thread waits", async () => {
-  const endedAt = ago({ minutes: 2 })
-
-  const { call } = mount(failedTurn(thread, endedAt), "/to-dos")
-
-  await screen.findByRole("link", { name: "Inbox", description: "1 waiting" })
-  expect(screen.queryByRole("link", { name: "Dashboard", description: /waiting/ })).toBeNull()
-  expect(
-    await screen.findByRole("link", { name: "Threads", description: "Needs you" }),
-  ).toBeTruthy()
-
-  await call((client) => client.MarkTurnSeen({ threadId: thread.id, endedAt }))
-
-  await waitFor(() =>
-    expect(screen.queryByRole("link", { name: "Inbox", description: /waiting/ })).toBeNull(),
-  )
-  await waitFor(() => expect(screen.getByRole("link", { name: "Threads" }).textContent).toBe(""))
-})
-
-it("dots Threads for a Lead's Issue, and the closed Global chat while it waits on you", async () => {
-  const issue = InboxIssue.make({
-    lead: { id: desktopLead.id, name: desktopLead.name, mark: "compass" },
-    number: editingIssue.number,
-    title: editingIssue.title,
-    description: editingIssue.description,
-    reason: IssueNeedsYou.make({ what: "Ready for review" }),
-    since: editingIssue.changedAt,
-  })
-
-  const waitingChat = InboxGlobalChat.make({ requests: [bashRequest], since: ago({ minutes: 1 }) })
-
-  const inbox = await run(SubscriptionRef.make<InboxItems>([issue]))
-
+it("counts what waits on its link from another area, and moves through it with the arrow keys, Home and End", async () => {
   const { user } = mount(
-    { handlers: { WatchInbox: () => SubscriptionRef.changes(inbox) } },
+    {
+      setup: (client) =>
+        Effect.gen(function* () {
+          const signedIn = yield* signIn(client)
+          yield* askUser(client, signedIn, "Which branch?")
+          yield* askUser(client, signedIn, "Which release?")
+        }),
+    },
     "/to-dos",
   )
 
-  await screen.findByRole("link", { name: "Threads", description: "Needs you" })
-  expect(screen.queryByText("Waiting on you")).toBeNull()
+  await user.click(await screen.findByRole("link", { name: "Inbox", description: "2 waiting" }))
 
-  await run(SubscriptionRef.set(inbox, [waitingChat]))
-
-  const chat = await screen.findByRole("button", {
-    name: "Global chat",
-    description: "Waiting on you",
-  })
-
-  expect(screen.queryByText("Needs you")).toBeNull()
-
-  await user.click(chat)
-  await waitFor(() => expect(within(chat).queryByText("Waiting on you")).toBeNull())
-})
-
-it("moves through a group with the arrow keys, Home and End, opening each item", async () => {
-  const { user } = mount(leading([editingIssue, restartIssue], [editingThread]), "/inbox")
-
-  const decisions = within(await screen.findByRole("listbox", { name: "Stopped on you" }))
-  const first = await decisions.findByRole("option", { name: /Edit a Schedule's note/ })
-  const last = await decisions.findByRole("option", { name: /Keep Schedules across a restart/ })
+  const requests = within(await screen.findByRole("listbox", { name: "Requests" }))
+  const first = requests.getByRole("option", { name: /Which branch/ })
+  const last = requests.getByRole("option", { name: /Which release/ })
   await user.click(first)
 
   await user.keyboard("{ArrowDown}")
   expect(last.getAttribute("aria-selected")).toBe("true")
   expect(document.activeElement).toBe(last)
-  expect(screen.getByRole("heading", { name: "Keep Schedules across a restart" })).toBeTruthy()
+  expect(screen.getByRole("heading", { name: "Which release?" })).toBeTruthy()
 
   await user.keyboard("{Home}")
   expect(first.getAttribute("aria-selected")).toBe("true")
 
   await user.keyboard("{End}")
   expect(last.getAttribute("aria-selected")).toBe("true")
-})
-
-const asksForTime = (lead: Thread, number: number, title: string, since: DateTime.Utc) =>
-  InboxIssue.make({
-    lead: { id: lead.id, name: lead.name, mark: "compass" },
-    number,
-    title,
-    description: `${title}, as the user asked.`,
-    reason: IssueNeedsYou.make({ what: "Pick a time" }),
-    since,
-  })
-
-it("keeps a half-typed answer to an Issue while stepping or when its Lead rewords it, and sends it to the Issue's own Lead", async () => {
-  const messages: string[] = []
-
-  const other = asksForTime(serverLead, 1, "Keep Schedules across a restart", ago({ hours: 1 }))
-
-  const inbox = Effect.runSync(
-    SubscriptionRef.make<InboxItems>([
-      asksForTime(desktopLead, 2, "Edit a Schedule's note", ago({ hours: 3 })),
-      other,
-    ]),
-  )
-
-  const { user } = mount(
-    combined(leading([]), {
-      handlers: {
-        WatchInbox: () => SubscriptionRef.changes(inbox),
-        SendMessage: ({ threadId, message }) =>
-          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
-      },
-    }),
-    "/inbox",
-  )
-
-  const answer = { name: "Your answer" }
-  await user.click(await screen.findByRole("option", { name: /Edit a Schedule's note/ }))
-  await user.type(screen.getByRole("textbox", answer), "Ask me at noon")
-  await user.click(screen.getByRole("option", { name: /Keep Schedules across a restart/ }))
-  expect(screen.getByRole("textbox", answer)).toHaveProperty("value", "")
-  await user.click(screen.getByRole("option", { name: /Edit a Schedule's note/ }))
-
-  const reworded = asksForTime(desktopLead, 2, "Reword a Schedule's note", ago({ minutes: 1 }))
-  await run(SubscriptionRef.set(inbox, [reworded, other]))
-  await screen.findByRole("heading", { name: reworded.title })
-  await user.type(screen.getByRole("textbox", answer), "{Enter}")
-  await waitFor(() => expect(messages).toEqual(["lead-1 For Issue 2: Ask me at noon"]))
-})
-
-it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", async () => {
-  const { user } = mount(leading([editingIssue], [editingThread]), `/threads/${desktopLead.id}`)
-
-  await user.click(await screen.findByRole("button", { name: "Close Lead" }))
-  await user.click(screen.getByRole("link", { name: "Inbox" }))
-
-  const leads = await screen.findByRole("region", { name: "Stopped on you" })
-  await user.click(within(leads).getByRole("option", { name: /Edit a Schedule's note/ }))
-
-  const detail = articleOf("Edit a Schedule's note")
-  expect(within(detail).getByText(editingIssue.description)).toBeTruthy()
-  expect(
-    await within(detail).findByRole("link", { name: `${editingThread.name}, Finished` }),
-  ).toBeTruthy()
-
-  await user.click(within(detail).getByRole("button", { name: "Open Desktop at this Issue" }))
-
-  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${desktopLead.id}`))
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  expect(
-    await within(pane).findByRole("article", {
-      name: "Issue 2: Edit a Schedule's note",
-    }),
-  ).toBeTruthy()
-})
-
-const reportOf = async (head: string, report: Report | null) => {
-  mount(
-    combined(
-      failedTurn(thread, ago({ minutes: 2 })),
-      reported(thread, { commit: head, changed: true }, report),
-    ),
-    "/inbox",
-  )
-  await screen.findByRole("heading", { name: thread.name })
-
-  await userEvent.click(
-    await within(articleOf(thread.name)).findByRole("button", { name: /Report|No Report/ }),
-  )
-
-  return within(await screen.findByRole("region", { name: "Report" }))
-}
-
-it("leads a failed Thread's Report with what changed, then what it did not check, and marks it outdated once the branch moved on", async () => {
-  const report = await reportOf(
-    "f00ba12345",
-    greetingReport([{ claim: "Names with accents.", why: "No test data has one." }]),
-  )
-
-  const heading = report.getByRole("heading")
-  expect(heading.textContent).toBe("1 thing not checked")
-  expect(
-    report.getByText("The greeting names the user.").compareDocumentPosition(heading) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy()
-  expect(report.getByText("Outdated: written before the branch's latest commits.")).toBeTruthy()
-  expect(report.getByRole("list", { name: "Not checked" }).textContent).toBe(
-    "Names with accents.No test data has one.",
-  )
-  expect(report.getByText(/^Report at/).textContent).toBe("Report at a1b2c3d · 3m")
-})
-
-it("folds away what the agent checked until you open it", async () => {
-  const report = await reportOf("a1b2c3d4e5", greetingReport([]))
-
-  expect(report.getByRole("heading").textContent).toBe("No gaps flagged")
-  expect(report.queryByRole("list", { name: "Not checked" })).toBeNull()
-  expect(report.queryByText(/Outdated/)).toBeNull()
-  expect(report.queryByRole("list", { name: "Checked" })).toBeNull()
-
-  await userEvent.click(report.getByRole("button", { name: "What the agent checked (1)" }))
-
-  expect(report.getByRole("list", { name: "Checked" }).textContent).toBe(
-    "It greets Ada by name.Ran the greeter.",
-  )
-})
-
-it("says when a Thread with changes finished without a Report, and shows none for a Thread without changes", async () => {
-  const report = await reportOf("a1b2c3d4e5", null)
-
-  expect(report.getByRole("heading").textContent).toBe("No Report")
-  expect(report.getByText("The agent changed files without writing one.")).toBeTruthy()
-
-  cleanup()
-  mount(
-    combined(
-      failedTurn(thread, ago({ minutes: 2 })),
-      reported(thread, { commit: "a1b2c3d4e5", changed: false }, null),
-    ),
-    "/inbox",
-  )
-  await screen.findByRole("heading", { name: thread.name })
-  expect(within(articleOf(thread.name)).queryByRole("button", { name: /Report/ })).toBeNull()
 })

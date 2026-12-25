@@ -7,7 +7,12 @@ import {
   AgentModels,
   AgentReviewFinishedEvent,
   AgentReviewSubject,
+  IssueStalled,
   LoggedEvent,
+  NeedsYouGlobalChat,
+  NeedsYouIssue,
+  type NeedsYouItems,
+  NeedsYouThread,
   PullRequestOpened,
   PullRequestRef,
   ReplySent,
@@ -18,17 +23,18 @@ import {
   Update,
 } from "@glass/contracts"
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Effect } from "effect"
+import { DateTime, Effect, SubscriptionRef } from "effect"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 import { RECENT_TURNS } from "../../../server/test/desktopTests"
 import { openReview } from "../../test/finishReview"
-import { turnEvents } from "../../test/thread"
+import { thread, turnEvents } from "../../test/thread"
 import { usableHarnesses } from "../../test/threadApp"
 import { base, diff } from "../../test/pullRequests"
 import {
   FakeGitHub,
   hold,
   next,
+  run,
   seedActivity,
   seedGlobalChatSession,
   seedTranscript,
@@ -438,4 +444,49 @@ it("marks the rail while a Global chat reply is unseen, and shows an Update abou
   expect(within(chat).getByText("Agent review on octo-org/glass#42: finished")).toBeTruthy()
   await waitFor(() => expect(within(rail).queryByText("Unread reply")).toBeNull())
   expect(seen.map(({ endedAt }) => DateTime.formatIso(endedAt))).toEqual([DateTime.formatIso(at)])
+})
+
+it("dots Threads while a Thread or a Lead's Issue needs you, and the closed Global chat while it waits on you", async () => {
+  const at = DateTime.makeUnsafe("2026-11-05T12:00:00Z")
+
+  const failed = NeedsYouThread.make({ thread, requests: [], since: at })
+
+  const stalled = NeedsYouIssue.make({
+    lead: { id: "lead-1", name: "Desktop" },
+    number: 2,
+    title: "Edit a Schedule's note",
+    reason: IssueStalled.make({}),
+    since: at,
+  })
+
+  const needsYou = await run(SubscriptionRef.make<NeedsYouItems>([failed]))
+
+  const { user } = mount({
+    handlers: {
+      WatchHarnesses: noModels,
+      WatchNeedsYou: () => SubscriptionRef.changes(needsYou),
+    },
+  })
+
+  const dotted = { name: "Threads", description: "Needs you" }
+  await screen.findByRole("link", dotted)
+  expect(screen.getByRole("link", { name: "Inbox" }).textContent).toBe("")
+
+  await run(SubscriptionRef.set(needsYou, []))
+  await waitFor(() => expect(screen.queryByRole("link", dotted)).toBeNull())
+
+  await run(SubscriptionRef.set(needsYou, [stalled]))
+  await screen.findByRole("link", dotted)
+
+  await run(SubscriptionRef.set(needsYou, [NeedsYouGlobalChat.make({})]))
+
+  const chat = await screen.findByRole("button", {
+    name: "Global chat",
+    description: "Waiting on you",
+  })
+
+  expect(screen.queryByRole("link", dotted)).toBeNull()
+
+  await user.click(chat)
+  await waitFor(() => expect(within(chat).queryByText("Waiting on you")).toBeNull())
 })

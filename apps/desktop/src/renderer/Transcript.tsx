@@ -18,7 +18,7 @@ import {
   SquareTerminal,
   Unplug,
 } from "lucide-react"
-import { memo, type ReactNode, use, useCallback, useMemo, useState } from "react"
+import { memo, type ReactNode, use, useCallback, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Message, MessageContent, MessageGroup } from "@/components/ui/message"
 import {
@@ -73,14 +73,9 @@ export function Transcript(props: {
   setup?: SetupRun | null
   above?: ReactNode
   lead?: LeadThread | null
-  latestOnly?: boolean
-  waitingInInbox?: boolean
   narrow?: boolean
 }) {
-  const [revealed, setRevealed] = useState(!props.latestOnly)
   const chains = useMemo(() => chainsOf(props.turns), [props.turns])
-  const many = chains.length > 1 || props.earlierTurns > 0
-  const collapsed = !revealed && many
   const background = use(InBackground)
   const backgroundCallsAtom = use(BackgroundToolCalls)
 
@@ -89,8 +84,7 @@ export function Transcript(props: {
   )
 
   const isShown = useIsShown()
-  const shown = collapsed ? chains.slice(-1) : chains
-  const rows = transcriptRows(shown, props.lead, backgroundCalls, isShown)
+  const rows = transcriptRows(chains, props.lead, backgroundCalls, isShown)
   const before = props.turns[0]?.id
   const { onShowEarlier } = props
 
@@ -125,25 +119,12 @@ export function Transcript(props: {
           >
             <MessageScrollerContent className={cn(threadColumn, "w-full")}>
               {props.above}
-              {collapsed ? (
+              {props.earlierTurns > 0 && (
                 <div className="text-center">
-                  <Button variant="ghost" size="sm" onClick={() => setRevealed(true)}>
+                  <Button ref={showEarlierWhenSeen} variant="ghost" size="sm" onClick={showEarlier}>
                     Show earlier Turns
                   </Button>
                 </div>
-              ) : (
-                props.earlierTurns > 0 && (
-                  <div className="text-center">
-                    <Button
-                      ref={showEarlierWhenSeen}
-                      variant="ghost"
-                      size="sm"
-                      onClick={showEarlier}
-                    >
-                      Show earlier Turns
-                    </Button>
-                  </div>
-                )
               )}
               {rows.map((row) => {
                 const latest = row === rows.at(-1)
@@ -155,7 +136,6 @@ export function Transcript(props: {
                       lead={props.lead ?? null}
                       turns={row.chain}
                       latest={latest}
-                      hideEnding={latest && props.waitingInInbox === true}
                       status={latest ? props.status : null}
                       setup={
                         row.chain.some(({ id }) => id === props.setup?.turnId)
@@ -187,17 +167,14 @@ export function Transcript(props: {
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton className="mb-[var(--composer-inset,0px)]" />
-          {revealed &&
-            !props.narrow &&
-            (rows.length > 1 || props.earlierTurns > 0) &&
-            !background && (
-              <TranscriptRail
-                rows={rows}
-                status={props.status}
-                earlierTurns={props.earlierTurns}
-                onShowEarlier={showEarlier}
-              />
-            )}
+          {!props.narrow && (rows.length > 1 || props.earlierTurns > 0) && !background && (
+            <TranscriptRail
+              rows={rows}
+              status={props.status}
+              earlierTurns={props.earlierTurns}
+              onShowEarlier={showEarlier}
+            />
+          )}
         </MessageScroller>
       </section>
     </MessageScrollerProvider>
@@ -411,7 +388,6 @@ const TurnChain = memo(
     turns: Chain
     lead: LeadThread | null
     latest: boolean
-    hideEnding: boolean
     status: string | null
     setup: SetupRun | null
   }) {
@@ -428,7 +404,7 @@ const TurnChain = memo(
     const ending = endingOf(first.sentAt, last.ended, props.status, stillRunningInBackground)
     const isShown = useIsShown()
 
-    const worked = ending.look === "Done" && !props.hideEnding ? splitWork(turns, isShown) : null
+    const worked = ending.look === "Done" ? splitWork(turns, isShown) : null
 
     return (
       <MessageScrollerItem
@@ -451,7 +427,7 @@ const TurnChain = memo(
                   {turns.map((turn) => (
                     <ChainedTurn key={turn.id} turn={turn} last={turn === last} />
                   ))}
-                  {!props.hideEnding && !settingUp && (
+                  {!settingUp && (
                     <Trace>
                       <TurnEnding ending={ending} />
                     </Trace>
@@ -496,7 +472,6 @@ const TurnChain = memo(
   (before, after) =>
     before.lead === after.lead &&
     before.latest === after.latest &&
-    before.hideEnding === after.hideEnding &&
     before.status === after.status &&
     before.setup === after.setup &&
     sameTurns(before.turns, after.turns),

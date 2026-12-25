@@ -100,7 +100,7 @@ import { useComposerFeedback } from "./useComposerFeedback"
 import { BrowserLinks, BrowserPane } from "./BrowserPane"
 import { endedTurnsStateAtom, fileIcon, FileLinks, FilePane, useFileLinks } from "./ThreadFiles"
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
-import { markTurnSeenAtom } from "./inboxArea"
+import { markTurnSeenAtom } from "./needsYou"
 import { useWindowFocused } from "./useWindowFocused"
 import { InBackground, KeptView } from "./inBackground"
 import { TranscriptThread } from "./artifactView"
@@ -264,16 +264,6 @@ const agentStatusesStateAtom = Atom.family((transcript: Atom.Atom<TranscriptResu
 
     return { agentStatuses, backgroundTasks }
   }).pipe(Atom.withEquality(sameAgentStatusesState)),
-)
-
-const waitingInInboxAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
-  Atom.map(
-    transcript,
-    (result) =>
-      Option.getOrElse(AsyncResult.value(result), () => emptyTranscript)
-        .turns.at(-1)
-        ?.parts.some(isWaiting) === true,
-  ),
 )
 
 interface ComposerState {
@@ -585,7 +575,7 @@ const OpenThread = memo(function OpenThread(props: {
               <IssueLinks value={isLead(thread) ? openIssue : null}>
                 <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
                   <SidePanelMain>
-                    <ThreadChat thread={thread} place="thread" />
+                    <ThreadChat thread={thread} />
                   </SidePanelMain>
                   {pane !== undefined && (
                     <TabbedSidePanel
@@ -626,11 +616,7 @@ export function TranscriptProblem() {
   )
 }
 
-function ThreadTranscript(props: {
-  thread: Thread
-  place: "thread" | "inbox"
-  inArtifactView: boolean
-}) {
+function ThreadTranscript(props: { thread: Thread; inArtifactView: boolean }) {
   const { thread } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
@@ -641,7 +627,6 @@ function ThreadTranscript(props: {
   )
 
   const lead = isLead(thread) ? thread : null
-  const waitingInInbox = props.place === "inbox" && turns.at(-1)?.parts.some(isWaiting) === true
 
   return (
     <Transcript
@@ -650,10 +635,8 @@ function ThreadTranscript(props: {
       onShowEarlier={loadEarlier}
       status={status}
       setup={setup}
-      above={props.place === "thread" && lead !== null && atStart && <LeadIntro lead={lead} />}
+      above={lead !== null && atStart && <LeadIntro lead={lead} />}
       lead={lead}
-      latestOnly={props.place === "inbox"}
-      waitingInInbox={waitingInInbox}
       narrow={props.inArtifactView}
     />
   )
@@ -667,14 +650,6 @@ function ThreadAgentStatuses(props: { threadId: string }) {
   return (
     <AgentStatuses threadId={props.threadId} statuses={agentStatuses} tasks={backgroundTasks} />
   )
-}
-
-function InboxReplyBox() {
-  const atoms = useThreadAtoms()
-  const activeTranscript = useActiveTranscriptAtom(atoms)
-  const waiting = useAtomValue(waitingInInboxAtom(activeTranscript))
-
-  return !waiting && <ReplyBox />
 }
 
 function measureComposer(element: HTMLDivElement | null) {
@@ -695,11 +670,7 @@ function measureComposer(element: HTMLDivElement | null) {
   }
 }
 
-export function ThreadChat(props: {
-  thread: Thread
-  place: "thread" | "inbox"
-  inArtifactView?: boolean
-}) {
+export function ThreadChat(props: { thread: Thread; inArtifactView?: boolean }) {
   const { thread, inArtifactView = false } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
@@ -707,24 +678,18 @@ export function ThreadChat(props: {
   const reach = thread.sandbox?.reach
   const readOnly = isGone(reach) ? goneExplanation(reach) : null
 
-  const dock = props.place === "thread" && isLead(thread) && (
-    <LeadDock key={thread.id} leadId={thread.id} />
-  )
+  const dock = isLead(thread) && <LeadDock key={thread.id} leadId={thread.id} />
 
   return (
     <div data-thread-chat className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <BackgroundToolCalls value={backgroundCalls}>
         <TranscriptThread value={thread}>
-          <ThreadTranscript thread={thread} place={props.place} inArtifactView={inArtifactView} />
+          <ThreadTranscript thread={thread} inArtifactView={inArtifactView} />
         </TranscriptThread>
       </BackgroundToolCalls>
       <div
-        ref={props.place === "thread" ? measureComposer : undefined}
-        className={
-          props.place === "thread"
-            ? "absolute inset-x-6 bottom-4 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0"
-            : "contents"
-        }
+        ref={measureComposer}
+        className="absolute inset-x-6 bottom-4 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0"
       >
         <ThreadReportChip threadId={thread.id} />
         <ThreadAgentStatuses threadId={thread.id} />
@@ -738,36 +703,11 @@ export function ThreadChat(props: {
               {readOnly}
             </output>
           </>
-        ) : props.place === "inbox" ? (
-          <InboxReplyBox />
         ) : (
           <Composer thread={thread} dock={dock} beam={!inArtifactView} />
         )}
       </div>
     </div>
-  )
-}
-
-function ReplyBox() {
-  const atoms = useThreadAtoms()
-  const [composed, setComposed] = usePersistedComposer(atoms)
-  const sent = useAtomValue(atoms.send)
-  const send = useAtomSet(atoms.send, { mode: "promiseExit" })
-
-  return (
-    <MessageBox
-      composed={composed}
-      setComposed={setComposed}
-      label="Reply"
-      placeholder="Reply to the Thread"
-      blocked={sent.waiting}
-      problem={settledProblem(sent)}
-      send={async (message) => Exit.isSuccess(await send({ ...message, feedback: [] }))}
-      steer={null}
-      recall={null}
-      onStop={null}
-      notice={null}
-    />
   )
 }
 

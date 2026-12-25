@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
 import {
   AnswerQuestion,
-  InboxThread,
-  InboxIssue,
+  NeedsYouThread,
   Issue,
   IssueDone,
   IssueInProgress,
   IssueNeedsYou,
-  type IssueReason,
   IssueStalled,
   IssueStanding,
   LoggedEvent,
@@ -35,13 +33,13 @@ import {
   Update,
   TurnDone,
   TurnFailed,
-  WaitingRequests,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
 import { expect, it, vi } from "vite-plus/test"
 import {
   idle,
+  needsYouIssue,
   standingOf,
   turnEvents,
   settleThreads,
@@ -158,28 +156,18 @@ const openPage = async (
 const waitingOn = (...threads: ReadonlyArray<Thread>) =>
   Stream.make(
     threads.map((waiting) =>
-      InboxThread.make({
+      NeedsYouThread.make({
         thread: waiting,
-        reasons: [WaitingRequests.make({ requests: [question] })],
+        requests: [question],
         since,
       }),
     ),
   )
 
-const inboxIssue = ({ number, title, description }: Issue, reason: IssueReason) =>
-  InboxIssue.make({
-    lead: { id: lead.id, name: lead.name, mark: "compass" },
-    number,
-    title,
-    description,
-    reason,
-    since,
-  })
-
 const withListing = (...threads: Thread[]) =>
   Stream.map(waitingOn(...threads), (items) => [
     ...items,
-    inboxIssue(listing, IssueNeedsYou.make({ what: "Pick a default time" })),
+    needsYouIssue(lead, listing, IssueNeedsYou.make({ what: "Pick a default time" })),
   ])
 
 const agentHost = {
@@ -190,7 +178,7 @@ const agentHost = {
       standingOf(working, StandingWorking.make({})),
       standingOf(asking, StandingWaiting.make({})),
     ]),
-  WatchInbox: () => waitingOn(asking),
+  WatchNeedsYou: () => waitingOn(asking),
 }
 
 it("lists Leads apart, each with its mark, name and Threads waiting on you, its Threads nested and foldable", async () => {
@@ -277,7 +265,7 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
               }),
             ),
           ]),
-        WatchInbox: () => withListing(lead, asking),
+        WatchNeedsYou: () => withListing(lead, asking),
       },
     },
     "/threads",
@@ -326,7 +314,7 @@ it("lists a Lead's Settled Thread under Settled with its Lead's mark, and nests 
   const { user } = mount(
     {
       seed: Effect.all([leadThreads, settleThreads([working.id])]),
-      handlers: { WatchInbox: agentHost.WatchInbox },
+      handlers: { WatchNeedsYou: agentHost.WatchNeedsYou },
     },
     "/threads",
   )
@@ -873,10 +861,11 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
     {
       seed: leadThreads,
       handlers: {
-        WatchInbox: () =>
+        WatchNeedsYou: () =>
           Stream.map(waitingOn(asking), (items) => [
             ...items,
-            inboxIssue(
+            needsYouIssue(
+              lead,
               listing,
               IssueNeedsYou.make({
                 what: "Choose the default time",
@@ -911,7 +900,7 @@ it("shows only live work on the Lead pane's Home, bringing up a request in the c
   const { user } = mount(
     {
       seed: Effect.all([leadThreads, seedIssues([listing, editing, restarting])]),
-      handlers: { ...agentHost, WatchInbox: () => withListing(asking) },
+      handlers: { ...agentHost, WatchNeedsYou: () => withListing(asking) },
     },
     `/threads/${lead.id}`,
   )
@@ -951,9 +940,9 @@ it("lists a Stalled Issue on its Lead after what needs an answer, and asks the L
       handlers: {
         WatchThreadStandings: () =>
           Stream.make([lead, asking, working].map((one) => standingOf(one, idle))),
-        WatchInbox: () =>
+        WatchNeedsYou: () =>
           Stream.map(withListing(), (items) => [
-            inboxIssue(editing, IssueStalled.make({})),
+            needsYouIssue(lead, editing, IssueStalled.make({})),
             ...items,
           ]),
         SendMessage: ({ threadId, message }) =>
@@ -1037,7 +1026,7 @@ it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", a
             standingOf(working, StandingWorking.make({})),
           ]),
         WatchThreadPullRequests: () => Stream.make(pullRequests),
-        WatchInbox: () => Stream.make([]),
+        WatchNeedsYou: () => Stream.make([]),
       },
     },
     `/threads/${lead.id}`,

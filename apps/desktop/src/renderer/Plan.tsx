@@ -14,9 +14,7 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import { use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { AnswerDraftsContext } from "./answerDraft"
 import { IssueLinks } from "./glassLinks"
-import { inboxDraftsAtom } from "./inboxDrafts"
 import { IssueReplies } from "./LeadDock"
 import { leadRequestsAtom } from "./leadRequests"
 import { MermaidDiagram } from "./MermaidDiagram"
@@ -185,7 +183,6 @@ export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string })
   const latest = useAtomValue(latestPlanCallAtom(`${leadId}#${number}`))
   const { issues } = useAtomValue(leadRequestsAtom(leadId))
   const listed = issues.find(({ issue }) => issue.number === number)
-  const drafts = useAtomValue(inboxDraftsAtom)
   const openIssue = use(IssueLinks)
   const [unfolded, setUnfolded] = useState(false)
 
@@ -251,9 +248,7 @@ export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string })
       <PlanBody plan={plan} />
       {live && listed !== undefined ? (
         <div className="border-t pt-1">
-          <AnswerDraftsContext value={{ conversation: listed.conversation, drafts }}>
-            <IssueReplies issue={listed.issue} />
-          </AnswerDraftsContext>
+          <IssueReplies issue={listed.issue} />
         </div>
       ) : (
         !live && (

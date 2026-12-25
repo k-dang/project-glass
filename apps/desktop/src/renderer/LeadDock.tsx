@@ -1,5 +1,5 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { InboxIssue } from "@glass/contracts"
+import type { NeedsYouIssue } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Exit, Match, Predicate } from "effect"
@@ -10,12 +10,11 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
 import { Age } from "./age"
-import { AnswerDraftsContext, draftKey } from "./answerDraft"
+import { AnswerDraftsContext } from "./answerDraft"
 import { Backend, backendRuntime } from "./backend"
 import { IssueLinks } from "./glassLinks"
-import { inboxDraftsAtom } from "./inboxDrafts"
-import { inboxItemKey, issueAskKey } from "./inboxItem"
 import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
+import { issueAskKey, needsYouDraftsAtom } from "./needsYou"
 import { planReplies } from "./Plan"
 import { problemText, settledProblem } from "./problems"
 import { OwnAnswer, RequestCard } from "./RequestCard"
@@ -38,7 +37,7 @@ const answerIssueAtom = Atom.family((_askKey: string) =>
   ),
 )
 
-export function IssueReplies({ issue }: { issue: InboxIssue }) {
+export function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
   const { lead, number, reason } = issue
   const askKey = issueAskKey(issue)
   const since = DateTime.toEpochMillis(issue.since)
@@ -46,14 +45,13 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
   const result = useAtomValue(atom)
   const problem = settledProblem(result)
   const send = useAtomSet(atom, { mode: "promiseExit" })
-  const drafts = useAtomValue(inboxDraftsAtom)
+  const drafts = useAtomValue(needsYouDraftsAtom)
   const [, bump] = useAtom(draftEditsAtom(askKey))
   const [sent, setSent] = useAtom(sentIssueAnswerAtom(askKey))
-  const key = draftKey(inboxItemKey(issue), askKey)
-  const typed = drafts.get(key)?.text[0] ?? ""
+  const typed = drafts.get(askKey)?.text[0] ?? ""
 
   const type = (text: string) => {
-    drafts.set(key, { chosen: [], text: [text] })
+    drafts.set(askKey, { chosen: [], text: [text] })
     bump((n) => n + 1)
   }
 
@@ -141,7 +139,7 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
   )
 }
 
-function IssueAsk({ issue }: { issue: InboxIssue }) {
+function IssueAsk({ issue }: { issue: NeedsYouIssue }) {
   const open = use(IssueLinks)
   const { number, title, reason } = issue
   const name = `Issue ${number} · ${title}`
@@ -178,7 +176,7 @@ function IssueAsk({ issue }: { issue: InboxIssue }) {
 }
 
 export function LeadDock({ leadId }: { leadId: string }) {
-  const drafts = useAtomValue(inboxDraftsAtom)
+  const drafts = useAtomValue(needsYouDraftsAtom)
   const { requests, issues, asks, waiting } = useAtomValue(leadRequestsAtom(leadId))
   const [minimised, setMinimised] = useAtom(minimisedAtom(leadId))
   const keys = asks.map((ask) => ask.key)
@@ -241,7 +239,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
           keepMounted
           className="flex max-h-[max(38vh,18rem)] flex-col overflow-y-auto px-3 pb-3"
         >
-          {requests.map(({ key, conversation, thread, part }) => (
+          {requests.map(({ key, thread, part }) => (
             <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
               <div className="mb-2 flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                 <Link
@@ -254,17 +252,15 @@ export function LeadDock({ leadId }: { leadId: string }) {
                 {thread.issue !== null && <span>Issue {thread.issue}</span>}
               </div>
               <ThreadAtomsContext value={threadAtoms(thread.id)}>
-                <AnswerDraftsContext value={{ conversation, drafts }}>
+                <AnswerDraftsContext value={{ conversation: thread.id, drafts }}>
                   <RequestCard part={part} flat className="min-h-0" />
                 </AnswerDraftsContext>
               </ThreadAtomsContext>
             </div>
           ))}
-          {issues.map(({ key, conversation, issue }) => (
+          {issues.map(({ key, issue }) => (
             <div key={key} hidden={key !== current.key} className="shrink-0">
-              <AnswerDraftsContext value={{ conversation, drafts }}>
-                <IssueAsk issue={issue} />
-              </AnswerDraftsContext>
+              <IssueAsk issue={issue} />
             </div>
           ))}
         </CollapsibleContent>

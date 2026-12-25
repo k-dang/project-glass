@@ -25,13 +25,9 @@ const status = Command.make(
 
 const inboxLine = (item: InboxItem) =>
   Match.valueTags(item, {
-    Thread: ({ thread, reasons }) =>
-      `${thread.id}  ${reasons.some((reason) => Predicate.isTagged(reason, "WaitingRequests")) ? "Waiting" : "Finished"}  ${thread.name}`,
-    Issue: ({ lead, number, title }) => `${lead.name} #${number}  ${title}`,
     AgentInput: ({ askedBy, title }) => `${askedBy}  ${title}`,
     CheckIn: ({ askedBy, folder }) => `Check-in from ${askedBy}  ${folder}`,
     OutsideAgentRequest: ({ name }) => `Outside agent request  ${name}`,
-    GlobalChat: () => "Global chat is waiting for an answer",
   })
 
 const inbox = Command.make(
@@ -42,7 +38,7 @@ const inbox = Command.make(
     const items = yield* first(client.WatchInbox())
     yield* print(items, (list) => rows(list.map(inboxLine), "Your Inbox is empty."))
   }),
-).pipe(Command.withDescription("See what needs your attention."))
+).pipe(Command.withDescription("See what agents outside Glass wait on you for."))
 
 const prLine = (pr: PullRequestSummary) =>
   `${referenceText(pr.ref)}  ${pr.checks}  ${pr.isDraft ? "[draft] " : ""}${pr.title}`

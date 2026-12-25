@@ -34,7 +34,7 @@ import {
 } from "./leadRequests"
 import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
-import { issueName, issueThreadsLabel, type LeadThread, leadRow, ThreadLines } from "./Leads"
+import { issueName, type LeadThread, leadRow, ThreadLines } from "./Leads"
 import { usePreloadOnHover } from "./preloadPullRequest"
 import { IssueSteps, ResultRow, useResultsToLookAt } from "./Results"
 import { usePullRequestLabel } from "./pullRequestLabel"
@@ -475,7 +475,7 @@ function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlac
       )}
       {threads.length > 0 && (
         <Part label="Threads">
-          <ThreadLines label={issueThreadsLabel(issue.number)} threads={threads} />
+          <ThreadLines label={`Threads of Issue ${issue.number}`} threads={threads} />
         </Part>
       )}
     </article>

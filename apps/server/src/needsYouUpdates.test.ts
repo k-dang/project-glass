@@ -1,9 +1,8 @@
 import { assert, it } from "@effect/vitest"
-import { type InboxItems } from "@glass/contracts"
-import { Effect, Predicate } from "effect"
+import { Effect } from "effect"
 import { VIEWER } from "../test/fakePullRequest"
 import { withSkippableWaits } from "../test/deadlines"
-import { inboxWhen, threadItem } from "../test/inboxWhen"
+import { listsUnfinished, needsYouWhen, requestsOf } from "../test/needsYouWhen"
 import { fail, failed, subscribe } from "../test/pullRequestUpdates"
 import { holding, settled, threadsFixture } from "../test/threadsFixture"
 import { greeterPullRequest, pullRequestFor } from "../test/threadWithPullRequest"
@@ -20,13 +19,6 @@ const ownPullRequest = (note: string, kinds?: Parameters<typeof subscribe>[2]) =
 
     return { ...f, ...own }
   })
-
-const unfinished = (items: InboxItems, threadId: string) =>
-  threadItem(items, threadId)?.reasons.flatMap((reason) =>
-    Predicate.isTagged(reason, "TurnFinished") && !Predicate.isTagged(reason.ended.ending, "Done")
-      ? [reason.ended.ending._tag]
-      : [],
-  ) ?? []
 
 it.live("lists a Thread whose Update was cut off when its Sandbox host was lost", () =>
   withSkippableWaits(QUICK_RETRY_SPACING, (skipQuickRetries) =>
@@ -47,9 +39,9 @@ it.live("lists a Thread whose Update was cut off when its Sandbox host was lost"
       yield* Effect.promise(() => f.sandboxes.killHost(thread.id))
       yield* skipQuickRetries
 
-      const listed = yield* inboxWhen(f.client, (items) => unfinished(items, thread.id).length > 0)
-
-      assert.deepStrictEqual(unfinished(listed, thread.id), ["CutOff"])
+      yield* needsYouWhen(f.client, listsUnfinished(thread.id))
+      const turns = yield* f.transcript(thread.id, settled(2))
+      assert.strictEqual(turns.at(-1)?.ended?.ending._tag, "CutOff")
     }),
   ),
 )
@@ -64,9 +56,9 @@ it.live("lists a Thread whose Update stopped at a Permission request", () =>
     fail(f.pullRequest, failed("lint"))
     yield* f.client.ListPullRequests()
 
-    const listed = yield* inboxWhen(
+    const listed = yield* needsYouWhen(
       f.client,
-      (items) => threadItem(items, f.thread.id)?.reasons[0]?._tag === "WaitingRequests",
+      (items) => requestsOf(items, f.thread.id).length > 0,
     )
 
     assert.strictEqual(listed.length, 1)

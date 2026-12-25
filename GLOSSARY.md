@@ -18,11 +18,17 @@ view offers, jumping to a PR or Thread by name, and starting a Thread from what 
 _Avoid_: Command palette, quick open (a Command is something an Agent harness runs)
 
 **Inbox**:
-The Area for Questions, Approvals, Reviews and Actions. Stopped on you lists requests that
-block work and failures that need recovery. Waiting on you lists requests that can wait while
-work continues, such as Outside agent connection requests.
-Opening a request leaves it pending until resolved.
-_Avoid_: Needs you
+The Area for what agents outside Glass ask of the user: Outside agent requests, Check-ins, and the
+questions, approvals, reviews and actions an Outside agent requests. Those an agent has stopped for
+come first. Opening a request leaves it pending until resolved. Glass's own work asks where it runs
+instead: see Needs you.
+
+**Needs you**:
+What Glass's own work waits on the user for: a Thread's Question, Permission request or Turn that
+didn't finish, a Lead's Issue that asks something or is Stalled, and the Global chat's Question. Each
+is answered where it lives, in the Thread, the Lead or the Global chat, and the left rail marks
+Threads and the Global chat while one waits.
+_Avoid_: Inbox
 
 ### Resuming work
 
@@ -361,8 +367,8 @@ _Avoid_: Run, execution, exchange
 A Thread's agent's own short statement of the work in its folder: what changed, the checks that
 matter and how it made them, with pictures it saved in its folder, and the gaps you might act on. It
 can end with a learning for the Lead that started the Thread. A Thread has at most one, replaced by
-the next and outdated once its branch moves on. The Thread shows it in a chip above its chat, in
-the Inbox too. The Lead's chat shows it as a result card when the Thread finishes, its Issue's page lays the latest one out as steps for you to
+the next and outdated once its branch moves on. The Thread shows it in a chip above its chat.
+The Lead's chat shows it as a result card when the Thread finishes, its Issue's page lays the latest one out as steps for you to
 decide on, and the Lead's Home lists results you haven't said look good. It is kept on this device
 and never published. A
 Thread with changes can finish without one, and Glass says so.

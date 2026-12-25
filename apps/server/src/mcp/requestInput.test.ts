@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
 import { ASK_TIMEOUT_SECONDS } from "../AgentInputs"
-import { GlobalChatCaller } from "./McpCredentials"
 import {
   InputPending,
   InputAnswered,
@@ -97,6 +96,35 @@ const askUntilProgress = (baseUrl: string, bearer: Redacted.Redacted) =>
   })
 
 describe("request_input", () => {
+  it.live("lists a request its agent has stopped for above an older one that can wait", () =>
+    Effect.gen(function* () {
+      const { baseUrl, client, mcp, outsideAgents } = yield* start
+
+      yield* mcp.call("request_input", {
+        type: "question",
+        blocking: false,
+        title: "Which name reads better?",
+      })
+
+      const other = yield* connectMcp(baseUrl, yield* outsideAgents.issue("Codex"))
+
+      yield* Effect.forkScoped(
+        other.call("request_input", {
+          type: "question",
+          blocking: true,
+          title: "Ship the retry change?",
+        }),
+      )
+
+      const listed = yield* inboxWhen(client, (items) => outside(items).length === 2)
+
+      assert.deepStrictEqual(
+        outside(listed).map(({ title }) => title),
+        ["Ship the retry change?", "Which name reads better?"],
+      )
+    }),
+  )
+
   it.live("returns the choice the user picks, dropping the question from the Inbox", () =>
     Effect.gen(function* () {
       const { client, mcp } = yield* start
@@ -351,28 +379,6 @@ describe("request_input", () => {
     }),
   )
 
-  it.live("withdraws an unanswered review when the Global chat starts fresh", () =>
-    Effect.gen(function* () {
-      const { baseUrl, client, globalChat, mcpCredentials } = yield* startBackend({})
-
-      const sessionId = yield* until(globalChat.sessions)
-
-      const caller = GlobalChatCaller.make({ globalChatId: globalChat.id, sessionId })
-      const mcp = yield* connectMcp(baseUrl, yield* mcpCredentials.issue(caller))
-
-      const sent = yield* mcp.call("request_input", {
-        type: "review",
-        blocking: false,
-        title: "Review this plan",
-      })
-
-      const { requestId } = decodePending(sent)
-      yield* inboxWhen(client, (items) => outside(items).some((item) => item.id === requestId))
-      yield* client.StartGlobalChatFresh()
-      yield* inboxWhen(client, (items) => outside(items).length === 0)
-    }),
-  )
-
   it.live("rejects an invalid image before publishing", () =>
     Effect.gen(function* () {
       const { client, mcp } = yield* start
@@ -389,55 +395,46 @@ describe("request_input", () => {
     }),
   )
 
-  it.live("returns asynchronous review feedback to the originating Global chat", () =>
-    Effect.gen(function* () {
-      const { baseUrl, client, mcpCredentials, globalChat } = yield* startBackend({})
+  it.live(
+    "returns asynchronous review feedback to the outside agent that asked, and to no other",
+    () =>
+      Effect.gen(function* () {
+        const { baseUrl, client, mcp, outsideAgents } = yield* start
 
-      const bearer = yield* mcpCredentials.issue(
-        GlobalChatCaller.make({
-          globalChatId: globalChat.id,
-          sessionId: yield* until(globalChat.sessions),
-        }),
-      )
+        const result = yield* mcp.call("request_input", {
+          type: "review",
+          blocking: false,
+          title: "Retry design",
+          attachments: [{ name: "design.md", markdown: "# Retry" }],
+        })
 
-      const mcp = yield* connectMcp(baseUrl, bearer)
+        const [review] = outside(yield* inboxWhen(client, (items) => outside(items).length === 1))
+        assert.ok(review)
+        assert.deepStrictEqual(
+          result.structuredContent,
+          InputPending.make({ requestId: review.id }),
+        )
+        assert.equal(review.blocking, false)
+        assert.deepStrictEqual(review.attachments, [{ name: "design.md" }])
+        assert.deepStrictEqual(yield* client.GetInputAttachments({ id: review.id }), [
+          { name: "design.md", markdown: "# Retry" },
+        ])
+        const listing = yield* mcp.call("list_inbox", {})
+        assert.isFalse(listing.isError === true, toolText(listing))
+        assert.include(JSON.stringify(listing.structuredContent), "Retry design")
+        assert.notInclude(JSON.stringify(listing.structuredContent), "# Retry")
 
-      const result = yield* mcp.call("request_input", {
-        type: "review",
-        blocking: false,
-        title: "Retry design",
-        attachments: [{ name: "design.md", markdown: "# Retry" }],
-      })
+        const other = yield* connectMcp(baseUrl, yield* outsideAgents.issue("Codex"))
 
-      const [review] = outside(yield* inboxWhen(client, (items) => outside(items).length === 1))
-      assert.ok(review)
-      assert.deepStrictEqual(result.structuredContent, InputPending.make({ requestId: review.id }))
-      assert.equal(review.blocking, false)
-      assert.deepStrictEqual(review.attachments, [{ name: "design.md" }])
-      assert.deepStrictEqual(yield* client.GetInputAttachments({ id: review.id }), [
-        { name: "design.md", markdown: "# Retry" },
-      ])
-      const listing = yield* mcp.call("list_inbox", {})
-      assert.isFalse(listing.isError === true, toolText(listing))
-      assert.include(JSON.stringify(listing.structuredContent), "Retry design")
-      assert.notInclude(JSON.stringify(listing.structuredContent), "# Retry")
-
-      const other = yield* connectMcp(
-        baseUrl,
-        yield* mcpCredentials.issue(
-          GlobalChatCaller.make({ globalChatId: "global-chat", sessionId: "other" }),
-        ),
-      )
-
-      assert.isTrue((yield* other.call("get_input_result", { requestId: review.id })).isError)
-      yield* client.AnswerAgentInput({
-        id: review.id,
-        answer: InputChoice.make({ choice: "Request changes", context: "Use jitter" }),
-      })
-      assert.deepStrictEqual(
-        askResult(yield* mcp.call("get_input_result", { requestId: review.id })),
-        InputAnswered.make({ by: "choice", answer: "Request changes", context: "Use jitter" }),
-      )
-    }),
+        assert.isTrue((yield* other.call("get_input_result", { requestId: review.id })).isError)
+        yield* client.AnswerAgentInput({
+          id: review.id,
+          answer: InputChoice.make({ choice: "Request changes", context: "Use jitter" }),
+        })
+        assert.deepStrictEqual(
+          askResult(yield* mcp.call("get_input_result", { requestId: review.id })),
+          InputAnswered.make({ by: "choice", answer: "Request changes", context: "Use jitter" }),
+        )
+      }),
   )
 })
