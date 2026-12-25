@@ -1,7 +1,10 @@
 import { assert, it } from "@effect/vitest"
 import {
   ThreadStarted,
+  isLocalFolder,
   LineNote,
+  LocalFolder,
+  type NewThread,
   Merge,
   PullRequestOpen,
   PullRequestRef,
@@ -30,7 +33,7 @@ import {
   Schema,
   Stream,
 } from "effect"
-import { existsSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import {
@@ -67,6 +70,157 @@ const settledIds = (
   arrived: (ids: ReadonlyArray<string>) => boolean,
 ) => until(watchSettledIds(f.client), arrived)
 
+const committed = (folder: string) => {
+  gitIn(folder, "init", "--quiet", "--initial-branch=trunk")
+  gitIn(folder, "commit", "--quiet", "--allow-empty", "--no-gpg-sign", "-m", "Start")
+}
+
+const startAt = (f: Effect.Success<typeof threadsFixture>, checkout: NewThread["checkout"]) =>
+  f.client.CreateThread({
+    checkout,
+    message: "Say hello",
+    images: [],
+    permissionMode: null,
+    place: localPlace,
+    localSkills: false,
+    harness: "pi",
+    model: null,
+    effort: null,
+  })
+
+const linkRepository = Effect.fnUntraced(function* (
+  f: Effect.Success<typeof threadsFixture>,
+  path: string,
+) {
+  const { repository: linked } = yield* f.client.LinkLocalCheckout({ path })
+
+  return isLocalFolder(linked) ? yield* Effect.die("Linked as a folder without git") : linked
+})
+
+it.live("starts a Thread from a local branch of a repository without a remote", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsWithGit
+    const folder = join(yield* isolatedHome, "notes")
+    yield* Effect.promise(() => mkdir(folder))
+    committed(folder)
+
+    const local = yield* linkRepository(f, folder)
+
+    const at = { place: localPlace, repository: local }
+    assert.equal(yield* f.client.GetNewThreadDefaultBranch(at), "trunk")
+
+    const thread = yield* startAt(f, { repository: local, baseBranch: "trunk" })
+    yield* f.transcript(thread.id, settled(1))
+
+    assert.equal(gitIn(folder, "branch", "--show-current"), "trunk")
+    const worktrees = gitIn(folder, "worktree", "list", "--porcelain")
+    const worktree = /^worktree (.*_local.*)$/m.exec(worktrees)?.[1]
+    assert.isDefined(worktree)
+    yield* Effect.promise(() => writeFile(join(worktree, "todo.txt"), "one\n"))
+
+    const { files } = yield* f.client.GetThreadChanges({ threadId: thread.id })
+    assert.deepStrictEqual(
+      files.map(({ path }) => path),
+      ["todo.txt"],
+    )
+
+    const restarted = yield* f.restart
+    const [kept] = yield* until(restarted.WatchThreads().pipe(threadLists))
+    assert.deepStrictEqual(kept?.checkout, { repository: local, baseBranch: "trunk" })
+  }),
+)
+
+it.live("fetches the base branch from a remote that isn't on GitHub", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsWithGit
+    const home = yield* isolatedHome
+    const upstream = join(home, "upstream")
+    yield* Effect.promise(() => mkdir(upstream))
+    committed(upstream)
+    gitIn(home, "clone", "--quiet", upstream, "copy")
+    gitIn(upstream, "commit", "--quiet", "--allow-empty", "--no-gpg-sign", "-m", "Later")
+
+    const copy = join(home, "copy")
+    const local = yield* linkRepository(f, copy)
+    const thread = yield* startAt(f, { repository: local, baseBranch: "trunk" })
+
+    assert.equal(
+      gitIn(copy, "rev-parse", `refs/heads/${thread.branch}`),
+      gitIn(upstream, "rev-parse", "HEAD"),
+    )
+  }),
+)
+
+it.live("works directly in a folder without git, and leaves it alone once removed", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixtureWith({
+      git: true,
+      agentRunners: fakeAgentRunners(() => greetingName),
+    })
+
+    const folder = join(yield* isolatedHome, "notes")
+    yield* Effect.promise(() => mkdir(join(folder, "ideas"), { recursive: true }))
+    yield* Effect.promise(() => writeFile(join(folder, "ideas", "boat.md"), "A boat"))
+
+    const linked = yield* f.client.LinkLocalCheckout({ path: folder })
+    const usersFolder = new LocalFolder({ path: folder })
+    assert.deepStrictEqual(linked.repository, usersFolder)
+
+    const beforeStart = yield* f.client.SearchNewThreadFiles({
+      place: localPlace,
+      from: usersFolder,
+      query: "boat",
+    })
+
+    assert.deepStrictEqual(beforeStart, ["ideas/boat.md"])
+
+    const thread = yield* startAt(f, usersFolder)
+    assert.deepStrictEqual(
+      [thread.checkout, thread.branch, thread.usersFolder],
+      [null, null, usersFolder],
+    )
+    yield* f.transcript(thread.id, settled(1))
+
+    yield* until(
+      f.client.WatchThreads().pipe(threadLists),
+      (threads) => threads[0]?.name === greetingName.title,
+    )
+
+    assert.deepStrictEqual(
+      yield* f.client.SearchThreadFiles({ threadId: thread.id, query: "boat" }),
+      ["ideas/boat.md"],
+    )
+
+    yield* f.client.SettleThread({ threadId: thread.id })
+    const removed = yield* f.client.RemoveSettledThreads({ threadIds: [thread.id], force: false })
+    assert.deepStrictEqual(removed.removed, [thread.id])
+
+    const forced = yield* startAt(f, usersFolder)
+    yield* f.transcript(forced.id, settled(1))
+    const restarted = yield* f.restart
+    yield* restarted.RemoveThread({ threadId: forced.id })
+
+    assert.deepStrictEqual(readdirSync(folder, { recursive: true }), [
+      "ideas",
+      join("ideas", "boat.md"),
+    ])
+    assert.equal(readFileSync(join(folder, "ideas", "boat.md"), "utf8"), "A boat")
+  }),
+)
+
+it.live("won't work directly in a folder that became a git repository", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsWithGit
+    const folder = join(yield* isolatedHome, "notes")
+    yield* Effect.promise(() => mkdir(folder))
+    yield* f.client.LinkLocalCheckout({ path: folder })
+    committed(folder)
+
+    const refused = yield* startAt(f, new LocalFolder({ path: folder })).pipe(Effect.flip)
+    assert.equal(refused._tag, "InvalidLocalCheckout")
+  }),
+)
+
 it.live("links a clone as the Local checkout of the GitHub repository it names, and keeps it", () =>
   Effect.gen(function* () {
     const f = yield* threadsWithGit
@@ -74,7 +228,7 @@ it.live("links a clone as the Local checkout of the GitHub repository it names, 
     const unpublished = join(elsewhere, "unpublished")
     gitIn(elsewhere, "init", "--quiet", unpublished)
 
-    for (const path of [elsewhere, unpublished]) {
+    for (const path of [join(elsewhere, "missing"), unpublished]) {
       const refused = yield* f.client.LinkLocalCheckout({ path }).pipe(Effect.flip)
       assert.equal(refused._tag, "InvalidLocalCheckout")
     }

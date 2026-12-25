@@ -1,4 +1,4 @@
-import type { FollowedRepository, SetupRun, ThreadError } from "@glass/contracts"
+import type { SetupRun, ThreadError, ThreadRepository } from "@glass/contracts"
 import { Context, DateTime, Effect, Fiber, Layer, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { stripVTControlCharacters } from "node:util"
@@ -25,7 +25,7 @@ const failureIn = ({ command, output, ended }: SetupRun) =>
 
 interface NewWorktree {
   readonly threadId: string
-  readonly repository: FollowedRepository
+  readonly repository: ThreadRepository
   readonly folder: string
 }
 

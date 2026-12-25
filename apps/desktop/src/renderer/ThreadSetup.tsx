@@ -4,7 +4,10 @@ import {
   AgentHarness,
   type ThreadPlace,
   asksPermission,
-  type FollowedRepository,
+  folderName,
+  isLocalFolder,
+  type ThreadRepository,
+  type ThreadStart,
   turnedOff,
   startingPermissionMode,
   type HarnessStatuses,
@@ -16,6 +19,7 @@ import {
   SandboxPlace,
   type SandboxProviderInfo,
   localPlace,
+  workplaceOf,
 } from "@glass/contracts"
 import { Exit, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -55,7 +59,7 @@ type HarnessChoice = {
 } & ModelChoice
 
 interface Choosable {
-  readonly repository: FollowedRepository
+  readonly repository: ThreadRepository
   readonly title?: string | undefined
 }
 
@@ -63,16 +67,16 @@ type Followed = Atom.Type<typeof repositoriesAtom>
 
 interface PlaceOptions {
   readonly place: ThreadPlace
-  readonly describe: (key: string | undefined) => string
-  readonly starting: (key: string, baseBranch: string) => string
+  readonly describe: (repository: ThreadRepository | undefined) => string
+  readonly starting: (startsIn: ThreadStart) => string
   readonly choosesFolder: boolean
   readonly harnesses: readonly [AgentHarness, ...Array<AgentHarness>]
 }
 
 export interface Setup {
   readonly where: PlaceOptions
-  readonly repository: FollowedRepository | undefined
-  readonly baseBranch: string | null
+  readonly repository: ThreadRepository | undefined
+  readonly startsIn: ThreadStart | null
   readonly harness: AgentHarness
   readonly localSkills: boolean
   readonly problem: Problem | null
@@ -83,19 +87,25 @@ export interface Setup {
 
 const localOptions: PlaceOptions = {
   place: localPlace,
-  describe: (key) =>
-    key === undefined
-      ? "Choose a folder you cloned a GitHub repository into."
-      : "The agent works on a branch of its own.",
-  starting: (key, baseBranch) => `Making the Thread's copy of ${key} from ${baseBranch}…`,
+  describe: (repository) => {
+    if (repository === undefined) return "Choose a folder to work in."
+
+    return isLocalFolder(repository)
+      ? "The agent works directly in this folder. It isn't a git repository, so Glass can't show or undo changes."
+      : "The agent works on a branch of its own."
+  },
+  starting: (startsIn) =>
+    isLocalFolder(startsIn)
+      ? `Starting the Thread in ${folderName(startsIn)}…`
+      : `Making the Thread's copy of ${repositoryName(startsIn.repository)} from ${startsIn.baseBranch}…`,
   choosesFolder: true,
   harnesses: AgentHarness.literals,
 }
 
 const inSandboxOf = ({ id, name, harnesses }: SandboxProviderInfo): PlaceOptions => ({
   place: SandboxPlace.make({ providerId: id }),
-  describe: (key) =>
-    key === undefined
+  describe: (repository) =>
+    repository === undefined
       ? "Follow a repository in Settings to get started."
       : "The agent works on a branch of its own.",
   starting: () => `Starting the Thread in a Sandbox from ${name}…`,
@@ -163,7 +173,7 @@ export function ThreadSetup(props: SetupProps & { resetKey?: number }) {
         providers={providers}
         followed={followed}
         newest={Option.getOrElse(AsyncResult.value(threads), () => []).find(
-          (thread) => !thread.forReview && thread.checkout !== null,
+          (thread) => !thread.forReview && workplaceOf(thread) !== null,
         )}
       />
     ))
@@ -316,9 +326,11 @@ function ChoosePlace(
   return (
     <>
       {provider === undefined &&
-        props.checkouts.map((linked) => (
-          <PrefetchBranches key={repositoryKey(linked.repository)} checkout={linked} />
-        ))}
+        props.checkouts
+          .filter(({ repository }) => !isLocalFolder(repository))
+          .map((linked) => (
+            <PrefetchBranches key={repositoryKey(linked.repository)} checkout={linked} />
+          ))}
       <Chosen
         key={props.resetKey}
         repository={props.repository}
@@ -339,18 +351,21 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
   const PlaceIcon = placeIcons[where.place._tag]
 
   const find = (key: string | undefined) =>
-    props.repositories.find(({ repository }) => repositoryKey(repository) === key)?.repository
+    props.repositories.find(({ repository }) => repositoryKey(repository) === key)
 
   const sandbox = Predicate.isTagged(where.place, "sandbox")
   const optional = props.repositoryOptional === true && !sandbox
 
-  const usual = newest?.checkout?.repository
+  const usual = newest && workplaceOf(newest)
 
-  const repository =
+  const selected =
     find(props.repository) ??
     (optional
       ? undefined
-      : (find(usual && repositoryKey(usual)) ?? props.repositories[0]?.repository))
+      : (find(usual ? repositoryKey(usual) : undefined) ?? props.repositories[0]))
+
+  const repository = selected?.repository
+  const branching = repository && !isLocalFolder(repository) ? repository : undefined
 
   const withoutRepository = optional && repository === undefined
 
@@ -359,18 +374,18 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
   const [browsed, setBrowsed] = useState<string | null>(null)
 
   const defaults = useAtomValue(
-    repository === undefined
+    branching === undefined
       ? noDefaultBranch
-      : newThreadDefaultBranchAtom(placeKey(where.place), repository),
+      : newThreadDefaultBranchAtom(placeKey(where.place), branching),
   )
 
   const chosenBase = props.bases[branchContext]
   const readsBranchList = chosenBase !== undefined || browsed === branchContext
 
   const branches = useAtomValue(
-    repository === undefined || !readsBranchList
+    branching === undefined || !readsBranchList
       ? unlistedBranches
-      : newThreadBranchesAtom(placeKey(where.place), repository),
+      : newThreadBranchesAtom(placeKey(where.place), branching),
   )
 
   const localSkillsId = useId()
@@ -423,21 +438,20 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
 
   const harnessChoice = { options: props.offered, onChange: chooseHarness }
 
-  const checkout =
-    repository === undefined || baseBranch === null ? null : { repository, baseBranch }
+  const startsIn = startIn(repository, baseBranch)
 
   const blocked =
-    props.noHarness !== null || awaitingModels || (checkout === null && !withoutRepository)
+    props.noHarness !== null || awaitingModels || (startsIn === null && !withoutRepository)
 
   return props.children({
     where,
     localSkills,
     repository,
-    baseBranch,
+    startsIn,
     harness: choice.harness,
     problem:
       props.noHarness ?? settledProblem(defaults) ?? settledProblem(branches) ?? folder.problem,
-    input: blocked ? null : { checkout, place: where.place, localSkills, ...choice },
+    input: blocked ? null : { checkout: startsIn, place: where.place, localSkills, ...choice },
     pickers: (
       <>
         <ModelPicker
@@ -487,7 +501,7 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
             ...(optional ? [{ value: NO_REPOSITORY, label: repositoryName(null) }] : []),
             ...props.repositories.map((choosable) => ({
               value: repositoryKey(choosable.repository),
-              label: repositoryKey(choosable.repository),
+              label: repositoryName(choosable.repository),
               title: choosable.title,
             })),
           ]}
@@ -504,7 +518,7 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
               : undefined
           }
         />
-        {!withoutRepository && (
+        {!withoutRepository && !(repository && isLocalFolder(repository)) && (
           <ChipSelect
             key={branchContext}
             label="Base branch"
@@ -538,6 +552,17 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
       </>
     ),
   })
+}
+
+const startIn = (
+  repository: ThreadRepository | undefined,
+  baseBranch: string | null,
+): ThreadStart | null => {
+  if (repository === undefined) return null
+
+  if (isLocalFolder(repository)) return repository
+
+  return baseBranch === null ? null : { repository, baseBranch }
 }
 
 const pickBase = (

@@ -9,6 +9,7 @@ import {
   listValues,
   localPlace,
   MANDATE_NOTE,
+  githubCheckoutOf,
   Merge,
   RULES_NOTE,
   RPC_PATH,
@@ -278,10 +279,10 @@ const run = Effect.gen(function* () {
   const notesNow = () => Object.fromEntries(live.notes.map(({ name, text: body }) => [name, body]))
 
   const threadsNow = () =>
-    live.threads.map(({ id, issue, checkout }) => ({
-      id,
-      issue,
-      repo: checkout?.repository.repo ?? null,
+    live.threads.map((started) => ({
+      id: started.id,
+      issue: started.issue,
+      repo: githubCheckoutOf(started)?.repository.repo ?? null,
     }))
 
   const snapshots: Array<Evidence["snapshots"][number]> = []

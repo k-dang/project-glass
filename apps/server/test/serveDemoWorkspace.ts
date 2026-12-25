@@ -7,7 +7,7 @@ import { connectRpcClient } from "../src/rpcSocket"
 import { writeAgentCommands } from "./agentCommands"
 import { followLauncher, markDemoFailed, markDemoSeeded } from "./demoHome"
 import { startDemoServices } from "./demoServices"
-import { demoCheckout, startDemoProviders } from "./demoThread"
+import { demoCheckout, demoRepository, startDemoProviders } from "./demoThread"
 import { FAKE_PI_MODEL } from "./fakeModelProvider"
 import { inboxWhen, requestsOf } from "./inboxWhen"
 
@@ -23,10 +23,10 @@ const endpoint = Schema.decodeUnknownSync(
 
 const requestPermission = Effect.fnUntraced(function* (checkout: string, address: string) {
   const client = yield* connectRpcClient(GlassRpcs, address)
-  const { repository } = yield* client.LinkLocalCheckout({ path: checkout })
+  yield* client.LinkLocalCheckout({ path: checkout })
 
   const thread = yield* client.CreateThread({
-    checkout: { repository, baseBranch: "main" },
+    checkout: { repository: demoRepository, baseBranch: "main" },
     place: localPlace,
     harness: "claude-code",
     model: null,

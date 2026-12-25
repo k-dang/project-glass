@@ -1,6 +1,6 @@
 # Linking a Local checkout
 
-A Local Thread or Lead runs in a Local checkout: a git work tree whose remote (`origin` first, else any) is a GitHub URL for the repository. Glass links the top level of the work tree holding the chosen folder, so any folder inside this checkout, `.verify/` included, links `k-dang/project-glass` unless it is a clone of its own.
+A Local Thread or Lead runs in a Local checkout. A git work tree with a GitHub remote (`origin` first, else any) links as `owner/repo`, any other git work tree by its folder name, and a folder outside every git work tree links as a plain folder the agent works in directly, so make that one outside this checkout. Glass links the top level of the work tree holding the chosen folder, so any folder inside this checkout, `.verify/` included, links `k-dang/project-glass` unless it is a clone of its own.
 
 The native folder dialog is outside the window, so every `launch` preloads `scripts/folder-pick.cjs` into Electron's main process, replacing `dialog.showOpenDialog`: each pick takes the answer `choose-folder` set and clears it, and with nothing set returns as a cancelled dialog, so no native dialog opens. Electron logs each pick as `glass-verify: folder pick answered <path>` or `... cancelled`. The answer lives in the run's `state/`, so side-by-side runs keep their own; Glass outside a `launch` has no preload and opens its real dialog. If the preload is never loaded or can't replace the picker, `launch` and `doctor` fail on the folder picker; `electron.log` holds any error the preload hit.
 

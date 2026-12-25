@@ -1,5 +1,33 @@
 import { MAX_COMPOSER_CHOICES } from "@glass/contracts"
 import { Cache, Effect, Exit } from "effect"
+import { readdir } from "node:fs/promises"
+import { join } from "node:path"
+
+const MAX_FILES = 10_000
+
+const skipsFolder = (name: string) => name.startsWith(".") || name === "node_modules"
+
+export const filesIn = Effect.fnUntraced(function* (folder: string) {
+  const files: Array<string> = []
+  const folders = [""]
+
+  for (const inside of folders) {
+    const entries = yield* Effect.tryPromise(() =>
+      readdir(join(folder, inside), { withFileTypes: true }),
+    ).pipe(Effect.orElseSucceed(() => []))
+
+    for (const entry of entries) {
+      const path = `${inside}${entry.name}`
+
+      if (entry.isFile()) files.push(path)
+      else if (entry.isDirectory() && !skipsFolder(entry.name)) folders.push(`${path}/`)
+
+      if (files.length === MAX_FILES) return files
+    }
+  }
+
+  return files
+})
 
 const indexFile = (path: string) => {
   const lower = path.toLowerCase()

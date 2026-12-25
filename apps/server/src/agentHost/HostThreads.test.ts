@@ -15,7 +15,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { TestClock } from "effect/testing"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { HarnessSession, PiHarnessAdapter, SessionStart, StartedSession } from "./adapter"
@@ -83,6 +83,7 @@ const request = (threadId: string): ThreadStart => ({
   folder: join(folders, threadId),
   review: null,
   lead: false,
+  hasCheckout: true,
   skills: [],
 })
 
@@ -108,6 +109,7 @@ const hosted = Effect.gen(function* () {
   let peak = 0
   let listed = 0
   const accesses: Array<GlassToolsAccess> = []
+  const instructed: Array<string> = []
 
   const startSession = () =>
     Effect.gen(function* () {
@@ -145,8 +147,9 @@ const hosted = Effect.gen(function* () {
 
         return [{ name: "fresh", description: "" }]
       }),
-    start: ({ tools }) => {
+    start: ({ tools, instructions }) => {
       accesses.push(tools)
+      instructed.push(instructions)
 
       return startSession()
     },
@@ -172,6 +175,7 @@ const hosted = Effect.gen(function* () {
     credentials: () =>
       accesses.flatMap(({ bearer }) => Option.toArray(glassTools.authenticate(bearer))),
     offer: (next: Handshake) => Queue.offer(pending, next).pipe(Effect.asVoid),
+    instructed,
     opened: () => opened,
     peak: () => peak,
     listed: () => listed,
@@ -179,6 +183,24 @@ const hosted = Effect.gen(function* () {
 })
 
 const release = (gate: Handshake) => Deferred.succeed(gate.release, undefined)
+
+it.live(
+  "leaves the user's own folder alone and asks for no Report there, even once it has git",
+  () =>
+    Effect.gen(function* () {
+      const host = yield* hosted
+      const gate = yield* handshake()
+      yield* host.offer(gate)
+      yield* release(gate)
+
+      const start = { ...request("users-folder"), hasCheckout: false }
+      mkdirSync(join(start.folder, ".git"), { recursive: true })
+      yield* host.threads.start(start)
+
+      assert.deepStrictEqual(readdirSync(start.folder), [".git"])
+      assert.notInclude(host.instructed[0], "write_report")
+    }),
+)
 
 it.live("starts another Thread while one's Agent harness is still starting", () =>
   Effect.gen(function* () {

@@ -23,9 +23,9 @@ import {
 } from "effect"
 import { createHash } from "node:crypto"
 import { join } from "node:path"
-import { cachedFileSearch } from "./fileSearch"
+import { cachedFileSearch, filesIn } from "./fileSearch"
 import type { ThreadBranch } from "./agentHost/protocol"
-import { Git, renameBranch } from "./git"
+import { englishErrors, Git, isOutsideGit, renameBranch } from "./git"
 
 class ChangesFailed extends Schema.TaggedError<ChangesFailed>()("ChangesFailed", {
   cause: Schema.Unknown,
@@ -323,11 +323,16 @@ export class Changes extends Context.Service<
           ),
         searchFiles: yield* cachedFileSearch((folder: string) =>
           git
-            .runUntrimmed(folder, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+            .runUntrimmed(
+              folder,
+              ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+              englishErrors,
+            )
             .pipe(
               Effect.map((listed) => [
                 ...new Set(listed.split("\0").filter((path) => path !== "")),
               ]),
+              Effect.catchIf(isOutsideGit, () => filesIn(folder)),
               failed,
             ),
         ),

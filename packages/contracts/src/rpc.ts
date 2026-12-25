@@ -22,6 +22,7 @@ import {
   ThreadError,
   HarnessStatuses,
   ThreadPlace,
+  ThreadStart,
   ThreadNotFound,
   ThreadsRemoved,
   EndedGlobalChatSession,
@@ -65,7 +66,7 @@ import { EngineFeature, EngineSettings } from "./engine"
 import { FeedbackNote, LineNote } from "./feedbackNote"
 import { Note, NoteChanged, NoteRefused } from "./leadNote"
 import { CheckInAnswer, CheckInChanges, CheckInError, CheckInNotWaiting } from "./checkIn"
-import { FollowedRepository, InvalidRepositoryInput } from "./followedRepository"
+import { FollowedRepository, InvalidRepositoryInput, ThreadRepository } from "./followedRepository"
 import { MergeAction, MergePullRequestError } from "./merge"
 import {
   InputAttachment,
@@ -510,16 +511,16 @@ export class GlassRpcs extends RpcGroup.make(
     error: Schema.Union([InvalidLocalCheckout, ThreadError]),
   }),
   Rpc.make("SetSetupCommand", {
-    payload: { repository: FollowedRepository, command: Schema.NullOr(Schema.String) },
+    payload: { repository: ThreadRepository, command: Schema.NullOr(Schema.String) },
     error: ThreadError,
   }),
   Rpc.make("GetNewThreadDefaultBranch", {
-    payload: { place: ThreadPlace, repository: FollowedRepository },
+    payload: { place: ThreadPlace, repository: ThreadRepository },
     success: Schema.NullOr(Schema.String),
     error: Schema.Union([InvalidLocalCheckout, ConnectionError, ThreadError]),
   }),
   Rpc.make("ListNewThreadBranches", {
-    payload: { place: ThreadPlace, repository: FollowedRepository },
+    payload: { place: ThreadPlace, repository: ThreadRepository },
     success: Schema.Array(Schema.String),
     error: Schema.Union([InvalidLocalCheckout, ConnectionError, ThreadError]),
   }),
@@ -539,7 +540,7 @@ export class GlassRpcs extends RpcGroup.make(
     payload: {
       harness: AgentHarness,
       place: ThreadPlace,
-      repository: FollowedRepository,
+      repository: ThreadRepository,
       localSkills: Schema.Boolean,
     },
     success: Schema.Array(AgentCommand),
@@ -551,12 +552,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
   Rpc.make("SearchNewThreadFiles", {
-    payload: {
-      place: ThreadPlace,
-      repository: FollowedRepository,
-      baseBranch: Schema.String,
-      query: Schema.String,
-    },
+    payload: { place: ThreadPlace, from: ThreadStart, query: Schema.String },
     success: Schema.Array(Schema.String),
     error: Schema.Union([InvalidLocalCheckout, ThreadError]),
   }),

@@ -9,9 +9,10 @@ import {
   type HarnessStatus,
   type ThreadMessageInput,
   type ThreadPlace,
+  type ThreadStart,
+  workplaceOf,
   applyTranscriptUpdate,
   emptyTranscript,
-  type FollowedRepository,
   type Issue,
   type Lead,
   LocalCheckout,
@@ -36,6 +37,9 @@ import {
   harnessProblem,
   isSettledHarness,
   ThreadError,
+  folderName,
+  isOnGitHub,
+  type ThreadRepository,
 } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import {
@@ -276,7 +280,7 @@ export const localCheckoutsAtom = Atom.optimistic(
 ).pipe(Atom.keepAlive)
 
 interface SetupCommandChange {
-  readonly repository: FollowedRepository
+  readonly repository: ThreadRepository
   readonly command: string | null
 }
 
@@ -302,7 +306,7 @@ export const setSetupCommandAtom = localCheckoutsAtom.pipe(
 
 class PlaceRepository extends Data.Class<{
   readonly placeKey: string
-  readonly repository: FollowedRepository
+  readonly repository: ThreadRepository
 }> {}
 
 const keptWhenFromGitHub = <A>(at: PlaceRepository, atom: Atom.Atom<A>) =>
@@ -336,10 +340,10 @@ const newThreadBranchesFamily = Atom.family((at: PlaceRepository) =>
   ),
 )
 
-export const newThreadDefaultBranchAtom = (key: string, repository: FollowedRepository) =>
+export const newThreadDefaultBranchAtom = (key: string, repository: ThreadRepository) =>
   newThreadDefaultBranchFamily(new PlaceRepository({ placeKey: key, repository }))
 
-export const newThreadBranchesAtom = (key: string, repository: FollowedRepository) =>
+export const newThreadBranchesAtom = (key: string, repository: ThreadRepository) =>
   newThreadBranchesFamily(new PlaceRepository({ placeKey: key, repository }))
 
 export const sandboxProvidersAtom = backendRuntime
@@ -410,7 +414,7 @@ export const agentModelsAtom = (harness: AgentHarness, key: string) =>
 class NewThreadOf extends Data.Class<{
   readonly harness: AgentHarness
   readonly place: string
-  readonly repository: FollowedRepository
+  readonly repository: ThreadRepository
   readonly localSkills: boolean
 }> {}
 
@@ -447,7 +451,7 @@ const newThreadCommandsFamily = Atom.family((newThread: NewThreadOf) =>
 export const newThreadCommandsAtom = (
   harness: AgentHarness,
   place: string,
-  repository: FollowedRepository,
+  repository: ThreadRepository,
   localSkills: boolean,
 ) => newThreadCommandsFamily(new NewThreadOf({ harness, place, repository, localSkills }))
 
@@ -485,11 +489,7 @@ export const threadCommandsAtom = Atom.family((threadId: string) =>
 
 export type FileSource =
   | { readonly threadId: string }
-  | {
-      readonly place: ThreadPlace
-      readonly repository: FollowedRepository
-      readonly baseBranch: string
-    }
+  | { readonly place: ThreadPlace; readonly from: ThreadStart }
 
 const noFiles: ReadonlyArray<string> = []
 
@@ -799,8 +799,11 @@ export const removeSettledThreads = async (
   return exit.value
 }
 
-export const repositoryName = (repository: FollowedRepository | null | undefined) =>
-  repository ? repositoryKey(repository) : "No repository"
+export const repositoryName = (repository: ThreadRepository | null | undefined) => {
+  if (!repository) return "No repository"
+
+  return isOnGitHub(repository) ? repositoryKey(repository) : folderName(repository)
+}
 
 const groupOrder: ReadonlyArray<PlaceTag> = ["local", "sandbox"]
 
@@ -810,9 +813,11 @@ export const groupThreads = (threads: ReadonlyArray<Thread>) =>
 
     if (onMachine.length === 0) return []
 
-    const byRepository = Map.groupBy(onMachine, ({ checkout }) =>
-      repositoryName(checkout?.repository),
-    )
+    const byRepository = Map.groupBy(onMachine, (thread) => {
+      const workplace = workplaceOf(thread)
+
+      return workplace && repositoryKey(workplace)
+    })
 
     return [{ machine, threads: [...byRepository.values()].flat() }]
   })

@@ -16,6 +16,9 @@ import {
   type NoteChanged,
   type NoteRefused,
   LocalCheckout,
+  isLocalFolder,
+  repositoryKey,
+  ThreadRepository,
   MessageText,
   type PullRequestAccessDenied,
   type PullRequestNotFound,
@@ -188,7 +191,7 @@ const ReadPullRequest = Tool.make("read_pull_request", {
 
 const ListThreadPlaces = Tool.make("list_thread_places", {
   description:
-    "Lists where the user can start a Thread. A Thread on this device works in a copy of a Local checkout, so its repository must be one of localCheckouts. A Thread in a Sandbox works in any followed repository, in a Sandbox from one of sandboxProviders. Each place runs only the Agent harnesses listed with it.",
+    "Lists where the user can start a Thread. A Thread on this device works in a copy of a Local checkout, so its repository must be one of localCheckouts, named by owner and repo, or by path when it isn't on GitHub. A LocalFolder is a plain folder without git: a Thread there works directly in the user's files, with no branch, Changes or PR. A Thread in a Sandbox works in any followed repository, in a Sandbox from one of sandboxProviders. Each place runs only the Agent harnesses listed with it.",
   success: Schema.Struct({
     local: Schema.Struct({
       harnesses: Schema.Array(AgentHarness),
@@ -210,7 +213,7 @@ const ListThreadOptions = Tool.make("list_thread_options", {
     "Lists the base branches and models a Thread can start with, for a repository, place, and Agent harness from list_thread_places.",
   parameters: Schema.Struct({
     place: ThreadPlace,
-    repository: FollowedRepository,
+    repository: ThreadRepository,
     harness: AgentHarness,
   }),
   success: Schema.Struct({
@@ -227,11 +230,11 @@ export const acting = Context.make(Tool.Readonly, false).pipe(
 )
 
 const CreateThread = Tool.make("create_thread", {
-  description: `Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. ${toldOfThreads} A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.`,
+  description: `Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository, or directly in a plain folder. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. ${toldOfThreads} A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.`,
   parameters: Schema.Struct({
-    repository: FollowedRepository,
-    baseBranch: Schema.String.annotate({
-      description: "The branch the Thread's branch starts from.",
+    repository: ThreadRepository,
+    baseBranch: Schema.NullOr(Schema.String).annotate({
+      description: "The branch the Thread's branch starts from, or null for a LocalFolder.",
     }),
     place: ThreadPlace.annotate({
       description:
@@ -341,6 +344,18 @@ export const GlassTools = Toolkit.make(
   SendThreadMessage,
   StopThread,
 )
+
+const startIn = (repository: ThreadRepository, baseBranch: string | null) => {
+  if (isLocalFolder(repository)) return Effect.succeed(repository)
+
+  return baseBranch === null
+    ? Effect.fail(
+        new ThreadError({
+          message: `Choose a base branch of ${repositoryKey(repository)} from list_thread_options.`,
+        }),
+      )
+    : Effect.succeed({ repository, baseBranch })
+}
 
 type ServiceFailure =
   | ActivityLogError
@@ -633,11 +648,12 @@ export const GlassToolHandlers = GlassTools.toLayer(
         ).pipe(Effect.mapError(explained)),
       create_thread: ({ issue, repository, baseBranch, ...input }) =>
         Effect.gen(function* () {
+          const checkout = yield* startIn(repository, baseBranch)
           const model = yield* offeredModel(input)
 
           const created = {
             ...input,
-            checkout: { repository, baseBranch },
+            checkout,
             model,
             localSkills: false,
             images: [],

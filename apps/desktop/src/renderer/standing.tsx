@@ -1,14 +1,15 @@
 import {
   type InboxThread,
+  type IssueReason,
   type RequestPart,
   StandingIdle,
   type ThreadPullRequest,
   type ThreadStanding,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Option, Predicate } from "effect"
+import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { CircleCheck, CircleDashed, CircleHelp, GitPullRequest } from "lucide-react"
+import { CircleAlert, CircleCheck, CircleDashed, CircleHelp, GitPullRequest } from "lucide-react"
 import { mergedLabel, type StatusLabel, turnEndingLooks } from "./status"
 import { pullRequestsOfThreadAtom, threadStandingsAtom } from "./threadsArea"
 
@@ -19,6 +20,12 @@ export const waitingLook: StatusLabel = {
 }
 
 export const workingLook: StatusLabel = { label: "Working", icon: CircleDashed, tone: "text-info" }
+
+export const stalledLook: StatusLabel = {
+  label: "Stalled",
+  icon: CircleAlert,
+  tone: "text-deleted",
+}
 
 export const finishedLook: StatusLabel = {
   label: "Finished",
@@ -51,6 +58,12 @@ export const requestNames: Record<RequestPart["_tag"], string> = {
   PermissionRequest: "Permission request",
   Question: "Question",
 }
+
+export const issueLook = (reason: IssueReason): StatusLabel =>
+  Match.valueTags(reason, {
+    NeedsYou: ({ what }) => ({ ...waitingLook, label: what }),
+    Stalled: () => stalledLook,
+  })
 
 export const waitingRequests = (waiting: InboxThread | undefined): ReadonlyArray<RequestPart> =>
   waiting?.reasons.flatMap((reason) =>
