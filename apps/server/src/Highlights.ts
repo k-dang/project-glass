@@ -80,6 +80,10 @@ export const highlightsOf = (calls: Calls, placed: Placed): ThreadHighlights => 
 
       created.delete(path)
       created.set(path, turnId)
+
+      const pinned = pins.get(path)
+
+      if (pinned !== undefined) pins.set(path, { ...pinned, turnId })
     }
   }
 

@@ -52,8 +52,10 @@ const asleep = new Thread({
 
 const ended = { at: since, ending: TurnDone.make({}) }
 
-const turn = (id: string, parts: Parameters<typeof turnEvents>[0]["parts"]) =>
-  turnEvents({ id, message: id, context: null, sentAt: since, ended, parts })
+type TurnFields = Parameters<typeof turnEvents>[0]
+
+const turn = (id: string, parts: TurnFields["parts"], ending: TurnFields["ended"] = ended) =>
+  turnEvents({ id, message: id, context: null, sentAt: since, ended: ending, parts })
 
 const showing = (highlights: Highlights) => ({
   WatchHighlights: () => Stream.make(highlights).pipe(Stream.concat(Stream.never)),
@@ -112,14 +114,22 @@ it("puts each Highlight under the Turn that made it, and pages through them besi
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 })
 
-it("expands a Visualization into the Artifact view", async () => {
-  const { user } = mount({ seed: seeded(...turn("first", [shownVisualization])) })
+it("expands a running Turn's Visualization into the Artifact view, among the Thread's other Artifacts", async () => {
+  const { user } = mount({
+    seed: seeded(
+      ...turn("first", [TextPart.make({ text: "Wrote the notes." })]),
+      ...turn("second", [shownVisualization], null),
+    ),
+    handlers: showing({ pinned: [], files: [{ path: "notes.md", turnId: "first" }] }),
+  })
 
   await user.click(await screen.findByRole("button", { name: "Expand Latency by week" }))
 
   const dialog = within(await artifactView())
   expect(dialog.getByRole("heading", { name: "Latency by week" })).toBeTruthy()
   expect(dialog.getByRole("textbox", { name: "Message" })).toBeTruthy()
+
+  expect(await dialog.findByText("2 of 2")).toBeTruthy()
 
   const [frame] = dialog.getAllByTitle<HTMLIFrameElement>("Latency by week")
   frame!.focus()
@@ -146,6 +156,27 @@ it("shows a Turn's first four cards until asked for the rest", async () => {
 
   await user.click(cards.getByRole("button", { name: "2 more" }))
   expect(cards.getAllByRole("button").map(({ textContent }) => textContent)).toEqual(files)
+})
+
+it("leaves out the cards of a Thread whose Sandbox is out of reach", async () => {
+  const { user } = mount(
+    {
+      seed: Effect.andThen(
+        seedThreads([asleep]),
+        seedTranscript(asleep.id, turn("first", [TextPart.make({ text: "Wrote the notes." })])),
+      ),
+      handlers: {
+        ...showing({ pinned: [], files: [{ path: "notes.md", turnId: "first" }] }),
+        WatchThreads: () => threadChanges(Stream.make([asleep])),
+      },
+    },
+    `/threads/${asleep.id}`,
+  )
+
+  expect(await screen.findByText("Wrote the notes.")).toBeTruthy()
+  await user.click(screen.getByRole("button", { name: "Details" }))
+  expect(await screen.findByRole("button", { name: "Highlights 1" })).toBeTruthy()
+  expect(screen.queryByRole("list", { name: "Highlights" })).toBeNull()
 })
 
 const finished = (id: number, started: Thread) =>

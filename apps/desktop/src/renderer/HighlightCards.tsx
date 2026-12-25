@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { isWebAddress, type Thread } from "@glass/contracts"
+import { isOutOfReach, isWebAddress, type Thread } from "@glass/contracts"
 import { type ReactNode, use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { artifactKey, artifactViewAtom, TranscriptThread } from "./artifactView"
@@ -17,6 +17,9 @@ import { useWhenVisible } from "./useWhenVisible"
 import { useOpenLink } from "./Visualization"
 
 const SHOWN = 4
+
+export const cardsCouldWakeSandbox = ({ sandbox }: Thread) =>
+  sandbox !== null && isOutOfReach(sandbox.reach)
 
 export const opensInArtifactView = (thread: Thread, target: string) =>
   isWebAddress(target) ? isLoopback(target) : !opensInApp(thread, target)
@@ -139,7 +142,10 @@ export function HighlightCards(props: {
 export function TurnHighlights(props: { turnIds: ReadonlyArray<string> }) {
   const thread = use(TranscriptThread)
 
-  return thread !== null && <CardsOfTurns thread={thread} turnIds={props.turnIds} />
+  return (
+    thread !== null &&
+    !cardsCouldWakeSandbox(thread) && <CardsOfTurns thread={thread} turnIds={props.turnIds} />
+  )
 }
 
 function CardsOfTurns(props: { thread: Thread; turnIds: ReadonlyArray<string> }) {

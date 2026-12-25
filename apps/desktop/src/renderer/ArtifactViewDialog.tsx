@@ -1,5 +1,6 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
+  emptyTranscript,
   type Highlights,
   isWebAddress,
   shownVisualizationOf,
@@ -7,7 +8,7 @@ import {
   type Turn,
 } from "@glass/contracts"
 import { Link, useMatch, useRouter } from "@tanstack/react-router"
-import { Option, Predicate } from "effect"
+import { Equal, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { ChartNoAxesColumn, ChevronLeft, ChevronRight, MessageSquareText, X } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -24,7 +25,7 @@ import { refusedHeldEscape } from "./refusedHeldEscape"
 import { PaneHeader, SidePanel, SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom, useThreadAtoms } from "./thread"
 import { endedTurnsStateAtom, FileLinks, FilePane, isHtmlFile, useFileLinks } from "./ThreadFiles"
-import { threadsAtom } from "./threadsArea"
+import { threadsAtom, type TranscriptResult } from "./threadsArea"
 import { ThreadName } from "./ThreadName"
 import { toolCallsOf } from "./toolCalls"
 import { MarkTurnSeen, ThreadChat, TranscriptProblem } from "./ThreadView"
@@ -49,10 +50,16 @@ const visualizationsIn = (turns: ReadonlyArray<Turn>) =>
     }),
   )
 
+const visualizationsAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+  Atom.map(transcript, (result) =>
+    visualizationsIn(Option.getOrElse(AsyncResult.value(result), () => emptyTranscript).turns),
+  ).pipe(Atom.withEquality(Equal.equals)),
+)
+
 const entriesOf = (
   thread: Thread,
   highlights: Highlights,
-  turns: ReadonlyArray<Turn>,
+  visualizations: ReadonlyArray<Entry>,
 ): ReadonlyArray<Entry> => [
   ...highlightItems(highlights)
     .filter(({ target }) => opensInArtifactView(thread, target))
@@ -61,7 +68,7 @@ const entriesOf = (
       title,
       note,
     })),
-  ...visualizationsIn(turns).toReversed(),
+  ...visualizations.toReversed(),
 ]
 
 const titleOf = (artifact: Artifact) => {
@@ -109,7 +116,8 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact }) {
   const { endedTurns, loaded, lastEnded } = useAtomValue(endedTurnsStateAtom(transcript))
   const openTarget = useOpenTarget(thread)
   const fileLinks = useFileLinks(thread.id, endedTurns, loaded, openTarget)
-  const listed = entriesOf(thread, useHighlights(thread.id), endedTurns)
+  const visualizations = useAtomValue(visualizationsAtom(transcript))
+  const listed = entriesOf(thread, useHighlights(thread.id), visualizations)
 
   const key = artifactKey(artifact)
   const listedAt = listed.findIndex((entry) => artifactKey(entry.artifact) === key)

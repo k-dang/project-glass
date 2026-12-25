@@ -66,7 +66,7 @@ describe("highlightsOf", () => {
     ])
   })
 
-  it("keeps the latest pin of a file or page on top, and leaves pinned files out of the written ones", () => {
+  it("keeps the latest pin of a file or page on top under the Turn that last made it, and leaves pinned files out of the written ones", () => {
     const placed = new Map([
       ["C:\\work\\app\\mock.html", found("mock.html")],
       ["mock.html", found("mock.html")],
@@ -81,13 +81,14 @@ describe("highlightsOf", () => {
         pin({ target: "https://example.com" }, "failed"),
         pin({ target: "c:\\work\\app\\mock.html", note: "Second." }),
         pin({ target: "http://localhost:4321/", note: "Again." }, undefined, "turn-2"),
+        call("Write", { file_path: "mock.html", content: "" }, "done", "turn-3"),
       ],
       placed,
     )
 
     assert.deepStrictEqual(pinned, [
       { title: "Mockup", note: "Again.", target: "http://localhost:4321/", turnId: "turn-2" },
-      { title: "Mockup", note: "Second.", target: "mock.html", turnId: "turn-1" },
+      { title: "Mockup", note: "Second.", target: "mock.html", turnId: "turn-3" },
     ])
     assert.deepStrictEqual(files, [])
   })

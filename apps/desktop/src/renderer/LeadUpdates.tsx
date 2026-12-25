@@ -1,9 +1,7 @@
 import {
   emptyTranscript,
   type Event,
-  isOutOfReach,
   type PullRequestRef,
-  type Thread,
   type Turn,
   type TurnEnd,
   type TurnPart,
@@ -25,7 +23,7 @@ import type { LeadThread } from "./Leads"
 import { Mark } from "./leadMark"
 import { Link } from "@tanstack/react-router"
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible"
-import { HighlightCards } from "./HighlightCards"
+import { cardsCouldWakeSandbox, HighlightCards } from "./HighlightCards"
 import { ReportSummary } from "./Report"
 
 const participantsAtom = Atom.make((get) => {
@@ -52,9 +50,6 @@ const latestReportsAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) 
     return new Set(new Map(turns.flatMap(reportsIn)).values())
   }).pipe(Atom.withEquality(Equal.equals)),
 )
-
-const cardsCouldWakeSandbox = ({ sandbox }: Thread) =>
-  sandbox !== null && isOutOfReach(sandbox.reach)
 
 const showsNews = ({ cutOff, subscriptions }: Update) =>
   cutOff !== undefined || subscriptions.length > 0
