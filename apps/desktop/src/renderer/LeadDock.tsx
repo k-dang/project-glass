@@ -10,11 +10,11 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
 import { Age } from "./age"
-import { AnswerDraftsContext, useAnswerDraft } from "./answerDraft"
+import { AnswerDraftsContext, draftKey } from "./answerDraft"
 import { Backend, backendRuntime } from "./backend"
 import { IssueLinks } from "./glassLinks"
 import { inboxDraftsAtom } from "./inboxDrafts"
-import { issueAskKey } from "./inboxItem"
+import { inboxItemKey, issueAskKey } from "./inboxItem"
 import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
 import { planReplies } from "./Plan"
 import { problemText, settledProblem } from "./problems"
@@ -24,9 +24,7 @@ import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { useSelectedKey } from "./useSelectedKey"
 
-const issueDraftAtom = Atom.family((_askKey: string) =>
-  Atom.make<{ text: string; since: number } | null>(null).pipe(Atom.keepAlive),
-)
+const draftEditsAtom = Atom.family((_askKey: string) => Atom.make(0).pipe(Atom.keepAlive))
 
 const sentIssueAnswerAtom = Atom.family((_askKey: string) =>
   Atom.make<{ shown: string; since: number } | null>(null).pipe(Atom.keepAlive),
@@ -48,14 +46,15 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
   const result = useAtomValue(atom)
   const problem = settledProblem(result)
   const send = useAtomSet(atom, { mode: "promiseExit" })
-  const [saved, save] = useAnswerDraft(askKey)
-  const [shared, share] = useAtom(issueDraftAtom(askKey))
+  const drafts = useAtomValue(inboxDraftsAtom)
+  const [, bump] = useAtom(draftEditsAtom(askKey))
   const [sent, setSent] = useAtom(sentIssueAnswerAtom(askKey))
-  const typed = (shared?.since === since ? shared.text : saved.text[0]) ?? ""
+  const key = draftKey(inboxItemKey(issue), askKey)
+  const typed = drafts.get(key)?.text[0] ?? ""
 
   const type = (text: string) => {
-    share({ text, since })
-    save({ chosen: [], text: [text] })
+    drafts.set(key, { chosen: [], text: [text] })
+    bump((n) => n + 1)
   }
 
   const answer = typed.trim()
