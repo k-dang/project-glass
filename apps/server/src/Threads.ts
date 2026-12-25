@@ -127,7 +127,7 @@ import { Subscriptions } from "./Subscriptions"
 import { LocalPlacement } from "./LocalPlacement"
 import { WorktreeSetup } from "./WorktreeSetup"
 import { NewId } from "./NewId"
-import { type PlacedFile, ReviewBrief, ThreadHead } from "./agentHost/protocol"
+import { type FilePart, type PlacedFile, ReviewBrief, ThreadHead } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { ToDos } from "./ToDos"
 import { Issues } from "./Issues"
@@ -373,6 +373,12 @@ export class Threads extends Context.Service<
       threadId: string,
       path: string,
     ) => Effect.Effect<ThreadFile, ThreadNotFound | ThreadError>
+    readonly filePart: (
+      threadId: string,
+      path: string,
+      start: number,
+      end: number,
+    ) => Effect.Effect<FilePart, ThreadNotFound | ThreadError>
     readonly locateFile: (
       threadId: string,
       path: string,
@@ -1459,14 +1465,23 @@ export class Threads extends Context.Service<
           host.ExistingFiles({ folder: row.folder, paths }),
         ).pipe(Effect.withSpan("Threads.existingFiles"))
 
+      const folderNotReady = new ThreadError({
+        message: "This Thread's folder isn't ready yet. Try again once it's up.",
+      })
+
       const file = (threadId: string, path: string) =>
         onHost(
           threadId,
           (host, row) => host.ReadFile({ folder: row.folder, path }),
-          new ThreadError({
-            message: "This Thread's folder isn't ready yet. Try again once it's up.",
-          }),
+          folderNotReady,
         ).pipe(Effect.withSpan("Threads.file"))
+
+      const filePart = (threadId: string, path: string, start: number, end: number) =>
+        onHost(
+          threadId,
+          (host, row) => host.ReadFilePart({ folder: row.folder, path, start, end }),
+          folderNotReady,
+        ).pipe(Effect.withSpan("Threads.filePart"))
 
       const locateFile = Effect.fn("Threads.locateFile")(function* (
         threadId: string,
@@ -1811,6 +1826,7 @@ export class Threads extends Context.Service<
         existingFiles,
         locateFile,
         file,
+        filePart,
         placeOf,
         create,
         createLead,

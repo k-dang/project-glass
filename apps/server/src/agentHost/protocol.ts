@@ -59,7 +59,7 @@ export const JournalEntry = Schema.Struct({
 
 export type JournalEntry = typeof JournalEntry.Type
 
-export const HOST_PROTOCOL = 24
+export const HOST_PROTOCOL = 25
 
 export class HostReplaced extends Schema.TaggedError<HostReplaced>()("HostReplaced", {}) {}
 
@@ -78,6 +78,10 @@ const HostFolder = Schema.String.pipe(
 export const PlacedFile = Schema.Struct({ path: Schema.String, found: Schema.Boolean })
 
 export type PlacedFile = typeof PlacedFile.Type
+
+export const FilePart = Schema.Struct({ size: Schema.Int, data: Schema.String })
+
+export type FilePart = typeof FilePart.Type
 
 export const HostReady = Schema.fromJsonString(Schema.Struct({ port: Schema.Int }))
 
@@ -274,6 +278,11 @@ export class AgentHostRpcs extends RpcGroup.make(
   Rpc.make("ReadFile", {
     payload: { folder: HostFolder, path: Schema.String },
     success: ThreadFile,
+    error: HostThreadError,
+  }),
+  Rpc.make("ReadFilePart", {
+    payload: { folder: HostFolder, path: Schema.String, start: Schema.Int, end: Schema.Int },
+    success: FilePart,
     error: HostThreadError,
   }),
   Rpc.make("HasUncommittedChanges", {

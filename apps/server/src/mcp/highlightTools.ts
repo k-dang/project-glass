@@ -7,7 +7,7 @@ import { forThreads } from "./toolAudience"
 
 const PinHighlight = Tool.make(PIN_HIGHLIGHT_TOOL, {
   description:
-    "Pins a file or web page to your Thread's Highlights, a list beside the chat of what the user should open. Pin the few things worth their time, such as a mockup to judge, a document of findings, a screenshot, or a preview you're running, as soon as each is ready to look at. Don't pin code, every file you touched, or your Thread's own PR, which Glass already shows. A pin isn't a Report, which makes the case for accepting your changes, or a question, which you ask. Glass opens the file as it is then, so pin it again only when the note should change; that replaces the note and moves it to the top.",
+    "Pins a file or web page to your Thread's Highlights, a list beside the chat of what the user should open. Pin the few things worth their time, such as a mockup to judge, a document of findings, a screenshot, a recording, or a preview you're running, as soon as each is ready to look at. Don't pin code, every file you touched, or your Thread's own PR, which Glass already shows. A page, a picture, or an MP4, MOV or WebM recording opens large, beside the chat. A pin isn't a Report, which makes the case for accepting your changes, or a question, which you ask. Glass opens the file as it is then, so pin it again only when the note should change; that replaces the note and moves it to the top.",
   parameters: Pin,
   success: Schema.Struct({ message: Schema.String }),
   failure: GlassToolFailure,

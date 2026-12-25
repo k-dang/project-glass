@@ -1,6 +1,6 @@
 import { PIN_HIGHLIGHT_TOOL, type Pin } from "@glass/contracts"
 import { MAX_FILE_BYTES } from "../src/agentHost/FolderFiles"
-import { readDemoImage } from "./demoImages"
+import { demoImagePath, demoImages, readDemoImage } from "./demoImages"
 import { bash, glassTool, lines, scriptedThread, write } from "./demoScript"
 
 const pin = (input: Pin) => glassTool(PIN_HIGHLIGHT_TOOL, input)
@@ -83,6 +83,9 @@ export const artifactsThread = scriptedThread({
             bash(
               `printf '\\0\\1\\2\\3' > limits.bin && dd if=/dev/zero of=poller.log bs=1 count=0 seek=${MAX_FILE_BYTES + 1} 2>/dev/null`,
             ),
+            bash(
+              `cp '${demoImagePath(demoImages.recording).replaceAll("\\", "/")}' recording.webm`,
+            ),
           ],
         },
         {
@@ -92,6 +95,11 @@ export const artifactsThread = scriptedThread({
               note: "GitHub's own numbers, which the plan's burst of 20 stays under.",
               target:
                 "https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api",
+            }),
+            pin({
+              title: "The poller, limited",
+              note: "Watch the bucket empty, then refill one token at a time.",
+              target: "recording.webm",
             }),
             pin({
               title: "The rate limit plan",
@@ -107,6 +115,7 @@ export const artifactsThread = scriptedThread({
             "- `notes.md` has the same plan as Markdown.",
             "- `bucket.ts` refills each Connection's tokens.",
             "- `limits.bin` is the raw bucket state, and `poller.log` is the full capture.",
+            "- `recording.webm` shows the bucket emptying and refilling.",
             "- `chart.svg` shows requests per minute before and after:",
             "",
             "![Requests per minute](chart.svg)",

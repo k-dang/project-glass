@@ -1002,6 +1002,16 @@ export const ThreadFile = Schema.Union([TextFile, ImageFile, BinaryFile, FileToo
 
 export type ThreadFile = typeof ThreadFile.Type
 
+const videoTypes = new Map([
+  ["m4v", "video/mp4"],
+  ["mov", "video/quicktime"],
+  ["mp4", "video/mp4"],
+  ["webm", "video/webm"],
+])
+
+export const videoTypeOf = (path: string) =>
+  videoTypes.get(/\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase() ?? "")
+
 export const MAX_FOUND_FILES = 500
 
 export const NamedPaths = Schema.Array(Schema.String).check(Schema.isMaxLength(MAX_FOUND_FILES))

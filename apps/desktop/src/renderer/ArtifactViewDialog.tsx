@@ -25,9 +25,17 @@ import { KeptView } from "./inBackground"
 import { refusedHeldEscape } from "./refusedHeldEscape"
 import { PaneHeader, SidePanel, SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom, useThreadAtoms } from "./thread"
-import { endedTurnsStateAtom, FileLinks, FilePane, isHtmlFile, useFileLinks } from "./ThreadFiles"
+import {
+  endedTurnsStateAtom,
+  FileLinks,
+  FilePane,
+  isHtmlFile,
+  isVideoFile,
+  useFileLinks,
+} from "./ThreadFiles"
 import { threadsAtom, type TranscriptResult } from "./threadsArea"
 import { ThreadName } from "./ThreadName"
+import { ThreadVideo } from "./ThreadVideo"
 import { toolCallsOf } from "./toolCalls"
 import { MarkTurnSeen, ThreadChat, TranscriptProblem } from "./ThreadView"
 import { VisualizationFrame } from "./Visualization"
@@ -260,6 +268,9 @@ function ArtifactContent(props: {
         reopens={reopens}
       />
     )
+
+  if (isVideoFile(target))
+    return <ThreadVideo thread={thread} path={target} lastEnded={lastEnded} />
 
   return (
     <FilePane

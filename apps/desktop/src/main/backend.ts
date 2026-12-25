@@ -5,7 +5,6 @@ import {
   SANDBOX_TUNNEL_PATH,
   THREAD_FILES_PATH,
   type PlaceTag,
-  TOKEN_PARAM,
   VISUALIZATIONS_PATH,
 } from "@glass/contracts"
 import {
@@ -18,6 +17,7 @@ import {
 import { Cause, Duration, Effect, Fiber, Option, Schema } from "effect"
 import { app, utilityProcess } from "electron"
 import { randomBytes, randomUUID } from "node:crypto"
+import { backendUrl } from "../backendUrl"
 import { BackendError, keepRunning, openBackendLog } from "./backendIo"
 import { lastBoundPortOrFree } from "./backendPort"
 import { prependLoginShellPath } from "./loginShellPath"
@@ -25,21 +25,6 @@ import { prependLoginShellPath } from "./loginShellPath"
 const READY_DEADLINE = Duration.seconds(20)
 
 const STOP_DEADLINE = Duration.seconds(10)
-
-const UNSAFE_SEGMENTS: ReadonlySet<string> = new Set(["", ".", ".."])
-
-const backendUrl = (endpoint: BackendEndpoint, route: string, segments: ReadonlyArray<string>) => {
-  if (segments.some((segment) => UNSAFE_SEGMENTS.has(segment))) return null
-
-  const url = new URL(
-    `${route}/${segments.map(encodeURIComponent).join("/")}`,
-    endpoint.url.replace(/^ws/, "http"),
-  )
-
-  url.searchParams.set(TOKEN_PARAM, endpoint.token)
-
-  return url.href
-}
 
 export const threadFileUrl = (
   endpoint: BackendEndpoint,

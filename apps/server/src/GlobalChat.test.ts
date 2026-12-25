@@ -346,6 +346,7 @@ const stallableHost = (calls: {
             ExistingFiles: () => Effect.die("This test does not call ExistingFiles"),
             PlacedFiles: () => Effect.die("This test does not call PlacedFiles"),
             ReadFile: () => Effect.die("This test does not call ReadFile"),
+            ReadFilePart: () => Effect.die("This test does not call ReadFilePart"),
             WatchJournal: () => Stream.die("This test does not call WatchJournal"),
             Acknowledge: () => Effect.die("This test does not call Acknowledge"),
             UnacknowledgedTurns: () => Effect.die("This test does not call UnacknowledgedTurns"),

@@ -58,6 +58,8 @@ export const AgentHostHandlers = AgentHostRpcs.toLayer(
       ExistingFiles: ({ folder, paths }) => folderFiles.existing(folder, paths),
       PlacedFiles: ({ folder, paths }) => folderFiles.placed(folder, paths),
       ReadFile: ({ folder, path }) => folderFiles.read(folder, path),
+      ReadFilePart: ({ folder, path, start, end }) =>
+        folderFiles.readPart(folder, path, start, end),
       WatchJournal: ({ host, after }) => journal.watch(host, after),
       Acknowledge: ({ host, through }) => journal.acknowledge(host, through),
       UnacknowledgedTurns: () => threads.unacknowledgedTurns,

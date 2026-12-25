@@ -6,6 +6,7 @@ import {
   type ThreadFile,
   MAX_FOUND_FILES,
   type Turn,
+  videoTypeOf,
 } from "@glass/contracts"
 import { Data, Effect, Exit, Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -22,7 +23,7 @@ import {
   useState,
 } from "react"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
-import { FileText, FolderOpen, Globe, Image as ImageIcon } from "lucide-react"
+import { FileText, Film, FolderOpen, Globe, Image as ImageIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
 import { AgentReviewMarkdown } from "./AgentReviewMarkdown"
@@ -376,7 +377,7 @@ export function useLocatedFile(threadId: string) {
   }
 }
 
-function ShowInFolder(props: { threadId: string; path: string }) {
+export function ShowInFolder(props: { threadId: string; path: string }) {
   const withFile = useLocatedFile(props.threadId)
 
   return (
@@ -434,12 +435,19 @@ const extension = (path: string) => /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase
 export const opensInApp = (thread: Thread, path: string) =>
   Predicate.isTagged(thread.place, "local") && opensInDefaultApp(path)
 
+export const isVideoFile = (path: string) => videoTypeOf(path) !== undefined
+
 export const isHtmlFile = (path: string) => ["html", "htm"].includes(extension(path))
 
 export const isImageFile = (path: string) => /\.(?:png|jpe?g|gif|webp|svg)$/i.test(path)
 
 export const fileIcon = (path: string) =>
-  isHtmlFile(path) ? Globe : isImageFile(path) ? ImageIcon : FileText
+  Match.value(path).pipe(
+    Match.when(isHtmlFile, () => Globe),
+    Match.when(isImageFile, () => ImageIcon),
+    Match.when(isVideoFile, () => Film),
+    Match.orElse(() => FileText),
+  )
 
 function FileView(props: { path: string; file: ThreadFile }) {
   const { path, file } = props
