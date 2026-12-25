@@ -1,5 +1,12 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import { emptyTranscript, type ThreadFile, MAX_FOUND_FILES, type Turn } from "@glass/contracts"
+import { opensInDefaultApp } from "@glass/contracts/desktop"
+import {
+  emptyTranscript,
+  type Thread,
+  type ThreadFile,
+  MAX_FOUND_FILES,
+  type Turn,
+} from "@glass/contracts"
 import { Data, Effect, Exit, Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import type { Image, Link, Nodes, Root } from "mdast"
@@ -272,18 +279,27 @@ function ImageAlt(props: { text: string }) {
   return <span className="text-muted-foreground">{props.text}</span>
 }
 
-function LoadedImage(props: { links: FileLinksValue; path: string; alt: string }) {
-  const { links, path } = props
-  const insideLink = useContext(InsideFileLink)
-  const atom = threadFileAtom(new FileKey({ threadId: links.threadId, path }))
+export function useThreadImage(
+  threadId: string,
+  path: string,
+  lastEnded: string | null | undefined,
+) {
+  const atom = threadFileAtom(new FileKey({ threadId, path }))
   const result = useAtomValue(atom)
   const file = AsyncResult.isFailure(result) ? null : Option.getOrNull(AsyncResult.value(result))
 
-  useRereadWhenTurnEnds(atom, links.lastEnded)
+  useRereadWhenTurnEnds(atom, lastEnded)
 
-  if (file?._tag !== "ImageFile") return <ImageAlt text={props.alt} />
+  return file?._tag === "ImageFile" ? imageSrc(file.mediaType, file.data) : null
+}
 
-  const src = imageSrc(file.mediaType, file.data)
+function LoadedImage(props: { links: FileLinksValue; path: string; alt: string }) {
+  const { links, path } = props
+  const insideLink = useContext(InsideFileLink)
+  const src = useThreadImage(links.threadId, path, links.lastEnded)
+
+  if (src === null) return <ImageAlt text={props.alt} />
+
   const className = "max-h-96 max-w-full rounded-md border"
 
   return insideLink ? (
@@ -349,7 +365,7 @@ export function useLocatedFile(threadId: string) {
   }
 }
 
-export function ShowInFolder(props: { threadId: string; path: string }) {
+function ShowInFolder(props: { threadId: string; path: string }) {
   const withFile = useLocatedFile(props.threadId)
 
   return (
@@ -369,8 +385,18 @@ export function ShowInFolder(props: { threadId: string; path: string }) {
 export const FilePane = memo(function FilePane(props: {
   threadId: string
   path: string
+  local: boolean
   lastEnded: string | null
 }) {
+  return (
+    <>
+      {props.local && <ShowInFolder threadId={props.threadId} path={props.path} />}
+      <FileOfThread {...props} />
+    </>
+  )
+})
+
+function FileOfThread(props: { threadId: string; path: string; lastEnded: string | null }) {
   const atom = threadFileAtom(new FileKey({ threadId: props.threadId, path: props.path }))
 
   const retry = useAtomRefresh(atom)
@@ -390,14 +416,19 @@ export const FilePane = memo(function FilePane(props: {
     ))
     .onSuccess((file) => <FileView path={props.path} file={file} />)
     .render()
-})
+}
 
 const extension = (path: string) => /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase() ?? ""
 
+export const opensInApp = (thread: Thread, path: string) =>
+  Predicate.isTagged(thread.place, "local") && opensInDefaultApp(path)
+
 export const isHtmlFile = (path: string) => ["html", "htm"].includes(extension(path))
 
+export const isImageFile = (path: string) => /\.(?:png|jpe?g|gif|webp|svg)$/i.test(path)
+
 export const fileIcon = (path: string) =>
-  isHtmlFile(path) ? Globe : /\.(?:png|jpe?g|gif|webp|svg)$/i.test(path) ? ImageIcon : FileText
+  isHtmlFile(path) ? Globe : isImageFile(path) ? ImageIcon : FileText
 
 function FileView(props: { path: string; file: ThreadFile }) {
   const { path, file } = props

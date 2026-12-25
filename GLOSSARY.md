@@ -360,16 +360,29 @@ A short line about what a Thread's agent has going besides its Turn, such as a b
 subagent or command, which the user can stop from that line.
 _Avoid_: Extension status, widget, banner
 
+**Artifact**:
+Something an agent made or found for the user to look at in its own right: a file, a web page, or a
+Visualization. A Thread's changes, and the pictures that back its Report, are not Artifacts.
+_Avoid_: Output, deliverable, attachment (the user attaches those)
+
 **Visualization**:
-An HTML page a Thread's agent or the Global chat shows inline in its reply, such as a chart, table,
-or mockup, kept as it was when shown.
-_Avoid_: Artifact, render, HTML page, preview
+An Artifact a Thread's agent or the Global chat shows inline in its reply: an HTML page, such as a
+chart, table, or mockup, kept as it was when shown.
+_Avoid_: Render, HTML page, preview
 
 **Highlights**:
-What a Thread has for the user to open, listed in a pane beside it: the files and web pages its
-agent pinned, each with a note on why, then the documents, pages and pictures the agent wrote in
-its folder. A file opens as it is now, not as it was when pinned.
-_Avoid_: Pins (for the whole list), artifacts, bookmarks, files changed
+A Thread's Artifacts that are files or web pages, listed in a pane beside it: the ones its agent
+pinned, each with a note on why, then the documents, pages and pictures the agent wrote in its
+folder. Each also shows as a card under the Turn that last made it, and a Thread a Lead started shows
+its cards in the Lead's chat, under its latest Report. A file opens as it is now, not as it was when
+pinned.
+_Avoid_: Pins (for the whole list), bookmarks, files changed
+
+**Artifact view**:
+A large dialog over Glass showing one of a Thread's Artifacts beside that Thread's chat, where the
+user can step to the next one or reply. A Highlight's card opens it, as does expanding a
+Visualization. It doesn't show PRs, public websites, or files that open in their default app.
+_Avoid_: Pop-out, lightbox, modal, preview
 
 **Side panel**:
 The tabs beside a Thread, each holding one pane: its Changes, Highlights, a File pane, the Browser
@@ -384,9 +397,9 @@ _Avoid_: Artifact, preview, viewer
 
 **Browser pane**:
 A web page shown beside a Thread, at an address the user opened. A Thread
-has at most one. What the user signs in to in one Browser pane stays signed in for every Thread on
-this device. A Thread in a Sandbox keeps its own sign-ins, and `localhost` in its Browser pane is
-its Sandbox, never this device.
+has at most one, apart from the page its Artifact view shows. What the user signs in to in one Browser
+pane stays signed in for every Thread on this device. A Thread in a Sandbox keeps its own sign-ins,
+and `localhost` in its Browser pane is its Sandbox, never this device.
 _Avoid_: Preview, webview, browser tab
 
 **Queued message**:

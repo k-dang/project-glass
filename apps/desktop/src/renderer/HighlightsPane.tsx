@@ -27,9 +27,21 @@ const highlightsAtom = Atom.family((threadId: string) =>
 
 export const useHighlights = (threadId: string) => useAtomValue(highlightsAtom(threadId))
 
+export interface HighlightItem {
+  readonly target: string
+  readonly title: string
+  readonly note?: string
+  readonly turnId: string
+}
+
+export const highlightItems = ({ pinned, files }: Highlights): ReadonlyArray<HighlightItem> => [
+  ...pinned,
+  ...files.map(({ path, turnId }) => ({ target: path, title: fileName(path), turnId })),
+]
+
 export const highlightCount = ({ pinned, files }: Highlights) => pinned.length + files.length
 
-const placeOf = (target: string) => {
+export const placeOf = (target: string) => {
   if (!isWebAddress(target)) return { icon: fileIcon(target), shown: target }
 
   const { host, pathname } = new URL(target)
@@ -97,7 +109,8 @@ export function HighlightsPane(props: {
     openLink(url)
   }
 
-  const keys = [...highlights.pinned.map(({ target }) => target), ...highlights.files]
+  const keys = highlightItems(highlights).map(({ target }) => target)
+
   const list = useRef<HTMLDivElement>(null)
 
   const focusRow = useEffectEvent(() => {
@@ -137,7 +150,7 @@ export function HighlightsPane(props: {
       )}
       {highlights.files.length > 0 && (
         <Section label="Files it wrote">
-          {highlights.files.map((path) => (
+          {highlights.files.map(({ path }) => (
             <Row
               key={path}
               icon={fileIcon(path)}

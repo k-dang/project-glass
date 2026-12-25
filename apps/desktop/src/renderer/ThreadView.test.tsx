@@ -2792,14 +2792,20 @@ it("lists a Thread's Highlights, opens each where it belongs, and returns to its
       WatchHighlights: () =>
         Stream.make({
           pinned: [
-            { title: "Mockup", note: "Is the headline too long?", target: "mock.html" },
+            {
+              title: "Mockup",
+              note: "Is the headline too long?",
+              target: "mock.html",
+              turnId: "turn-1",
+            },
             {
               title: "Preview",
               note: "Try it by keyboard.",
               target: "http://localhost:4321/pricing",
+              turnId: "turn-1",
             },
           ],
-          files: ["docs/plan.md"],
+          files: [{ path: "docs/plan.md", turnId: "turn-1" }],
         }).pipe(Stream.concat(Stream.never)),
       GetThreadFile: () => Effect.succeed(TextFile.make({ text: "# The plan" })),
     },
@@ -2832,8 +2838,8 @@ it("lists a Thread's Highlights, opens each where it belongs, and returns to its
 
 it("leaves the message box focused when a pin arrives while Highlights is open", async () => {
   const arrives = Deferred.makeUnsafe<void>()
-  const first = { title: "Mockup", note: "Too long?", target: "mock.html" }
-  const second = { title: "Findings", note: "Start here.", target: "findings.md" }
+  const first = { title: "Mockup", note: "Too long?", target: "mock.html", turnId: "turn-1" }
+  const second = { title: "Findings", note: "Start here.", target: "findings.md", turnId: "turn-1" }
 
   const { user } = mount({
     handlers: {

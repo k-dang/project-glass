@@ -66,11 +66,13 @@ export const BrowserPane = memo(function BrowserPane(props: {
   threadId: string
   sandbox: boolean
   lastEnded: string | null
-  ref: Ref<BrowserPaneHandle>
+  address?: string
+  ref?: Ref<BrowserPaneHandle>
 }) {
   const { threadId, sandbox, lastEnded, ref } = props
+  const inArtifactView = props.address !== undefined
 
-  const [first] = useState(() => localStorage.getItem(rememberedKey(threadId)))
+  const [first] = useState(() => props.address ?? localStorage.getItem(rememberedKey(threadId)))
   const [state, dispatch] = useReducer(browserPane, first, browserPaneOf)
   const [view, setReadyView] = useState<HTMLWebViewElement | null>(null)
   const [request, setRequest] = useState({ address: first })
@@ -112,7 +114,8 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
       const navigated = (url: string) => {
         navigation.current += 1
-        rememberAddress(threadId, url)
+
+        if (!inArtifactView) rememberAddress(threadId, url)
         dispatch({ type: "navigated", url })
         setHistory({ back: guest.canGoBack(), forward: guest.canGoForward() })
       }
@@ -175,7 +178,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
         guest.removeEventListener("did-stop-loading", onLoaded)
       }
     },
-    [sandbox, threadId],
+    [inArtifactView, sandbox, threadId],
   )
 
   const { shows, address, notes } = state
@@ -200,7 +203,10 @@ export const BrowserPane = memo(function BrowserPane(props: {
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") dispatch({ type: "pickToggled", on: false })
+    if (event.key !== "Escape" || notes.tag !== "picking") return
+
+    event.preventDefault()
+    dispatch({ type: "pickToggled", on: false })
   }
 
   const web = webAddress(address)
@@ -210,33 +216,35 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
   return (
     <>
-      <PaneHeader
-        heading={title || file || web?.host || "Browser"}
-        actions={
-          <>
-            {web !== null && !(sandbox && isLoopback(web.href)) && (
+      {!inArtifactView && (
+        <PaneHeader
+          heading={title || file || web?.host || "Browser"}
+          actions={
+            <>
+              {web !== null && !(sandbox && isLoopback(web.href)) && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Open in your browser"
+                  onClick={() => window.open(web.href)}
+                >
+                  <ExternalLink aria-hidden />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Open in your browser"
-                onClick={() => window.open(web.href)}
+                aria-label="Open DevTools"
+                title="Open DevTools"
+                disabled={view === null}
+                onClick={() => view?.openDevTools()}
               >
-                <ExternalLink aria-hidden />
+                <Bug aria-hidden />
               </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Open DevTools"
-              title="Open DevTools"
-              disabled={view === null}
-              onClick={() => view?.openDevTools()}
-            >
-              <Bug aria-hidden />
-            </Button>
-          </>
-        }
-      />
+            </>
+          }
+        />
+      )}
       <div role="presentation" className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
         <div className="flex items-center gap-1 border-b px-3 py-1.5">
           <Button

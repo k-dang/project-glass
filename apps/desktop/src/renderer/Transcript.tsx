@@ -57,6 +57,7 @@ import {
   BackgroundUpdates,
   transcriptRows,
 } from "./LeadUpdates"
+import { TurnHighlights } from "./HighlightCards"
 import { UpdateMessage, subjectText } from "./UpdateMessage"
 import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
@@ -171,6 +172,9 @@ export function Transcript(props: {
                     ) : (
                       <BackgroundUpdates leadId={row.lead.id} turns={row.background} />
                     )}
+                    <TurnHighlights
+                      turnIds={"reply" in row ? [id] : row.background.map((turn) => turn.id)}
+                    />
                   </MessageScrollerItem>
                 )
               })}
@@ -473,6 +477,7 @@ const TurnChain = memo(
                   )}
                 </>
               )}
+              {last.ended !== null && <TurnHighlights turnIds={turns.map(({ id }) => id)} />}
             </MessageContent>
           </Message>
         </MessageGroup>

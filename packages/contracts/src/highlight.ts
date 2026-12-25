@@ -28,9 +28,17 @@ export const Unpin = Schema.Struct({ target: Target })
 
 export const isWebAddress = (target: string) => /^https?:\/\//i.test(target)
 
+const turnId = Schema.String.annotate({ description: "The Turn that last pinned or wrote it." })
+
+export const PinnedHighlight = Schema.Struct({ ...Pin.fields, turnId })
+
+export type PinnedHighlight = typeof PinnedHighlight.Type
+
+export const WrittenHighlight = Schema.Struct({ path: Schema.String, turnId })
+
 export const Highlights = Schema.Struct({
-  pinned: Schema.Array(Pin),
-  files: Schema.Array(Schema.String),
+  pinned: Schema.Array(PinnedHighlight),
+  files: Schema.Array(WrittenHighlight),
 })
 
 export type Highlights = typeof Highlights.Type

@@ -31,7 +31,16 @@ import {
   PanelRightOpen,
   Plus,
 } from "lucide-react"
-import { memo, type ReactNode, use, useContext, useEffect, useRef, useState } from "react"
+import {
+  memo,
+  type MouseEvent,
+  type ReactNode,
+  use,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
@@ -96,7 +105,6 @@ import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
 import { BrowserLinks, BrowserPane, type BrowserPaneHandle, rememberAddress } from "./BrowserPane"
-import { opensInDefaultApp } from "@glass/contracts/desktop"
 import { threadFileAddress } from "./browserAddress"
 import {
   endedTurnsStateAtom,
@@ -104,7 +112,7 @@ import {
   FileLinks,
   FilePane,
   isHtmlFile,
-  ShowInFolder,
+  opensInApp,
   useFileLinks,
   useLocatedFile,
 } from "./ThreadFiles"
@@ -112,6 +120,7 @@ import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
 import { useWindowFocused } from "./useWindowFocused"
 import { InBackground, KeptView } from "./inBackground"
+import { TranscriptThread } from "./artifactView"
 
 const paneLooks = {
   lead: { label: "Lead", icon: LayoutList },
@@ -317,7 +326,7 @@ const composerStateAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) 
   }).pipe(Atom.withEquality(sameComposerState)),
 )
 
-function MarkTurnSeen(props: { threadId: string; hidden: boolean }) {
+export function MarkTurnSeen(props: { threadId: string; hidden: boolean }) {
   const atoms = useThreadAtoms()
   const background = use(InBackground)
   const transcript = useActiveTranscriptAtom(atoms)
@@ -386,7 +395,7 @@ const OpenThread = memo(function OpenThread(props: {
 
   const openFile = (path: string) => {
     if (isHtmlFile(path)) openBrowser(threadFileAddress(thread.id, path))
-    else if (local && opensInDefaultApp(path)) void withFile(path, window.glass.openFile)
+    else if (opensInApp(thread, path)) void withFile(path, window.glass.openFile)
     else show({ kind: "file", path })
   }
 
@@ -524,10 +533,12 @@ const OpenThread = memo(function OpenThread(props: {
           hint: tab.path,
           icon: fileIcon(tab.path),
           content: (
-            <>
-              {local && <ShowInFolder threadId={thread.id} path={tab.path} />}
-              <FilePane threadId={thread.id} path={tab.path} lastEnded={ended.lastEnded} />
-            </>
+            <FilePane
+              threadId={thread.id}
+              path={tab.path}
+              local={local}
+              lastEnded={ended.lastEnded}
+            />
           ),
         }),
         browser: () => ({
@@ -716,9 +727,11 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
   )
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <div data-thread-chat className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <BackgroundToolCalls value={backgroundCalls}>
-        <ThreadTranscript thread={thread} place={props.place} />
+        <TranscriptThread value={thread}>
+          <ThreadTranscript thread={thread} place={props.place} />
+        </TranscriptThread>
       </BackgroundToolCalls>
       <div
         ref={props.place === "thread" ? measureComposer : undefined}
@@ -786,8 +799,12 @@ const composerPlaceholder = (
 function WaitingNotice(props: { waiting: RequestPart }) {
   const { waiting } = props
 
-  const show = () =>
-    Array.from(document.querySelectorAll<HTMLElement>("[data-request-id]"))
+  const show = (event: MouseEvent<HTMLElement>) =>
+    Array.from(
+      event.currentTarget
+        .closest("[data-thread-chat]")
+        ?.querySelectorAll<HTMLElement>("[data-request-id]") ?? [],
+    )
       .find((card) => card.dataset.requestId === waiting.requestId && card.checkVisibility())
       ?.scrollIntoView({ behavior: "smooth", block: "center" })
 
