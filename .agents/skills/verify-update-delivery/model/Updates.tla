@@ -89,7 +89,7 @@ SubscribedAfter(t, settled) ==
     [subscribed EXCEPT ![t] =
         /\ @
         /\ Pending(t) \cap ends[t] = {}
-        /\ settled => Mutant("UnaskedEventKeepsSubscription") /\ Pending(t) \cap wakes[t] = {}]
+        /\ settled /\ Pending(t) # {} => Mutant("UnaskedEventKeepsSubscription") /\ Pending(t) \cap wakes[t] = {}]
 
 SlotFree ==
     \/ Mutant("IgnoreLimit")
@@ -152,8 +152,9 @@ DecidePassOverWhileWaiting(t, settled) ==
     /\ PassOver(t, settled)
 
 \* An Update carries the pending Events of the kinds the Subscription asked for; the cursor moves
-\* past the rest untold. Waking a Lead that lost a Turn starts one too, also when its
-\* Subscription tells nothing or gave up, and a Subscription that gave up then keeps its Events.
+\* past the rest untold. Waking a Lead that lost a Turn, or sending again an Update its agent never
+\* got, starts one too, also when its Subscription tells nothing or gave up, and a Subscription that
+\* gave up then keeps its Events. What it tells again isn't counted here.
 \* An Update to a Settled Thread isn't counted: it ends the Subscription.
 StartUpdate(t, settled, wake) ==
     LET carried == IF GaveUp(t, settled) THEN {} ELSE Asked(t, settled)
@@ -178,11 +179,11 @@ StartUpdate(t, settled, wake) ==
     /\ cutIn' = (cutIn \/ ~Idle(t))
     /\ streak' = [streak EXCEPT ![t] = (IF CommentWaits(t) /\ delivers THEN 0 ELSE @) + more]
     /\ wokenSettled' = (wokenSettled \/ (settled /\ ~(carried \subseteq ends[t])))
-    /\ keptSettled' = (keptSettled \/ (settled /\ subscribed'[t]))
+    /\ keptSettled' = (keptSettled \/ (settled /\ Pending(t) # {} /\ subscribed'[t]))
     /\ UNCHANGED <<log, queued, bounds, dropped>>
 
 \* A Thread can become Settled by itself, or stop being Settled, between any two decisions. The
-\* Global chat and a Lead never are, and Glass wakes only a Lead.
+\* Global chat and a Lead never are.
 Decide(t) ==
     /\ Idle(t) \/ Mutant("SkipIdleCheck")
     /\ \E settled \in IF t \in GlobalChat THEN {FALSE} ELSE BOOLEAN :
@@ -190,7 +191,7 @@ Decide(t) ==
            \/ DecidePassOverWhileGivenUp(t, settled)
            \/ DecidePassOverWhileWaiting(t, settled)
            \/ StartUpdate(t, settled, FALSE)
-           \/ t \notin GlobalChat /\ ~settled /\ StartUpdate(t, settled, TRUE)
+           \/ StartUpdate(t, settled, TRUE)
 
 \* settle in apps/server/src/Threads.ts: settling a Thread by hand ends its Subscriptions, dropping
 \* what they still had to tell.

@@ -1,13 +1,20 @@
 import { ThreadError, Update, type UpdatedSubscription } from "@glass/contracts"
 import { Array as Arr, DateTime, Effect, Exit, Layer, Predicate, Ref, Stream } from "effect"
 import { EventLog } from "./EventLog"
-import { withLostNews, wakes } from "./cutOffTurns"
+import { withLostNews } from "./cutOffTurns"
 import { GlobalChat } from "./GlobalChat"
 import { ThreadStandings } from "./ThreadStandings"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
-import { cursorsOf, deliveredOf, isTelling, pendingFor, type Telling } from "./updateDelivery"
+import {
+  cursorsOf,
+  deliveredOf,
+  heardWhenSettled,
+  isTelling,
+  pendingFor,
+  type Telling,
+} from "./updateDelivery"
 import { recordUnit } from "./wideEvents"
 import { warn } from "./diagnosticLog"
 
@@ -98,21 +105,27 @@ export const Updates = Layer.effectDiscard(
       subscriber === global.id ? global.whenIdle : (effect) => threads.whenIdle(subscriber, effect)
 
     const sendUpdate = (subscriber: string, waits: Effect.Effect<void>) =>
-      whenIdleFor(subscriber)((start, threadId, lost) =>
+      whenIdleFor(subscriber)((start, threadId, owed) =>
         Effect.gen(function* () {
           const lastMessageTurn = yield* transcripts.lastMessageTurn(threadId)
+
+          const settled = yield* standings.isSettled(subscriber)
 
           const pending = yield* pendingOf(
             eventLog,
             yield* subscriptions.states(subscriber),
             lastMessageTurn,
-            yield* standings.isSettled(subscriber),
+            settled,
           )
 
           const told = pending.filter(isTelling)
           const quiet = pending.filter(Predicate.not(isTelling))
 
-          if (told.length === 0 && !wakes(lost))
+          const { cutOff, images, feedback, due } = owed
+          const toldAgain = settled ? heardWhenSettled(owed.subscriptions) : owed.subscriptions
+          const sendsAgain = due !== "withNews" && (toldAgain.length > 0 || cutOff !== null)
+
+          if (told.length === 0 && !sendsAgain)
             return yield* subscriptions.deliver(deliveredOf(quiet))
 
           if ((yield* transcripts.runningUpdates).length >= RUN_AT_ONCE) {
@@ -122,16 +135,16 @@ export const Updates = Layer.effectDiscard(
           }
 
           const context = Update.make({
-            subscriptions: withLostNews(lost?.subscriptions ?? [], told.map(updated)),
-            ...(lost !== null && { cutOff: lost.cutOff }),
+            subscriptions: withLostNews(toldAgain, told.map(updated)),
+            ...(cutOff !== null && { cutOff }),
           })
 
           return yield* asUnitOfWork(subscriber, threadId, told, (started) =>
             start(
               {
                 message: "",
-                images: lost?.images ?? [],
-                feedback: lost?.feedback ?? [],
+                images,
+                feedback,
                 context,
                 redelivers: subscriber === global.id,
               },
@@ -146,7 +159,7 @@ export const Updates = Layer.effectDiscard(
 
     const sendUpdates = Effect.gen(function* () {
       const subscribed = Arr.dedupe([
-        ...(yield* transcripts.leadsToWake),
+        ...(yield* transcripts.owedSubscribers),
         ...(yield* subscriptions.subscribers),
       ])
 

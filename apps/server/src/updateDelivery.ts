@@ -6,6 +6,7 @@ import {
   isSchedule,
   type LoggedEvent,
   type SubscriptionSubject,
+  type Update,
   userEventKinds,
 } from "@glass/contracts"
 import { Array as Arr, Data, type DateTime, Predicate, Struct } from "effect"
@@ -70,6 +71,15 @@ const pullRequestEndKinds: ReadonlySet<EventKind> = new Set([
   "PullRequestClosed",
 ])
 
+const endsPullRequest = ({ event }: LoggedEvent) => pullRequestEndKinds.has(event._tag)
+
+export const heardWhenSettled = (news: Update["subscriptions"]): Update["subscriptions"] =>
+  news.flatMap((told) => {
+    const events = told.events.filter(endsPullRequest)
+
+    return Arr.isReadonlyArrayNonEmpty(events) ? [{ ...told, events }] : []
+  })
+
 const mergedIntoDoneIssue = (event: Event, subscriber: string) =>
   Predicate.isTagged(event, "ThreadPullRequestMerged") && event.doneIssueOf === subscriber
 
@@ -93,10 +103,10 @@ const standingOf = (
   const deliveredThrough = Arr.lastNonEmpty(mine).id
 
   const asked = mine.filter(
-    ({ event }) =>
-      state.kinds.includes(event._tag) &&
-      (!settled || pullRequestEndKinds.has(event._tag)) &&
-      !mergedIntoDoneIssue(event, state.subscriber),
+    (logged) =>
+      state.kinds.includes(logged.event._tag) &&
+      (!settled || endsPullRequest(logged)) &&
+      !mergedIntoDoneIssue(logged.event, state.subscriber),
   )
 
   if (!Arr.isReadonlyArrayNonEmpty(asked))

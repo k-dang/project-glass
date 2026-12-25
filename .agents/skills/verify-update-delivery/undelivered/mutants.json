@@ -1,0 +1,7 @@
+{
+  "ForgetUndelivered": "UndeliveredNewsIsOwed",
+  "ForgetInterrupted": "UndeliveredNewsIsOwed",
+  "DropOldNews": "UndeliveredNewsIsOwed",
+  "DoNotWait": "BusyAgentLeftAlone",
+  "RefusedTurnCounts": "BusyAgentLeftAlone"
+}

@@ -70,7 +70,7 @@ import {
 import type { HostEvent } from "./agentHost/protocol"
 import type { SavedThrough } from "./hostJournal"
 import { type Held, WriteLock } from "./writeLock"
-import { givenBack, type LostWork, lostWork, wakes } from "./cutOffTurns"
+import { givenBack, type OwedWork, owedWork } from "./cutOffTurns"
 import {
   stateOf,
   stepTurn,
@@ -141,7 +141,13 @@ const decodeParts = Schema.decodeUnknownEffect(
 )
 
 const decodePastTurns = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ ...TurnRow.fields, unprompted: Schema.BooleanFromBit })),
+  Schema.Array(
+    Schema.Struct({
+      ...TurnRow.fields,
+      unprompted: Schema.BooleanFromBit,
+      isLead: Schema.BooleanFromBit,
+    }),
+  ),
 )
 
 const decodeStates = Schema.decodeUnknownEffect(Schema.Array(TurnStateRow))
@@ -377,8 +383,8 @@ export class Transcripts extends Context.Service<
     ) => Effect.Effect<void, ThreadError>
     readonly runningTurn: (threadId: string) => Effect.Effect<string | null, ThreadError>
     readonly idle: (threadId: string) => Effect.Effect<boolean, ThreadError>
-    readonly leadsToWake: Effect.Effect<ReadonlyArray<string>, ThreadError>
-    readonly lostWork: (threadId: string) => Effect.Effect<LostWork | null, ThreadError>
+    readonly owedSubscribers: Effect.Effect<ReadonlyArray<string>, ThreadError>
+    readonly owedWork: (threadId: string) => Effect.Effect<OwedWork, ThreadError>
     readonly createThread: <A, E>(
       threadId: string,
       first: IdleTurn | null,
@@ -1004,31 +1010,88 @@ export class Transcripts extends Context.Service<
         return { outcome, updates: yield* execute(threadId, writes) }
       })
 
-      const lostWorkOf = Effect.fnUntraced(function* (threadId: string) {
+      const idsIn = (ids: Statement.Statement<unknown>) =>
+        ids.pipe(
+          Effect.flatMap(decodeTurnIds),
+          Effect.map((rows) => rows.map(({ id }) => id)),
+        )
+
+      const stillGoing = sql`NOT EXISTS (
+        SELECT 1 FROM thread a
+        WHERE a.id = t.thread_id AND (a.removing = 1 OR t.sent_at <= a.settled_at)
+      )`
+
+      const isUpdate = sql`json_extract(t.context, '$._tag') = 'Update'`
+
+      const neverReachedAgent = sql`(
+        json_extract(t.ended, '$.ending._tag') = 'Interrupted'
+        OR json_extract(t.ended, '$.ending.undelivered')
+      )`
+
+      const owedWorkOf = Effect.fnUntraced(function* (threadId: string) {
+        const sessions = yield* idsIn(sql`SELECT id FROM global_chat_session`)
+        const history = sessions.includes(threadId) ? sessions : [threadId]
+
         const lastTurnWhere = (condition: Statement.Fragment) => sql`
           SELECT t.rowid FROM thread_turn t
-          WHERE t.thread_id = ${threadId} AND ${condition}
+          WHERE ${sql.in("t.thread_id", history)} AND ${condition}
           ORDER BY t.rowid DESC LIMIT 1
         `
 
-        return lostWork(
-          yield* sql`
-            SELECT id, message, context, feedback, sent_at AS sentAt, ended, unprompted,
-              CASE WHEN json_extract(ended, '$.ending._tag') IN ('CutOff', 'Interrupted')
-                THEN images ELSE '[]' END AS images
-            FROM thread_turn
-            WHERE thread_id = (
-              SELECT l.thread_id FROM lead l JOIN thread a ON a.id = l.thread_id
-              WHERE l.thread_id = ${threadId} AND a.removing = 0
-            ) AND rowid >= COALESCE(
-              (${lastTurnWhere(sql`json_extract(t.context, '$._tag') = 'Update'`)}),
-              (${lastTurnWhere(sql`t.unprompted = 0 AND t.context IS NULL`)}),
+        const isLead = sql`EXISTS (SELECT 1 FROM lead WHERE thread_id = ${threadId})`
+
+        const sinceLastUpdate = yield* sql`
+          SELECT id, message, context, feedback, sent_at AS sentAt, ended, unprompted,
+            ${isLead} AS isLead,
+            CASE
+              WHEN ${neverReachedAgent} AND ${isUpdate} THEN images
+              WHEN json_extract(ended, '$.ending._tag') IN ('CutOff', 'Interrupted') AND ${isLead}
+                THEN images
+              ELSE '[]'
+            END AS images
+          FROM thread_turn t
+          WHERE ${sql.in("t.thread_id", history)} AND ${stillGoing}
+            AND t.rowid >= COALESCE(
+              (${lastTurnWhere(isUpdate)}),
+              (${lastTurnWhere(sql`t.unprompted = 0 AND t.context IS NULL AND json_extract(t.ended, '$.ending.undelivered') IS NULL`)}),
               0
             )
-            ORDER BY rowid
-          `.pipe(Effect.flatMap(decodePastTurns)),
-        )
+          ORDER BY t.rowid
+        `.pipe(Effect.flatMap(decodePastTurns))
+
+        return owedWork(sinceLastUpdate, sinceLastUpdate[0]?.isLead ?? false)
       })
+
+      const leadsToWake = idsIn(sql`SELECT thread_id AS id FROM lead ORDER BY thread_id`).pipe(
+        Effect.flatMap((leads) =>
+          Effect.filter(
+            leads,
+            (id) => owedWorkOf(id).pipe(Effect.map(({ due }) => due === "aheadOfQueued")),
+            { concurrency: 1 },
+          ),
+        ),
+      )
+
+      const undeliveredTo = idsIn(sql`
+        SELECT DISTINCT IIF(
+          t.thread_id IN (SELECT id FROM global_chat_session),
+          (SELECT id FROM global_chat),
+          t.thread_id
+        ) AS id
+        FROM thread_turn t
+        WHERE ${neverReachedAgent} AND ${isUpdate} AND ${stillGoing}
+          AND NOT EXISTS (
+            SELECT 1 FROM thread_turn later
+            WHERE later.thread_id IN (
+                SELECT t.thread_id
+                UNION SELECT id FROM global_chat_session
+                WHERE t.thread_id IN (SELECT id FROM global_chat_session)
+              )
+              AND later.rowid > t.rowid
+              AND json_extract(later.context, '$._tag') = 'Update'
+          )
+        ORDER BY t.rowid
+      `)
 
       let publishCleared = publishNoClear
 
@@ -1504,18 +1567,9 @@ export class Transcripts extends Context.Service<
               Effect.map((state) => state.running === null && state.queued.length === 0),
             ),
           ),
-        lostWork: (threadId) => stored("read the work a Lead lost")(lostWorkOf(threadId)),
-        leadsToWake: stored("read which Leads lost a Turn")(
-          sql`SELECT thread_id AS id FROM lead ORDER BY thread_id`.pipe(
-            Effect.flatMap(decodeTurnIds),
-            Effect.flatMap((leads) =>
-              Effect.filter(
-                leads.map(({ id }) => id),
-                (id) => lostWorkOf(id).pipe(Effect.map(wakes)),
-                { concurrency: 1 },
-              ),
-            ),
-          ),
+        owedWork: (threadId) => stored("read what to tell a Thread again")(owedWorkOf(threadId)),
+        owedSubscribers: stored("read whom to tell something again")(
+          Effect.zipWith(leadsToWake, undeliveredTo, (leads, others) => [...leads, ...others]),
         ),
         runningMessage: (threadId) =>
           stored("read a running Turn")(

@@ -3,7 +3,9 @@
   "HeardUpdateStaysLost": "WokenOncePerLoss",
   "NeverGiveUp": "GivesUpWaking",
   "RestartForgetsCount": "GivesUpWaking",
+  "WakeWithNothing": "WakesSaySomething",
   "ForgetNews": "NewsComesBack",
+  "ForgetUndelivered": "NewsComesBack",
   "ForgetMessages": "MessageComesBack",
   "WakeWaitsForQueued": "QueuedNeverStuck"
 }

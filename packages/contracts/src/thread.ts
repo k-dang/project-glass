@@ -543,7 +543,10 @@ export const answerRequest = (part: RequestPart, answer: HostAnswer): RequestPar
 
 export const TurnDone = Schema.TaggedStruct("Done", {})
 
-export const TurnFailed = Schema.TaggedStruct("Failed", { reason: Schema.String })
+export const TurnFailed = Schema.TaggedStruct("Failed", {
+  reason: Schema.String,
+  undelivered: Schema.optionalKey(Schema.Literal(true)),
+})
 
 export const TurnStopped = Schema.TaggedStruct("Stopped", {})
 

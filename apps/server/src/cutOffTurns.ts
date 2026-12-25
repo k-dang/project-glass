@@ -7,12 +7,11 @@ interface PastTurn extends Pick<Turn, "message" | "images" | "context" | "feedba
   readonly unprompted: boolean
 }
 
-export interface LostWork extends Pick<Turn, "images" | "feedback"> {
+export interface OwedWork extends Pick<Turn, "images" | "feedback"> {
   readonly subscriptions: Update["subscriptions"]
-  readonly cutOff: CutOffWork
+  readonly cutOff: CutOffWork | null
+  readonly due: "aheadOfQueued" | "onceIdle" | "withNews"
 }
-
-export const wakes = (lost: LostWork | null) => lost !== null && lost.cutOff.inARow <= WAKES_AT_MOST
 
 export const glassWentAway = ({ ending }: TurnEnd) =>
   Predicate.isTagged(ending, "CutOff") || Predicate.isTagged(ending, "Interrupted")
@@ -22,7 +21,13 @@ export const givenBack = (context: Turn["context"]): CutOffWork["messages"] =>
 
 const wasLost = ({ ended }: PastTurn) => ended !== null && glassWentAway(ended)
 
-const startedByUser = ({ unprompted, context }: PastTurn) => !unprompted && context === null
+const wasInterrupted = ({ ended }: PastTurn) => Predicate.isTagged(ended?.ending, "Interrupted")
+
+const agentWasBusy = ({ ended }: PastTurn) =>
+  Predicate.isTagged(ended?.ending, "Failed") && ended.ending.undelivered === true
+
+const reachedByUser = (turn: PastTurn) =>
+  !turn.unprompted && turn.context === null && !agentWasBusy(turn)
 
 const messagesOf = ({ message, context, unprompted }: PastTurn): CutOffWork["messages"] =>
   unprompted || Predicate.isTagged(context, "Update")
@@ -34,29 +39,61 @@ const messagesOf = ({ message, context, unprompted }: PastTurn): CutOffWork["mes
         },
       ]
 
-export const lostWork = (sinceLastUpdate: ReadonlyArray<PastTurn>): LostWork | null => {
-  const [first] = sinceLastUpdate
+const nothingOwed: OwedWork = {
+  subscriptions: [],
+  images: [],
+  feedback: [],
+  cutOff: null,
+  due: "withNews",
+}
 
-  const lostUpdate =
-    first !== undefined && wasLost(first) && Predicate.isTagged(first.context, "Update")
-      ? first.context
-      : null
+const unheardUpdate = (turn: PastTurn, isLead: boolean) =>
+  Predicate.isTagged(turn.context, "Update") &&
+  (agentWasBusy(turn) || wasInterrupted(turn) || (isLead && wasLost(turn)))
+    ? turn.context
+    : null
 
-  const subscriptions = lostUpdate?.subscriptions ?? []
+export const owedWork = (sinceLastUpdate: ReadonlyArray<PastTurn>, isLead: boolean): OwedWork => {
+  const [first, ...since] = sinceLastUpdate
 
-  const lost = sinceLastUpdate
-    .slice(Math.max(0, sinceLastUpdate.findLastIndex(startedByUser)))
-    .filter(wasLost)
+  if (first === undefined) return nothingOwed
 
-  if (lost.length === 0 && subscriptions.length === 0) return null
+  const unheard = unheardUpdate(first, isLead)
+  const subscriptions = unheard?.subscriptions ?? []
 
-  const lostWakes = sinceLastUpdate.length === 1 ? (lostUpdate?.cutOff?.inARow ?? 0) : 0
+  const givenBackTurns = sinceLastUpdate
+    .slice(Math.max(0, sinceLastUpdate.findLastIndex(reachedByUser)))
+    .filter((turn) => (turn === first && unheard !== null) || (isLead && wasLost(turn)))
+
+  if (givenBackTurns.length === 0 && subscriptions.length === 0) return nothingOwed
+
+  const owed = {
+    subscriptions,
+    images: givenBackTurns.flatMap(({ images }) => images),
+    feedback: givenBackTurns.flatMap(({ feedback }) => feedback),
+  }
+
+  const messages = givenBackTurns.flatMap(messagesOf)
+  const wakesBefore = unheard?.cutOff?.inARow ?? 0
+  const lostATurn = givenBackTurns.some(wasLost) || (unheard !== null && wasLost(first))
+
+  if (isLead && lostATurn) {
+    const inARow = (since.length === 0 ? wakesBefore : 0) + 1
+
+    return {
+      ...owed,
+      cutOff: { inARow, messages },
+      due: inARow <= WAKES_AT_MOST ? "aheadOfQueued" : "withNews",
+    }
+  }
+
+  const wasWake = wakesBefore > 0 && givenBackTurns.includes(first)
+  const agentIsFree = wasInterrupted(first) || since.some((turn) => !agentWasBusy(turn))
 
   return {
-    subscriptions,
-    images: lost.flatMap(({ images }) => images),
-    feedback: lost.flatMap(({ feedback }) => feedback),
-    cutOff: { inARow: lostWakes + 1, messages: lost.flatMap(messagesOf) },
+    ...owed,
+    cutOff: wasWake ? { inARow: wakesBefore, messages } : null,
+    due: agentIsFree ? "onceIdle" : "withNews",
   }
 }
 
