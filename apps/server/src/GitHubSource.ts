@@ -70,19 +70,21 @@ export class GitHubSource extends Context.Service<
       const recordEnded = Effect.fnUntraced(function* (mirrored: Mirror | undefined) {
         if (mirrored === undefined) return
 
-        const seen = yield* Ref.get(endedSeen)
-
         const gone = Arr.dedupeWith(
-          (yield* subscribed).filter(
-            (pullRequest) =>
-              !seen.has(referenceKey(pullRequest)) && leftTheMirror(mirrored, pullRequest),
-          ),
+          (yield* subscribed).filter((pullRequest) => leftTheMirror(mirrored, pullRequest)),
           sameReference,
         )
 
-        if (gone.length === 0) return
+        const seen = yield* Ref.updateAndGet(
+          endedSeen,
+          (before) => new Set(gone.map(referenceKey).filter((key) => before.has(key))),
+        )
 
-        const ended = Arr.zip(gone, yield* lookUp(gone)).flatMap(([pullRequest, found]) => {
+        const unseen = gone.filter((pullRequest) => !seen.has(referenceKey(pullRequest)))
+
+        if (unseen.length === 0) return
+
+        const ended = Arr.zip(unseen, yield* lookUp(unseen)).flatMap(([pullRequest, found]) => {
           if (found?.state === "merged" && found.mergedAt !== null)
             return [{ pullRequest, event: endedEvent(found.summary.ref, "merged", found.mergedAt) }]
 
