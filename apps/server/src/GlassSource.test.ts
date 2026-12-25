@@ -5,7 +5,6 @@ import {
   IssueDone,
   IssueInProgress,
   type IssueStanding,
-  listValues,
   LoggedEvent,
   PullRequestRef,
   ThreadFinishedEvent,
@@ -28,6 +27,7 @@ import {
   glassCalls,
   globalTurns,
   holding,
+  issuesWhere,
   lastSettled,
   leadWithAThread,
   startedWorkTold,
@@ -460,21 +460,14 @@ const markedReady = Effect.fnUntraced(function* (mergeFinishesIssue: boolean) {
   const lead = yield* f.startLead("The greeting.")
   const fromLead = callsFrom(f, lead.id)
   yield* fromLead(filing("Greet in French"))
-  const { thread, pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7)
 
-  pullRequest.push({ head: { sha: checkedHead, files: {} } })
-  yield* f.client.ListPullRequests()
-  yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
-    listed.some(({ state }) => Predicate.isTagged(state, "Open") && state.head === checkedHead),
-  )
+  const { thread, pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7, {
+    head: { sha: checkedHead, files: {} },
+  })
 
   const ready = IssueInProgress.make({
     ready: {
-      pullRequest: new PullRequestRef({
-        owner: repository.owner,
-        repo: repository.repo,
-        number: 7,
-      }),
+      pullRequest: new PullRequestRef(pullRequest),
       head: checkedHead,
       mergeFinishesIssue,
     },
@@ -483,16 +476,16 @@ const markedReady = Effect.fnUntraced(function* (mergeFinishesIssue: boolean) {
   yield* fromLead(sayingWhereIssueStands(1, ready))
 
   const standingWhere = (arrived: (standing: IssueStanding) => boolean) =>
-    until(f.client.WatchIssues().pipe(listValues), ([issue]) =>
-      issue === undefined ? false : arrived(issue.standing),
-    ).pipe(Effect.map(([issue]) => issue?.standing))
+    issuesWhere(f, ([issue]) => (issue === undefined ? false : arrived(issue.standing))).pipe(
+      Effect.map(([issue]) => issue?.standing),
+    )
 
-  return { f, lead, thread, pullRequest, ready, standingWhere }
+  return { f, lead, fromLead, thread, pullRequest, ready, standingWhere }
 })
 
 it.live("finishes an Issue when the PR its Lead checked merges, without waking the Lead", () =>
   Effect.gen(function* () {
-    const { f, lead, thread, pullRequest, standingWhere } = yield* markedReady(true)
+    const { f, lead, fromLead, thread, pullRequest, standingWhere } = yield* markedReady(true)
 
     pullRequest.edit({ state: "MERGED" })
     yield* f.client.ListPullRequests()
@@ -509,7 +502,7 @@ it.live("finishes an Issue when the PR its Lead checked merges, without waking t
         Effect.map((found) =>
           found.flatMap((event) =>
             Predicate.isTagged(event, "ThreadPullRequestMerged")
-              ? [[event.threadId, event.finishedIssueOf]]
+              ? [[event.threadId, event.doneIssueOf]]
               : [],
           ),
         ),
@@ -522,8 +515,10 @@ it.live("finishes an Issue when the PR its Lead checked merges, without waking t
 
     assert.deepStrictEqual(merged, [[thread.id, lead.id]])
 
-    yield* f.send(lead.id, "Thanks")
-    const turns = yield* f.transcript(lead.id, lastSettled("Thanks"))
+    const listing = glassCall("list_started_work", {})
+    assert.include((yield* fromLead(listing)).text, '"state":"Merged"')
+
+    const turns = yield* f.transcript(lead.id, lastSettled(listing))
     assert.notInclude(
       threadEventsTold(turns).map(([, kind]) => kind),
       "ThreadPullRequestMerged",

@@ -41,10 +41,11 @@ Lead hasn't checked says so, however green it is.
 
 When the Lead names a PR as ready, it also says whether merging it finishes the Issue. If it does, Glass
 marks the Issue done when the PR merges at the head the Lead checked, and the Lead gets no Update. Most
-merges end their Issue, and waking the Lead for each spent a Turn on marking it done. The Lead still
-decides, at the moment it has the work in front of it. In every other case, when work waits on the merge,
-the head moved, the Lead never named the PR, or the PR closes, the Lead gets an Update and decides what
-that means for the Issue. The cost is that a Lead can say a merge finishes the Issue and forget a
+merges end their Issue, and waking the Lead for each spent a Turn on marking it done. When work waits on
+the merge, the head moved, the Lead never named the PR, or the PR closes, the Lead gets an Update and
+decides what that means for the Issue, unless it had already marked the Issue done before the merge. Glass
+writes the Issue before it lists the PR as merged, so nothing sees one without the other. Since a merge can
+pass in silence, `list_started_work` gives each Thread's PRs. The cost is that a Lead can say a merge finishes the Issue and forget a
 follow-up, which the user then has to ask for.
 
 The user names a Lead and describes its area in ordinary conversation. The Lead writes a short

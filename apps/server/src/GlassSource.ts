@@ -6,8 +6,6 @@ import {
   jobFinished,
   type PullRequestRef,
   referenceKey,
-  sameReference,
-  type Thread,
   ThreadFailedEvent,
   ThreadAskedEvent,
   ThreadFinishedEvent,
@@ -23,7 +21,7 @@ import { withUnit } from "./wideEvents"
 import { AgentReviews } from "./AgentReviews"
 import { glassWentAway } from "./cutOffTurns"
 import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
-import { Issues, type MergedIssuePullRequest } from "./Issues"
+import { Issues } from "./Issues"
 import { Reports, sameStanding } from "./Reports"
 import { StartedWork } from "./StartedWork"
 import { Subscriptions } from "./Subscriptions"
@@ -74,33 +72,12 @@ const isTold = (event: Event): event is ToldEvent =>
   Predicate.isTagged(event, "ThreadFailed") ||
   Predicate.isTagged(event, "AgentReviewFinished")
 
-const mergedForIssues = (
-  threads: ReadonlyArray<Thread>,
-  pullRequests: ReadonlyArray<ThreadPullRequest>,
-): ReadonlyArray<MergedIssuePullRequest> =>
-  threads.flatMap(({ id, startedBy, issue }) =>
-    startedBy === null || issue === null
-      ? []
-      : pullRequests.flatMap(({ threadId, ref: pullRequest, state }) =>
-          threadId === id && Predicate.isTagged(state, "Merged") && state.head !== undefined
-            ? [{ leadId: startedBy, number: issue, pullRequest, head: state.head }]
-            : [],
-        ),
-  )
-
 const endedPullRequestEvents = (
   { ref: pullRequest, state, threadId }: ThreadPullRequest,
-  { name, startedBy, issue }: Thread,
-  finished: ReadonlyArray<MergedIssuePullRequest>,
+  name: string,
+  doneIssueOf: string | null,
   since: DateTime.Utc,
 ): ReadonlyArray<NewEvent> => {
-  const by = finished.find(
-    (merged) =>
-      merged.leadId === startedBy &&
-      merged.number === issue &&
-      sameReference(merged.pullRequest, pullRequest),
-  )
-
   const ended = (kind: string, at: DateTime.Utc, event: Event) =>
     DateTime.isGreaterThan(at, since)
       ? [{ subject: threadId, once: `${kind}:${threadId}:${referenceKey(pullRequest)}`, event }]
@@ -118,7 +95,7 @@ const endedPullRequestEvents = (
             name,
             pullRequest,
             mergedAt,
-            ...(by && { finishedIssueOf: by.leadId }),
+            ...(doneIssueOf !== null && { doneIssueOf }),
           }),
         ),
       Closed: ({ closedAt }) =>
@@ -255,18 +232,17 @@ export const GlassSource = Layer.effectDiscard(
         { concurrency: "unbounded" },
       )
 
-      const finishedIssues = yield* issues
-        .finishMerged(mergedForIssues(listed, pullRequests))
-        .pipe(
-          Effect.catch((cause) =>
-            warn("Couldn't mark Issues Done on merge", cause).pipe(
-              Effect.as<ReadonlyArray<MergedIssuePullRequest>>([]),
-            ),
-          ),
-        )
+      const doneIssues = new Set<string>()
 
-      const parts = listed.flatMap((thread) => {
-        const { id: threadId, name } = thread
+      for (const { id, startedBy, issue } of listed) {
+        if (startedBy === null || issue === null) continue
+
+        const found = yield* issues.lookup(startedBy, issue)
+
+        if (Predicate.isTagged(found?.standing, "Done")) doneIssues.add(id)
+      }
+
+      const parts = listed.flatMap(({ id: threadId, name, startedBy }) => {
         const found = ofThreads.get(threadId)
 
         if (found === undefined) return []
@@ -297,8 +273,8 @@ export const GlassSource = Layer.effectDiscard(
           .flatMap((pullRequest) =>
             endedPullRequestEvents(
               pullRequest,
-              thread,
-              finishedIssues,
+              name,
+              doneIssues.has(threadId) ? startedBy : null,
               DateTime.max(found.since, kept),
             ),
           )

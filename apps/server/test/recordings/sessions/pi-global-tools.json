@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-29-35-016Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-46-46-599Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798169375262,
+              "timestamp": 1798170406706,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -201,7 +201,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. If you say its merge finishes the Issue, Glass marks the Issue Done when that commit merges and doesn't wake you. Any other merged PR, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -232,7 +232,7 @@
                                   },
                                   "mergeFinishesIssue": {
                                     "type": "boolean",
-                                    "description": "Whether merging this PR leaves nothing more to do on the Issue. If true, Glass marks the Issue Done when that head commit merges and doesn't wake you. If false, Glass wakes you when it merges, for the work that waits on it."
+                                    "description": "Whether merging this PR leaves nothing more to do. If true, Glass marks the Issue Done when that head commit merges and doesn't wake you. Say false when anything waits on the merge, such as a next PR or another Issue, and Glass wakes you when it merges."
                                   }
                                 },
                                 "required": ["pullRequest", "head", "mergeFinishesIssue"],
@@ -362,7 +362,7 @@
                 },
                 {
                   "name": "mcp__glass__list_started_work",
-                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it, and each Thread with its PRs. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -1278,7 +1278,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798169375262,
+              "timestamp": 1798170406706,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -1374,7 +1374,7 @@
                 },
                 {
                   "name": "mcp__glass__say_where_issue_stands",
-                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. If you say its merge finishes the Issue, Glass marks the Issue Done when that commit merges and doesn't wake you. Any other merged PR, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue.",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1405,7 +1405,7 @@
                                   },
                                   "mergeFinishesIssue": {
                                     "type": "boolean",
-                                    "description": "Whether merging this PR leaves nothing more to do on the Issue. If true, Glass marks the Issue Done when that head commit merges and doesn't wake you. If false, Glass wakes you when it merges, for the work that waits on it."
+                                    "description": "Whether merging this PR leaves nothing more to do. If true, Glass marks the Issue Done when that head commit merges and doesn't wake you. Say false when anything waits on the merge, such as a next PR or another Issue, and Glass wakes you when it merges."
                                   }
                                 },
                                 "required": ["pullRequest", "head", "mergeFinishesIssue"],
@@ -1535,7 +1535,7 @@
                 },
                 {
                   "name": "mcp__glass__list_started_work",
-                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+                  "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it, and each Thread with its PRs. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -2455,7 +2455,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798169375260
+              "timestamp": 1798170406705
             }
           }
         },
@@ -2470,7 +2470,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798169375260
+              "timestamp": 1798170406705
             }
           }
         },
@@ -2498,7 +2498,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798169375294
+              "timestamp": 1798170406732
             }
           }
         },
@@ -2611,10 +2611,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798169375294,
+              "timestamp": 1798170406732,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 12,
+              "durationMs": 11,
               "thinkingLevel": "off"
             }
           }
@@ -2641,7 +2641,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 6
+            "durationMs": 5
           }
         },
         {
@@ -2658,8 +2658,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 6,
-              "timestamp": 1798169375315
+              "durationMs": 5,
+              "timestamp": 1798170406751
             }
           }
         },
@@ -2677,8 +2677,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 6,
-              "timestamp": 1798169375315
+              "durationMs": 5,
+              "timestamp": 1798170406751
             }
           }
         },
@@ -2713,10 +2713,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798169375294,
+              "timestamp": 1798170406732,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 12,
+              "durationMs": 11,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2731,8 +2731,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 6,
-                "timestamp": 1798169375315
+                "durationMs": 5,
+                "timestamp": 1798170406751
               }
             ]
           }
@@ -2766,7 +2766,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798169375319
+              "timestamp": 1798170406755
             }
           }
         },
@@ -2870,7 +2870,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798169375319,
+              "timestamp": 1798170406755,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2907,7 +2907,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798169375319,
+              "timestamp": 1798170406755,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2924,7 +2924,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798169375262,
+                "timestamp": 1798170406706,
                 "toolsAdded": [
                   {
                     "name": "glass_ask_user",
@@ -3020,7 +3020,7 @@
                   },
                   {
                     "name": "mcp__glass__say_where_issue_stands",
-                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. If you say its merge finishes the Issue, Glass marks the Issue Done when that commit merges and doesn't wake you. Any other merged PR, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue.",
+                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3051,7 +3051,7 @@
                                     },
                                     "mergeFinishesIssue": {
                                       "type": "boolean",
-                                      "description": "Whether merging this PR leaves nothing more to do on the Issue. If true, Glass marks the Issue Done when that head commit merges and doesn't wake you. If false, Glass wakes you when it merges, for the work that waits on it."
+                                      "description": "Whether merging this PR leaves nothing more to do. If true, Glass marks the Issue Done when that head commit merges and doesn't wake you. Say false when anything waits on the merge, such as a next PR or another Issue, and Glass wakes you when it merges."
                                     }
                                   },
                                   "required": ["pullRequest", "head", "mergeFinishesIssue"],
@@ -3181,7 +3181,7 @@
                   },
                   {
                     "name": "mcp__glass__list_started_work",
-                    "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+                    "description": "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it, and each Thread with its PRs. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
                     "parameters": {
                       "type": "object",
                       "additionalProperties": false
@@ -4101,7 +4101,7 @@
                     "text": "What are my To-dos?"
                   }
                 ],
-                "timestamp": 1798169375260
+                "timestamp": 1798170406705
               },
               {
                 "role": "assistant",
@@ -4131,10 +4131,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798169375294,
+                "timestamp": 1798170406732,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 12,
+                "durationMs": 11,
                 "thinkingLevel": "off"
               },
               {
@@ -4148,8 +4148,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 6,
-                "timestamp": 1798169375315
+                "durationMs": 5,
+                "timestamp": 1798170406751
               },
               {
                 "role": "assistant",
@@ -4177,7 +4177,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798169375319,
+                "timestamp": 1798170406755,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 3,
@@ -4228,7 +4228,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-29-35-016Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-46-46-599Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
@@ -4276,7 +4276,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798169375330
+              "timestamp": 1798170406764
             }
           }
         },
@@ -4291,7 +4291,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798169375330
+              "timestamp": 1798170406764
             }
           }
         },
@@ -4300,7 +4300,24 @@
             "type": "message_start",
             "message": {
               "role": "assistant",
-              "content": [],
+              "content": [
+                {
+                  "type": "toolCall",
+                  "id": "call-6",
+                  "name": "mcp__glass__read_pull_request",
+                  "arguments": {
+                    "pullRequest": {
+                      "owner": "acme",
+                      "repo": "api",
+                      "number": 42
+                    },
+                    "revision": {
+                      "base": "b0",
+                      "head": "h0"
+                    }
+                  }
+                }
+              ],
               "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
@@ -4319,7 +4336,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798169375334
+              "timestamp": 1798170406768
             }
           }
         },
@@ -4452,7 +4469,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798169375334,
+              "timestamp": 1798170406768,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -4493,7 +4510,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 35
+            "durationMs": 32
           }
         },
         {
@@ -4511,8 +4528,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 35,
-              "timestamp": 1798169375374
+              "durationMs": 32,
+              "timestamp": 1798170406805
             }
           }
         },
@@ -4531,8 +4548,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 35,
-              "timestamp": 1798169375374
+              "durationMs": 32,
+              "timestamp": 1798170406805
             }
           }
         },
@@ -4577,7 +4594,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798169375334,
+              "timestamp": 1798170406768,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -4596,8 +4613,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 35,
-                "timestamp": 1798169375374
+                "durationMs": 32,
+                "timestamp": 1798170406805
               }
             ]
           }
@@ -4631,7 +4648,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798169375378
+              "timestamp": 1798170406811
             }
           }
         },
@@ -4735,7 +4752,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798169375378,
+              "timestamp": 1798170406811,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -4772,7 +4789,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798169375378,
+              "timestamp": 1798170406811,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -4793,7 +4810,7 @@
                     "text": "Read acme/api#42 at a stale Revision."
                   }
                 ],
-                "timestamp": 1798169375330
+                "timestamp": 1798170406764
               },
               {
                 "role": "assistant",
@@ -4833,7 +4850,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798169375334,
+                "timestamp": 1798170406768,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 3,
@@ -4851,8 +4868,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 35,
-                "timestamp": 1798169375374
+                "durationMs": 32,
+                "timestamp": 1798170406805
               },
               {
                 "role": "assistant",
@@ -4880,7 +4897,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798169375378,
+                "timestamp": 1798170406811,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 3,
@@ -4931,7 +4948,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-29-35-016Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-46-46-599Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 9,

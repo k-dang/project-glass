@@ -70,8 +70,8 @@ const pullRequestEndKinds: ReadonlySet<EventKind> = new Set([
   "PullRequestClosed",
 ])
 
-const finishedIssueOf = (event: Event, subscriber: string) =>
-  Predicate.isTagged(event, "ThreadPullRequestMerged") && event.finishedIssueOf === subscriber
+const mergedIntoDoneIssue = (event: Event, subscriber: string) =>
+  Predicate.isTagged(event, "ThreadPullRequestMerged") && event.doneIssueOf === subscriber
 
 const standingOf = (
   state: SubscriptionState,
@@ -96,7 +96,7 @@ const standingOf = (
     ({ event }) =>
       state.kinds.includes(event._tag) &&
       (!settled || pullRequestEndKinds.has(event._tag)) &&
-      !finishedIssueOf(event, state.subscriber),
+      !mergedIntoDoneIssue(event, state.subscriber),
   )
 
   if (!Arr.isReadonlyArrayNonEmpty(asked))

@@ -97,9 +97,9 @@ export const ThreadPullRequestMergedEvent = Schema.TaggedStruct("ThreadPullReque
   name: Schema.String,
   pullRequest: PullRequestRef,
   mergedAt: Schema.DateTimeUtcFromString,
-  finishedIssueOf: Schema.optionalKey(
+  doneIssueOf: Schema.optionalKey(
     Schema.String.annotate({
-      description: "The id of the Lead whose Issue this merge finished, which needs no Update.",
+      description: "The id of the Lead whose Issue is Done with this merge, so it gets no Update.",
     }),
   ),
 })

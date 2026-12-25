@@ -270,7 +270,7 @@ it("ends on a final Event, told or passed over, and a one-off Schedule ends once
   )
 })
 
-it("passes over a merge that finished the subscriber's own Issue, but tells anyone else", () => {
+it("passes over a merge into the subscriber's own Done Issue, but tells anyone else", () => {
   const thread = ThreadSubject.make({ threadId: "worker" })
 
   const following: SubscriptionState = {
@@ -282,7 +282,7 @@ it("passes over a merge that finished the subscriber's own Issue, but tells anyo
     dueAfter: null,
   }
 
-  const mergeFinishing = (finishedIssueOf: string) =>
+  const mergeInto = (doneIssueOf: string) =>
     logged(
       2,
       thread,
@@ -291,12 +291,12 @@ it("passes over a merge that finished the subscriber's own Issue, but tells anyo
         name: "Greet",
         pullRequest,
         mergedAt: NOW,
-        finishedIssueOf,
+        doneIssueOf,
       }),
     )
 
   const standingAfter = (lead: string) =>
-    pendingFor(following, [mergeFinishing(lead)], "message-turn", NOW, false).standing._tag
+    pendingFor(following, [mergeInto(lead)], "message-turn", NOW, false).standing._tag
 
   assert.strictEqual(standingAfter(following.subscriber), "PassesOver")
   assert.strictEqual(standingAfter("another-lead"), "Tells")

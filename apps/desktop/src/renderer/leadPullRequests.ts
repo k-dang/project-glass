@@ -4,11 +4,11 @@ import {
   type PullRequestRef,
   referenceKey,
   repositoryKey,
-  sameReference,
+  readyAt,
   type Thread,
   type ThreadPullRequestState,
 } from "@glass/contracts"
-import { Array as Arr, Match, Order, Predicate } from "effect"
+import { Array as Arr, Match, Order } from "effect"
 import { Atom } from "effect/reactivity"
 import { CircleDashed, Eye, GitPullRequestDraft } from "lucide-react"
 import { busyThreadsAtom, workingLook } from "./standing"
@@ -80,14 +80,7 @@ const checkedByLead = (
   issues: ReadonlyArray<Issue>,
   ref: PullRequestRef,
   { head }: PullRequestOpen,
-) =>
-  issues.some(
-    ({ standing }) =>
-      Predicate.isTagged(standing, "InProgress") &&
-      standing.ready !== undefined &&
-      standing.ready.head === head &&
-      sameReference(standing.ready.pullRequest, ref),
-  )
+) => issues.some(({ standing }) => readyAt(standing, ref, head) !== undefined)
 
 export const leadPullRequestsAtom = Atom.make((get) => {
   const pullRequestsOf = get(pullRequestsOfThreadAtom)
