@@ -38,7 +38,7 @@ const lookedAtAtom = Atom.family((threadId: string) =>
   Atom.writable(
     () => readMarks(threadId),
     (ctx, mark: string) => {
-      const marks = [...readMarks(threadId).filter((one) => one !== mark), mark].slice(-20)
+      const marks = [...readMarks(threadId).filter((one) => one !== mark), mark]
       localStorage.setItem(lookedKey(threadId), JSON.stringify(marks))
       ctx.setSelf(marks)
     },
