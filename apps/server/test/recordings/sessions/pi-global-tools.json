@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-46-01-764Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T02-37-08-594Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798155961856,
+              "timestamp": 1798166228739,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -1037,7 +1037,6 @@
                               "type": "string",
                               "enum": [
                                 "ChecksFailed",
-                                "ChecksPassed",
                                 "ReviewFeedback",
                                 "UserComment",
                                 "ChangesRequested",
@@ -1049,7 +1048,7 @@
                             },
                             "minItems": 1,
                             "uniqueItems": true,
-                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
+                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
                           },
                           {
                             "type": "null"
@@ -1090,7 +1089,7 @@
                 },
                 {
                   "name": "mcp__glass__schedule",
-                  "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To hear when a PR's checks fail, or when it gets review feedback, merges, or closes, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1192,7 +1191,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798155961856,
+              "timestamp": 1798166228739,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -2124,7 +2123,6 @@
                               "type": "string",
                               "enum": [
                                 "ChecksFailed",
-                                "ChecksPassed",
                                 "ReviewFeedback",
                                 "UserComment",
                                 "ChangesRequested",
@@ -2136,7 +2134,7 @@
                             },
                             "minItems": 1,
                             "uniqueItems": true,
-                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
+                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
                           },
                           {
                             "type": "null"
@@ -2177,7 +2175,7 @@
                 },
                 {
                   "name": "mcp__glass__schedule",
-                  "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To hear when a PR's checks fail, or when it gets review feedback, merges, or closes, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -2283,7 +2281,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798155961855
+              "timestamp": 1798166228737
             }
           }
         },
@@ -2298,7 +2296,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798155961855
+              "timestamp": 1798166228737
             }
           }
         },
@@ -2326,7 +2324,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798155961880
+              "timestamp": 1798166228771
             }
           }
         },
@@ -2439,10 +2437,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798155961880,
+              "timestamp": 1798166228771,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 10,
+              "durationMs": 16,
               "thinkingLevel": "off"
             }
           }
@@ -2469,7 +2467,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 4
+            "durationMs": 6
           }
         },
         {
@@ -2486,8 +2484,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 4,
-              "timestamp": 1798155961897
+              "durationMs": 6,
+              "timestamp": 1798166228797
             }
           }
         },
@@ -2505,8 +2503,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 4,
-              "timestamp": 1798155961897
+              "durationMs": 6,
+              "timestamp": 1798166228797
             }
           }
         },
@@ -2541,10 +2539,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798155961880,
+              "timestamp": 1798166228771,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 10,
+              "durationMs": 16,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2559,8 +2557,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 4,
-                "timestamp": 1798155961897
+                "durationMs": 6,
+                "timestamp": 1798166228797
               }
             ]
           }
@@ -2594,7 +2592,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798155961901
+              "timestamp": 1798166228803
             }
           }
         },
@@ -2698,10 +2696,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798155961901,
+              "timestamp": 1798166228803,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 3,
+              "durationMs": 5,
               "thinkingLevel": "off"
             }
           }
@@ -2735,10 +2733,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798155961901,
+              "timestamp": 1798166228803,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 3,
+              "durationMs": 5,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -2752,7 +2750,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798155961856,
+                "timestamp": 1798166228739,
                 "toolsAdded": [
                   {
                     "name": "glass_ask_user",
@@ -3689,7 +3687,6 @@
                                 "type": "string",
                                 "enum": [
                                   "ChecksFailed",
-                                  "ChecksPassed",
                                   "ReviewFeedback",
                                   "UserComment",
                                   "ChangesRequested",
@@ -3701,7 +3698,7 @@
                               },
                               "minItems": 1,
                               "uniqueItems": true,
-                              "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
+                              "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ReviewFeedback: review feedback, UserComment: user comments, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. A UserComment is a comment or review the user writes on GitHub. Defaults to ChecksFailed, ReviewFeedback, UserComment, ChangesRequested, MergeConflict."
                             },
                             {
                               "type": "null"
@@ -3742,7 +3739,7 @@
                   },
                   {
                     "name": "mcp__glass__schedule",
-                    "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                    "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To hear when a PR's checks fail, or when it gets review feedback, merges, or closes, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3843,7 +3840,7 @@
                     "text": "What are my To-dos?"
                   }
                 ],
-                "timestamp": 1798155961855
+                "timestamp": 1798166228737
               },
               {
                 "role": "assistant",
@@ -3873,10 +3870,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798155961880,
+                "timestamp": 1798166228771,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 10,
+                "durationMs": 16,
                 "thinkingLevel": "off"
               },
               {
@@ -3890,8 +3887,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 4,
-                "timestamp": 1798155961897
+                "durationMs": 6,
+                "timestamp": 1798166228797
               },
               {
                 "role": "assistant",
@@ -3919,10 +3916,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798155961901,
+                "timestamp": 1798166228803,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 3,
+                "durationMs": 5,
                 "thinkingLevel": "off"
               }
             ],
@@ -3970,7 +3967,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-46-01-764Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T02-37-08-594Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
@@ -4018,7 +4015,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798155961908
+              "timestamp": 1798166228814
             }
           }
         },
@@ -4033,7 +4030,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798155961908
+              "timestamp": 1798166228814
             }
           }
         },
@@ -4078,7 +4075,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798155961911
+              "timestamp": 1798166228820
             }
           }
         },
@@ -4211,10 +4208,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798155961911,
+              "timestamp": 1798166228820,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 4,
+              "durationMs": 12,
               "thinkingLevel": "off"
             }
           }
@@ -4252,7 +4249,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 28
+            "durationMs": 40
           }
         },
         {
@@ -4270,8 +4267,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 28,
-              "timestamp": 1798155961945
+              "durationMs": 40,
+              "timestamp": 1798166228875
             }
           }
         },
@@ -4290,8 +4287,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 28,
-              "timestamp": 1798155961945
+              "durationMs": 40,
+              "timestamp": 1798166228875
             }
           }
         },
@@ -4336,10 +4333,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798155961911,
+              "timestamp": 1798166228820,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 4,
+              "durationMs": 12,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -4355,8 +4352,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 28,
-                "timestamp": 1798155961945
+                "durationMs": 40,
+                "timestamp": 1798166228875
               }
             ]
           }
@@ -4390,7 +4387,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798155961948
+              "timestamp": 1798166228879
             }
           }
         },
@@ -4494,10 +4491,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798155961948,
+              "timestamp": 1798166228879,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -4531,10 +4528,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798155961948,
+              "timestamp": 1798166228879,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -4552,7 +4549,7 @@
                     "text": "Read acme/api#42 at a stale Revision."
                   }
                 ],
-                "timestamp": 1798155961908
+                "timestamp": 1798166228814
               },
               {
                 "role": "assistant",
@@ -4592,10 +4589,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798155961911,
+                "timestamp": 1798166228820,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 4,
+                "durationMs": 12,
                 "thinkingLevel": "off"
               },
               {
@@ -4610,8 +4607,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 28,
-                "timestamp": 1798155961945
+                "durationMs": 40,
+                "timestamp": 1798166228875
               },
               {
                 "role": "assistant",
@@ -4639,10 +4636,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798155961948,
+                "timestamp": 1798166228879,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 2,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               }
             ],
@@ -4690,7 +4687,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-24T23-46-01-764Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T02-37-08-594Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 9,

@@ -1,10 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import {
-  ChecksFailedEvent,
-  ChecksPassedEvent,
-  MergeConflictEvent,
-  PullRequestRef,
-} from "@glass/contracts"
+import { ChecksFailedEvent, MergeConflictEvent, PullRequestRef } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
@@ -16,7 +11,6 @@ import {
   failedRuns,
   kindsTold,
   minutesFromNow,
-  pass,
   rerun,
   subscribe,
   subscribedThread,
@@ -32,18 +26,13 @@ it.live(
   "waits until the Thread is idle, lets a Queued message go first, never steers the running Turn, and carries every Event since in order",
   () =>
     Effect.gen(function* () {
-      const f = yield* subscribedThread("Keep it green", [
-        "ChecksFailed",
-        "ChecksPassed",
-        "MergeConflict",
-      ])
+      const f = yield* subscribedThread("Keep it green", ["ChecksFailed", "MergeConflict"])
 
       yield* f.send(f.thread.id, "hold:busy")
       yield* f.transcript(f.thread.id, holding)
 
       fail(f.pullRequest, failed("lint"))
       yield* f.client.ListPullRequests()
-      pass(f.pullRequest)
       f.pullRequest.mergeable = "CONFLICTING"
       yield* f.client.ListPullRequests()
       yield* f.send(f.thread.id, "Queued first")
@@ -63,7 +52,6 @@ it.live(
                 head: "h7",
                 checks: [{ name: "lint", url: "https://ci.test/lint/1" }],
               }),
-              ChecksPassedEvent.make({ pullRequest: greeter(7), head: "h7" }),
               MergeConflictEvent.make({ pullRequest: greeter(7), base: "b0" }),
             ],
           ],

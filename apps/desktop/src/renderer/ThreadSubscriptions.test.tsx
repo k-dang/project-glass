@@ -2,7 +2,6 @@
 import {
   ChangesRequestedEvent,
   ChecksFailedEvent,
-  ChecksPassedEvent,
   CronSchedule,
   defaultSubscriptionKinds,
   EverySchedule,
@@ -200,7 +199,6 @@ it("shows an Update as a Turn Glass started, listing each PR with its Events and
                     ],
                   }),
                 ),
-                logged(2, ChecksPassedEvent.make({ pullRequest: own, head: "h1" })),
                 logged(
                   3,
                   ReviewFeedbackEvent.make({
@@ -251,7 +249,7 @@ it("shows an Update as a Turn Glass started, listing each PR with its Events and
   const update = within(screen.getByRole("list", { name: "Update from Glass" }))
 
   expect(update.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-    "glass-demo/greeter#264: 2 checks failed, checks passed, 1 Review thread waits for a reply, alice requested changes, a merge conflict",
+    "glass-demo/greeter#264: 2 checks failed, 1 Review thread waits for a reply, alice requested changes, a merge conflict",
     "glass-demo/greeter#7: merged",
     "Check whether CI is through: came due late",
   ])

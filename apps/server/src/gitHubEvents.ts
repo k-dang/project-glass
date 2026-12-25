@@ -1,7 +1,6 @@
 import {
   ChangesRequestedEvent,
   ChecksFailedEvent,
-  ChecksPassedEvent,
   type Event,
   type LoggedEvent,
   type PullRequestEvent,
@@ -30,18 +29,14 @@ const checksEvents = (
   was: Detailed | undefined,
   now: Detailed,
 ): ReadonlyArray<PullRequestEvent> => {
-  const pullRequest = now.ref
   const moved = was === undefined || was.head !== now.head || was.checks !== now.checks
 
   if (!moved) return []
 
   const checks = now.details.failingChecks.map(({ name, url }) => ({ name, url }))
 
-  if (now.checks === "failing" && Arr.isReadonlyArrayNonEmpty(checks))
-    return [ChecksFailedEvent.make({ pullRequest, head: now.head, checks })]
-
-  return was !== undefined && now.checks === "passing"
-    ? [ChecksPassedEvent.make({ pullRequest, head: now.head })]
+  return now.checks === "failing" && Arr.isReadonlyArrayNonEmpty(checks)
+    ? [ChecksFailedEvent.make({ pullRequest: now.ref, head: now.head, checks })]
     : []
 }
 

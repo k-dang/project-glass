@@ -1,9 +1,9 @@
 import { assert, it } from "@effect/vitest"
 import {
-  ChecksPassedEvent,
   EverySchedule,
   type Event,
   LoggedEvent,
+  MergeConflictEvent,
   OnceSchedule,
   PullRequestMergedEvent,
   PullRequestRef,
@@ -79,7 +79,7 @@ const logged = (id: number, subject: SubscriptionSubject, event: Event) => ({
   logged: new LoggedEvent({ id, source: subjectSource(subject), occurredAt: NOW, event }),
 })
 
-const passed = ChecksPassedEvent.make({ pullRequest, head: "abc" })
+const conflict = MergeConflictEvent.make({ pullRequest, base: "abc" })
 
 const merged = PullRequestMergedEvent.make({ pullRequest, mergedAt: NOW })
 
@@ -100,7 +100,7 @@ it("is up to date with nothing past its cursor, its own or another subject's", (
 it("passes over Events it didn't ask for, keeping its count", () => {
   const { standing } = pendingFor(
     pullRequestState({ updatesInARow: 2 }),
-    [logged(2, onThePullRequest, passed), logged(3, onThePullRequest, passed)],
+    [logged(2, onThePullRequest, conflict), logged(3, onThePullRequest, conflict)],
     "message-turn",
     NOW,
     false,
@@ -198,14 +198,14 @@ it("counts again from a comment of the user's it passes over", () => {
 })
 
 it("tells what it held back once the user comments on the PR, counting from there", () => {
-  const passedEvent = logged(2, onThePullRequest, passed)
+  const conflictEvent = logged(2, onThePullRequest, conflict)
 
   const { standing } = pendingFor(
     pullRequestState({
       updatesInARow: GIVES_UP_AFTER,
-      kinds: ["ChecksPassed", "UserComment"],
+      kinds: ["MergeConflict", "UserComment"],
     }),
-    [passedEvent, commented],
+    [conflictEvent, commented],
     "message-turn",
     NOW,
     false,
@@ -214,7 +214,7 @@ it("tells what it held back once the user comments on the PR, counting from ther
   assert.deepStrictEqual(
     standing,
     Tells({
-      events: [passedEvent.logged, commented.logged],
+      events: [conflictEvent.logged, commented.logged],
       next: Continues({
         progress: {
           deliveredThrough: 3,
@@ -269,11 +269,11 @@ it("ends on a final Event, told or passed over, and a one-off Schedule ends once
 })
 
 it("tells a Settled subscriber only that its PR merged or closed, and ends each Subscription an Event reaches", () => {
-  const asking = pullRequestState({ kinds: ["ChecksPassed", "PullRequestMerged"] })
+  const asking = pullRequestState({ kinds: ["MergeConflict", "PullRequestMerged"] })
 
   const mergedTold = pendingFor(
     asking,
-    [logged(2, onThePullRequest, passed), logged(3, onThePullRequest, merged)],
+    [logged(2, onThePullRequest, conflict), logged(3, onThePullRequest, merged)],
     "message-turn",
     NOW,
     true,
@@ -281,7 +281,7 @@ it("tells a Settled subscriber only that its PR merged or closed, and ends each 
 
   const passedOver = pendingFor(
     asking,
-    [logged(2, onThePullRequest, passed)],
+    [logged(2, onThePullRequest, conflict)],
     "message-turn",
     NOW,
     true,
