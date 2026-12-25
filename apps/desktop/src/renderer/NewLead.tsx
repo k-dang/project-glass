@@ -1,5 +1,5 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { LeadMark } from "@glass/contracts"
+import { isLocalFolder, LeadMark } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { Data, Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -141,6 +141,9 @@ function Fields(props: {
         <div aria-label="Where it works" className="flex min-w-0 flex-wrap items-center gap-1">
           {setup.chips}
         </div>
+        {setup.repository && isLocalFolder(setup.repository) && (
+          <p className="text-sm text-muted-foreground">{setup.where.describe(setup.repository)}</p>
+        )}
       </div>
       {problem !== null && <ProblemAlert problem={problem} />}
       <DialogFooter className="items-center sm:justify-between">
