@@ -10,6 +10,8 @@ import {
   PullRequestSubject,
   ScheduleDueEvent,
   ScheduleSubject,
+  ThreadPullRequestMergedEvent,
+  ThreadSubject,
   UserCommentEvent,
   type SubscriptionSubject,
   subjectKey,
@@ -266,6 +268,38 @@ it("ends on a final Event, told or passed over, and a one-off Schedule ends once
     [mergedTold, mergedPassedOver, onceTold].map(({ standing }) => standing._tag),
     ["Tells", "PassesOver", "Tells"],
   )
+})
+
+it("passes over a merge that finished the subscriber's own Issue, but tells anyone else", () => {
+  const thread = ThreadSubject.make({ threadId: "worker" })
+
+  const following: SubscriptionState = {
+    ...common,
+    source: "glass",
+    subject: thread,
+    subjectKey: subjectKey(thread),
+    kinds: ["ThreadPullRequestMerged"],
+    dueAfter: null,
+  }
+
+  const mergeFinishing = (finishedIssueOf: string) =>
+    logged(
+      2,
+      thread,
+      ThreadPullRequestMergedEvent.make({
+        threadId: "worker",
+        name: "Greet",
+        pullRequest,
+        mergedAt: NOW,
+        finishedIssueOf,
+      }),
+    )
+
+  const standingAfter = (lead: string) =>
+    pendingFor(following, [mergeFinishing(lead)], "message-turn", NOW, false).standing._tag
+
+  assert.strictEqual(standingAfter(following.subscriber), "PassesOver")
+  assert.strictEqual(standingAfter("another-lead"), "Tells")
 })
 
 it("tells a Settled subscriber only that its PR merged or closed, and ends each Subscription an Event reaches", () => {

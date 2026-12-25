@@ -1,5 +1,6 @@
 import {
   Issue,
+  IssueDone,
   IssueInProgress,
   IssueStanding,
   type PullRequestRef,
@@ -14,6 +15,7 @@ import {
   Effect,
   Layer,
   Option,
+  Predicate,
   Schema,
   Stream,
   SubscriptionRef,
@@ -51,6 +53,21 @@ export interface IssuePullRequest extends Pick<Issue, "leadId" | "number"> {
   readonly pullRequest: PullRequestRef
 }
 
+export interface MergedIssuePullRequest extends IssuePullRequest {
+  readonly head: string
+}
+
+const finishedBy =
+  ({ leadId, number, standing }: Issue) =>
+  (merged: MergedIssuePullRequest) =>
+    merged.leadId === leadId &&
+    merged.number === number &&
+    Predicate.isTagged(standing, "InProgress") &&
+    standing.ready !== undefined &&
+    standing.ready.mergeFinishesIssue &&
+    standing.ready.head === merged.head &&
+    sameReference(standing.ready.pullRequest, merged.pullRequest)
+
 export interface IssueWording {
   readonly title?: string | undefined
   readonly description?: string | undefined
@@ -79,6 +96,9 @@ export class Issues extends Context.Service<
     readonly keepPullRequests: (
       found: ReadonlyArray<IssuePullRequest>,
     ) => Effect.Effect<void, ThreadError>
+    readonly finishMerged: (
+      merged: ReadonlyArray<MergedIssuePullRequest>,
+    ) => Effect.Effect<ReadonlyArray<MergedIssuePullRequest>, ThreadError>
     readonly forNewThread: (
       starter: Thread | null,
       issue: number | null,
@@ -257,6 +277,26 @@ export class Issues extends Context.Service<
             ),
             save: persistAll,
             apply: publishAll,
+          })
+        }),
+        finishMerged: Effect.fn("Issues.finishMerged")(function* (merged) {
+          return yield* issuesLock.step({
+            check: Effect.gen(function* () {
+              const changedAt = yield* DateTime.now
+
+              return (yield* SubscriptionRef.get(issues)).flatMap((issue) => {
+                const by = merged.filter(finishedBy(issue))
+
+                return by.length === 0
+                  ? []
+                  : [{ by, done: issueWith(issue, { standing: IssueDone.make({}), changedAt }) }]
+              })
+            }),
+            save: (finished) => persistAll(finished.map(({ done }) => done)),
+            apply: (finished) =>
+              publishAll(finished.map(({ done }) => done)).pipe(
+                Effect.as(finished.flatMap(({ by }) => by)),
+              ),
           })
         }),
         forNewThread: Effect.fnUntraced(function* (starter, issue) {

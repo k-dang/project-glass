@@ -13,6 +13,10 @@ export const IssueReadyPullRequest = Schema.Struct({
     description:
       "The full head commit you checked, from the revision read_pull_request returned. Don't shorten it.",
   }),
+  mergeFinishesIssue: Schema.Boolean.annotate({
+    description:
+      "Whether merging this PR leaves nothing more to do on the Issue. If true, Glass marks the Issue Done when that head commit merges and doesn't wake you. If false, Glass wakes you when it merges, for the work that waits on it.",
+  }),
 })
 
 export type IssueReadyPullRequest = typeof IssueReadyPullRequest.Type

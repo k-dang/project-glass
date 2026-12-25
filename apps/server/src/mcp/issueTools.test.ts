@@ -278,7 +278,9 @@ describe("A Lead's Issues", () => {
         fromLead(
           sayingWhereIssueStands(
             number,
-            IssueInProgress.make({ ready: { pullRequest: ref, head: commit } }),
+            IssueInProgress.make({
+              ready: { pullRequest: ref, head: commit, mergeFinishesIssue: false },
+            }),
           ),
         )
 
@@ -290,7 +292,7 @@ describe("A Lead's Issues", () => {
       assert.isUndefined(named.note)
       assert.deepStrictEqual(
         yield* standing,
-        IssueInProgress.make({ ready: { pullRequest: ref, head } }),
+        IssueInProgress.make({ ready: { pullRequest: ref, head, mergeFinishesIssue: false } }),
       )
 
       const shortened = yield* naming(1, newer.slice(0, 7))

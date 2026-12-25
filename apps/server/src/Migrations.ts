@@ -62,6 +62,7 @@ import unlinkStarters from "./migrations/0061_unlink_starters"
 import issuesWithoutMerge from "./migrations/0062_issues_without_merge"
 import localFolders from "./migrations/0063_local_folders"
 import dropChecksPassed from "./migrations/0064_drop_checks_passed"
+import readyMergeFinishesIssue from "./migrations/0065_ready_merge_finishes_issue"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -127,6 +128,7 @@ const migrations = {
   "0062_issues_without_merge": issuesWithoutMerge,
   "0063_local_folders": localFolders,
   "0064_drop_checks_passed": dropChecksPassed,
+  "0065_ready_merge_finishes_issue": readyMergeFinishesIssue,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

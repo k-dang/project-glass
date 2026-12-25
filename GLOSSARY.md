@@ -287,8 +287,10 @@ follow-up to that work stays on the same Issue, and a request that needs no Thre
 Every Thread the Lead starts works on one of its Issues. An Issue keeps every PR those Threads have
 had, even after the Threads are removed. The Lead says where each Issue stands: in
 progress, needs the user with what for, or done. An Issue needs the user only for a decision or an answer.
-One whose PR waits for reviews or a merge stays in progress, and the Lead decides what the merge means for it.
-Once the Lead has checked that PR, it names the PR on the Issue as ready, at the head commit it checked.
+One whose PR waits for reviews or a merge stays in progress.
+Once the Lead has checked that PR, it names the PR on the Issue as ready, at the head commit it checked, and
+says whether merging it finishes the Issue. If so, Glass marks the Issue done when that commit merges.
+Otherwise the Lead hears of the merge and decides what it means for the Issue.
 The PR is then ready for the user until a new commit, or until something else gets in its way.
 It is Glass's own record, not a GitHub issue.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
