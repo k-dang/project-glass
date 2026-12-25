@@ -1,6 +1,6 @@
 import { Effect, Equal, Match, Option, Predicate, Record as Records, Schema, Stream } from "effect"
 import { FeedbackNote } from "./feedbackNote"
-import { FollowedRepository } from "./followedRepository"
+import { GitRepository, isOnGitHub, LocalFolder, ThreadRepository } from "./followedRepository"
 import { AgentHarness, harnessDefinitions, PermissionMode } from "./harness"
 import { AskedQuestion, QuestionReply } from "./question"
 import { BinaryFile, ChangedFile, PullRequestRef } from "./pullRequest"
@@ -28,7 +28,7 @@ export const localPlace: ThreadPlace = LocalPlace.make({})
 export const asksPermission = (place: ThreadPlace) => Predicate.isTagged(place, "local")
 
 export class LocalCheckout extends Schema.Class<LocalCheckout>("LocalCheckout")({
-  repository: FollowedRepository,
+  repository: ThreadRepository,
   path: Schema.String,
   setupCommand: Schema.NullOr(Schema.String).pipe(
     Schema.withConstructorDefault(Effect.succeed(null)),
@@ -184,7 +184,7 @@ export const Lead = Schema.Struct({ mark: LeadMark })
 export type Lead = typeof Lead.Type
 
 export const ThreadCheckout = Schema.Struct({
-  repository: FollowedRepository,
+  repository: GitRepository,
   baseBranch: Schema.String,
 })
 
@@ -195,6 +195,8 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   name: Schema.String,
   place: ThreadPlace,
   checkout: Schema.NullOr(ThreadCheckout),
+  // WARNING: This folder is the user's own, so nothing may delete it with the Thread.
+  usersFolder: Schema.NullOr(LocalFolder).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   branch: Schema.NullOr(Schema.String),
   harness: AgentHarness,
   ...ModelChoice.fields,
@@ -886,14 +888,29 @@ const threadSetupFields = {
   localSkills: Schema.Boolean,
 }
 
+export const ThreadStart = Schema.Union([ThreadCheckout, LocalFolder])
+
+export type ThreadStart = typeof ThreadStart.Type
+
+export const workplaceOf = ({
+  checkout,
+  usersFolder,
+}: Pick<Thread, "checkout" | "usersFolder">): ThreadRepository | null =>
+  usersFolder ?? checkout?.repository ?? null
+
+export const githubCheckoutOf = ({ checkout }: Pick<Thread, "checkout">) =>
+  checkout !== null && isOnGitHub(checkout.repository)
+    ? { repository: checkout.repository, baseBranch: checkout.baseBranch }
+    : null
+
 export const NewThread = Schema.Struct({
-  checkout: ThreadCheckout,
+  checkout: ThreadStart,
   ...threadSetupFields,
   ...MessageInput.fields,
 })
 
 export const NewLead = Schema.Struct({
-  checkout: Schema.NullOr(ThreadCheckout),
+  checkout: Schema.NullOr(ThreadStart),
   ...threadSetupFields,
   name: MessageText,
   ...Lead.fields,

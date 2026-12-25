@@ -9,6 +9,7 @@ import {
   type RequestPart,
   TurnFinished,
   type TurnSeen,
+  workplaceOf,
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, DateTime, Match, Predicate, Schema } from "effect"
@@ -184,7 +185,7 @@ export const titleOf = (item: InboxItem) =>
 export const contextOf = (item: InboxItem) =>
   Match.valueTags(item, {
     Thread: ({ thread }) =>
-      `${repositoryName(thread.checkout?.repository)} · ${harnessDefinitions[thread.harness].name}`,
+      `${repositoryName(workplaceOf(thread))} · ${harnessDefinitions[thread.harness].name}`,
     Issue: ({ lead, number }) => `${lead.name} · Issue ${number}`,
     AgentInput: ({ askedBy }) => `Asked by ${askedBy}`,
     CheckIn: ({ askedBy, folder }) => `${folder} · Asked by ${askedBy}`,

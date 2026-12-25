@@ -1,16 +1,33 @@
-import { ThreadError, type FollowedRepository, type ThreadCheckout } from "@glass/contracts"
+import {
+  folderName,
+  InvalidLocalCheckout,
+  isLocalFolder,
+  isOnGitHub,
+  type LocalFolder,
+  ThreadError,
+  type ThreadCheckout,
+  type ThreadRepository,
+  type GitRepository,
+  type ThreadStart,
+} from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { removeFolder } from "./removeFolder"
 import { folderRemover } from "./removedFolders"
 import { join } from "node:path"
-import { addWorktree, discardWorktree, gitFailure, pruneWorktrees } from "./checkoutGit"
+import { addWorktree, baseRefOf, discardWorktree, gitFailure, pruneWorktrees } from "./checkoutGit"
+import { filesIn } from "./fileSearch"
 import { Git } from "./git"
 import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
-import { LocalCheckouts } from "./LocalCheckouts"
+import { LocalCheckouts, workTreeOf } from "./LocalCheckouts"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
 import { ServerConfig } from "./ServerConfig"
 import { warn } from "./diagnosticLog"
 import { storedOr } from "./storedOr"
+
+const worktreesOf = (repository: GitRepository) =>
+  isOnGitHub(repository)
+    ? [repository.owner, repository.repo]
+    : ["_local", folderName(repository).replace(":", "")]
 
 const stored = storedOr(
   () => new ThreadError({ message: "Couldn't make the Lead's folder. Try again." }),
@@ -44,23 +61,30 @@ export class LocalPlacement extends Context.Service<
         }
       })
 
+      const placeInUsersFolder = Effect.fnUntraced(function* (chosen: LocalFolder) {
+        const { path } = yield* checkouts.get(chosen)
+
+        if (Option.isSome(yield* workTreeOf(git, path)))
+          return yield* new InvalidLocalCheckout({
+            message: `${path} is in a git repository now. Choose the folder again.`,
+          })
+
+        return { folder: path, discard: Effect.void }
+      })
+
       const place = Effect.fn("LocalPlacement.place")(function* (
         threadId: string,
-        from: ThreadCheckout | null,
+        from: ThreadStart | null,
         branch: string,
       ) {
         if (from === null) return yield* placeFolder(threadId)
 
+        if (isLocalFolder(from)) return yield* placeInUsersFolder(from)
+
         const { repository, baseBranch } = from
         const checkout = yield* checkouts.get(repository)
 
-        const folder = join(
-          config.dataDirectory,
-          "worktrees",
-          repository.owner,
-          repository.repo,
-          branch,
-        )
+        const folder = join(config.dataDirectory, "worktrees", ...worktreesOf(repository), branch)
 
         yield* addWorktree(git, checkout, baseBranch, branch, folder)
 
@@ -69,7 +93,7 @@ export class LocalPlacement extends Context.Service<
         return { folder, discard }
       })
 
-      const checkoutOf = (repository: FollowedRepository) =>
+      const checkoutOf = (repository: ThreadRepository) =>
         checkouts
           .get(repository)
           .pipe(
@@ -79,7 +103,7 @@ export class LocalPlacement extends Context.Service<
           )
 
       const takenBranches = Effect.fn("LocalPlacement.takenBranches")(function* (
-        repository: FollowedRepository,
+        repository: ThreadRepository,
         prefix: string,
       ) {
         const checkout = yield* checkoutOf(repository)
@@ -88,7 +112,9 @@ export class LocalPlacement extends Context.Service<
         const [local, remote] = yield* Effect.all(
           [
             git.run(checkout.path, ["for-each-ref", "--format=%(refname)", pattern]),
-            git.run(checkout.path, ["ls-remote", "--heads", checkout.remote, pattern]),
+            checkout.remote === null
+              ? Effect.succeed("")
+              : git.run(checkout.path, ["ls-remote", "--heads", checkout.remote, pattern]),
           ],
           { concurrency: "unbounded" },
         ).pipe(gitFailure(`Couldn't check whether ${prefix} is taken.`))
@@ -102,11 +128,15 @@ export class LocalPlacement extends Context.Service<
       }: ThreadCheckout) {
         const { remote } = yield* checkoutOf(repository)
 
-        return `refs/remotes/${remote}/${baseBranch}`
+        return baseRefOf(remote, baseBranch)
       })
 
       const remove = Effect.fn("LocalPlacement.remove")(function* (placed: PlacedThread) {
         yield* host.unhost(placed.thread.id)
+
+        // WARNING: The folder is the user's own, so removing the Thread must leave it alone.
+        if (placed.thread.usersFolder !== null) return
+
         const message = `Couldn't remove ${placed.thread.name}'s folder. Try again.`
 
         yield* removeInBackground(placed.folder, placed.thread.id).pipe(
@@ -139,11 +169,20 @@ export class LocalPlacement extends Context.Service<
           checkouts.branches(repository).pipe(Effect.map(({ defaultBranch }) => defaultBranch)),
         branches: (repository) =>
           checkouts.branches(repository).pipe(Effect.map(({ branches }) => branches)),
-        files: Effect.fnUntraced(function* (repository, baseBranch) {
+        files: Effect.fnUntraced(function* (from) {
+          if (isLocalFolder(from)) return yield* filesIn((yield* checkouts.get(from)).path)
+
+          const { repository, baseBranch } = from
           const { path, remote } = yield* checkouts.get(repository)
 
           const listed = yield* git
-            .runUntrimmed(path, ["ls-tree", "-r", "-z", "--name-only", `${remote}/${baseBranch}`])
+            .runUntrimmed(path, [
+              "ls-tree",
+              "-r",
+              "-z",
+              "--name-only",
+              baseRefOf(remote, baseBranch),
+            ])
             .pipe(gitFailure(`Couldn't list the files on ${baseBranch}. Try again.`))
 
           return listed.split("\0").filter((file) => file !== "")

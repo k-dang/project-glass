@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type PullRequestRef, repositoryKey } from "@glass/contracts"
+import { githubCheckoutOf, type PullRequestRef, repositoryKey } from "@glass/contracts"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { repositoryLabeller } from "./PullRequestRow"
@@ -10,7 +10,7 @@ export const usePullRequestLabel = (leadId: string | null) => {
   const home = threads.find(({ id }) => id === leadId)?.checkout?.repository
 
   const repositoryLabel = repositoryLabeller(
-    threads.flatMap(({ checkout }) => (checkout === null ? [] : [checkout.repository])),
+    threads.flatMap((thread) => githubCheckoutOf(thread)?.repository ?? []),
   )
 
   return (ref: PullRequestRef) =>

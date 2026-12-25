@@ -9,7 +9,7 @@ import { warn } from "./diagnosticLog"
 const choosingLock = WriteLock.keyed("ThreadBranchNaming.choosing")
 
 export const Naming = Schema.TaggedStruct("Naming", {
-  placeholder: Schema.String,
+  placeholder: Schema.NullOr(Schema.String),
   request: Schema.String,
   nameChosen: Schema.optionalKey(Schema.Boolean),
 })
@@ -52,7 +52,9 @@ export const nextNaming = (state: BranchNaming, event: NamingEvent): NamingStep 
       NamingEvent.$match(event, {
         Suggested: ({ title, branch }) =>
           step(
-            Renaming.make({ placeholder: naming.placeholder, branch }),
+            naming.placeholder === null
+              ? Named.make({})
+              : Renaming.make({ placeholder: naming.placeholder, branch }),
             naming.nameChosen ? {} : { name: title },
           ),
         NotSuggested: () => step(Named.make({})),
@@ -113,7 +115,10 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
       }),
     )
 
-  const suggest = Effect.fnUntraced(function* (threadId: string, request: string) {
+  const suggest = Effect.fnUntraced(function* (
+    threadId: string,
+    { request, placeholder }: typeof Naming.Type,
+  ) {
     const suggested = yield* threadNames.suggest(request)
 
     const advanceLocked = (event: NamingEvent) =>
@@ -121,8 +126,10 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
 
     yield* Option.match(suggested, {
       onNone: () => advanceLocked(NamingEvent.NotSuggested()),
-      onSome: ({ title, branch }) =>
-        choosingLock.exclusive(
+      onSome: ({ title, branch }) => {
+        if (placeholder === null) return advanceLocked(NamingEvent.Suggested({ title, branch }))
+
+        return choosingLock.exclusive(
           "choose",
           choose(threadId, branch).pipe(
             Effect.map((chosen) => NamingEvent.Suggested({ title, branch: chosen })),
@@ -133,7 +140,8 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
             ),
             Effect.flatMap(advanceLocked),
           ),
-        ),
+        )
+      },
     })
   })
 
@@ -141,7 +149,7 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
     Effect.gen(function* () {
       const state = yield* current(threadId)
 
-      if (Predicate.isTagged(state, "Naming")) yield* suggest(threadId, state.request)
+      if (Predicate.isTagged(state, "Naming")) yield* suggest(threadId, state)
 
       const host = yield* preparedHost(threadId)
 

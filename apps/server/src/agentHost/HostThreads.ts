@@ -5,7 +5,7 @@ import {
   RequestNotWaiting,
 } from "@glass/contracts"
 import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
-import { PICTURES, threadInstructions } from "./threadInstructions"
+import { instructionsWithoutGit, PICTURES, threadInstructions } from "./threadInstructions"
 import { join } from "node:path"
 import {
   Context,
@@ -300,7 +300,13 @@ export class HostThreads extends Context.Service<
 
             if (review !== null) return yield* adapter.startReview({ ...options, review })
 
-            yield* keepPicturesOutOfGit(folder)
+            const usesGit = yield* fs
+              .exists(join(folder, ".git"))
+              .pipe(Effect.orElseSucceed(() => true))
+
+            if (usesGit) yield* keepPicturesOutOfGit(folder)
+
+            const instructions = usesGit ? threadInstructions : instructionsWithoutGit
 
             const tools = yield* glassTools.access({
               threadId,
@@ -312,10 +318,10 @@ export class HostThreads extends Context.Service<
               ...options,
               tools,
               instructions: lead
-                ? `${threadInstructions}
+                ? `${instructions}
 ${leadInstructions}
 ${leadNotesInstructions}`
-                : threadInstructions,
+                : instructions,
             })
           }),
         ).pipe(Effect.tapError(() => harnesses.recheck(harness)))

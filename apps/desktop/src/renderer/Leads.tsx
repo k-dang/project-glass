@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { Issue, type Lead, type Thread } from "@glass/contracts"
+import { Issue, type Lead, type Thread, workplaceOf } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -41,7 +41,7 @@ export function LeadTitle(props: { thread: LeadThread }) {
       <span className="truncate font-medium">{thread.name}</span>
       <span className="flex min-w-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">
         <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
-        <span className="truncate">{repositoryName(thread.checkout?.repository)}</span>
+        <span className="truncate">{repositoryName(workplaceOf(thread))}</span>
       </span>
     </h1>
   )

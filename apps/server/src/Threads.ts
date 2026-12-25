@@ -18,6 +18,8 @@ import {
   type ConnectionError,
   ThreadNotFound,
   type ThreadPlace,
+  type ThreadStart,
+  workplaceOf,
   asksLessThan,
   asksPermission,
   startingPermissionMode,
@@ -28,6 +30,10 @@ import {
   type KeptThread,
   type FeedbackNote,
   FollowedRepository,
+  folderName,
+  isLocalFolder,
+  repositoryKey,
+  type ThreadRepository,
   type InvalidLocalCheckout,
   type Lead,
   MANDATE_NOTE,
@@ -98,6 +104,7 @@ import {
   branchesHeldBesides,
   threadWith,
   decodeStored,
+  repositoryColumns,
   sandboxProviderOf,
   toRow,
   type ThreadRow,
@@ -331,7 +338,7 @@ export class Threads extends Context.Service<
     readonly newThreadCommands: (
       harness: AgentHarness,
       place: ThreadPlace,
-      repository: FollowedRepository,
+      repository: ThreadRepository,
       localSkills: boolean,
     ) => Effect.Effect<ReadonlyArray<AgentCommand>, InvalidLocalCheckout | ThreadError>
     readonly commands: (
@@ -339,16 +346,15 @@ export class Threads extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<AgentCommand>, ThreadNotFound | ThreadError>
     readonly newThreadDefaultBranch: (
       place: ThreadPlace,
-      repository: FollowedRepository,
+      repository: ThreadRepository,
     ) => Effect.Effect<string | null, InvalidLocalCheckout | ConnectionError | ThreadError>
     readonly newThreadBranches: (
       place: ThreadPlace,
-      repository: FollowedRepository,
+      repository: ThreadRepository,
     ) => Effect.Effect<ReadonlyArray<string>, InvalidLocalCheckout | ConnectionError | ThreadError>
     readonly searchNewThreadFiles: (
       place: ThreadPlace,
-      repository: FollowedRepository,
-      baseBranch: string,
+      from: ThreadStart,
       query: string,
     ) => Effect.Effect<ReadonlyArray<string>, InvalidLocalCheckout | ThreadError>
     readonly searchFiles: (
@@ -521,6 +527,7 @@ export class Threads extends Context.Service<
 
       const savedThreads = yield* sql`
         SELECT t.id, t.name, t.sandbox_provider AS sandboxProvider, t.owner, t.repo,
+          t.repository_path AS repositoryPath, t.users_folder AS usersFolder,
           t.base_branch AS baseBranch, t.branch, t.harness, t.model, t.effort,
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
@@ -930,7 +937,7 @@ export class Threads extends Context.Service<
                 : sql`
                     INSERT INTO worktree_setup (thread_id)
                     SELECT ${id} FROM local_checkout
-                    WHERE owner = ${checkout.repository.owner} AND repo = ${checkout.repository.repo}
+                    WHERE repository_key = ${repositoryKey(checkout.repository)}
                       AND setup_command IS NOT NULL
                   `,
             linked:
@@ -955,8 +962,8 @@ export class Threads extends Context.Service<
             id,
             name: thread.name,
             sandbox_provider: sandboxProviderOf(place),
-            owner: checkout?.repository.owner ?? null,
-            repo: checkout?.repository.repo ?? null,
+            ...repositoryColumns(checkout?.repository ?? null),
+            users_folder: thread.usersFolder === null ? 0 : 1,
             base_branch: checkout?.baseBranch ?? null,
             branch: thread.branch,
             harness: thread.harness,
@@ -1077,19 +1084,22 @@ export class Threads extends Context.Service<
           readonly about: string
         },
       ) {
-        const { checkout, harness, model, effort, place } = input
+        const { checkout: from, harness, model, effort, place } = input
+        const usersFolder = from !== null && isLocalFolder(from) ? from : null
+        const checkout = from !== null && !isLocalFolder(from) ? from : null
         const placement = yield* placementRunning(place, harness)
 
         const id = newId(about)
         const placeholder = placeholderBranch(id)
 
-        const { folder, discard } = yield* placement.place(id, checkout, placeholder)
+        const { folder, discard } = yield* placement.place(id, from, placeholder)
 
         const thread = new Thread({
           id,
-          name: lead?.name ?? placeholder,
+          name: lead?.name ?? (usersFolder === null ? placeholder : folderName(usersFolder)),
           place,
           checkout,
+          usersFolder,
           branch: checkout === null ? null : placeholder,
           harness,
           model,
@@ -1104,9 +1114,13 @@ export class Threads extends Context.Service<
         })
 
         const naming =
-          checkout === null
+          checkout === null && lead !== null
             ? Named.make({})
-            : Naming.make({ placeholder, request: about, nameChosen: lead !== null })
+            : Naming.make({
+                placeholder: thread.branch,
+                request: about,
+                nameChosen: lead !== null,
+              })
 
         const created = yield* insert(
           { thread, folder, forReview: false },
@@ -1120,7 +1134,7 @@ export class Threads extends Context.Service<
           ThreadStarted.make({
             threadId: thread.id,
             name: thread.name,
-            repository: checkout?.repository ?? null,
+            repository: workplaceOf(thread),
             machine: place._tag,
             harness: thread.harness,
             message: about,
@@ -1425,22 +1439,13 @@ export class Threads extends Context.Service<
         ).pipe(Effect.withSpan("Threads.commands"))
 
       const searchBranch = yield* cachedFileSearch(
-        ({
-          place,
-          repository,
-          baseBranch,
-        }: {
-          place: ThreadPlace
-          repository: FollowedRepository
-          baseBranch: string
-        }) => placementFor(place).files(repository, baseBranch),
+        ({ place, from }: { place: ThreadPlace; from: ThreadStart }) =>
+          placementFor(place).files(from),
       )
 
       const searchFiles = (threadId: string, query: string) =>
-        listedByHost(threadId, (host, row) =>
-          row.thread.checkout === null
-            ? Effect.succeed([])
-            : host.SearchFiles({ folder: row.folder, query }),
+        listedByHost(threadId, (host, { thread, folder }) =>
+          workplaceOf(thread) === null ? Effect.succeed([]) : host.SearchFiles({ folder, query }),
         ).pipe(Effect.withSpan("Threads.searchFiles"))
 
       const placedFiles = (threadId: string, paths: ReadonlyArray<string>) =>
@@ -1622,6 +1627,8 @@ export class Threads extends Context.Service<
 
           if (beforeRemoval) yield* host.StopThread({ threadId })
 
+          if (row.thread.usersFolder !== null) return false
+
           return yield* host.HasUncommittedChanges({ folder: row.folder })
         }).pipe(
           Effect.timeout("10 seconds"),
@@ -1797,8 +1804,7 @@ export class Threads extends Context.Service<
           placementFor(place).defaultBranch(repository),
         newThreadBranches: (place, repository) => placementFor(place).branches(repository),
         commands,
-        searchNewThreadFiles: (place, repository, baseBranch, query) =>
-          searchBranch({ place, repository, baseBranch }, query),
+        searchNewThreadFiles: (place, from, query) => searchBranch({ place, from }, query),
         searchFiles,
         placedFiles,
         existingFiles,

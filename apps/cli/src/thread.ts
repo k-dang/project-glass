@@ -6,6 +6,7 @@ import {
   localPlace,
   repositoryKey,
   threadLists,
+  workplaceOf,
   isWaiting,
   type Transcript,
   type Turn,
@@ -50,8 +51,8 @@ const list = Command.make(
     const items = threads.flatMap((thread) => {
       if (thread.forReview) return []
       const status = byId.get(thread.id) ?? "Unknown"
-      const { id, name, checkout, branch, harness, place } = thread
-      const repository = checkout?.repository ?? null
+      const { id, name, branch, harness, place } = thread
+      const repository = workplaceOf(thread)
 
       return [
         { id, name, repository, branch, harness, place, status, waiting: status === "Waiting" },

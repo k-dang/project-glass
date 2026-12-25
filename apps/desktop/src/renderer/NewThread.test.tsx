@@ -40,7 +40,7 @@ import {
   run,
   type TestBackend,
 } from "../../test/testBackend"
-import { checkoutPath, linkedCheckout } from "../../test/checkouts"
+import { checkoutPath, linkedCheckout, linkedFolder } from "../../test/checkouts"
 
 const greeter = threadFields.checkout.repository
 
@@ -168,7 +168,11 @@ it("searches the selected place's base branch for file mentions before starting 
     SearchNewThreadFiles: (payload, options) =>
       inSandbox(payload.place)
         ? Effect.succeed(
-            payload.baseBranch === "main" && payload.query === "read" ? ["README-remote.md"] : [],
+            "baseBranch" in payload.from &&
+              payload.from.baseBranch === "main" &&
+              payload.query === "read"
+              ? ["README-remote.md"]
+              : [],
           )
         : passThrough(payload, options),
   })
@@ -210,6 +214,25 @@ it("starts a Thread from its first message, on the repository's default branch",
     message: "Fix the bug",
     images: [],
   })
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+})
+
+it("starts a Thread directly in a folder without git, saying so and offering no base branch", async () => {
+  const creating: Creating = []
+
+  const { user } = newThread([linkedCheckout(greeter), linkedFolder("notes")], creatingIn(creating))
+
+  const draft = await findDraft()
+  await within(draft).findByRole("combobox", { name: "Base branch" })
+  await selecting(user)("Repository", "notes")
+
+  expect(await screen.findByText(/^The agent works directly in this folder/)).toBeTruthy()
+  expect(within(newThreadDraft()).queryByRole("combobox", { name: "Base branch" })).toBeNull()
+
+  await send(user, "Sort my notes")
+
+  const { checkout } = await created(creating)
+  expect(checkout).toMatchObject({ path: expect.stringMatching(/notes$/) })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 

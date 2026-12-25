@@ -585,7 +585,7 @@ export const demoThreadNames = () => {
   }
 }
 
-const demoRepository = new FollowedRepository(DEMO_REPOSITORY)
+export const demoRepository = new FollowedRepository(DEMO_REPOSITORY)
 
 const demoClient = (port: number, token: string) =>
   connectRpcClient(GlassRpcs, `ws://127.0.0.1:${port}${RPC_PATH}?${TOKEN_PARAM}=${token}`)
