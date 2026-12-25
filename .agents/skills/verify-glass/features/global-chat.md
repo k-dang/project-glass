@@ -1,6 +1,6 @@
 # Global chat
 
-The Global chat opens over any Area from the rail or with ⌘J (Ctrl+J elsewhere), and closes back to it. Under the transcript it says what a message will carry: "Sends with" the PR or Thread in view, or "No PR or Thread in view". While it asks a Question, the Inbox lists it too, its composer reads "Answer the Question above first", and Start fresh is off, its tooltip saying why. Start fresh asks first, then empties the chat for a new Session; the old one moves to Earlier Sessions, listed by when it started and ended, to read but not continue. Work it starts reports back as an "Update from Glass".
+The Global chat opens over any Area from the rail or with ⌘J (Ctrl+J elsewhere), and closes back to it. Under the transcript it says what a message will carry: "Sends with" the PR or Thread in view, or "No PR or Thread in view". While it asks a Question, the Inbox lists it too, its rail button has a dot while the chat is closed, its composer reads "Answer the Question above first", and Start fresh is off, its tooltip saying why. Start fresh asks first, then empties the chat for a new Session; the old one moves to Earlier Sessions, listed by when it started and ended, to read but not continue. Work it starts reports back as an "Update from Glass".
 
 ## Sub-features
 
@@ -20,7 +20,7 @@ The Global chat opens over any Area from the rail or with ⌘J (Ctrl+J elsewhere
 
 Preconditions: `node $V launch --demo`, doctor, then `node $V seeded`, which leaves the Global chat with a Question waiting.
 
-1. **Open (`global-open`).** `click --role button --name "Global chat"`, `wait --text "Which files should I look at?"`, snapshot: `dialog "Global chat"` holds the Question. `hover --role button --name "Start fresh"` and `wait --text "Answer its Question, then start fresh."`; screenshot.
+1. **Open (`global-open`).** Snapshot: `button "Global chat"` holds "Waiting on you". `click --role button --name "Global chat"`, `wait --text "Which files should I look at?"`, snapshot: `dialog "Global chat"` holds the Question. `hover --role button --name "Start fresh"` and `wait --text "Answer its Question, then start fresh."`; screenshot.
 2. **Answer (`global-question`).** `click --role radio --name "Only the README"`, `click --role button --name Answer`, then `wait --text "Answered: Only the README"` and `wait --text "The fake model saw: Only the README"`.
 3. **Send (`global-send`).** `type --role textbox --name Message --text "What should I read first?"`, `press --key Enter`, `wait --text "Fake reply to: What should I read first?"`. Screenshot.
 4. **Start fresh (`global-fresh`).** `click --role button --name "Start fresh"`: `alertdialog "Start fresh?"` says this Session moves to Earlier Sessions. Screenshot, then `click --role button --name "Start fresh"` again, now the dialog's. Snapshot: the transcript is empty.

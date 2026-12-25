@@ -45,7 +45,7 @@ import { ConnectionMenu } from "./ConnectionMenu"
 import { globalChatOpenAtom, globalUnseenAtom } from "./globalChat"
 import { HistoryNav } from "./HistoryNav"
 import { InboxBadge } from "./InboxCount"
-import { inboxCountAtom, threadsInInboxAtom } from "./inboxArea"
+import { globalChatWaitingAtom, inboxCountAtom, threadsNeedYouAtom } from "./inboxArea"
 import {
   confirmLeave,
   discardPromptAtom,
@@ -58,6 +58,7 @@ import { artifactViewAtom } from "./artifactView"
 import { flushPlaces } from "./savedPlace"
 import { RailResourceUsage, railResourceUsageAtom } from "./ResourceUsage"
 import { ShellPanelSlot, ShellTitleSlot, useShellSlot } from "./shellSlots"
+import { waitingLook } from "./standing"
 import { ShortcutsDialog } from "./ShortcutsDialog"
 
 const railLink =
@@ -247,6 +248,14 @@ function Frame(props: { rail: ReactNode }) {
   )
 }
 
+function RailDot(props: { id: string; label: string }) {
+  return (
+    <span id={props.id} className="absolute top-1 right-1 size-2 rounded-full bg-primary">
+      <span className="sr-only">{props.label}</span>
+    </span>
+  )
+}
+
 function AreaRail(props: {
   areas: ReadonlyArray<Area>
   chatting: boolean
@@ -254,10 +263,13 @@ function AreaRail(props: {
 }) {
   const inboxBadgeId = useId()
   const inboxWaiting = Option.getOrElse(useAtomValue(inboxCountAtom), () => 0)
-  const threadsInInboxId = useId()
-  const threadsInInbox = useAtomValue(threadsInInboxAtom).size > 0
+  const threadsDotId = useId()
+  const threadsNeedYou = useAtomValue(threadsNeedYouAtom)
+  const chatDotId = useId()
+  const chatWaiting = useAtomValue(globalChatWaitingAtom)
   const unseen = Option.getOrNull(AsyncResult.value(useAtomValue(globalUnseenAtom)))
-  const unread = unseen !== null && !props.chatting
+  const chatNews = chatWaiting ? waitingLook.label : unseen && "Unread reply"
+  const chatDot = props.chatting ? null : chatNews
 
   return (
     <>
@@ -271,8 +283,8 @@ function AreaRail(props: {
               aria-describedby={
                 label === "Inbox" && inboxWaiting > 0
                   ? inboxBadgeId
-                  : label === "Threads" && threadsInInbox
-                    ? threadsInInboxId
+                  : label === "Threads" && threadsNeedYou
+                    ? threadsDotId
                     : undefined
               }
               aria-keyshortcuts={`Meta+${index + 1} Control+${index + 1}`}
@@ -282,13 +294,8 @@ function AreaRail(props: {
               {label === "Inbox" && inboxWaiting > 0 && (
                 <InboxBadge id={inboxBadgeId} count={inboxWaiting} />
               )}
-              {label === "Threads" && threadsInInbox && (
-                <span
-                  id={threadsInInboxId}
-                  className="absolute top-1 right-1 size-2 rounded-full bg-primary"
-                >
-                  <span className="sr-only">In your Inbox</span>
-                </span>
+              {label === "Threads" && threadsNeedYou && (
+                <RailDot id={threadsDotId} label="Needs you" />
               )}
             </Link>
           </TooltipHint>
@@ -298,17 +305,14 @@ function AreaRail(props: {
         <Toggle
           variant="bare"
           aria-label="Global chat"
+          aria-describedby={chatDot ? chatDotId : undefined}
           pressed={props.chatting}
           aria-keyshortcuts="Meta+J Control+J"
           className={railLink}
           onPressedChange={props.onToggleChatting}
         >
           <MessagesSquare className="size-4" aria-hidden />
-          {unread && (
-            <span className="absolute top-1 right-1 size-2 rounded-full bg-primary">
-              <span className="sr-only">Unread reply</span>
-            </span>
-          )}
+          {chatDot && <RailDot id={chatDotId} label={chatDot} />}
         </Toggle>
       </TooltipHint>
       <ConnectionMenu />
