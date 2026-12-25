@@ -34,7 +34,6 @@ import {
 } from "./leadRequests"
 import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
-import { LeadText, PreviewToggle } from "./LeadText"
 import { issueName, issueThreadsLabel, type LeadThread, leadRow, ThreadLines } from "./Leads"
 import { usePreloadOnHover } from "./preloadPullRequest"
 import { IssueSteps, ResultRow, useResultsToLookAt } from "./Results"
@@ -42,7 +41,9 @@ import { usePullRequestLabel } from "./pullRequestLabel"
 import {
   finishedLook,
   isBusy,
+  issueLook,
   requestNames,
+  stalledLook,
   StandingIcon,
   standingsAtom,
   waitingLook,
@@ -58,6 +59,7 @@ import {
   removeThread,
   threadsAtom,
 } from "./threadsArea"
+import { ThreadMarkdown } from "./TurnParts"
 
 interface LeadWork {
   readonly lead: LeadThread
@@ -70,11 +72,12 @@ interface LeadWork {
 
 const issueLooks: Record<IssueGroup, StatusLabel> = {
   "Needs you": { label: "Needs you", icon: CircleDot, tone: "text-modified" },
+  Stalled: stalledLook,
   "In progress": { ...workingLook, label: "In progress" },
   Done: { ...finishedLook, label: "Done" },
 }
 
-const issueGroups: ReadonlyArray<IssueGroup> = ["Needs you", "In progress", "Done"]
+const issueGroups: ReadonlyArray<IssueGroup> = ["Needs you", "Stalled", "In progress", "Done"]
 
 function PullRequestIcon(props: { status: StatusLabel | null; className: string }) {
   return props.status === null ? (
@@ -165,24 +168,24 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
 
   if (asks.length === 0) return null
 
-  const waiting = [
+  const rows = [
     ...requests.map(({ key, thread, part }) => ({
       key,
+      look: { ...waitingLook, label: requestNames[part._tag] },
       title: thread.name,
-      what: requestNames[part._tag],
       about: props.titleOf(thread.issue),
     })),
-    ...issues.map(({ key, issue, needs }) => ({
+    ...issues.map(({ key, issue }) => ({
       key,
+      look: issueLook(issue.reason),
       title: issue.title,
-      what: needs.what,
       about: `Issue ${issue.number}`,
     })),
   ]
 
   return (
     <Group label="Needs you" count={asks.length}>
-      {waiting.map(({ key, title, what, about }) => (
+      {rows.map(({ key, look, title, about }) => (
         <li key={key}>
           <Button
             variant="bare"
@@ -193,9 +196,9 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
               setMinimised(false)
             }}
           >
-            <StandingIcon look={waitingLook} className="mt-0.5" />
+            <StandingIcon look={look} className="mt-0.5" />
             <TwoLines title={title}>
-              <span className="font-medium text-modified">{what}</span>
+              <span className={cn("font-medium", look.tone)}>{look.label}</span>
               {about !== undefined && ` · ${about}`}
             </TwoLines>
           </Button>
@@ -458,11 +461,8 @@ function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlac
         threads={threads}
         working={threads.some(({ id }) => isBusy(standingOf(id)))}
         asked={
-          <div className="flex items-start gap-2 text-muted-foreground">
-            <div className="min-w-0 flex-1">
-              <LeadText text={issue.description} className="text-sm" />
-            </div>
-            <PreviewToggle />
+          <div className="text-muted-foreground">
+            <ThreadMarkdown text={issue.description} leadText />
           </div>
         }
       />
@@ -576,13 +576,21 @@ function Retire(props: { thread: Thread }) {
       <ConfirmationDialog
         open={confirming}
         title={`Retire ${thread.name}?`}
-        description={`Glass removes its transcript and ${thread.checkout === null ? "its folder, with any files it left there" : "its copy of the repository, with any work there that isn't pushed"}. The Threads it started stay as they are.`}
+        description={`Glass removes its transcript and ${removedWith(thread)}. The Threads it started stay as they are.`}
         confirmLabel="Retire Lead"
         onConfirm={retireNow}
         onCancel={() => setConfirming(false)}
       />
     </>
   )
+}
+
+const removedWith = ({ checkout, usersFolder }: Thread) => {
+  if (usersFolder !== null) return `leaves ${usersFolder.path} as it is`
+
+  return checkout === null
+    ? "its folder, with any files it left there"
+    : "its copy of the repository, with any work there that isn't pushed"
 }
 
 export function LeadPane(props: { lead: LeadThread }) {

@@ -14,9 +14,12 @@ export const gitFailure =
       Effect.mapError(() => new ThreadError({ message })),
     )
 
+export const baseRefOf = (remote: string | null, baseBranch: string) =>
+  remote === null ? `refs/heads/${baseBranch}` : `refs/remotes/${remote}/${baseBranch}`
+
 export const addWorktree = (
   git: Git["Service"],
-  { path, remote }: { readonly path: string; readonly remote: string },
+  { path, remote }: { readonly path: string; readonly remote: string | null },
   baseBranch: string,
   branch: string,
   folder: string,
@@ -24,13 +27,14 @@ export const addWorktree = (
   checkoutLock.exclusive(
     path,
     Effect.gen(function* () {
-      yield* git
-        .run(path, ["fetch", remote, baseBranch])
-        .pipe(
-          gitFailure(
-            `Couldn't fetch ${baseBranch} from ${remote}. Check the branch and your connection, then try again.`,
-          ),
-        )
+      if (remote !== null)
+        yield* git
+          .run(path, ["fetch", remote, baseBranch])
+          .pipe(
+            gitFailure(
+              `Couldn't fetch ${baseBranch} from ${remote}. Check the branch and your connection, then try again.`,
+            ),
+          )
       yield* git
         .run(path, [
           "-c",
@@ -41,7 +45,7 @@ export const addWorktree = (
           "-b",
           branch,
           folder,
-          `${remote}/${baseBranch}`,
+          baseRefOf(remote, baseBranch),
         ])
         .pipe(gitFailure(`Couldn't make a worktree for ${branch}. Try again.`))
     }),

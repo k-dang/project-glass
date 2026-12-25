@@ -7,10 +7,14 @@ import {
   HarnessUnusable,
   type GoneReach,
   goneExplanation,
+  isLocalFolder,
+  isOnGitHub,
   isOutOfReach,
   SandboxProviderInfo,
   type SandboxReach,
   SandboxStatus,
+  type ThreadRepository,
+  type ThreadStart,
 } from "@glass/contracts"
 import type { SandboxHost, SandboxProvider, SandboxRequest, SandboxState } from "@glass/plugin"
 import {
@@ -70,6 +74,20 @@ import { storedOr } from "./storedOr"
 import { Transcripts } from "./Transcripts"
 import { WriteLock } from "./writeLock"
 import { warn } from "./diagnosticLog"
+
+const needsGitHub = new ThreadError({
+  message: "A Sandbox works only in a GitHub repository. Start this Thread on this device.",
+})
+
+const onGitHub = Effect.fnUntraced(function* (repository: ThreadRepository) {
+  return isOnGitHub(repository) ? repository : yield* needsGitHub
+})
+
+const githubStart = Effect.fnUntraced(function* (from: ThreadStart) {
+  if (isLocalFolder(from)) return yield* needsGitHub
+
+  return { repository: yield* onGitHub(from.repository), baseBranch: from.baseBranch }
+})
 
 const connectLock = WriteLock.keyed("Sandboxes.connect")
 
@@ -421,6 +439,7 @@ export class Sandboxes extends Context.Service<
             const noBranch = new ThreadError({ message: "This Thread has no branch to work on." })
             const branch = thread.branch ?? (yield* noBranch)
             const checkout = thread.checkout ?? (yield* noBranch)
+            const { owner, repo } = yield* onGitHub(checkout.repository)
 
             const token = newHostToken()
             let recorded: SandboxState | undefined
@@ -430,8 +449,8 @@ export class Sandboxes extends Context.Service<
               threadId: thread.id,
               harness: thread.harness,
               repository: {
-                owner: checkout.repository.owner,
-                repo: checkout.repository.repo,
+                owner,
+                repo,
               },
               branch,
               baseBranch: checkout.baseBranch,
@@ -696,10 +715,16 @@ export class Sandboxes extends Context.Service<
           ...offered,
           commands: (harness, _repository, skills) =>
             Effect.succeed(skillCommands(harness, skills)),
-          defaultBranch: github.repositoryDefaultBranch,
-          branches: (repository) => github.repositoryBranches(repository, ""),
-          files: (repository, baseBranch) =>
-            github.repositoryFiles(repository, baseBranch).pipe(
+          defaultBranch: (repository) =>
+            onGitHub(repository).pipe(Effect.flatMap(github.repositoryDefaultBranch)),
+          branches: (repository) =>
+            onGitHub(repository).pipe(
+              Effect.flatMap((found) => github.repositoryBranches(found, "")),
+            ),
+          files: Effect.fnUntraced(function* (from) {
+            const { repository, baseBranch } = yield* githubStart(from)
+
+            return yield* github.repositoryFiles(repository, baseBranch).pipe(
               Effect.tap(({ truncated }) =>
                 truncated ? warn("GitHub listed only some of a branch's files") : Effect.void,
               ),
@@ -708,13 +733,19 @@ export class Sandboxes extends Context.Service<
               Effect.mapError(
                 () => new ThreadError({ message: `Couldn't list the files on ${baseBranch}.` }),
               ),
-            ),
-          place: (_threadId, checkout) =>
-            checkout === null
-              ? Effect.fail(new ThreadError({ message: "A Lead in a Sandbox needs a repository." }))
-              : Effect.succeed({ folder: checkout.repository.repo, discard: Effect.void }),
+            )
+          }),
+          place: Effect.fnUntraced(function* (_threadId, from) {
+            if (from === null)
+              return yield* new ThreadError({ message: "A Lead in a Sandbox needs a repository." })
+
+            const { repository } = yield* githubStart(from)
+
+            return { folder: repository.repo, discard: Effect.void }
+          }),
           takenBranches: (repository, prefix) =>
-            github.repositoryBranches(repository, prefix).pipe(
+            onGitHub(repository).pipe(
+              Effect.flatMap((found) => github.repositoryBranches(found, prefix)),
               Effect.tapError((cause) => warn("Couldn't list a repository's branches", cause)),
               Effect.mapError(
                 () => new ThreadError({ message: `Couldn't check whether ${prefix} is taken.` }),

@@ -104,6 +104,17 @@ export const remarkLocalFiles = () => (tree: Root, file: { readonly value: unkno
     node.url = LOCAL_FILE + encodeURIComponent(path)
   })
 
+export const remarkShowFilePaths = () => (tree: Root, file: { readonly value: unknown }) =>
+  forEachLocalFile(tree, String(file.value), (node, path) => {
+    if (node.type === "image") return
+
+    const namesPath = node.children.some(
+      (child) => "value" in child && pathOf(child.value) === path,
+    )
+
+    if (!namesPath) node.children.push({ type: "text", value: ` (${path})` })
+  })
+
 export const localFilePath = (url: string | Blob | undefined) =>
   Predicate.isString(url) && url.startsWith(LOCAL_FILE)
     ? decoded(url.slice(LOCAL_FILE.length))

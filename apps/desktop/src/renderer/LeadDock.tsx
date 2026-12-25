@@ -1,14 +1,15 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { InboxIssue, IssueNeedsYou } from "@glass/contracts"
+import type { InboxIssue } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Exit, Match, Predicate } from "effect"
 import { Atom } from "effect/reactivity"
-import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp } from "lucide-react"
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
+import { Age } from "./age"
 import { AnswerDraftsContext, useAnswerDraft } from "./answerDraft"
 import { Backend, backendRuntime } from "./backend"
 import { IssueLinks } from "./glassLinks"
@@ -17,6 +18,7 @@ import { issueAskKey } from "./inboxItem"
 import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
 import { problemText, settledProblem } from "./problems"
 import { OwnAnswer, RequestCard } from "./RequestCard"
+import { StandingIcon, stalledLook, waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { useSelectedKey } from "./useSelectedKey"
@@ -117,9 +119,9 @@ export function IssueReplies({ issue }: { issue: InboxIssue }) {
   )
 }
 
-function IssueAsk({ issue, needs }: { issue: InboxIssue; needs: typeof IssueNeedsYou.Type }) {
+function IssueAsk({ issue }: { issue: InboxIssue }) {
   const open = use(IssueLinks)
-  const { number, title } = issue
+  const { number, title, reason } = issue
 
   return (
     <div className="text-sm">
@@ -130,7 +132,19 @@ function IssueAsk({ issue, needs }: { issue: InboxIssue; needs: typeof IssueNeed
       >
         Issue {number} · {title}
       </Button>
-      <p className="text-muted-foreground break-words">{needs.what}</p>
+      <p className="text-muted-foreground break-words">
+        {Predicate.isTagged(reason, "NeedsYou") ? (
+          reason.what
+        ) : (
+          <>
+            <StandingIcon look={stalledLook} className="mr-1.5 inline align-[-0.125em]" />
+            <span className={cn("font-medium", stalledLook.tone)}>{stalledLook.label}</span>
+            {" · "}
+            <Age at={issue.since} className="tabular-nums" />
+            {" · Nothing is working on this Issue."}
+          </>
+        )}
+      </p>
       <IssueReplies key={issueAskKey(issue)} issue={issue} />
     </div>
   )
@@ -138,7 +152,7 @@ function IssueAsk({ issue, needs }: { issue: InboxIssue; needs: typeof IssueNeed
 
 export function LeadDock({ leadId }: { leadId: string }) {
   const drafts = useAtomValue(inboxDraftsAtom)
-  const { requests, issues, asks } = useAtomValue(leadRequestsAtom(leadId))
+  const { requests, issues, asks, waiting } = useAtomValue(leadRequestsAtom(leadId))
   const [minimised, setMinimised] = useAtom(minimisedAtom(leadId))
   const keys = asks.map((ask) => ask.key)
   const [selectedKey, select] = useSelectedKey(pickedRequestAtom(leadId), keys)
@@ -160,7 +174,9 @@ export function LeadDock({ leadId }: { leadId: string }) {
         aria-label="Lead requests"
       >
         <div className="relative flex h-9 items-center gap-1 px-3 text-xs text-muted-foreground">
-          {minimised && <CircleHelp aria-hidden className="mr-1 size-3.5 text-modified" />}
+          {minimised && (
+            <StandingIcon look={waiting === 0 ? stalledLook : waitingLook} className="mr-1" />
+          )}
           <span className="flex-1 font-medium">Needs you</span>
           {canStep && (
             <Button
@@ -217,10 +233,10 @@ export function LeadDock({ leadId }: { leadId: string }) {
               </ThreadAtomsContext>
             </div>
           ))}
-          {issues.map(({ key, conversation, issue, needs }) => (
+          {issues.map(({ key, conversation, issue }) => (
             <div key={key} hidden={key !== current.key} className="shrink-0">
               <AnswerDraftsContext value={{ conversation, drafts }}>
-                <IssueAsk issue={issue} needs={needs} />
+                <IssueAsk issue={issue} />
               </AnswerDraftsContext>
             </div>
           ))}

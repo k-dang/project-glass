@@ -9,6 +9,7 @@ import {
   type RequestPart,
   TurnFinished,
   type TurnSeen,
+  workplaceOf,
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, DateTime, Match, Predicate, Schema } from "effect"
@@ -26,7 +27,7 @@ import { fileName } from "./fileName"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { Mark } from "./leadMark"
 import { ago } from "./age"
-import { requestNames } from "./standing"
+import { issueLook, requestNames } from "./standing"
 import { turnEndingLooks } from "./status"
 import { repositoryName } from "./threadsArea"
 
@@ -88,12 +89,7 @@ const reasonsOf = (item: InboxItem): ReadonlyArray<Reason> =>
             TurnFinished: ({ ended }) => [turnEndingLooks[ended.ending._tag]],
           }),
         ),
-      Issue: ({ reason }) => [
-        Match.valueTags(reason, {
-          NeedsYou: ({ what }) => ({ label: what, tone: "text-modified" }),
-          Stalled: () => ({ label: "Stalled", tone: "text-deleted" }),
-        }),
-      ],
+      Issue: ({ reason }) => [issueLook(reason)],
       AgentInput: ({ type }) => [{ label: labels[type], tone: "text-modified" }],
       CheckIn: () => [{ label: "Check-in", tone: "text-modified" }],
       OutsideAgentRequest: () => [{ label: "Outside agent", tone: "text-modified" }],
@@ -184,7 +180,7 @@ export const titleOf = (item: InboxItem) =>
 export const contextOf = (item: InboxItem) =>
   Match.valueTags(item, {
     Thread: ({ thread }) =>
-      `${repositoryName(thread.checkout?.repository)} · ${harnessDefinitions[thread.harness].name}`,
+      `${repositoryName(workplaceOf(thread))} · ${harnessDefinitions[thread.harness].name}`,
     Issue: ({ lead, number }) => `${lead.name} · Issue ${number}`,
     AgentInput: ({ askedBy }) => `Asked by ${askedBy}`,
     CheckIn: ({ askedBy, folder }) => `${folder} · Asked by ${askedBy}`,

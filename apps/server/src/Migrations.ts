@@ -60,6 +60,7 @@ import dropOpenedPullRequestSubscriptions from "./migrations/0059_drop_opened_pu
 import worktreeSetup from "./migrations/0060_worktree_setup"
 import unlinkStarters from "./migrations/0061_unlink_starters"
 import issuesWithoutMerge from "./migrations/0062_issues_without_merge"
+import localFolders from "./migrations/0063_local_folders"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -123,6 +124,7 @@ const migrations = {
   "0060_worktree_setup": worktreeSetup,
   "0061_unlink_starters": unlinkStarters,
   "0062_issues_without_merge": issuesWithoutMerge,
+  "0063_local_folders": localFolders,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

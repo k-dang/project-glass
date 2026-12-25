@@ -4,21 +4,40 @@ import {
   FollowedRepository,
   InvalidLocalCheckout,
   LocalCheckout,
+  LocalFolder,
+  LocalRepository,
+  isLocalFolder,
+  preferredRemoteOf,
   repositoryKey,
+  type ThreadRepository,
   githubRemoteOf,
 } from "@glass/contracts"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { defaultBranchOf, Git, topLevelOf } from "./git"
+import { checkedOutBranchOf, defaultBranchOf, Git, isOutsideGit, topLevelOf } from "./git"
+import { resolve } from "node:path"
 import { storedOr } from "./storedOr"
+import { repositoryColumns } from "./threadRows"
 import { warn } from "./diagnosticLog"
 import { WriteLock } from "./writeLock"
+
+const unreadable = new InvalidLocalCheckout({
+  message: "Git couldn't read that folder. Check that it exists and that git trusts it.",
+})
+
+export const workTreeOf = (git: Git["Service"], folder: string) =>
+  topLevelOf(git, folder).pipe(
+    Effect.asSome,
+    Effect.catchIf(isOutsideGit, () => Effect.succeedNone),
+    Effect.tapError((cause) => warn("Couldn't read a folder with git", cause)),
+    Effect.mapError(() => unreadable),
+  )
 
 const checkoutLock = WriteLock.keyed("LocalCheckouts.checkout")
 
 const LinkedCheckout = Schema.Struct({
   path: Schema.String,
-  remote: Schema.String,
+  remote: Schema.NullOr(Schema.String),
   setupCommand: LocalCheckout.fields.setupCommand,
 })
 
@@ -27,9 +46,10 @@ const decodeLinked = Schema.decodeUnknownEffect(Schema.Array(LinkedCheckout))
 const decodeCheckouts = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
-      owner: FollowedRepository.fields.owner,
-      repo: FollowedRepository.fields.repo,
+      owner: Schema.NullOr(FollowedRepository.fields.owner),
+      repo: Schema.NullOr(FollowedRepository.fields.repo),
       path: Schema.String,
+      git: Schema.BooleanFromBit,
       setupCommand: LocalCheckout.fields.setupCommand,
     }),
   ),
@@ -51,14 +71,14 @@ export class LocalCheckouts extends Context.Service<
       path: string,
     ) => Effect.Effect<LocalCheckout, InvalidLocalCheckout | ThreadError>
     readonly setSetupCommand: (
-      repository: FollowedRepository,
+      repository: ThreadRepository,
       command: string | null,
     ) => Effect.Effect<void, ThreadError>
     readonly get: (
-      repository: FollowedRepository,
+      repository: ThreadRepository,
     ) => Effect.Effect<typeof LinkedCheckout.Type, InvalidLocalCheckout | ThreadError>
     readonly branches: (
-      repository: FollowedRepository,
+      repository: ThreadRepository,
     ) => Effect.Effect<Branches, InvalidLocalCheckout | ThreadError>
   }
 >()("@glass/server/LocalCheckouts") {
@@ -68,10 +88,11 @@ export class LocalCheckouts extends Context.Service<
       const sql = yield* SqlClient.SqlClient
       const git = yield* Git
 
-      const get = Effect.fn("LocalCheckouts.get")(function* (repository: FollowedRepository) {
+      const get = Effect.fn("LocalCheckouts.get")(function* (repository: ThreadRepository) {
         const [found] = yield* sql`
           SELECT path, remote, setup_command AS setupCommand FROM local_checkout
-          WHERE owner = ${repository.owner} AND repo = ${repository.repo}
+          WHERE repository_key = ${repositoryKey(repository)}
+            AND git = ${isLocalFolder(repository) ? 0 : 1}
         `.pipe(Effect.flatMap(decodeLinked), stored("read a Local checkout"))
 
         if (found === undefined)
@@ -82,48 +103,89 @@ export class LocalCheckouts extends Context.Service<
         return found
       })
 
-      const link = Effect.fn("LocalCheckouts.link")(function* (path: string) {
-        const notAClone = new InvalidLocalCheckout({
-          message:
-            "That folder isn't a clone of a GitHub repository. Choose the folder you cloned it into.",
-        })
+      const hasRefs = (path: string, prefix: string) =>
+        git.run(path, ["for-each-ref", "--count=1", prefix]).pipe(
+          Effect.map((ref) => ref !== ""),
+          Effect.tapError((cause) => warn("Couldn't list a folder's branches", cause)),
+          Effect.mapError(() => unreadable),
+        )
 
-        const top = yield* topLevelOf(git, path).pipe(Effect.mapError(() => notAClone))
+      const identify = Effect.fnUntraced(function* (chosen: string) {
+        const top = yield* workTreeOf(git, chosen)
 
-        const remotes = yield* git
-          .run(top, ["config", "--get-regexp", "^remote\\..*\\.url$"])
+        if (Option.isNone(top)) {
+          const path = resolve(chosen)
+
+          return { repository: new LocalFolder({ path }), path, remote: null }
+        }
+
+        const path = top.value
+
+        const config = yield* git
+          .run(path, ["config", "--get-regexp", "^remote\\..*\\.url$"])
           .pipe(Effect.orElseSucceed(() => ""))
 
-        const found = githubRemoteOf(remotes)
+        const onGitHub = githubRemoteOf(config)
 
-        if (found === undefined) return yield* notAClone
+        if (onGitHub !== undefined) return { ...onGitHub, path }
 
-        const { remote, repository } = found
-        const { owner, repo } = repository
+        const repository = new LocalRepository({ path })
+        const remote = preferredRemoteOf(config)
+
+        if (remote !== undefined && (yield* hasRefs(path, `refs/remotes/${remote}/`)))
+          return { repository, path, remote }
+
+        if (!(yield* hasRefs(path, "refs/heads/")))
+          return yield* new InvalidLocalCheckout({
+            message:
+              "That repository has no commits yet. Make its first commit, then choose it again.",
+          })
+
+        return { repository, path, remote: null }
+      })
+
+      const link = Effect.fn("LocalCheckouts.link")(function* (chosen: string) {
+        const { repository, path, remote } = yield* identify(chosen)
+        const { owner, repo } = repositoryColumns(repository)
 
         const [{ setupCommand }] = yield* checkoutLock
           .step(repositoryKey(repository), {
             check: Effect.void,
             save: () =>
               sql`
-                INSERT INTO local_checkout ${sql.insert({ owner, repo, path: top, remote })}
-                ON CONFLICT (owner, repo) DO UPDATE SET path = excluded.path, remote = excluded.remote
+                INSERT INTO local_checkout ${sql.insert({
+                  repository_key: repositoryKey(repository),
+                  owner,
+                  repo,
+                  path,
+                  remote,
+                  git: isLocalFolder(repository) ? 0 : 1,
+                })}
+                ON CONFLICT (repository_key) DO UPDATE
+                SET path = excluded.path, remote = excluded.remote, git = excluded.git
                 RETURNING setup_command AS setupCommand
               `.pipe(Effect.flatMap(decodeSetupCommand)),
             apply: (_, saved) => Effect.succeed(saved),
           })
           .pipe(stored("save a Local checkout"))
 
-        return new LocalCheckout({ repository, path: top, setupCommand })
+        return new LocalCheckout({ repository, path, setupCommand })
       })
 
       const branches = Effect.fn("LocalCheckouts.branches")(function* (
-        repository: FollowedRepository,
+        repository: ThreadRepository,
       ) {
         const { path, remote } = yield* get(repository)
 
+        if (isLocalFolder(repository)) return new Branches({ defaultBranch: null, branches: [] })
+
         const listBranches = git
-          .run(path, ["for-each-ref", "--format=%(refname:strip=3)", `refs/remotes/${remote}`])
+          .run(path, [
+            "for-each-ref",
+            ...(remote === null
+              ? ["--format=%(refname:strip=2)", "refs/heads"]
+              : ["--format=%(refname:strip=3)", `refs/remotes/${remote}`]),
+          ])
           .pipe(
             Effect.tapError((cause) => warn("Couldn't list branches", cause)),
             Effect.mapError(
@@ -134,8 +196,11 @@ export class LocalCheckouts extends Context.Service<
             ),
           )
 
-        const [listed, remoteHead] = yield* Effect.all(
-          [listBranches, defaultBranchOf(git, path, remote)],
+        const [listed, head] = yield* Effect.all(
+          [
+            listBranches,
+            remote === null ? checkedOutBranchOf(git, path) : defaultBranchOf(git, path, remote),
+          ],
           {
             concurrency: "unbounded",
           },
@@ -144,7 +209,7 @@ export class LocalCheckouts extends Context.Service<
         const names = listed.split("\n").filter((branch) => branch !== "" && branch !== "HEAD")
 
         const defaultBranch = Option.getOrElse(
-          Option.filter(remoteHead, (branch) => names.includes(branch)),
+          Option.filter(head, (branch) => names.includes(branch)),
           () => ["main", "master"].find((branch) => names.includes(branch)) ?? names[0] ?? null,
         )
 
@@ -154,14 +219,19 @@ export class LocalCheckouts extends Context.Service<
       return LocalCheckouts.of({
         list: Effect.fn("LocalCheckouts.list")(function* () {
           const rows = yield* sql`
-            SELECT owner, repo, path, setup_command AS setupCommand
-            FROM local_checkout ORDER BY owner, repo
+            SELECT owner, repo, path, git, setup_command AS setupCommand
+            FROM local_checkout ORDER BY owner IS NULL, repository_key
           `.pipe(Effect.flatMap(decodeCheckouts), stored("read the Local checkouts"))
 
           return rows.map(
-            ({ owner, repo, path, setupCommand }) =>
+            ({ owner, repo, path, git: usesGit, setupCommand }) =>
               new LocalCheckout({
-                repository: new FollowedRepository({ owner, repo }),
+                repository:
+                  owner !== null && repo !== null
+                    ? new FollowedRepository({ owner, repo })
+                    : usesGit
+                      ? new LocalRepository({ path })
+                      : new LocalFolder({ path }),
                 path,
                 setupCommand,
               }),
@@ -175,7 +245,7 @@ export class LocalCheckouts extends Context.Service<
                 check: Effect.void,
                 save: () => sql`
                   UPDATE local_checkout SET setup_command = ${command}
-                  WHERE owner = ${repository.owner} AND repo = ${repository.repo}
+                  WHERE repository_key = ${repositoryKey(repository)}
                 `,
                 apply: () => Effect.void,
               })

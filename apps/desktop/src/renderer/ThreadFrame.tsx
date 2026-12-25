@@ -4,6 +4,8 @@ import {
   type ThreadCheckout,
   type ThreadPlace,
   type ThreadPullRequest,
+  type LocalFolder,
+  workplaceOf,
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, Result } from "effect"
@@ -118,6 +120,7 @@ export function ThreadDetailsIsland(props: { children: ReactNode }) {
 export interface Details {
   place: ThreadPlace
   checkout: ThreadCheckout | null
+  usersFolder: LocalFolder | null
   branch: string | undefined
   pullRequests: ReadonlyArray<ThreadPullRequest>
   subscriptions: ReactNode
@@ -266,7 +269,7 @@ function ThreadDetails(props: Details) {
       </div>
       <div className={fact}>
         <FolderGit2 aria-hidden className="text-muted-foreground" />
-        <span className="truncate">{repositoryName(props.checkout?.repository)}</span>
+        <span className="truncate">{repositoryName(workplaceOf(props))}</span>
       </div>
       {props.checkout !== null && (
         <>
