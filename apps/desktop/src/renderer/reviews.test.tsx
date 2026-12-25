@@ -951,7 +951,7 @@ it("declines Reload's discard prompt when leaving asks instead, so staying keeps
   expect(first.feedback.drafts.view(draft.key)?.body).toBe("Editable Draft")
 })
 
-it("shows a discarded Draft again when GitHub saved it but its reply was lost", async () => {
+it("deletes a discarded Draft that GitHub saved without replying, keeping the workspace", async () => {
   const registry = testRegistry(
     backend({
       handlers: {
@@ -977,9 +977,12 @@ it("shows a discarded Draft again when GitHub saved it but its reply was lost", 
   openPullRequest(registry, wave.ref)
   openPullRequest(registry, greet.ref)
 
-  const reopened = await openedWorkspace(registry)
+  expect(await openedWorkspace(registry)).toBe(first)
+  await waitFor(() => expect(first.feedback.drafts.views()).toEqual([]))
 
-  expect(reopened.feedback.drafts.views().map(({ body }) => body)).toEqual(["Private feedback"])
+  const { pendingReview } = await callBackend(registry, () => fakePullRequest(greet.ref))
+
+  expect(pendingReview).toBeUndefined()
 })
 
 it("leaves a PR while a resolution is in flight and shows its result when returning", async () => {

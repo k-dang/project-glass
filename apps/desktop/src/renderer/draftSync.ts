@@ -154,18 +154,18 @@ export const stepDraft = (entry: DraftEntry, event: DraftEvent): Step =>
           ? reconcile({ ...entry, intent: entry.intent === "remove" ? "remove" : "save" })
           : { entry, write: null },
       remove: () => reconcile({ ...entry, intent: "remove" }),
-      discard: () => ({
-        entry:
-          entry.saved === null
-            ? null
-            : {
+      discard: () =>
+        entry.saved === null
+          ? reconcile({ ...entry, intent: "remove" })
+          : {
+              entry: {
                 ...entry,
                 body: entry.saved.body,
                 intent: entry.intent === "save" ? "save" : "edit",
                 sync: entry.sync.type === "failed" ? { type: "idle" } : entry.sync,
               },
-        write: null,
-      }),
+              write: null,
+            },
       saved: ({ saved }) => {
         if (entry.sync.type !== "writing") return { entry, write: null }
 

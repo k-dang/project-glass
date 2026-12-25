@@ -381,25 +381,13 @@ export const leavesPullRequest = (
 }
 
 export const confirmLeave = async (registry: AtomRegistry.AtomRegistry) => {
-  const target = registry.get(targetAtom)
   const current = Option.getOrNull(AsyncResult.value(registry.get(openWorkspaceAtom)))
 
-  if (target === null || current === null) return true
+  if (current === null) return true
 
-  let draftsLost = false
-
-  const leaving = await Effect.runPromise(
-    current.feedback.prepareLeave((lost) => {
-      draftsLost = current.feedback.drafts.hasUnsaved()
-
-      return confirmDiscarding(registry, lost)
-    }),
+  return Effect.runPromise(
+    current.feedback.prepareLeave((lost) => confirmDiscarding(registry, lost)),
   )
-
-  // WARNING: GitHub may hold a discarded Draft, so reopening must read it again to show its card.
-  if (leaving && draftsLost) forget(registry, target)
-
-  return leaving
 }
 
 export const closePullRequest = (registry: AtomRegistry.AtomRegistry) => {

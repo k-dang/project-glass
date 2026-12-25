@@ -352,17 +352,8 @@ export class DraftStore {
   }
 
   discardUnsaved() {
-    this.registry.update(this.#entriesAtom, (entries) => {
-      const saved = new Map<string, DraftEntry>()
-
-      for (const [key, entry] of entries) {
-        const restored = stepDraft(entry, { type: "discard" }).entry
-
-        if (restored !== null) saved.set(key, restored)
-      }
-
-      return saved
-    })
+    for (const key of this.registry.get(this.#entriesAtom).keys())
+      this.#transition(key, { type: "discard" })
 
     this.#started = null
     this.registry.set(this.summaryAtom, "")

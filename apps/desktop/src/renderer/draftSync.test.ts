@@ -152,6 +152,17 @@ it("deletes a card whose creation got no answer only once GitHub shows whether i
   expect(draftView(unanswered.entry!).feedback).toMatchObject({ type: "failed", action: "delete" })
 })
 
+it("discards a Draft whose creation got no answer by deleting it from GitHub", () => {
+  const discarding = run(local, { type: "save" }, lost, { type: "discard" })
+
+  expect(discarding.write).toEqual({ type: "find", ...place, body: "First" })
+  expect(draftView(discarding.entry!).deleting).toBe(true)
+  expect(run(local, { type: "save" }, refused, { type: "discard" })).toEqual({
+    entry: null,
+    write: null,
+  })
+})
+
 it("sends text changed back to its saved version after an update got no answer", () => {
   const undone = run(saved, { type: "save" }, lost, { type: "edit", body: "Original" })
 
