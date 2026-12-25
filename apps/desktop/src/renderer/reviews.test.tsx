@@ -36,6 +36,7 @@ import {
   type Handlers,
   hold,
   next,
+  passThrough,
   passThroughStream,
   seedFollowedRepositories,
   type TestBackend,
@@ -948,6 +949,37 @@ it("declines Reload's discard prompt when leaving asks instead, so staying keeps
   expect(await leaving).toBe(false)
   first.feedback.drafts.edit(draft.key, "Editable Draft")
   expect(first.feedback.drafts.view(draft.key)?.body).toBe("Editable Draft")
+})
+
+it("shows a discarded Draft again when GitHub saved it but its reply was lost", async () => {
+  const registry = testRegistry(
+    backend({
+      handlers: {
+        CreateDraft: (payload, options) =>
+          passThrough(payload, options).pipe(
+            Effect.ignore,
+            Effect.andThen(Effect.fail(new GitHubUnavailable({ message: "Timed out" }))),
+          ),
+      },
+    }),
+  )
+
+  openPullRequest(registry, greet.ref)
+  const first = await openedWorkspace(registry)
+
+  first.feedback.drafts.add("greet.ts", "new", 2, "Private feedback")
+
+  const leaving = confirmLeave(registry)
+
+  await waitFor(() => expect(registry.get(discardPromptAtom)).not.toBeNull())
+  registry.get(discardPromptAtom)!.answer(true)
+  expect(await leaving).toBe(true)
+  openPullRequest(registry, wave.ref)
+  openPullRequest(registry, greet.ref)
+
+  const reopened = await openedWorkspace(registry)
+
+  expect(reopened.feedback.drafts.views().map(({ body }) => body)).toEqual(["Private feedback"])
 })
 
 it("leaves a PR while a resolution is in flight and shows its result when returning", async () => {
