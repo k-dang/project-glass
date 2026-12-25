@@ -1239,8 +1239,9 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
   expect(await within(mandate).findByText("Only Settings.", { selector: "p" })).toBeTruthy()
 })
 
-it("shows a Lead's Notes and Issue descriptions as Markdown with their line breaks and <placeholders>, and edits a Note as text", async () => {
-  const written = "## Scope\nThe desktop app.\nNot the server, nor feat/<slug>."
+it("shows a Lead's Notes and Issue descriptions as Markdown with their line breaks and <placeholders>, opens their links, and edits a Note as text", async () => {
+  const written =
+    "## Scope\nThe desktop app.\nNot the server, nor feat/<slug>.\n\nSee [the goal](glass://issue/2)."
 
   const { user } = mount(
     {
@@ -1265,9 +1266,8 @@ it("shows a Lead's Notes and Issue descriptions as Markdown with their line brea
   await user.click(within(mandate).getByRole("button", { name: "Edit" }))
   expect(within(mandate).getByRole("textbox")).toHaveProperty("value", written)
 
-  await user.click(within(pane).getByRole("button", { name: "Back to Home" }))
-  await openPage(user, pane, "Issues")
-  await user.click(await within(pane).findByRole("button", { name: /Issue 2/ }))
+  await user.click(within(mandate).getByRole("button", { name: "Cancel" }))
+  await user.click(within(mandate).getByRole("button", { name: "the goal" }))
   expect(await within(pane).findByRole("heading", { name: "Goal" })).toBeTruthy()
 })
 
