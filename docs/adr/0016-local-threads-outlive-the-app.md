@@ -10,12 +10,22 @@ waits for the user, except that an Update no host had yet is told again. A Lead 
 (ADR 0022).
 
 The host stops itself, rather than on a timer, once no backend follows its journal, no Turn is
-running, and a backend has acknowledged everything in the journal. The journal lives only in the
-host's memory, so a Turn that ends after Glass quits, or waits on a Permission request, keeps
-its host until Glass opens again. Starting a new host later costs nothing, because Claude Code and
-pi pick up a Thread from their own saved sessions. A host whose record is gone or names another
+running, and a backend has acknowledged everything in the journal. A finished Turn awaiting
+delivery or a pending Permission request keeps its host until Glass opens again. Claude Code and
+pi can pick up a Thread from their own saved sessions on a new host. A host whose record is gone or names another
 host also stops once no backend follows its journal, so a host Glass forgot, or whose data
 directory was deleted, doesn't run until the device restarts.
+
+The local host commits each numbered event to a private SQLite outbox before publishing it.
+Glass commits the transcript and each Thread's cursor together before acknowledging a batch.
+Both databases use FULL synchronization so SQLite flushes the transcript to disk before the host
+removes its copy. The host deletes acknowledged events.
+
+If the host dies, Glass opens the outbox exclusively and saves pending events
+before deciding which Turns were cut off. It skips events already saved for that host and Thread,
+even if another Thread in the batch was never saved. A new host starts with an empty outbox and a
+fresh identity. A recovered ending can finish a Turn. A partial reply cannot resume a dead process.
+Sandbox journals stay in memory because Glass cannot assume access to a replaced host's disk.
 
 Glass reattaches only to a host with the same fingerprint, meaning the same host bundle, and asks
 any other to shut down. Sandboxes reattach to any host that speaks the same protocol, but a local
@@ -29,9 +39,8 @@ checks those harnesses again, so a running host never needs replacing for them.
 - **Keep the whole backend running as a daemon** (ADR 0001's deferred option): only the host does
   the work, and it already runs as its own process.
 - **Stop an unattended host after a fixed time**: this would end Turns that are rightly waiting on
-  the user, and lose what a finished Turn wrote. Reopening Glass already lets them finish.
-- **Stop the host when its last Turn ends, writing the journal to disk first**: a second record
-  of the transcript to keep in step with Glass's database, just to save an idle process.
+  the user.
+- **Write the journal only when the host exits**: a crash can happen before the host gets to write it.
 - **Drain an old host while a new one takes new Turns**: two local hosts and two journals to follow,
   just to save the Turns that are running during an update.
 

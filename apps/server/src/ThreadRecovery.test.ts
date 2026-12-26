@@ -211,6 +211,27 @@ it.live("keeps a running Turn going while Glass is closed, and shows its reply o
   }),
 )
 
+it.live("recovers the final reply after the detached host dies while Glass is closed", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.start("hold:offline")
+    const [turn] = yield* f.transcript(thread.id, holding)
+    const pid = runningHost(f.home)
+    yield* f.quit
+    yield* f.release("offline")
+    yield* leftHostEnded(f.home, turn!.id)
+    process.kill(pid, "SIGKILL")
+    yield* hostExited(pid)
+
+    const [saved] = yield* f.transcript(thread.id, settled(1), yield* f.restart)
+    assert.deepStrictEqual(saved?.ended?.ending, TurnDone.make({}))
+    assert.deepStrictEqual(saved?.parts, [
+      TextPart.make({ text: "Holding." }),
+      TextPart.make({ text: "Reply to: hold:offline" }),
+    ])
+  }),
+)
+
 it.live("replays an unconfirmed removal after restart without clearing a surviving Thread", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
@@ -242,6 +263,9 @@ it.live("starts a message Queued behind a Turn that ended while Glass was closed
     yield* f.quit
     yield* f.release("first")
     yield* leftHostEnded(f.home, running!.id)
+    const pid = runningHost(f.home)
+    process.kill(pid, "SIGKILL")
+    yield* hostExited(pid)
 
     const relaunched = yield* f.restart
     const turns = yield* f.transcript(thread.id, settled(2), relaunched)

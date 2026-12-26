@@ -205,7 +205,7 @@ export class LocalPlacement extends Context.Service<
         baseRef,
         remove,
         subscribeLost: host.subscribeStopped,
-        resume: host.resume.pipe(Effect.map(({ carriedOn }) => carriedOn)),
+        resume: host.resumeThreads,
       })
     }),
   )

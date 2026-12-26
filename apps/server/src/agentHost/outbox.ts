@@ -1,0 +1,67 @@
+import { Data, Deferred, Effect, Predicate, Schema } from "effect"
+import { openSync, closeSync } from "node:fs"
+import { DatabaseSync } from "node:sqlite"
+import { WriteLock } from "../writeLock"
+import { JournalEntry } from "./protocol"
+
+export const outboxPath = (record: string) => record + ".db"
+
+export class OutboxError extends Data.TaggedError("OutboxError")<{ readonly cause: unknown }> {}
+
+const attempt = <A>(run: () => A) =>
+  Effect.try({ try: run, catch: (cause) => new OutboxError({ cause }) })
+
+export const journalWrites = WriteLock.keyed("AgentHost.journal")
+
+export const outboxBusy = (error: OutboxError) =>
+  Predicate.hasProperty(error.cause, "errcode") && error.cause.errcode === 5
+
+const stored = Schema.fromJsonString(Schema.Struct({ host: Schema.String, entry: JournalEntry }))
+
+const encode = Schema.encodeSync(stored)
+
+const decode = Schema.decodeUnknownSync(stored)
+
+export const openOutbox = (record: string) =>
+  Effect.gen(function* () {
+    const path = outboxPath(record)
+
+    const db = yield* Effect.acquireRelease(
+      attempt(() => {
+        closeSync(openSync(path, "a", 0o600))
+
+        return new DatabaseSync(path)
+      }),
+      (connection) => Effect.sync(() => connection.close()),
+    )
+
+    yield* attempt(() =>
+      db.exec(`
+          PRAGMA locking_mode = EXCLUSIVE;
+          PRAGMA journal_mode = WAL;
+          PRAGMA synchronous = FULL;
+          BEGIN EXCLUSIVE;
+          CREATE TABLE IF NOT EXISTS pending (sequence INTEGER PRIMARY KEY, payload TEXT NOT NULL);
+          COMMIT;
+        `),
+    )
+    const insert = yield* attempt(() => db.prepare("INSERT INTO pending VALUES (?, ?)"))
+    const remove = yield* attempt(() => db.prepare("DELETE FROM pending WHERE sequence <= ?"))
+
+    const write = (run: () => void) => Effect.andThen(journalWrites.held, attempt(run))
+
+    return {
+      failed: yield* Deferred.make<never, OutboxError>(),
+      pending: attempt(() =>
+        db
+          .prepare("SELECT payload FROM pending ORDER BY sequence")
+          .all()
+          .map((row) => decode(row.payload)),
+      ),
+      append: (host: string, entry: JournalEntry) =>
+        write(() => insert.run(entry.sequence, encode({ host, entry }))),
+      prune: (through: number) => write(() => remove.run(through)),
+    }
+  })
+
+export type Outbox = Effect.Success<ReturnType<typeof openOutbox>>

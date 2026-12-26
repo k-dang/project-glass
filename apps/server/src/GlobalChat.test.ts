@@ -370,6 +370,7 @@ const openGlobal = <E>(
     clientFor: () => Effect.succeed(client),
     unhost: () => Effect.void,
     running: Effect.succeed(Option.some(client)),
+    resumeThreads: Effect.succeed(new Set<string>()),
     resume: Effect.succeed({ reattached, carriedOn: new Set<string>() }),
     followReattached: Effect.void,
     lifetimeOf: () => Effect.succeed(Option.some(scope)),
