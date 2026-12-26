@@ -2,7 +2,7 @@
 import { SUBAGENT_TOOL, TextPart, ThinkingPart, ToolCallPart } from "@glass/contracts"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vite-plus/test"
-import { TurnParts } from "./TurnParts"
+import { ThreadMarkdown, TurnParts } from "./TurnParts"
 
 afterEach(() => {
   cleanup()
@@ -99,4 +99,39 @@ it("parses a finished Turn's markdown once that text is on screen", async () => 
   reveal.values().next().value?.()
 
   expect(await screen.findByRole("list")).toBeTruthy()
+})
+
+it("keeps a reply formatted after it is no longer the latest Turn", () => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+
+  const parts = [TextPart.make({ text: "- one\n- two" })]
+  const { rerender } = render(<TurnParts eagerMarkdown parts={parts} />)
+
+  expect(screen.getByRole("list")).toBeTruthy()
+
+  rerender(<TurnParts parts={parts} />)
+
+  expect(screen.getByRole("list")).toBeTruthy()
+})
+
+it("parses markdown that is not deferred", () => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+
+  render(<ThreadMarkdown text={"- one\n- two"} />)
+
+  expect(screen.getByRole("list")).toBeTruthy()
 })

@@ -454,13 +454,16 @@ export function ThreadMarkdown(props: {
   text: string
   streaming?: boolean
   leadText?: boolean
-  eager?: boolean
+  defer?: boolean
 }) {
-  const parseNow = props.eager === true || props.streaming === true || props.leadText === true
+  const parseNow = props.defer !== true || props.streaming === true || props.leadText === true
   const { setElement, visible } = useWhenVisible()
+  const [parsed, setParsed] = useState(parseNow || visible)
   const className = cn("thread-markdown text-sm", props.leadText && "lead-text")
 
-  if (!parseNow && !visible) {
+  if ((parseNow || visible) && !parsed) setParsed(true)
+
+  if (!parsed) {
     return (
       <div ref={setElement} className={cn(className, "whitespace-pre-wrap")}>
         {props.text}
@@ -469,7 +472,7 @@ export function ThreadMarkdown(props: {
   }
 
   return (
-    <div ref={parseNow ? undefined : setElement}>
+    <div ref={props.defer === true ? setElement : undefined}>
       <Streamdown
         mode={props.streaming ? "streaming" : "static"}
         className={className}
@@ -558,7 +561,7 @@ export const PartView = memo(
           <ThreadMarkdown
             text={text}
             streaming={props.streaming === true}
-            eager={props.eagerMarkdown === true}
+            defer={props.eagerMarkdown !== true}
           />
         ),
         Steer: ({ message, images, context }) => (
