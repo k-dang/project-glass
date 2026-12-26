@@ -1268,9 +1268,7 @@ export class GitHubClient extends Context.Service<
 
         if (node === null) return yield* incomplete(`Returned no pull request ${pullRequestId}`)
 
-        const alreadySaved = node.body === description
-
-        if (node.body !== previous && !alreadySaved)
+        if (node.body !== previous && node.body !== description)
           return yield* new DescriptionChanged({ current: node.body })
 
         const { updatePullRequest } = yield* graphql({

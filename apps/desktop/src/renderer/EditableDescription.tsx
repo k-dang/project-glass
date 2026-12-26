@@ -1,35 +1,30 @@
-import { useAtom } from "@effect/atom-react"
-import {
-  type PullRequest,
-  type PullRequestWorkspace,
-  type SavedDescription,
-  withDescription,
-} from "@glass/contracts"
-import { Cause, Exit, Option, Predicate } from "effect"
-import { Atom } from "effect/reactivity"
+import { useAtom, useAtomSet } from "@effect/atom-react"
+import type { PullRequest } from "@glass/contracts"
+import { Cause, type DateTime, Exit, Option, Predicate } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { LoaderCircle, Pencil } from "lucide-react"
-import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { Textarea } from "@/components/ui/textarea"
 import { Backend, backendRuntime } from "./backend"
+import { descriptionSaveAtom } from "./liveStatus"
 import { ProblemAlert } from "./ProblemAlert"
-import { type Problem, problemOf } from "./problems"
+import { settledProblem } from "./problems"
 import { PullRequestDescription } from "./PullRequestDescription"
 import { shortcutLabel } from "./shortcutLabel"
+import { submitOnShortcut } from "./submitShortcut"
 import type { Reactions } from "./workspaceFeedback"
 
 interface DescriptionEdit {
   readonly previous: string
   readonly text: string
-  readonly failure: { readonly problem: Problem; readonly replaces: string | null } | null
 }
 
 const editAtom = Atom.family((_pullRequestId: string) =>
   Atom.make<DescriptionEdit | null>(null).pipe(Atom.keepAlive),
 )
 
-const saveAtom = Atom.family((pullRequestId: string) =>
+const updateAtom = Atom.family((pullRequestId: string) =>
   backendRuntime
     .fn((request: { readonly previous: string; readonly description: string }) =>
       Backend.use((backend) => backend.UpdatePullRequestDescription({ pullRequestId, ...request })),
@@ -43,46 +38,29 @@ const focusStart = (field: HTMLTextAreaElement | null) => {
 }
 
 export function EditableDescription(props: {
-  workspace: PullRequestWorkspace
   pullRequest: PullRequest
+  updatedAt: DateTime.Utc
   reactions: Reactions
   onReload: () => void
 }) {
-  const { workspace } = props
-  const [edit, setEdit] = useAtom(editAtom(props.pullRequest.id))
-
-  const [{ waiting: saving }, send] = useAtom(saveAtom(props.pullRequest.id), {
-    mode: "promiseExit",
-  })
-
-  const [saved, setSaved] = useState<{
-    readonly workspace: PullRequestWorkspace
-    readonly description: SavedDescription
-  } | null>(null)
-
-  const pullRequest =
-    saved?.workspace === workspace
-      ? withDescription(props.pullRequest, saved.description)
-      : props.pullRequest
+  const { pullRequest } = props
+  const [edit, setEdit] = useAtom(editAtom(pullRequest.id))
+  const [update, send] = useAtom(updateAtom(pullRequest.id), { mode: "promiseExit" })
+  const forgetUpdate = useAtomSet(updateAtom(pullRequest.id))
+  const setDescriptionSave = useAtomSet(descriptionSaveAtom(pullRequest.id))
 
   if (edit === null) {
+    const startEditing = () => {
+      forgetUpdate(Atom.Reset)
+      setEdit({ previous: pullRequest.description, text: pullRequest.description })
+    }
+
     return (
       <div className="flex flex-col gap-2">
         <div className="flex min-h-6 items-center justify-between">
           <h4 className="text-xs font-medium text-muted-foreground">Description</h4>
           {pullRequest.viewerCanUpdate && (
-            <Button
-              variant="ghost"
-              size="xs"
-              aria-label="Edit description"
-              onClick={() =>
-                setEdit({
-                  previous: pullRequest.description,
-                  text: pullRequest.description,
-                  failure: null,
-                })
-              }
-            >
+            <Button variant="ghost" size="xs" aria-label="Edit description" onClick={startEditing}>
               <Pencil data-icon="inline-start" aria-hidden />
               Edit
             </Button>
@@ -93,30 +71,25 @@ export function EditableDescription(props: {
     )
   }
 
-  const { previous, text, failure } = edit
-  const replaces = failure?.replaces ?? null
-  const canSave = !saving && replaces === null && text !== previous
+  const { previous, text } = edit
+  const saving = update.waiting
+  const problem = settledProblem(update)
+
+  const error =
+    problem !== null && AsyncResult.isFailure(update)
+      ? Option.getOrNull(Cause.findErrorOption(update.cause))
+      : null
+
+  const changed = Predicate.isTagged(error, "DescriptionChanged") ? error : null
+  const canSave = !saving && changed === null && text !== previous
 
   const save = async (over: string) => {
-    setEdit({ previous: over, text, failure: null })
+    setEdit({ previous: over, text })
     const exit = await send({ previous: over, description: text })
 
-    if (Exit.isFailure(exit)) {
-      const error = Option.getOrNull(Cause.findErrorOption(exit.cause))
+    if (Exit.isFailure(exit)) return
 
-      setEdit({
-        previous: over,
-        text,
-        failure: {
-          problem: problemOf(exit.cause),
-          replaces: Predicate.isTagged(error, "DescriptionChanged") ? error.current : null,
-        },
-      })
-
-      return
-    }
-
-    setSaved({ workspace, description: exit.value })
+    setDescriptionSave({ over: props.updatedAt, saved: exit.value })
     setEdit(null)
     props.onReload()
   }
@@ -124,46 +97,47 @@ export function EditableDescription(props: {
   const cancel = () => {
     setEdit(null)
 
-    if (replaces !== null) props.onReload()
+    if (changed !== null) props.onReload()
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+
+        if (canSave) void save(previous)
+      }}
+    >
       <Textarea
         ref={focusStart}
         aria-label="Description"
         className="max-h-[60vh] min-h-40 font-mono"
         value={text}
         readOnly={saving}
-        onChange={(event) => setEdit({ ...edit, text: event.target.value })}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.key !== "Enter") return
-
-          if (!event.metaKey && !event.ctrlKey) return
-
-          event.preventDefault()
-
-          if (canSave) void save(previous)
-        }}
+        onChange={(event) => setEdit({ previous, text: event.target.value })}
+        onKeyDown={submitOnShortcut}
       />
-      {failure !== null && (
+      {problem !== null && (
         <ProblemAlert
-          problem={failure.problem}
+          problem={problem}
           action={
-            replaces === null ? undefined : { label: "Replace it", run: () => void save(replaces) }
+            changed === null
+              ? undefined
+              : { label: "Replace it", run: () => void save(changed.current) }
           }
         />
       )}
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" disabled={saving} onClick={cancel}>
+        <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={cancel}>
           Cancel
         </Button>
-        <Button size="sm" disabled={!canSave} onClick={() => void save(previous)}>
+        <Button type="submit" size="sm" disabled={!canSave}>
           {saving && <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />}
           {saving ? "Saving…" : "Save"}
           {!saving && <Kbd>{shortcutLabel("↵")}</Kbd>}
         </Button>
       </div>
-    </div>
+    </form>
   )
 }

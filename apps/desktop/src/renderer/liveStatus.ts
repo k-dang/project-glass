@@ -1,6 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { type PullRequestWorkspace, withStatus, requestedReviewerNames } from "@glass/contracts"
-import { Option, Stream } from "effect"
+import {
+  type PullRequestWorkspace,
+  requestedReviewerNames,
+  type SavedDescription,
+  withDescription,
+  withStatus,
+} from "@glass/contracts"
+import { DateTime, Option, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { use, useEffect, useMemo, useState } from "react"
 import { Backend, backendRuntime, backendReachableAtom } from "./backend"
@@ -49,9 +55,26 @@ const watch = (workspace: PullRequestWorkspace, shown: Atom.Atom<boolean>) =>
     })
     .pipe(Atom.setIdleTTL(0))
 
+interface DescriptionSave {
+  readonly over: DateTime.Utc
+  readonly saved: SavedDescription
+}
+
+export const descriptionSaveAtom = Atom.family((_pullRequestId: string) =>
+  Atom.make<DescriptionSave | null>(null).pipe(Atom.keepAlive),
+)
+
+const withSavedDescription = (
+  { pullRequest, updatedAt }: PullRequestWorkspace,
+  save: DescriptionSave | null,
+) =>
+  save !== null && DateTime.isLessThanOrEqualTo(updatedAt, save.over)
+    ? withDescription(pullRequest, save.saved)
+    : pullRequest
+
 const empty = Atom.make(AsyncResult.initial())
 
-export function useLiveStatus(workspace: PullRequestWorkspace | null) {
+export function useLivePullRequest(workspace: PullRequestWorkspace | null) {
   const background = use(InBackground)
   const [shown] = useState(() => Atom.make(!background))
   const setShown = useAtomSet(shown)
@@ -66,11 +89,15 @@ export function useLiveStatus(workspace: PullRequestWorkspace | null) {
   const latest = Option.getOrNull(AsyncResult.value(useAtomValue(statusAtom)))
   const status = latest?.status
 
+  const descriptionSave = useAtomValue(descriptionSaveAtom(workspace?.pullRequest.id ?? ""))
+
   const pullRequest = useMemo(() => {
     if (workspace === null) return null
 
-    return status == null ? workspace.pullRequest : withStatus(workspace.pullRequest, status)
-  }, [workspace, status])
+    const loaded = withSavedDescription(workspace, descriptionSave)
+
+    return status == null ? loaded : withStatus(loaded, status)
+  }, [workspace, status, descriptionSave])
 
   return { pullRequest, changed: latest?.changed ?? false }
 }

@@ -16,7 +16,7 @@ import { MergePullRequest } from "./MergePullRequest"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
 import { LineCounts, lineCountsOf } from "./LineCounts"
-import { useLiveStatus } from "./liveStatus"
+import { useLivePullRequest } from "./liveStatus"
 import { plural } from "./plural"
 import { InlineStatusChips, PullRequestStateIcon } from "./PullRequestStatus"
 import { preloadAtom, reloadPreloaded } from "./reviewsArea"
@@ -33,7 +33,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
   const navigate = useNavigate()
   const problem = settledProblem(result)
   const loaded = Option.getOrNull(AsyncResult.value(result))
-  const { pullRequest } = useLiveStatus(loaded?.workspace ?? null)
+  const { pullRequest } = useLivePullRequest(loaded?.workspace ?? null)
 
   return (
     <>
@@ -159,8 +159,8 @@ function LoadedPullRequest(props: {
         >
           <EditableDescription
             key={pullRequest.id}
-            workspace={props.workspace}
             pullRequest={pullRequest}
+            updatedAt={props.workspace.updatedAt}
             reactions={props.reactions}
             onReload={props.onReload}
           />
