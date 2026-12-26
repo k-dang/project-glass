@@ -2,6 +2,7 @@ import { query } from "@anthropic-ai/claude-agent-sdk"
 import { assert, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { join } from "node:path"
+import { replyTo } from "./fakeAnthropic"
 import { startFakeCodexModel } from "./fakeCodexModel"
 
 it("the pinned Claude SDK can initialize and finish a Turn with the fake Sandbox", async () => {
@@ -64,4 +65,16 @@ it.live("only the Codex guardian receives approval from the demo model", () =>
       assert.notInclude(response, approval)
     }
   }).pipe(Effect.scoped),
+)
+
+it.each([
+  ["Ask me which greeting test to fix first.", "tool_use"],
+  ["Please ask me which files to read", "tool_use"],
+  ["Which word did I ask you to remember?", "text"],
+  ["<glass_update>\nThe user's message that asked for this work:\nAsk me first.", "text"],
+])(
+  "the fake Claude asks a Question only when the message starts by requesting one: %s",
+  (content, type) => {
+    assert.strictEqual(replyTo({ tools: [{}], messages: [{ role: "user", content }] }).type, type)
+  },
 )

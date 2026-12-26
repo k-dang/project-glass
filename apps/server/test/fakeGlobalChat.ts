@@ -7,6 +7,7 @@ import {
   lastUserText,
   textOf,
   toolNames,
+  wantsQuestion,
 } from "./fakeModelProvider.ts"
 
 export const isGlobalChat = (input: FakeModelRequest) => {
@@ -58,7 +59,7 @@ export const globalChatReply = (input: FakeModelRequest): ReadonlyArray<FakeMode
     })
   }
 
-  if (/\bask\b/i.test(words))
+  if (wantsQuestion(words))
     return call(PI_QUESTION_TOOL, {
       question: "Which files should I look at?",
       options: ["Only the README", "Everything"],

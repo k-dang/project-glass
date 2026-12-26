@@ -89,6 +89,8 @@ export const askedIndex = ({ messages }: FakeModelRequest) =>
 
 export const lastUserText = (input: FakeModelRequest) => textOf(input.messages[askedIndex(input)])
 
+export const wantsQuestion = (words: string) => /^(?:please )?ask me\b/i.test(words)
+
 export const commandFor = (
   commandsByMessage: Readonly<Record<string, string>>,
   input: FakeModelRequest,
