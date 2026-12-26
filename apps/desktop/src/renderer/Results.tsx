@@ -323,57 +323,61 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
   const open = !looked || unfolded
 
   return (
-    <Collapsible open={open} onOpenChange={setUnfolded}>
-      <CollapsibleContent
-        render={<article />}
-        aria-label={`Result of ${thread.name}`}
-        className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
-      >
-        <header className="flex items-center gap-2">
-          <verdict.icon
-            aria-hidden
-            className={cn("size-4 shrink-0", verdict.warns ? "text-modified" : "text-added")}
-          />
-          {title}
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            {Predicate.isTagged(report, "Written") && (
-              <span className="text-xs text-muted-foreground">
-                {report.outdated && <span className="text-modified">Outdated · </span>}
-                <Age at={report.report.writtenAt} className="" />
-              </span>
-            )}
-            {looked && (
-              <CollapsibleTrigger
-                aria-label="Collapse result"
-                title="Collapse result"
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="-my-1 -mr-1 text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
-                  />
-                }
-              >
-                <ChevronUp aria-hidden />
-              </CollapsibleTrigger>
-            )}
+    <Collapsible
+      open={open}
+      onOpenChange={setUnfolded}
+      className="grid grid-cols-1 *:col-start-1 *:row-start-1"
+    >
+      <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-200 ease-out data-starting-style:h-6 data-starting-style:opacity-0 data-ending-style:h-6 data-ending-style:opacity-0 motion-reduce:transition-opacity">
+        <article
+          aria-label={`Result of ${thread.name}`}
+          className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
+        >
+          <header className="flex items-center gap-2">
+            <verdict.icon
+              aria-hidden
+              className={cn("size-4 shrink-0", verdict.warns ? "text-modified" : "text-added")}
+            />
+            {title}
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {Predicate.isTagged(report, "Written") && (
+                <span className="text-xs text-muted-foreground">
+                  {report.outdated && <span className="text-modified">Outdated · </span>}
+                  <Age at={report.report.writtenAt} className="" />
+                </span>
+              )}
+              {looked && (
+                <CollapsibleTrigger
+                  aria-label="Collapse result"
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="-my-1 -mr-1 text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
+                    />
+                  }
+                >
+                  <ChevronUp aria-hidden />
+                </CollapsibleTrigger>
+              )}
+            </div>
+          </header>
+          {Predicate.isTagged(report, "Written") ? (
+            <ResultBody report={report.report} />
+          ) : (
+            <p className="text-pretty text-muted-foreground">
+              The agent changed files without writing a Report.
+            </p>
+          )}
+          <FailingChecks threadId={thread.id} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <ResultPullRequest threadId={thread.id} />
+            {!looked && <LooksGood onLooked={markLooked} />}
           </div>
-        </header>
-        {Predicate.isTagged(report, "Written") ? (
-          <ResultBody report={report.report} />
-        ) : (
-          <p className="text-pretty text-muted-foreground">
-            The agent changed files without writing a Report.
-          </p>
-        )}
-        <FailingChecks threadId={thread.id} />
-        <div className="flex flex-wrap items-center gap-1.5">
-          <ResultPullRequest threadId={thread.id} />
-          {!looked && <LooksGood onLooked={markLooked} />}
-        </div>
+        </article>
       </CollapsibleContent>
       {!open && (
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <div className="flex h-6 items-center gap-1.5 text-xs text-muted-foreground transition-opacity delay-75 duration-150 ease-out starting:opacity-0">
           <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
           <span className="shrink-0">Looked at</span>
           {title}
