@@ -3,11 +3,14 @@ import {
   Issue,
   IssueInProgress,
   LoggedEvent,
+  PullRequestMerged,
+  PullRequestRef,
   Report,
   ReportWritten,
   TextPart,
   Thread,
   ThreadFinishedEvent,
+  ThreadPullRequest,
   ThreadSubject,
   TurnDone,
   Update,
@@ -133,6 +136,29 @@ it("shows a finished Thread's result as a card in the Lead's chat, opening its I
   expect(steps.getByText(report.changed)).toBeTruthy()
   expect(steps.getByText("The fixture uses UTC.")).toBeTruthy()
   expect(page.getByRole("region", { name: "Threads" })).toBeTruthy()
+})
+
+it("names the PR on a result's card, and opens it beside the chat", async () => {
+  const pullRequest = new ThreadPullRequest({
+    threadId: writer.id,
+    ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 264 }),
+    url: "https://github.com/glass-demo/greeter/pull/264",
+    title: "List every Schedule",
+    state: PullRequestMerged.make({ mergedAt: since }),
+  })
+
+  const { user } = mount(
+    { seed, handlers: { WatchThreadPullRequests: () => Stream.succeed([pullRequest]) } },
+    `/threads/${lead.id}`,
+  )
+
+  const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
+  const link = await card.findByRole("link", { name: "Open PR #264, merged" })
+  expect(link.textContent).toBe("#264")
+
+  await user.click(link)
+  expect(await screen.findByRole("tabpanel", { name: "#264" })).toBeTruthy()
+  expect(window.location.hash).toBe(`#/threads/${lead.id}`)
 })
 
 it("lists results to look at on the Lead's Home until the user says one looks good", async () => {
