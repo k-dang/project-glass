@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite-plus"
 import { Rolldown } from "vite-plus/pack"
 import { reportBuild } from "../../scripts/reportBuild"
+import { BalancedSequencer } from "../../scripts/testSequencer"
 import { workerCap } from "../../scripts/testWorkers"
 
 const devBuild = process.env["GLASS_DEV_SERVER_BUILD"]
@@ -94,7 +95,7 @@ export default defineConfig({
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
     testTimeout: 30_000,
     ...workerCap,
-    sequence: { shuffle: true },
+    sequence: { shuffle: true, sequencer: BalancedSequencer },
     silent: "passed-only",
     setupFiles: process.platform === "win32" ? ["test/gitDiagnostics.ts"] : [],
     globalSetup: ["test/buildBundles.ts", "test/isolateHome.ts", "test/migratedDatabase.ts"],
