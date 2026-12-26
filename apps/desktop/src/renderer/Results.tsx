@@ -437,7 +437,6 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
           )}
         </div>
       </CollapsibleContent>
-      {/* Below the card: above it, hiding the card scrolls this line out of view. */}
       {!open && (
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
