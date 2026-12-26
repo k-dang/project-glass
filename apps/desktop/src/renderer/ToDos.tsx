@@ -11,6 +11,7 @@ import {
   type ToDo,
   type ToDoImage,
   type ToDoImageUpload,
+  toDoThumbnailMediaType,
 } from "@glass/contracts"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { cn } from "cn"
@@ -116,16 +117,10 @@ const editAtom = Atom.family((_id: number) =>
   Atom.make<ToDoFields | null>(null).pipe(Atom.keepAlive),
 )
 
-const uploadOf = ({
+const uploadOf = ({ mediaType, data, thumbnail }: DraftImage): ToDoImageUpload => ({
   mediaType,
   data,
   thumbnail,
-  thumbnailMediaType,
-}: DraftImage): ToDoImageUpload => ({
-  mediaType,
-  data,
-  thumbnail,
-  thumbnailMediaType,
 })
 
 const maxUploadBytes = 96 * 1024 * 1024
@@ -367,7 +362,7 @@ function AddToDo() {
                 className="rounded-md"
               >
                 <img
-                  src={imageSrc(image.thumbnailMediaType, image.thumbnail)}
+                  src={imageSrc(toDoThumbnailMediaType, image.thumbnail)}
                   alt=""
                   className="size-14 rounded-md border object-cover"
                 />
@@ -447,7 +442,7 @@ function UnsentStrip(props: { toDo: ToDo }) {
         {unsent.map((image, index) => (
           <li key={image.key}>
             <img
-              src={imageSrc(image.thumbnailMediaType, image.thumbnail)}
+              src={imageSrc(toDoThumbnailMediaType, image.thumbnail)}
               alt=""
               className="size-14 rounded-md border object-cover"
             />

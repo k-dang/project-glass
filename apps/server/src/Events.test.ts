@@ -384,7 +384,8 @@ describe("The Event log", () => {
     Effect.gen(function* () {
       const { log, sql } = yield* eventLog
       yield* sql`
-        CREATE TRIGGER refuse_event BEFORE INSERT ON event WHEN NEW.kind = 'ChecksFailed'
+        CREATE TRIGGER refuse_event BEFORE INSERT ON event
+        WHEN json_extract(NEW.payload, '$._tag') = 'ChecksFailed'
         BEGIN SELECT RAISE(FAIL, 'refused'); END
       `
 

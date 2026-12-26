@@ -42,7 +42,6 @@ it.effect("ends a credential whose agent is revoked while it authenticates", () 
 
       yield* Deferred.await(read)
       yield* outsideAgents.revoke(agent!.id)
-      yield* outsideAgents.issue("Claude Code")
       yield* Deferred.succeed(resume, undefined)
 
       const credential = Option.getOrUndefined(yield* Fiber.join(authenticating))

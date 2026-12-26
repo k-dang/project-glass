@@ -34,8 +34,6 @@ const toState = ({ output, lifecycle }: JobState<Tour, Progress, TourFailure>): 
   if (lifecycle.status === "failed")
     return { tour: output, job: { status: "failed", reason: lifecycle.failure } }
 
-  if (lifecycle.status === "done") return { tour: output, job: { status: "finished" } }
-
   return { tour: output, job: { status: lifecycle.status } }
 }
 

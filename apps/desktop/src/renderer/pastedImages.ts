@@ -1,4 +1,9 @@
-import { ImageMediaType, type Image, type ToDoImageUpload } from "@glass/contracts"
+import {
+  ImageMediaType,
+  type Image,
+  type ToDoImageUpload,
+  toDoThumbnailMediaType,
+} from "@glass/contracts"
 import { Predicate, Schema } from "effect"
 import { Base64 } from "effect/encoding"
 
@@ -8,10 +13,8 @@ const thumbnailEdge = 320
 
 export const maxToDoImageBytes = 32 * 1024 * 1024
 
-const fallbackThumbnail = {
-  mediaType: "image/png" as const,
-  data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-}
+const fallbackThumbnail =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 
 export const imageFiles = (data: DataTransfer | null) =>
   Array.from(data?.files ?? []).filter((file) => isImageMediaType(file.type))
@@ -30,13 +33,9 @@ export const readImages = async (files: Iterable<File>) => {
   return read.filter(Predicate.isNotNull)
 }
 
-const thumbnailOf = async (file: File): Promise<{ mediaType: ImageMediaType; data: string }> => {
-  const createBitmap = globalThis.createImageBitmap
-
-  if (createBitmap === undefined) return fallbackThumbnail
-
+const thumbnailOf = async (file: File) => {
   try {
-    const bitmap = await createBitmap(file)
+    const bitmap = await createImageBitmap(file)
     const scale = Math.min(1, thumbnailEdge / Math.max(bitmap.width, bitmap.height, 1))
     const width = Math.max(1, Math.round(bitmap.width * scale))
     const height = Math.max(1, Math.round(bitmap.height * scale))
@@ -53,10 +52,10 @@ const thumbnailOf = async (file: File): Promise<{ mediaType: ImageMediaType; dat
 
     context.drawImage(bitmap, 0, 0, width, height)
     bitmap.close()
-    const url = canvas.toDataURL("image/png")
+    const url = canvas.toDataURL(toDoThumbnailMediaType)
     const data = url.slice(url.indexOf(",") + 1)
 
-    return data === "" ? fallbackThumbnail : { mediaType: "image/png", data }
+    return data === "" ? fallbackThumbnail : data
   } catch {
     return fallbackThumbnail
   }
@@ -82,8 +81,7 @@ export const readToDoImages = async (files: Iterable<File>) => {
         return {
           mediaType,
           data: Base64.encode(new Uint8Array(buffer)),
-          thumbnail: thumbnail.data,
-          thumbnailMediaType: thumbnail.mediaType,
+          thumbnail,
         } satisfies ToDoImageUpload
       }),
   )

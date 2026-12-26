@@ -274,7 +274,7 @@ it.live("gives the agent each mentioned To-do's images apart from the user's own
     const screenshot = { mediaType: "image/png", data: "c2hvdA==" } as const
 
     const { id } = yield* f.toDos.add("Fix spacing", "Looks off", [
-      { ...screenshot, thumbnail: "dGh1bWI=", thumbnailMediaType: "image/png" },
+      { ...screenshot, thumbnail: "dGh1bWI=" },
     ])
 
     const thread = yield* f.create()

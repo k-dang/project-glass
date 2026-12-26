@@ -7,7 +7,6 @@ import {
   IssueDone,
   jobBusy,
   jobFailure,
-  jobFinished,
   IssueInProgress,
   IssueNeedsYou,
   type IssuePlan,
@@ -947,7 +946,7 @@ export const seedDemoReview = Effect.fnUntraced(function* (
     `the Agent review of ${key} to finish`,
   )
 
-  if (jobFinished(job) && review !== null) return review
+  if (job.status === "finished" && review !== null) return review
 
   return yield* new DemoReviewFailed({
     message: `Agent review for ${key} did not finish: ${jobFailure(job) ?? job.status}`,

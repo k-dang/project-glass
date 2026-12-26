@@ -46,10 +46,7 @@ export const savedTour = (
   everythingElse,
 })
 
-export const viewer = new Viewer({
-  login: "octocat",
-  avatarUrl: "https://avatars.githubusercontent.com/octocat",
-})
+export const viewer = new Viewer({ login: "octocat" })
 
 export const pullRequestRef = new PullRequestRef({
   owner: "octo-org",

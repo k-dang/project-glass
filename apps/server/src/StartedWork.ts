@@ -122,7 +122,6 @@ const reviewStates: Record<AgentReviewState["job"]["status"], StartedState> = {
   waiting: "running",
   reviewing: "running",
   finished: "finished",
-  done: "finished",
   failed: "failed",
   cancelled: "cancelled",
   interrupted: "failed",

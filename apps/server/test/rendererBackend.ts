@@ -286,7 +286,6 @@ export const seedSavedPlaces = (destinations: ReadonlyArray<ResumableDestination
         sql`INSERT INTO saved_place ${sql.insert({
           area: destination.area,
           destination: encodeDestination(destination),
-          saved_at: "2026-10-25T18:30:00Z",
         })}`,
       { discard: true },
     ),

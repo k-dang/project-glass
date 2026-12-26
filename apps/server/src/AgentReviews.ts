@@ -165,10 +165,6 @@ export class AgentReviews extends Context.Service<
       revision: Revision,
     ) => Effect.Effect<void, AgentReviewFailure>
     readonly cancel: (pr: PullRequestRef) => Effect.Effect<void>
-    readonly markDone: (
-      pr: PullRequestRef,
-      writtenAt: DateTime.Utc,
-    ) => Effect.Effect<void, AgentReviewFailure>
     readonly cancelBackground: () => Effect.Effect<void>
     readonly watch: (pr: PullRequestRef) => Stream.Stream<AgentReviewState, AgentReviewFailure>
   }
@@ -441,12 +437,6 @@ export class AgentReviews extends Context.Service<
         start,
         startInBackground,
         cancel: jobs.stop,
-        markDone: Effect.fn("AgentReviews.markDone")(function* (
-          pr: PullRequestRef,
-          writtenAt: DateTime.Utc,
-        ) {
-          yield* jobs.markDone(pr, writtenAt)
-        }),
         cancelBackground: jobs.stopBackground,
         watch: jobs.watch,
       })

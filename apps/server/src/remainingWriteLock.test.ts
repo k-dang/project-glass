@@ -148,9 +148,12 @@ it.effect(
 
         assert.equal(saved?.repositories[0]?.pullRequests[0]?.title, "Greet")
         assert.match(yield* fs.readFileString(join(home, "pull-requests.json")), /Greet/)
-        assert.deepStrictEqual(yield* sql<{ readonly kind: string }>`SELECT kind FROM event`, [
-          { kind: "ChecksFailed" },
-        ])
+        assert.deepStrictEqual(
+          yield* sql<{
+            readonly tag: string
+          }>`SELECT json_extract(payload, '$._tag') AS tag FROM event`,
+          [{ tag: "ChecksFailed" }],
+        )
       }).pipe(
         Effect.provide(
           PullRequestMirror.layer.pipe(
