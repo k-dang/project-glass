@@ -121,7 +121,6 @@ import {
 } from "../../test/testBackend"
 import { Gone } from "../../../server/test/desktopTests"
 import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
-import { loadHighlighter } from "./lib/highlighter"
 import { useThreadCommands } from "./thread"
 import { InBackground } from "./inBackground"
 import { threadFileAddress } from "./browserAddress"
@@ -2896,17 +2895,75 @@ it("keeps code readable before it scrolls into view and highlights it on arrival
     },
   )
 
-  const highlighter = await loadHighlighter("ts")
-  const highlight = vi.spyOn(highlighter!, "highlight")
-  onTestFinished(() => highlight.mockRestore())
   const code = "const answer = 42"
   mount({ seed: replied("```ts\n" + code + "\n```") })
   const block = (await screen.findByText(code)).closest("pre")!
-  expect(highlight).not.toHaveBeenCalled()
+  const tokens = () => block.querySelectorAll("[data-slot=code-block-line-content] span")
+  expect(tokens()).toHaveLength(0)
 
   reveal.get(block)!()
-  await waitFor(() => expect(highlight).toHaveBeenCalled())
+  await waitFor(() => expect(tokens().length).toBeGreaterThan(0))
   expect(block.textContent).toBe(code)
+})
+
+it("keeps streamed code on the same numbered line until a newline arrives", async () => {
+  const reveal = new Map<Element, () => void>()
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly notify: (entries: Array<{ isIntersecting: boolean }>) => void) {}
+      observe(element: Element) {
+        reveal.set(element, () => this.notify([{ isIntersecting: true }]))
+      }
+      unobserve(element: Element) {
+        reveal.delete(element)
+      }
+      disconnect() {}
+    },
+  )
+
+  const chunk = Deferred.makeUnsafe<void>()
+
+  mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [
+              {
+                ...runningTurn,
+                parts: [TextPart.make({ text: "```ts\nconst n = 1" })],
+              },
+            ],
+            queued: [],
+            status: null,
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(chunk).pipe(
+                Effect.as(PartAppended.make({ turnId: runningTurn.id, index: 0, text: "2" })),
+              ),
+            ),
+          ),
+          Stream.concat(Stream.never),
+        ),
+    },
+  })
+
+  const block = (await screen.findByText("const n = 1")).closest("pre")!
+  const lines = () => block.querySelectorAll("[data-slot=code-block-line]")
+  reveal.get(block)!()
+  await waitFor(() =>
+    expect(
+      block.querySelectorAll("[data-slot=code-block-line-content] span").length,
+    ).toBeGreaterThan(0),
+  )
+  expect(lines()).toHaveLength(1)
+
+  Deferred.doneUnsafe(chunk, Exit.void)
+  await waitFor(() => expect(block.textContent).toBe("const n = 12"))
+  expect(lines()).toHaveLength(1)
 })
 
 const fileTurn = (text: string) => {
