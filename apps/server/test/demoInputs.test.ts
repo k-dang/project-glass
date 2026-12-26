@@ -133,6 +133,8 @@ it.live("restores a resumable session with quoted dates and leaves process files
       const sql = yield* SqlClient.SqlClient
       yield* sql`CREATE TABLE thread (folder TEXT)`
       yield* sql`INSERT INTO thread VALUES (${join(from, worktree)})`
+      yield* sql`CREATE TABLE thread_receipt (id TEXT PRIMARY KEY) WITHOUT ROWID`
+      yield* sql`INSERT INTO thread_receipt VALUES ('receipt')`
     }).pipe(Effect.provide(database(from)))
 
     writeFileSync(join(from, worktree, ".git"), gitdir(from))
@@ -152,10 +154,13 @@ it.live("restores a resumable session with quoted dates and leaves process files
     const folders = yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
 
-      return yield* sql<{ folder: string }>`SELECT folder FROM thread`
+      return yield* sql<{
+        folder: string
+        id: string
+      }>`SELECT folder, id FROM thread, thread_receipt`
     }).pipe(Effect.provide(database(to)))
 
-    assert.deepEqual(folders, [{ folder: join(to, worktree) }])
+    assert.deepEqual(folders, [{ folder: join(to, worktree), id: "receipt" }])
     assert.equal(readFileSync(join(to, worktree, ".git"), "utf8"), gitdir(to))
     const restored = JSON.parse(readFileSync(transcript(to), "utf8"))
     assert.deepEqual(restored, [to, literal, "2026-01-01T00:00:01.000Z"])
