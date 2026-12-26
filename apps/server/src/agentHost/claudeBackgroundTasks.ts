@@ -2,8 +2,13 @@ import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk"
 import { AgentStatusesChanged, type BackgroundTask, type BackgroundWork } from "@glass/contracts"
 import type { DateTime } from "effect"
 
+interface UnendedTask {
+  readonly task: BackgroundTask
+  readonly startedBySubagent: boolean
+}
+
 export interface BackgroundTasks {
-  readonly unendedById: ReadonlyMap<string, BackgroundTask>
+  readonly unendedById: ReadonlyMap<string, UnendedTask>
   readonly runningIds: ReadonlyArray<string>
   readonly awaitingTurn: { readonly sentToModel: boolean } | null
 }
@@ -25,33 +30,38 @@ interface TaskFrame {
   readonly subagent_type?: string | undefined
   readonly description: string
   readonly ambient?: boolean | undefined
+  readonly parent_task_id?: string | undefined
 }
 
 const taskOf = (
   frame: TaskFrame,
-  known: BackgroundTask | undefined,
+  known: UnendedTask | undefined,
   toolUseId: string | undefined,
   now: DateTime.Utc,
-): BackgroundTask | null => {
+): UnendedTask | null => {
   const kind = kinds.get(frame.task_type ?? "")
 
   if (kind === undefined || frame.ambient === true) return null
 
   return {
-    taskId: frame.task_id,
-    kind,
-    description:
-      kind === "subagent"
-        ? `${frame.subagent_type ?? "subagent"}: ${frame.description}`
-        : frame.description,
-    toolCallId: toolUseId ?? known?.toolCallId ?? null,
-    startedAt: known?.startedAt ?? now,
+    task: {
+      taskId: frame.task_id,
+      kind,
+      description:
+        kind === "subagent"
+          ? `${frame.subagent_type ?? "subagent"}: ${frame.description}`
+          : frame.description,
+      toolCallId: toolUseId ?? known?.task.toolCallId ?? null,
+      startedAt: known?.task.startedAt ?? now,
+    },
+    startedBySubagent: frame.parent_task_id !== undefined,
   }
 }
 
 interface Ended {
   readonly work: BackgroundWork
   readonly toolCallId: string | null
+  readonly wakesMainAgent: boolean
 }
 
 interface Tracked {
@@ -103,16 +113,17 @@ export const trackBackgroundTasks = (
     }
 
     case "task_notification": {
-      const task = tasks.unendedById.get(message.task_id)
+      const unended = tasks.unendedById.get(message.task_id)
 
-      if (task === undefined) return unchanged(tasks)
+      if (unended === undefined) return unchanged(tasks)
+
+      const { task, startedBySubagent } = unended
 
       const unendedById = new Map(tasks.unendedById)
       unendedById.delete(message.task_id)
 
-      const startsTurn =
-        tasks.runningIds.includes(message.task_id) &&
-        !(task.kind === "command" && message.status === "stopped")
+      const toldToAgent = task.kind === "subagent" || message.status !== "stopped"
+      const startsTurn = tasks.runningIds.includes(message.task_id) && toldToAgent
 
       return {
         tasks: {
@@ -123,6 +134,7 @@ export const trackBackgroundTasks = (
         ended: {
           work: { kind: task.kind, description: task.description, outcome: message.status },
           toolCallId: message.tool_use_id ?? task.toolCallId,
+          wakesMainAgent: toldToAgent && !startedBySubagent,
         },
       }
     }
@@ -142,6 +154,6 @@ export const trackBackgroundTasks = (
 
 export const backgroundActivity = (tasks: BackgroundTasks) =>
   AgentStatusesChanged.make({
-    backgroundTasks: tasks.runningIds.flatMap((id) => tasks.unendedById.get(id) ?? []),
+    backgroundTasks: tasks.runningIds.flatMap((id) => tasks.unendedById.get(id)?.task ?? []),
     awaitsTurn: tasks.runningIds.length === 0 && tasks.awaitingTurn !== null,
   })

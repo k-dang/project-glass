@@ -516,6 +516,71 @@ it.live("adds a model's version to its name only when the name lacks one and its
   }),
 )
 
+const taskStarts = (id: string, type: string, fields: Parameters<typeof sdkMessage>[0] = {}) =>
+  system("task_started", { task_id: id, task_type: type, description: `Work ${id}`, ...fields })
+
+const taskFinishes = (id: string, status = "completed") =>
+  system("task_notification", { task_id: id, status })
+
+const causesOf = (events: ReadonlyArray<HostEvent>) =>
+  events.flatMap((event) =>
+    Predicate.isTagged(event, "TurnStarted") &&
+    Predicate.isTagged(event.context, "BackgroundWorkEnded")
+      ? event.context.work.map(({ description }) => description)
+      : [],
+  )
+
+it.live("lists only the main agent's own background work as what woke it", () =>
+  Effect.gen(function* () {
+    const turn = yield* stoppableTurn()
+    const subagents = { parent_task_id: "agent" }
+
+    yield* turn.send(
+      [
+        taskStarts("agent", "local_agent", { is_backgrounded: true }),
+        taskStarts("command", "local_bash", { is_backgrounded: true }),
+        taskStarts("stopped", "local_bash", { is_backgrounded: true }),
+        doneResult,
+        taskStarts("foreground", "local_bash", { ...subagents, is_backgrounded: false }),
+        taskStarts("background", "local_bash", { ...subagents, is_backgrounded: true }),
+        taskStarts("nested", "local_agent", { ...subagents, is_backgrounded: true }),
+        ...["foreground", "background", "nested"].map((id) => taskFinishes(id)),
+        taskFinishes("stopped", "stopped"),
+        taskFinishes("agent"),
+        taskFinishes("command", "failed"),
+        replies,
+      ],
+      ["TurnEnded", "TurnStarted"],
+    )
+
+    assert.deepStrictEqual(causesOf(turn.events), ["subagent: Work agent", "Work command"])
+  }).pipe(Effect.scoped),
+)
+
+it.live("keeps a resumed session's report of lost background work from ending the Turn", () =>
+  Effect.gen(function* () {
+    const turn = yield* stoppableTurn()
+
+    yield* turn.send(
+      [
+        taskFinishes("lost", "stopped"),
+        sdkMessage({
+          type: "result",
+          subtype: "success",
+          is_error: false,
+          num_turns: 0,
+          result: "",
+          origin: { kind: "task-notification" },
+        }),
+        replies,
+        doneResult,
+        sessionIdle,
+      ],
+      ["TurnEnded"],
+    )
+  }).pipe(Effect.scoped),
+)
+
 it.live("awaits a Turn from when the last background task ends until its Turn ends", () =>
   Effect.gen(function* () {
     const turn = yield* stoppableTurn()

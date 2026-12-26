@@ -21,6 +21,7 @@ import {
 } from "lucide-react"
 import { memo, type ReactNode, use, useCallback, useMemo } from "react"
 import { Button } from "@/components/ui/button"
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
 import { Message, MessageContent, MessageGroup } from "@/components/ui/message"
 import {
   MessageScroller,
@@ -63,7 +64,7 @@ import { UpdateMessage, subjectText } from "./UpdateMessage"
 import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
 import { type RailTurn, TurnRail } from "./TurnRail"
-import { firstLine } from "./firstLine"
+import { firstLine, shortLine } from "./firstLine"
 import { SetupLine } from "./SetupLine"
 
 export function Transcript(props: {
@@ -197,18 +198,31 @@ const backgroundOutcomeText: Record<BackgroundWork["outcome"], string> = {
 }
 
 const backgroundWorkText = ({ kind, description, outcome }: BackgroundWork) =>
-  `${backgroundKindText[kind]} ${description} ${backgroundOutcomeText[outcome]}`
+  `${backgroundKindText[kind]} ${shortLine(description)} ${backgroundOutcomeText[outcome]}`
 
-function BackgroundWorkEndedLines(props: { work: ReadonlyArray<BackgroundWork> }) {
+function BackgroundWorkEndedLine(props: { work: BackgroundWork }) {
+  const { work } = props
+
+  const line = (
+    <TraceLine status={work.outcome === "failed" ? "error" : undefined}>
+      <TraceIcon>{work.kind === "subagent" ? <Bot /> : <SquareTerminal />}</TraceIcon>
+      <TraceTitle>{backgroundWorkText(work)}</TraceTitle>
+    </TraceLine>
+  )
+
+  if (shortLine(work.description) === work.description.trim()) return line
+
   return (
-    <Trace>
-      {props.work.map((work, index) => (
-        <TraceLine key={index} status={work.outcome === "failed" ? "error" : undefined}>
-          <TraceIcon>{work.kind === "subagent" ? <Bot /> : <SquareTerminal />}</TraceIcon>
-          <TraceTitle className="whitespace-normal">{backgroundWorkText(work)}</TraceTitle>
-        </TraceLine>
-      ))}
-    </Trace>
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <CodeBlock size="sm">
+          <CodeBlockContent wrap className="max-h-64">
+            {work.description}
+          </CodeBlockContent>
+        </CodeBlock>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   )
 }
 
@@ -371,7 +385,11 @@ function ChainedTurn(props: { turn: Turn; parts?: ReadonlyArray<TurnPart>; last:
   return (
     <>
       {Predicate.isTagged(turn.context, "BackgroundWorkEnded") && (
-        <BackgroundWorkEndedLines work={turn.context.work} />
+        <Trace>
+          {turn.context.work.map((work, index) => (
+            <BackgroundWorkEndedLine key={index} work={work} />
+          ))}
+        </Trace>
       )}
       <TurnParts parts={props.parts ?? turn.parts} streaming={turn.ended === null} />
       {!props.last && turn.ended !== null && !Predicate.isTagged(turn.ended.ending, "Done") && (

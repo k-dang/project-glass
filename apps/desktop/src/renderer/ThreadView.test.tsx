@@ -1949,6 +1949,40 @@ it("keeps the Turns Claude Code starts on its own with the Turn before them, und
   ).toEqual(["Done in 1m 5s"])
 })
 
+it("shows ended background work by the first line of its command, with the whole command inside", async () => {
+  const script = `for file in $(git ls-files); do ${"echo checking; ".repeat(10)}done\necho finished`
+
+  const { user } = mount({
+    seed: seeded(
+      ...turnEvents({
+        id: "turn-1",
+        message: "",
+        context: BackgroundWorkEnded.make({
+          work: [
+            { kind: "command", description: script, outcome: "completed" },
+            { kind: "command", description: "pnpm test", outcome: "failed" },
+          ],
+        }),
+        sentAt,
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+        parts: [TextPart.make({ text: "Both are back." })],
+      }),
+    ),
+  })
+
+  const transcript = await screen.findByRole("region", { name: "Transcript" })
+
+  const row = await within(transcript).findByRole("button", {
+    name: /^Command for file in .*… finished$/,
+  })
+
+  expect(within(transcript).queryByRole("button", { name: /pnpm test/ })).toBeNull()
+  expect(within(transcript).queryByText(/echo finished/)).toBeNull()
+
+  await user.click(row)
+  expect(await within(transcript).findByText(/echo finished/)).toBeTruthy()
+})
+
 it("folds subagents started together into one line counting how they stand", async () => {
   const { user } = mount({
     handlers: {

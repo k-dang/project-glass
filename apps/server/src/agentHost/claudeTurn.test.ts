@@ -316,6 +316,7 @@ const ended = (outcome: "completed" | "failed") =>
   Input.BackgroundWorkEnded({
     work: { kind: "subagent", description: "Explore: Trace it", outcome },
     toolCallId: "toolu_1",
+    wakesMainAgent: false,
   })
 
 it("marks the tool call that started background work as failed or stopped, whether a Turn runs or not", () => {

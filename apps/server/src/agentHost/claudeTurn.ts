@@ -28,7 +28,11 @@ export type Input = Data.TaggedEnum<
   RequestInputs & {
     Message: { readonly message: SDKMessage }
     Expired: { readonly requestId: string }
-    BackgroundWorkEnded: { readonly work: BackgroundWork; readonly toolCallId: string | null }
+    BackgroundWorkEnded: {
+      readonly work: BackgroundWork
+      readonly toolCallId: string | null
+      readonly wakesMainAgent: boolean
+    }
     Exited: {}
   }
 >
@@ -62,6 +66,9 @@ export const beginTurn = (turnId: string, sent: TurnMessage, at: DateTime.Utc): 
 
 export const isFailure = (message: SDKMessage): message is SDKResultMessage =>
   message.type === "result" && (message.subtype !== "success" || message.is_error)
+
+const isTaskReportWithoutModelTurn = (result: SDKResultMessage) =>
+  result.origin?.kind === "task-notification" && result.num_turns === 0 && !isFailure(result)
 
 const endingOf = (result: SDKResultMessage): TurnEnding => {
   if (!isFailure(result)) return TurnDone.make({})
@@ -228,6 +235,8 @@ export const step = (
       return end(stopping)
     }
 
+    if (isTaskReportWithoutModelTurn(result)) return undefined
+
     const ending = endingOf(result)
     const earlierRunFailure = state.earlierRunFailure ?? (isFailure(result) ? ending : null)
 
@@ -343,7 +352,8 @@ export const machine: TurnMachine<TurnState, Input, never> = {
   step,
   begin: beginTurn,
   startsRun: (input) => Input.$is("Message")(input) && isMainThreadReply(input.message),
-  endsBackgroundWork: (input) => (Input.$is("BackgroundWorkEnded")(input) ? input.work : null),
+  endsBackgroundWork: (input) =>
+    Input.$is("BackgroundWorkEnded")(input) && input.wakesMainAgent ? input.work : null,
   exitInput: Input.Exited(),
   stoppedReason,
 }
