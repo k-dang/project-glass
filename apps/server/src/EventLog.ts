@@ -112,7 +112,6 @@ export class EventLog extends Context.Service<
         function* (source: EventSource, { event, subject, once }: NewEvent, occurredAt: string) {
           const inserted = yield* sql`INSERT OR IGNORE INTO event ${sql.insert({
             source,
-            kind: event._tag,
             subject,
             once: once ?? null,
             payload: JSON.stringify(yield* encodeEvent(event)),

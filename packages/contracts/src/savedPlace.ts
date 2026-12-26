@@ -13,11 +13,6 @@ export const ResumableDestination = Schema.Union([ReviewDestination, ThreadDesti
 
 export type ResumableDestination = typeof ResumableDestination.Type
 
-export class SavedPlace extends Schema.Class<SavedPlace>("SavedPlace")({
-  destination: ResumableDestination,
-  savedAt: Schema.DateTimeUtcFromString,
-}) {}
-
 export class SavedPlaceError extends Schema.TaggedError<SavedPlaceError>()("SavedPlaceError", {
   message: Schema.String,
 }) {}

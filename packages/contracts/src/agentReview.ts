@@ -93,7 +93,6 @@ export const AgentReviewState = Schema.Struct({
       runner: Schema.NullOr(EngineSettings),
     }),
     Schema.Struct({ status: Schema.Literal("finished") }),
-    Schema.Struct({ status: Schema.Literal("done") }),
     Schema.Struct({ status: Schema.Literal("failed"), reason: AgentReviewFailure }),
     Schema.Struct({ status: Schema.Literal("cancelled") }),
     Schema.Struct({ status: Schema.Literal("interrupted") }),
@@ -114,8 +113,6 @@ type Job = AgentReviewState["job"] | TourState["job"]
 
 export const jobBusy = (job: Job) =>
   job.status === "waiting" || job.status === "reviewing" || job.status === "writing"
-
-export const jobFinished = (job: Job) => job.status === "finished" || job.status === "done"
 
 export const jobFailure = (job: Job): string | null => {
   if (job.status === "failed") return job.reason.message

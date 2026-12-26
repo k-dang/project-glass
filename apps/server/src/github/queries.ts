@@ -33,7 +33,7 @@ const GraphQLResponse = <A extends Schema.Top>(data: A) =>
   })
 
 export const PULL_REQUEST_QUERY = `query PullRequest($owner: String!, $name: String!, $number: Int!) {
-  viewer { login avatarUrl(size: 48) }
+  viewer { login }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       id
@@ -124,7 +124,7 @@ export const ConnectionPageResponse = <A extends Schema.Top>(node: A) =>
   )
 
 const PullRequestData = Schema.Struct({
-  viewer: Schema.Struct({ login: Schema.String, avatarUrl: Schema.String }),
+  viewer: Schema.Struct({ login: Schema.String }),
   repository: Schema.NullOr(
     Schema.Struct({
       pullRequest: Schema.NullOr(

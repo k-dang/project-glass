@@ -119,7 +119,6 @@ export class ChangedFile extends Schema.Class<ChangedFile>("ChangedFile")({
 
 export class Viewer extends Schema.Class<Viewer>("Viewer")({
   login: Schema.String,
-  avatarUrl: Schema.String,
 }) {}
 
 export class PullRequestWorkspace extends Schema.Class<PullRequestWorkspace>(

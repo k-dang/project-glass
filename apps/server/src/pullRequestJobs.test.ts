@@ -1,7 +1,7 @@
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, describe, it } from "@effect/vitest"
 import { PullRequestRef } from "@glass/contracts"
-import { DateTime, Deferred, Effect, Exit, Layer, Option, Schema, Scope } from "effect"
+import { Deferred, Effect, Exit, Layer, Option, Schema, Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { migrationLoader } from "./Migrations"
 import {
@@ -18,7 +18,6 @@ import { until } from "../test/until"
 
 interface Output {
   readonly label: string
-  readonly writtenAt: DateTime.Utc
 }
 
 interface Progress {
@@ -27,10 +26,7 @@ interface Progress {
 
 type State = JobState<Output, Progress, string>
 
-const outputOf = (label: string, minute = 0): Output => ({
-  label,
-  writtenAt: DateTime.makeUnsafe(minute * 60_000),
-})
+const outputOf = (label: string): Output => ({ label })
 
 const prNumbered = (number: number) =>
   new PullRequestRef({ owner: "octo-org", repo: "hello-world", number })
@@ -67,7 +63,12 @@ describe("transition", () => {
 
   it("keeps the earlier output of a cancelled rewrite without reporting it finished", () => {
     const earlier = outputOf("earlier")
-    const rewriting = transition(stateOf({ status: "done" }, earlier), JobEvent.Start({ progress }))
+
+    const rewriting = transition(
+      stateOf({ status: "finished" }, earlier),
+      JobEvent.Start({ progress }),
+    )
+
     const cancelled = transition(rewriting, JobEvent.Cancel({ onlyBackground: false }))
 
     assert.deepStrictEqual(cancelled, stateOf({ status: "cancelled" }, earlier))
@@ -84,20 +85,6 @@ describe("transition", () => {
     assert.strictEqual(queued(stateOf({ status: "failed", failure: "broke" })), "waiting")
     assert.strictEqual(queued(stateOf({ status: "finished" }, outputOf("saved"))), "finished")
     assert.strictEqual(queued(running()), "running")
-  })
-
-  it("marks done only the finished output it names", () => {
-    const finished = stateOf({ status: "finished" }, outputOf("saved", 5))
-
-    assert.strictEqual(
-      transition(finished, JobEvent.MarkDone({ writtenAt: DateTime.makeUnsafe(0) })),
-      finished,
-    )
-    assert.strictEqual(
-      transition(finished, JobEvent.MarkDone({ writtenAt: outputOf("saved", 5).writtenAt }))
-        .lifecycle.status,
-      "done",
-    )
   })
 
   it("ends only running work as finished or failed", () => {

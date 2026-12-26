@@ -12,11 +12,12 @@ export class ToDoImage extends Schema.Class<ToDoImage>("ToDoImage")({
   mediaType: ImageMediaType,
 }) {}
 
+export const toDoThumbnailMediaType = "image/png"
+
 export const ToDoImageUpload = Schema.Struct({
   mediaType: ImageMediaType,
   data: Schema.String.check(Schema.isNonEmpty()),
   thumbnail: Schema.String.check(Schema.isNonEmpty()),
-  thumbnailMediaType: ImageMediaType,
 })
 
 export type ToDoImageUpload = typeof ToDoImageUpload.Type

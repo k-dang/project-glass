@@ -93,7 +93,7 @@ import { Queue, QueueAddition, QueueError, QueuedPullRequest } from "./queue"
 import { FileContents, GetFileContentsError, RepositoryFiles } from "./repository"
 import { ReviewDecision, SubmitReviewError } from "./review"
 import { Revision, RevisionSide, StaleRevision } from "./revision"
-import { ResumableDestination, SavedPlace, SavedPlaceError } from "./savedPlace"
+import { ResumableDestination, SavedPlaceError } from "./savedPlace"
 import { SettingsError } from "./settings"
 import { ThreadReport } from "./report"
 import { Highlights } from "./highlight"
@@ -149,10 +149,12 @@ const toDoSave = {
 
 export class GlassRpcs extends RpcGroup.make(
   Rpc.make("GetBackendId", { success: Schema.String }),
-  Rpc.make("GetSavedPlaces", { success: Schema.Array(SavedPlace), error: SavedPlaceError }),
+  Rpc.make("GetSavedPlaces", {
+    success: Schema.Array(ResumableDestination),
+    error: SavedPlaceError,
+  }),
   Rpc.make("SavePlace", {
     payload: { destination: ResumableDestination },
-    success: SavedPlace,
     error: SavedPlaceError,
   }),
   Rpc.make("WriteTour", {

@@ -1,22 +1,19 @@
-import { ResumableDestination, SavedPlace, SavedPlaceError } from "@glass/contracts"
-import { Context, DateTime, Effect, Layer, Schema } from "effect"
+import { ResumableDestination, SavedPlaceError } from "@glass/contracts"
+import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { warn } from "./diagnosticLog"
 
 const encodeDestination = Schema.encodeEffect(Schema.fromJsonString(ResumableDestination))
 
-const decodeStored = Schema.decodeUnknownEffect(
-  Schema.Struct({
-    destination: Schema.fromJsonString(ResumableDestination),
-    savedAt: Schema.DateTimeUtcFromString,
-  }),
+const decodeRows = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ destination: Schema.fromJsonString(ResumableDestination) })),
 )
 
 export class SavedPlaces extends Context.Service<
   SavedPlaces,
   {
-    readonly list: () => Effect.Effect<ReadonlyArray<SavedPlace>, SavedPlaceError>
-    readonly save: (destination: ResumableDestination) => Effect.Effect<SavedPlace, SavedPlaceError>
+    readonly list: () => Effect.Effect<ReadonlyArray<ResumableDestination>, SavedPlaceError>
+    readonly save: (destination: ResumableDestination) => Effect.Effect<void, SavedPlaceError>
   }
 >()("@glass/server/SavedPlaces") {
   static readonly layer = Layer.effect(
@@ -27,15 +24,9 @@ export class SavedPlaces extends Context.Service<
       return SavedPlaces.of({
         list: Effect.fn("SavedPlaces.list")(
           function* () {
-            const rows = yield* sql`
-              SELECT destination, saved_at AS savedAt FROM saved_place ORDER BY saved_at DESC
-            `
+            const rows = yield* sql`SELECT destination FROM saved_place`
 
-            return yield* Effect.forEach(
-              rows,
-              (row) => decodeStored(row).pipe(Effect.map((stored) => new SavedPlace(stored))),
-              { concurrency: 1 },
-            )
+            return (yield* decodeRows(rows)).map(({ destination }) => destination)
           },
           Effect.tapError((cause) => warn("Couldn't read the saved place", cause)),
           Effect.mapError(
@@ -44,17 +35,13 @@ export class SavedPlaces extends Context.Service<
         ),
         save: Effect.fn("SavedPlaces.save")(
           function* (destination: ResumableDestination) {
-            const savedAt = yield* DateTime.now
             const encoded = yield* encodeDestination(destination)
 
             yield* sql`
-              INSERT INTO saved_place (area, destination, saved_at)
-              VALUES (${destination.area}, ${encoded}, ${DateTime.formatIso(savedAt)})
-              ON CONFLICT(area) DO UPDATE SET
-                destination = excluded.destination, saved_at = excluded.saved_at
+              INSERT INTO saved_place (area, destination)
+              VALUES (${destination.area}, ${encoded})
+              ON CONFLICT(area) DO UPDATE SET destination = excluded.destination
             `
-
-            return new SavedPlace({ destination, savedAt })
           },
           Effect.tapError((cause) => warn("Couldn't save the place", cause)),
           Effect.mapError(

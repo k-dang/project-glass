@@ -3,7 +3,6 @@ import {
   AgentReviewFinishedEvent,
   type Event,
   jobFailure,
-  jobFinished,
   type PullRequestRef,
   referenceKey,
   ThreadFailedEvent,
@@ -62,15 +61,10 @@ const cover = <Subject>(
   })
 }
 
-type ToldEvent = Extract<
-  Event,
-  { readonly _tag: "ThreadFinished" | "ThreadFailed" | "AgentReviewFinished" }
->
+type ToldEvent = Extract<Event, { readonly _tag: "ThreadFinished" | "ThreadFailed" }>
 
 const isTold = (event: Event): event is ToldEvent =>
-  Predicate.isTagged(event, "ThreadFinished") ||
-  Predicate.isTagged(event, "ThreadFailed") ||
-  Predicate.isTagged(event, "AgentReviewFinished")
+  Predicate.isTagged(event, "ThreadFinished") || Predicate.isTagged(event, "ThreadFailed")
 
 const endedPullRequestEvents = (
   { ref: pullRequest, state, threadId }: ThreadPullRequest,
@@ -328,7 +322,7 @@ export const GlassSource = Layer.effectDiscard(
               .watch(pullRequest)
               .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
-            const written = jobFinished(state.job) ? state.review : null
+            const written = state.job.status === "finished" ? state.review : null
 
             if (written !== null)
               return DateTime.isGreaterThan(written.writtenAt, since)
@@ -428,20 +422,14 @@ export const GlassSource = Layer.effectDiscard(
       Effect.forkScoped,
     )
 
-    const markSeen = (event: ToldEvent) =>
-      Match.value(event).pipe(
-        Match.tagsExhaustive({
-          ThreadFinished: ({ threadId, endedAt }) => transcripts.markSeen(threadId, endedAt),
-          ThreadFailed: ({ threadId, endedAt }) => transcripts.markSeen(threadId, endedAt),
-          AgentReviewFinished: ({ pullRequest, writtenAt }) =>
-            agentReviews.markDone(pullRequest, writtenAt),
-        }),
-      )
-
     const markToldBy = (threadId: string) =>
       transcripts.lastEndedUpdate(threadId).pipe(
         Effect.flatMap((last) =>
-          Effect.forEach(toldIn(last), markSeen, { concurrency: 1, discard: true }),
+          Effect.forEach(
+            toldIn(last),
+            (event) => transcripts.markSeen(event.threadId, event.endedAt),
+            { concurrency: 1, discard: true },
+          ),
         ),
         Effect.catch((cause) => warn("Couldn't mark told work seen", cause)),
       )

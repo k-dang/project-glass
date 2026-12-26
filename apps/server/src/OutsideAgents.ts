@@ -22,7 +22,6 @@ export const OUTSIDE_AGENT_TTL = Duration.days(30)
 const AgentRow = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  issued_at: Schema.DateTimeUtcFromString,
   expires_at: Schema.DateTimeUtcFromString,
 })
 
@@ -32,7 +31,6 @@ const agentOf = (row: typeof AgentRow.Type) =>
   new OutsideAgent({
     id: row.id,
     name: row.name,
-    issuedAt: row.issued_at,
     expiresAt: row.expires_at,
   })
 
@@ -81,10 +79,10 @@ export class OutsideAgents extends Context.Service<
 
       const connected = Effect.gen(function* () {
         const rows = yield* sql`
-          SELECT id, name, issued_at, expires_at
+          SELECT id, name, expires_at
           FROM outside_agent
-          WHERE revoked_at IS NULL AND expires_at > ${yield* now}
-          ORDER BY issued_at
+          WHERE expires_at > ${yield* now}
+          ORDER BY expires_at
         `.pipe(Effect.orDie)
 
         return yield* decodeRows(rows).pipe(
@@ -96,22 +94,21 @@ export class OutsideAgents extends Context.Service<
       return OutsideAgents.of({
         issue: (name) =>
           Effect.gen(function* () {
-            const issuedAt = yield* DateTime.now
-            const expiresAt = DateTime.addDuration(issuedAt, OUTSIDE_AGENT_TTL)
+            const at = yield* DateTime.now
+            const expiresAt = DateTime.addDuration(at, OUTSIDE_AGENT_TTL)
             const token = mintBearer()
 
             yield* sql`
               DELETE FROM outside_agent
-              WHERE revoked_at IS NOT NULL OR expires_at <= ${DateTime.formatIso(issuedAt)}
+              WHERE expires_at <= ${DateTime.formatIso(at)}
             `.pipe(Effect.orDie)
 
             yield* sql`
-              INSERT INTO outside_agent (id, name, token_digest, issued_at, expires_at)
+              INSERT INTO outside_agent (id, name, token_digest, expires_at)
               VALUES (
                 ${randomUUID()},
                 ${name},
                 ${digest(token)},
-                ${DateTime.formatIso(issuedAt)},
                 ${DateTime.formatIso(expiresAt)}
               )
             `.pipe(Effect.orDie)
@@ -123,10 +120,9 @@ export class OutsideAgents extends Context.Service<
         authenticate: (bearer) =>
           Effect.gen(function* () {
             const rows = yield* sql`
-              SELECT id, name, issued_at, expires_at
+              SELECT id, name, expires_at
               FROM outside_agent
               WHERE token_digest = ${digest(Redacted.value(bearer))}
-                AND revoked_at IS NULL
                 AND expires_at > ${yield* now}
             `.pipe(Effect.orDie)
 
@@ -153,10 +149,7 @@ export class OutsideAgents extends Context.Service<
         revoke: (id) =>
           Effect.gen(function* () {
             const rows = yield* sql`
-              UPDATE outside_agent
-              SET revoked_at = ${yield* now}
-              WHERE id = ${id} AND revoked_at IS NULL
-              RETURNING id
+              DELETE FROM outside_agent WHERE id = ${id} RETURNING id
             `.pipe(Effect.orDie)
 
             if ((yield* decodeIds(rows).pipe(Effect.orDie)).length === 0) {

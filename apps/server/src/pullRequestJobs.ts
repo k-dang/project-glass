@@ -2,7 +2,6 @@ import { type PullRequestRef, referenceKey } from "@glass/contracts"
 import {
   Cause,
   Data,
-  DateTime,
   Effect,
   Fiber,
   Option,
@@ -27,7 +26,7 @@ const holdingJobs = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 const holdingJob = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.andThen(jobLock.held, effect)
 
 export type Lifecycle<P, F> =
-  | { readonly status: "idle" | "waiting" | "finished" | "done" | "cancelled" | "interrupted" }
+  | { readonly status: "idle" | "waiting" | "finished" | "cancelled" | "interrupted" }
   | { readonly status: "running"; readonly background: boolean; readonly progress: P }
   | { readonly status: "failed"; readonly failure: F }
 
@@ -35,16 +34,12 @@ type Active = { readonly status: "waiting" | "running" }
 
 export type Stored<F> =
   | Active
-  | { readonly status: "finished" | "done" | "cancelled" | "interrupted" }
+  | { readonly status: "finished" | "cancelled" | "interrupted" }
   | { readonly status: "failed"; readonly failure: F }
 
 export interface JobState<O, P, F> {
   readonly output: O | null
   readonly lifecycle: Lifecycle<P, F>
-}
-
-interface Written {
-  readonly writtenAt: DateTime.Utc
 }
 
 export type JobEvent<O, P, F> = Data.TaggedEnum<{
@@ -56,7 +51,6 @@ export type JobEvent<O, P, F> = Data.TaggedEnum<{
   Finish: { readonly output: O }
   Fail: { readonly failure: (progress: P) => F }
   Cancel: { readonly onlyBackground: boolean }
-  MarkDone: { readonly writtenAt: DateTime.Utc }
 }>
 
 interface JobEventDefinition extends Data.TaggedEnum.WithGenerics<3> {
@@ -70,7 +64,7 @@ const isActive = (lifecycle: Lifecycle<unknown, unknown> | Stored<unknown>): lif
 
 export const idle: JobState<never, never, never> = { output: null, lifecycle: { status: "idle" } }
 
-export const transition = <O extends Written, P, F>(
+export const transition = <O, P, F>(
   state: JobState<O, P, F>,
   event: JobEvent<O, P, F>,
 ): JobState<O, P, F> => {
@@ -112,18 +106,12 @@ export const transition = <O extends Written, P, F>(
       (lifecycle.status === "running" && (lifecycle.background || !onlyBackground))
         ? to({ status: "cancelled" })
         : state,
-    MarkDone: ({ writtenAt }) =>
-      lifecycle.status === "finished" &&
-      output !== null &&
-      DateTime.Equivalence(output.writtenAt, writtenAt)
-        ? to({ status: "done" })
-        : state,
   })
 }
 
 const Row = Schema.Union([
   Schema.Struct({
-    status: Schema.Literals(["waiting", "running", "finished", "done", "cancelled", "interrupted"]),
+    status: Schema.Literals(["waiting", "running", "finished", "cancelled", "interrupted"]),
     failure: Schema.Null,
   }),
   Schema.Struct({ status: Schema.Literal("failed"), failure: Schema.String }),
@@ -137,7 +125,7 @@ export interface PullRequestJob<O, P, F> {
   fiber: Fiber.Fiber<void> | null
 }
 
-export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P, F, S>(options: {
+export const pullRequestJobs = Effect.fnUntraced(function* <O, P, F, S>(options: {
   readonly kind: "tour" | "agent-review"
   readonly load: (pr: PullRequestRef) => Effect.Effect<O | null, unknown>
   readonly failure: Schema.Codec<F, string>
@@ -373,12 +361,6 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
         Effect.asVoid,
       )
 
-  const markDone = (pr: PullRequestRef, writtenAt: DateTime.Utc) =>
-    jobFor(pr).pipe(
-      Effect.flatMap((job) => change(job, JobEvent.MarkDone({ writtenAt }), storageFailed)),
-      Effect.asVoid,
-    )
-
   const stop = (pr: PullRequestRef) => {
     const job = jobs.get(referenceKey(pr))
 
@@ -404,7 +386,6 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
     commit,
     progress,
     settle,
-    markDone,
     watch,
   }
 })

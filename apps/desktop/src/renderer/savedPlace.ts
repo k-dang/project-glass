@@ -6,11 +6,7 @@ import { Backend, backendRuntime, backendRuntimeOf } from "./backend"
 import { problemOf, problemText } from "./problems"
 
 export const loadedPlacesAtom = backendRuntime
-  .atom(
-    Backend.use((backend) => backend.GetSavedPlaces()).pipe(
-      Effect.map((places) => places.map(({ destination }) => destination)),
-    ),
-  )
+  .atom(Backend.use((backend) => backend.GetSavedPlaces()))
   .pipe(Atom.keepAlive)
 
 type Area = ResumableDestination["area"]

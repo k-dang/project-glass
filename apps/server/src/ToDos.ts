@@ -10,6 +10,7 @@ import {
   ToDoDone,
   ToDoError,
   ToDoImage,
+  toDoThumbnailMediaType,
 } from "@glass/contracts"
 import {
   Context,
@@ -58,7 +59,6 @@ const decodeImageRow = Schema.decodeUnknownEffect(
   Schema.Struct({
     file_name: Schema.String,
     media_type: Schema.String,
-    thumbnail_type: Schema.String,
   }),
 )
 
@@ -204,7 +204,6 @@ export class ToDos extends Context.Service<
         const thumbnail = yield* decodeBytes(image.thumbnail)
         const fileName = randomUUID()
         const written: Array<string> = []
-        const createdAt = yield* now
 
         yield* Effect.gen(function* () {
           yield* writeBytes(imagePath(fileName), bytes, written)
@@ -214,8 +213,6 @@ export class ToDos extends Context.Service<
               to_do_id: id,
               file_name: fileName,
               media_type: image.mediaType,
-              thumbnail_type: image.thumbnailMediaType,
-              created_at: createdAt,
             })}
           `
         }).pipe(
@@ -264,10 +261,8 @@ export class ToDos extends Context.Service<
         add: Effect.fn("ToDos.add")(function* (title, notes, images) {
           return yield* commit(
             Effect.gen(function* () {
-              const createdAt = yield* now
-
               const [created] = yield* record(
-                sql`INSERT INTO to_do ${sql.insert({ title, notes, created_at: createdAt })} RETURNING id, title`,
+                sql`INSERT INTO to_do ${sql.insert({ title, notes })} RETURNING id, title`,
                 (toDo) => ToDoAdded.make({ toDo }),
               )
 
@@ -362,9 +357,8 @@ export class ToDos extends Context.Service<
           const rows = yield* sql<{
             file_name: string
             media_type: string
-            thumbnail_type: string
           }>`
-            SELECT file_name, media_type, thumbnail_type FROM to_do_image WHERE id = ${id}
+            SELECT file_name, media_type FROM to_do_image WHERE id = ${id}
           `
 
           const row = rows[0]
@@ -376,9 +370,8 @@ export class ToDos extends Context.Service<
 
           const bytes = yield* fs.readFile(path)
 
-          const mediaType = yield* decodeMediaType(
-            size === "full" ? image.media_type : image.thumbnail_type,
-          )
+          const mediaType =
+            size === "full" ? yield* decodeMediaType(image.media_type) : toDoThumbnailMediaType
 
           return { mediaType, data: Base64.encode(bytes) }
         }, opened("open a to-do image")),

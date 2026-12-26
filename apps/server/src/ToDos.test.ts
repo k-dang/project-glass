@@ -68,7 +68,6 @@ const shot = (thumbnail: string): ToDoImageUpload => ({
   mediaType: "image/png",
   data: png,
   thumbnail,
-  thumbnailMediaType: "image/png",
 })
 
 const imageDir = (home: string) => join(home, ".project-glass", "to-do-images")

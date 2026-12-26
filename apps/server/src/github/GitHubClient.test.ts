@@ -21,7 +21,6 @@ import {
 import { until } from "../../test/until"
 import { DateTime, Effect, Stream } from "effect"
 import { startFakeGitHub } from "../../test/fakeGitHub"
-import { avatarUrl } from "../../test/fakeNodes"
 import { VIEWER } from "../../test/fakePullRequest"
 import { startBackend, startSignedInBackend } from "../../test/harness"
 
@@ -106,7 +105,7 @@ describe("LoadPullRequest", () => {
       assert.deepStrictEqual(
         workspace,
         new PullRequestWorkspace({
-          viewer: new Viewer({ login: VIEWER.login, avatarUrl: avatarUrl(VIEWER.login) }),
+          viewer: new Viewer({ login: VIEWER.login }),
           pullRequest: new PullRequest({
             id: pr.id,
             ref: new PullRequestRef({ owner: "octo-org", repo: "hello-world", number: 42 }),

@@ -468,12 +468,8 @@ it("keeps one destination per area, newest first", async () => {
     ]),
   )
   await waitFor(async () =>
-    expect(
-      new Set(
-        (await callBackend(registry, (backend) => backend.GetSavedPlaces())).map(
-          (place) => place.destination,
-        ),
-      ),
-    ).toEqual(new Set([later, opened])),
+    expect(new Set(await callBackend(registry, (backend) => backend.GetSavedPlaces()))).toEqual(
+      new Set([later, opened]),
+    ),
   )
 })
