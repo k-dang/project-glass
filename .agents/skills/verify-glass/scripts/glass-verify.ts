@@ -31,6 +31,7 @@ import { CLICK_MARK, profile, SHOWN_MARK } from "./profile.ts"
 import { baseline, compare, stamped } from "./baseline.ts"
 import { bench } from "./bench.ts"
 import { devBaseline } from "./devStartup.ts"
+import { runSteps } from "./steps.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import {
   DEMO_SCENARIOS,
@@ -311,24 +312,6 @@ const openWindow = async (run: RunState) =>
   (await tryOpenWindow(run)) ?? fail(`no Glass window at ${RENDERER_URL}; run doctor`)
 
 const PANE_COMMANDS = ["snapshot", "click", "type"]
-
-const STEP_COMMANDS = [
-  "click",
-  "hover",
-  "js-click",
-  "type",
-  "press",
-  "scroll",
-  "paste-image",
-  "wait",
-  "text",
-  "snapshot",
-  "screenshot",
-  "seeded",
-  "choose-folder",
-  "fake-github",
-  "fake-model",
-]
 
 const openPane = async (run: RunState) => {
   const target =
@@ -1254,16 +1237,6 @@ const trace = (run: RunState, seconds: number, out: string | undefined) => {
   return record({ spansFile, outFile, seconds })
 }
 
-const QUOTED = /"([^"]*)"|'([^']*)'/g
-
-const stepArgs = (step: string) => {
-  if (/["']/.test(step.replace(QUOTED, ""))) fail(`unclosed quote in: ${step}`)
-
-  return Array.from(step.matchAll(/(?:[^\s"']|"[^"]*"|'[^']*')+/g), ([word]) =>
-    word.replace(QUOTED, (_, double?: string, single?: string) => double ?? single ?? ""),
-  )
-}
-
 const saveSnapshot = async (run: RunState, page: Cdp, name: string) => {
   const tree = formatAxTree(await axTree(page))
   const file = join(evidenceDir(run), `${name}.aria.txt`)
@@ -1301,37 +1274,6 @@ const captureFailure = async (run: RunState) => {
   return captures.map((capture) =>
     capture.status === "fulfilled" ? capture.value : `capture failed: ${capture.reason}`,
   )
-}
-
-const runSteps = async (run: RunState, source: string) => {
-  const steps = readFileSync(source === "-" ? 0 : source, "utf8")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "" && !line.startsWith("#"))
-    .map((line) => ({ line, args: stepArgs(line) }))
-
-  if (steps.length === 0) fail("run needs at least one step")
-  const unknown = steps.find(({ args }) => !STEP_COMMANDS.includes(args[0] ?? ""))
-
-  if (unknown) fail(`run can't take "${unknown.line}"; it takes ${STEP_COMMANDS.join(", ")}`)
-
-  for (const [index, { line, args }] of steps.entries()) {
-    console.log(`> ${line}`)
-
-    try {
-      await main([...args, "--run", run.id])
-    } catch (error) {
-      const reason = Predicate.isError(error) ? error.message : String(error)
-      fail(
-        [
-          `step ${index + 1} of ${steps.length} failed, so the rest did not run: ${reason}`,
-          ...(await captureFailure(run)),
-        ].join("\n  "),
-      )
-    }
-  }
-
-  console.log(`All ${steps.length} steps passed`)
 }
 
 const main = async (args: Array<string>): Promise<void> => {
@@ -1490,8 +1432,16 @@ const main = async (args: Array<string>): Promise<void> => {
       return quitOnly(run)
     case "launch-again":
       return launchAgain(run)
-    case "run":
-      return runSteps(run, arg ?? fail("run needs a file of steps, or - to read them from stdin"))
+    case "run": {
+      const source = arg ?? fail("run needs a file of steps, or - to read them from stdin")
+
+      return runSteps(
+        readFileSync(source === "-" ? 0 : source, "utf8"),
+        (step) => main([...step, "--run", run.id]),
+        () => captureFailure(run),
+      )
+    }
+
     case "seeded": {
       const services = run.services ?? fail("seeded requires a demo launched with --demo")
 
