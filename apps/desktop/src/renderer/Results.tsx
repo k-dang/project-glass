@@ -435,7 +435,13 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
       <FailingChecks threadId={thread.id} />
       <div className="flex flex-wrap items-center gap-1.5">
         <OpenPullRequest threadId={thread.id} />
-        {!looked && <LooksGood onLooked={markLooked} />}
+        {looked ? (
+          <Button variant="outline" size="xs" onClick={() => setUnfolded(false)}>
+            Hide result
+          </Button>
+        ) : (
+          <LooksGood onLooked={markLooked} />
+        )}
       </div>
     </article>
   )
