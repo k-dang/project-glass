@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite-plus"
 import type { Rolldown, UserConfig } from "vite-plus/pack"
 import { reportBuild } from "../../scripts/reportBuild"
+import { BalancedSequencer } from "../../scripts/testSequencer"
 import { workerCap } from "../../scripts/testWorkers"
 
 const devBuild = process.env["GLASS_DESKTOP_OUT_DIR"]
@@ -84,6 +85,6 @@ export default defineConfig({
     testTimeout: 30_000,
     execArgv: ["--max-old-space-size=384"],
     ...workerCap,
-    sequence: { shuffle: true },
+    sequence: { shuffle: true, sequencer: BalancedSequencer },
   },
 })
