@@ -8,7 +8,7 @@ import {
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, type Equivalence, Match, Predicate } from "effect"
-import { Bot, Brain, CircleX, Layers, Wrench } from "lucide-react"
+import { Bot, Brain, Layers, Wrench } from "lucide-react"
 import { type ComponentProps, memo, type ReactNode, use, useContext, useState } from "react"
 import {
   type Components,
@@ -55,7 +55,7 @@ import {
 } from "./ThreadFiles"
 import { Visualization } from "./Visualization"
 import { PlanInChat, plannedIssueOf } from "./Plan"
-import { BackgroundWorkEndedLines } from "./BackgroundWorkEnded"
+import { BackgroundReply } from "./BackgroundWorkEnded"
 import {
   BackgroundToolCalls,
   callStatus,
@@ -128,13 +128,22 @@ const nestParts = (parts: ReadonlyArray<TurnPart>): ReadonlyArray<NestedPart> =>
       return [{ part, index, nested: id !== null && byParent.has(id) ? under(id) : NOTHING_NESTED }]
     })
 
-  const items = under(null)
-  const end = items.findIndex(({ part }) => Predicate.isTagged(part, "BackgroundReply"))
-  const reply = items[end]
+  const items: Array<NestedPart> = []
 
-  return reply === undefined
-    ? items
-    : [{ ...reply, nested: items.slice(0, end) }, ...items.slice(end + 1)]
+  for (const item of under(null)) {
+    const { part, index } = item
+
+    if (!Predicate.isTagged(part, "BackgroundReply")) {
+      items.push(item)
+      continue
+    }
+
+    const before = items.filter((other) => other.index < index - part.partCount).length
+
+    items.push({ ...item, nested: items.splice(before) })
+  }
+
+  return items
 }
 
 type GroupKind = "steps" | "subagents"
@@ -569,24 +578,9 @@ export const PartView = memo(
         PermissionRequest: (request) => <RequestCard part={request} />,
         Question: (question) => <RequestCard part={question} />,
         BackgroundReply: ({ work, failure }) => (
-          <section aria-label="Reply to background work" className="flex flex-col gap-2">
-            <Trace>
-              <BackgroundWorkEndedLines work={work} />
-            </Trace>
-            <div className="flex flex-col gap-4 border-l pl-3">
-              <GroupedParts items={props.nested} streaming={false} />
-              {failure !== null && (
-                <Trace>
-                  <TraceLine status="error" className="items-start">
-                    <TraceIcon className="mt-0.5">
-                      <CircleX />
-                    </TraceIcon>
-                    <span className="min-w-0 whitespace-normal">{failure}</span>
-                  </TraceLine>
-                </Trace>
-              )}
-            </div>
-          </section>
+          <BackgroundReply work={work} failure={failure}>
+            <GroupedParts items={props.nested} streaming={false} />
+          </BackgroundReply>
         ),
       }),
     )

@@ -468,11 +468,12 @@ export const QuestionPart = Schema.TaggedStruct("Question", {
 export const SteerPart = Schema.TaggedStruct("Steer", MessageWithContext.fields)
 
 export const BackgroundReplyPart = Schema.TaggedStruct("BackgroundReply", {
+  partCount: Schema.Int,
   work: Schema.Array(BackgroundWork),
   failure: Schema.NullOr(Schema.String),
 }).annotate({
   description:
-    "Ends what the agent wrote about finished background work before it took in this Turn's message: the parts before this one are that reply.",
+    "Ends what the agent wrote about finished background work before it took in this Turn's message: the partCount parts right before this one are that reply.",
 })
 
 export const backgroundReplyText = ({ failure }: typeof BackgroundReplyPart.Type) =>

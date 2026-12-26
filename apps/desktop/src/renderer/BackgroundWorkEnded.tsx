@@ -1,7 +1,9 @@
 import type { BackgroundWork } from "@glass/contracts"
 import { Bot, SquareTerminal } from "lucide-react"
+import type { ReactNode } from "react"
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
 import {
+  Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
@@ -9,6 +11,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
+import { FailedLine } from "./FailedLine"
 import { shortLine } from "./firstLine"
 
 const backgroundKindText: Record<BackgroundWork["kind"], string> = {
@@ -52,5 +55,42 @@ function BackgroundWorkEndedLine(props: { work: BackgroundWork }) {
 }
 
 export function BackgroundWorkEndedLines(props: { work: ReadonlyArray<BackgroundWork> }) {
-  return props.work.map((work, index) => <BackgroundWorkEndedLine key={index} work={work} />)
+  return (
+    <Trace>
+      {props.work.map((work, index) => (
+        <BackgroundWorkEndedLine key={index} work={work} />
+      ))}
+    </Trace>
+  )
+}
+
+export function BackgroundReply(props: {
+  work: ReadonlyArray<BackgroundWork>
+  failure: string | null
+  children: ReactNode
+}) {
+  return (
+    <section aria-label="Reply to background work" className="flex flex-col gap-2">
+      {props.work.length === 0 ? (
+        <Trace>
+          <TraceLine>
+            <TraceIcon>
+              <SquareTerminal />
+            </TraceIcon>
+            <TraceTitle>Background work reported back</TraceTitle>
+          </TraceLine>
+        </Trace>
+      ) : (
+        <BackgroundWorkEndedLines work={props.work} />
+      )}
+      <div className="flex flex-col gap-4 border-l pl-3">
+        {props.children}
+        {props.failure !== null && (
+          <Trace>
+            <FailedLine>{props.failure}</FailedLine>
+          </Trace>
+        )}
+      </div>
+    </section>
+  )
 }

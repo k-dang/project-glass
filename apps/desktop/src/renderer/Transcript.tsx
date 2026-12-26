@@ -53,6 +53,7 @@ import { UpdateMessage, subjectText } from "./UpdateMessage"
 import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
 import { type RailTurn, TurnRail } from "./TurnRail"
+import { FailedLine } from "./FailedLine"
 import { firstLine } from "./firstLine"
 import { BackgroundWorkEndedLines, backgroundWorkText } from "./BackgroundWorkEnded"
 import { SetupLine } from "./SetupLine"
@@ -210,25 +211,26 @@ const chainsOf = (turns: ReadonlyArray<Turn>) =>
     return chains
   }, [])
 
-const inBackgroundReply = ({ parts }: Turn, index: number) =>
-  index <= parts.findIndex(Predicate.isTagged("BackgroundReply"))
+const backgroundReplyParts = ({ parts }: Turn) =>
+  parts.flatMap((part, end) =>
+    Predicate.isTagged(part, "BackgroundReply") ? parts.slice(end - part.partCount, end + 1) : [],
+  )
 
 const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
-  const isStep = (part: TurnPart) =>
-    Predicate.isTagged(part, "Thinking") || (Predicate.isTagged(part, "ToolCall") && !isShown(part))
+  const inBackgroundReply = new Set(turns.flatMap(backgroundReplyParts))
 
-  if (
-    !turns.some((turn) =>
-      turn.parts.some((part, index) => isStep(part) && !inBackgroundReply(turn, index)),
-    )
-  )
-    return null
+  const isStep = (part: TurnPart) =>
+    !inBackgroundReply.has(part) &&
+    (Predicate.isTagged(part, "Thinking") ||
+      (Predicate.isTagged(part, "ToolCall") && !isShown(part)))
+
+  if (!turns.some(({ parts }) => parts.some(isStep))) return null
 
   const last = Arr.lastNonEmpty(turns)
   const lastStep = last.parts.findLastIndex(isStep)
 
   const inReply = (turn: Turn, part: TurnPart, index: number) =>
-    isShown(part) || inBackgroundReply(turn, index) || (turn === last && index > lastStep)
+    isShown(part) || inBackgroundReply.has(part) || (turn === last && index > lastStep)
 
   return {
     work: turns.map((turn) => ({
@@ -343,9 +345,7 @@ function ChainedTurn(props: { turn: Turn; parts?: ReadonlyArray<TurnPart>; last:
   return (
     <>
       {Predicate.isTagged(turn.context, "BackgroundWorkEnded") && (
-        <Trace>
-          <BackgroundWorkEndedLines work={turn.context.work} />
-        </Trace>
+        <BackgroundWorkEndedLines work={turn.context.work} />
       )}
       <TurnParts parts={props.parts ?? turn.parts} streaming={turn.ended === null} />
       {!props.last && turn.ended !== null && !Predicate.isTagged(turn.ended.ending, "Done") && (
@@ -506,10 +506,7 @@ function TurnEnding(props: { ending: Ending }) {
   const { icon, status } = endingLooks[ending.look]
 
   return ending.look === "Failed" ? (
-    <TraceLine status="error" role="alert" className="items-start">
-      <TraceIcon className="mt-0.5">{icon}</TraceIcon>
-      <span className="min-w-0 whitespace-normal">{ending.title}</span>
-    </TraceLine>
+    <FailedLine>{ending.title}</FailedLine>
   ) : (
     <TraceLine status={status}>
       <TraceIcon>{icon}</TraceIcon>

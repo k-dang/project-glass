@@ -29,6 +29,7 @@ import { runningToolCall, ToolInput, toolOutput } from "./toolCalls"
 export type Input = Data.TaggedEnum<
   RequestInputs & {
     Message: { readonly message: SDKMessage }
+    MessageSent: { readonly uuid: string }
     WakeEnded: { readonly result: SDKResultMessage }
     Expired: { readonly requestId: string }
     BackgroundWorkEnded: {
@@ -49,7 +50,10 @@ export interface TurnState extends Steering {
   readonly partByBlock: ReadonlyMap<number, number>
   readonly toolCalls: ReadonlyMap<string, number>
   readonly earlierRunFailure: TurnEnding | null
-  readonly workBeforeMessage: ReadonlyArray<BackgroundWork> | null
+  readonly message: "waiting" | "taken in" | { readonly uuid: string }
+  readonly backgroundReplyFrom: number | null
+  readonly wokenBy: ReadonlyArray<BackgroundWork>
+  readonly endedDuringWake: ReadonlyArray<BackgroundWork>
   readonly wakeEnding: TurnEnding | null
 }
 
@@ -65,22 +69,28 @@ export const beginTurn = (
   turnId: string,
   sent: TurnMessage,
   at: DateTime.Utc,
-  endedWhileIdle: ReadonlyArray<BackgroundWork> = [],
+  endedWhileIdle: ReadonlyArray<BackgroundWork>,
 ): TurnState => ({
   turn: { id: turnId, ...sent, feedback: [], sentAt: at, ended: null, parts: [] },
   partByBlock: new Map(),
   toolCalls: new Map(),
   steers: [],
   earlierRunFailure: null,
-  workBeforeMessage: startedOnItsOwn(sent) ? null : endedWhileIdle,
+  message: startedOnItsOwn(sent) ? "taken in" : "waiting",
+  backgroundReplyFrom: startedOnItsOwn(sent) ? null : 0,
+  wokenBy: endedWhileIdle,
+  endedDuringWake: [],
   wakeEnding: null,
 })
 
 export const isFailure = (message: SDKMessage): message is SDKResultMessage =>
   message.type === "result" && (message.subtype !== "success" || message.is_error)
 
+export const isWakeResult = (message: SDKMessage): message is SDKResultMessage =>
+  message.type === "result" && message.origin?.kind === "task-notification"
+
 const isTaskReportWithoutModelTurn = (result: SDKResultMessage) =>
-  result.origin?.kind === "task-notification" && result.num_turns === 0 && !isFailure(result)
+  isWakeResult(result) && result.num_turns === 0 && !isStamped(result) && !isFailure(result)
 
 const endingOf = (result: SDKResultMessage): TurnEnding => {
   if (!isFailure(result)) return TurnDone.make({})
@@ -129,9 +139,6 @@ const answered = (message: SDKMessage): ReadonlyArray<string> =>
   })
 
 export const isStamped = (message: SDKMessage) => answered(message).length > 0
-
-export const isUnstampedWakeResult = (message: SDKMessage): message is SDKResultMessage =>
-  message.type === "result" && message.origin?.kind === "task-notification" && !isStamped(message)
 
 const holdsMainThreadReply = (parts: ReadonlyArray<TurnPart>) =>
   parts.some(
@@ -242,22 +249,47 @@ export const step = (
   }
 
   const takeIn = (message: SDKMessage) => {
+    if (
+      state.message === "taken in" &&
+      state.backgroundReplyFrom === null &&
+      state.steers.length === 0
+    )
+      return
+
     const stamped = answered(message)
 
     if (stamped.length === 0) return
 
-    if (beginsReply(message) && holdsMainThreadReply(state.turn.parts)) endBackgroundReply(null)
+    if (beginsReply(message)) endBackgroundReply(null)
 
-    state = { ...state, workBeforeMessage: null, wakeEnding: null }
+    const { message: own } = state
+
+    state = {
+      ...state,
+      message:
+        own !== "taken in" && own !== "waiting" && stamped.includes(own.uuid) ? "taken in" : own,
+      backgroundReplyFrom: null,
+      wakeEnding: null,
+    }
 
     showSteers(state.steers.filter(({ id }) => stamped.includes(id)))
   }
 
   const endBackgroundReply = (failure: string | null) => {
-    if (state.workBeforeMessage === null) return
+    const { backgroundReplyFrom: from, wokenBy: work, endedDuringWake } = state
 
-    addPart(BackgroundReplyPart.make({ work: state.workBeforeMessage, failure }))
-    state = { ...state, workBeforeMessage: null }
+    if (from === null) return
+
+    const reply = state.turn.parts.slice(from)
+
+    if (failure === null && !holdsMainThreadReply(reply)) return
+
+    addPart(BackgroundReplyPart.make({ partCount: reply.length, work, failure }))
+    state = { ...state, wokenBy: endedDuringWake, endedDuringWake: [] }
+  }
+
+  const waitForNextRun = () => {
+    state = { ...state, backgroundReplyFrom: state.turn.parts.length }
   }
 
   const showSteers = (taken: ReadonlyArray<Steer>) => {
@@ -273,7 +305,27 @@ export const step = (
     end(stopping ?? state.earlierRunFailure ?? state.wakeEnding)
   }
 
-  const onResult = (result: SDKResultMessage, answersOnlyWake = false) => {
+  const onWakeResult = (result: SDKResultMessage) => {
+    if (
+      stopping !== null ||
+      isTaskReportWithoutModelTurn(result) ||
+      (state.message === "taken in" && state.steers.length === 0)
+    )
+      return onResult(result)
+
+    const ending = endingOf(result)
+    const failed = Predicate.isTagged(ending, "Failed") ? ending : null
+
+    if (state.backgroundReplyFrom === null)
+      state = { ...state, earlierRunFailure: state.earlierRunFailure ?? failed }
+
+    endBackgroundReply(failed?.reason ?? null)
+    state = { ...state, wakeEnding: ending }
+
+    return waitForNextRun()
+  }
+
+  const onResult = (result: SDKResultMessage) => {
     if (stopping !== null) {
       showSteers(state.steers)
 
@@ -283,21 +335,7 @@ export const step = (
     if (isTaskReportWithoutModelTurn(result)) return undefined
 
     const ending = endingOf(result)
-
-    if (answersOnlyWake && state.workBeforeMessage !== null) {
-      endBackgroundReply(Predicate.isTagged(ending, "Failed") ? ending.reason : null)
-      state = { ...state, wakeEnding: ending }
-
-      return undefined
-    }
-
     const earlierRunFailure = state.earlierRunFailure ?? (isFailure(result) ? ending : null)
-
-    if (answersOnlyWake && (state.wakeEnding !== null || state.steers.length > 0)) {
-      state = { ...state, earlierRunFailure, wakeEnding: ending }
-
-      return undefined
-    }
 
     const consumed = result.user_message_uuids
 
@@ -310,7 +348,7 @@ export const step = (
     if (lateSteerStartsNextRun) {
       state = { ...state, earlierRunFailure }
 
-      return undefined
+      return waitForNextRun()
     }
 
     showSteers(state.steers)
@@ -400,18 +438,22 @@ export const step = (
 
       if (settled !== undefined) emit(settled)
     },
+    MessageSent: ({ uuid }) => {
+      if (state.message === "waiting") state = { ...state, message: { uuid } }
+    },
     WakeEnded: ({ result }) => {
-      onResult(result, true)
+      takeIn(result)
+      onWakeResult(result)
     },
     BackgroundWorkEnded: ({ work, wakesMainAgent }) => {
       endedToolCall(input).forEach(emit)
 
-      if (
-        wakesMainAgent &&
-        state.workBeforeMessage !== null &&
-        !holdsMainThreadReply(state.turn.parts)
-      )
-        state = { ...state, workBeforeMessage: [...state.workBeforeMessage, work] }
+      if (!wakesMainAgent || state.message === "taken in") return
+
+      state =
+        state.wokenBy.length === 0
+          ? { ...state, wokenBy: [work] }
+          : { ...state, endedDuringWake: [...state.endedDuringWake, work] }
     },
     Exited: () => {
       showSteers(state.steers)

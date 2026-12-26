@@ -46,7 +46,7 @@ Synced with the code at commit `511cf9bb`. Before you trust a result, run `git d
 | `ClaudeCancels` | `interruptAll` in `claudeAdapter.ts`, the adapter's `cancel` |
 | `StopReceipt`, `HandedBackCompletes` | `handBack` in `turnLoop.ts` and `advance` (`Drop`) in `turnPhase.ts`, in the forked fiber for either stop, whose `onExit` then completes `handedBack`; `stop` in `turnLoop.ts` awaiting it |
 | `GlassGivesUp`, `HandlerInterrupted`, `GlassGetsReply`, `YouStopEndedTurn` | `stop`, `stopHost` and `stopOn` in `ThreadTurns.ts` (`boundHostCall` in `apps/server/src/hostControl.ts`), then `advance` with `notOnHost` in `apps/server/src/Transcripts.ts` when `StopTurn` answers false or fails; `stop` in `turnLoop.ts` answering false for a Turn it no longer holds |
-| `AgentEndsTurn` | `onResult`, `onIdle` and `Exited` in `claudeTurn.ts`; `advance` (`Take`, `Exit`) in `turnPhase.ts` |
+| `AgentEndsTurn` | `onResult`, `onWakeResult`, `onIdle` and `Exited` in `claudeTurn.ts`; `advance` (`Take`, `Exit`) in `turnPhase.ts` |
 | `EndReported` | `settle` in `turnLoop.ts` awaiting `handedBack` for the `TurnEnded` and carrying it as `steersNotTakenIn` |
 | `GlassAppliesEnd`, `GlassAppliesEndAgain`, `SaveEnd` | `save` and `writeEnded` in `Transcripts.ts` (`hostEnded` through `stepTurn` in `apps/server/src/turnState.ts`, then `turnEnded` with `requeued`; for a Turn already ended in Glass, the `handBackSteers` effect and a `prepend`) |
 | `JournalFills`, `JournalDrains` | `append` and `acknowledge` in `Journal.ts` |

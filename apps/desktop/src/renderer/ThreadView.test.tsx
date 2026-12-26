@@ -1996,6 +1996,7 @@ it("sets the reply to background work apart from the answer to the message", asy
         parts: [
           TextPart.make({ text: "The tests are back." }),
           BackgroundReplyPart.make({
+            partCount: 1,
             work: [{ kind: "command", description: "pnpm test", outcome: "completed" }],
             failure: null,
           }),
