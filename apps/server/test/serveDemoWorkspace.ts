@@ -1,6 +1,6 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { GlassRpcs, localPlace, TOKEN_PARAM } from "@glass/contracts"
-import { Effect, Predicate, Schema } from "effect"
+import { Cause, Effect, Predicate, Schema } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { connectRpcClient } from "../src/rpcSocket"
@@ -77,9 +77,12 @@ const start = Effect.gen(function* () {
   if (process.argv[3] === "permission") {
     yield* permission.pipe(
       Effect.map((report) => markDemoSeeded(data, report)),
-      Effect.catchCause(() =>
+      Effect.catchCause((cause) =>
         Effect.sync(() =>
-          markDemoFailed(data, "Claude Code did not reach a waiting Permission request."),
+          markDemoFailed(
+            data,
+            `Claude Code did not reach a waiting Permission request.\n${Cause.pretty(cause)}`,
+          ),
         ),
       ),
     )

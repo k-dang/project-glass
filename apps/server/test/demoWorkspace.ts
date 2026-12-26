@@ -1,7 +1,8 @@
 import { type ChildProcess, fork } from "node:child_process"
-import { closeSync, mkdirSync, openSync } from "node:fs"
+import { closeSync, fstatSync, mkdirSync, openSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { tmpdir } from "node:os"
+import * as Predicate from "effect/Predicate"
 import { DEMO_MINUTES, type WorkspaceScenario } from "./demoHome.ts"
 
 const PASSED_THROUGH = [
@@ -42,6 +43,15 @@ const demoEnvironment = (home: string) => ({
   GIT_ALLOW_PROTOCOL: "file:http",
 })
 
+const lastWords = (logFile: string, from: number) =>
+  readFileSync(logFile)
+    .subarray(from)
+    .toString("utf8")
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== "" && !line.startsWith('{"at":'))
+    .slice(-30)
+    .join("\n")
+
 export const startDemoWorkspace = async (
   home: string,
   scenario: WorkspaceScenario,
@@ -68,6 +78,7 @@ export const startDemoWorkspace = async (
   mkdirSync(dirname(logFile), { recursive: true })
   console.log(`Starting local demo services; log: ${logFile}`)
   const log = openSync(logFile, "a")
+  const logStart = fstatSync(log).size
 
   let child: ChildProcess
 
@@ -97,12 +108,26 @@ export const startDemoWorkspace = async (
     process.on("SIGTERM", interrupt)
   }
 
-  const timer = setTimeout(interrupt, everyday ? DEMO_MINUTES * 60_000 : 60_000)
+  const minutes = everyday ? DEMO_MINUTES : 1
+  let timedOut = false
+
+  const timer = setTimeout(() => {
+    timedOut = true
+    interrupt()
+  }, minutes * 60_000)
 
   try {
     const message = await new Promise<unknown>((resolve, reject) => {
       child.once("error", reject)
-      child.once("exit", () => reject(new Error("Local demo services stopped before startup")))
+      child.once("exit", (code, killedBy) =>
+        reject(
+          new Error(
+            timedOut
+              ? `it wasn't ready after ${minutes} min`
+              : `its services stopped with ${killedBy ?? `exit code ${code}`}`,
+          ),
+        ),
+      )
       child.once("message", resolve)
     })
 
@@ -123,13 +148,18 @@ export const startDemoWorkspace = async (
     signal?.throwIfAborted()
 
     if (child.killed || child.exitCode !== null || child.signalCode !== null)
-      throw new Error("Local demo services stopped during startup")
+      throw new Error("its services stopped during startup")
 
     return { child, closed, env: { ...env, ...environment } }
   } catch (error) {
     child.kill()
     await closed
-    throw new Error(`Could not start the ${scenario} demo. See ${logFile}`, { cause: error })
+    const reason = Predicate.isError(error) ? error.message : String(error)
+
+    throw new Error(
+      `Could not start the ${scenario} demo: ${reason}. See ${logFile}\n${lastWords(logFile, logStart)}`,
+      { cause: error },
+    )
   } finally {
     clearTimeout(timer)
     process.off("SIGINT", interrupt)

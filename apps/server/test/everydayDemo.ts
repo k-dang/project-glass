@@ -374,6 +374,7 @@ const everydayDemo = Effect.fnUntraced(function* ({
 
 export const runEveryday = (launcher: ReturnType<typeof followLauncher>) =>
   everydayDemo(launcher).pipe(
+    Effect.tapCause((cause) => Effect.sync(() => console.error(Cause.pretty(cause)))),
     Effect.provide(NodeSocket.layerWebSocketConstructor),
     Effect.provide(EventLoopStalls),
     Effect.scoped,
