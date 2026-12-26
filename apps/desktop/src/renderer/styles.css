@@ -438,6 +438,12 @@
   @apply mx-auto w-full max-w-4xl px-6;
 }
 
+/* Display utilities override Chromium's default for closed popovers. Once a popup
+   leaves the top layer, it must not add scrollbars to its containing block. */
+[popover]:not(:popover-open) {
+  display: none;
+}
+
 @utility popup-motion {
   transition:
     opacity 150ms var(--ease-out),
