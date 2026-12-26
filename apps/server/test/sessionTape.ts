@@ -131,6 +131,8 @@ const personal =
 
 const machine = /^pid$|^output_style$|^baseUrl$|^powershell_path$/
 
+const repeated = /^toolsAdded$|^messages$/
+
 const usage = /usage|^total_cost_usd$|^estimated_tokens(?:_delta)?$|^first_request_input_tokens$/i
 
 const mapJson = (value: Json, change: (inner: Json, field: string) => Json): Json =>
@@ -177,7 +179,7 @@ const machineEntries = (field: string, value: Json) => {
 }
 
 export const redactSession = (value: Json, field = ""): Json =>
-  personal.test(field) || machine.test(field)
+  personal.test(field) || machine.test(field) || repeated.test(field)
     ? value === null
       ? null
       : "<redacted>"
