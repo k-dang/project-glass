@@ -9,7 +9,15 @@ export class GitFailed extends Schema.TaggedError<GitFailed>()("GitFailed", {
   args: Schema.Array(Schema.String),
   code: Schema.NullOr(Schema.Int),
   stderr: Schema.String,
-}) {}
+}) {
+  override get message() {
+    const command = `git ${this.args.join(" ")}`
+
+    return this.code === null
+      ? `${command} didn't run`
+      : `${command} exited with code ${this.code}: ${this.stderr.trim()}`
+  }
+}
 
 const collect = (stream: Stream.Stream<Uint8Array, unknown>) =>
   stream.pipe(

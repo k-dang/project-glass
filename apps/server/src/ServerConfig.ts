@@ -1,6 +1,7 @@
-import { Config, Context, Effect, Layer, type Redacted } from "effect"
+import { Config, Context, Effect, Layer, Redacted } from "effect"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { hideFromLog } from "./logSecrets"
 import { bundledEntry } from "./processes"
 
 export const Deadlines = Context.Reference<{
@@ -38,6 +39,7 @@ export class ServerConfig extends Context.Service<
     Effect.gen(function* () {
       const port = yield* Config.Int("GLASS_PORT")
       const token = yield* Config.Redacted("GLASS_TOKEN")
+      hideFromLog(Redacted.value(token))
 
       const gitRemote = yield* Config.String("GLASS_GIT_REMOTE").pipe(
         Config.withDefault("https://github.com"),

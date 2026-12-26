@@ -35,14 +35,12 @@ export const trackSession = (ownedSessions: Set<string>) =>
     }),
   )
 
-export const mcpProtocol = McpProtocol.v2025_11_25
-
 export const glassMcpHttp = () =>
   McpServer.layerHttp({
     name: "glass",
     version: "1.0.0",
     path: MCP_PATH,
-    protocols: [mcpProtocol],
+    protocols: [McpProtocol.v2025_11_25],
     allowedOrigins: [],
     allowSessionTermination: true,
   })

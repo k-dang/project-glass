@@ -83,8 +83,7 @@ export const dogfoodReportWriter = (reports: string) => {
 
   return {
     record: async (capture: Capture): Promise<string> => {
-      const [{ captureBackendLog }, backendLog, settings] = await Promise.all([
-        import("./backendIo"),
+      const [backendLog, settings] = await Promise.all([
         readIfPresent(capture.backendLogPath),
         readIfPresent(capture.settingsPath),
       ])
@@ -97,7 +96,7 @@ export const dogfoodReportWriter = (reports: string) => {
         recorded: { recordedAt: capture.now.toISOString(), glassCommit: capture.glassCommit },
         files: [
           ["screenshot.png", capture.screenshot],
-          ["backend.log", captureBackendLog(backendLog)],
+          ["backend.log", backendLog],
           ["settings.json", settings],
         ],
       }

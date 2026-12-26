@@ -63,8 +63,8 @@ it.effect("finds and reads a folder's files by kind, refusing paths that leave i
 
     assert.include(failed.message, "private-note.md")
     assert.lengthOf(lines, 1)
-    assert.include(lines[0], "Couldn't read a file in the Thread's folder.")
-    assert.notInclude(lines[0], "private-note.md")
+    assert.include(lines[0], "Couldn't read private-note.md in the Thread's folder.")
+    assert.include(lines[0], "ENOENT")
 
     for (const path of [
       "../" + basename(outside) + "/secret.txt",

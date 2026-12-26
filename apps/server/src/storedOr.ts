@@ -1,7 +1,6 @@
 import { Effect, type PlatformError, Predicate, type Schema } from "effect"
 import type { SqlError } from "effect/sql"
-import { warnStorage } from "./diagnosticLog"
-import type { LiteralText } from "./unitFields"
+import { warn } from "./diagnosticLog"
 
 export type StorageCause = SqlError.SqlError | Schema.SchemaError | PlatformError.PlatformError
 
@@ -16,12 +15,12 @@ export type Stored<F> = ReturnType<typeof storedOr<F>>
 
 export const storedOr =
   <F>(failure: () => F) =>
-  <const Action extends string>(what: Action & LiteralText<NoInfer<Action>>) =>
+  (what: string) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
       Effect.catch((cause): Effect.Effect<never, F | Exclude<E, StorageCause>> =>
         isOther(cause)
           ? Effect.fail(cause)
-          : warnStorage<Action>(what, cause).pipe(Effect.andThen(Effect.fail(failure()))),
+          : warn(`Couldn't ${what}`, cause).pipe(Effect.andThen(Effect.fail(failure()))),
       ),
     )

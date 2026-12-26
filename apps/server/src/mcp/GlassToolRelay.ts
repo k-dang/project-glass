@@ -91,8 +91,6 @@ export class GlassToolRelay extends Context.Service<
 
           if (registration === undefined) return failedToolCall(`Tool '${call.name}' not found`)
 
-          yield* annotateUnit({ tool: registration.tool.name, caller_id: call.threadId })
-
           const result = yield* registration.handle(call.arguments).pipe(
             Effect.provideService(
               McpCaller,
@@ -133,7 +131,7 @@ export class GlassToolRelay extends Context.Service<
             yield* annotateUnit({ tool_failed: result.isError === true })
 
             return result
-          }).pipe(withUnit("GlassToolRelay.answer")),
+          }).pipe(withUnit("GlassToolRelay.answer", { tool: call.name, caller_id: call.threadId })),
       })
     }),
   )

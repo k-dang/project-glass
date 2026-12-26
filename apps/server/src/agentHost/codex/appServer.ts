@@ -185,7 +185,7 @@ export const startCodexAppServer = Effect.fnUntraced(function* (options: CodexAp
     const decoded = decodeServerRequest({ method, params })
 
     if (Exit.isFailure(decoded))
-      return warn("Codex sent a request Glass can't read", decoded.cause).pipe(
+      return warn(`Codex sent a ${method} request Glass can't read`, decoded.cause).pipe(
         Effect.andThen(respond(id, Effect.fail({ code: -32602, message: "Invalid params" }))),
       )
 
@@ -199,7 +199,7 @@ export const startCodexAppServer = Effect.fnUntraced(function* (options: CodexAp
 
     return Exit.isSuccess(decoded)
       ? options.deliver(decoded.value)
-      : warn("Codex sent a notification Glass can't read", decoded.cause)
+      : warn(`Codex sent a ${method} notification Glass can't read`, decoded.cause)
   }
 
   const settle = (id: number | string, outcome: Exit.Exit<Schema.Json, CodexRequestFailed>) => {
@@ -217,7 +217,7 @@ export const startCodexAppServer = Effect.fnUntraced(function* (options: CodexAp
   const route = (line: string) =>
     Option.match(decodeIncoming(line), {
       onNone: () =>
-        line.trim() === "" ? Effect.void : warn("Codex wrote a line Glass can't read"),
+        line.trim() === "" ? Effect.void : warn("Codex wrote a line Glass can't read", line),
       onSome: (record) => {
         if ("method" in record)
           return "id" in record
@@ -299,7 +299,7 @@ export const startCodexAppServer = Effect.fnUntraced(function* (options: CodexAp
       )
 
       return yield* Schema.decodeUnknownEffect(requestResults[method])(result).pipe(
-        Effect.tapError((error) => warn("Codex answered unexpectedly", error)),
+        Effect.tapError((error) => warn(`Codex answered ${method} unexpectedly`, error)),
         Effect.mapError(
           () =>
             new CodexRequestFailed({ method, message: `Codex answered ${method} unexpectedly` }),

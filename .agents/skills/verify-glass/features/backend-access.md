@@ -32,6 +32,6 @@ Preconditions:
 
 ## Gotchas
 
-- Each request writes a JSON unit with its method, matched route template and status. Check that `backend.log` has no `url.full`, `url.query`, user agent or request header values. Send a second query parameter and a user agent with a private marker and confirm both that marker and `verify-secret` occur zero times. OTLP spans have their own token redaction.
+- Each request writes a JSON unit with its method, matched route template and status. Check that `backend.log` has no `url.full`, `url.query`, user agent or request header values. Send a second query parameter and a user agent with a private marker and confirm that marker occurs zero times. A request that fails also logs its error, whose message can name the URL with `<hidden>` in place of the token, so `verify-secret` occurs zero times in every line. OTLP spans have their own token redaction.
 - `access-rpc` from a script needs an Effect RPC client; `apps/server/test/harness.ts` shows the shape. The desktop recipe in [GitHub connection](./github-connection.md) exercises it through the real renderer.
 - Kill the PID you started, never `node` by name.

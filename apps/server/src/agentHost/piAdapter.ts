@@ -101,7 +101,7 @@ const inScope = (models: ReadonlyArray<PiModel>) =>
   Effect.tryPromise(async () => {
     const patterns = SettingsManager.create(homedir()).getEnabledModels() ?? []
 
-    if (patterns.length === 0) return { scoped: [], warned: false }
+    if (patterns.length === 0) return { scoped: [], warnings: [] }
 
     // SAFETY: pi-coding-agent 1.5.2's resolver reads only getAvailable() and each model's provider, id, name, and type; piAdapter.integration.test.ts catches a bump that reads more.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment -- See SAFETY above.
@@ -113,10 +113,14 @@ const inScope = (models: ReadonlyArray<PiModel>) =>
         ({ model }) =>
           models.find(({ provider, id }) => provider === model.provider && id === model.id) ?? [],
       ),
-      warned: scope.diagnostics.length > 0,
+      warnings: scope.diagnostics.map(({ message }) => message),
     }
   }).pipe(
-    Effect.tap(({ warned }) => (warned ? warn("pi reported a model scope warning") : Effect.void)),
+    Effect.tap(({ warnings }) =>
+      warnings.length === 0
+        ? Effect.void
+        : warn("pi reported a model scope warning", warnings.join("\n")),
+    ),
     Effect.map(({ scoped }) => scoped),
     Effect.tapError((error) => warn("pi's model scope could not be read", error)),
     Effect.orElseSucceed((): ReadonlyArray<PiModel> => []),
@@ -137,11 +141,11 @@ const stoppedOn = (error: string | PiStopped) =>
     message: stoppedReason(Predicate.isTagged(error, "PiStopped") ? error.lastError : null),
   })
 
-const refused = (what: "model" | "effort") =>
-  warn(`pi refused a ${what}`).pipe(Effect.andThen(Effect.fail(couldNotSwitch("pi", what))))
+const refused = (what: "model" | "effort", error: string) =>
+  warn(`pi refused a ${what}`, error).pipe(Effect.andThen(Effect.fail(couldNotSwitch("pi", what))))
 
 const switchFailed = (what: "model" | "effort") => (error: string | PiStopped) =>
-  Predicate.isTagged(error, "PiStopped") ? Effect.fail(stoppedOn(error)) : refused(what)
+  Predicate.isTagged(error, "PiStopped") ? Effect.fail(stoppedOn(error)) : refused(what, error)
 
 const flagFile = (flag: string, name: string, source: string) =>
   storedFile(piFilesFolder, name, source).pipe(Effect.map((path) => [flag, path]))
@@ -248,7 +252,7 @@ const dialogReply = (method: string, settled: RequestPart): DialogReply => {
 
 const logProviderError = (event: PiEvent) =>
   event.type === "message_end" && event.message.stopReason === "error"
-    ? warn("pi's model provider returned an error")
+    ? warn("pi's model provider returned an error", event.message.errorMessage)
     : Effect.void
 
 const refusedUnlessStopped = (
@@ -544,7 +548,7 @@ export const piAdapter = (command: string) =>
       const choose = Effect.fnUntraced(function* ({ model, effort }: TurnSettings) {
         const target = model === null ? startingModel : parsePiModelId(model)
 
-        if (model !== null && target === undefined) return yield* refused("model")
+        if (model !== null && target === undefined) return yield* refused("model", model)
 
         if (target != null)
           yield* rpc

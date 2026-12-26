@@ -239,7 +239,7 @@ it.live("reports a runner failure", () =>
 const TourUnit = Schema.Struct({
   event: Schema.Literal("Tour"),
   outcome: Schema.String,
-  error: Schema.Struct({ tag: Schema.String, reason: Schema.String }),
+  error: Schema.Struct({ tag: Schema.String, message: Schema.String, reason: Schema.String }),
   pr: Schema.String,
   head: Schema.String,
   harness: Schema.String,
@@ -274,7 +274,8 @@ it.live(
         head: revision.head,
         harness: "claude-code",
       })
-      assert.deepStrictEqual(tour.error, { tag: "TourFailure", reason: "unusable-output" })
+      assert.include(tour.error, { tag: "TourFailure", reason: "unusable-output" })
+      assert.include(tour.error.message, "no usable Chapters")
       assert.isTrue(lines.some((line) => line.includes('"http.route":"/rpc"')))
       assert.isFalse(lines.some((line) => line.includes('"url.full"')))
       assert.isFalse(lines.some((line) => line.includes(LAUNCH_TOKEN)))

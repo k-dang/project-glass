@@ -9,8 +9,8 @@ import { REMOUNT_LIMIT, useMountWatch, useRendererEvents } from "./rendererEvent
 
 afterEach(cleanup)
 
-function Watched(props: { component: typeof Remounting.Type.component; id: string }) {
-  useMountWatch(props.component, props.id)
+function Watched(props: { threadId: string }) {
+  useMountWatch("Watched", props.threadId)
 
   return null
 }
@@ -42,48 +42,40 @@ const mountReporter = () => {
 it("reports a view that keeps remounting, once, with its key", async () => {
   const reported = mountReporter()
 
-  const cases = [
-    { component: "OpenThread", id: "00000001-0000-4000-8000-000000000000", valid: true },
-    { component: "PullRequestPage", id: "Octo-Org/hello-world#1", valid: true },
-    { component: "PullRequestPage", id: "private_token/repo#0", valid: false },
-    { component: "PullRequestPage", id: "https://github.com/o/r/pull/3?secret", valid: false },
-  ] as const
+  for (let mount = 0; mount < REMOUNT_LIMIT * 1.5; mount++)
+    render(<Watched threadId="thread-1" />).unmount()
 
-  for (const { component, id } of cases)
-    for (let mount = 0; mount < REMOUNT_LIMIT * 1.5; mount++)
-      render(<Watched component={component} id={id} />).unmount()
-
-  expect(await reported()).toEqual(
-    cases.map(({ component, id, valid }) =>
-      Remounting.make({ component, key: valid ? id : null, mounts: REMOUNT_LIMIT, windowMs: 5000 }),
-    ),
-  )
-})
-
-it("reports the kind and location of a failure without sending what was thrown", async () => {
-  const reported = mountReporter()
-  const error = new TypeError("private prompt", { cause: new Error("private credential") })
-  error.name = "private model reply"
-  error.stack = "private path"
-
-  window.dispatchEvent(
-    new ErrorEvent("error", {
-      error,
-      message: "private message",
-      filename: "private filename",
-      lineno: 42,
-      colno: 7,
-    }),
-  )
-
-  window.dispatchEvent(
-    Object.assign(new Event("unhandledrejection"), {
-      reason: "private rejection",
-    }),
-  )
+  render(<Watched threadId="thread-2" />)
 
   expect(await reported()).toEqual([
-    RendererError.make({ kind: "error", name: "TypeError", line: 42, column: 7 }),
-    RendererError.make({ kind: "unhandledrejection", name: "NotAnError" }),
+    Remounting.make({
+      component: "Watched",
+      key: "thread-1",
+      mounts: REMOUNT_LIMIT,
+      windowMs: 5000,
+    }),
+  ])
+})
+
+it("reports the name, message and stack of what the renderer throws", async () => {
+  const reported = mountReporter()
+  const error = new TypeError("x is undefined")
+
+  window.dispatchEvent(new ErrorEvent("error", { error, message: "Uncaught TypeError" }))
+  window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: "gone" }))
+
+  expect(await reported()).toEqual([
+    RendererError.make({
+      kind: "error",
+      name: "TypeError",
+      message: "x is undefined",
+      stack: error.stack ?? null,
+    }),
+    RendererError.make({
+      kind: "unhandledrejection",
+      name: "NotAnError",
+      message: '"gone"',
+      stack: null,
+    }),
   ])
 })

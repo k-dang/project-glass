@@ -1,6 +1,5 @@
 import {
   BackendDiagnostic,
-  DIAGNOSTIC_FORMAT,
   RPC_PATH,
   SANDBOX_TUNNEL_PATH,
   THREAD_FILES_PATH,
@@ -74,7 +73,8 @@ export const launchBackend = Effect.fn("launchBackend")(function* (options: {
 }) {
   const port = yield* Effect.tryPromise({
     try: () => lastBoundPortOrFree(options.dataDirectory),
-    catch: () => new BackendError({ message: "Couldn't prepare the backend port" }),
+    catch: (cause) =>
+      new BackendError({ message: `Couldn't prepare the backend port: ${String(cause)}` }),
   })
 
   const token = randomBytes(32).toString("base64url")
@@ -176,7 +176,6 @@ const superviseBackend = Effect.fn("superviseBackend")(function* ({
           ...launch,
           level,
           message,
-          format: DIAGNOSTIC_FORMAT,
         }),
       ),
     )

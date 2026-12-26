@@ -13,6 +13,7 @@ import {
   Stream,
 } from "effect"
 import { McpSchema, McpServer } from "effect/ai"
+import { hideFromLog } from "../logSecrets"
 import { digest, MCP_PATH } from "../mcp/mcpHttp"
 import { WriteLock } from "../writeLock"
 import { Journal } from "./Journal"
@@ -201,6 +202,7 @@ export class HostGlassTools extends Context.Service<
           Effect.acquireRelease(
             Effect.sync(() => {
               const bearer = newHostToken()
+              hideFromLog(bearer)
 
               credentials.set(digest(bearer), {
                 ...thread,

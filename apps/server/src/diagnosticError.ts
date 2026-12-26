@@ -1,87 +1,57 @@
-import * as Contracts from "@glass/contracts"
-import { Cause, Option, Predicate, Schema } from "effect"
-import { constants } from "node:os"
-
-const publicErrors = Object.entries(Contracts).flatMap(([name, definition]) =>
-  Predicate.isFunction(definition) && Predicate.isError(definition.prototype) ? [name] : [],
-)
-
-const tags = new Set<string>([
-  ...publicErrors,
-  "AgentFailure",
-  "AlreadyWaiting",
-  "ChangesFailed",
-  "CheckInRefused",
-  "CheckoutFailure",
-  "CheckoutRunFailure",
-  "CodexNotInstalled",
-  "CodexRequestFailed",
-  "CodexStopped",
-  "CommentGone",
-  "ConfigError",
-  "DocError",
-  "GitFailed",
-  "GitHubRequestPaused",
-  "GlassToolFailure",
-  "HostReplaced",
-  "HostThreadError",
-  "HttpClientError",
-  "HttpServerError",
-  "IncompatibleHost",
-  "MissingLogin",
-  "NoCapacity",
-  "OAuthPageError",
-  "OAuthRedirectError",
-  "OAuthRegistrationError",
-  "OAuthTokenError",
-  "PiStopped",
-  "PlatformError",
-  "ReattachTimedOut",
-  "RemovalRefused",
-  "ReportRefused",
-  "RpcClientError",
-  "SandboxGone",
-  "SchemaError",
-  "SqlError",
-  "TimeoutError",
-  "TurnFailure",
-  "VisualizationRefused",
-])
-
-const isReason = Schema.is(Contracts.CheckoutRunReason)
+import { Cause, Formatter, Option, Predicate } from "effect"
 
 export interface DiagnosticError {
   readonly tag: string
-  readonly code?: string | number
-  readonly reason?: Contracts.CheckoutRunReason
+  readonly message?: string
+  readonly reason?: string
 }
 
-export const diagnosticError = (cause: unknown): DiagnosticError | undefined => {
-  try {
-    const parsed = Cause.isCause(cause) ? cause : Cause.fail(cause)
+const ownText = (cause: unknown) => {
+  if (Predicate.isString(cause)) return cause
 
-    if (Cause.hasDies(parsed)) return { tag: "Defect" }
+  if (Predicate.hasProperty(cause, "message") && Predicate.isString(cause.message))
+    return cause.message
 
-    const failure = Cause.findErrorOption(parsed)
+  return Formatter.formatJson(cause) ?? String(cause)
+}
 
-    if (Option.isNone(failure)) return undefined
+const textsOf = (cause: unknown, seen: Set<unknown>): ReadonlyArray<string> => {
+  if (cause == null || seen.has(cause)) return []
 
-    const value = failure.value
-    const tag = Predicate.hasProperty(value, "_tag") ? value._tag : undefined
-    const code = Predicate.hasProperty(value, "code") ? value.code : undefined
+  seen.add(cause)
 
-    if (Predicate.isString(code) && Object.hasOwn(constants.errno, code))
-      return { tag: "SystemError", code }
+  return [
+    ownText(cause).trim(),
+    ...(cause instanceof AggregateError
+      ? cause.errors.flatMap((nested) => textsOf(nested, seen))
+      : []),
+    ...(Predicate.hasProperty(cause, "cause") ? textsOf(cause.cause, seen) : []),
+  ]
+}
 
-    if ((tag === "GitFailed" || tag === "CodexRequestFailed") && Predicate.isNumber(code))
-      return { tag, code }
+export const describe = (cause: unknown) =>
+  [...new Set(textsOf(cause, new Set()))].filter((text) => text !== "").join(": ")
 
-    if (!Predicate.isString(tag) || !tags.has(tag)) return { tag: "Unknown" }
+const tagOf = (cause: unknown) => {
+  if (Predicate.hasProperty(cause, "_tag") && Predicate.isString(cause._tag)) return cause._tag
 
-    const reason = Predicate.hasProperty(value, "reason") ? value.reason : undefined
+  return Predicate.isError(cause) ? cause.name : "Unknown"
+}
 
-    return isReason(reason) ? { tag, reason } : { tag }
-  } catch {
-    return { tag: "Unknown" }
+export const diagnosticError = (cause: Cause.Cause<unknown>): DiagnosticError | undefined => {
+  if (Cause.hasDies(cause)) return { tag: "Defect", message: Cause.pretty(cause) }
+
+  const failure = Cause.findErrorOption(cause)
+
+  if (Option.isNone(failure)) return undefined
+
+  const { value } = failure
+  const message = describe(value)
+
+  return {
+    tag: tagOf(value),
+    ...(message !== "" && { message }),
+    ...(Predicate.hasProperty(value, "reason") &&
+      Predicate.isString(value.reason) && { reason: value.reason }),
   }
 }

@@ -234,7 +234,7 @@ const startClaude = (
             ...options,
             canUseTool,
             stderr: (data) => {
-              if (data.trim() !== "") runFork(warn("claude wrote to stderr"))
+              if (data.trim() !== "") runFork(warn("claude wrote to stderr", data))
             },
           },
         }),
@@ -258,7 +258,7 @@ const startClaude = (
     )
 
     if (Object.keys(unconnected).length > 0)
-      yield* warn("Claude Code couldn't connect to MCP servers")
+      yield* warn("Claude Code couldn't connect to MCP servers", unconnected)
 
     return { session, initialized }
   })
@@ -526,7 +526,12 @@ const startSession = Effect.fnUntraced(function* (
     machine,
     events: Stream.fromAsyncIterable(session, (cause) => cause).pipe(
       Stream.tap((message) =>
-        isFailure(message) ? warn("Claude Code ended a Turn with an error") : Effect.void,
+        isFailure(message)
+          ? warn(
+              "Claude Code ended a Turn with an error",
+              message.subtype === "success" ? message.result : message.errors.join("\n"),
+            )
+          : Effect.void,
       ),
       Stream.mapEffect(follow),
       Stream.flattenIterable,

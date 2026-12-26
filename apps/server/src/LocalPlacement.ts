@@ -193,7 +193,7 @@ export class LocalPlacement extends Context.Service<
         connectedHost: () => host.running,
         hostIfPrepared: ({ folder }) =>
           fs.exists(folder).pipe(
-            Effect.tapError(Effect.logWarning),
+            Effect.tapError((cause) => warn("Couldn't check the Thread's worktree", cause)),
             Effect.mapError(
               () =>
                 new ThreadError({ message: "Couldn't check the Thread's worktree. Try again." }),

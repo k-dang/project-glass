@@ -37,7 +37,7 @@ export const runTurns = Effect.fnUntraced(function* <
   Command,
   E,
 >(options: {
-  readonly harness: "pi" | "Claude Code" | "Codex"
+  readonly harness: string
   readonly machine: TurnMachine<State, Input, Command>
   readonly events: Stream.Stream<Input, E>
   readonly report: (event: HostEvent) => Effect.Effect<boolean>
