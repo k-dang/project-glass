@@ -42,7 +42,12 @@ export interface TurnMachine<State extends Steering, Input, Command> {
     readonly events: ReadonlyArray<AgentEvent>
     readonly commands?: ReadonlyArray<Command>
   }
-  readonly begin: (turnId: string, message: TurnMessage, at: DateTime.Utc) => State
+  readonly begin: (
+    turnId: string,
+    message: TurnMessage,
+    at: DateTime.Utc,
+    endedWhileIdle: ReadonlyArray<BackgroundWork>,
+  ) => State
   readonly startsRun: (input: Input) => boolean
   readonly endsBackgroundWork?: (input: Input) => BackgroundWork | null
   readonly exitInput: Input
@@ -154,7 +159,7 @@ const take = <State extends Steering, Input, Command>(
       }
 
       const turnId = randomUUID()
-      current = Phase.Running({ state: machine.begin(turnId, unprompted, at) })
+      current = Phase.Running({ state: machine.begin(turnId, unprompted, at, []) })
       opened.push(TurnStarted.make({ turnId, ...unprompted, feedback: [], sentAt: at }))
     }
   }
@@ -191,7 +196,9 @@ export const advance = <State extends Steering, Input, Command>(
   return Happening.$match(happening, {
     Begin: ({ turnId, message, at }) =>
       Phase.$is("Idle")(phase)
-        ? changed(Phase.Running({ state: machine.begin(turnId, message, at) }))
+        ? changed(
+            Phase.Running({ state: machine.begin(turnId, message, at, phase.endedWhileIdle) }),
+          )
         : unchanged,
     Take: ({ input, at }) => take(machine, phase, input, at),
     Exit: ({ at }) => ({ ...take(machine, phase, machine.exitInput, at), phase: Phase.Exited() }),

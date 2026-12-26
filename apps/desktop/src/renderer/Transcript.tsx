@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
-  type BackgroundWork,
   type SetupRun,
   startedOnItsOwn,
   type Turn,
@@ -9,16 +8,7 @@ import {
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, DateTime, Equivalence, Match, Predicate } from "effect"
-import {
-  Bot,
-  CircleCheck,
-  CirclePause,
-  CircleStop,
-  CircleX,
-  LoaderCircle,
-  SquareTerminal,
-  Unplug,
-} from "lucide-react"
+import { CircleCheck, CirclePause, CircleStop, CircleX, LoaderCircle, Unplug } from "lucide-react"
 import { memo, type ReactNode, use, useCallback, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Message, MessageContent, MessageGroup } from "@/components/ui/message"
@@ -63,7 +53,9 @@ import { UpdateMessage, subjectText } from "./UpdateMessage"
 import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
 import { type RailTurn, TurnRail } from "./TurnRail"
+import { FailedLine } from "./FailedLine"
 import { firstLine } from "./firstLine"
+import { BackgroundWorkEndedLines, backgroundWorkText } from "./BackgroundWorkEnded"
 import { SetupLine } from "./SetupLine"
 
 export function Transcript(props: {
@@ -185,33 +177,6 @@ export function Transcript(props: {
   )
 }
 
-const backgroundKindText: Record<BackgroundWork["kind"], string> = {
-  subagent: "Subagent",
-  command: "Command",
-}
-
-const backgroundOutcomeText: Record<BackgroundWork["outcome"], string> = {
-  completed: "finished",
-  failed: "failed",
-  stopped: "was stopped",
-}
-
-const backgroundWorkText = ({ kind, description, outcome }: BackgroundWork) =>
-  `${backgroundKindText[kind]} ${description} ${backgroundOutcomeText[outcome]}`
-
-function BackgroundWorkEndedLines(props: { work: ReadonlyArray<BackgroundWork> }) {
-  return (
-    <Trace>
-      {props.work.map((work, index) => (
-        <TraceLine key={index} status={work.outcome === "failed" ? "error" : undefined}>
-          <TraceIcon>{work.kind === "subagent" ? <Bot /> : <SquareTerminal />}</TraceIcon>
-          <TraceTitle className="whitespace-normal">{backgroundWorkText(work)}</TraceTitle>
-        </TraceLine>
-      ))}
-    </Trace>
-  )
-}
-
 function TurnMessage(props: { turn: Turn; lead: LeadThread | null }) {
   const { turn } = props
 
@@ -246,9 +211,18 @@ const chainsOf = (turns: ReadonlyArray<Turn>) =>
     return chains
   }, [])
 
+const backgroundReplyParts = ({ parts }: Turn) =>
+  parts.flatMap((part, end) =>
+    Predicate.isTagged(part, "BackgroundReply") ? parts.slice(end - part.partCount, end + 1) : [],
+  )
+
 const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
+  const inBackgroundReply = new Set(turns.flatMap(backgroundReplyParts))
+
   const isStep = (part: TurnPart) =>
-    Predicate.isTagged(part, "Thinking") || (Predicate.isTagged(part, "ToolCall") && !isShown(part))
+    !inBackgroundReply.has(part) &&
+    (Predicate.isTagged(part, "Thinking") ||
+      (Predicate.isTagged(part, "ToolCall") && !isShown(part)))
 
   if (!turns.some(({ parts }) => parts.some(isStep))) return null
 
@@ -256,7 +230,7 @@ const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
   const lastStep = last.parts.findLastIndex(isStep)
 
   const inReply = (turn: Turn, part: TurnPart, index: number) =>
-    isShown(part) || (turn === last && index > lastStep)
+    isShown(part) || inBackgroundReply.has(part) || (turn === last && index > lastStep)
 
   return {
     work: turns.map((turn) => ({
@@ -532,10 +506,7 @@ function TurnEnding(props: { ending: Ending }) {
   const { icon, status } = endingLooks[ending.look]
 
   return ending.look === "Failed" ? (
-    <TraceLine status="error" role="alert" className="items-start">
-      <TraceIcon className="mt-0.5">{icon}</TraceIcon>
-      <span className="min-w-0 whitespace-normal">{ending.title}</span>
-    </TraceLine>
+    <FailedLine>{ending.title}</FailedLine>
   ) : (
     <TraceLine status={status}>
       <TraceIcon>{icon}</TraceIcon>

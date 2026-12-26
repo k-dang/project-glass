@@ -36,6 +36,7 @@ import {
   Revision,
   ToDo,
   type Turn,
+  backgroundReplyText,
   TurnEnding,
   ThreadPlace,
   localPlace,
@@ -452,6 +453,7 @@ const activityOf = (turn: Turn) =>
           `Permission request for ${toolName} (${inputSummary}): ${status}`,
         Question: ({ questions, status, answeredBy }) =>
           `Question (${status}${answeredBy === undefined ? "" : ` by the Lead ${answeredBy}`}): ${questions.map(({ question }) => question).join(" / ")}`,
+        BackgroundReply: backgroundReplyText,
       }),
     ),
   )

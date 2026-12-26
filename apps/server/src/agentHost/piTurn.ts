@@ -335,7 +335,7 @@ export const clearedSteers = (
 
 export const machine: TurnMachine<TurnState, Input, Command> = {
   step,
-  begin: beginTurn,
+  begin: (turnId, sent, at) => beginTurn(turnId, sent, at),
   startsRun: (input) => Input.$is("Event")(input) && input.event.type === "agent_start",
   exitInput: Input.Exited({ lastError: null }),
   stoppedReason: stoppedReason(null),

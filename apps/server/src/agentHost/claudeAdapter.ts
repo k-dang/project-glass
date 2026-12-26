@@ -51,7 +51,7 @@ import {
   noBackgroundTasks,
   trackBackgroundTasks,
 } from "./claudeBackgroundTasks"
-import { Input, isFailure, machine } from "./claudeTurn"
+import { Input, isFailure, isStamped, isWakeResult, machine } from "./claudeTurn"
 import { agentImages, type DeliveredMessage, type DeliveredTurn } from "./deliveredMessage"
 import {
   couldNotSwitch,
@@ -498,6 +498,7 @@ const startSession = Effect.fnUntraced(function* (
 
   let background = noBackgroundTasks
   let shown = backgroundActivity(background)
+  let stampsAnswers = false
 
   const show = (activity: AgentStatusesChanged) =>
     Effect.suspend(() => {
@@ -512,9 +513,12 @@ const startSession = Effect.fnUntraced(function* (
     Effect.flatMap(DateTime.now, (now) => {
       const tracked = trackBackgroundTasks(background, message, now)
       background = tracked.tasks
+      stampsAnswers ||= isStamped(message)
 
       const inputs = [
-        Input.Message({ message }),
+        stampsAnswers && isWakeResult(message)
+          ? Input.WakeEnded({ result: message })
+          : Input.Message({ message }),
         ...(tracked.ended === null ? [] : [Input.BackgroundWorkEnded(tracked.ended)]),
       ]
 
@@ -565,11 +569,11 @@ const startSession = Effect.fnUntraced(function* (
         yield* control("Permission mode", () => session.setPermissionMode(permissionMode))
     }),
     startTurn: Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
+      const uuid = randomUUID()
       yield* turns.begin(turnId, withContextOf(sent))
+      yield* turns.offer(Input.MessageSent({ uuid }))
 
-      return yield* Queue.offer(prompts, { ...userMessage(sent), uuid: randomUUID() }).pipe(
-        Effect.asVoid,
-      )
+      return yield* Queue.offer(prompts, { ...userMessage(sent), uuid }).pipe(Effect.asVoid)
     }),
     steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
       const uuid = randomUUID()

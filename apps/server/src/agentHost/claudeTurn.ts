@@ -2,10 +2,12 @@ import type { SDKMessage, SDKResultMessage, SDKUserMessage } from "@anthropic-ai
 import {
   type AgentEvent,
   applyThreadEvent,
+  BackgroundReplyPart,
   type BackgroundWork,
   endTurnEvents,
   PartAppended,
   PartSet,
+  startedOnItsOwn,
   SteerPart,
   TextPart,
   ThinkingPart,
@@ -18,7 +20,7 @@ import {
   type TurnMessage,
   withContextOf,
 } from "@glass/contracts"
-import { Data, type DateTime, Option, Schema } from "effect"
+import { Data, type DateTime, Option, Predicate, Schema } from "effect"
 import { saysSignInFailed } from "../agentFailure"
 import { type RequestInputs, answeredEvent, expiredEvent } from "./requests"
 import type { Steer, Steering, StopEnding, TurnMachine } from "./turnPhase"
@@ -27,8 +29,14 @@ import { runningToolCall, ToolInput, toolOutput } from "./toolCalls"
 export type Input = Data.TaggedEnum<
   RequestInputs & {
     Message: { readonly message: SDKMessage }
+    MessageSent: { readonly uuid: string }
+    WakeEnded: { readonly result: SDKResultMessage }
     Expired: { readonly requestId: string }
-    BackgroundWorkEnded: { readonly work: BackgroundWork; readonly toolCallId: string | null }
+    BackgroundWorkEnded: {
+      readonly work: BackgroundWork
+      readonly toolCallId: string | null
+      readonly wakesMainAgent: boolean
+    }
     Exited: {}
   }
 >
@@ -42,6 +50,11 @@ export interface TurnState extends Steering {
   readonly partByBlock: ReadonlyMap<number, number>
   readonly toolCalls: ReadonlyMap<string, number>
   readonly earlierRunFailure: TurnEnding | null
+  readonly message: "waiting" | "taken in" | { readonly uuid: string }
+  readonly backgroundReplyFrom: number | null
+  readonly wokenBy: ReadonlyArray<BackgroundWork>
+  readonly endedDuringWake: ReadonlyArray<BackgroundWork>
+  readonly wakeEnding: TurnEnding | null
 }
 
 interface Step {
@@ -52,16 +65,32 @@ interface Step {
 export const stoppedReason =
   "Claude Code stopped unexpectedly. Check its installation, then send your message again."
 
-export const beginTurn = (turnId: string, sent: TurnMessage, at: DateTime.Utc): TurnState => ({
+export const beginTurn = (
+  turnId: string,
+  sent: TurnMessage,
+  at: DateTime.Utc,
+  endedWhileIdle: ReadonlyArray<BackgroundWork>,
+): TurnState => ({
   turn: { id: turnId, ...sent, feedback: [], sentAt: at, ended: null, parts: [] },
   partByBlock: new Map(),
   toolCalls: new Map(),
   steers: [],
   earlierRunFailure: null,
+  message: startedOnItsOwn(sent) ? "taken in" : "waiting",
+  backgroundReplyFrom: startedOnItsOwn(sent) ? null : 0,
+  wokenBy: endedWhileIdle,
+  endedDuringWake: [],
+  wakeEnding: null,
 })
 
 export const isFailure = (message: SDKMessage): message is SDKResultMessage =>
   message.type === "result" && (message.subtype !== "success" || message.is_error)
+
+export const isWakeResult = (message: SDKMessage): message is SDKResultMessage =>
+  message.type === "result" && message.origin?.kind === "task-notification"
+
+const isTaskReportWithoutModelTurn = (result: SDKResultMessage) =>
+  isWakeResult(result) && result.num_turns === 0 && !isStamped(result) && !isFailure(result)
 
 const endingOf = (result: SDKResultMessage): TurnEnding => {
   if (!isFailure(result)) return TurnDone.make({})
@@ -108,6 +137,19 @@ const answered = (message: SDKMessage): ReadonlyArray<string> =>
     onSome: ({ user_message_uuid, user_message_uuids }) =>
       user_message_uuids ?? (user_message_uuid === undefined ? [] : [user_message_uuid]),
   })
+
+export const isStamped = (message: SDKMessage) => answered(message).length > 0
+
+const holdsMainThreadReply = (parts: ReadonlyArray<TurnPart>) =>
+  parts.some(
+    (part) =>
+      Predicate.isTagged(part, "Text") ||
+      Predicate.isTagged(part, "Thinking") ||
+      (Predicate.isTagged(part, "ToolCall") && part.parentToolCallId === null),
+  )
+
+const beginsReply = (message: SDKMessage) =>
+  message.type === "system" || message.type === "stream_event"
 
 type ToolResult = Extract<
   Exclude<SDKUserMessage["message"]["content"], string>[number],
@@ -207,12 +249,47 @@ export const step = (
   }
 
   const takeIn = (message: SDKMessage) => {
-    if (state.steers.length === 0) return
+    if (
+      state.message === "taken in" &&
+      state.backgroundReplyFrom === null &&
+      state.steers.length === 0
+    )
+      return
+
     const stamped = answered(message)
 
     if (stamped.length === 0) return
 
+    if (beginsReply(message)) endBackgroundReply(null)
+
+    const { message: own } = state
+
+    state = {
+      ...state,
+      message:
+        own !== "taken in" && own !== "waiting" && stamped.includes(own.uuid) ? "taken in" : own,
+      backgroundReplyFrom: null,
+      wakeEnding: null,
+    }
+
     showSteers(state.steers.filter(({ id }) => stamped.includes(id)))
+  }
+
+  const endBackgroundReply = (failure: string | null) => {
+    const { backgroundReplyFrom: from, wokenBy: work, endedDuringWake } = state
+
+    if (from === null) return
+
+    const reply = state.turn.parts.slice(from)
+
+    if (failure === null && !holdsMainThreadReply(reply)) return
+
+    addPart(BackgroundReplyPart.make({ partCount: reply.length, work, failure }))
+    state = { ...state, wokenBy: endedDuringWake, endedDuringWake: [] }
+  }
+
+  const waitForNextRun = () => {
+    state = { ...state, backgroundReplyFrom: state.turn.parts.length }
   }
 
   const showSteers = (taken: ReadonlyArray<Steer>) => {
@@ -221,12 +298,43 @@ export const step = (
     state = { ...state, steers: state.steers.filter((steer) => !taken.includes(steer)) }
   }
 
+  const onIdle = () => {
+    const ending = stopping ?? (state.wakeEnding && (state.earlierRunFailure ?? state.wakeEnding))
+
+    if (ending === null) return
+
+    showSteers(state.steers)
+    end(ending)
+  }
+
+  const onWakeResult = (result: SDKResultMessage) => {
+    if (
+      stopping !== null ||
+      isTaskReportWithoutModelTurn(result) ||
+      (state.message === "taken in" && state.steers.length === 0)
+    )
+      return onResult(result)
+
+    const ending = endingOf(result)
+    const failed = Predicate.isTagged(ending, "Failed") ? ending : null
+
+    if (state.backgroundReplyFrom === null)
+      state = { ...state, earlierRunFailure: state.earlierRunFailure ?? failed }
+
+    endBackgroundReply(failed?.reason ?? null)
+    state = { ...state, wakeEnding: ending }
+
+    return waitForNextRun()
+  }
+
   const onResult = (result: SDKResultMessage) => {
     if (stopping !== null) {
       showSteers(state.steers)
 
       return end(stopping)
     }
+
+    if (isTaskReportWithoutModelTurn(result)) return undefined
 
     const ending = endingOf(result)
     const earlierRunFailure = state.earlierRunFailure ?? (isFailure(result) ? ending : null)
@@ -242,7 +350,7 @@ export const step = (
     if (lateSteerStartsNextRun) {
       state = { ...state, earlierRunFailure }
 
-      return undefined
+      return waitForNextRun()
     }
 
     showSteers(state.steers)
@@ -309,6 +417,9 @@ export const step = (
       case "result":
         onResult(message)
         break
+      case "system":
+        if (message.subtype === "session_state_changed" && message.state === "idle") onIdle()
+        break
       default:
         break
     }
@@ -329,7 +440,23 @@ export const step = (
 
       if (settled !== undefined) emit(settled)
     },
-    BackgroundWorkEnded: () => endedToolCall(input).forEach(emit),
+    MessageSent: ({ uuid }) => {
+      if (state.message === "waiting") state = { ...state, message: { uuid } }
+    },
+    WakeEnded: ({ result }) => {
+      takeIn(result)
+      onWakeResult(result)
+    },
+    BackgroundWorkEnded: ({ work, wakesMainAgent }) => {
+      endedToolCall(input).forEach(emit)
+
+      if (!wakesMainAgent || state.message === "taken in") return
+
+      state =
+        state.wokenBy.length === 0
+          ? { ...state, wokenBy: [work] }
+          : { ...state, endedDuringWake: [...state.endedDuringWake, work] }
+    },
     Exited: () => {
       showSteers(state.steers)
       end(TurnFailed.make({ reason: stoppedReason }))
@@ -343,7 +470,8 @@ export const machine: TurnMachine<TurnState, Input, never> = {
   step,
   begin: beginTurn,
   startsRun: (input) => Input.$is("Message")(input) && isMainThreadReply(input.message),
-  endsBackgroundWork: (input) => (Input.$is("BackgroundWorkEnded")(input) ? input.work : null),
+  endsBackgroundWork: (input) =>
+    Input.$is("BackgroundWorkEnded")(input) && input.wakesMainAgent ? input.work : null,
   exitInput: Input.Exited(),
   stoppedReason,
 }

@@ -354,7 +354,8 @@ _Avoid_: My skills, user skills
 
 **Turn**:
 One message to a Thread and its agent's whole response, or work the agent starts on its own
-when background work reports back.
+when background work reports back. When the agent takes in a message while it answers background work,
+that reply is part of the message's Turn, set apart from the answer to the message.
 _Avoid_: Run, execution, exchange
 
 **Report**:
