@@ -1,5 +1,10 @@
 import { assert, it } from "@effect/vitest"
-import { ChecksFailedEvent, MergeConflictEvent, PullRequestRef } from "@glass/contracts"
+import {
+  ChecksPassedEvent,
+  ChecksFailedEvent,
+  MergeConflictEvent,
+  PullRequestRef,
+} from "@glass/contracts"
 import { Effect, Predicate } from "effect"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
@@ -11,6 +16,7 @@ import {
   failedRuns,
   kindsTold,
   minutesFromNow,
+  pass,
   rerun,
   subscribe,
   subscribedThread,
@@ -21,6 +27,29 @@ import { greeterPullRequest } from "../test/threadWithPullRequest"
 
 const greeter = (number: number) =>
   new PullRequestRef({ owner: "glass-demo", repo: "greeter", number })
+
+it.live("an opt-in Subscription hears checks pass on each new head and stays subscribed", () =>
+  Effect.gen(function* () {
+    const f = yield* subscribedThread("Report green checks", ["ChecksPassed"])
+    fail(f.pullRequest, failed("lint"))
+    yield* f.client.ListPullRequests()
+    pass(f.pullRequest)
+    yield* f.client.ListPullRequests()
+    yield* f.transcript(f.thread.id, settled(3))
+    f.pullRequest.push({ head: { sha: "h8", files: {} } })
+    pass(f.pullRequest)
+    yield* f.client.ListPullRequests()
+    const turns = yield* f.transcript(f.thread.id, settled(4))
+
+    assert.deepStrictEqual(
+      turns.slice(2).map((turn) => told(turn)?.[0]?.events),
+      [
+        [ChecksPassedEvent.make({ pullRequest: greeter(7), head: "h7" })],
+        [ChecksPassedEvent.make({ pullRequest: greeter(7), head: "h8" })],
+      ],
+    )
+  }),
+)
 
 it.live(
   "waits until the Thread is idle, lets a Queued message go first, never steers the running Turn, and carries every Event since in order",
@@ -102,6 +131,10 @@ it.live("sends Updates to Threads on both Agent harnesses, and in a Sandbox", ()
 it.live("after a restart sends nothing twice, and tells what happened while Glass was closed", () =>
   Effect.gen(function* () {
     const f = yield* subscribedThread()
+    rerun(f.pullRequest)
+    yield* f.client.ListPullRequests()
+    pass(f.pullRequest)
+    yield* f.client.ListPullRequests()
     fail(f.pullRequest, failed("lint"))
     yield* f.client.ListPullRequests()
     yield* f.transcript(f.thread.id, settled(3))

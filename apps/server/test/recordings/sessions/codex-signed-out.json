@@ -24,7 +24,7 @@
           "in": {
             "id": 1,
             "result": {
-              "userAgent": "glass/0.177.3 (Windows 10.0.26300; x86_64) xterm-256color (glass; 1)",
+              "userAgent": "T3 Code/0.177.3 (Windows 10.0.26300; x86_64) dumb (glass; 1)",
               "codexHome": "<codex-home>",
               "platformFamily": "windows",
               "platformOs": "windows"
@@ -52,7 +52,7 @@
               "installationId": "<redacted>",
               "environmentId": null
             },
-            "emittedAtMs": 1798168115637
+            "emittedAtMs": 1798262124276
           }
         },
         {

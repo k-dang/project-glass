@@ -56,6 +56,11 @@ folder's `HEAD` names those branches, so Glass finds every PR of a Turn that ope
 reading the agent's commands and their output for them. It misses a PR from a branch the folder never
 had checked out, such as one from a subagent's own worktree.
 
+When the user wants action once checks pass, the agent includes ChecksPassed in the kinds it
+asks for. Glass tells it which head passed. A new head or a change back to passing can be news
+again. The Subscription follows the PR until it ends, so the agent can fix failures across pushes
+and end the Subscription when the requested work is done.
+
 ## Considered options
 
 - **Deliver what is still true, decided from the PR's state**: no stale Updates, but every Source
@@ -65,7 +70,7 @@ had checked out, such as one from a subagent's own worktree.
   cuts into the user's work.
 - **No log, one derived stream per reaction**: what Glass had. Each reaction reinvents delivery,
   and "why did this Thread wake?" has no answer.
-- **An Event when checks pass**: what Glass had. A Thread woke only to say its PR was green, and its
+- **Waking every subscriber when checks pass**: what Glass had. A Thread woke only to say its PR was green, and its
   finish then woke its Lead a second time for the same PR. Glass already shows a PR's checks, and a
   Lead's ready mark waits for them (ADR 0022).
 - **Webhooks**: need a public address or a relay the user doesn't run.

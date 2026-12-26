@@ -1,6 +1,7 @@
 import {
   ChangesRequestedEvent,
   ChecksFailedEvent,
+  ChecksPassedEvent,
   type Event,
   type LoggedEvent,
   type PullRequestEvent,
@@ -29,15 +30,16 @@ const checksEvents = (
   was: Detailed | undefined,
   now: Detailed,
 ): ReadonlyArray<PullRequestEvent> => {
-  const moved =
-    was === undefined ||
-    was.head !== now.head ||
-    was.checks !== now.checks ||
-    was.details.failingChecks.length === 0
+  const moved = was?.head !== now.head || was.checks !== now.checks
+
+  if (now.checks === "passing")
+    return moved ? [ChecksPassedEvent.make({ pullRequest: now.ref, head: now.head })] : []
 
   const checks = now.details.failingChecks.map(({ name, url }) => ({ name, url }))
 
-  return moved && now.checks === "failing" && Arr.isReadonlyArrayNonEmpty(checks)
+  return (moved || was.details.failingChecks.length === 0) &&
+    now.checks === "failing" &&
+    Arr.isReadonlyArrayNonEmpty(checks)
     ? [ChecksFailedEvent.make({ pullRequest: now.ref, head: now.head, checks })]
     : []
 }
@@ -125,6 +127,8 @@ export const standingEvents = (pr: MirroredPullRequest): ReadonlyArray<PullReque
   isDetailed(pr) ? changesOf(undefined, pr) : null
 
 const toldItems = (event: Event): ReadonlyArray<string> => {
+  if (Predicate.isTagged(event, "ChecksPassed")) return [event.head]
+
   if (Predicate.isTagged(event, "ChecksFailed"))
     return [[event.head, ...event.checks.map(({ name, url }) => `${name} ${url}`)].join("\n")]
 

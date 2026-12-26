@@ -103,9 +103,14 @@ it.live(
     }),
 )
 
-it.live("tells a Thread each review thread still open, though Glass logged them apart", () =>
+it.live("delivers open reviews and skips a resolved conflict after checks pass", () =>
   Effect.gen(function* () {
     const f = yield* watchedPullRequest
+    pass(f.pullRequest)
+    yield* f.client.ListPullRequests()
+    f.pullRequest.mergeable = "CONFLICTING"
+    yield* f.client.ListPullRequests()
+    f.pullRequest.mergeable = "MERGEABLE"
 
     for (const path of ["src/greet.ts", "README.md"]) {
       f.pullRequest.addReviewThread({
@@ -120,11 +125,11 @@ it.live("tells a Thread each review thread still open, though Glass logged them 
     const [, update] = yield* f.transcript(f.thread.id, settled(2))
 
     const paths = told(update)?.flatMap(({ events }) =>
-      events.flatMap((event) =>
-        Predicate.isTagged(event, "ReviewFeedback")
-          ? event.reviewThreads.map(({ path }) => path)
-          : [],
-      ),
+      events.flatMap((event) => {
+        if (!Predicate.isTagged(event, "ReviewFeedback")) return assert.fail(event._tag)
+
+        return event.reviewThreads.map(({ path }) => path)
+      }),
     )
 
     assert.deepStrictEqual(paths, ["src/greet.ts", "README.md"])

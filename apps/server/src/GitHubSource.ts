@@ -1,5 +1,6 @@
 import {
   type ConnectionError,
+  defaultSubscriptionKinds,
   type Event,
   type PullRequestRef,
   PullRequestSubject,
@@ -155,7 +156,10 @@ export class GitHubSource extends Context.Service<
         cursorBeforeStanding: Effect.fnUntraced(function* (pullRequest) {
           // WARNING: read the latest id first, or an Event logged during the other reads is never told.
           const latest = yield* events.latestId
-          const stands = (yield* standing(pullRequest)) ?? []
+
+          const stands = ((yield* standing(pullRequest)) ?? []).filter((event) =>
+            defaultSubscriptionKinds.includes(event._tag),
+          )
 
           const logged = (yield* events.after([
             { source: "github", subject: referenceKey(pullRequest), after: 0 },

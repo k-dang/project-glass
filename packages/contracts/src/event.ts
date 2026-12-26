@@ -33,6 +33,11 @@ export const WaitingReviewThread = Schema.Struct({
 
 export type WaitingReviewThread = typeof WaitingReviewThread.Type
 
+export const ChecksPassedEvent = Schema.TaggedStruct("ChecksPassed", {
+  pullRequest: PullRequestRef,
+  head: Schema.String,
+})
+
 export const ChecksFailedEvent = Schema.TaggedStruct("ChecksFailed", {
   pullRequest: PullRequestRef,
   head: Schema.String,
@@ -141,6 +146,7 @@ export const ScheduleDueEvent = Schema.TaggedStruct("ScheduleDue", {
 
 export const Event = Schema.Union([
   ChecksFailedEvent,
+  ChecksPassedEvent,
   ReviewFeedbackEvent,
   UserCommentEvent,
   ChangesRequestedEvent,
@@ -167,6 +173,7 @@ export type PullRequestEvent = Extract<Event, { readonly _tag: typeof PullReques
 
 export const PullRequestEventKind = Schema.Literals([
   "ChecksFailed",
+  "ChecksPassed",
   "ReviewFeedback",
   "UserComment",
   "ChangesRequested",
@@ -201,6 +208,7 @@ export const EventKind = Schema.Literals([
 
 export const eventKindWords: Record<EventKind, string> = {
   ChecksFailed: "failing checks",
+  ChecksPassed: "checks pass on the current head",
   ReviewFeedback: "review feedback",
   UserComment: "user comments",
   ChangesRequested: "changes requested",

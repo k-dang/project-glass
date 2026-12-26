@@ -44,7 +44,7 @@ const Subscribe = Tool.make("subscribe", {
       Schema.Array(PullRequestEventKind)
         .check(Schema.isMinLength(1), Schema.isUnique())
         .annotate({
-          description: `The kinds of Event that start an Update. ${kindList}. A UserComment is a comment or review the user writes on GitHub. Defaults to ${defaultSubscriptionKinds.join(", ")}.`,
+          description: `The kinds of Event that start an Update. ${kindList}. Include ChecksPassed only when the user wants you to act on green checks. It follows new commits. End the Subscription when the work is done. A UserComment is a comment or review the user writes on GitHub. Defaults to ${defaultSubscriptionKinds.join(", ")}.`,
         }),
     ),
     note: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_NOTE_CHARS)).annotate({
