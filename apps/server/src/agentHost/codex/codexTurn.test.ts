@@ -12,7 +12,7 @@ import {
 import { DateTime, Predicate } from "effect"
 import { permissionRequest } from "../toolCalls"
 import type { Steer, StopEnding } from "../turnPhase"
-import { beginTurn, Command, Input, step, type TurnState } from "./codexTurn"
+import { beginTurn, Input, step, type TurnState } from "./codexTurn"
 import type { Notification, ThreadItem } from "./protocol"
 
 const now = DateTime.makeUnsafe("2026-12-12T12:00:00Z")
@@ -55,7 +55,6 @@ const run = (
 ) => {
   let state = from
   const events: Array<AgentEvent> = []
-  const commands: Array<Command> = []
 
   for (const input of inputs) {
     const next = step(
@@ -67,10 +66,9 @@ const run = (
 
     state = next.state
     events.push(...next.events)
-    commands.push(...next.commands)
   }
 
-  return { state, events, commands }
+  return { state, events }
 }
 
 const ending = (events: ReadonlyArray<AgentEvent>) =>
@@ -210,7 +208,7 @@ it("fails a Turn with Codex's error, asking the user to sign in when that is the
   assert.include(reason.reason, "codex login")
 })
 
-it("stops a Turn whose request waits, expiring the request and withdrawing it from Codex", () => {
+it("stops a Turn whose request waits, expiring the request", () => {
   const asked = permissionRequest("request-1", "shell", { command: "touch notes.txt" })
   const waiting = run([turnStarted, Input.Asked({ part: asked })]).state
 
@@ -222,7 +220,6 @@ it("stops a Turn whose request waits, expiring the request and withdrawing it fr
     stopped.events.find((event) => Predicate.isTagged(event, "PartSet")),
     { part: { ...asked, status: "expired" } },
   )
-  assert.deepStrictEqual(stopped.commands, [Command.Withdraw({ requestIds: ["request-1"] })])
 })
 
 it("settles an answered request in place", () => {
@@ -235,23 +232,6 @@ it("settles an answered request in place", () => {
   ])
 
   assert.deepStrictEqual(state?.turn.parts, [{ ...asked, status: "allowed" }])
-})
-
-it("withdraws a request that arrives during a stop or between Turns", () => {
-  const asked = permissionRequest("request-1", "shell", { command: "ls" })
-
-  const waiting = run([turnStarted]).state
-  const stopping = run([Input.Asked({ part: asked })], waiting, TurnStopped.make({}))
-  assert.deepStrictEqual(stopping, {
-    state: waiting,
-    events: [],
-    commands: [Command.Withdraw({ requestIds: ["request-1"] })],
-  })
-  assert.deepStrictEqual(run([Input.Asked({ part: asked })], null), {
-    state: null,
-    events: [],
-    commands: [Command.Withdraw({ requestIds: ["request-1"] })],
-  })
 })
 
 it("ignores another Codex turn completing, and fails the Turn when Codex exits", () => {

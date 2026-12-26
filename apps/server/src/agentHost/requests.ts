@@ -49,9 +49,11 @@ export type RequestInputs = {
   Answered: { readonly requestId: string; readonly answer: HostAnswer }
 }
 
-type RequestInput = Data.TaggedEnum<RequestInputs>
+export type RequestInput = Data.TaggedEnum<RequestInputs>
 
 const Input = Data.taggedEnum<RequestInput>()
+
+export const isAsked = Input.$is("Asked")
 
 type Respond = (settled: RequestPart | null) => Effect.Effect<void>
 

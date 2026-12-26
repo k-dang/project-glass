@@ -2,6 +2,8 @@ import {
   type AgentEvent,
   type BackgroundWork,
   BackgroundWorkEnded,
+  isWaiting,
+  type Turn,
   TurnFailed,
   type TurnMessage,
   TurnStarted,
@@ -11,6 +13,7 @@ import { Data, type DateTime, type Deferred } from "effect"
 import { randomUUID } from "node:crypto"
 import type { DeliveredMessage } from "./deliveredMessage"
 import type { SteersNotTakenIn } from "./protocol"
+import { isAsked, type RequestInput } from "./requests"
 
 export interface Steer extends DeliveredMessage {
   readonly id: string
@@ -25,13 +28,13 @@ export const overBudget = TurnFailed.make({
 
 export interface Steering {
   readonly steers: ReadonlyArray<Steer>
-  readonly turn: { readonly id: string }
+  readonly turn: Pick<Turn, "id" | "parts">
 }
 
 export interface TurnMachine<State extends Steering, Input, Command> {
   readonly step: (
     state: State | null,
-    input: Input,
+    input: Input | RequestInput,
     now: DateTime.Utc,
     stopping: StopEnding | null,
   ) => {
@@ -83,6 +86,7 @@ interface Advanced<State, Command> {
   readonly phase: Phase<State>
   readonly events: ReadonlyArray<AgentEvent>
   readonly commands: ReadonlyArray<Command>
+  readonly withdrawn: ReadonlyArray<string>
 }
 
 export const idle: Phase<never> = Phase.Idle({ endedWhileIdle: [] })
@@ -101,6 +105,9 @@ export const runningTurnOf = <State extends Steering>(phase: Phase<State>) =>
 export const heldSteersOf = <State extends Steering>(phase: Phase<State>) =>
   turnStateOf(phase)?.steers ?? []
 
+const waitingRequestsOf = ({ turn }: Steering) =>
+  turn.parts.filter(isWaiting).map(({ requestId }) => requestId)
+
 const endingOf = (stop: Stop): StopEnding => (stop.by === "you" ? TurnStopped.make({}) : overBudget)
 
 const withState = <State>(
@@ -108,13 +115,23 @@ const withState = <State>(
   state: State,
 ): Phase<State> => ({ ...phase, state })
 
+const quiet = <State>(phase: Phase<State>): Advanced<State, never> => ({
+  phase,
+  events: [],
+  commands: [],
+  withdrawn: [],
+})
+
 const take = <State extends Steering, Input, Command>(
   machine: TurnMachine<State, Input, Command>,
   phase: Phase<State>,
   input: Input,
   at: DateTime.Utc,
 ): Advanced<State, Command> => {
-  if (Phase.$is("Exited")(phase)) return { phase, events: [], commands: [] }
+  if (isAsked(input) && !Phase.$is("Running")(phase))
+    return { ...quiet(phase), withdrawn: [input.part.requestId] }
+
+  if (Phase.$is("Exited")(phase)) return quiet(phase)
 
   let current: Phase<State> = phase
   const opened: Array<AgentEvent> = []
@@ -152,12 +169,13 @@ const take = <State extends Steering, Input, Command>(
   const events = [...opened, ...stepped.events]
   const commands = stepped.commands ?? []
 
-  if (!holdsTurn(current)) return { phase: current, events, commands }
+  if (!holdsTurn(current)) return { phase: current, events, commands, withdrawn: [] }
 
   return {
     phase: stepped.state === null ? idle : withState(current, stepped.state),
     events,
     commands,
+    withdrawn: stepped.state === null ? waitingRequestsOf(current.state) : [],
   }
 }
 
@@ -166,9 +184,9 @@ export const advance = <State extends Steering, Input, Command>(
   phase: Phase<State>,
   happening: Happening<Input>,
 ): Advanced<State, Command> => {
-  const unchanged = { phase, events: [], commands: [] }
+  const unchanged = quiet(phase)
 
-  const changed = (next: Phase<State>) => ({ ...unchanged, phase: next })
+  const changed = (next: Phase<State>) => quiet(next)
 
   return Happening.$match(happening, {
     Begin: ({ turnId, message, at }) =>

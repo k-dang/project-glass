@@ -43,12 +43,13 @@ export const runTurns = Effect.fnUntraced(function* <
   readonly report: (event: HostEvent) => Effect.Effect<boolean>
   readonly turnChanged: (turnId: string | null) => Effect.Effect<void>
   readonly cancel: (held: ReadonlyArray<Steer>) => Effect.Effect<Cancelled>
+  readonly withdraw: (requestId: string) => Effect.Effect<void>
   readonly run?: (
     command: Command,
     offer: (input: Input) => Effect.Effect<void>,
   ) => Effect.Effect<void>
 }) {
-  const { machine, report, turnChanged, cancel, run } = options
+  const { machine, report, turnChanged, cancel, withdraw, run } = options
   const scope = yield* Scope.Scope
   const steps = yield* Queue.unbounded<Effect.Effect<void>, Cause.Done>()
   const closed = yield* Deferred.make<void>()
@@ -103,6 +104,7 @@ export const runTurns = Effect.fnUntraced(function* <
     phase: after,
     events,
     commands,
+    withdrawn,
   }: ReturnType<typeof commit>) {
     const handedBack = Phase.$is("Stopping")(before) ? before.stop.handedBack : null
 
@@ -122,6 +124,8 @@ export const runTurns = Effect.fnUntraced(function* <
     if (full.includes(true)) yield* stopOverBudget
 
     if (runningTurnOf(before) !== runningTurnOf(after)) yield* turnChanged(runningTurnOf(after))
+
+    yield* Effect.forEach(withdrawn, withdraw, { concurrency: 1, discard: true })
 
     if (run !== undefined)
       yield* Effect.forEach(commands, (command) => run(command, offer), {
