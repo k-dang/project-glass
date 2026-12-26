@@ -2,6 +2,7 @@ import { Effect, Option, Predicate, Result, Schema } from "effect"
 import { randomUUID } from "node:crypto"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { GLASS_TOOLS_MCP_PREFIX } from "../src/agentHost/toolCalls.ts"
+import { wantsQuestion } from "./fakeModelProvider.ts"
 import { listenLocally } from "./ports.ts"
 
 const TextBlock = Schema.Struct({
@@ -131,7 +132,7 @@ export const replyTo = (request: FakeAnthropicRequest): Reply => {
         }
       : { type: "tool_use", name: `${GLASS_TOOLS_MCP_PREFIX}${call.glassTool}`, input: call.input }
 
-  if (/\bask\b/i.test(words))
+  if (wantsQuestion(words))
     return {
       type: "tool_use",
       name: "AskUserQuestion",

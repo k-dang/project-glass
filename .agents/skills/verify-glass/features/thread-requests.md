@@ -13,8 +13,8 @@ A local Thread has a Permission mode (Default, Accept edits, Auto, Bypass; pi ha
 ## How to get to it (user POV)
 
 - Choose Threads in the left icon rail; New Thread opens with the composer.
-- New Thread starts on the harness of the newest Thread (on the demo backend, `Claude Code: Opus`), with Permission mode Auto, or Bypass for pi; change either from its chip.
-- Send a message asking for a command in backticks, such as ``Please run `touch notes.txt` ``, or one containing "ask" for a Question.
+- New Thread starts on the harness of the newest Thread, which varies in the demo, with Permission mode Auto, or Bypass for pi; change either from its chip.
+- Send a message asking for a command in backticks, such as ``Please run `touch notes.txt` ``, or one that starts with "Ask me" or "Please ask me" for a Question.
 
 ## Driving it with glass-verify
 
@@ -24,7 +24,7 @@ Preconditions:
 
 - `node $V launch --demo`. `pnpm dev:fake`'s backend runs Claude Code Threads on the real `claude` the pinned SDK ships, against its own fake Anthropic API and Claude config, so no model is called and nothing is charged.
 
-- **Start a Claude Code Thread.** `click --role link --name "Threads"`, `wait --text "Local"`; New Thread already picks `button "Claude Code: Opus"`. Its Permission mode starts at Auto, which runs commands without asking: `click --role combobox --name "Permission mode"`, then `click --role option --name Default`.
+- **Start a Claude Code Thread.** `click --role link --name "Threads"`, `wait --text "Local"`; if the harness chip reads `button "pi: gpt-test"`, click it, then `click --role button --name "Claude Code"` and `press --key Escape`. Its Permission mode starts at Auto, which runs commands without asking: `click --role combobox --name "Permission mode"`, then `click --role option --name Default`.
 - **A waiting Permission request (`request-waiting`).** `type --role textbox --name "Message" --text 'Please run `touch notes.txt`'`, `press --key Enter`, `wait --text "Allow Bash?"`, `wait --text "Waiting on you"`, and capture `card-waiting`.
 - **Allow or Deny (`request-allow`, `request-deny`).** `click --role button --name "Allow"`, then `wait --text "The fake model saw"`; or type a reason into `textbox "Why not? (optional)"` and `click --role button --name "Deny"`.
 - **A Question (`question-answer`).** Send `Please ask me which files to read`, `wait --text "Which files should I look at?"`, click an option, such as `click --role radio --name "Only the README The quickest overview"` (each radio's name includes its description), or type into "Or answer in your own words", then `click --role button --name "Answer"` and `wait --text "Answered: Only the README"`.
@@ -36,6 +36,6 @@ Preconditions:
 ## Gotchas
 
 - The real CLI approves read-only commands such as `ls` itself, even in Default; ask for a command that changes something, such as `touch`, to get a card.
-- The fake model only calls a tool for a command in backticks, a message containing "ask", or a message that is `call:<glass tool> <json input>`, such as `call:list_thread_places {}`, which calls that Glass tool; anything else gets "Fake reply to: …" and the Turn ends at once.
-- The demo runs the `codex` on your PATH; without one, Settings says "Codex isn't installed" and Codex Threads can't start. A Codex Thread takes the same prompts, except "ask": see its Question above. A command's card reads "Allow shell?", and on Windows the command runs in PowerShell. In Auto the fake model approves the command itself, so choose Default for a card. Every model but GPT-5.5 can run a command, since GPT-5.5 lacks the tool the fake calls.
+- The fake model only calls a tool for a command in backticks, a message that starts with "Ask me" or "Please ask me", or a message that is `call:<glass tool> <json input>`, such as `call:list_thread_places {}`, which calls that Glass tool; anything else gets "Fake reply to: …" and the Turn ends at once.
+- The demo runs the `codex` on your PATH; without one, Settings says "Codex isn't installed" and Codex Threads can't start. A Codex Thread takes the same prompts, except "Ask me": see its Question above. A command's card reads "Allow shell?", and on Windows the command runs in PowerShell. In Auto the fake model approves the command itself, so choose Default for a card. Every model but GPT-5.5 can run a command, since GPT-5.5 lacks the tool the fake calls.
 - Some of the Lead Greeter's Threads already wait on you; start a new Claude Code Thread so the cards you drive are your own.
