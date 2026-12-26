@@ -26,25 +26,38 @@ export const openOutbox = (record: string) =>
   Effect.gen(function* () {
     const path = outboxPath(record)
 
-    const db = yield* Effect.acquireRelease(
-      attempt(() => {
-        closeSync(openSync(path, "a", 0o600))
+    const open = journalWrites.step(path, {
+      check: Effect.void,
+      save: () =>
+        Effect.gen(function* () {
+          yield* journalWrites.held
 
-        return new DatabaseSync(path)
-      }),
-      (connection) => Effect.sync(() => connection.close()),
+          const connection = yield* attempt(() => {
+            closeSync(openSync(path, "a", 0o600))
+
+            return new DatabaseSync(path)
+          })
+
+          yield* attempt(() =>
+            connection.exec(`
+                PRAGMA locking_mode = EXCLUSIVE;
+                PRAGMA journal_mode = WAL;
+                PRAGMA synchronous = FULL;
+                BEGIN EXCLUSIVE;
+                CREATE TABLE IF NOT EXISTS pending (sequence INTEGER PRIMARY KEY, payload TEXT NOT NULL);
+                COMMIT;
+              `),
+          ).pipe(Effect.onError(() => Effect.sync(() => connection.close())))
+
+          return connection
+        }),
+      apply: (_, connection) => Effect.succeed(connection),
+    })
+
+    const db = yield* Effect.acquireRelease(open, (connection) =>
+      Effect.sync(() => connection.close()),
     )
 
-    yield* attempt(() =>
-      db.exec(`
-          PRAGMA locking_mode = EXCLUSIVE;
-          PRAGMA journal_mode = WAL;
-          PRAGMA synchronous = FULL;
-          BEGIN EXCLUSIVE;
-          CREATE TABLE IF NOT EXISTS pending (sequence INTEGER PRIMARY KEY, payload TEXT NOT NULL);
-          COMMIT;
-        `),
-    )
     const insert = yield* attempt(() => db.prepare("INSERT INTO pending VALUES (?, ?)"))
     const remove = yield* attempt(() => db.prepare("DELETE FROM pending WHERE sequence <= ?"))
 

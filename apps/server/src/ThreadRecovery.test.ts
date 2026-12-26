@@ -30,6 +30,7 @@ import {
   readHostRecord,
   RecordedHost,
 } from "./agentHost/hostAddress"
+import { openOutbox, outboxPath } from "./agentHost/outbox"
 import { AgentHostRpcs } from "./agentHost/protocol"
 import { greet } from "./hostJournal"
 import { JOURNAL_RETRY_SPACING } from "./LocalAgentHost"
@@ -383,6 +384,32 @@ it.live(
         )
       }),
     ),
+)
+
+it.live("cuts off the Turn and keeps its reply when the outbox cannot store the ending", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const record = hostRecordPath(join(f.home, ".project-glass"))
+    yield* openOutbox(record).pipe(Effect.scoped)
+
+    const database = new DatabaseSync(outboxPath(record))
+
+    try {
+      database.exec(`
+        CREATE TRIGGER refuse_reply BEFORE INSERT ON pending
+        WHEN json_extract(NEW.payload, '$.entry.event._tag') = 'TurnEnded'
+        BEGIN SELECT RAISE(FAIL, 'disk full'); END
+      `)
+    } finally {
+      database.close()
+    }
+
+    const thread = yield* f.start("First")
+    const [turn] = yield* f.transcript(thread.id, settled(1))
+    assert.deepStrictEqual(turn?.ended?.ending, TurnCutOff.make({}))
+    assert.deepStrictEqual(lastText(turn), TextPart.make({ text: "Reply to: First" }))
+    yield* hostExited(runningHost(f.home))
+  }),
 )
 
 it.live(

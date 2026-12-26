@@ -86,6 +86,7 @@ export const serveAgentHost = <E, R>(
       hostServer({ token, shutDown }).pipe(
         Layer.provideMerge(
           NodeHttpServer.layer(createServer, {
+            disablePreemptiveShutdown: outbox !== undefined,
             port: Option.getOrElse(port, () => 0),
             host: address,
           }),
@@ -110,7 +111,7 @@ export const serveAgentHost = <E, R>(
 
     const journal = Context.get(services, Journal)
 
-    yield* Effect.raceAll([
+    yield* Effect.raceAllFirst([
       Deferred.await(shutDown),
       outbox ? Deferred.await(outbox.failed) : Effect.never,
       standalone ? Effect.never : unattended(journal, Context.get(services, HostThreads)),
