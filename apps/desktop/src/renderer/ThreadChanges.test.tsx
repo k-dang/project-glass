@@ -9,7 +9,7 @@ import {
   TurnDone,
   TurnEnded,
 } from "@glass/contracts"
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event"
 import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
 import { afterEach, expect, it, vi } from "vite-plus/test"
@@ -132,20 +132,20 @@ const endingTurn = (turnEnded: Deferred.Deferred<void>) => () =>
     ),
   )
 
-const setViewport = (width: number, height: number) => {
-  // SAFETY: these tests run in happy-dom, whose Window exposes setViewport on happyDOM.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions
-  const happyWindow = window as unknown as {
-    happyDOM: { setViewport: (viewport: { width: number; height: number }) => void }
-  }
+let undoFit = () => {}
 
-  happyWindow.happyDOM.setViewport({ width, height })
+const fitDetailsCard = () => {
+  const style = document.createElement("style")
+  style.textContent = '[aria-label="Details"] { --details-fits: 1 }'
+  document.head.append(style)
+  undoFit = () => style.remove()
 }
 
 afterEach(() => {
   cleanup()
   window.history.replaceState(null, "", "#/")
-  setViewport(1024, 768)
+  undoFit()
+  vi.unstubAllGlobals()
 })
 
 const openAttachment = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -408,7 +408,7 @@ it("selects lines with Shift+Arrow keys and starts a Feedback note on them with 
 })
 
 it("does not read Changes while pinned Details are hidden, then shows them when Details open", async () => {
-  setViewport(1280, 800)
+  fitDetailsCard()
 
   const snapshot = Deferred.makeUnsafe<TranscriptUpdate>()
   const read = vi.fn<Handlers["GetThreadChanges"]>(() => Effect.succeed(oneFile))
@@ -425,7 +425,7 @@ it("does not read Changes while pinned Details are hidden, then shows them when 
     },
   })
 
-  await user.click(await screen.findByRole("button", { name: "Hide details" }))
+  await user.click(await screen.findByRole("button", { name: "Details", pressed: true }))
   expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull()
 
   Deferred.doneUnsafe(
@@ -435,7 +435,7 @@ it("does not read Changes while pinned Details are hidden, then shows them when 
   await screen.findByText("Finished work")
   expect(read).not.toHaveBeenCalled()
 
-  await user.click(screen.getByRole("button", { name: "Show details" }))
+  await user.click(screen.getByRole("button", { name: "Details", pressed: false }))
   expect(
     await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
   ).toBeTruthy()
@@ -446,8 +446,39 @@ it("does not read Changes while pinned Details are hidden, then shows them when 
   expect(await within(region).findByText("1 file changed")).toBeTruthy()
 })
 
+it("moves focus from the Details card to its button when the card stops fitting", async () => {
+  const resized: Array<() => void> = []
+
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resized.push(callback)
+      }
+
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  fitDetailsCard()
+  mountThread()
+
+  const card = await screen.findByRole("complementary", { name: "Details" })
+
+  ;(await within(card).findByRole("button", { name: "Browser" })).focus()
+
+  undoFit()
+  act(() => resized.forEach((resize) => resize()))
+
+  const button = screen.getByRole("button", { name: "Details", expanded: false })
+  expect(document.activeElement).toBe(button)
+  expect(within(card).queryByRole("button")).toBeNull()
+  expect(screen.queryByRole("dialog")).toBeNull()
+})
+
 it("rereads Changes when another pane reopens the side panel", async () => {
-  setViewport(1280, 800)
+  fitDetailsCard()
 
   const { host, user, region } = await openChanges()
   await within(region).findByText("1 file changed")
@@ -463,7 +494,7 @@ it("rereads Changes when another pane reopens the side panel", async () => {
 })
 
 it("does not read Changes when a Turn ends while pinned Details stay hidden", async () => {
-  setViewport(1280, 800)
+  fitDetailsCard()
 
   const snapshot = Deferred.makeUnsafe<TranscriptUpdate>()
   const turnEnded = Deferred.makeUnsafe<void>()
@@ -484,7 +515,7 @@ it("does not read Changes when a Turn ends while pinned Details stay hidden", as
     },
   })
 
-  await user.click(await screen.findByRole("button", { name: "Hide details" }))
+  await user.click(await screen.findByRole("button", { name: "Details", pressed: true }))
 
   Deferred.doneUnsafe(
     snapshot,
@@ -499,7 +530,7 @@ it("does not read Changes when a Turn ends while pinned Details stay hidden", as
   await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull())
   expect(read).not.toHaveBeenCalled()
 
-  await user.click(screen.getByRole("button", { name: "Show details" }))
+  await user.click(screen.getByRole("button", { name: "Details", pressed: false }))
   expect(
     await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
   ).toBeTruthy()

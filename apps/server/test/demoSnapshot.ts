@@ -149,8 +149,8 @@ const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
   const sql = yield* SqlClient.SqlClient
 
   const tables = yield* sql<{ readonly name: string }>`
-    SELECT name FROM sqlite_master
-    WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+    SELECT name FROM pragma_table_list
+    WHERE schema = 'main' AND type = 'table' AND NOT wr AND name NOT LIKE 'sqlite_%'
   `
 
   yield* sql.withTransaction(

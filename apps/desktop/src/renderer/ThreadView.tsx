@@ -39,7 +39,7 @@ import { Transcript } from "./Transcript"
 import { BackgroundToolCalls, emptyBackgroundCalls } from "./toolCalls"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts } from "./ThreadChanges"
-import { ThreadDetailsAction, ThreadDetailsIsland, ThreadFrame } from "./ThreadFrame"
+import { ChatBesideDetails, ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
 import { useOpenTarget } from "./HighlightCards"
 import { highlightCount, HighlightsPane, useHighlights } from "./HighlightsPane"
 import { ThreadReportChip } from "./Report"
@@ -157,7 +157,7 @@ export function ThreadViews(props: { threadId: string | null }) {
   }, [registry, listedShown, threadId])
 
   return (
-    <ThreadDetailsIsland>
+    <>
       {threadId !== null && !listedShown && (
         <ThreadFrame
           label="Thread"
@@ -186,7 +186,7 @@ export function ThreadViews(props: { threadId: string | null }) {
               </KeptView>,
             ]
       })}
-    </ThreadDetailsIsland>
+    </>
   )
 }
 
@@ -577,7 +577,9 @@ const OpenThread = memo(function OpenThread(props: {
               <IssueLinks value={isLead(thread) ? openIssue : null}>
                 <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
                   <SidePanelMain>
-                    <ThreadChat thread={thread} />
+                    <ChatBesideDetails>
+                      <ThreadChat thread={thread} />
+                    </ChatBesideDetails>
                   </SidePanelMain>
                   {pane !== undefined && (
                     <TabbedSidePanel
@@ -691,7 +693,7 @@ export function ThreadChat(props: { thread: Thread; inArtifactView?: boolean }) 
       </BackgroundToolCalls>
       <div
         ref={measureComposer}
-        className="absolute inset-x-6 bottom-4 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0"
+        className="clear-of-details absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0"
       >
         <ThreadReportChip threadId={thread.id} />
         <ThreadAgentStatuses threadId={thread.id} />
