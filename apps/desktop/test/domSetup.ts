@@ -34,6 +34,51 @@ if (!("startViewTransition" in document))
     },
   })
 
+if (typeof IntersectionObserver !== "undefined") {
+  class ImmediateIntersectionObserver implements IntersectionObserver {
+    readonly root = null
+    readonly rootMargin = "0px"
+    readonly scrollMargin = "0px"
+    readonly thresholds = [0]
+    readonly #notify: IntersectionObserverCallback
+
+    constructor(notify: IntersectionObserverCallback) {
+      this.#notify = notify
+    }
+
+    observe(target: Element) {
+      queueMicrotask(() => {
+        this.#notify(
+          [
+            {
+              isIntersecting: true,
+              target,
+              intersectionRatio: 1,
+              time: 0,
+              boundingClientRect: target.getBoundingClientRect(),
+              intersectionRect: target.getBoundingClientRect(),
+              rootBounds: null,
+            },
+          ],
+          this,
+        )
+      })
+    }
+
+    unobserve() {}
+    disconnect() {}
+    takeRecords(): IntersectionObserverEntry[] {
+      return []
+    }
+  }
+
+  Object.defineProperty(globalThis, "IntersectionObserver", {
+    configurable: true,
+    writable: true,
+    value: ImmediateIntersectionObserver,
+  })
+}
+
 if (!("requestIdleCallback" in globalThis)) {
   globalThis.requestIdleCallback = (callback) =>
     window.setTimeout(() => callback({ didTimeout: false, timeRemaining: () => 0 }))

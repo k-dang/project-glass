@@ -244,8 +244,13 @@ export const useIsShown = () => {
     toolCallView(part) !== null
 }
 
-export function TurnParts(props: { parts: ReadonlyArray<TurnPart>; streaming?: boolean }) {
+export function TurnParts(props: {
+  parts: ReadonlyArray<TurnPart>
+  streaming?: boolean
+  eagerMarkdown?: boolean
+}) {
   const [streamingAtMount] = useState(props.streaming ?? false)
+  const eagerMarkdown = props.eagerMarkdown === true || streamingAtMount
   const kindOf = usePartKind()
 
   return groupParts(nestParts(props.parts), kindOf).map((run) => {
@@ -256,6 +261,7 @@ export function TurnParts(props: { parts: ReadonlyArray<TurnPart>; streaming?: b
         <PartView
           key={first.index}
           streaming={streamingAtMount}
+          eagerMarkdown={eagerMarkdown}
           part={first.part}
           nested={first.nested}
         />
@@ -444,16 +450,38 @@ function remarkHtmlAsText(this: { data: () => object }) {
 
 const leadTextPlugins = [remarkShowFilePaths, ...remarkPlugins, remarkHtmlAsText, remarkBreaks]
 
-export function ThreadMarkdown(props: { text: string; streaming?: boolean; leadText?: boolean }) {
+export function ThreadMarkdown(props: {
+  text: string
+  streaming?: boolean
+  leadText?: boolean
+  defer?: boolean
+}) {
+  const parseNow = props.defer !== true || props.streaming === true || props.leadText === true
+  const { setElement, visible } = useWhenVisible()
+  const [parsed, setParsed] = useState(parseNow || visible)
+  const className = cn("thread-markdown text-sm", props.leadText && "lead-text")
+
+  if ((parseNow || visible) && !parsed) setParsed(true)
+
+  if (!parsed) {
+    return (
+      <div ref={setElement} className={cn(className, "whitespace-pre-wrap")}>
+        {props.text}
+      </div>
+    )
+  }
+
   return (
-    <Streamdown
-      mode={props.streaming ? "streaming" : "static"}
-      className={cn("thread-markdown text-sm", props.leadText && "lead-text")}
-      components={markdownComponents}
-      remarkPlugins={props.leadText ? leadTextPlugins : remarkPlugins}
-    >
-      {props.text}
-    </Streamdown>
+    <div ref={props.defer === true ? setElement : undefined}>
+      <Streamdown
+        mode={props.streaming ? "streaming" : "static"}
+        className={className}
+        components={markdownComponents}
+        remarkPlugins={props.leadText ? leadTextPlugins : remarkPlugins}
+      >
+        {props.text}
+      </Streamdown>
+    </div>
   )
 }
 
@@ -523,12 +551,19 @@ function ToolCallPartView(props: {
 export const PartView = memo(
   function PartView(props: {
     streaming?: boolean
+    eagerMarkdown?: boolean
     part: TurnPart
     nested: ReadonlyArray<NestedPart>
   }) {
     return Match.value(props.part).pipe(
       Match.tagsExhaustive({
-        Text: ({ text }) => <ThreadMarkdown text={text} streaming={props.streaming === true} />,
+        Text: ({ text }) => (
+          <ThreadMarkdown
+            text={text}
+            streaming={props.streaming === true}
+            defer={props.eagerMarkdown !== true}
+          />
+        ),
         Steer: ({ message, images, context }) => (
           <UserMessage
             label={["Steered", sentFrom(context)].filter(Predicate.isString).join(" · ")}
@@ -562,5 +597,6 @@ export const PartView = memo(
   (before, after) =>
     before.part === after.part &&
     before.streaming === after.streaming &&
+    before.eagerMarkdown === after.eagerMarkdown &&
     sameNestedParts(before.nested, after.nested),
 )

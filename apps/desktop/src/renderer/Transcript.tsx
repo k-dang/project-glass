@@ -362,7 +362,12 @@ const emptyParts: ReadonlyArray<TurnPart> = []
 
 const sameTurns = Arr.makeEquivalence(Equivalence.strictEqual<Turn>())
 
-function ChainedTurn(props: { turn: Turn; parts?: ReadonlyArray<TurnPart>; last: boolean }) {
+function ChainedTurn(props: {
+  turn: Turn
+  parts?: ReadonlyArray<TurnPart>
+  last: boolean
+  latest: boolean
+}) {
   const { turn } = props
 
   return (
@@ -370,7 +375,11 @@ function ChainedTurn(props: { turn: Turn; parts?: ReadonlyArray<TurnPart>; last:
       {Predicate.isTagged(turn.context, "BackgroundWorkEnded") && (
         <BackgroundWorkEndedLines work={turn.context.work} />
       )}
-      <TurnParts parts={props.parts ?? turn.parts} streaming={turn.ended === null} />
+      <TurnParts
+        parts={props.parts ?? turn.parts}
+        streaming={turn.ended === null}
+        eagerMarkdown={props.last && props.latest}
+      />
       {!props.last && turn.ended !== null && !Predicate.isTagged(turn.ended.ending, "Done") && (
         <Trace>
           <TurnEnding ending={endingOf(turn.sentAt, turn.ended, null, false)} />
@@ -422,7 +431,12 @@ const TurnChain = memo(
               {worked === null || last.ended === null ? (
                 <>
                   {turns.map((turn) => (
-                    <ChainedTurn key={turn.id} turn={turn} last={turn === last} />
+                    <ChainedTurn
+                      key={turn.id}
+                      turn={turn}
+                      last={turn === last}
+                      latest={props.latest}
+                    />
                   ))}
                   {!settingUp && (
                     <Trace>
@@ -446,6 +460,7 @@ const TurnChain = memo(
                             turn={turn}
                             parts={steps}
                             last={turn === last}
+                            latest={props.latest}
                           />
                         ))}
                       </TraceCollapsibleContent>
@@ -454,7 +469,7 @@ const TurnChain = memo(
                   {worked.reply.length > 0 && (
                     <>
                       <hr className="border-border" />
-                      <TurnParts parts={worked.reply} />
+                      <TurnParts parts={worked.reply} eagerMarkdown={props.latest} />
                     </>
                   )}
                 </>
