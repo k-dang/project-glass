@@ -13,7 +13,7 @@ import {
   startUsersTurn,
   subscriptionServices,
 } from "../../test/subscriptionStore"
-import { testConfig } from "../../test/testServer"
+import { testConfig } from "../../test/testConfig"
 import { greeterPullRequest } from "../../test/threadWithPullRequest"
 import { FollowedRepositories } from "../FollowedRepositories"
 import { GitHubAuth } from "../github/GitHubAuth"

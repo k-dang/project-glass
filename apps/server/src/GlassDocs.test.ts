@@ -2,7 +2,7 @@ import { NodeFileSystem } from "@effect/platform-node"
 import { assert, it } from "@effect/vitest"
 import { Effect, FileSystem, Layer } from "effect"
 import { join } from "node:path"
-import { testConfig } from "../test/testServer"
+import { testConfig } from "../test/testConfig"
 import { GlassDocs, MAX_DOC_CHARS } from "./GlassDocs"
 import { ServerConfig } from "./ServerConfig"
 

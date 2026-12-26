@@ -5,7 +5,7 @@ import { Effect, Fiber, Layer, Stream } from "effect"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { isolatedHome, restartableBackend } from "../test/harness"
-import { testConfig } from "../test/testServer"
+import { testConfig } from "../test/testConfig"
 import { SettingsStore } from "./SettingsStore"
 
 const defaultEngine = (harness: "claude-code" | "pi") => ({ harness, model: null, effort: null })

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { TestProject } from "vite-plus/test/node"
 import { databaseFile, DatabaseLive } from "../src/Database"
-import { testConfig } from "./testServer"
+import { testConfig } from "./testConfig"
 
 declare module "vitest" {
   export interface ProvidedContext {
