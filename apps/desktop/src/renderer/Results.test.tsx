@@ -3,7 +3,6 @@ import {
   Issue,
   IssueInProgress,
   LoggedEvent,
-  PullRequestMerged,
   PullRequestRef,
   Report,
   ReportWritten,
@@ -18,6 +17,7 @@ import {
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
 import { beforeEach, expect, it } from "vite-plus/test"
+import { openWith } from "../../../server/test/openWith"
 import { threadFields, turnEvents } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {
@@ -144,7 +144,7 @@ it("names the PR on a result's card, and opens it beside the chat", async () => 
     ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 264 }),
     url: "https://github.com/glass-demo/greeter/pull/264",
     title: "List every Schedule",
-    state: PullRequestMerged.make({ mergedAt: since }),
+    state: openWith("passing"),
   })
 
   const { user } = mount(
@@ -153,8 +153,9 @@ it("names the PR on a result's card, and opens it beside the chat", async () => 
   )
 
   const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
-  const link = await card.findByRole("link", { name: "Open PR #264, merged" })
+  const link = await card.findByRole("link", { name: "Open PR #264, checks passing" })
   expect(link.textContent).toBe("#264")
+  expect(link.querySelector(".lucide-git-pull-request")).not.toBeNull()
 
   await user.click(link)
   expect(await screen.findByRole("tabpanel", { name: "#264" })).toBeTruthy()
