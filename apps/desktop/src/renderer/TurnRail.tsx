@@ -100,7 +100,7 @@ export const TurnRail = memo(
           aria-label="Turns"
           orientation="vertical"
           loop={false}
-          className="flex min-h-0 flex-col"
+          className="flex max-h-80 min-h-0 flex-col"
           onPointerLeave={() => setActive(null)}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setActive(null)
