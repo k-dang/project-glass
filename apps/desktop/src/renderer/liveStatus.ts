@@ -63,7 +63,7 @@ const withSavedDescription = (
   { pullRequest, updatedAt }: PullRequestWorkspace,
   saved: SavedDescription | null,
 ) =>
-  saved !== null && DateTime.isLessThanOrEqualTo(updatedAt, saved.updatedAt)
+  saved !== null && DateTime.isLessThan(updatedAt, saved.updatedAt)
     ? withDescription(pullRequest, saved)
     : pullRequest
 
