@@ -53,6 +53,18 @@ folder's `HEAD` names those branches, so Glass finds every PR of a Turn that ope
 reading the agent's commands and their output for them. It misses a PR from a branch the folder never
 had checked out, such as one from a subagent's own worktree.
 
+A Checks wait is the one way to ask for passing checks. A Thread or the Global chat names an
+open PR, its exact head, a deadline and what to do next. Only a Turn a message started can add one.
+Glass saves an already known result with the Subscription. Otherwise the PR mirror reads the head
+and check rollup together. A different head ends the wait, even if that head is green. Missing
+checks and failed reads leave the wait open. Glass confirms a merge or close when the PR leaves
+the mirror.
+
+The clock and GitHub report the same final Event under the wait's unique key. At or past the
+deadline Glass reports the deadline, even if it first sees green then. The first result saved wins
+and stays in the log while the Update waits, even across a restart or the usual 30-day cutoff.
+Sending the Update ends the Subscription. Canceling the wait leaves other Subscriptions alone.
+
 ## Considered options
 
 - **Deliver what is still true, decided from the PR's state**: no stale Updates, but every Source
@@ -62,7 +74,7 @@ had checked out, such as one from a subagent's own worktree.
   cuts into the user's work.
 - **No log, one derived stream per reaction**: what Glass had. Each reaction reinvents delivery,
   and "why did this Thread wake?" has no answer.
-- **An Event when checks pass**: what Glass had. A Thread woke only to say its PR was green, and its
+- **An Event for every subscribed PR when checks pass**: what Glass had. A Thread woke only to say its PR was green, and its
   finish then woke its Lead a second time for the same PR. Glass already shows a PR's checks, and a
   Lead's ready mark waits for them (ADR 0022).
 - **Webhooks**: need a public address or a relay the user doesn't run.

@@ -130,9 +130,12 @@ it.effect(
         const sql = yield* SqlClient.SqlClient
 
         yield* mirror.readInDetail((current) =>
-          Effect.succeed(
-            current.repositories.flatMap(({ pullRequests }) => pullRequests.map((pr) => pr.ref)),
-          ),
+          Effect.succeed({
+            pullRequests: current.repositories.flatMap(({ pullRequests }) =>
+              pullRequests.map((pr) => pr.ref),
+            ),
+            waits: [],
+          }),
         )
 
         const exit = yield* interruptedAt(

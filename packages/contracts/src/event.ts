@@ -139,7 +139,15 @@ export const ScheduleDueEvent = Schema.TaggedStruct("ScheduleDue", {
   late: Schema.Boolean,
 })
 
+export const ChecksWaitEndedEvent = Schema.TaggedStruct("ChecksWaitEnded", {
+  pullRequest: PullRequestRef,
+  head: Schema.String,
+  outcome: Schema.Literals(["passed", "failed", "head_changed", "merged", "closed", "deadline"]),
+  observedHead: Schema.NullOr(Schema.String),
+})
+
 export const Event = Schema.Union([
+  ChecksWaitEndedEvent,
   ChecksFailedEvent,
   ReviewFeedbackEvent,
   UserCommentEvent,
@@ -197,6 +205,7 @@ export const EventKind = Schema.Literals([
   ...threadEventKinds,
   ...agentReviewEventKinds,
   ...scheduleEventKinds,
+  "ChecksWaitEnded",
 ] satisfies ReadonlyArray<EventKind>)
 
 export const eventKindWords: Record<EventKind, string> = {
@@ -217,9 +226,11 @@ export const eventKindWords: Record<EventKind, string> = {
   AgentReviewFinished: "written",
   AgentReviewFailed: "failed",
   ScheduleDue: "due",
+  ChecksWaitEnded: "CI wait ended",
 }
 
 export const finalEventKinds: ReadonlySet<EventKind> = new Set([
+  "ChecksWaitEnded",
   "PullRequestMerged",
   "PullRequestClosed",
   ...agentReviewEventKinds,

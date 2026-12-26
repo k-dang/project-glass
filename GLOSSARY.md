@@ -199,6 +199,10 @@ checks failing, review feedback, the user's own comments on GitHub, changes requ
 conflict, or the PR merging.
 _Avoid_: Babysitting, PR watch
 
+**Checks wait**:
+A one-time Subscription for a specific PR head. It ends with the first result Glass records.
+Checks pass or fail, the head changes, the PR merges or closes, or the deadline arrives.
+
 **Schedule**:
 A Subscription to a set time, once or repeating, which a Thread's agent or the Global chat adds
 for itself with a note on what to do then.

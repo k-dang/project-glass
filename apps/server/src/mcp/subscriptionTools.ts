@@ -1,4 +1,5 @@
 import {
+  ChecksWaitSubject,
   defaultSubscriptionKinds,
   Event,
   eventKindWords,
@@ -115,6 +116,21 @@ const Schedule = Tool.make("schedule", {
   .annotate(Tool.Strict, true)
   .annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
 
+const WaitForChecks = Tool.make("wait_for_checks", {
+  description:
+    "When the user asks, wait once for checks on an open PR at an exact commit. Give the full head SHA and a UTC deadline with Z. Finish your Turn after registering. Unless the Thread settles or the wait is canceled, Glass sends one Update when checks pass or fail, the head changes, the PR merges or closes, or the deadline passes. Only a Turn started by a message can add a wait. Cancel with end_subscription.",
+  parameters: Schema.Struct({
+    pullRequest: ChecksWaitSubject.fields.pullRequest,
+    head: ChecksWaitSubject.fields.head,
+    deadline: Schema.String.check(
+      Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/),
+    ),
+    note: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_NOTE_CHARS)),
+  }),
+  success: Schema.Struct({ subscription: AgentSubscription }),
+  failure: GlassToolFailure,
+}).annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
+
 const ListSubscriptions = Tool.make("list_subscriptions", {
   description:
     "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and its note. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
@@ -136,6 +152,7 @@ const EndSubscription = Tool.make("end_subscription", {
 
 export const SubscriptionTools = Toolkit.make(
   Subscribe,
+  WaitForChecks,
   Schedule,
   ListSubscriptions,
   EndSubscription,
@@ -241,8 +258,31 @@ export const SubscriptionToolHandlers = SubscriptionTools.toLayer(
 
           const subscription = yield* subscriptions
             .subscribe(subscriber, askedIn, {
-              subject: Effect.succeed(ScheduleSubject.make({ id: randomUUID(), when })),
+              prepare: Effect.succeed({
+                subject: ScheduleSubject.make({ id: randomUUID(), when }),
+              }),
               kinds: scheduleEventKinds,
+              note,
+            })
+            .pipe(Effect.mapError(explained))
+
+          return { subscription: forAgent(subscription) }
+        }),
+      wait_for_checks: ({ pullRequest, head, deadline, note }) =>
+        Effect.gen(function* () {
+          const { subscriber, askedIn } = yield* calling
+          const at = DateTime.make(deadline)
+
+          if (Option.isNone(at) || DateTime.isLessThanOrEqualTo(at.value, yield* DateTime.now))
+            return yield* refuse("Give a future UTC deadline, such as 2026-12-31T15:00:00Z.")
+
+          const subscription = yield* subscriptions
+            .subscribe(subscriber, askedIn, {
+              prepare: gitHub.prepare(pullRequest, {
+                head: head.toLowerCase(),
+                deadline: at.value,
+              }),
+              kinds: ["ChecksWaitEnded"],
               note,
             })
             .pipe(Effect.mapError(explained))
@@ -254,7 +294,7 @@ export const SubscriptionToolHandlers = SubscriptionTools.toLayer(
           Effect.flatMap(({ subscriber, askedIn }) =>
             subscriptions
               .subscribe(subscriber, askedIn, {
-                subject: gitHub.subject(subject.pullRequest),
+                prepare: gitHub.prepare(subject.pullRequest),
                 kinds: kinds ?? defaultSubscriptionKinds,
                 note,
               })

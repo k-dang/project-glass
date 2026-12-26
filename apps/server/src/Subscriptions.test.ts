@@ -279,7 +279,7 @@ const storeInAUsersTurn = Effect.gen(function* () {
 const askedIn = (turnId: string | null) => ({ threadId: "thread", turnId })
 
 const greeterSeven = {
-  subject: Effect.succeed(PullRequestSubject.make({ pullRequest: greeter(7) })),
+  prepare: Effect.succeed({ subject: PullRequestSubject.make({ pullRequest: greeter(7) }) }),
   kinds: ["ChecksFailed" as const],
   note: "Keep it green",
 }

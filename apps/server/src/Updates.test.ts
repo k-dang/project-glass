@@ -1,5 +1,10 @@
 import { assert, it } from "@effect/vitest"
-import { ChecksFailedEvent, MergeConflictEvent, PullRequestRef } from "@glass/contracts"
+import {
+  ChecksWaitEndedEvent,
+  ChecksFailedEvent,
+  MergeConflictEvent,
+  PullRequestRef,
+} from "@glass/contracts"
 import { Effect, Predicate } from "effect"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
@@ -16,8 +21,53 @@ import {
   subscribedThread,
   told,
 } from "../test/pullRequestUpdates"
-import { holding, lastSettled, settled, threadsFixture } from "../test/threadsFixture"
-import { greeterPullRequest } from "../test/threadWithPullRequest"
+import { glassCall, holding, lastSettled, settled, threadsFixture } from "../test/threadsFixture"
+import { greeterPullRequest, pullRequestFor } from "../test/threadWithPullRequest"
+
+it.live("delivers the first CI result for the requested head once the Thread is idle", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+    const head = "a".repeat(40)
+
+    const { thread, pullRequest } = yield* pullRequestFor(f, 7, undefined, {
+      head: { sha: head, files: {} },
+      checks: "PENDING",
+    })
+
+    yield* f.send(
+      thread.id,
+      glassCall("wait_for_checks", {
+        pullRequest: { owner: "glass-demo", repo: "greeter", number: 7 },
+        head,
+        deadline: yield* minutesFromNow(60),
+        note: "Report the result",
+      }),
+    )
+    yield* f.transcript(thread.id, settled(2))
+    yield* f.send(thread.id, "hold:busy")
+    yield* f.transcript(thread.id, holding)
+    pullRequest.checks = "SUCCESS"
+    yield* f.client.ListPullRequests()
+    pullRequest.checks = "FAILURE"
+    yield* f.client.ListPullRequests()
+    yield* f.release("busy")
+    const turns = yield* f.transcript(thread.id, settled(4))
+    const context = turns.at(-1)?.context
+    assert(Predicate.isTagged(context, "Update"))
+    assert.deepStrictEqual(
+      context.subscriptions.flatMap(({ events }) => events.map(({ event }) => event)),
+      [
+        ChecksWaitEndedEvent.make({
+          pullRequest: greeter(7),
+          head,
+          outcome: "passed",
+          observedHead: head,
+        }),
+      ],
+    )
+  }),
+)
 
 const greeter = (number: number) =>
   new PullRequestRef({ owner: "glass-demo", repo: "greeter", number })

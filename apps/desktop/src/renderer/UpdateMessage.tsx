@@ -28,6 +28,15 @@ export const eventText = (event: Event) =>
     ThreadPullRequestClosed: ({ pullRequest }) => `${referenceText(pullRequest)} closed`,
     AgentReviewFinished: () => "finished",
     AgentReviewFailed: () => "failed",
+    ChecksWaitEnded: ({ outcome }) =>
+      ({
+        passed: "checks passed",
+        failed: "checks failed",
+        head_changed: "head changed",
+        merged: "merged",
+        closed: "closed",
+        deadline: "deadline reached",
+      })[outcome],
     ScheduleDue: ({ late }) => (late ? "came due late" : "came due"),
   })
 
@@ -37,6 +46,7 @@ export const subjectText = ({ subject, note, events }: UpdatedSubscription) =>
     AgentReview: ({ pullRequest }) => `Agent review on ${referenceText(pullRequest)}`,
     Thread: () =>
       events.flatMap(({ event }) => ("name" in event ? [event.name] : [])).at(-1) ?? "A Thread",
+    ChecksWait: ({ pullRequest, head }) => `${referenceText(pullRequest)} at ${head.slice(0, 7)}`,
     Schedule: () => firstLine(note),
   })
 

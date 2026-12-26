@@ -29,6 +29,9 @@ nine" runs when Glass opens at 9:05 but not at three in the afternoon. The time 
 Schedule counts on from is saved with the Subscription, so a restart leaves its next due where it
 was.
 
+The clock also checks the deadlines of Checks waits (ADR 0019). A separate Schedule would still
+start a Turn after CI finished, so the deadline belongs to the same Subscription as the checks.
+
 ## Considered options
 
 - **Schedules apart from Subscriptions, which start a Turn or create a Subscription when due**: a

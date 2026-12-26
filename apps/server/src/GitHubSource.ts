@@ -1,15 +1,18 @@
 import {
+  ChecksWaitSubject,
+  PullRequestSubject,
   type ConnectionError,
   type Event,
   type PullRequestRef,
-  PullRequestSubject,
   referenceKey,
   referenceText,
   sameReference,
   type SettingsError,
   ThreadError,
 } from "@glass/contracts"
-import { Array as Arr, Context, Effect, Layer, Predicate, Ref, Stream } from "effect"
+import { Array as Arr, Context, DateTime, Effect, Layer, Ref, Stream } from "effect"
+import { checksWaitResult, observationOf } from "./checksWait"
+import { randomUUID } from "node:crypto"
 import { EventLog } from "./EventLog"
 import { endedEvent, lastToldIds, recorded, standingEvents } from "./gitHubEvents"
 import { GitHubClient } from "./github/GitHubClient"
@@ -21,7 +24,7 @@ import {
   leftTheMirror,
   PullRequestMirror,
 } from "./PullRequestMirror"
-import { Subscriptions } from "./Subscriptions"
+import { Subscriptions, type NewSubscription } from "./Subscriptions"
 import { TrackedRepositories } from "./TrackedRepositories"
 import { warn } from "./diagnosticLog"
 
@@ -30,12 +33,10 @@ const refuse = (message: string) => Effect.fail(new ThreadError({ message }))
 export class GitHubSource extends Context.Service<
   GitHubSource,
   {
-    readonly subject: (
+    readonly prepare: (
       pullRequest: PullRequestRef,
-    ) => Effect.Effect<
-      typeof PullRequestSubject.Type,
-      ThreadError | SettingsError | ConnectionError
-    >
+      wait?: Pick<ChecksWaitSubject, "head" | "deadline">,
+    ) => NewSubscription<ThreadError | SettingsError | ConnectionError>["prepare"]
     readonly standing: (pullRequest: PullRequestRef) => Effect.Effect<ReadonlyArray<Event> | null>
     readonly cursorBeforeStanding: (
       pullRequest: PullRequestRef,
@@ -57,21 +58,14 @@ export class GitHubSource extends Context.Service<
           .queuedPullRequests(pullRequests)
           .pipe(Effect.provideService(BackgroundGitHubRequest, true))
 
-      const subscribed = subscriptions
-        .about("github")
-        .pipe(
-          Effect.map((states) =>
-            states.flatMap(({ subject }) =>
-              Predicate.isTagged(subject, "PullRequest") ? [subject.pullRequest] : [],
-            ),
-          ),
-        )
-
       const recordEnded = Effect.fnUntraced(function* (mirrored: Mirror | undefined) {
         if (mirrored === undefined) return
 
+        const coverage = yield* subscriptions.githubCoverage
+        const waits = coverage.waits.filter((wait) => leftTheMirror(mirrored, wait.pullRequest))
+
         const gone = Arr.dedupeWith(
-          (yield* subscribed).filter((pullRequest) => leftTheMirror(mirrored, pullRequest)),
+          coverage.pullRequests.filter((pullRequest) => leftTheMirror(mirrored, pullRequest)),
           sameReference,
         )
 
@@ -82,9 +76,30 @@ export class GitHubSource extends Context.Service<
 
         const unseen = gone.filter((pullRequest) => !seen.has(referenceKey(pullRequest)))
 
-        if (unseen.length === 0) return
+        if (unseen.length === 0 && waits.length === 0) return
 
-        const ended = Arr.zip(unseen, yield* lookUp(unseen)).flatMap(([pullRequest, found]) => {
+        const refs = Arr.dedupeWith(
+          [...unseen, ...waits.map((wait) => wait.pullRequest)],
+          sameReference,
+        )
+
+        const foundByRef = new Map(
+          Arr.zip(refs, yield* lookUp(refs)).map(([ref, found]) => [referenceKey(ref), found]),
+        )
+
+        const now = yield* DateTime.now
+        yield* events.record(
+          "github",
+          waits.flatMap((wait) => {
+            const found = foundByRef.get(referenceKey(wait.pullRequest))
+
+            return found ? checksWaitResult(wait, now, observationOf(found)) : []
+          }),
+        )
+
+        const ended = unseen.flatMap((pullRequest) => {
+          const found = foundByRef.get(referenceKey(pullRequest))
+
           if (found?.state === "merged" && found.mergedAt !== null)
             return [{ pullRequest, event: endedEvent(found.summary.ref, "merged", found.mergedAt) }]
 
@@ -111,10 +126,10 @@ export class GitHubSource extends Context.Service<
       )
 
       yield* mirror.readInDetail(() =>
-        subscribed.pipe(
+        subscriptions.githubCoverage.pipe(
           Effect.catch((cause) =>
             warn("Couldn't read which PRs have a Subscription", cause).pipe(
-              Effect.as<ReadonlyArray<PullRequestRef>>([]),
+              Effect.as({ pullRequests: [], waits: [] }),
             ),
           ),
         ),
@@ -131,7 +146,7 @@ export class GitHubSource extends Context.Service<
         )
 
       return GitHubSource.of({
-        subject: Effect.fnUntraced(function* (pullRequest) {
+        prepare: Effect.fnUntraced(function* (pullRequest, wait) {
           if (!(yield* tracked.list).some(isRepositoryOf(pullRequest)))
             return yield* refuse(
               `Glass only knows PRs in the repositories the user follows or a Thread works in, and ${pullRequest.owner}/${pullRequest.repo} is neither. Ask the user to follow it in Glass.`,
@@ -149,7 +164,17 @@ export class GitHubSource extends Context.Service<
               `PR ${referenceText(pullRequest)} has already ${found.state}, so there's nothing left to tell you about.`,
             )
 
-          return PullRequestSubject.make({ pullRequest: found.summary.ref })
+          if (!wait) return { subject: PullRequestSubject.make({ pullRequest: found.summary.ref }) }
+
+          const subject = ChecksWaitSubject.make({
+            id: randomUUID(),
+            pullRequest: found.summary.ref,
+            ...wait,
+          })
+
+          const [initial] = checksWaitResult(subject, yield* DateTime.now, observationOf(found))
+
+          return { subject, initial }
         }),
         standing,
         cursorBeforeStanding: Effect.fnUntraced(function* (pullRequest) {

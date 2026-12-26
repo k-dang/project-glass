@@ -1,5 +1,6 @@
 import { isRepeating, ScheduleDueEvent } from "@glass/contracts"
 import { Clock, Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
+import { checksWaitResult } from "./checksWait"
 import { withUnit } from "./wideEvents"
 import { EventLog, type NewEvent } from "./EventLog"
 import { firstDueAfter, LATE_AFTER, latestDueBy, SKIPPED_AFTER } from "./scheduleTimes"
@@ -72,7 +73,14 @@ export const ClockSource = Layer.effectDiscard(
       function* (now: DateTime.Utc) {
         const states = yield* subscriptions.about("clock")
 
-        if (states.length === 0) return Option.none()
+        const { waits } = yield* subscriptions.githubCoverage
+
+        if (states.length === 0 && waits.length === 0) return Option.none()
+
+        yield* eventLog.record(
+          "github",
+          waits.flatMap((wait) => checksWaitResult(wait, now)),
+        )
 
         const waiting = new Set(
           (yield* eventLog.after(cursorsOf(states))).map(({ subject }) => subject),
@@ -91,18 +99,21 @@ export const ClockSource = Layer.effectDiscard(
         yield* subscriptions.moveDueAfter(checks.filter($is("Skipped")).map(({ move }) => move))
 
         return Option.some(
-          checks
-            .flatMap(
+          [
+            ...waits.flatMap(({ deadline }) =>
+              DateTime.isGreaterThan(deadline, now) ? [deadline] : [],
+            ),
+            ...checks.flatMap(
               $match({
                 Due: () => [],
                 Skipped: ({ next }) => [next],
                 Waiting: ({ next }) => [next],
               }),
-            )
-            .reduce(
-              (soonest, at) => DateTime.min(soonest, at),
-              DateTime.addDuration(now, LONGEST_WAIT),
             ),
+          ].reduce(
+            (soonest, at) => DateTime.min(soonest, at),
+            DateTime.addDuration(now, LONGEST_WAIT),
+          ),
         )
       },
       Effect.catch((cause) =>

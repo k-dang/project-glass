@@ -145,6 +145,7 @@ export const GlassSource = Layer.effectDiscard(
                 cover(ofReviews, subjectKey, pullRequest, createdAt),
               PullRequest: () => undefined,
               Schedule: () => undefined,
+              ChecksWait: () => undefined,
             }),
           )
 

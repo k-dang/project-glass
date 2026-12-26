@@ -88,6 +88,11 @@ export interface SubjectEvent {
 export class EventLog extends Context.Service<
   EventLog,
   {
+    readonly insert: (
+      source: EventSource,
+      event: NewEvent,
+      at: DateTime.Utc,
+    ) => Effect.Effect<boolean, EventLogError>
     readonly record: (source: EventSource, events: ReadonlyArray<NewEvent>) => Effect.Effect<void>
     readonly list: (filter: EventFilter) => Effect.Effect<EventPage, EventLogError>
     readonly latestId: Effect.Effect<number, EventLogError>
@@ -108,26 +113,32 @@ export class EventLog extends Context.Service<
       const sql = yield* SqlClient.SqlClient
       const recorded = yield* SubscriptionRef.make(0)
 
-      const write = Effect.fnUntraced(
-        function* (source: EventSource, { event, subject, once }: NewEvent, occurredAt: string) {
-          const inserted = yield* sql`INSERT OR IGNORE INTO event ${sql.insert({
-            source,
-            kind: event._tag,
-            subject,
-            once: once ?? null,
-            payload: JSON.stringify(yield* encodeEvent(event)),
-            occurred_at: occurredAt,
-          })} RETURNING id`
+      const insert = Effect.fnUntraced(function* (
+        source: EventSource,
+        { event, subject, once }: NewEvent,
+        occurredAt: string,
+      ) {
+        const inserted = yield* sql`INSERT OR IGNORE INTO event ${sql.insert({
+          source,
+          kind: event._tag,
+          subject,
+          once: once ?? null,
+          payload: JSON.stringify(yield* encodeEvent(event)),
+          occurred_at: occurredAt,
+        })} RETURNING id`
 
-          return inserted.length > 0
-        },
-        Effect.catch((cause) => warn("Couldn't record an Event", cause).pipe(Effect.as(false))),
-      )
+        return inserted.length > 0
+      })
 
       const deleteOld = Effect.gen(function* () {
         const oldest = DateTime.subtractDuration(yield* DateTime.now, KEPT_FOR)
 
-        yield* sql`DELETE FROM event WHERE occurred_at < ${DateTime.formatIso(oldest)}`
+        yield* sql`
+          DELETE FROM event WHERE occurred_at < ${DateTime.formatIso(oldest)}
+          AND NOT (kind = 'ChecksWaitEnded' AND EXISTS (
+            SELECT 1 FROM subscription WHERE source = event.source AND subject_key = event.subject
+          ))
+        `
       }).pipe(Effect.catch((cause) => warn("Couldn't delete old Events", cause)))
 
       yield* deleteOld
@@ -140,9 +151,18 @@ export class EventLog extends Context.Service<
 
         const occurredAt = DateTime.formatIso(yield* DateTime.now)
 
-        const written = yield* Effect.forEach(events, (event) => write(source, event, occurredAt), {
-          concurrency: 1,
-        })
+        const written = yield* Effect.forEach(
+          events,
+          (event) =>
+            insert(source, event, occurredAt).pipe(
+              Effect.catch((cause) =>
+                warn("Couldn't record an Event", cause).pipe(Effect.as(false)),
+              ),
+            ),
+          {
+            concurrency: 1,
+          },
+        )
 
         if (written.some(Boolean)) yield* SubscriptionRef.update(recorded, (count) => count + 1)
 
@@ -173,6 +193,7 @@ export class EventLog extends Context.Service<
       })
 
       return EventLog.of({
+        insert: (source, event, at) => unavailable(insert(source, event, DateTime.formatIso(at))),
         record,
         list,
         latestId: latestOf(sql`SELECT MAX(id) AS latest FROM event`),
