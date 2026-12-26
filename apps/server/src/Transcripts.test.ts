@@ -4,6 +4,7 @@ import {
   applyTranscriptUpdate,
   emptyTranscript,
   AgentStatusesChanged,
+  BackgroundWorkEnded,
   isRequestPart,
   PartAppended,
   PartSet,
@@ -14,6 +15,7 @@ import {
   ToolCallStatusSet,
   type Transcript,
   type TranscriptUpdate,
+  type TurnContext,
   TurnDone,
   TurnEnded,
   TurnFailed,
@@ -281,7 +283,11 @@ it.effect("marks a tool call failed in the Turn that started it, after that Turn
 const turnIds = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => `turn-${from + index}`)
 
-const addEndedTurns = Effect.fnUntraced(function* (agentId: string, ids: ReadonlyArray<string>) {
+const addEndedTurns = Effect.fnUntraced(function* (
+  agentId: string,
+  ids: ReadonlyArray<string>,
+  context: TurnContext | null = null,
+) {
   const transcripts = yield* Transcripts
   const at = yield* DateTime.now
 
@@ -291,7 +297,7 @@ const addEndedTurns = Effect.fnUntraced(function* (agentId: string, ids: Readonl
         turnId,
         message: turnId,
         images: [],
-        context: null,
+        context,
         feedback: [],
         sentAt: at,
       }),
@@ -337,6 +343,40 @@ it.effect(
         turnIds(45, 47),
       )
     }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
+)
+
+it.effect("starts each page at the Turn that began a row, not at one that started on its own", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+
+    const context = BackgroundWorkEnded.make({
+      work: [{ kind: "command", description: "pnpm test", outcome: "completed" }],
+    })
+
+    yield* addEndedTurns("agent-1", turnIds(1, 23))
+    yield* addEndedTurns("agent-1", turnIds(24, 24), context)
+    yield* addEndedTurns("agent-1", turnIds(25, 44))
+    yield* addEndedTurns("agent-1", turnIds(45, 71), context)
+    yield* addEndedTurns("agent-1", turnIds(72, 90))
+
+    const pull = yield* Stream.toPull(transcripts.watch("agent-1"))
+    let transcript = (yield* pull).reduce(applyTranscriptUpdate, emptyTranscript)
+
+    assert.deepStrictEqual(
+      transcript.turns.map(({ id }) => id),
+      turnIds(44, 90),
+    )
+    assert.equal(transcript.earlierTurns, 43)
+
+    yield* transcripts.loadEarlier("agent-1", "turn-44")
+    transcript = (yield* pull).reduce(applyTranscriptUpdate, transcript)
+
+    assert.deepStrictEqual(
+      transcript.turns.map(({ id }) => id),
+      turnIds(23, 90),
+    )
+    assert.equal(transcript.earlierTurns, 22)
+  }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
 )
 
 const textOf = (transcript: Transcript, turnId: string) =>

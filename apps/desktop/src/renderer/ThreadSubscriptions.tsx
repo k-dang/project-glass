@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import {
   type PullRequestRef,
   referenceText,
@@ -7,23 +7,22 @@ import {
   type ThreadPullRequest,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Exit, Match, Option, Predicate } from "effect"
+import { Match, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AlarmClock, BellOff, BellRing, X } from "lucide-react"
-import { useState } from "react"
+import { useContext, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
-import { toast } from "@/components/ui/toast"
+import { changeOrToast } from "./changeOrToast"
 import { scheduleText } from "./scheduleText"
-import { problemOf, problemText } from "./problems"
 import { isOpen } from "./ThreadPullRequest"
-import { endSubscriptionAtom, subscribeToPullRequestAtom, subscriptionsAtom } from "./threadsArea"
+import { endSubscription, subscriptionsAtom } from "./threadsArea"
 
 interface Shown {
   readonly subscription: Subscription
   readonly label: string
   readonly detail?: string
-  readonly endLabel: string
+  readonly fullName: string
   readonly icon: typeof BellRing
 }
 
@@ -36,13 +35,13 @@ const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
         {
           subscription,
           label,
-          endLabel: `End the Subscription to ${label}`,
+          fullName: `the Subscription to ${label}`,
           icon: BellRing,
         },
       ]
     },
     Schedule: (schedule) => {
-      const { label, endLabel, details } = scheduleText(
+      const { label, fullName, details } = scheduleText(
         schedule,
         subscription.note,
         subscription.nextDue,
@@ -53,7 +52,7 @@ const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
           subscription,
           label,
           detail: details.join(" · "),
-          endLabel,
+          fullName,
           icon: AlarmClock,
         },
       ]
@@ -72,22 +71,21 @@ export function PullRequestSubscriptionToggle(props: { pullRequest: ThreadPullRe
   const { threadId, ref } = props.pullRequest
   const subscriptions = useSubscriptions(threadId)
   const subscription = subscriptions?.find((candidate) => isAbout(candidate, ref))
-  const subscribe = useAtomSet(subscribeToPullRequestAtom(threadId), { mode: "promiseExit" })
-  const end = useAtomSet(endSubscriptionAtom(threadId), { mode: "promiseExit" })
+  const registry = useContext(RegistryContext)
   const [saving, setSaving] = useState(false)
   const Icon = subscription === undefined ? BellOff : BellRing
 
   const change = async () => {
     setSaving(true)
-    const exit = await (subscription === undefined ? subscribe(ref) : end(subscription.id))
+    await changeOrToast(
+      registry,
+      (backend) =>
+        subscription === undefined
+          ? backend.SubscribeToPullRequest({ threadId, pullRequest: ref })
+          : backend.EndSubscription({ subscriber: threadId, subscriptionId: subscription.id }),
+      `Couldn't change the Subscription to #${ref.number}`,
+    )
     setSaving(false)
-
-    if (Exit.isFailure(exit))
-      toast({
-        type: "error",
-        title: `Couldn't change the Subscription to #${ref.number}`,
-        description: problemText(problemOf(exit.cause)),
-      })
   }
 
   return (
@@ -110,7 +108,7 @@ export function ThreadSubscriptions(props: {
 }) {
   const subscriptions = useSubscriptions(props.threadId) ?? []
 
-  const end = useAtomSet(endSubscriptionAtom(props.threadId))
+  const registry = useContext(RegistryContext)
 
   const withToggle = props.pullRequests.filter(isOpen)
 
@@ -124,7 +122,7 @@ export function ThreadSubscriptions(props: {
     <>
       <div className="-mx-1 my-1 border-t" />
       <ul aria-label="Subscriptions">
-        {shown.map(({ subscription, label, detail, endLabel, icon: Icon }) => (
+        {shown.map(({ subscription, label, detail, fullName, icon: Icon }) => (
           <li
             key={subscription.id}
             className={cn(
@@ -146,8 +144,14 @@ export function ThreadSubscriptions(props: {
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={endLabel}
-              onClick={() => end(subscription.id)}
+              aria-label={`End ${fullName}`}
+              onClick={() =>
+                void endSubscription(
+                  registry,
+                  { subscriber: props.threadId, subscriptionId: subscription.id },
+                  fullName,
+                )
+              }
             >
               <X aria-hidden />
             </Button>

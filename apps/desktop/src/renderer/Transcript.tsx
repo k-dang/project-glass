@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import {
   type BackgroundWork,
   type SetupRun,
+  startedOnItsOwn,
   type Turn,
   type TurnEnd,
   type TurnPart,
@@ -231,10 +232,6 @@ function TurnMessage(props: { turn: Turn; lead: LeadThread | null }) {
     />
   )
 }
-
-const startedOnItsOwn = (turn: Turn) =>
-  Predicate.isTagged(turn.context, "BackgroundWorkEnded") ||
-  (turn.context === null && turn.message === "" && turn.images.length === 0)
 
 const chainsOf = (turns: ReadonlyArray<Turn>) =>
   turns.reduce<Array<Chain>>((chains, turn) => {

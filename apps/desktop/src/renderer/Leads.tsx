@@ -1,12 +1,13 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Issue, type Lead, type Thread, workplaceOf } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { FolderGit2, type LucideIcon } from "lucide-react"
+import { useContext } from "react"
 import { Mark, MarkPicker } from "./leadMark"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { StandingIcon, standingLooksAtom } from "./standing"
 import { currentPullRequest, useThreadPullRequests } from "./ThreadPullRequest"
-import { changeLeadAtom, leadIssuesAtom, leadPlaceAtom, repositoryName } from "./threadsArea"
+import { changeLead, leadIssuesAtom, leadPlaceAtom, repositoryName } from "./threadsArea"
 
 interface Look {
   readonly label: string
@@ -21,14 +22,14 @@ export const isLead = (thread: Thread): thread is LeadThread => thread.lead !== 
 export function LeadTitle(props: { thread: LeadThread }) {
   const { thread } = props
   const { lead } = thread
-  const change = useAtomSet(changeLeadAtom(thread.id))
+  const registry = useContext(RegistryContext)
 
   return (
     <h1 className="flex min-w-0 items-center gap-2">
       <MarkPicker
         mark={lead.mark}
         label={`Change ${thread.name}'s mark`}
-        onChange={(mark) => change({ ...lead, mark })}
+        onChange={(mark) => void changeLead(registry, thread, { ...lead, mark })}
       />
       <span className="truncate font-medium">{thread.name}</span>
       <span className="flex min-w-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">

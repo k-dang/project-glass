@@ -1,4 +1,10 @@
-import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
+import {
+  RegistryContext,
+  useAtom,
+  useAtomRefresh,
+  useAtomSet,
+  useAtomValue,
+} from "@effect/atom-react"
 import {
   mentionedToDoIds,
   toDoMention,
@@ -16,6 +22,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  useContext,
   useState,
 } from "react"
 import { Button } from "@/components/ui/button"
@@ -59,43 +66,46 @@ interface NewToDo extends ToDoFields {
 
 const emptyToDo: NewToDo = { title: "", notes: "", images: [], savedId: null }
 
-const unsentAtom = Atom.family((_id: number) => Atom.make<ReadonlyArray<DraftImage>>([]))
+const unsentAtom = Atom.family((_id: number) =>
+  Atom.make<ReadonlyArray<DraftImage>>([]).pipe(Atom.keepAlive),
+)
 
-const unsentHeldAtom = Atom.family((_id: number) => Atom.make(false))
+const unsentHeldAtom = Atom.family((_id: number) => Atom.make(false).pipe(Atom.keepAlive))
 
 const sendImagesAtom = Atom.family((id: number) =>
-  backendRuntime.fn((added: ReadonlyArray<DraftImage>, get) => {
-    get.registry.set(unsentHeldAtom(id), false)
-    get.registry.update(unsentAtom(id), (current) => [...current, ...added])
+  backendRuntime
+    .fn((_: void, get) => {
+      get.registry.set(unsentHeldAtom(id), false)
 
-    return Effect.gen(function* () {
-      while (true) {
-        yield* get.stream(changeAtom).pipe(
-          Stream.filter((change) => !change.waiting),
-          Stream.runHead,
-        )
+      return Effect.gen(function* () {
+        while (true) {
+          yield* get.stream(changeAtom).pipe(
+            Stream.filter((change) => !change.waiting),
+            Stream.runHead,
+          )
 
-        const queued = get.registry.get(unsentAtom(id))
+          const queued = get.registry.get(unsentAtom(id))
 
-        if (queued.length === 0 || get.registry.get(unsentHeldAtom(id))) return
+          if (queued.length === 0 || get.registry.get(unsentHeldAtom(id))) return
 
-        const images = uploadBatch(queued)
-        const hold = () => get.registry.set(unsentHeldAtom(id), true)
-        get.set(changeAtom, {
-          save: Backend.use((backend) =>
-            backend.AttachToDoImages({ id, images }).pipe(
-              Effect.tapError(() => Effect.sync(hold)),
-              Effect.map(({ savedImages }) => {
-                get.registry.update(unsentAtom(id), (current) => current.slice(savedImages))
+          const images = uploadBatch(queued)
+          const hold = () => get.registry.set(unsentHeldAtom(id), true)
+          get.set(changeAtom, {
+            save: Backend.use((backend) =>
+              backend.AttachToDoImages({ id, images }).pipe(
+                Effect.tapError(() => Effect.sync(hold)),
+                Effect.map(({ savedImages }) => {
+                  get.registry.update(unsentAtom(id), (current) => current.slice(savedImages))
 
-                if (savedImages < images.length) hold()
-              }),
+                  if (savedImages < images.length) hold()
+                }),
+              ),
             ),
-          ),
-        })
-      }
+          })
+        }
+      })
     })
-  }),
+    .pipe(Atom.keepAlive),
 )
 
 let nextDraftImage = 0
@@ -135,6 +145,7 @@ const uploadBatch = (images: ReadonlyArray<DraftImage>, textBytes = 0) => {
 }
 
 function useToDoChanges() {
+  const registry = useContext(RegistryContext)
   const change = useAtomValue(changeAtom)
   const save = useAtomSet(changeAtom)
   const pending = change.waiting
@@ -196,7 +207,11 @@ function useToDoChanges() {
           })
         },
       }),
-    remove: (id: number) => run({ save: Backend.use((backend) => backend.DeleteToDo({ id })) }),
+    remove: (id: number) =>
+      run({
+        save: Backend.use((backend) => backend.DeleteToDo({ id })),
+        onSaved: () => registry.set(unsentAtom(id), []),
+      }),
     removeImage: (id: number) =>
       run({ save: Backend.use((backend) => backend.RemoveToDoImage({ id })) }),
   }
@@ -441,7 +456,7 @@ function UnsentStrip(props: { toDo: ToDo }) {
         ))}
       </ImageStrip>
       {held && (
-        <Button type="button" size="sm" className="mt-2" onClick={() => sendImages([])}>
+        <Button type="button" size="sm" className="mt-2" onClick={() => sendImages()}>
           Try again
         </Button>
       )}
@@ -497,6 +512,7 @@ function ToDoRow(props: { toDo: ToDo }) {
   const { toDo } = props
   const { pending, setDone, remove } = useToDoChanges()
   const [edit, setEdit] = useAtom(editAtom(toDo.id))
+  const addUnsent = useAtomSet(unsentAtom(toDo.id))
   const sendImages = useAtomSet(sendImagesAtom(toDo.id))
   const toggle = useAtomValue(pendingToggleAtom)
   const checked = toggle?.id === toDo.id ? toggle.done : toDo.done
@@ -507,7 +523,11 @@ function ToDoRow(props: { toDo: ToDo }) {
       mentionedToDoIds(written).includes(toDo.id) ? undefined : toDoMention(toDo),
     )
 
-  const paste = (event: ClipboardEvent) => takePastedImages(event, sendImages)
+  const paste = (event: ClipboardEvent) =>
+    takePastedImages(event, (added) => {
+      addUnsent((current) => [...current, ...added])
+      sendImages()
+    })
 
   if (edit !== null) {
     return (

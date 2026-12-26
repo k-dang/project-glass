@@ -15,6 +15,7 @@
 - A visible jump target stays current even if the end of the transcript prevents it from reaching the reading line. Opening details preserves that selection until the reader scrolls or navigates elsewhere.
 - `scrollToMessage` is always instant and enters `"holding-jump"`. Until the reader scrolls, each resize re-places the target, because rows that have never rendered sit at their estimated `contain-intrinsic-size` until the jump brings them near the viewport. A new scroll anchor arriving meanwhile leaves the reader where they jumped to. There is no `"settling-jump"` mode.
 - The resize observers call `handleResize` during delivery instead of on the next animation frame, so content growing above the end, such as transcript items rendering their real height when a Thread opens, never paints a frame away from the end.
+- A prepend is detected from the first message rather than the first child, since the "Show earlier Turns" row or a Lead's intro can stay above the messages.
 - ui-sdk's `mergeProps`/`renderElement` replace upstream's `useRender` copy, and `assignRef` replaces `composeRefs`.
 - Optional props take `| undefined` for `exactOptionalPropertyTypes`.
 - Tests run in happy-dom.
