@@ -1,9 +1,9 @@
 # Tests replay recordings of the real Agent harnesses
 
-Glass's use of Claude Code and pi is tested by replaying recordings of the real harnesses, matched
-launch by launch and message by message, so a change in what Glass sends fails until it is recorded
-again. Glass's own rules are tested at seams Glass owns. Recordings also capture model behaviour a
-hand-written fake can't.
+Glass's use of Claude Code, pi and Codex is tested by replaying recordings of the real harnesses,
+matched launch by launch and message by message, so a change in what Glass sends fails until it is
+recorded again. Glass's own rules are tested at seams Glass owns. Recordings also capture model
+behaviour a hand-written fake can't.
 
 A session recording names the pinned SDK or bundled pi version it came from, and its replay fails
 once that pin moves, because Glass ships those versions. A runner recording only notes its version,

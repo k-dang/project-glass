@@ -48,13 +48,13 @@ to a Session, so they last across Start fresh, as the work it started does. The 
 also subscribe to a PR itself, with the tools a Thread's agent uses. An Outside agent has no Turns
 to tell, so the work it starts gets no Subscription.
 
-An Update to the Global chat retries its delivery after a restart, as a Started work update did.
-The Global chat's pi can't outlive the backend (ADR 0016), so a restart would otherwise cut off an
-Update whose cursor had already moved and lose its Events. Giving up after three Updates in a row
-counts per Subscription for the Global chat too, and the user's next message in the current Session
-lets it try again. That stops the Global chat and a Thread it started from waking each other with
-nobody there, while a Global chat that started five Threads still hears from each, since each has
-its own Subscription.
+An Update to the Global chat retries its delivery after a restart. The Global chat's pi can't
+outlive the backend (ADR 0016), so a restart would otherwise cut off an Update whose cursor had
+already moved and lose its Events. Before Glass sends the Turn again, it reads pi's session to see
+whether that Turn had reached it. Giving up after three Updates in a row counts per Subscription for
+the Global chat too, and the user's next message in the current Session lets it try again. That
+stops the Global chat and a Thread it started from waking each other with nobody there, while a
+Global chat that started five Threads still hears from each, since each has its own Subscription.
 
 Glass still marks a started Thread's Turn seen, and an Agent review done, once an Update that told
 it finished or failed ends without failing, being cut off or being interrupted, so Needs you
@@ -86,24 +86,7 @@ was heard, so it counts as unheard.
 
 ## Consequences
 
-- `StartedWorkUpdates.ts` and the parts of `StartedWork.ts` that find, record, and reconcile
-  outcomes go, with the `started_work_update_outcome_at` and `started_work_update_turn_id` columns
-  of `started_thread` and `started_agent_review`, the `StartedWorkUpdate` Turn context, and its
-  `glass_started_work_update` prompt block. `started_thread` and `started_agent_review` stay as the
-  record of who started what.
-- `subscription.thread_id` becomes `subscriber`. When Glass removes a Thread, it also ends the
-  Subscriptions about that Thread, as it already ends the ones the Thread holds.
-- The `verify-started-work-updates` skill goes. Its `ReportedOnce` is `ToldOnce` in
-  `verify-update-delivery`, whose model grows to cover a subscriber whose Update retries delivery
-  across the restart, and the seen mark's two rules: telling that a Thread waits marks nothing, and
-  finished work reaches the starter, the user, or an unseen mark.
-- The pi adapter's check that a retried Turn reached pi before the restart (`piRedelivery.ts`)
-  covers every Turn that retries delivery, rather than only a Started work update. `verify-turn-lifecycle`'s coverage of the Global chat's retried Turn moves to
-  `Updates.ts`.
-- One Update can carry a started Thread's news beside a PR's. The Update prompt words started work
-  as well as PRs, and the PR rules, written for a Thread changing its own PR, need wording the
-  Global chat can follow, since it changes no code. What Glass sends both Agent harnesses changes,
-  so the session recordings for Claude Code and pi need recording again.
-- A migration rewrites the Started work update Turns already in the database as Updates.
-- News of started work that waits unread for 30 days goes with the log's other Events. Before,
-  it waited forever.
+- When Glass removes a Thread, it also ends the Subscriptions about that Thread, as it already ends the
+  ones the Thread holds.
+- One Update can carry a started Thread's news beside a PR's.
+- News of started work that waits unread for 30 days goes with the log's other Events.
