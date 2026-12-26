@@ -9,7 +9,14 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Exit, Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { CircleCheck, CircleDashed, CircleDot, MessageSquareText, Pin } from "lucide-react"
+import {
+  ChevronUp,
+  CircleCheck,
+  CircleDashed,
+  CircleDot,
+  MessageSquareText,
+  Pin,
+} from "lucide-react"
 import { type ReactNode, use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -411,12 +418,29 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
             className={cn("size-4 shrink-0", verdict.warns ? "text-modified" : "text-added")}
           />
           {title}
-          {Predicate.isTagged(report, "Written") && (
-            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-              {report.outdated && <span className="text-modified">Outdated · </span>}
-              <Age at={report.report.writtenAt} className="" />
-            </span>
-          )}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {Predicate.isTagged(report, "Written") && (
+              <span className="text-xs text-muted-foreground">
+                {report.outdated && <span className="text-modified">Outdated · </span>}
+                <Age at={report.report.writtenAt} className="" />
+              </span>
+            )}
+            {looked && (
+              <CollapsibleTrigger
+                aria-label="Collapse result"
+                title="Collapse result"
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="-my-1 -mr-1 text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
+                  />
+                }
+              >
+                <ChevronUp aria-hidden />
+              </CollapsibleTrigger>
+            )}
+          </div>
         </header>
         {Predicate.isTagged(report, "Written") ? (
           <ResultBody thread={thread} report={report.report} />
@@ -428,13 +452,7 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
         <FailingChecks threadId={thread.id} />
         <div className="flex flex-wrap items-center gap-1.5">
           <OpenPullRequest threadId={thread.id} />
-          {looked ? (
-            <CollapsibleTrigger render={<Button variant="outline" size="xs" />}>
-              Hide result
-            </CollapsibleTrigger>
-          ) : (
-            <LooksGood onLooked={markLooked} />
-          )}
+          {!looked && <LooksGood onLooked={markLooked} />}
         </div>
       </CollapsibleContent>
       {!open && (
