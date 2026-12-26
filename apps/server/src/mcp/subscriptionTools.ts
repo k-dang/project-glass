@@ -34,7 +34,7 @@ const kindList = PullRequestEventKind.literals
   .join(", ")
 
 const Subscribe = Tool.make("subscribe", {
-  description: `Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Don't subscribe unasked, not even to a PR you open. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.`,
+  description: `Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. In a Thread, also use it when work you were asked to do on the Thread's own PR still waits on its checks or review feedback. Otherwise don't subscribe. From other people and bots, Glass tells you only about Review threads and requested changes, not approvals, review summaries or ordinary PR comments. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.`,
   parameters: Schema.Struct({
     subject: PullRequestSubject.annotate({
       description:
@@ -44,12 +44,12 @@ const Subscribe = Tool.make("subscribe", {
       Schema.Array(PullRequestEventKind)
         .check(Schema.isMinLength(1), Schema.isUnique())
         .annotate({
-          description: `The kinds of Event that start an Update. ${kindList}. Include ChecksPassed only when the user wants you to act on green checks. It follows new commits. End the Subscription when the work is done. A UserComment is a comment or review the user writes on GitHub. Defaults to ${defaultSubscriptionKinds.join(", ")}.`,
+          description: `The kinds of Event that start an Update. ${kindList}. Include ChecksPassed only when what you were asked to do goes on once checks pass. It follows new commits. End the Subscription when the work is done. A UserComment is a comment or review the user writes on GitHub. Defaults to ${defaultSubscriptionKinds.join(", ")}.`,
         }),
     ),
     note: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_NOTE_CHARS)).annotate({
       description:
-        "In your own words, what the user asked you to do about it. Glass gives it back to you with what happened.",
+        "In your own words, what the user asked you to do about it, or what work waits on it. Glass gives it back to you with what happened.",
     }),
   }),
   success: Schema.Struct({
@@ -124,7 +124,7 @@ const ListSubscriptions = Tool.make("list_subscriptions", {
 
 const EndSubscription = Tool.make("end_subscription", {
   description:
-    "Ends one of your Subscriptions, so Glass stops telling you about that subject, or ends a Schedule before it comes due. Use it when the user asks you to stop looking after it, or to cancel a Schedule.",
+    "Ends one of your Subscriptions, so Glass stops telling you about that subject, or ends a Schedule before it comes due. Use it when the user asks you to stop looking after it or to cancel a Schedule, or when the work you subscribed for is done.",
   parameters: Schema.Struct({
     subscriptionId: Schema.String.annotate({
       description: "The Subscription's id, from list_subscriptions.",

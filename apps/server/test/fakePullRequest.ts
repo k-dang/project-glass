@@ -37,6 +37,7 @@ export interface FakeComment {
   readonly id: string
   readonly author: string | null
   readonly authorAssociation?: FakeAuthorAssociation
+  readonly isBot?: boolean
   readonly bodyHtml: string
   readonly createdAt: string
 }
@@ -68,6 +69,7 @@ export interface FakeReview {
   readonly id: string
   readonly author: string | null
   readonly authorAssociation?: FakeAuthorAssociation
+  readonly isBot?: boolean
   readonly state: FakeReviewState
   readonly bodyHtml: string
   readonly submittedAt: string
@@ -433,6 +435,7 @@ export class FakePullRequest {
   addReview(review: {
     readonly author: string | null
     readonly authorAssociation?: FakeAuthorAssociation
+    readonly isBot?: boolean
     readonly state: FakeReviewState
     readonly bodyHtml?: string
     readonly submittedAt?: string
