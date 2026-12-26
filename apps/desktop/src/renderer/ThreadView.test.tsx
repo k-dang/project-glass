@@ -1082,10 +1082,10 @@ it("edits the PR's description from the pane, keeping the text while you look at
   expect(pullRequest.body).toBe("Mine")
 })
 
-it("shows a saved description before the reload after it answers", async () => {
+it("shows a saved description until the reload brings GitHub's, even one changed in the same second", async () => {
   const loads: Array<HeldCall<"LoadPullRequest">> = []
 
-  const { user } = mount({
+  const { user, call } = mount({
     seed: Effect.andThen(seedGreeting({ body: "Old", bodyHtml: "<p>Old</p>" }), filedPullRequest),
     handlers: { LoadPullRequest: hold(loads) },
   })
@@ -1100,9 +1100,16 @@ it("shows a saved description before the reload after it answers", async () => {
   await user.type(field, "New")
   await user.click(pane.getByRole("button", { name: /^Save/ }))
 
-  await next(loads)
+  const reload = await next(loads)
   expect(await pane.findByText("New")).toBeTruthy()
   expect(pane.queryByText("Old")).toBeNull()
+
+  const pullRequest = await call(() => fakePullRequest())
+  pullRequest.body = "Theirs"
+  pullRequest.bodyHtml = "<p>Theirs</p>"
+  reload.proceed()
+
+  expect(await pane.findByText("Theirs")).toBeTruthy()
 })
 
 it("offers no description edit when GitHub wouldn't let you", async () => {
