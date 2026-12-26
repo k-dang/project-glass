@@ -9,9 +9,9 @@ pi or Codex, keeps a journal of numbered events, and serves Effect RPC over WebS
 
 The host ships as one self-contained bundle. For local Threads, the backend spawns the bundle detached
 and records its port, token and fingerprint in `agent-host.json` in the data directory. On the next launch,
-Glass reattaches to a host with the same fingerprint (ADR 0016). For a Sandbox Thread, Glass hands the
-provider's `create` the bundle's path, port 7310, and an environment carrying `GLASS_HOST_TOKEN`. The provider
-copies the bundle into the Sandbox and starts it (ADR 0011). From then on, local and Sandbox Threads differ only in where their
+Glass reattaches to a host with the same fingerprint (ADR 0016). For a Sandbox Thread, the
+provider's `create` makes the Sandbox. Glass then hands its `startHost` the bundle's path and an environment
+carrying port 7310 and `GLASS_HOST_TOKEN`, and the provider copies the bundle into the Sandbox and starts it (ADR 0011). From then on, local and Sandbox Threads differ only in where their
 host runs (ADR 0007).
 
 The backend and the host each take the `GLASS_` variables they start with out of their environment before
@@ -56,8 +56,8 @@ local Thread that isn't running an Agent review.
 ![Harness, tools, skills and instructions for Threads, Agent reviews' Threads and the Global chat](thread-capabilities.svg)
 
 `StartThread` names the harness, folder and skills, and an Agent review's brief when the Thread runs
-one; `StartGlobalChat` starts the Global chat. The host writes Local skills and Skill
-packs into a folder beside the Thread's folder. Claude Code loads them as plugins, pi loads them with
+one; `StartGlobalChat` starts the Global chat. The host writes Local skills
+into a folder beside the Thread's folder. Claude Code loads them as plugins, pi loads them with
 `--skill`, and Codex takes their folders as extra skill roots. Tools that need nothing from the backend,
 `submit_review`, `suggest_draft` and `glass_ask_user`, are defined in the host and answered there.
 
@@ -73,10 +73,11 @@ same path before its next Turn starts, since both harnesses find a session by it
 
 ## Removing a Thread
 
-Removing a Thread saves `removing` on its row before anything is torn down, and the Thread leaves
-the list. Glass then stops its Turn on the host, deletes its worktree, plain folder (never the user's own), Sandbox or review checkout,
-deletes its transcript and other rows in one transaction, stops its Turn again for one delivered
-before the first stop, and deletes the row. Each step can run again, so the saved flag is the whole
+Removing a Thread first waits for messages already being delivered to its host, so none can start a
+Turn later. It then saves `removing` on its row before anything is torn down, and the Thread leaves
+the list. Glass then stops its Turn on the host, deletes its worktree, plain folder (never the user's
+own), Sandbox or review checkout, and deletes its transcript, its row and its other rows in one
+transaction. Each step can run again, so the saved flag is the whole
 state: a removal that fails is listed under "Couldn't remove" until you retry it, and one Glass
 quit in the middle of runs again at the next launch, once the local agent host is reattached. A
 Thread is never listed again half removed.

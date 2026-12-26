@@ -1,14 +1,15 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import type { ListedSchedule, ScheduleSubscriber } from "@glass/contracts"
 import { Match } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { useContext } from "react"
 import { Button } from "@/components/ui/button"
 import { watchBackend } from "./backend"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
 import { scheduleText } from "./scheduleText"
 import { SettingsSection } from "./SettingsSection"
-import { endSubscriptionAtom } from "./threadsArea"
+import { endSubscription } from "./threadsArea"
 
 const schedulesAtom = watchBackend((backend) => backend.WatchSchedules())
 
@@ -16,9 +17,9 @@ const subscriberName = (subscriber: ScheduleSubscriber) =>
   Match.valueTags(subscriber, { Thread: ({ name }) => name, GlobalChat: () => "Global chat" })
 
 function ScheduleRow({ schedule }: { schedule: ListedSchedule }) {
-  const end = useAtomSet(endSubscriptionAtom(schedule.subscriber.id))
+  const registry = useContext(RegistryContext)
 
-  const { label, endLabel, details } = scheduleText(
+  const { label, fullName, details } = scheduleText(
     schedule.schedule,
     schedule.note,
     schedule.nextDue,
@@ -35,8 +36,14 @@ function ScheduleRow({ schedule }: { schedule: ListedSchedule }) {
       <Button
         type="button"
         variant="outline"
-        aria-label={endLabel}
-        onClick={() => end(schedule.id)}
+        aria-label={`End ${fullName}`}
+        onClick={() =>
+          void endSubscription(
+            registry,
+            { subscriber: schedule.subscriber.id, subscriptionId: schedule.id },
+            fullName,
+          )
+        }
       >
         End
       </Button>

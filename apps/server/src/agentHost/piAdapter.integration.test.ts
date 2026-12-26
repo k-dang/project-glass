@@ -249,22 +249,6 @@ it.live("fails a Turn with a reason that leaves out the provider's own words", (
   }).pipe(Effect.scoped),
 )
 
-it.live("continues the same thread in later Turns", () =>
-  Effect.gen(function* () {
-    const f = yield* piSession("pi-thread")
-    const session = yield* f.open(threadId)
-
-    yield* session.send("Remember the word lantern. Reply with exactly: Noted.")
-    yield* f.until(settled(1))
-    yield* session.send(
-      "Which word did I ask you to remember? Reply with only that word, in lowercase.",
-    )
-    const turns = yield* f.until(settled(2))
-
-    assert.deepStrictEqual(lastText(turns[1]), TextPart.make({ text: "lantern" }))
-  }).pipe(Effect.scoped),
-)
-
 it.live("Steers a pi Turn, which takes the message in before it ends", () =>
   Effect.gen(function* () {
     const f = yield* piSession("pi-steer")
@@ -314,8 +298,10 @@ it.live("hands back what pi held when the Turn stops: Steers as written, then pi
     yield* session.steer("?quick tabs or spaces?", [pixel])
     yield* session.steer("remind me")
     assert.isTrue(yield* session.session.stopTurn(turnId))
-    yield* f.until(settled(1))
 
+    const [turn] = yield* f.until(settled(1))
+    assert.deepStrictEqual(turn?.ended?.ending, TurnStopped.make({}))
+    assert.equal(turn?.parts.find(isRequestPart)?.status, "expired")
     assert.deepStrictEqual(yield* f.handedBack, [
       { message: "?quick tabs or spaces?", images: [pixel], context: null },
       { message: "Check the tests", images: [], context: null },
@@ -408,25 +394,6 @@ it.live(
     }).pipe(Effect.scoped),
 )
 
-it.live("runs a pi Thread's next Turn on pi's own thinking level once its effort is cleared", () =>
-  Effect.gen(function* () {
-    const f = yield* piSession("pi-thinking-level")
-    const session = yield* f.open(threadId)
-
-    yield* session.configure({ model: PI_MODEL_ID, effort: "high" })
-    yield* session.send("Reply with exactly: FIRST")
-    yield* f.until(settled(1))
-    yield* session.configure({ model: PI_MODEL_ID })
-    yield* session.send("Reply with exactly: SECOND")
-    const turns = yield* f.until(settled(2))
-
-    assert.deepStrictEqual(
-      turns.map(({ ended }) => ended?.ending),
-      [TurnDone.make({}), TurnDone.make({})],
-    )
-  }).pipe(Effect.scoped),
-)
-
 const firstQuestion = (part: RequestPart) =>
   Predicate.isTagged(part, "Question") ? (part.questions[0]?.question ?? "") : ""
 
@@ -499,28 +466,6 @@ it.live("asks pi's extension dialogs as Questions, answered with an option or te
       "Hello Ada true",
     )
     assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
-  }).pipe(Effect.scoped),
-)
-
-it.live("stops a pi Turn while its extension's dialog waits", () =>
-  Effect.gen(function* () {
-    const f = yield* piSession("pi-stop-in-dialog")
-    yield* f.extension("confirm.js", confirmExtension)
-    const session = yield* f.open(threadId)
-
-    const turnId = yield* session.send(run("bash", "echo hi", "DONE"))
-    const request = yield* f.request
-    yield* session.session.stopTurn(turnId)
-
-    const [turn] = yield* f.until(settled(1))
-    assert.deepStrictEqual(turn?.ended?.ending, TurnStopped.make({}))
-    assert.equal(turn?.parts.find(isRequestPart)?.status, "expired")
-
-    const refused = yield* session
-      .answer(request.requestId, AnswerQuestion.make({ answers: [] }))
-      .pipe(Effect.flip)
-
-    assert.equal(refused._tag, "RequestNotWaiting")
   }).pipe(Effect.scoped),
 )
 

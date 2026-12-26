@@ -401,6 +401,11 @@ export const TurnMessage = Schema.Struct({
 
 export type TurnMessage = typeof TurnMessage.Type
 
+export const startedOnItsOwn = ({ message, images, context }: TurnMessage) =>
+  context === null
+    ? message === "" && images.length === 0
+    : Predicate.isTagged(context, "BackgroundWorkEnded")
+
 export const withContextOf = <Context extends TurnContext>({
   message,
   images,

@@ -51,7 +51,7 @@ Where the user was lives in the URL and the Saved place, so he returns to it.
 
 Every idea has one name, taken from GLOSSARY.md, and a rename replaces the old name everywhere, wire and database included, with no aliases.
 There is one way to do each thing; a second path is merged into the first or deleted.
-An experimental toggle, such as the Inset layout, may run beside the default while the design is unsettled; once Kevin picks one, the other is deleted.
+An experimental toggle may run beside the default while the design is unsettled; once Kevin picks one, the other is deleted.
 Removed scope is deleted completely, code, docs, and schema alike.
 Tests replay recordings of the real harnesses, wait on events rather than time, and are deleted when they protect nothing.
 

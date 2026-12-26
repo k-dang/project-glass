@@ -10,12 +10,15 @@ no Turn and doing it twice changes nothing.
 
 The log is what gets delivered. Each Subscription keeps a cursor into it, and Glass moves the cursor
 past the Events an Update carries in the same transaction that starts the Update's Turn, so each
-Event is told once, also across a restart. The one exception is a Lead whose Update was lost with
-Glass or its agent host: the Update that wakes it tells the same Events again (ADR 0022). Glass
-waits until the subscriber is idle and sends one Update with the new Events of the kinds the
-Subscription asked for, oldest first; the cursor moves past the other kinds untold. Glass doesn't
-decide whether an Event still holds: a merge conflict that came and cleared while the subscriber was
-busy arrives as both Events, and the agent judges what is left to do.
+Event is told once, also across a restart, with two exceptions. A Lead whose Update was lost with
+Glass or its agent host is told the Events again by the Update that wakes it (ADR 0022). Any
+subscriber is told them again when Glass quit or its agent was busy before the Update reached it:
+the agent never saw them, so nothing is done twice. An Update that failed for a reason the user has
+to fix, such as a harness that isn't signed in, isn't sent again. Glass waits until the subscriber
+is idle and sends one Update with the new Events of the kinds the Subscription asked for, oldest
+first; the cursor moves past the other kinds untold. Glass doesn't decide whether an Event still
+holds: a merge conflict that came and cleared while the subscriber was busy arrives as both Events,
+and the agent judges what is left to do.
 
 A Source only reports Events with a schema and checks what a Subscription may be about. Delivery,
 who may subscribe, giving up after three Updates in a row, and running three at once know nothing

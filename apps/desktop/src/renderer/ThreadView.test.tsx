@@ -1205,6 +1205,19 @@ it("stops and settles working Threads from their rows, the second while the firs
   second.proceed()
 })
 
+it("says so when a Thread couldn't be settled", async () => {
+  const { user } = mount({
+    handlers: {
+      SettleThread: () => Effect.fail(new ThreadError({ message: "The agent didn't stop." })),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Settle agent/swift-otter" }))
+
+  const failed = await findToast("Couldn't settle agent/swift-otter")
+  expect(failed.textContent).toContain("The agent didn't stop.")
+})
+
 it("lists a Thread Glass couldn't remove with the reason, and removes it again", async () => {
   const removals: Array<HeldCall<"RemoveThread">> = []
 

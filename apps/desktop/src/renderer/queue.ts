@@ -5,18 +5,12 @@ import {
   referenceKey,
   referenceText,
 } from "@glass/contracts"
-import { Effect, Exit, Option, Stream } from "effect"
+import { Effect, Option, Stream } from "effect"
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity"
 import { toast } from "@/components/ui/toast"
-import {
-  Backend,
-  type BackendError,
-  backendRuntime,
-  backendRuntimeOf,
-  backendReachableAtom,
-  watchBackend,
-} from "./backend"
-import { describeError, problemOf, problemText, streamProblem } from "./problems"
+import { Backend, backendRuntime, backendReachableAtom, watchBackend } from "./backend"
+import { changeOrToast } from "./changeOrToast"
+import { describeError, streamProblem } from "./problems"
 import { documentVisibleAtom } from "./documentVisible"
 import { pullRequestRowId, recentAtom, withRecent } from "./recentRows"
 
@@ -108,20 +102,6 @@ export const describeAddition = ({ added, alreadyQueued, notFound }: QueueAdditi
   return [...already, ...missing].join(" · ")
 }
 
-const change = async <A>(
-  registry: AtomRegistry.AtomRegistry,
-  call: (backend: Backend["Service"]) => Effect.Effect<A, BackendError>,
-  failed: string,
-) => {
-  const exit = await backendRuntimeOf(registry).runPromiseExit(Backend.use(call))
-
-  if (Exit.isSuccess(exit)) return exit.value
-
-  toast({ type: "error", title: failed, description: problemText(problemOf(exit.cause)) })
-
-  return null
-}
-
 const queuedTitle = ({ added }: QueueAddition) => {
   const [first] = added
 
@@ -135,7 +115,7 @@ export const addToQueue = async (
   references: ReadonlyArray<PullRequestRef>,
   viewQueue: () => void,
 ) => {
-  const addition = await change(
+  const addition = await changeOrToast(
     registry,
     (backend) => backend.AddToQueue({ references }),
     `Couldn't queue ${conjunction.format(references.map(referenceText))}`,
@@ -160,7 +140,7 @@ export const removeFromQueue = async (
   registry: AtomRegistry.AtomRegistry,
   reference: PullRequestRef,
 ) => {
-  const removed = await change(
+  const removed = await changeOrToast(
     registry,
     (backend) => backend.RemoveFromQueue({ reference }),
     `Couldn't remove ${referenceText(reference)}`,
@@ -177,7 +157,7 @@ export const removeFromQueue = async (
 }
 
 const restore = (registry: AtomRegistry.AtomRegistry, queued: QueuedPullRequest) =>
-  change(
+  changeOrToast(
     registry,
     (backend) => backend.RestoreToQueue({ queued }),
     `Couldn't put ${referenceText(queued.pullRequest.ref)} back`,

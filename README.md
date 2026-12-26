@@ -9,10 +9,13 @@ A desktop work hub for reviewing GitHub pull requests and working with coding ag
 | `apps/cli`           | The `glass` command for working with the running app as its owner.             |
 | `apps/desktop`       | Electron app: main, preload, and React renderer, built separately.             |
 | `apps/server`        | Effect backend: RPC over WebSocket on `127.0.0.1`, behind a per-launch secret. |
+| `apps/evals`         | Evals of the prompts Glass gives its agents, run on real models.               |
+| `apps/gallery`       | Screenshots every app state into one page, and compares two captures.          |
 | `packages/contracts` | Effect Schema RPC definitions and errors shared by every app.                  |
 | `packages/plugin`    | The types a Plugin implements to add a kind of Sandbox (ADR 0011).             |
-| `examples`           | A fake Sandbox provider Plugin and a prompt for writing your own.              |
+| `examples`           | Sandbox provider Plugins and a prompt for writing your own.                    |
 | `tools/oxlint`       | Lint rules `pnpm check` runs, including Glass's import and test-wait policies. |
+| `tools/tla`          | The runner for the TLA+ models the `verify-*` skills keep.                     |
 
 ## Requirements
 
@@ -25,7 +28,7 @@ Glass signs in to GitHub with `GH_TOKEN`, `GITHUB_TOKEN`, or your GitHub CLI log
 Tours, Agent reviews, and Threads use either an authenticated Claude Code CLI or an installed pi CLI.
 Threads can also run on a signed-in Codex CLI.
 If Glass can't find one on your `PATH`, set its command to the full path under Agent harnesses in Settings, where you can also turn off a harness this device doesn't have.
-pi reuses the credentials and model configuration in `~/.pi/agent` (or `PI_CODING_AGENT_DIR`);
+pi reuses the credentials and model configuration in `~/.pi/agent` (or `PI_CODING_AGENT_DIR`).
 
 ## Docker cloud sandbox for T3 Code
 
@@ -59,7 +62,7 @@ pnpm dev:fake --scenario everyday  # seeded with demo PRs, model-free Tours, Thr
 pnpm dev:fake --scenario permission  # one Claude Code Thread waiting for approval
 pnpm start           # build everything and run the app as it ships
 pnpm dist            # package an installer into apps/desktop/release
-pnpm test            # backend, renderer, and verification helper tests, at once on half the cores each
+pnpm test            # backend and renderer tests, at once on a quarter of the cores each
 pnpm test:e2e        # build, then drive the Electron app with Playwright
 pnpm gallery:capture [dir] [--only <regex>]  # build, then screenshot and record the accessibility tree of every app state, and record each interaction, on the demo data into .gallery (or dir); --only keeps the matching states and interactions
 pnpm gallery:diff <before> <after>  # compare two captures (taken with the same --only) pixel by pixel and tree by tree into .gallery-diff/index.html, with the interaction videos side by side
@@ -147,4 +150,4 @@ They use temporary Glass homes, a local GitHub fixture and a scripted agent host
 
 ## Storage
 
-The backend keeps the Activity log in `~/.project-glass/glass.db`.
+Glass keeps its data in `~/.project-glass`, with its database in `glass.db`.
