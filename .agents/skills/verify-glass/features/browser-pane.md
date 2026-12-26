@@ -28,6 +28,6 @@ Open a Thread and choose Browser in its Details, which float in the Chat's corne
 ## Gotchas
 
 - Glass's window has its own Back and Forward buttons; the pane's are Previous page and Next page.
-- The page itself is outside the window's accessibility tree; `wait --text` doesn't see its text, only the pane's heading and address.
+- The page itself is outside the window's accessibility tree; `wait --text` sees only the pane's heading and address, so add `--pane` to wait for the page's own text.
 - `example.com` may not resolve on this machine; use `wikipedia.org` for a public page.
 - A fake Sandbox runs on this device, so its `localhost` is this device's; only the proxy's unit tests prove the pane can't reach this device.

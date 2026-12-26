@@ -302,13 +302,6 @@ export const BrowserPane = memo(function BrowserPane(props: {
           </Toggle>
           {inArtifactView && actions}
         </div>
-        {pickable && (
-          <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">
-            {notes.tag === "picking"
-              ? "Click part of the page to leave a Feedback note. Esc to stop."
-              : "Select text, or pick an element, to leave a Feedback note."}
-          </p>
-        )}
         <div className="relative min-h-0 flex-1">
           <webview
             ref={attach}

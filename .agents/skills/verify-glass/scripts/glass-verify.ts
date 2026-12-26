@@ -171,7 +171,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          the live run each belongs to
   list                                   show runs with live state
 
-snapshot, click and type take --pane to act on the page open in a Browser pane.
+snapshot, click, type and wait take --pane to act on the page open in a Browser pane.
 Every command except launch/list takes --run <id>; it defaults to the only live run.`
 
 interface RunState {
@@ -311,17 +311,21 @@ const requestQuit = async (run: RunState) => {
 const openWindow = async (run: RunState) =>
   (await tryOpenWindow(run)) ?? fail(`no Glass window at ${RENDERER_URL}; run doctor`)
 
-const PANE_COMMANDS = ["snapshot", "click", "type"]
+const PANE_COMMANDS = ["snapshot", "click", "type", "wait"]
 
-const openPane = async (run: RunState) => {
-  const target =
-    (await listTargets(run)).find(({ type, url }) => type === "webview" && url !== "about:blank") ??
-    fail(
-      "no page is open in a Browser pane; open Browser in the Thread on screen and type an address",
-    )
+const tryOpenPane = async (run: RunState) => {
+  const target = (await listTargets(run)).find(
+    ({ type, url }) => type === "webview" && url !== "about:blank",
+  )
 
-  return Cdp.open(target.webSocketDebuggerUrl)
+  return target && Cdp.open(target.webSocketDebuggerUrl)
 }
+
+const openPane = async (run: RunState) =>
+  (await tryOpenPane(run)) ??
+  fail(
+    "no page is open in a Browser pane; open Browser in the Thread on screen and type an address",
+  )
 
 const BackendState = Schema.Struct({
   endpoint: Schema.optional(Schema.Struct({ url: Schema.String, token: Schema.String })),
@@ -1187,18 +1191,19 @@ const stop = async (run: RunState, logs = runPaths(run.id).evidence) => {
 
 const waitFor = async (
   run: RunState,
+  pane: boolean,
   timeout: number,
   check: (page: Cdp) => Promise<{ readonly found: boolean; readonly missing: string }>,
 ) => {
   if (!Number.isFinite(timeout) || timeout <= 0) fail("--timeout is a positive number of ms")
   const deadline = Date.now() + timeout
-  let missing = "no Glass window"
+  let missing = pane ? "no page is open in a Browser pane" : "no Glass window"
   let page: Cdp | undefined
 
   try {
     while (Date.now() < deadline) {
       try {
-        page ??= await tryOpenWindow(run)
+        page ??= await (pane ? tryOpenPane(run) : tryOpenWindow(run))
 
         if (page) {
           const result = await check(page)
@@ -1501,7 +1506,7 @@ const main = async (args: Array<string>): Promise<void> => {
     const timeout = Number(values.timeout)
 
     if (role && name) {
-      await waitFor(run, timeout, async (page) => {
+      await waitFor(run, values.pane, timeout, async (page) => {
         const { id, missing } = await lookUp(page, role, name)
 
         return { found: id !== undefined, missing }
@@ -1511,7 +1516,7 @@ const main = async (args: Array<string>): Promise<void> => {
     }
 
     if (role || name || !text) return fail("wait needs --text, or --role and --name")
-    await waitFor(run, timeout, async (page) => ({
+    await waitFor(run, values.pane, timeout, async (page) => ({
       found: await showsText(page, text),
       missing: `"${text}" did not appear`,
     }))
