@@ -20,7 +20,7 @@
       "frames": [
         {
           "out": {
-            "request_id": "vbpsbqg09ii",
+            "request_id": "ccsxrxbvftw",
             "type": "control_request",
             "request": {
               "subtype": "initialize"
@@ -32,7 +32,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "vbpsbqg09ii",
+              "request_id": "ccsxrxbvftw",
               "response": {
                 "commands": [
                   {

@@ -51,14 +51,14 @@ A user's comment counts as the user having written to the subscriber, so it lets
 gave up try again. Delivery knows this from the kind of Event, as it knows which kinds end a
 Subscription.
 
-A Thread follows its own PR when the user turns on the toggle on the PR in the Thread's details, when
-they ask its agent to look after it, or when the agent finds that the work it was asked to do still
-waits on the PR's checks or review feedback. Glass doesn't subscribe a Thread to every PR it opens, since many
-need nothing more from it and each Update costs a Turn. The toggle subscribes the Thread without its
-agent, as Claude Code's Auto mode can refuse the tool call. If Glass already reads the PR, no reply
-can carry what stands, so the cursor starts before the logged Events that last told it, and the first
-Update can also tell what happened since. Glass logs first what stands but isn't in the log. Otherwise
-the first read reports it.
+A Thread follows its own PR when the user turns on the toggle on the PR in the Thread's details,
+when they ask its agent to look after it, or when the agent finds that the work it was asked to do
+still waits on the PR's checks or review feedback. Glass doesn't subscribe a Thread to every PR it
+opens, since many need nothing more from it and each Update costs a Turn. The toggle subscribes the
+Thread without its agent, as Claude Code's Auto mode can refuse the tool call. If Glass already
+reads the PR, no reply can carry what stands, so the cursor starts before the logged Events that
+last told it, and the first Update can also tell what happened since. Glass logs first what stands
+but isn't in the log. Otherwise the first read reports it.
 
 Glass finds a Thread's PRs from the branches its folder has had checked out. Git's reflog for the
 folder's `HEAD` names those branches, so Glass finds every PR of a Turn that opened several, without
