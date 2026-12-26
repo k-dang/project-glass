@@ -14,7 +14,7 @@ A local Thread has a Permission mode (Default, Accept edits, Auto, Bypass; pi ha
 
 - Choose Threads in the left icon rail; New Thread opens with the composer.
 - New Thread starts on the harness of the newest Thread, which varies in the demo, with Permission mode Auto, or Bypass for pi; change either from its chip.
-- Send a message asking for a command in backticks, such as ``Please run `touch notes.txt` ``, or one that starts with "Ask me" or "Please ask me" for a Question.
+- Send a message asking for a command in backticks, such as ``Please run `touch notes.txt` ``, or one that starts with "Ask me" for a Question.
 
 ## Driving it with glass-verify
 
@@ -36,6 +36,6 @@ Preconditions:
 ## Gotchas
 
 - The real CLI approves read-only commands such as `ls` itself, even in Default; ask for a command that changes something, such as `touch`, to get a card.
-- The fake model only calls a tool for a command in backticks, a message that starts with "Ask me" or "Please ask me", or a message that is `call:<glass tool> <json input>`, such as `call:list_thread_places {}`, which calls that Glass tool; anything else gets "Fake reply to: …" and the Turn ends at once.
+- The fake model only calls a tool for a command in backticks, a message that starts with "Ask me", or a message that is `call:<glass tool> <json input>`, such as `call:list_thread_places {}`, which calls that Glass tool; anything else gets "Fake reply to: …" and the Turn ends at once.
 - The demo runs the `codex` on your PATH; without one, Settings says "Codex isn't installed" and Codex Threads can't start. A Codex Thread takes the same prompts, except "Ask me": see its Question above. A command's card reads "Allow shell?", and on Windows the command runs in PowerShell. In Auto the fake model approves the command itself, so choose Default for a card. Every model but GPT-5.5 can run a command, since GPT-5.5 lacks the tool the fake calls.
 - Some of the Lead Greeter's Threads already wait on you; start a new Claude Code Thread so the cards you drive are your own.

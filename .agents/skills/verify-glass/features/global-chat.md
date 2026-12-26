@@ -29,4 +29,4 @@ Preconditions: `node $V launch --demo`, doctor, then `node $V seeded`, which lea
 
 ## Gotchas
 
-- The demo's Global chat answers by its prompt: one that starts with "Ask me" or "Please ask me" brings a Question, "this PR" reads the PR in view, the "Start a Thread in …" line starts one, and anything else gets "Fake reply to: …".
+- The demo's Global chat answers by its prompt: one that starts with "Ask me" brings a Question, "this PR" reads the PR in view, the "Start a Thread in …" line starts one, and anything else gets "Fake reply to: …".
