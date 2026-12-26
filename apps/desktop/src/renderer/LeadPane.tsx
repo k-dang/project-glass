@@ -443,7 +443,8 @@ function PageTabs(props: {
   const pressOpens = (next: LeadPlace) => (event: MouseEvent) => {
     const byPointer = event.detail > 0
     onOpen(next)
-    setSlidTo(byPointer ? next : null)
+
+    if (byPointer) setSlidTo(next)
   }
 
   return (

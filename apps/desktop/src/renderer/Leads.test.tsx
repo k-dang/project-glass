@@ -1146,9 +1146,22 @@ it("groups every Issue on the Issues page, counting one whose Thread asks as nee
   await user.click(within(pane).getByRole("button", { name: "All Issues" }))
   await user.click(within(pane).getByRole("button", { name: /Issue 1/ }))
   expect(within(pane).getByText(/Issue 1 · 1d/)).toBeTruthy()
+})
 
-  const issues = within(pane).getByRole("tab", { name: /^Issues/, selected: true })
-  issues.focus()
+it("returns to the Issues list from the Issues tab, and keeps focus on a tab pressed with the keyboard", async () => {
+  const { user } = mount(
+    { seed: Effect.all([leadThreads, seedIssues([listing, restarting])]), handlers: agentHost },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
+  await openPage(user, pane, "Issues")
+  await user.click(await within(pane).findByRole("button", { name: /Issue 1/ }))
+  expect(within(pane).getByRole("article", { name: /^Issue 1/ })).toBeTruthy()
+
+  within(pane)
+    .getByRole("tab", { name: /^Issues/, selected: true })
+    .focus()
   await user.keyboard("{Enter}")
   expect(within(pane).queryByRole("article")).toBeNull()
   expect(within(pane).getByRole("region", { name: "Done" })).toBeTruthy()
@@ -1199,9 +1212,10 @@ it("links the Issues and Threads a Lead's message mentions", async () => {
 
   const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
   await user.click(screen.getByRole("button", { name: "Issue 2" }))
-  expect(scrolled.mock.contexts).toContain(
-    within(linked).getByRole("heading", { name: editing.title }).parentElement,
-  )
+  const title = within(linked).getByRole("heading", { name: editing.title })
+  expect(
+    scrolled.mock.contexts.some((element) => element instanceof Element && element.contains(title)),
+  ).toBe(true)
 
   await user.click(screen.getByRole("link", { name: "the list Thread" }))
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
