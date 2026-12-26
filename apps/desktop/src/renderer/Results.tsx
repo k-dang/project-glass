@@ -7,25 +7,28 @@ import {
 } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Exit, Match, Option, Predicate } from "effect"
+import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { CircleCheck, CircleDashed, CircleDot, MessageSquareText, Pin } from "lucide-react"
+import { ChevronUp, CircleCheck, CircleDashed, CircleDot, Pin } from "lucide-react"
 import { type ReactNode, use, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Age } from "./age"
-import { Backend, backendRuntime } from "./backend"
 import { IssueLinks } from "./glassLinks"
 import { highlightCount, useHighlights } from "./HighlightsPane"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { lookedKey } from "./leadRequests"
 import { leadRow } from "./Leads"
 import { plural } from "./plural"
-import { problemText, settledProblem } from "./problems"
 import { requestedPaneAtom } from "./sidePanelState"
 import { Pictures, threadReportAtom, verdictOf } from "./Report"
 import { busyThreadsAtom, settledThreadsAtom } from "./standing"
 import { checksLabels, closedLabel, mergedLabel, StatusIcon, type StatusLabel } from "./status"
-import { currentPullRequest, useOpenPullRequest, useThreadPullRequests } from "./ThreadPullRequest"
+import {
+  currentPullRequest,
+  ThreadPullRequestLink,
+  useThreadPullRequests,
+} from "./ThreadPullRequest"
 
 const readMarks = (threadId: string): ReadonlyArray<string> => {
   const saved: unknown = JSON.parse(localStorage.getItem(lookedKey(threadId)) ?? "[]")
@@ -147,81 +150,8 @@ const usePullRequestLook = (threadId: string) => {
   return { pullRequest, look, attention }
 }
 
-const gapSentForAtom = Atom.family((_threadId: string) =>
-  Atom.make<ReadonlyArray<number>>([]).pipe(Atom.keepAlive),
-)
-
-const coverGapAtom = Atom.family((_threadId: string) =>
-  backendRuntime.fn(({ leadId, message }: { leadId: string; message: string }) =>
-    Backend.use((backend) =>
-      backend.SendMessage({
-        messageId: crypto.randomUUID(),
-        threadId: leadId,
-        message,
-        images: [],
-        feedback: [],
-      }),
-    ),
-  ),
-)
-
-const gapMessage = (thread: Thread, report: WrittenReport) =>
-  [
-    `Cover the gaps ${thread.name}${thread.issue === null ? "" : ` (Issue ${thread.issue})`} left in its Report:`,
-    ...report.unchecked.map(({ claim, why }) => `- ${claim}: ${why}`),
-  ].join("\n")
-
-function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
-  const { thread, report } = props
-  const atom = coverGapAtom(thread.id)
-  const result = useAtomValue(atom)
-  const problem = settledProblem(result)
-  const send = useAtomSet(atom, { mode: "promiseExit" })
-  const [sentFor, setSentFor] = useAtom(gapSentForAtom(thread.id))
-
-  if (thread.startedBy === null || report.unchecked.length === 0) return null
-
-  const leadId = thread.startedBy
-
-  if (sentFor.includes(report.writtenAt.epochMilliseconds))
-    return <output className="text-xs text-muted-foreground">Asked the Lead to cover it</output>
-
-  return (
-    <>
-      <Button
-        variant="link"
-        size="xs"
-        className="h-auto px-0"
-        disabled={result.waiting}
-        onClick={async () => {
-          const exit = await send({ leadId, message: gapMessage(thread, report) })
-
-          if (Exit.isSuccess(exit)) setSentFor([...sentFor, report.writtenAt.epochMilliseconds])
-        }}
-      >
-        <MessageSquareText aria-hidden />
-        Cover the gap
-      </Button>
-      {problem !== null && (
-        <span role="alert" className="text-xs text-deleted">
-          {problemText(problem)}
-        </span>
-      )}
-    </>
-  )
-}
-
-function OpenPullRequest(props: { threadId: string }) {
-  const pullRequest = currentPullRequest(useThreadPullRequests(props.threadId))
-  const open = useOpenPullRequest()
-
-  return (
-    pullRequest !== undefined && (
-      <Button variant="outline" size="xs" onClick={() => open(pullRequest.ref)}>
-        Open PR
-      </Button>
-    )
-  )
+function ResultPullRequest(props: { threadId: string }) {
+  return <ThreadPullRequestLink pullRequests={useThreadPullRequests(props.threadId)} onResult />
 }
 
 function LooksGood(props: { onLooked: () => void }) {
@@ -297,7 +227,7 @@ function FirstPicture(props: { report: WrittenReport; viewer: ImageViewerControl
   return claim !== undefined && <Pictures claim={claim} viewer={props.viewer} />
 }
 
-function Lines(props: { thread: Thread; report: WrittenReport }) {
+function Lines(props: { report: WrittenReport }) {
   const { checked, unchecked } = props.report
 
   return (
@@ -321,11 +251,6 @@ function Lines(props: { thread: Thread; report: WrittenReport }) {
           </span>
         </li>
       ))}
-      {unchecked.length > 0 && (
-        <li className="pl-5.5">
-          <CoverTheGap thread={props.thread} report={props.report} />
-        </li>
-      )}
     </ul>
   )
 }
@@ -343,15 +268,15 @@ function FailingChecks(props: { threadId: string }) {
   )
 }
 
-function ResultBody(props: { thread: Thread; report: WrittenReport }) {
-  const { thread, report } = props
+function ResultBody(props: { report: WrittenReport }) {
+  const { report } = props
   const [viewer] = useState(createImageViewer)
 
   return (
     <>
       <p className="line-clamp-4 whitespace-pre-wrap text-pretty break-words">{report.changed}</p>
       <FirstPicture report={report} viewer={viewer} />
-      <Lines thread={thread} report={report} />
+      <Lines report={report} />
       <ImageViewer controller={viewer} />
     </>
   )
@@ -395,49 +320,69 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
     </span>
   )
 
-  if (looked && !unfolded)
-    return (
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
-        <span className="shrink-0">Looked at</span>
-        {title}
-        <Button variant="link" size="xs" className="px-0" onClick={() => setUnfolded(true)}>
-          Show result
-        </Button>
-      </div>
-    )
+  const open = !looked || unfolded
 
   return (
-    <article
-      aria-label={`Result of ${thread.name}`}
-      className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
-    >
-      <header className="flex items-center gap-2">
-        <verdict.icon
-          aria-hidden
-          className={cn("size-4 shrink-0", verdict.warns ? "text-modified" : "text-added")}
-        />
-        {title}
-        {Predicate.isTagged(report, "Written") && (
-          <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-            {report.outdated && <span className="text-modified">Outdated · </span>}
-            <Age at={report.report.writtenAt} className="" />
-          </span>
+    <Collapsible open={open} onOpenChange={setUnfolded}>
+      <CollapsibleContent
+        render={<article />}
+        aria-label={`Result of ${thread.name}`}
+        className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
+      >
+        <header className="flex items-center gap-2">
+          <verdict.icon
+            aria-hidden
+            className={cn("size-4 shrink-0", verdict.warns ? "text-modified" : "text-added")}
+          />
+          {title}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {Predicate.isTagged(report, "Written") && (
+              <span className="text-xs text-muted-foreground">
+                {report.outdated && <span className="text-modified">Outdated · </span>}
+                <Age at={report.report.writtenAt} className="" />
+              </span>
+            )}
+            {looked && (
+              <CollapsibleTrigger
+                aria-label="Collapse result"
+                title="Collapse result"
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="-my-1 -mr-1 text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
+                  />
+                }
+              >
+                <ChevronUp aria-hidden />
+              </CollapsibleTrigger>
+            )}
+          </div>
+        </header>
+        {Predicate.isTagged(report, "Written") ? (
+          <ResultBody report={report.report} />
+        ) : (
+          <p className="text-pretty text-muted-foreground">
+            The agent changed files without writing a Report.
+          </p>
         )}
-      </header>
-      {Predicate.isTagged(report, "Written") ? (
-        <ResultBody thread={thread} report={report.report} />
-      ) : (
-        <p className="text-pretty text-muted-foreground">
-          The agent changed files without writing a Report.
-        </p>
+        <FailingChecks threadId={thread.id} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <ResultPullRequest threadId={thread.id} />
+          {!looked && <LooksGood onLooked={markLooked} />}
+        </div>
+      </CollapsibleContent>
+      {!open && (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
+          <span className="shrink-0">Looked at</span>
+          {title}
+          <CollapsibleTrigger render={<Button variant="link" size="xs" className="px-0" />}>
+            Show result
+          </CollapsibleTrigger>
+        </div>
       )}
-      <FailingChecks threadId={thread.id} />
-      <div className="flex flex-wrap items-center gap-1.5">
-        <OpenPullRequest threadId={thread.id} />
-        {!looked && <LooksGood onLooked={markLooked} />}
-      </div>
-    </article>
+    </Collapsible>
   )
 }
 
@@ -470,7 +415,7 @@ function Decide(props: { result: ThreadResult }) {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
-        <OpenPullRequest threadId={thread.id} />
+        <ResultPullRequest threadId={thread.id} />
         {looked ? (
           <span className="text-xs text-muted-foreground">You looked at this result</span>
         ) : (
@@ -534,12 +479,7 @@ export function IssueSteps(props: {
                   The agent flagged nothing it didn't check.
                 </p>
               ) : (
-                <>
-                  <GapList report={written} />
-                  <div>
-                    <CoverTheGap thread={result.thread} report={written} />
-                  </div>
-                </>
+                <GapList report={written} />
               )}
             </Step>
           )}
