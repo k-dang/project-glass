@@ -7,7 +7,7 @@ import {
   type ThreadPullRequest,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { DateTime, Match, Option, Predicate } from "effect"
+import { Match, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AlarmClock, BellOff, BellRing, X } from "lucide-react"
 import { useContext, useState } from "react"
@@ -37,19 +37,6 @@ const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
           label,
           fullName: `the Subscription to ${label}`,
           icon: BellRing,
-        },
-      ]
-    },
-    ChecksWait: ({ pullRequest, head, deadline }) => {
-      const label = `Checks at ${head.slice(0, 7)}`
-
-      return [
-        {
-          subscription,
-          label,
-          icon: BellRing,
-          detail: `${referenceText(pullRequest)} · Until ${DateTime.toDateUtc(deadline).toLocaleString()} · ${subscription.note}`,
-          fullName: `the wait for checks on ${referenceText(pullRequest)} at ${head.slice(0, 7)}`,
         },
       ]
     },

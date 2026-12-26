@@ -1,6 +1,6 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, it } from "@effect/vitest"
-import { Context, Effect, Layer, Predicate, Schema } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
 import type { Tool } from "effect/ai"
 import { startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
@@ -15,7 +15,6 @@ import {
 } from "../../test/subscriptionStore"
 import { testConfig } from "../../test/testConfig"
 import { greeterPullRequest } from "../../test/threadWithPullRequest"
-import { EventLog } from "../EventLog"
 import { FollowedRepositories } from "../FollowedRepositories"
 import { GitHubAuth } from "../github/GitHubAuth"
 import { GitHubClient } from "../github/GitHubClient"
@@ -73,7 +72,6 @@ const followingGreeter = Effect.gen(function* () {
   return {
     github,
     call,
-    events: Context.get(running, EventLog).list({ limit: 50 }),
     saved: Context.get(running, Subscriptions).list("thread"),
     sync: mirror.sync(VIEWER.login, repositories, () => []),
   }
@@ -83,53 +81,6 @@ const greeter = (number: number, repo = "greeter") => ({
   _tag: "PullRequest" as const,
   pullRequest: { owner: "glass-demo", repo, number },
 })
-
-it.live(
-  "records standing CI, rejects a replacement head and leaves an ordinary Subscription alone",
-  () =>
-    Effect.gen(function* () {
-      const { github, call, saved, events, sync } = yield* followingGreeter
-      const head = "a".repeat(40)
-
-      const pr = github.seedPullRequest({
-        ...greeterPullRequest(7, "feature/greet"),
-        head: { sha: head, files: {} },
-        checks: "FAILURE",
-      })
-
-      const input = {
-        pullRequest: greeter(7).pullRequest,
-        head,
-        deadline: "2099-01-01T00:00:00Z",
-        note: "Check this commit",
-      }
-
-      yield* call("subscribe", { subject: greeter(7), note: "Keep it green" })
-      yield* call("wait_for_checks", input)
-      pr.checks = "SUCCESS"
-      yield* call("wait_for_checks", { ...input, head: "b".repeat(40) })
-      pr.checks = "PENDING"
-      const listed = decodeListed(yield* call("list_subscriptions", {})).subscriptions
-      assert.lengthOf(listed, 3)
-
-      const { subscription } = Schema.decodeUnknownSync(
-        SubscriptionTools.tools.wait_for_checks.successSchema,
-      )(yield* call("wait_for_checks", input))
-
-      yield* call("end_subscription", { subscriptionId: subscription.id })
-      pr.checks = "SUCCESS"
-      yield* sync
-      assert.lengthOf(yield* saved, 3)
-      assert.deepStrictEqual(
-        (yield* events).events
-          .flatMap(({ event }) =>
-            Predicate.isTagged(event, "ChecksWaitEnded") ? [event.outcome] : [],
-          )
-          .toSorted(),
-        ["failed", "head_changed"],
-      )
-    }),
-)
 
 it.live("subscribes to a PR for the default kinds, and replaces them when asked again", () =>
   Effect.gen(function* () {

@@ -33,6 +33,11 @@ export const WaitingReviewThread = Schema.Struct({
 
 export type WaitingReviewThread = typeof WaitingReviewThread.Type
 
+export const ChecksPassedEvent = Schema.TaggedStruct("ChecksPassed", {
+  pullRequest: PullRequestRef,
+  head: Schema.String,
+})
+
 export const ChecksFailedEvent = Schema.TaggedStruct("ChecksFailed", {
   pullRequest: PullRequestRef,
   head: Schema.String,
@@ -139,16 +144,9 @@ export const ScheduleDueEvent = Schema.TaggedStruct("ScheduleDue", {
   late: Schema.Boolean,
 })
 
-export const ChecksWaitEndedEvent = Schema.TaggedStruct("ChecksWaitEnded", {
-  pullRequest: PullRequestRef,
-  head: Schema.String,
-  outcome: Schema.Literals(["passed", "failed", "head_changed", "merged", "closed", "deadline"]),
-  observedHead: Schema.NullOr(Schema.String),
-})
-
 export const Event = Schema.Union([
-  ChecksWaitEndedEvent,
   ChecksFailedEvent,
+  ChecksPassedEvent,
   ReviewFeedbackEvent,
   UserCommentEvent,
   ChangesRequestedEvent,
@@ -175,6 +173,7 @@ export type PullRequestEvent = Extract<Event, { readonly _tag: typeof PullReques
 
 export const PullRequestEventKind = Schema.Literals([
   "ChecksFailed",
+  "ChecksPassed",
   "ReviewFeedback",
   "UserComment",
   "ChangesRequested",
@@ -205,11 +204,11 @@ export const EventKind = Schema.Literals([
   ...threadEventKinds,
   ...agentReviewEventKinds,
   ...scheduleEventKinds,
-  "ChecksWaitEnded",
 ] satisfies ReadonlyArray<EventKind>)
 
 export const eventKindWords: Record<EventKind, string> = {
   ChecksFailed: "failing checks",
+  ChecksPassed: "checks pass on the current head",
   ReviewFeedback: "review feedback",
   UserComment: "user comments",
   ChangesRequested: "changes requested",
@@ -226,11 +225,9 @@ export const eventKindWords: Record<EventKind, string> = {
   AgentReviewFinished: "written",
   AgentReviewFailed: "failed",
   ScheduleDue: "due",
-  ChecksWaitEnded: "CI wait ended",
 }
 
 export const finalEventKinds: ReadonlySet<EventKind> = new Set([
-  "ChecksWaitEnded",
   "PullRequestMerged",
   "PullRequestClosed",
   ...agentReviewEventKinds,

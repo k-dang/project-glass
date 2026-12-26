@@ -1,6 +1,5 @@
 import {
   Checks,
-  type ChecksWaitSubject,
   type ConnectionError,
   FollowedRepository,
   GitHubUnavailable,
@@ -24,7 +23,6 @@ import {
 } from "effect"
 import { join } from "node:path"
 import { writeDataFile } from "./dataFiles"
-import { checksWaitResult } from "./checksWait"
 import { EventLog } from "./EventLog"
 import { eventsBetween, recorded } from "./gitHubEvents"
 import { GitHubClient } from "./github/GitHubClient"
@@ -153,10 +151,7 @@ const withoutMergeConflicts = (mirror: Mirror): Mirror => ({
 const newestFirst = (pullRequests: ReadonlyArray<MirroredPullRequest>) =>
   Arr.sortWith(pullRequests, (pr) => pr.updatedAt, Order.flip(DateTime.Order))
 
-type InDetail = (mirror: Mirror) => Effect.Effect<{
-  readonly pullRequests: ReadonlyArray<PullRequestRef>
-  readonly waits: ReadonlyArray<ChecksWaitSubject>
-}>
+type InDetail = (mirror: Mirror) => Effect.Effect<ReadonlyArray<PullRequestRef>>
 
 interface Synced {
   readonly mirror: Mirror
@@ -187,11 +182,7 @@ export class PullRequestMirror extends Context.Service<
       const events = yield* EventLog
       const { dataDirectory } = yield* ServerConfig
       const path = join(dataDirectory, "pull-requests.json")
-
-      const detailed = yield* Ref.make<InDetail>(() =>
-        Effect.succeed({ pullRequests: [], waits: [] }),
-      )
-
+      const detailed = yield* Ref.make<InDetail>(() => Effect.succeed([]))
       const leaveOutAgentComments = yield* withoutAgentComments
 
       const loaded = yield* fs.readFileString(path).pipe(
@@ -312,6 +303,20 @@ export class PullRequestMirror extends Context.Service<
         } satisfies RepositoryMirror
       })
 
+      const subscribedIn = (mirror: Mirror) =>
+        Ref.get(detailed).pipe(
+          Effect.flatMap((which) => which(mirror)),
+          Effect.map((pullRequests) => [
+            ...new Map(
+              pullRequests.flatMap((pullRequest) => {
+                const pr = mirroredPullRequest(mirror, pullRequest)
+
+                return pr === undefined ? [] : [[pr.id, pr] as const]
+              }),
+            ).values(),
+          ]),
+        )
+
       const latestSubscribed = (pullRequests: ReadonlyArray<MirroredPullRequest>) =>
         github
           .subscribedPullRequests(pullRequests.map((pr) => pr.id))
@@ -327,61 +332,34 @@ export class PullRequestMirror extends Context.Service<
         mirror: Mirror,
         shown: ReadonlyArray<MirroredPullRequest>,
       ) {
-        const which = yield* Ref.get(detailed)
-        const { pullRequests, waits } = yield* which(mirror)
+        const subscribed = yield* subscribedIn(mirror)
+        const subscribedIds = new Set(subscribed.map((pr) => pr.id))
+        const others = shown.filter((pr) => !subscribedIds.has(pr.id))
 
-        const subscribed = new Map(
-          pullRequests.flatMap((ref) => {
-            const pr = mirroredPullRequest(mirror, ref)
-
-            return pr === undefined ? [] : [[pr.id, pr] as const]
-          }),
-        )
-
-        const waiting = waits.flatMap((wait) => {
-          const pr = mirroredPullRequest(mirror, wait.pullRequest)
-
-          return pr === undefined ? [] : [{ wait, id: pr.id }]
-        })
-
-        const ids = new Set([
-          ...shown.map((pr) => pr.id),
-          ...subscribed.keys(),
-          ...waiting.map(({ id }) => id),
-        ])
-
-        const latestObservations = github.pullRequestObservations([...ids]).pipe(
-          Effect.tapError((error) => warn("Couldn't read PR states and checks", error)),
-          Effect.match({
-            onSuccess: (observations) => ({ observations, problem: null }),
-            onFailure: (error) => ({
-              observations: new Map<string, PullRequestObservation>(),
-              problem: new GitHubUnavailable({
-                message: `Checks couldn't refresh. ${error.message}`,
+        const latestObservations = github
+          .pullRequestObservations([...others, ...subscribed].map((pr) => pr.id))
+          .pipe(
+            Effect.tapError((error) => warn("Couldn't read PR states and checks", error)),
+            Effect.match({
+              onSuccess: (observations) => ({ observations, problem: null }),
+              onFailure: (error) => ({
+                observations: new Map<string, PullRequestObservation>(),
+                problem: new GitHubUnavailable({
+                  message: `Checks couldn't refresh. ${error.message}`,
+                }),
               }),
             }),
-          }),
-        )
+          )
 
         const [result, ofSubscribed] = yield* Effect.all(
-          [latestObservations, latestSubscribed([...subscribed.values()])],
+          [latestObservations, latestSubscribed(subscribed)],
           { concurrency: "unbounded" },
         )
 
         const shownRepositories = new Set(shown.map((pr) => repositoryKey(pr.ref)))
         const problem = result.problem
 
-        const waitResults = (now: DateTime.Utc) =>
-          waiting.flatMap(({ wait, id }) => {
-            const observed = result.observations.get(id)
-
-            return observed?.isOpen
-              ? checksWaitResult(wait, now, { ...observed, state: "open" })
-              : []
-          })
-
         return {
-          waitResults,
           mirror: {
             ...mirror,
             repositories: mirror.repositories.map((repository) => ({
@@ -409,7 +387,7 @@ export class PullRequestMirror extends Context.Service<
                     checks: observed?.checks ?? pr.checks,
                     mergeConflict: observed?.mergeConflict ?? null,
                     changesRequested: observed?.changesRequested ?? pr.changesRequested,
-                    details: subscribed.has(pr.id) ? details : null,
+                    details: subscribedIds.has(pr.id) ? details : null,
                   },
                 ]
               }),
@@ -485,10 +463,7 @@ export class PullRequestMirror extends Context.Service<
                 ),
               }
 
-              const { mirror, failures, waitResults } = yield* withLatestStatus(
-                synced,
-                shown(synced),
-              )
+              const { mirror, failures } = yield* withLatestStatus(synced, shown(synced))
 
               const happened = yield* leaveOutAgentComments(
                 eventsBetween(previous, mirror),
@@ -497,7 +472,7 @@ export class PullRequestMirror extends Context.Service<
 
               return {
                 mirror,
-                recordedEvents: [...recorded(happened), ...waitResults(yield* DateTime.now)],
+                recordedEvents: recorded(happened),
                 failures: new Map([
                   ...failures,
                   ...results.flatMap(({ repository, failure }) =>

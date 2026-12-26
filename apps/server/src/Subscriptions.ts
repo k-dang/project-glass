@@ -1,6 +1,4 @@
 import {
-  type ChecksWaitSubject,
-  type PullRequestRef,
   EventKind,
   type EventLogError,
   EventSource,
@@ -20,7 +18,6 @@ import {
   Effect,
   Layer,
   Match,
-  Predicate,
   Schema,
   Stream,
   Struct,
@@ -28,17 +25,14 @@ import {
 } from "effect"
 import { SqlClient, type Statement } from "effect/sql"
 import { randomUUID } from "node:crypto"
-import { EventLog, type NewEvent } from "./EventLog"
+import { EventLog } from "./EventLog"
 import { nextDue } from "./scheduleTimes"
 import { storedOr } from "./storedOr"
 import { Transcripts } from "./Transcripts"
 import type { Delivered } from "./updateDelivery"
 
 export interface NewSubscription<E> {
-  readonly prepare: Effect.Effect<
-    { readonly subject: SubscriptionSubject; readonly initial?: NewEvent | undefined },
-    E
-  >
+  readonly subject: Effect.Effect<SubscriptionSubject, E>
   readonly kinds: ReadonlyArray<EventKind>
   readonly note: string
 }
@@ -150,13 +144,6 @@ export class Subscriptions extends Context.Service<
     readonly states: (
       subscriber: string,
     ) => Effect.Effect<ReadonlyArray<SubscriptionState>, ThreadError>
-    readonly githubCoverage: Effect.Effect<
-      {
-        readonly pullRequests: ReadonlyArray<PullRequestRef>
-        readonly waits: ReadonlyArray<ChecksWaitSubject>
-      },
-      ThreadError
-    >
     readonly about: (
       source: EventSource,
     ) => Effect.Effect<ReadonlyArray<SubscriptionState>, ThreadError>
@@ -201,12 +188,12 @@ export class Subscriptions extends Context.Service<
               "Only a Turn a message started can subscribe. Glass started this one, or it began by itself.",
           })
 
-        const { subject, initial } = yield* input.prepare
+        const subject = yield* input.subject
         const source = subjectSource(subject)
         const deliveredThrough = yield* eventLog.latestId.pipe(Effect.mapError(noEvents))
         const createdAt = yield* DateTime.now
 
-        const save = sql`
+        const [saved] = yield* sql`
           INSERT INTO subscription ${sql.insert({
             id: randomUUID(),
             subscriber,
@@ -224,16 +211,6 @@ export class Subscriptions extends Context.Service<
             delivered_through = excluded.delivered_through
           RETURNING ${columns}
         `.pipe(Effect.flatMap(decodeSaved), stored("save a Subscription"))
-
-        const [saved] = yield* initial === undefined
-          ? save
-          : save.pipe(
-              Effect.tap(() =>
-                eventLog.insert(source, initial, createdAt).pipe(Effect.mapError(noEvents)),
-              ),
-              sql.withTransaction,
-              stored("save a Subscription"),
-            )
 
         yield* wrote
 
@@ -351,20 +328,6 @@ export class Subscriptions extends Context.Service<
           stored("read who has Subscriptions"),
         ),
         states: (subscriber) => matching(sql`subscriber = ${subscriber}`),
-        githubCoverage: matching(sql`
-          source = 'github' AND NOT EXISTS (
-            SELECT 1 FROM event WHERE source = 'github' AND once = subscription.subject_key
-          )
-        `).pipe(
-          Effect.map((rows) => ({
-            pullRequests: rows.flatMap(({ subject }) =>
-              Predicate.isTagged(subject, "PullRequest") ? [subject.pullRequest] : [],
-            ),
-            waits: rows.flatMap(({ subject }) =>
-              Predicate.isTagged(subject, "ChecksWait") ? [subject] : [],
-            ),
-          })),
-        ),
         about: (source) => matching(sql`source = ${source}`),
       })
     }),

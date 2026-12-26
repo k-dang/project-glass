@@ -14,15 +14,6 @@ export const PullRequestSubject = Schema.TaggedStruct("PullRequest", {
   pullRequest: PullRequestRef,
 })
 
-export const ChecksWaitSubject = Schema.TaggedStruct("ChecksWait", {
-  id: Schema.String,
-  pullRequest: PullRequestRef,
-  head: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}$/i)),
-  deadline: Schema.DateTimeUtcFromString,
-})
-
-export type ChecksWaitSubject = typeof ChecksWaitSubject.Type
-
 export const ThreadSubject = Schema.TaggedStruct("Thread", { threadId: Schema.String })
 
 export const AgentReviewSubject = Schema.TaggedStruct("AgentReview", {
@@ -54,7 +45,6 @@ export type StartedWorkSubject = typeof StartedWorkSubject.Type
 
 export const SubscriptionSubject = Schema.Union([
   PullRequestSubject,
-  ChecksWaitSubject,
   ThreadSubject,
   AgentReviewSubject,
   ScheduleSubject,
@@ -71,7 +61,6 @@ export const isRepeating = (when: ScheduleWhen): when is RepeatingSchedule =>
 export const subjectSource = (subject: SubscriptionSubject): EventSource =>
   Match.valueTags(subject, {
     PullRequest: () => "github" as const,
-    ChecksWait: () => "github" as const,
     Thread: () => "glass" as const,
     AgentReview: () => "glass" as const,
     Schedule: () => "clock" as const,
@@ -83,7 +72,6 @@ export const subjectKey = (subject: SubscriptionSubject) =>
     Thread: ({ threadId }) => threadId,
     AgentReview: ({ pullRequest }) => referenceKey(pullRequest),
     Schedule: ({ id }) => id,
-    ChecksWait: ({ id }) => id,
   })
 
 export class Subscription extends Schema.Class<Subscription>("Subscription")({

@@ -172,7 +172,7 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
         LEAD,
         { threadId: LEAD, turnId: leadsTurn },
         {
-          prepare: Effect.succeed({ subject: ScheduleSubject.make({ id, when }) }),
+          subject: Effect.succeed(ScheduleSubject.make({ id, when })),
           kinds: ["ScheduleDue"],
           note: "Look again",
         },

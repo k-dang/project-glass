@@ -193,10 +193,6 @@ are about. One also wakes a Lead whose last Turn was lost with Glass or its agen
 Turn was on. An Update that never reached its agent is told again by the next one.
 _Avoid_: Notification, wake-up
 
-**Checks wait**:
-A one-time Subscription for a specific PR head. It ends with the first result Glass records.
-Checks pass or fail, the head changes, the PR merges or closes, or the deadline arrives.
-
 **Schedule**:
 A Subscription to a set time, once or repeating, which a Thread's agent or the Global chat adds
 for itself with a note on what to do then.

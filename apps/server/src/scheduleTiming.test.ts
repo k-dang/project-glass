@@ -1,10 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import {
-  ChecksWaitEndedEvent,
-  ChecksWaitSubject,
-  PullRequestRef,
-  ScheduleDueEvent,
-} from "@glass/contracts"
+import { ScheduleDueEvent } from "@glass/contracts"
 import { Clock, Context, DateTime, Duration, Effect, Exit, Layer, Scope, Stream } from "effect"
 import type { Tool } from "effect/ai"
 import { TestClock } from "effect/testing"
@@ -16,7 +11,6 @@ import {
   subscriptionServices,
 } from "../test/subscriptionStore"
 import { until } from "../test/until"
-import { checksWaitResult } from "./checksWait"
 import { ClockSource } from "./ClockSource"
 import { EventLog } from "./EventLog"
 import { GitHubSource } from "./GitHubSource"
@@ -121,8 +115,6 @@ const schedulesFrom = Effect.fnUntraced(function* (now: string) {
 
   return {
     ...first,
-    turnId,
-    onDevice,
     open,
     schedule,
     setTime: (iso: string) => timers.setTime(epoch(iso)),
@@ -135,97 +127,6 @@ const schedulesFrom = Effect.fnUntraced(function* (now: string) {
 })
 
 const NOW = "2026-11-28T17:00:00Z"
-
-const wait = ChecksWaitSubject.make({
-  id: "wait",
-  pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 }),
-  head: "a".repeat(40),
-  deadline: DateTime.makeUnsafe("2026-11-28T17:05:00Z"),
-})
-
-it("the deadline wins an exact tie with passing checks", () => {
-  const results = checksWaitResult(wait, wait.deadline, {
-    state: "open",
-    checks: "passing",
-    head: wait.head,
-  })
-
-  assert.deepStrictEqual(
-    results.map(({ event }) => event),
-    [
-      ChecksWaitEndedEvent.make({
-        pullRequest: wait.pullRequest,
-        head: wait.head,
-        outcome: "deadline",
-        observedHead: null,
-      }),
-    ],
-  )
-})
-
-const waiting = Effect.gen(function* () {
-  const s = yield* schedulesFrom(NOW)
-  const subscriptions = Context.get(s.running, Subscriptions)
-
-  yield* subscriptions.subscribe(
-    "thread",
-    { threadId: "thread", turnId: s.turnId },
-    {
-      prepare: Effect.succeed({ subject: wait }),
-      kinds: ["ChecksWaitEnded"],
-      note: "Report CI",
-    },
-  )
-
-  return s
-})
-
-it.live("an overdue checks wait ends once after restart", () =>
-  Effect.gen(function* () {
-    const s = yield* waiting
-    yield* s.quit
-    yield* s.setTime(DateTime.formatIso(wait.deadline))
-    const again = yield* s.open
-    assert.deepStrictEqual(yield* again.told, [
-      ChecksWaitEndedEvent.make({
-        pullRequest: wait.pullRequest,
-        head: wait.head,
-        outcome: "deadline",
-        observedHead: null,
-      }),
-    ])
-    assert.isEmpty(yield* Context.get(again.running, Subscriptions).list("thread"))
-  }),
-)
-
-it.live("a recorded CI result survives log pruning and a restart past the deadline", () =>
-  Effect.gen(function* () {
-    const s = yield* waiting
-    const events = Context.get(s.running, EventLog)
-    yield* events
-      .record(
-        "github",
-        checksWaitResult(wait, DateTime.makeUnsafe(NOW), {
-          state: "open",
-          checks: "passing",
-          head: wait.head,
-        }),
-      )
-      .pipe(s.onDevice)
-    yield* s.quit
-    yield* s.setTime("2027-01-01T00:00:00Z")
-    const again = yield* s.open
-
-    assert.deepStrictEqual(yield* again.told, [
-      ChecksWaitEndedEvent.make({
-        pullRequest: wait.pullRequest,
-        head: wait.head,
-        outcome: "passed",
-        observedHead: wait.head,
-      }),
-    ])
-  }),
-)
 
 it.live(
   "a Schedule whose time passed while the device slept comes due once the clock notices, marked late",

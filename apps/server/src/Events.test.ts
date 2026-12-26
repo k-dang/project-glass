@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import {
   ChangesRequestedEvent,
   ChecksFailedEvent,
+  ChecksPassedEvent,
   MergeConflictClearedEvent,
   MergeConflictEvent,
   PullRequestClosedEvent,
@@ -59,6 +60,7 @@ describe("Events from GitHub", () => {
 
         pass(watched!)
         yield* f.read
+        yield* f.read
         watched!.push({ head: { sha: "h9", files: {} } })
         fail(watched!, failed("lint", 2))
         yield* f.read
@@ -69,6 +71,7 @@ describe("Events from GitHub", () => {
             head: "h9",
             checks: [{ name: "lint", url: "https://ci.test/lint/2" }],
           }),
+          ChecksPassedEvent.make({ pullRequest: ref(watched!), head: "h7" }),
           ChecksFailedEvent.make({
             pullRequest: ref(watched!),
             head: "h7",

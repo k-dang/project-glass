@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import {
-  ChecksWaitEndedEvent,
+  ChecksPassedEvent,
   ChecksFailedEvent,
   MergeConflictEvent,
   PullRequestRef,
@@ -16,61 +16,40 @@ import {
   failedRuns,
   kindsTold,
   minutesFromNow,
+  pass,
   rerun,
   subscribe,
   subscribedThread,
   told,
 } from "../test/pullRequestUpdates"
-import { glassCall, holding, lastSettled, settled, threadsFixture } from "../test/threadsFixture"
-import { greeterPullRequest, pullRequestFor } from "../test/threadWithPullRequest"
+import { holding, lastSettled, settled, threadsFixture } from "../test/threadsFixture"
+import { greeterPullRequest } from "../test/threadWithPullRequest"
 
-it.live("delivers the first CI result for the requested head once the Thread is idle", () =>
+const greeter = (number: number) =>
+  new PullRequestRef({ owner: "glass-demo", repo: "greeter", number })
+
+it.live("an opt-in Subscription hears checks pass on each new head and stays subscribed", () =>
   Effect.gen(function* () {
-    const f = yield* threadsFixture
-    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
-    const head = "a".repeat(40)
-
-    const { thread, pullRequest } = yield* pullRequestFor(f, 7, undefined, {
-      head: { sha: head, files: {} },
-      checks: "PENDING",
-    })
-
-    yield* f.send(
-      thread.id,
-      glassCall("wait_for_checks", {
-        pullRequest: { owner: "glass-demo", repo: "greeter", number: 7 },
-        head,
-        deadline: yield* minutesFromNow(60),
-        note: "Report the result",
-      }),
-    )
-    yield* f.transcript(thread.id, settled(2))
-    yield* f.send(thread.id, "hold:busy")
-    yield* f.transcript(thread.id, holding)
-    pullRequest.checks = "SUCCESS"
+    const f = yield* subscribedThread("Report green checks", ["ChecksPassed"])
+    fail(f.pullRequest, failed("lint"))
     yield* f.client.ListPullRequests()
-    pullRequest.checks = "FAILURE"
+    pass(f.pullRequest)
     yield* f.client.ListPullRequests()
-    yield* f.release("busy")
-    const turns = yield* f.transcript(thread.id, settled(4))
-    const context = turns.at(-1)?.context
-    assert(Predicate.isTagged(context, "Update"))
+    yield* f.transcript(f.thread.id, settled(3))
+    f.pullRequest.push({ head: { sha: "h8", files: {} } })
+    pass(f.pullRequest)
+    yield* f.client.ListPullRequests()
+    const turns = yield* f.transcript(f.thread.id, settled(4))
+
     assert.deepStrictEqual(
-      context.subscriptions.flatMap(({ events }) => events.map(({ event }) => event)),
+      turns.slice(2).map((turn) => told(turn)?.[0]?.events),
       [
-        ChecksWaitEndedEvent.make({
-          pullRequest: greeter(7),
-          head,
-          outcome: "passed",
-          observedHead: head,
-        }),
+        [ChecksPassedEvent.make({ pullRequest: greeter(7), head: "h7" })],
+        [ChecksPassedEvent.make({ pullRequest: greeter(7), head: "h8" })],
       ],
     )
   }),
 )
-
-const greeter = (number: number) =>
-  new PullRequestRef({ owner: "glass-demo", repo: "greeter", number })
 
 it.live(
   "waits until the Thread is idle, lets a Queued message go first, never steers the running Turn, and carries every Event since in order",
@@ -152,6 +131,10 @@ it.live("sends Updates to Threads on both Agent harnesses, and in a Sandbox", ()
 it.live("after a restart sends nothing twice, and tells what happened while Glass was closed", () =>
   Effect.gen(function* () {
     const f = yield* subscribedThread()
+    rerun(f.pullRequest)
+    yield* f.client.ListPullRequests()
+    pass(f.pullRequest)
+    yield* f.client.ListPullRequests()
     fail(f.pullRequest, failed("lint"))
     yield* f.client.ListPullRequests()
     yield* f.transcript(f.thread.id, settled(3))

@@ -122,9 +122,7 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
       threadId,
       { threadId, turnId: first!.id },
       {
-        prepare: Effect.succeed({
-          subject: PullRequestSubject.make({ pullRequest: greeter(number) }),
-        }),
+        subject: Effect.succeed(PullRequestSubject.make({ pullRequest: greeter(number) })),
         kinds: [kind],
         note: `PR ${number}`,
       },
