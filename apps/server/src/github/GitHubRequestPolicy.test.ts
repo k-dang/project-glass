@@ -155,6 +155,29 @@ describe("GitHub request policy", () => {
     })
   })
 
+  it.effect("waits a minute after a secondary limit while quota is left, not for its reset", () =>
+    Effect.gen(function* () {
+      const policy = yield* GitHubRequestPolicy
+      const now = yield* Clock.currentTimeMillis
+
+      const error = yield* Effect.flip(
+        policy.observe(
+          "alice",
+          "core",
+          403,
+          {
+            "x-ratelimit-limit": "5000",
+            "x-ratelimit-remaining": "4000",
+            "x-ratelimit-reset": String(now / 1000 + 3600),
+          },
+          { message: "You have exceeded a secondary rate limit" },
+        ),
+      )
+
+      assert.strictEqual(error.retryAt, now + 60_000)
+    }).pipe(Effect.provide(GitHubRequestPolicy.layer)),
+  )
+
   it.effect("a request that gets through after a pause starts the backoff over", () =>
     Effect.gen(function* () {
       const policy = yield* GitHubRequestPolicy

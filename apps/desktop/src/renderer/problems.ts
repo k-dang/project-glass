@@ -123,7 +123,7 @@ export const describeError = (error: BackendError): Problem =>
           "It would hold the Reply until your Review is submitted. Submit or delete your Drafts, then retry.",
       }),
       ThreadError: ({ message }) => ({
-        title: "Couldn't reach your Threads",
+        title: "Glass couldn't do that",
         detail: message,
       }),
       NoteRefused: ({ message }) => ({ title: "Couldn't save the Note", detail: message }),

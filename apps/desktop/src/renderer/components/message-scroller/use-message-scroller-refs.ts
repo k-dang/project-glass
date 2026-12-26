@@ -30,7 +30,7 @@ type MessageScrollerRefs = {
   jumpTargetRef: React.RefObject<JumpTarget | null>
   contentRef: React.RefObject<HTMLDivElement | null>
   defaultScrollPositionAppliedRef: React.RefObject<boolean>
-  firstItemRef: React.RefObject<HTMLElement | null>
+  firstMessageRef: React.RefObject<HTMLElement | null>
   itemCountRef: React.RefObject<number>
   lastTurnRef: React.RefObject<HTMLElement | null>
   lastScrollHeightRef: React.RefObject<number>
@@ -78,7 +78,7 @@ function useMessageScrollerRefs({
   const defaultScrollPositionAppliedRef = React.useRef(false)
   const scrollEdgeThresholdRef = React.useRef(scrollEdgeThreshold)
   const itemCountRef = React.useRef(0)
-  const firstItemRef = React.useRef<HTMLElement | null>(null)
+  const firstMessageRef = React.useRef<HTMLElement | null>(null)
   const lastTurnRef = React.useRef<HTMLElement | null>(null)
   // The scroll geometry last committed or scrolled to, so follow-release can
   // tell a reader scrolling up from content growing or shrinking.
@@ -146,7 +146,7 @@ function useMessageScrollerRefs({
     jumpTargetRef,
     contentRef,
     defaultScrollPositionAppliedRef,
-    firstItemRef,
+    firstMessageRef,
     itemCountRef,
     lastTurnRef,
     lastScrollHeightRef,

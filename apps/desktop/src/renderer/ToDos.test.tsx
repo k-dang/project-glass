@@ -336,7 +336,7 @@ it("keeps a paste made while another to-do change is saving", async () => {
   expect(attach.payload.images).toHaveLength(1)
 })
 
-it("holds images after a failure and retries the queued images together", async () => {
+it("holds images after a failure, across areas, and retries the queued images together", async () => {
   const attaches: Array<HeldCall<"AttachToDoImages">> = []
 
   const { user } = mount({
@@ -344,7 +344,7 @@ it("holds images after a failure and retries the queued images together", async 
     handlers: { AttachToDoImages: hold(attaches) },
   })
 
-  const open = await screen.findByRole("list", { name: "Open to-dos" })
+  let open = await screen.findByRole("list", { name: "Open to-dos" })
   await user.click(within(open).getByText("Write release notes"))
   await pasteImage(user, "one.png")
   await pasteImage(user, "two.png")
@@ -359,11 +359,21 @@ it("holds images after a failure and retries the queued images together", async 
   expect(attaches).toHaveLength(0)
   failed.answer(failure)
 
-  const tryAgain = await within(open).findByRole("button", { name: "Try again" })
+  await within(open).findByRole("button", { name: "Try again" })
   expect(attaches).toHaveLength(0)
   expect(within(unsent).getAllByRole("listitem")).toHaveLength(2)
 
-  await user.click(tryAgain)
+  await user.click(screen.getByRole("link", { name: "Settings" }))
+  await screen.findByRole("main", { name: "Settings" })
+  await user.click(screen.getByRole("link", { name: "To-dos" }))
+  open = await screen.findByRole("list", { name: "Open to-dos" })
+  expect(
+    within(
+      within(open).getByRole("list", { name: "Images to save on Write release notes" }),
+    ).getAllByRole("listitem"),
+  ).toHaveLength(2)
+
+  await user.click(within(open).getByRole("button", { name: "Try again" }))
   const retry = await next(attaches)
   expect(retry.payload.id).toBe(1)
   expect(retry.payload.images).toHaveLength(2)

@@ -23,7 +23,6 @@ import {
   type FeedbackNote,
   type PermissionMode,
   type PlaceTag,
-  type PullRequestRef,
   type RequestAnswer,
   SandboxPlace,
   type SentMessage,
@@ -64,6 +63,7 @@ import {
   backendRuntimeOf,
   watchBackend,
 } from "./backend"
+import { changeOrToast } from "./changeOrToast"
 import { problemOf } from "./problems"
 import { newThreadComposer, updateComposed } from "./composer"
 
@@ -151,14 +151,19 @@ export const leadIssuesAtom = Atom.family((leadId: string) =>
   ),
 )
 
-export const bringBackThreadAtom = backendRuntime.fn((threadId: string) =>
-  Backend.use((backend) => backend.BringBackThread({ threadId })),
-)
+export const bringBackThread = (registry: AtomRegistry.AtomRegistry, thread: Thread) =>
+  changeOrToast(
+    registry,
+    (backend) => backend.BringBackThread({ threadId: thread.id }),
+    `Couldn't bring back ${thread.name}`,
+  )
 
-export const settleThreadAtom = backendRuntime.fn(
-  (threadId: string) => Backend.use((backend) => backend.SettleThread({ threadId })),
-  { concurrent: true },
-)
+export const settleThread = (registry: AtomRegistry.AtomRegistry, thread: Thread) =>
+  changeOrToast(
+    registry,
+    (backend) => backend.SettleThread({ threadId: thread.id }),
+    `Couldn't settle ${thread.name}`,
+  )
 
 export const threadPullRequestsAtom = watchBackend((backend) =>
   backend.WatchThreadPullRequests().pipe(
@@ -530,11 +535,12 @@ export const permissionModeNames: Record<PermissionMode, string> = {
   bypassPermissions: "Bypass",
 }
 
-export const changeLeadAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn((lead: Lead) =>
-    Backend.use((backend) => backend.ChangeLead({ threadId, lead })),
-  ),
-)
+export const changeLead = (registry: AtomRegistry.AtomRegistry, thread: Thread, lead: Lead) =>
+  changeOrToast(
+    registry,
+    (backend) => backend.ChangeLead({ threadId: thread.id, lead }),
+    `Couldn't change ${thread.name}'s mark`,
+  )
 
 export const leadNotesAtom = Atom.family((leadId: string) =>
   watchBackend((backend) => backend.WatchNotes({ threadId: leadId })),
@@ -826,14 +832,9 @@ export const subscriptionsAtom = Atom.family((subscriber: string) =>
   watchBackend((backend) => backend.WatchSubscriptions({ subscriber })),
 )
 
-export const subscribeToPullRequestAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn((pullRequest: PullRequestRef) =>
-    Backend.use((backend) => backend.SubscribeToPullRequest({ threadId, pullRequest })),
-  ),
-)
-
-export const endSubscriptionAtom = Atom.family((subscriber: string) =>
-  backendRuntime.fn((subscriptionId: string) =>
-    Backend.use((backend) => backend.EndSubscription({ subscriber, subscriptionId })),
-  ),
-)
+export const endSubscription = (
+  registry: AtomRegistry.AtomRegistry,
+  ended: { readonly subscriber: string; readonly subscriptionId: string },
+  fullName: string,
+) =>
+  changeOrToast(registry, (backend) => backend.EndSubscription(ended), `Couldn't end ${fullName}`)

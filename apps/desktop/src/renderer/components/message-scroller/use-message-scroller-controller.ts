@@ -62,7 +62,7 @@ function useMessageScrollerController({
     autoScrollRef,
     contentRef,
     defaultScrollPositionAppliedRef,
-    firstItemRef,
+    firstMessageRef,
     itemCountRef,
     lastTurnRef,
     lastScrollHeightRef,
@@ -323,12 +323,13 @@ function useMessageScrollerController({
 
     const items = getMessageScrollerItems(content)
     const previousItemCount = itemCountRef.current
-    const previousFirstItem = firstItemRef.current
+    const previousFirstMessage = firstMessageRef.current
     const previousLastTurn = lastTurnRef.current
     const lastTurn = items.findLast((item) => item.dataset.scrollAnchor === "true") ?? null
+    const firstMessage = items.find((item) => item.dataset.messageId) ?? null
 
     itemCountRef.current = items.length
-    firstItemRef.current = items[0] ?? null
+    firstMessageRef.current = firstMessage
     lastTurnRef.current = lastTurn
 
     // Reconcile the scroll position with the new content. Every path re-captures
@@ -355,8 +356,11 @@ function useMessageScrollerController({
         return
       }
 
-      const previousFirstItemIndex = previousFirstItem ? items.indexOf(previousFirstItem) : -1
-      const didPrepend = preserveScrollOnPrependRef.current && previousFirstItemIndex > 0
+      const didPrepend =
+        preserveScrollOnPrependRef.current &&
+        previousFirstMessage !== null &&
+        previousFirstMessage !== firstMessage &&
+        items.includes(previousFirstMessage)
 
       if (didPrepend) {
         // Prepended rows are not new appends. Restore the prior scroll position.
