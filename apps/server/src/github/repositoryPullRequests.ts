@@ -339,8 +339,12 @@ export const SubscribedDetails = Schema.Struct({
   base: Schema.String,
   mergeConflict: Schema.NullOr(Schema.Boolean),
   failingChecks: Schema.Array(Check).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-  reviewThreads: Schema.Array(WaitingReviewThread),
-  changesRequested: Schema.Array(Schema.Struct({ reviewId: Schema.String, author: Schema.String })),
+  waitingReviewThreads: Schema.Array(WaitingReviewThread).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
+  changeRequests: Schema.Array(
+    Schema.Struct({ reviewId: Schema.String, author: Schema.String }),
+  ).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   viewerComments: Schema.Array(ViewerComment).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
@@ -420,8 +424,8 @@ export const toSubscribedDetails = (
                 failingChecks: checksOfCommits(node.commits).filter(
                   (check) => check.state === "failed",
                 ),
-                reviewThreads: waitingReviewThreadsOf(node),
-                changesRequested: node.latestOpinionatedReviews.nodes
+                waitingReviewThreads: waitingReviewThreadsOf(node),
+                changeRequests: node.latestOpinionatedReviews.nodes
                   .filter(
                     (review) =>
                       review.state === "CHANGES_REQUESTED" && countsForReviewEvents(review),

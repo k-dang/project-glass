@@ -52,10 +52,10 @@ const reviewFeedbackEvents = (
   now: Detailed,
 ): ReadonlyArray<PullRequestEvent> => {
   const waitedBefore = new Set(
-    was?.details.reviewThreads.map(({ comments }) => Arr.lastNonEmpty(comments).id),
+    was?.details.waitingReviewThreads.map(({ comments }) => Arr.lastNonEmpty(comments).id),
   )
 
-  const reviewThreads = now.details.reviewThreads.filter(
+  const reviewThreads = now.details.waitingReviewThreads.filter(
     ({ comments }) => !waitedBefore.has(Arr.lastNonEmpty(comments).id),
   )
 
@@ -69,11 +69,11 @@ const changesRequestedEvents = (
   now: Detailed,
 ): ReadonlyArray<PullRequestEvent> => {
   const requestedBefore = new Set(
-    (was?.details.changesRequested ?? []).map(({ reviewId }) => reviewId),
+    (was?.details.changeRequests ?? []).map(({ reviewId }) => reviewId),
   )
 
   const reviewers = Arr.dedupe(
-    now.details.changesRequested.flatMap(({ reviewId, author }) =>
+    now.details.changeRequests.flatMap(({ reviewId, author }) =>
       requestedBefore.has(reviewId) ? [] : [author],
     ),
   )
