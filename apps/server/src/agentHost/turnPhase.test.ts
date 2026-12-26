@@ -9,6 +9,8 @@ import {
 } from "@glass/contracts"
 import { Data, DateTime, Deferred, Effect, Predicate } from "effect"
 import type { SteersNotTakenIn } from "./protocol"
+import type { RequestInputs } from "./requests"
+import { permissionRequest } from "./toolCalls"
 import {
   advance,
   Happening,
@@ -24,12 +26,14 @@ import {
 
 const at = DateTime.makeUnsafe("2026-11-30T12:00:00Z")
 
-type FakeInput = Data.TaggedEnum<{
-  Run: {}
-  End: {}
-  Exit: {}
-  Ended: { readonly work: BackgroundWork }
-}>
+type FakeInput = Data.TaggedEnum<
+  RequestInputs & {
+    Run: {}
+    End: {}
+    Exit: {}
+    Ended: { readonly work: BackgroundWork }
+  }
+>
 
 const FakeInput = Data.taggedEnum<FakeInput>()
 
@@ -40,8 +44,14 @@ interface FakeState extends Steering {
 const ends = (input: FakeInput) => FakeInput.$is("End")(input) || FakeInput.$is("Exit")(input)
 
 const machine: TurnMachine<FakeState, FakeInput, never> = {
-  step: (state, input, now, stopping) =>
-    state !== null && ends(input)
+  step: (state, input, now, stopping) => {
+    if (state !== null && FakeInput.$is("Asked")(input))
+      return {
+        state: { ...state, turn: { ...state.turn, parts: [...state.turn.parts, input.part] } },
+        events: [],
+      }
+
+    return state !== null && ends(input)
       ? {
           state: null,
           events: [
@@ -51,8 +61,9 @@ const machine: TurnMachine<FakeState, FakeInput, never> = {
             }),
           ],
         }
-      : { state, events: [] },
-  begin: (turnId, message) => ({ turn: { id: turnId }, steers: [], message }),
+      : { state, events: [] }
+  },
+  begin: (turnId, message) => ({ turn: { id: turnId, parts: [] }, steers: [], message }),
   startsRun: FakeInput.$is("Run"),
   endsBackgroundWork: (input) => (FakeInput.$is("Ended")(input) ? input.work : null),
   exitInput: FakeInput.Exit(),
@@ -148,6 +159,25 @@ it("ends the running Turn when the harness exits, and takes nothing after", () =
   assert.ok(Phase.$is("Exited")(exited.phase))
   assert.deepStrictEqual(endingOf(running, exit), TurnDone.make({}))
   assert.strictEqual(advance(machine, exited.phase, take(FakeInput.Run())).phase, exited.phase)
+})
+
+it("withdraws a request that arrives while no Turn runs or still waits when its Turn ends", () => {
+  const ask = (id: string) =>
+    take(FakeInput.Asked({ part: permissionRequest(id, "Bash", { command: "ls" }) }))
+
+  const withdrawn = (phase: Phase<FakeState>, happening: Happening<FakeInput>) =>
+    advance(machine, phase, happening).withdrawn
+
+  const waiting = through([begin(), ask("first")])
+
+  assert.deepStrictEqual(withdrawn(through([begin()]), ask("first")), [])
+  assert.deepStrictEqual(withdrawn(waiting, take(FakeInput.End())), ["first"])
+  assert.deepStrictEqual(withdrawn(waiting, exit), ["first"])
+
+  for (const phase of [idle, through([stop("turn-1")], waiting)]) {
+    assert.deepStrictEqual(withdrawn(phase, ask("late")), ["late"])
+    assert.strictEqual(advance(machine, phase, ask("late")).phase, phase)
+  }
 })
 
 it("opens a Turn for background work that ended while idle, and forgets it when Glass opens one", () => {

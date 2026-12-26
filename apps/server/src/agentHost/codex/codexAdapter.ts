@@ -57,7 +57,7 @@ import {
 } from "./codexSettings"
 import { codexSteers, refusedSteer } from "./codexSteers"
 import { openCodexThread } from "./codexThreads"
-import { Command, Input, machine } from "./codexTurn"
+import { Input, machine } from "./codexTurn"
 import type { Model, Notification, RequestResult, UserInput } from "./protocol"
 import { warn } from "../../diagnosticLog"
 
@@ -318,14 +318,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
 
             return Effect.void
           }).pipe(Effect.andThen(requests.withdrawAll), Effect.as({ steers: [], others: [] })),
-        run: (codexCommand) =>
-          Command.$match(codexCommand, {
-            Withdraw: ({ requestIds }) =>
-              Effect.forEach(requestIds, requests.withdraw, {
-                concurrency: "unbounded",
-                discard: true,
-              }),
-          }),
+        withdraw: requests.withdraw,
       })
 
       return {

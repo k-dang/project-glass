@@ -394,6 +394,12 @@ const permissionResult = (settled: RequestPart, input: ToolInput): PermissionRes
     : { behavior: "allow", updatedInput: input }
 }
 
+const unanswered: PermissionResult = {
+  behavior: "deny",
+  message:
+    "Permission denied: the main agent's turn has ended, so nobody can answer this request. Don't try again: report what you needed, so the main agent can ask for it.",
+}
+
 const agentCommands = (commands: ReadonlyArray<SlashCommand>) =>
   commands.map(({ name, description }): AgentCommand => ({ name, description }))
 
@@ -427,20 +433,27 @@ const startSession = Effect.fnUntraced(function* (
   const waiting = waitingRequests(requests)
   const runPromise = yield* FiberSet.makeRuntimePromise()
 
-  const ask = (toolName: string, input: ToolInput, requestId: string) =>
-    Effect.gen(function* () {
-      const part = requestOf(requestId, toolName, input)
+  const ask = (toolName: string, input: ToolInput, requestId: string) => {
+    const part = requestOf(requestId, toolName, input)
+
+    return Effect.gen(function* () {
       const answered = yield* Deferred.make<PermissionResult>()
       yield* waiting.ask(part, (settled) =>
-        Effect.asVoid(
-          settled === null
-            ? Queue.offer(requests, Input.Expired({ requestId }))
-            : Deferred.succeed(answered, permissionResult(settled, input)),
-        ),
+        Deferred.succeed(
+          answered,
+          settled === null ? unanswered : permissionResult(settled, input),
+        ).pipe(Effect.asVoid),
       )
 
       return yield* Deferred.await(answered)
-    }).pipe(Effect.onInterrupt(() => waiting.withdraw(requestId)))
+    }).pipe(
+      Effect.onInterrupt(() =>
+        Effect.flatMap(waiting.expire(part), (expired) =>
+          expired ? Queue.offer(requests, Input.Expired({ requestId })) : Effect.void,
+        ),
+      ),
+    )
+  }
 
   const saved = yield* Effect.tryPromise(() => sdk.getSessionInfo(thread, { dir: folder })).pipe(
     Effect.tapError((cause) => warn("Couldn't look up a Claude Code session", cause)),
@@ -523,6 +536,7 @@ const startSession = Effect.fnUntraced(function* (
     report,
     turnChanged,
     cancel: () => Effect.map(interruptAll(session), (steers) => ({ steers, others: [] })),
+    withdraw: waiting.withdraw,
   })
 
   yield* Effect.addFinalizer(() =>

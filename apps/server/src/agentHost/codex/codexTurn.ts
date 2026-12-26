@@ -2,7 +2,6 @@ import {
   type AgentEvent,
   applyThreadEvent,
   endTurnEvents,
-  isWaiting,
   PartAppended,
   PartSet,
   SteerPart,
@@ -34,12 +33,6 @@ export type Input = Data.TaggedEnum<
 
 export const Input = Data.taggedEnum<Input>()
 
-export type Command = Data.TaggedEnum<{
-  Withdraw: { readonly requestIds: ReadonlyArray<string> }
-}>
-
-export const Command = Data.taggedEnum<Command>()
-
 export interface TurnState extends Steering {
   readonly turn: Turn
   readonly codexTurnId: string | null
@@ -50,7 +43,6 @@ export interface TurnState extends Steering {
 interface Step {
   readonly state: TurnState | null
   readonly events: ReadonlyArray<AgentEvent>
-  readonly commands: ReadonlyArray<Command>
 }
 
 export const stoppedReason =
@@ -151,19 +143,11 @@ export const step = (
   now: DateTime.Utc,
   stopping: StopEnding | null,
 ): Step => {
-  if (current === null)
-    return {
-      state: null,
-      events: [],
-      commands: Input.$is("Asked")(input)
-        ? [Command.Withdraw({ requestIds: [input.part.requestId] })]
-        : [],
-    }
+  if (current === null) return { state: null, events: [] }
 
   let state: TurnState = current
   let ended = false
   const events: Array<AgentEvent> = []
-  const commands: Array<Command> = []
 
   const emit = (event: AgentEvent) => {
     events.push(event)
@@ -201,10 +185,6 @@ export const step = (
     const steersNotTakenIn = stopping === null ? [] : state.steers.map(withContextOf)
 
     if (stopping === null) showSteers(state.steers)
-
-    const waiting = state.turn.parts.flatMap((part) => (isWaiting(part) ? [part.requestId] : []))
-
-    if (waiting.length > 0) commands.push(Command.Withdraw({ requestIds: waiting }))
 
     for (const event of endTurnEvents(state.turn.id, state.turn.parts, { at: now, ending })) {
       const reported =
@@ -335,8 +315,7 @@ export const step = (
       if (turnId === state.turn.id) end(stopping ?? TurnFailed.make({ reason }))
     },
     Asked: ({ part }) => {
-      if (stopping !== null) commands.push(Command.Withdraw({ requestIds: [part.requestId] }))
-      else addPart(part)
+      addPart(part)
     },
     Answered: ({ requestId, answer }) => {
       const settled = answeredEvent(state.turn, requestId, answer)
@@ -346,10 +325,10 @@ export const step = (
     Exited: () => end(stopping ?? TurnFailed.make({ reason: stoppedReason })),
   })
 
-  return { state: ended ? null : state, events, commands }
+  return { state: ended ? null : state, events }
 }
 
-export const machine: TurnMachine<TurnState, Input, Command> = {
+export const machine: TurnMachine<TurnState, Input, never> = {
   step,
   begin: beginTurn,
   startsRun: (input) =>

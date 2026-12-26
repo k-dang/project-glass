@@ -418,6 +418,7 @@ export const piAdapter = (command: string) =>
 
           return clearedSteers(held, cleared)
         }),
+        withdraw: dialogs.withdraw,
         run: (piCommand, offer) =>
           Command.$match(piCommand, {
             CheckIdle: ({ generation }) =>
@@ -428,7 +429,6 @@ export const piAdapter = (command: string) =>
                 Effect.forkIn(scope),
                 Effect.asVoid,
               ),
-            DeclineDialog: ({ id }) => dialogs.withdraw(id),
             Resume: ({ turnId, steers }) =>
               Effect.gen(function* () {
                 const [first, ...rest] = steers

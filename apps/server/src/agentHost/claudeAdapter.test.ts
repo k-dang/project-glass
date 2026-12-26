@@ -267,6 +267,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
   const events: Array<HostEvent> = []
   const cancelled: Array<string> = []
   let prompts: AsyncIterator<SDKUserMessage> | undefined
+  let canUseTool: CanUseTool | undefined
   let receipt = Promise.resolve()
 
   const interrupt = async () => {
@@ -284,7 +285,9 @@ const stoppableTurn = Effect.fnUntraced(function* () {
   })
 
   const session = yield* claudeAdapter("claude-test", {
-    query: ({ prompt }) => {
+    query: ({ prompt, options }) => {
+      canUseTool = options?.canUseTool
+
       if (!Predicate.isString(prompt)) prompts = prompt[Symbol.asyncIterator]()
 
       return query
@@ -318,6 +321,15 @@ const stoppableTurn = Effect.fnUntraced(function* () {
     session,
     events,
     cancelled,
+    ask: (id: string) =>
+      Effect.promise(
+        async () =>
+          await canUseTool?.(
+            "Bash",
+            { command: "touch made.txt" },
+            { signal: new AbortController().signal, toolUseID: id, requestId: id },
+          ),
+      ),
     steer: (text: string) => session.steer(delivered(text)).pipe(Effect.andThen(sentUuid)),
     holdReceipt: () => {
       const held = Promise.withResolvers<void>()
@@ -445,6 +457,29 @@ it.live(
 
       assert.deepStrictEqual(handedBack(yield* Fiber.join(exiting)), [])
     }).pipe(Effect.scoped),
+)
+
+it.live("denies a background subagent's request once no Turn is left to answer it in", () =>
+  Effect.gen(function* () {
+    const turn = yield* stoppableTurn()
+
+    const requests = () =>
+      turn.events.flatMap((event) =>
+        Predicate.isTagged(event, "PartSet") && Predicate.isTagged(event.part, "PermissionRequest")
+          ? [`${event.part.requestId} ${event.part.status}`]
+          : [],
+      )
+
+    const waiting = yield* turn.ask("waiting").pipe(Effect.forkChild)
+    yield* eventually(Effect.sync(() => assert.deepStrictEqual(requests(), ["waiting waiting"])))
+    yield* turn.end
+
+    const denied = yield* Fiber.join(waiting)
+    assert.equal(denied?.behavior, "deny")
+    assert.include(denied?.behavior === "deny" ? denied.message : "", "turn has ended")
+    assert.deepStrictEqual(yield* turn.ask("late"), denied)
+    assert.deepStrictEqual(requests(), ["waiting waiting", "waiting expired"])
+  }).pipe(Effect.scoped),
 )
 
 it.live("adds a model's version to its name only when the name lacks one and its ID has one", () =>

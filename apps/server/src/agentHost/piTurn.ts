@@ -2,7 +2,6 @@ import {
   type AgentEvent,
   applyThreadEvent,
   endTurnEvents,
-  isWaiting,
   PartAppended,
   PartSet,
   QuestionPart,
@@ -41,7 +40,6 @@ export const Input = Data.taggedEnum<Input>()
 
 export type Command = Data.TaggedEnum<{
   CheckIdle: { readonly generation: number }
-  DeclineDialog: { readonly id: string }
   Resume: { readonly turnId: string; readonly steers: ReadonlyArray<Steer> }
 }>
 
@@ -271,9 +269,7 @@ export const step = (
       if (state !== null) onEvent(state, event)
     },
     Asked: ({ part }) => {
-      if (state === null || stopping !== null)
-        commands.push(Command.DeclineDialog({ id: part.requestId }))
-      else setPart(state, state.turn.parts.length, part)
+      if (state !== null) setPart(state, state.turn.parts.length, part)
     },
     Answered: ({ requestId, answer }) => {
       const settled = state === null ? undefined : answeredEvent(state.turn, requestId, answer)
@@ -316,11 +312,6 @@ export const step = (
         loseDelivery(state, stopping ?? TurnFailed.make({ reason: stoppedReason(lastError) }))
     },
   })
-
-  if (current !== null && state === null) {
-    for (const part of current.turn.parts)
-      if (isWaiting(part)) commands.push(Command.DeclineDialog({ id: part.requestId }))
-  }
 
   return { state, events, commands }
 }

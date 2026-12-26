@@ -698,6 +698,7 @@ const looped = (budget?: number) =>
           report,
           turnChanged,
           cancel: () => Effect.succeed({ steers: [], others: [] }),
+          withdraw: () => Effect.void,
         })
 
         return {

@@ -29,6 +29,7 @@ it.live(
         machine,
         events: Stream.never,
         turnChanged: () => Effect.void,
+        withdraw: () => Effect.void,
         cancel: noCancel,
         report: (event) =>
           Predicate.isTagged(event, "TurnEnded")
@@ -69,6 +70,7 @@ it.effect("refuses an approval while pi is still clearing its queue for Stop", (
       events: Stream.fromQueue(inbox),
       report: () => kept,
       turnChanged: () => Effect.void,
+      withdraw: dialogs.withdraw,
       cancel: () =>
         Deferred.succeed(clearing, undefined).pipe(
           Effect.andThen(Deferred.await(cleared)),
@@ -112,6 +114,7 @@ it.effect("ends a stopped Turn with the cancelled Steers it still held, stopping
           ? Deferred.succeed(ended, event).pipe(Effect.as(false))
           : kept,
       turnChanged: () => Effect.void,
+      withdraw: () => Effect.void,
       cancel: () =>
         Effect.sync(() => {
           cancels += 1
@@ -158,6 +161,7 @@ it.effect("hands back the Steers a stop cancels after its caller stopped waiting
           ? Deferred.succeed(ended, event).pipe(Effect.as(false))
           : kept,
       turnChanged: () => Effect.void,
+      withdraw: () => Effect.void,
       cancel: () =>
         Deferred.succeed(cancelling, undefined).pipe(
           Effect.andThen(Deferred.await(release)),
@@ -197,6 +201,7 @@ it.effect(
             ? Deferred.succeed(ended, event).pipe(Effect.as(false))
             : Effect.succeed(true),
         turnChanged: () => Effect.void,
+        withdraw: () => Effect.void,
         cancel: () =>
           Deferred.succeed(cancelling, undefined).pipe(Effect.as({ steers: ["a"], others: [] })),
       })
