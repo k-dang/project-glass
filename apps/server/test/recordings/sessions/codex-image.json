@@ -3,7 +3,7 @@
   "program": "codex-cli 0.177.3",
   "processes": [
     {
-      "args": [],
+      "args": ["app-server"],
       "cwd": "",
       "frames": [
         {
@@ -54,7 +54,7 @@
               "installationId": "<redacted>",
               "environmentId": null
             },
-            "emittedAtMs": 1798261878106
+            "emittedAtMs": 1798262148034
           }
         },
         {
@@ -88,64 +88,32 @@
                 "browser_use": null,
                 "computer_use": null,
                 "desktop": null,
-                "responses": null,
-                "project_root_markers": [".git"],
-                "experimental_compact_prompt_file": null,
-                "skills": null,
-                "permissions": null,
-                "cli_auth_credentials_store": "file",
-                "js_repl_node_module_dirs": null,
-                "model_instructions_file": null,
-                "mcp_enterprise_managed_auth": null,
-                "history": {
-                  "persistence": "save-all",
-                  "max_bytes": null
-                },
-                "model_providers": {},
-                "background_terminal_max_timeout": 300000,
-                "chatgpt_base_url": "https://chatgpt.com/backend-api/",
-                "audio": null,
-                "experimental_realtime_webrtc_call_base_url": null,
-                "experimental_thread_store_endpoint": null,
-                "projects": null,
-                "show_raw_agent_reasoning": null,
-                "disable_paste_burst": null,
-                "include_environment_context_time": true,
-                "allow_login_shell": true,
-                "project_doc_fallback_filenames": [],
-                "cloud": null,
-                "personality": null,
-                "code_mode": null,
-                "openai_base_url": null,
-                "include_collaboration_mode_instructions": true,
-                "experimental_realtime_ws_base_url": null,
-                "default_permissions": null,
-                "tool_output_token_limit": null,
-                "auto_review": null,
-                "notify": null,
-                "mcp_oauth_callback_port": null,
-                "responses_api_metadata": null,
-                "model_post_turn_compact_threshold_percent": null,
-                "file_opener": "vscode",
-                "realtime": null,
-                "mcp_optional_startup_grace_ms": null,
-                "tui": null,
-                "orchestrator": null,
-                "experimental_realtime_ws_model": null,
-                "include_apps_instructions": true,
-                "include_environment_context": true,
-                "mcp_oauth_callback_url": null,
-                "tool_suggest": null,
-                "goals": null,
-                "otel": null,
-                "experimental_realtime_ws_backend_prompt": null,
-                "rollout_trace": null,
-                "oss_provider": null,
-                "check_for_update_on_startup": null,
-                "agents": null,
-                "plan_mode_reasoning_effort": null,
-                "mcp_oauth_credentials_store": "auto",
+                "thread_unload_delay_secs": null,
+                "project_doc_max_bytes": 32768,
                 "daybreak": null,
+                "mcp_enterprise_managed_auth": null,
+                "background_terminal_max_timeout": 300000,
+                "plugins": {},
+                "hooks": null,
+                "include_permissions_instructions": true,
+                "project_doc_fallback_filenames": [],
+                "experimental_thread_store_endpoint": null,
+                "file_opener": "vscode",
+                "tool_suggest": null,
+                "skills": null,
+                "model_instructions_file": null,
+                "profiles": {},
+                "experimental_realtime_ws_backend_prompt": null,
+                "experimental_realtime_start_instructions": null,
+                "sqlite_home": null,
+                "personality": null,
+                "experimental_use_unified_exec_tool": null,
+                "hide_agent_reasoning": false,
+                "log_dir": null,
+                "js_repl_node_path": null,
+                "auto_review": null,
+                "feedback": null,
+                "profile": null,
                 "shell_environment_policy": {
                   "inherit": null,
                   "ignore_default_excludes": null,
@@ -155,13 +123,20 @@
                   "filters": null,
                   "experimental_use_profile": null
                 },
-                "log_dir": null,
-                "ghost_snapshot": null,
+                "js_repl_node_module_dirs": null,
+                "agents": null,
+                "permissions": null,
+                "cli_auth_credentials_store": "file",
+                "cloud": null,
+                "allow_symlinked_codex_home": null,
+                "allow_login_shell": true,
+                "notify": null,
+                "mcp_oauth_credentials_store": "auto",
+                "include_environment_context_time": true,
+                "experimental_realtime_ws_startup_context": null,
+                "openai_base_url": null,
+                "include_environment_context": true,
                 "marketplaces": {},
-                "notice": null,
-                "sqlite_home": null,
-                "model_catalog_json": null,
-                "experimental_use_unified_exec_tool": null,
                 "features": {
                   "api_key_cyber_access_programs": "<redacted>",
                   "api_key_model_discovery": "<redacted>",
@@ -181,25 +156,50 @@
                   "tool_suggest": true,
                   "windows_sandbox_service": false
                 },
-                "memories": null,
                 "experimental_thread_store": null,
+                "experimental_realtime_ws_base_url": null,
+                "mcp_oauth_callback_url": null,
+                "experimental_realtime_webrtc_call_base_url": null,
+                "memories": null,
                 "windows": null,
-                "experimental_realtime_start_instructions": null,
-                "experimental_realtime_ws_startup_context": null,
-                "hide_agent_reasoning": false,
-                "project_doc_max_bytes": 32768,
-                "js_repl_node_path": null,
+                "experimental_compact_prompt_file": null,
+                "plan_mode_reasoning_effort": null,
                 "apps_mcp_product_sku": null,
-                "hooks": null,
-                "profiles": {},
-                "include_permissions_instructions": true,
-                "thread_unload_delay_secs": null,
-                "profile": null,
-                "feedback": null,
-                "allow_symlinked_codex_home": null,
+                "orchestrator": null,
+                "show_raw_agent_reasoning": null,
+                "tool_output_token_limit": null,
+                "tui": null,
+                "model_post_turn_compact_threshold_percent": null,
                 "mcp_servers": {},
+                "notice": null,
+                "disable_paste_burst": null,
+                "realtime": null,
+                "model_providers": {},
+                "mcp_oauth_callback_port": null,
+                "model_catalog_json": null,
+                "projects": null,
+                "audio": null,
                 "suppress_unstable_features_warning": null,
-                "plugins": {}
+                "experimental_realtime_ws_model": null,
+                "ghost_snapshot": null,
+                "goals": null,
+                "check_for_update_on_startup": null,
+                "history": {
+                  "persistence": "save-all",
+                  "max_bytes": null
+                },
+                "rollout_trace": null,
+                "chatgpt_base_url": "https://chatgpt.com/backend-api/",
+                "mcp_optional_startup_grace_ms": null,
+                "code_mode": null,
+                "include_apps_instructions": true,
+                "responses": null,
+                "otel": null,
+                "oss_provider": null,
+                "project_root_markers": [".git"],
+                "default_permissions": null,
+                "include_collaboration_mode_instructions": true,
+                "responses_api_metadata": null
               },
               "origins": {
                 "model": {
@@ -760,7 +760,7 @@
               "planType": "prolite",
               "reason": "workspaceRoutingReady"
             },
-            "emittedAtMs": 1798261878490
+            "emittedAtMs": 1798262148418
           }
         },
         {
@@ -768,7 +768,7 @@
             "id": 4,
             "result": {
               "thread": {
-                "id": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+                "id": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
                 "environments": [
                   {
                     "environmentId": "local",
@@ -777,7 +777,7 @@
                   }
                 ],
                 "extra": null,
-                "sessionId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+                "sessionId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
                 "forkedFromId": null,
                 "attachedToThreadId": null,
                 "parentThreadId": null,
@@ -790,13 +790,13 @@
                 "modelProvider": "openai",
                 "model": "gpt-6-luna",
                 "reasoningEffort": "low",
-                "createdAt": 1798261878,
-                "updatedAt": 1798261878,
-                "recencyAt": 1798261878,
+                "createdAt": 1798262148,
+                "updatedAt": 1798262148,
+                "recencyAt": 1798262148,
                 "status": {
                   "type": "idle"
                 },
-                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-11-18-01a2b0c2-ae7c-7b93-8cb7-edc02aa43270.jsonl",
+                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-15-48-01a2b0c6-ccf2-7d92-a48c-e521a1c0652b.jsonl",
                 "cwd": "<folder>",
                 "cliVersion": "0.177.3",
                 "originator": "T3 Code",
@@ -838,7 +838,7 @@
             "method": "thread/started",
             "params": {
               "thread": {
-                "id": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+                "id": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
                 "environments": [
                   {
                     "environmentId": "local",
@@ -847,7 +847,7 @@
                   }
                 ],
                 "extra": null,
-                "sessionId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+                "sessionId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
                 "forkedFromId": null,
                 "attachedToThreadId": null,
                 "parentThreadId": null,
@@ -860,13 +860,13 @@
                 "modelProvider": "openai",
                 "model": "gpt-6-luna",
                 "reasoningEffort": "low",
-                "createdAt": 1798261878,
-                "updatedAt": 1798261878,
-                "recencyAt": 1798261878,
+                "createdAt": 1798262148,
+                "updatedAt": 1798262148,
+                "recencyAt": 1798262148,
                 "status": {
                   "type": "idle"
                 },
-                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-11-18-01a2b0c2-ae7c-7b93-8cb7-edc02aa43270.jsonl",
+                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-15-48-01a2b0c6-ccf2-7d92-a48c-e521a1c0652b.jsonl",
                 "cwd": "<folder>",
                 "cliVersion": "0.177.3",
                 "originator": "T3 Code",
@@ -882,24 +882,24 @@
                 "turns": []
               }
             },
-            "emittedAtMs": 1798261878493
+            "emittedAtMs": 1798262148427
           }
         },
         {
           "in": {
             "method": "warning",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
               "message": "Under-development features enabled: default_mode_request_user_input. Under-development features are incomplete and may behave unpredictably. To suppress this warning, set `suppress_unstable_features_warning = true` in <codex-home>/config.toml."
             },
-            "emittedAtMs": 1798261878493
+            "emittedAtMs": 1798262148427
           }
         },
         {
           "in": {
             "method": "mcpServer/startupStatus/updated",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
               "name": "codex_apps",
               "environmentId": null,
               "status": "starting",
@@ -907,14 +907,14 @@
               "error": null,
               "failureReason": null
             },
-            "emittedAtMs": 1798261878493
+            "emittedAtMs": 1798262148427
           }
         },
         {
           "in": {
             "method": "mcpServer/startupStatus/updated",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
               "name": "glass_tools",
               "environmentId": null,
               "status": "starting",
@@ -922,14 +922,14 @@
               "error": null,
               "failureReason": null
             },
-            "emittedAtMs": 1798261878493
+            "emittedAtMs": 1798262148427
           }
         },
         {
           "in": {
             "method": "mcpServer/startupStatus/updated",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
               "name": "glass_tools",
               "environmentId": null,
               "status": "ready",
@@ -937,7 +937,7 @@
               "error": null,
               "failureReason": null
             },
-            "emittedAtMs": 1798261878496
+            "emittedAtMs": 1798262148430
           }
         },
         {
@@ -945,7 +945,7 @@
             "id": 5,
             "method": "turn/start",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
               "input": [
                 {
                   "type": "text",
@@ -968,9 +968,9 @@
             "id": 5,
             "result": {
               "turn": {
-                "id": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
+                "id": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
                 "clientTurnId": null,
-                "rootTurnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
+                "rootTurnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
                 "items": [],
                 "itemsView": "notLoaded",
                 "status": "inProgress",
@@ -986,49 +986,49 @@
           "in": {
             "method": "thread/status/changed",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
               "status": {
                 "type": "active",
                 "activeFlags": []
               }
             },
-            "emittedAtMs": 1798261878549
+            "emittedAtMs": 1798262148499
           }
         },
         {
           "in": {
             "method": "turn/started",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
               "turn": {
-                "id": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
+                "id": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
                 "clientTurnId": null,
-                "rootTurnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
+                "rootTurnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
                 "items": [],
                 "itemsView": "notLoaded",
                 "status": "inProgress",
                 "error": null,
-                "startedAt": 1798261878,
+                "startedAt": 1798262148,
                 "completedAt": null,
                 "durationMs": null
               }
             },
-            "emittedAtMs": 1798261878549
+            "emittedAtMs": 1798262148499
           }
         },
         {
           "in": {
             "method": "mcpServer/startupStatus/updated",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
               "name": "codex_apps",
               "environmentId": null,
               "status": "ready",
-              "durationMs": 600,
+              "durationMs": 504,
               "error": null,
               "failureReason": null
             },
-            "emittedAtMs": 1798261879091
+            "emittedAtMs": 1798262148929
           }
         },
         {
@@ -1037,7 +1037,7 @@
             "params": {
               "item": {
                 "type": "userMessage",
-                "id": "01a2b0c2-b2af-71b3-981b-260143b9219e",
+                "id": "01a2b0c6-d06f-7ce2-b86d-29fb6aa2fe1c",
                 "clientId": "turn-1",
                 "content": [
                   {
@@ -1051,14 +1051,14 @@
                     "detail": null
                   }
                 ],
-                "startedAtMs": 1798261879494,
+                "startedAtMs": 1798262149253,
                 "completedAtMs": null
               },
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "startedAtMs": 1798261879494
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "startedAtMs": 1798262149253
             },
-            "emittedAtMs": 1798261879494
+            "emittedAtMs": 1798262149253
           }
         },
         {
@@ -1067,7 +1067,7 @@
             "params": {
               "item": {
                 "type": "userMessage",
-                "id": "01a2b0c2-b2af-71b3-981b-260143b9219e",
+                "id": "01a2b0c6-d06f-7ce2-b86d-29fb6aa2fe1c",
                 "clientId": "turn-1",
                 "content": [
                   {
@@ -1081,15 +1081,15 @@
                     "detail": null
                   }
                 ],
-                "startedAtMs": 1798261879494,
-                "completedAtMs": 1798261879494
+                "startedAtMs": 1798262149253,
+                "completedAtMs": 1798262149253
               },
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
               "contentTokenCount": null,
-              "completedAtMs": 1798261879494
+              "completedAtMs": 1798262149253
             },
-            "emittedAtMs": 1798261879522
+            "emittedAtMs": 1798262149276
           }
         },
         {
@@ -1099,200 +1099,176 @@
               "item": {
                 "type": "agentMessage",
                 "moderation": null,
-                "id": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
+                "id": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
                 "text": "",
                 "phase": "final_answer",
                 "memoryCitation": null,
                 "delivery": null,
                 "questions": null,
-                "startedAtMs": 1798261880156,
+                "startedAtMs": 1798262150317,
                 "completedAtMs": null
               },
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "startedAtMs": 1798261880156
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "startedAtMs": 1798262150317
             },
-            "emittedAtMs": 1798261880156
+            "emittedAtMs": 1798262150317
           }
         },
         {
           "in": {
             "method": "item/agentMessage/delta",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
               "delta": "A"
             },
-            "emittedAtMs": 1798261880156
+            "emittedAtMs": 1798262150317
           }
         },
         {
           "in": {
             "method": "item/agentMessage/delta",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
               "delta": " person"
             },
-            "emittedAtMs": 1798261880281
+            "emittedAtMs": 1798262150317
           }
         },
         {
           "in": {
             "method": "item/agentMessage/delta",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-              "delta": " sits"
-            },
-            "emittedAtMs": 1798261880281
-          }
-        },
-        {
-          "in": {
-            "method": "item/agentMessage/delta",
-            "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-              "delta": " beside"
-            },
-            "emittedAtMs": 1798261880281
-          }
-        },
-        {
-          "in": {
-            "method": "item/agentMessage/delta",
-            "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-              "delta": " an"
-            },
-            "emittedAtMs": 1798261880281
-          }
-        },
-        {
-          "in": {
-            "method": "item/agentMessage/delta",
-            "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-              "delta": " open"
-            },
-            "emittedAtMs": 1798261880281
-          }
-        },
-        {
-          "in": {
-            "method": "item/agentMessage/delta",
-            "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-              "delta": " laptop"
-            },
-            "emittedAtMs": 1798261880281
-          }
-        },
-        {
-          "in": {
-            "method": "item/agentMessage/delta",
-            "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-              "delta": ","
-            },
-            "emittedAtMs": 1798261880421
-          }
-        },
-        {
-          "in": {
-            "method": "item/agentMessage/delta",
-            "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-              "delta": " holding"
-            },
-            "emittedAtMs": 1798261880421
-          }
-        },
-        {
-          "in": {
-            "method": "item/agentMessage/delta",
-            "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-              "delta": " a"
-            },
-            "emittedAtMs": 1798261880421
-          }
-        },
-        {
-          "in": {
-            "method": "item/agentMessage/delta",
-            "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-              "delta": " cup"
-            },
-            "emittedAtMs": 1798261880421
-          }
-        },
-        {
-          "in": {
-            "method": "item/agentMessage/delta",
-            "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
               "delta": " in"
             },
-            "emittedAtMs": 1798261880422
+            "emittedAtMs": 1798262150428
           }
         },
         {
           "in": {
             "method": "item/agentMessage/delta",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-              "delta": " one"
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
+              "delta": " a"
             },
-            "emittedAtMs": 1798261880422
+            "emittedAtMs": 1798262150428
           }
         },
         {
           "in": {
             "method": "item/agentMessage/delta",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-              "delta": " hand"
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
+              "delta": " white"
             },
-            "emittedAtMs": 1798261880422
+            "emittedAtMs": 1798262150430
           }
         },
         {
           "in": {
             "method": "item/agentMessage/delta",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "itemId": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
+              "delta": " shirt"
+            },
+            "emittedAtMs": 1798262150527
+          }
+        },
+        {
+          "in": {
+            "method": "item/agentMessage/delta",
+            "params": {
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
+              "delta": " is"
+            },
+            "emittedAtMs": 1798262150527
+          }
+        },
+        {
+          "in": {
+            "method": "item/agentMessage/delta",
+            "params": {
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
+              "delta": " standing"
+            },
+            "emittedAtMs": 1798262150527
+          }
+        },
+        {
+          "in": {
+            "method": "item/agentMessage/delta",
+            "params": {
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
+              "delta": " outdoors"
+            },
+            "emittedAtMs": 1798262150527
+          }
+        },
+        {
+          "in": {
+            "method": "item/agentMessage/delta",
+            "params": {
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
+              "delta": " near"
+            },
+            "emittedAtMs": 1798262150527
+          }
+        },
+        {
+          "in": {
+            "method": "item/agentMessage/delta",
+            "params": {
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
+              "delta": " a"
+            },
+            "emittedAtMs": 1798262150527
+          }
+        },
+        {
+          "in": {
+            "method": "item/agentMessage/delta",
+            "params": {
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
+              "delta": " garden"
+            },
+            "emittedAtMs": 1798262150527
+          }
+        },
+        {
+          "in": {
+            "method": "item/agentMessage/delta",
+            "params": {
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "itemId": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
               "delta": "."
             },
-            "emittedAtMs": 1798261880422
+            "emittedAtMs": 1798262150527
           }
         },
         {
@@ -1302,29 +1278,29 @@
               "item": {
                 "type": "agentMessage",
                 "moderation": null,
-                "id": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-                "text": "A person sits beside an open laptop, holding a cup in one hand.",
+                "id": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
+                "text": "A person in a white shirt is standing outdoors near a garden.",
                 "phase": "final_answer",
                 "memoryCitation": null,
                 "delivery": null,
                 "questions": null,
-                "startedAtMs": 1798261880156,
-                "completedAtMs": 1798261880451
+                "startedAtMs": 1798262150317,
+                "completedAtMs": 1798262150564
               },
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
-              "contentTokenCount": 16,
-              "completedAtMs": 1798261880451
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
+              "contentTokenCount": 14,
+              "completedAtMs": 1798262150564
             },
-            "emittedAtMs": 1798261880476
+            "emittedAtMs": 1798262150589
           }
         },
         {
           "in": {
             "method": "thread/tokenUsage/updated",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
-              "turnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
+              "turnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
               "tokenUsage": {
                 "total": {
                   "totalTokens": 0,
@@ -1345,7 +1321,7 @@
                 "modelContextWindow": 0
               }
             },
-            "emittedAtMs": 1798261880532
+            "emittedAtMs": 1798262150653
           }
         },
         {
@@ -1359,7 +1335,7 @@
                 "primary": {
                   "usedPercent": 7,
                   "windowDurationMins": 10080,
-                  "resetsAt": 1798851710
+                  "resetsAt": 1798851711
                 },
                 "secondary": null,
                 "credits": {
@@ -1373,53 +1349,53 @@
                 "rateLimitReachedType": null
               }
             },
-            "emittedAtMs": 1798261880532
+            "emittedAtMs": 1798262150653
           }
         },
         {
           "in": {
             "method": "thread/status/changed",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
               "status": {
                 "type": "idle"
               }
             },
-            "emittedAtMs": 1798261880552
+            "emittedAtMs": 1798262150677
           }
         },
         {
           "in": {
             "method": "turn/completed",
             "params": {
-              "threadId": "01a2b0c2-ae7c-7b93-8cb7-edc02aa43270",
+              "threadId": "01a2b0c6-ccf2-7d92-a48c-e521a1c0652b",
               "turn": {
-                "id": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
+                "id": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
                 "clientTurnId": null,
-                "rootTurnId": "01a2b0c2-aee4-7823-92d8-b43ba2df5cd8",
+                "rootTurnId": "01a2b0c6-cd50-7591-bc40-cb70916ab1c4",
                 "items": [
                   {
                     "type": "agentMessage",
                     "moderation": null,
-                    "id": "msg_0b1c8465cb4f98cb016b2f4c77e4e087d28967979d604dfb4d",
-                    "text": "A person sits beside an open laptop, holding a cup in one hand.",
+                    "id": "msg_0adaa851f870c1cb016b2f4d860f6487d2a5a0892c6863bed9",
+                    "text": "A person in a white shirt is standing outdoors near a garden.",
                     "phase": "final_answer",
                     "memoryCitation": null,
                     "delivery": null,
                     "questions": null,
-                    "startedAtMs": 1798261880156,
-                    "completedAtMs": 1798261880451
+                    "startedAtMs": 1798262150317,
+                    "completedAtMs": 1798262150564
                   }
                 ],
                 "itemsView": "summary",
                 "status": "completed",
                 "error": null,
-                "startedAt": 1798261878,
-                "completedAt": 1798261880,
-                "durationMs": 2031
+                "startedAt": 1798262148,
+                "completedAt": 1798262150,
+                "durationMs": 2218
               }
             },
-            "emittedAtMs": 1798261880552
+            "emittedAtMs": 1798262150677
           }
         }
       ]

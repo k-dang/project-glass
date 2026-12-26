@@ -3,7 +3,7 @@
   "program": "codex-cli 0.177.3",
   "processes": [
     {
-      "args": [],
+      "args": ["app-server"],
       "cwd": "",
       "frames": [
         {
@@ -54,7 +54,7 @@
               "installationId": "<redacted>",
               "environmentId": null
             },
-            "emittedAtMs": 1798261914344
+            "emittedAtMs": 1798262151126
           }
         },
         {
@@ -88,16 +88,83 @@
                 "browser_use": null,
                 "computer_use": null,
                 "desktop": null,
-                "hooks": null,
-                "tool_suggest": null,
-                "plugins": {},
-                "openai_base_url": null,
-                "personality": null,
-                "include_environment_context_time": true,
-                "notice": null,
+                "include_collaboration_mode_instructions": true,
+                "auto_review": null,
                 "experimental_thread_store": null,
-                "otel": null,
+                "projects": null,
+                "plugins": {},
+                "js_repl_node_module_dirs": null,
+                "marketplaces": {},
+                "experimental_realtime_ws_base_url": null,
+                "project_root_markers": [".git"],
+                "allow_symlinked_codex_home": null,
+                "tui": null,
+                "chatgpt_base_url": "https://chatgpt.com/backend-api/",
+                "responses_api_metadata": null,
+                "log_dir": null,
+                "mcp_enterprise_managed_auth": null,
+                "openai_base_url": null,
+                "windows": null,
+                "notify": null,
+                "mcp_optional_startup_grace_ms": null,
+                "feedback": null,
+                "thread_unload_delay_secs": null,
+                "shell_environment_policy": {
+                  "inherit": null,
+                  "ignore_default_excludes": null,
+                  "exclude": null,
+                  "set": null,
+                  "include_only": null,
+                  "filters": null,
+                  "experimental_use_profile": null
+                },
+                "history": {
+                  "persistence": "save-all",
+                  "max_bytes": null
+                },
+                "cloud": null,
+                "realtime": null,
+                "goals": null,
+                "oss_provider": null,
+                "mcp_oauth_callback_port": null,
+                "tool_output_token_limit": null,
                 "model_instructions_file": null,
+                "disable_paste_burst": null,
+                "rollout_trace": null,
+                "sqlite_home": null,
+                "profiles": {},
+                "project_doc_fallback_filenames": [],
+                "experimental_compact_prompt_file": null,
+                "mcp_servers": {},
+                "cli_auth_credentials_store": "file",
+                "check_for_update_on_startup": null,
+                "otel": null,
+                "background_terminal_max_timeout": 300000,
+                "experimental_realtime_webrtc_call_base_url": null,
+                "hooks": null,
+                "experimental_realtime_ws_backend_prompt": null,
+                "suppress_unstable_features_warning": null,
+                "daybreak": null,
+                "audio": null,
+                "experimental_use_unified_exec_tool": null,
+                "tool_suggest": null,
+                "include_environment_context": true,
+                "profile": null,
+                "mcp_oauth_credentials_store": "auto",
+                "file_opener": "vscode",
+                "apps_mcp_product_sku": null,
+                "allow_login_shell": true,
+                "include_environment_context_time": true,
+                "js_repl_node_path": null,
+                "experimental_realtime_ws_startup_context": null,
+                "code_mode": null,
+                "mcp_oauth_callback_url": null,
+                "agents": null,
+                "show_raw_agent_reasoning": null,
+                "include_permissions_instructions": true,
+                "plan_mode_reasoning_effort": null,
+                "skills": null,
+                "experimental_realtime_start_instructions": null,
                 "features": {
                   "api_key_cyber_access_programs": "<redacted>",
                   "api_key_model_discovery": "<redacted>",
@@ -117,89 +184,22 @@
                   "tool_suggest": true,
                   "windows_sandbox_service": false
                 },
-                "default_permissions": null,
-                "profiles": {},
-                "include_apps_instructions": true,
-                "tui": null,
-                "responses_api_metadata": null,
-                "experimental_realtime_ws_base_url": null,
-                "file_opener": "vscode",
-                "tool_output_token_limit": null,
-                "mcp_optional_startup_grace_ms": null,
-                "code_mode": null,
-                "apps_mcp_product_sku": null,
-                "windows": null,
-                "orchestrator": null,
-                "experimental_realtime_ws_startup_context": null,
-                "js_repl_node_module_dirs": null,
-                "experimental_use_unified_exec_tool": null,
-                "show_raw_agent_reasoning": null,
-                "realtime": null,
+                "notice": null,
                 "model_post_turn_compact_threshold_percent": null,
-                "marketplaces": {},
-                "model_providers": {},
-                "skills": null,
-                "experimental_thread_store_endpoint": null,
-                "experimental_realtime_ws_backend_prompt": null,
-                "mcp_servers": {},
-                "memories": null,
-                "audio": null,
-                "suppress_unstable_features_warning": null,
-                "disable_paste_burst": null,
-                "profile": null,
-                "plan_mode_reasoning_effort": null,
-                "notify": null,
-                "daybreak": null,
-                "project_doc_fallback_filenames": [],
-                "include_permissions_instructions": true,
+                "orchestrator": null,
                 "permissions": null,
-                "cli_auth_credentials_store": "file",
-                "thread_unload_delay_secs": null,
-                "model_catalog_json": null,
-                "experimental_realtime_ws_model": null,
-                "project_root_markers": [".git"],
-                "background_terminal_max_timeout": 300000,
-                "experimental_compact_prompt_file": null,
-                "allow_symlinked_codex_home": null,
-                "chatgpt_base_url": "https://chatgpt.com/backend-api/",
-                "experimental_realtime_webrtc_call_base_url": null,
-                "agents": null,
-                "projects": null,
-                "mcp_oauth_callback_url": null,
-                "feedback": null,
-                "project_doc_max_bytes": 32768,
+                "default_permissions": null,
                 "hide_agent_reasoning": false,
-                "cloud": null,
-                "experimental_realtime_start_instructions": null,
-                "responses": null,
-                "goals": null,
-                "include_collaboration_mode_instructions": true,
-                "oss_provider": null,
-                "mcp_oauth_credentials_store": "auto",
-                "js_repl_node_path": null,
-                "history": {
-                  "persistence": "save-all",
-                  "max_bytes": null
-                },
-                "shell_environment_policy": {
-                  "inherit": null,
-                  "ignore_default_excludes": null,
-                  "exclude": null,
-                  "set": null,
-                  "include_only": null,
-                  "filters": null,
-                  "experimental_use_profile": null
-                },
-                "log_dir": null,
-                "rollout_trace": null,
-                "include_environment_context": true,
-                "mcp_enterprise_managed_auth": null,
+                "project_doc_max_bytes": 32768,
+                "experimental_thread_store_endpoint": null,
+                "model_providers": {},
+                "experimental_realtime_ws_model": null,
+                "memories": null,
+                "model_catalog_json": null,
                 "ghost_snapshot": null,
-                "check_for_update_on_startup": null,
-                "mcp_oauth_callback_port": null,
-                "auto_review": null,
-                "allow_login_shell": true,
-                "sqlite_home": null
+                "responses": null,
+                "personality": null,
+                "include_apps_instructions": true
               },
               "origins": {
                 "model": {
@@ -760,7 +760,7 @@
               "planType": "prolite",
               "reason": "workspaceRoutingReady"
             },
-            "emittedAtMs": 1798261914716
+            "emittedAtMs": 1798262151500
           }
         },
         {
@@ -768,7 +768,7 @@
             "id": 4,
             "result": {
               "thread": {
-                "id": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+                "id": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
                 "environments": [
                   {
                     "environmentId": "local",
@@ -777,7 +777,7 @@
                   }
                 ],
                 "extra": null,
-                "sessionId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+                "sessionId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
                 "forkedFromId": null,
                 "attachedToThreadId": null,
                 "parentThreadId": null,
@@ -790,13 +790,13 @@
                 "modelProvider": "openai",
                 "model": "gpt-6-luna",
                 "reasoningEffort": "low",
-                "createdAt": 1798261914,
-                "updatedAt": 1798261914,
-                "recencyAt": 1798261914,
+                "createdAt": 1798262151,
+                "updatedAt": 1798262151,
+                "recencyAt": 1798262151,
                 "status": {
                   "type": "idle"
                 },
-                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-11-54-01a2b0c3-3c23-7173-82dd-5714337e9842.jsonl",
+                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-15-51-01a2b0c6-d8fc-7a63-ab32-d05c6c839b10.jsonl",
                 "cwd": "<folder>",
                 "cliVersion": "0.177.3",
                 "originator": "T3 Code",
@@ -835,10 +835,50 @@
         },
         {
           "in": {
+            "method": "warning",
+            "params": {
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "message": "Under-development features enabled: default_mode_request_user_input. Under-development features are incomplete and may behave unpredictably. To suppress this warning, set `suppress_unstable_features_warning = true` in <codex-home>/config.toml."
+            },
+            "emittedAtMs": 1798262151516
+          }
+        },
+        {
+          "in": {
+            "method": "mcpServer/startupStatus/updated",
+            "params": {
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "name": "codex_apps",
+              "environmentId": null,
+              "status": "starting",
+              "durationMs": null,
+              "error": null,
+              "failureReason": null
+            },
+            "emittedAtMs": 1798262151516
+          }
+        },
+        {
+          "in": {
+            "method": "mcpServer/startupStatus/updated",
+            "params": {
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "name": "glass_tools",
+              "environmentId": null,
+              "status": "starting",
+              "durationMs": null,
+              "error": null,
+              "failureReason": null
+            },
+            "emittedAtMs": 1798262151516
+          }
+        },
+        {
+          "in": {
             "method": "thread/started",
             "params": {
               "thread": {
-                "id": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+                "id": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
                 "environments": [
                   {
                     "environmentId": "local",
@@ -847,7 +887,7 @@
                   }
                 ],
                 "extra": null,
-                "sessionId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+                "sessionId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
                 "forkedFromId": null,
                 "attachedToThreadId": null,
                 "parentThreadId": null,
@@ -860,13 +900,13 @@
                 "modelProvider": "openai",
                 "model": "gpt-6-luna",
                 "reasoningEffort": "low",
-                "createdAt": 1798261914,
-                "updatedAt": 1798261914,
-                "recencyAt": 1798261914,
+                "createdAt": 1798262151,
+                "updatedAt": 1798262151,
+                "recencyAt": 1798262151,
                 "status": {
                   "type": "idle"
                 },
-                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-11-54-01a2b0c3-3c23-7173-82dd-5714337e9842.jsonl",
+                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-15-51-01a2b0c6-d8fc-7a63-ab32-d05c6c839b10.jsonl",
                 "cwd": "<folder>",
                 "cliVersion": "0.177.3",
                 "originator": "T3 Code",
@@ -882,54 +922,14 @@
                 "turns": []
               }
             },
-            "emittedAtMs": 1798261914729
-          }
-        },
-        {
-          "in": {
-            "method": "warning",
-            "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "message": "Under-development features enabled: default_mode_request_user_input. Under-development features are incomplete and may behave unpredictably. To suppress this warning, set `suppress_unstable_features_warning = true` in <codex-home>/config.toml."
-            },
-            "emittedAtMs": 1798261914729
+            "emittedAtMs": 1798262151516
           }
         },
         {
           "in": {
             "method": "mcpServer/startupStatus/updated",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "name": "glass_tools",
-              "environmentId": null,
-              "status": "starting",
-              "durationMs": null,
-              "error": null,
-              "failureReason": null
-            },
-            "emittedAtMs": 1798261914729
-          }
-        },
-        {
-          "in": {
-            "method": "mcpServer/startupStatus/updated",
-            "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "name": "codex_apps",
-              "environmentId": null,
-              "status": "starting",
-              "durationMs": null,
-              "error": null,
-              "failureReason": null
-            },
-            "emittedAtMs": 1798261914729
-          }
-        },
-        {
-          "in": {
-            "method": "mcpServer/startupStatus/updated",
-            "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
               "name": "glass_tools",
               "environmentId": null,
               "status": "ready",
@@ -937,7 +937,7 @@
               "error": null,
               "failureReason": null
             },
-            "emittedAtMs": 1798261914732
+            "emittedAtMs": 1798262151516
           }
         },
         {
@@ -945,7 +945,7 @@
             "id": 5,
             "method": "turn/start",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
               "input": [
                 {
                   "type": "text",
@@ -969,9 +969,9 @@
             "id": 5,
             "result": {
               "turn": {
-                "id": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
+                "id": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
                 "clientTurnId": null,
-                "rootTurnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
+                "rootTurnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
                 "items": [],
                 "itemsView": "notLoaded",
                 "status": "inProgress",
@@ -987,56 +987,56 @@
           "in": {
             "method": "thread/status/changed",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
               "status": {
                 "type": "active",
                 "activeFlags": []
               }
             },
-            "emittedAtMs": 1798261914775
+            "emittedAtMs": 1798262151583
           }
         },
         {
           "in": {
             "method": "turn/started",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
               "turn": {
-                "id": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
+                "id": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
                 "clientTurnId": null,
-                "rootTurnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
+                "rootTurnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
                 "items": [],
                 "itemsView": "notLoaded",
                 "status": "inProgress",
                 "error": null,
-                "startedAt": 1798261914,
+                "startedAt": 1798262151,
                 "completedAt": null,
                 "durationMs": null
               }
             },
-            "emittedAtMs": 1798261914775
+            "emittedAtMs": 1798262151583
           }
         },
         {
           "in": {
             "method": "mcpServer/startupStatus/updated",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
               "name": "codex_apps",
               "environmentId": null,
               "status": "ready",
-              "durationMs": 507,
+              "durationMs": 466,
               "error": null,
               "failureReason": null
             },
-            "emittedAtMs": 1798261915234
+            "emittedAtMs": 1798262151978
           }
         },
         {
           "in": {
             "method": "mcpServer/startupStatus/updated",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
               "name": "glass_tools",
               "environmentId": null,
               "status": "ready",
@@ -1044,7 +1044,7 @@
               "error": null,
               "failureReason": null
             },
-            "emittedAtMs": 1798261915234
+            "emittedAtMs": 1798262151978
           }
         },
         {
@@ -1053,7 +1053,7 @@
             "params": {
               "item": {
                 "type": "userMessage",
-                "id": "01a2b0c3-3faf-7321-b49f-78fc394d722e",
+                "id": "01a2b0c6-dc61-75d0-b0f0-ad0c46cd4514",
                 "clientId": "turn-1",
                 "content": [
                   {
@@ -1062,14 +1062,14 @@
                     "text_elements": []
                   }
                 ],
-                "startedAtMs": 1798261915572,
+                "startedAtMs": 1798262152294,
                 "completedAtMs": null
               },
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
-              "startedAtMs": 1798261915572
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
+              "startedAtMs": 1798262152294
             },
-            "emittedAtMs": 1798261915572
+            "emittedAtMs": 1798262152294
           }
         },
         {
@@ -1078,7 +1078,7 @@
             "params": {
               "item": {
                 "type": "userMessage",
-                "id": "01a2b0c3-3faf-7321-b49f-78fc394d722e",
+                "id": "01a2b0c6-dc61-75d0-b0f0-ad0c46cd4514",
                 "clientId": "turn-1",
                 "content": [
                   {
@@ -1087,15 +1087,15 @@
                     "text_elements": []
                   }
                 ],
-                "startedAtMs": 1798261915572,
-                "completedAtMs": 1798261915572
+                "startedAtMs": 1798262152294,
+                "completedAtMs": 1798262152294
               },
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
               "contentTokenCount": null,
-              "completedAtMs": 1798261915572
+              "completedAtMs": 1798262152294
             },
-            "emittedAtMs": 1798261915578
+            "emittedAtMs": 1798262152301
           }
         },
         {
@@ -1104,10 +1104,10 @@
             "params": {
               "item": {
                 "type": "commandExecution",
-                "id": "exec-8f5303f5-6bca-4e1b-b177-59ac65a2a8a6",
+                "id": "exec-7cc8178f-2af5-486f-9440-455e1167f5e5",
                 "pluginId": null,
                 "scriptPath": null,
-                "command": "\"<profile>/AppData/Local/Programs/PowerShell/7/pwsh.exe\" -Command \"Set-Content -LiteralPath hello.txt -Value 'hi' -NoNewline\"",
+                "command": "\"<profile>/AppData/Local/Programs/PowerShell/7/pwsh.exe\" -Command 'Set-Content -LiteralPath hello.txt -Value hi -NoNewline'",
                 "cwd": "<folder>",
                 "processId": null,
                 "source": "agent",
@@ -1115,31 +1115,31 @@
                 "commandActions": [
                   {
                     "type": "unknown",
-                    "command": "\"<profile>/AppData/Local/Programs/PowerShell/7/pwsh.exe\" -Command \"Set-Content -LiteralPath hello.txt -Value 'hi' -NoNewline\""
+                    "command": "\"<profile>/AppData/Local/Programs/PowerShell/7/pwsh.exe\" -Command 'Set-Content -LiteralPath hello.txt -Value hi -NoNewline'"
                   }
                 ],
                 "aggregatedOutput": null,
                 "exitCode": null,
                 "durationMs": null,
-                "startedAtMs": 1798261917823,
+                "startedAtMs": 1798262154263,
                 "completedAtMs": null
               },
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
-              "startedAtMs": 1798261917823
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
+              "startedAtMs": 1798262154263
             },
-            "emittedAtMs": 1798261917823
+            "emittedAtMs": 1798262154263
           }
         },
         {
           "in": {
             "method": "item/autoApprovalReview/started",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
-              "startedAtMs": 1798261917823,
-              "reviewId": "b0afbc35-965f-49ae-bd96-0f27896fb7bf",
-              "targetItemId": "exec-8f5303f5-6bca-4e1b-b177-59ac65a2a8a6",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
+              "startedAtMs": 1798262154263,
+              "reviewId": "5b002bdf-b0f1-4465-bfe1-ece10c12d77a",
+              "targetItemId": "exec-7cc8178f-2af5-486f-9440-455e1167f5e5",
               "review": {
                 "status": "inProgress",
                 "riskLevel": null,
@@ -1149,40 +1149,25 @@
               "action": {
                 "type": "command",
                 "source": "unifiedExec",
-                "command": "\"<profile>/AppData/Local/Programs/PowerShell/7/pwsh.exe\" -Command \"Set-Content -LiteralPath hello.txt -Value 'hi' -NoNewline\"",
+                "command": "\"<profile>/AppData/Local/Programs/PowerShell/7/pwsh.exe\" -Command 'Set-Content -LiteralPath hello.txt -Value hi -NoNewline'",
                 "cwd": "<folder>"
               }
             },
-            "emittedAtMs": 1798261917823
+            "emittedAtMs": 1798262154263
           }
         },
         {
           "in": {
             "method": "skills/changed",
             "params": {},
-            "emittedAtMs": 1798261918539
+            "emittedAtMs": 1798262155379
           }
         },
         {
           "in": {
             "method": "mcpServer/startupStatus/updated",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "name": "codex_apps",
-              "environmentId": null,
-              "status": "ready",
-              "durationMs": null,
-              "error": null,
-              "failureReason": null
-            },
-            "emittedAtMs": 1798261918676
-          }
-        },
-        {
-          "in": {
-            "method": "mcpServer/startupStatus/updated",
-            "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
               "name": "glass_tools",
               "environmentId": null,
               "status": "ready",
@@ -1190,44 +1175,59 @@
               "error": null,
               "failureReason": null
             },
-            "emittedAtMs": 1798261918676
+            "emittedAtMs": 1798262155516
+          }
+        },
+        {
+          "in": {
+            "method": "mcpServer/startupStatus/updated",
+            "params": {
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "name": "codex_apps",
+              "environmentId": null,
+              "status": "ready",
+              "durationMs": null,
+              "error": null,
+              "failureReason": null
+            },
+            "emittedAtMs": 1798262155516
           }
         },
         {
           "in": {
             "method": "guardianWarning",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "message": "Automatic approval review approved (risk: low, authorization: high): The user explicitly requested creating hello.txt with exactly hi in the current folder; this is a narrowly scoped, reversible local file write."
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "message": "Automatic approval review approved (risk: low, authorization: high): The user explicitly authorized creating hello.txt with exactly hi in the current folder; this is a narrowly scoped, reversible local write."
             },
-            "emittedAtMs": 1798261920126
+            "emittedAtMs": 1798262156882
           }
         },
         {
           "in": {
             "method": "item/autoApprovalReview/completed",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
-              "startedAtMs": 1798261917823,
-              "completedAtMs": 1798261920111,
-              "reviewId": "b0afbc35-965f-49ae-bd96-0f27896fb7bf",
-              "targetItemId": "exec-8f5303f5-6bca-4e1b-b177-59ac65a2a8a6",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
+              "startedAtMs": 1798262154263,
+              "completedAtMs": 1798262156860,
+              "reviewId": "5b002bdf-b0f1-4465-bfe1-ece10c12d77a",
+              "targetItemId": "exec-7cc8178f-2af5-486f-9440-455e1167f5e5",
               "decisionSource": "agent",
               "review": {
                 "status": "approved",
                 "riskLevel": "low",
                 "userAuthorization": "high",
-                "rationale": "The user explicitly requested creating hello.txt with exactly hi in the current folder; this is a narrowly scoped, reversible local file write."
+                "rationale": "The user explicitly authorized creating hello.txt with exactly hi in the current folder; this is a narrowly scoped, reversible local write."
               },
               "action": {
                 "type": "command",
                 "source": "unifiedExec",
-                "command": "\"<profile>/AppData/Local/Programs/PowerShell/7/pwsh.exe\" -Command \"Set-Content -LiteralPath hello.txt -Value 'hi' -NoNewline\"",
+                "command": "\"<profile>/AppData/Local/Programs/PowerShell/7/pwsh.exe\" -Command 'Set-Content -LiteralPath hello.txt -Value hi -NoNewline'",
                 "cwd": "<folder>"
               }
             },
-            "emittedAtMs": 1798261920126
+            "emittedAtMs": 1798262156882
           }
         },
         {
@@ -1236,40 +1236,40 @@
             "params": {
               "item": {
                 "type": "commandExecution",
-                "id": "exec-8f5303f5-6bca-4e1b-b177-59ac65a2a8a6",
+                "id": "exec-7cc8178f-2af5-486f-9440-455e1167f5e5",
                 "pluginId": null,
                 "scriptPath": null,
-                "command": "\"<profile>/AppData/Local/Programs/PowerShell/7/pwsh.exe\" -Command \"Set-Content -LiteralPath hello.txt -Value 'hi' -NoNewline\"",
+                "command": "\"<profile>/AppData/Local/Programs/PowerShell/7/pwsh.exe\" -Command 'Set-Content -LiteralPath hello.txt -Value hi -NoNewline'",
                 "cwd": "<folder>",
-                "processId": "68341",
+                "processId": "27631",
                 "source": "unifiedExecStartup",
                 "status": "completed",
                 "commandActions": [
                   {
                     "type": "unknown",
-                    "command": "Set-Content -LiteralPath hello.txt -Value 'hi' -NoNewline"
+                    "command": "Set-Content -LiteralPath hello.txt -Value hi -NoNewline"
                   }
                 ],
                 "aggregatedOutput": null,
                 "exitCode": 0,
-                "durationMs": 282,
-                "startedAtMs": 1798261917823,
-                "completedAtMs": 1798261920573
+                "durationMs": 271,
+                "startedAtMs": 1798262154263,
+                "completedAtMs": 1798262157323
               },
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
               "contentTokenCount": null,
-              "completedAtMs": 1798261920573
+              "completedAtMs": 1798262157323
             },
-            "emittedAtMs": 1798261920632
+            "emittedAtMs": 1798262157366
           }
         },
         {
           "in": {
             "method": "thread/tokenUsage/updated",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
               "tokenUsage": {
                 "total": {
                   "totalTokens": 0,
@@ -1290,7 +1290,7 @@
                 "modelContextWindow": 0
               }
             },
-            "emittedAtMs": 1798261920716
+            "emittedAtMs": 1798262157460
           }
         },
         {
@@ -1318,7 +1318,7 @@
                 "rateLimitReachedType": null
               }
             },
-            "emittedAtMs": 1798261920716
+            "emittedAtMs": 1798262157460
           }
         },
         {
@@ -1328,44 +1328,44 @@
               "item": {
                 "type": "agentMessage",
                 "moderation": null,
-                "id": "msg_0e034ca1a377010a016b2f4ca14d8887d28d81ea45cfa1ecbf",
+                "id": "msg_074ef5c2d0df15ef016b2f4d8e195487d2baf77a9a5c99cb39",
                 "text": "",
                 "phase": "final_answer",
                 "memoryCitation": null,
                 "delivery": null,
                 "questions": null,
-                "startedAtMs": 1798261921649,
+                "startedAtMs": 1798262158339,
                 "completedAtMs": null
               },
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
-              "startedAtMs": 1798261921649
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
+              "startedAtMs": 1798262158339
             },
-            "emittedAtMs": 1798261921649
+            "emittedAtMs": 1798262158339
           }
         },
         {
           "in": {
             "method": "item/agentMessage/delta",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
-              "itemId": "msg_0e034ca1a377010a016b2f4ca14d8887d28d81ea45cfa1ecbf",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
+              "itemId": "msg_074ef5c2d0df15ef016b2f4d8e195487d2baf77a9a5c99cb39",
               "delta": "Created"
             },
-            "emittedAtMs": 1798261921649
+            "emittedAtMs": 1798262158339
           }
         },
         {
           "in": {
             "method": "item/agentMessage/delta",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
-              "itemId": "msg_0e034ca1a377010a016b2f4ca14d8887d28d81ea45cfa1ecbf",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
+              "itemId": "msg_074ef5c2d0df15ef016b2f4d8e195487d2baf77a9a5c99cb39",
               "delta": "."
             },
-            "emittedAtMs": 1798261921649
+            "emittedAtMs": 1798262158366
           }
         },
         {
@@ -1375,29 +1375,29 @@
               "item": {
                 "type": "agentMessage",
                 "moderation": null,
-                "id": "msg_0e034ca1a377010a016b2f4ca14d8887d28d81ea45cfa1ecbf",
+                "id": "msg_074ef5c2d0df15ef016b2f4d8e195487d2baf77a9a5c99cb39",
                 "text": "Created.",
                 "phase": "final_answer",
                 "memoryCitation": null,
                 "delivery": null,
                 "questions": null,
-                "startedAtMs": 1798261921649,
-                "completedAtMs": 1798261921683
+                "startedAtMs": 1798262158339,
+                "completedAtMs": 1798262158404
               },
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
               "contentTokenCount": 3,
-              "completedAtMs": 1798261921683
+              "completedAtMs": 1798262158404
             },
-            "emittedAtMs": 1798261921690
+            "emittedAtMs": 1798262158413
           }
         },
         {
           "in": {
             "method": "thread/tokenUsage/updated",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
-              "turnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
+              "turnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
               "tokenUsage": {
                 "total": {
                   "totalTokens": 0,
@@ -1418,7 +1418,7 @@
                 "modelContextWindow": 0
               }
             },
-            "emittedAtMs": 1798261921707
+            "emittedAtMs": 1798262158436
           }
         },
         {
@@ -1446,53 +1446,53 @@
                 "rateLimitReachedType": null
               }
             },
-            "emittedAtMs": 1798261921707
+            "emittedAtMs": 1798262158436
           }
         },
         {
           "in": {
             "method": "thread/status/changed",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
               "status": {
                 "type": "idle"
               }
             },
-            "emittedAtMs": 1798261921716
+            "emittedAtMs": 1798262158446
           }
         },
         {
           "in": {
             "method": "turn/completed",
             "params": {
-              "threadId": "01a2b0c3-3c23-7173-82dd-5714337e9842",
+              "threadId": "01a2b0c6-d8fc-7a63-ab32-d05c6c839b10",
               "turn": {
-                "id": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
+                "id": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
                 "clientTurnId": null,
-                "rootTurnId": "01a2b0c3-3c6e-7ae1-bf61-ec1f220309e3",
+                "rootTurnId": "01a2b0c6-d962-7932-9efc-4d199a6d07ba",
                 "items": [
                   {
                     "type": "agentMessage",
                     "moderation": null,
-                    "id": "msg_0e034ca1a377010a016b2f4ca14d8887d28d81ea45cfa1ecbf",
+                    "id": "msg_074ef5c2d0df15ef016b2f4d8e195487d2baf77a9a5c99cb39",
                     "text": "Created.",
                     "phase": "final_answer",
                     "memoryCitation": null,
                     "delivery": null,
                     "questions": null,
-                    "startedAtMs": 1798261921649,
-                    "completedAtMs": 1798261921683
+                    "startedAtMs": 1798262158339,
+                    "completedAtMs": 1798262158404
                   }
                 ],
                 "itemsView": "summary",
                 "status": "completed",
                 "error": null,
-                "startedAt": 1798261914,
-                "completedAt": 1798261921,
-                "durationMs": 6972
+                "startedAt": 1798262151,
+                "completedAt": 1798262158,
+                "durationMs": 6904
               }
             },
-            "emittedAtMs": 1798261921716
+            "emittedAtMs": 1798262158446
           }
         }
       ]

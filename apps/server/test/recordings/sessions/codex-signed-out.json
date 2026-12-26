@@ -3,7 +3,7 @@
   "program": "codex-cli 0.177.3",
   "processes": [
     {
-      "args": [],
+      "args": ["app-server"],
       "cwd": "",
       "frames": [
         {
@@ -52,7 +52,7 @@
               "installationId": "<redacted>",
               "environmentId": null
             },
-            "emittedAtMs": 1798261894380
+            "emittedAtMs": 1798262124276
           }
         },
         {

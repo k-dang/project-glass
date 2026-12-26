@@ -3,7 +3,7 @@
   "program": "codex-cli 0.177.3",
   "processes": [
     {
-      "args": [],
+      "args": ["app-server"],
       "cwd": "",
       "frames": [
         {
@@ -32,6 +32,18 @@
           }
         },
         {
+          "in": {
+            "method": "remoteControl/status/changed",
+            "params": {
+              "status": "disabled",
+              "serverName": "<redacted>",
+              "installationId": "<redacted>",
+              "environmentId": null
+            },
+            "emittedAtMs": 1798262124633
+          }
+        },
+        {
           "out": {
             "method": "initialized"
           }
@@ -43,18 +55,6 @@
             "params": {
               "cwd": "<folder>"
             }
-          }
-        },
-        {
-          "in": {
-            "method": "remoteControl/status/changed",
-            "params": {
-              "status": "disabled",
-              "serverName": "<redacted>",
-              "installationId": "<redacted>",
-              "environmentId": null
-            },
-            "emittedAtMs": 1798261863700
           }
         },
         {
@@ -88,10 +88,60 @@
                 "browser_use": null,
                 "computer_use": null,
                 "desktop": null,
-                "project_doc_fallback_filenames": [],
-                "default_permissions": null,
+                "mcp_optional_startup_grace_ms": null,
+                "tui": null,
+                "experimental_use_unified_exec_tool": null,
+                "auto_review": null,
+                "permissions": null,
+                "profiles": {},
+                "tool_output_token_limit": null,
+                "allow_symlinked_codex_home": null,
+                "notify": null,
+                "rollout_trace": null,
+                "model_catalog_json": null,
+                "goals": null,
+                "mcp_servers": {},
+                "audio": null,
                 "background_terminal_max_timeout": 300000,
+                "orchestrator": null,
+                "experimental_realtime_ws_base_url": null,
+                "tool_suggest": null,
+                "project_doc_max_bytes": 32768,
+                "include_permissions_instructions": true,
+                "experimental_realtime_ws_backend_prompt": null,
+                "agents": null,
+                "hooks": null,
+                "experimental_realtime_ws_model": null,
+                "daybreak": null,
+                "experimental_realtime_ws_startup_context": null,
+                "apps_mcp_product_sku": null,
+                "project_doc_fallback_filenames": [],
+                "mcp_oauth_callback_port": null,
+                "include_environment_context": true,
+                "history": {
+                  "persistence": "save-all",
+                  "max_bytes": null
+                },
+                "cli_auth_credentials_store": "file",
+                "project_root_markers": [".git"],
+                "experimental_compact_prompt_file": null,
+                "js_repl_node_path": null,
+                "thread_unload_delay_secs": null,
+                "model_post_turn_compact_threshold_percent": null,
+                "plan_mode_reasoning_effort": null,
+                "personality": null,
                 "projects": null,
+                "cloud": null,
+                "allow_login_shell": true,
+                "js_repl_node_module_dirs": null,
+                "responses_api_metadata": null,
+                "log_dir": null,
+                "experimental_thread_store_endpoint": null,
+                "memories": null,
+                "mcp_oauth_callback_url": null,
+                "marketplaces": {},
+                "experimental_realtime_start_instructions": null,
+                "oss_provider": null,
                 "features": {
                   "api_key_cyber_access_programs": "<redacted>",
                   "api_key_model_discovery": "<redacted>",
@@ -111,61 +161,12 @@
                   "tool_suggest": true,
                   "windows_sandbox_service": false
                 },
-                "thread_unload_delay_secs": null,
-                "oss_provider": null,
-                "personality": null,
-                "notify": null,
-                "experimental_realtime_ws_backend_prompt": null,
-                "responses": null,
-                "model_providers": {},
-                "project_doc_max_bytes": 32768,
-                "daybreak": null,
-                "mcp_enterprise_managed_auth": null,
-                "mcp_optional_startup_grace_ms": null,
-                "responses_api_metadata": null,
-                "experimental_compact_prompt_file": null,
+                "profile": null,
                 "disable_paste_burst": null,
-                "otel": null,
-                "model_instructions_file": null,
-                "js_repl_node_path": null,
-                "tui": null,
-                "goals": null,
-                "apps_mcp_product_sku": null,
-                "tool_suggest": null,
-                "ghost_snapshot": null,
+                "include_apps_instructions": true,
                 "include_environment_context_time": true,
-                "mcp_oauth_callback_url": null,
-                "cloud": null,
-                "rollout_trace": null,
-                "openai_base_url": null,
-                "hooks": null,
-                "experimental_realtime_ws_startup_context": null,
-                "code_mode": null,
-                "chatgpt_base_url": "https://chatgpt.com/backend-api/",
-                "cli_auth_credentials_store": "file",
-                "check_for_update_on_startup": null,
-                "realtime": null,
-                "log_dir": null,
-                "auto_review": null,
-                "skills": null,
-                "model_post_turn_compact_threshold_percent": null,
-                "experimental_realtime_ws_model": null,
-                "experimental_realtime_start_instructions": null,
-                "marketplaces": {},
-                "experimental_realtime_ws_base_url": null,
-                "include_collaboration_mode_instructions": true,
-                "tool_output_token_limit": null,
-                "suppress_unstable_features_warning": null,
-                "experimental_realtime_webrtc_call_base_url": null,
-                "allow_symlinked_codex_home": null,
-                "permissions": null,
-                "profiles": {},
+                "default_permissions": null,
                 "sqlite_home": null,
-                "show_raw_agent_reasoning": null,
-                "model_catalog_json": null,
-                "include_permissions_instructions": true,
-                "file_opener": "vscode",
-                "js_repl_node_module_dirs": null,
                 "shell_environment_policy": {
                   "inherit": null,
                   "ignore_default_excludes": null,
@@ -175,34 +176,33 @@
                   "filters": null,
                   "experimental_use_profile": null
                 },
-                "orchestrator": null,
-                "include_apps_instructions": true,
-                "audio": null,
-                "allow_login_shell": true,
-                "experimental_thread_store_endpoint": null,
-                "agents": null,
-                "notice": null,
-                "experimental_use_unified_exec_tool": null,
-                "plan_mode_reasoning_effort": null,
-                "mcp_oauth_credentials_store": "auto",
-                "include_environment_context": true,
-                "mcp_servers": {},
-                "memories": null,
-                "plugins": {},
-                "profile": null,
-                "windows": null,
-                "experimental_thread_store": null,
-                "history": {
-                  "persistence": "save-all",
-                  "max_bytes": null
-                },
-                "feedback": null,
+                "file_opener": "vscode",
                 "hide_agent_reasoning": false,
-                "project_root_markers": [".git"],
-                "mcp_oauth_callback_port": null
+                "mcp_enterprise_managed_auth": null,
+                "experimental_thread_store": null,
+                "feedback": null,
+                "mcp_oauth_credentials_store": "auto",
+                "include_collaboration_mode_instructions": true,
+                "code_mode": null,
+                "ghost_snapshot": null,
+                "suppress_unstable_features_warning": null,
+                "chatgpt_base_url": "https://chatgpt.com/backend-api/",
+                "model_instructions_file": null,
+                "openai_base_url": null,
+                "otel": null,
+                "show_raw_agent_reasoning": null,
+                "responses": null,
+                "plugins": {},
+                "windows": null,
+                "notice": null,
+                "skills": null,
+                "model_providers": {},
+                "experimental_realtime_webrtc_call_base_url": null,
+                "check_for_update_on_startup": null,
+                "realtime": null
               },
               "origins": {
-                "model": {
+                "model_reasoning_effort": {
                   "name": {
                     "type": "user",
                     "file": "<codex-home>/config.toml",
@@ -210,7 +210,7 @@
                   },
                   "version": "sha256:c40a88f200f893a51415ce2928bb55ac4a296b4ffa4dbd27403cc5ddfaa975f7"
                 },
-                "model_reasoning_effort": {
+                "model": {
                   "name": {
                     "type": "user",
                     "file": "<codex-home>/config.toml",
@@ -757,7 +757,7 @@
             "id": 4,
             "result": {
               "thread": {
-                "id": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+                "id": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
                 "environments": [
                   {
                     "environmentId": "local",
@@ -766,7 +766,7 @@
                   }
                 ],
                 "extra": null,
-                "sessionId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+                "sessionId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
                 "forkedFromId": null,
                 "attachedToThreadId": null,
                 "parentThreadId": null,
@@ -779,13 +779,13 @@
                 "modelProvider": "openai",
                 "model": "gpt-6-luna",
                 "reasoningEffort": "low",
-                "createdAt": 1798261864,
-                "updatedAt": 1798261864,
-                "recencyAt": 1798261864,
+                "createdAt": 1798262125,
+                "updatedAt": 1798262125,
+                "recencyAt": 1798262125,
                 "status": {
                   "type": "idle"
                 },
-                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-11-04-01a2b0c2-7683-7920-a0ef-c19504039d62.jsonl",
+                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-15-24-01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9.jsonl",
                 "cwd": "<folder>",
                 "cliVersion": "0.177.3",
                 "originator": "T3 Code",
@@ -827,7 +827,7 @@
             "method": "thread/started",
             "params": {
               "thread": {
-                "id": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+                "id": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
                 "environments": [
                   {
                     "environmentId": "local",
@@ -836,7 +836,7 @@
                   }
                 ],
                 "extra": null,
-                "sessionId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+                "sessionId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
                 "forkedFromId": null,
                 "attachedToThreadId": null,
                 "parentThreadId": null,
@@ -849,13 +849,13 @@
                 "modelProvider": "openai",
                 "model": "gpt-6-luna",
                 "reasoningEffort": "low",
-                "createdAt": 1798261864,
-                "updatedAt": 1798261864,
-                "recencyAt": 1798261864,
+                "createdAt": 1798262125,
+                "updatedAt": 1798262125,
+                "recencyAt": 1798262125,
                 "status": {
                   "type": "idle"
                 },
-                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-11-04-01a2b0c2-7683-7920-a0ef-c19504039d62.jsonl",
+                "path": "<codex-home>/sessions/2026/12/26/rollout-2026-12-26T00-15-24-01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9.jsonl",
                 "cwd": "<folder>",
                 "cliVersion": "0.177.3",
                 "originator": "T3 Code",
@@ -871,39 +871,24 @@
                 "turns": []
               }
             },
-            "emittedAtMs": 1798261864173
+            "emittedAtMs": 1798262125020
           }
         },
         {
           "in": {
             "method": "warning",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
               "message": "Under-development features enabled: default_mode_request_user_input. Under-development features are incomplete and may behave unpredictably. To suppress this warning, set `suppress_unstable_features_warning = true` in <codex-home>/config.toml."
             },
-            "emittedAtMs": 1798261864173
+            "emittedAtMs": 1798262125020
           }
         },
         {
           "in": {
             "method": "mcpServer/startupStatus/updated",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
-              "name": "glass_tools",
-              "environmentId": null,
-              "status": "starting",
-              "durationMs": null,
-              "error": null,
-              "failureReason": null
-            },
-            "emittedAtMs": 1798261864173
-          }
-        },
-        {
-          "in": {
-            "method": "mcpServer/startupStatus/updated",
-            "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
               "name": "codex_apps",
               "environmentId": null,
               "status": "starting",
@@ -911,22 +896,37 @@
               "error": null,
               "failureReason": null
             },
-            "emittedAtMs": 1798261864173
+            "emittedAtMs": 1798262125020
           }
         },
         {
           "in": {
             "method": "mcpServer/startupStatus/updated",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
               "name": "glass_tools",
               "environmentId": null,
-              "status": "ready",
-              "durationMs": 6,
+              "status": "starting",
+              "durationMs": null,
               "error": null,
               "failureReason": null
             },
-            "emittedAtMs": 1798261864173
+            "emittedAtMs": 1798262125020
+          }
+        },
+        {
+          "in": {
+            "method": "mcpServer/startupStatus/updated",
+            "params": {
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
+              "name": "glass_tools",
+              "environmentId": null,
+              "status": "ready",
+              "durationMs": 5,
+              "error": null,
+              "failureReason": null
+            },
+            "emittedAtMs": 1798262125023
           }
         },
         {
@@ -934,7 +934,7 @@
             "id": 5,
             "method": "turn/start",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
               "input": [
                 {
                   "type": "text",
@@ -953,9 +953,9 @@
             "id": 5,
             "result": {
               "turn": {
-                "id": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496",
+                "id": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea",
                 "clientTurnId": null,
-                "rootTurnId": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496",
+                "rootTurnId": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea",
                 "items": [],
                 "itemsView": "notLoaded",
                 "status": "inProgress",
@@ -969,62 +969,62 @@
         },
         {
           "in": {
-            "method": "thread/status/changed",
-            "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
-              "status": {
-                "type": "active",
-                "activeFlags": []
-              }
-            },
-            "emittedAtMs": 1798261864236
-          }
-        },
-        {
-          "in": {
-            "method": "turn/started",
-            "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
-              "turn": {
-                "id": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496",
-                "clientTurnId": null,
-                "rootTurnId": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496",
-                "items": [],
-                "itemsView": "notLoaded",
-                "status": "inProgress",
-                "error": null,
-                "startedAt": 1798261864,
-                "completedAt": null,
-                "durationMs": null
-              }
-            },
-            "emittedAtMs": 1798261864236
-          }
-        },
-        {
-          "in": {
             "method": "account/updated",
             "params": {
               "authMode": "chatgpt",
               "planType": "prolite",
               "reason": "workspaceRoutingReady"
             },
-            "emittedAtMs": 1798261864366
+            "emittedAtMs": 1798262125084
+          }
+        },
+        {
+          "in": {
+            "method": "thread/status/changed",
+            "params": {
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
+              "status": {
+                "type": "active",
+                "activeFlags": []
+              }
+            },
+            "emittedAtMs": 1798262125085
+          }
+        },
+        {
+          "in": {
+            "method": "turn/started",
+            "params": {
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
+              "turn": {
+                "id": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea",
+                "clientTurnId": null,
+                "rootTurnId": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea",
+                "items": [],
+                "itemsView": "notLoaded",
+                "status": "inProgress",
+                "error": null,
+                "startedAt": 1798262125,
+                "completedAt": null,
+                "durationMs": null
+              }
+            },
+            "emittedAtMs": 1798262125085
           }
         },
         {
           "in": {
             "method": "mcpServer/startupStatus/updated",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
               "name": "codex_apps",
               "environmentId": null,
               "status": "ready",
-              "durationMs": 570,
+              "durationMs": 494,
               "error": null,
               "failureReason": null
             },
-            "emittedAtMs": 1798261864730
+            "emittedAtMs": 1798262125512
           }
         },
         {
@@ -1033,7 +1033,7 @@
             "params": {
               "item": {
                 "type": "userMessage",
-                "id": "01a2b0c2-7a7e-7782-8dc9-96f0228e8f2e",
+                "id": "01a2b0c6-74f5-70f3-acbd-809c6174d1e8",
                 "clientId": "turn-1",
                 "content": [
                   {
@@ -1042,14 +1042,14 @@
                     "text_elements": []
                   }
                 ],
-                "startedAtMs": 1798261865094,
+                "startedAtMs": 1798262125821,
                 "completedAtMs": null
               },
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
-              "turnId": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496",
-              "startedAtMs": 1798261865094
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
+              "turnId": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea",
+              "startedAtMs": 1798262125821
             },
-            "emittedAtMs": 1798261865094
+            "emittedAtMs": 1798262125821
           }
         },
         {
@@ -1058,7 +1058,7 @@
             "params": {
               "item": {
                 "type": "userMessage",
-                "id": "01a2b0c2-7a7e-7782-8dc9-96f0228e8f2e",
+                "id": "01a2b0c6-74f5-70f3-acbd-809c6174d1e8",
                 "clientId": "turn-1",
                 "content": [
                   {
@@ -1067,23 +1067,23 @@
                     "text_elements": []
                   }
                 ],
-                "startedAtMs": 1798261865094,
-                "completedAtMs": 1798261865094
+                "startedAtMs": 1798262125821,
+                "completedAtMs": 1798262125821
               },
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
-              "turnId": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
+              "turnId": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea",
               "contentTokenCount": null,
-              "completedAtMs": 1798261865094
+              "completedAtMs": 1798262125821
             },
-            "emittedAtMs": 1798261865105
+            "emittedAtMs": 1798262125830
           }
         },
         {
           "in": {
             "method": "thread/tokenUsage/updated",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
-              "turnId": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
+              "turnId": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea",
               "tokenUsage": {
                 "total": {
                   "totalTokens": 0,
@@ -1104,7 +1104,7 @@
                 "modelContextWindow": 0
               }
             },
-            "emittedAtMs": 1798261866514
+            "emittedAtMs": 1798262127154
           }
         },
         {
@@ -1132,20 +1132,20 @@
                 "rateLimitReachedType": null
               }
             },
-            "emittedAtMs": 1798261866514
+            "emittedAtMs": 1798262127154
           }
         },
         {
           "in": {
             "method": "thread/status/changed",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
               "status": {
                 "type": "active",
                 "activeFlags": ["waitingOnUserInput"]
               }
             },
-            "emittedAtMs": 1798261868312
+            "emittedAtMs": 1798262128915
           }
         },
         {
@@ -1153,9 +1153,9 @@
             "method": "item/tool/requestUserInput",
             "id": 0,
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
-              "turnId": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496",
-              "itemId": "exec-046cc259-e447-4be5-bddd-a0316f85c88f",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
+              "turnId": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea",
+              "itemId": "exec-946664f0-2df5-44de-9a14-3843a4e237d0",
               "questions": [
                 {
                   "id": "greeting",
@@ -1185,8 +1185,8 @@
             "id": 6,
             "method": "turn/interrupt",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
-              "turnId": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496"
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
+              "turnId": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea"
             }
           }
         },
@@ -1202,31 +1202,31 @@
           "in": {
             "method": "serverRequest/resolved",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
               "requestId": 0
             },
-            "emittedAtMs": 1798261868316
+            "emittedAtMs": 1798262128917
           }
         },
         {
           "in": {
             "method": "thread/status/changed",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
               "status": {
                 "type": "active",
                 "activeFlags": []
               }
             },
-            "emittedAtMs": 1798261868316
+            "emittedAtMs": 1798262128917
           }
         },
         {
           "in": {
             "method": "thread/tokenUsage/updated",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
-              "turnId": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
+              "turnId": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea",
               "tokenUsage": {
                 "total": {
                   "totalTokens": 0,
@@ -1247,7 +1247,7 @@
                 "modelContextWindow": 0
               }
             },
-            "emittedAtMs": 1798261868349
+            "emittedAtMs": 1798262128931
           }
         },
         {
@@ -1275,7 +1275,7 @@
                 "rateLimitReachedType": null
               }
             },
-            "emittedAtMs": 1798261868349
+            "emittedAtMs": 1798262128931
           }
         },
         {
@@ -1288,33 +1288,33 @@
           "in": {
             "method": "thread/status/changed",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
               "status": {
                 "type": "idle"
               }
             },
-            "emittedAtMs": 1798261868370
+            "emittedAtMs": 1798262128947
           }
         },
         {
           "in": {
             "method": "turn/completed",
             "params": {
-              "threadId": "01a2b0c2-7683-7920-a0ef-c19504039d62",
+              "threadId": "01a2b0c6-7188-7ed2-9a0b-71e3fb3420c9",
               "turn": {
-                "id": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496",
+                "id": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea",
                 "clientTurnId": null,
-                "rootTurnId": "01a2b0c2-76f4-76f2-ba5d-a35168dbf496",
+                "rootTurnId": "01a2b0c6-71e2-7281-8f8c-01f1a57613ea",
                 "items": [],
                 "itemsView": "notLoaded",
                 "status": "interrupted",
                 "error": null,
-                "startedAt": 1798261864,
-                "completedAt": 1798261868,
-                "durationMs": 4178
+                "startedAt": 1798262125,
+                "completedAt": 1798262128,
+                "durationMs": 3911
               }
             },
-            "emittedAtMs": 1798261868370
+            "emittedAtMs": 1798262128947
           }
         }
       ]
