@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-11-376Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-26T04-34-21-851Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798218011587,
+              "timestamp": 1798259661952,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -1113,6 +1113,52 @@
                       }
                     },
                     "required": ["subject", "note"],
+                    "additionalProperties": true,
+                    "$defs": {
+                      "PullRequestRefEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "owner": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": ["owner", "repo", "number"],
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "mcp__glass__wait_for_checks",
+                  "description": "When the user asks, wait once for checks on an open PR at an exact commit. Give the full head SHA and a UTC deadline with Z. Finish your Turn after registering. Unless the Thread settles or the wait is canceled, Glass sends one Update when checks pass or fail, the head changes, the PR merges or closes, or the deadline passes. Only a Turn started by a message can add a wait. Cancel with end_subscription.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "pullRequest": {
+                        "$ref": "#/$defs/PullRequestRefEncoded"
+                      },
+                      "head": {
+                        "type": "string"
+                      },
+                      "deadline": {
+                        "type": "string"
+                      },
+                      "note": {
+                        "type": "string",
+                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "required": ["pullRequest", "head", "deadline", "note"],
                     "additionalProperties": true,
                     "$defs": {
                       "PullRequestRefEncoded": {
@@ -1240,7 +1286,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798218011587,
+              "timestamp": 1798259661952,
               "toolsAdded": [
                 {
                   "name": "glass_ask_user",
@@ -2272,6 +2318,52 @@
                   }
                 },
                 {
+                  "name": "mcp__glass__wait_for_checks",
+                  "description": "When the user asks, wait once for checks on an open PR at an exact commit. Give the full head SHA and a UTC deadline with Z. Finish your Turn after registering. Unless the Thread settles or the wait is canceled, Glass sends one Update when checks pass or fail, the head changes, the PR merges or closes, or the deadline passes. Only a Turn started by a message can add a wait. Cancel with end_subscription.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "pullRequest": {
+                        "$ref": "#/$defs/PullRequestRefEncoded"
+                      },
+                      "head": {
+                        "type": "string"
+                      },
+                      "deadline": {
+                        "type": "string"
+                      },
+                      "note": {
+                        "type": "string",
+                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "required": ["pullRequest", "head", "deadline", "note"],
+                    "additionalProperties": true,
+                    "$defs": {
+                      "PullRequestRefEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "owner": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": ["owner", "repo", "number"],
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                },
+                {
                   "name": "mcp__glass__schedule",
                   "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To hear when a PR's checks fail, or when it gets review feedback, merges, or closes, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
@@ -2379,7 +2471,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798218011586
+              "timestamp": 1798259661950
             }
           }
         },
@@ -2394,7 +2486,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798218011586
+              "timestamp": 1798259661950
             }
           }
         },
@@ -2422,7 +2514,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798218011620
+              "timestamp": 1798259661979
             }
           }
         },
@@ -2535,10 +2627,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218011620,
+              "timestamp": 1798259661979,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 13,
+              "durationMs": 12,
               "thinkingLevel": "off"
             }
           }
@@ -2565,7 +2657,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 6
+            "durationMs": 8
           }
         },
         {
@@ -2582,8 +2674,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 6,
-              "timestamp": 1798218011642
+              "durationMs": 8,
+              "timestamp": 1798259662002
             }
           }
         },
@@ -2601,8 +2693,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 6,
-              "timestamp": 1798218011642
+              "durationMs": 8,
+              "timestamp": 1798259662002
             }
           }
         },
@@ -2637,10 +2729,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218011620,
+              "timestamp": 1798259661979,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 13,
+              "durationMs": 12,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2655,8 +2747,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 6,
-                "timestamp": 1798218011642
+                "durationMs": 8,
+                "timestamp": 1798259662002
               }
             ]
           }
@@ -2690,7 +2782,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798218011646
+              "timestamp": 1798259662006
             }
           }
         },
@@ -2794,7 +2886,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798218011646,
+              "timestamp": 1798259662006,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2831,7 +2923,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798218011646,
+              "timestamp": 1798259662006,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2848,7 +2940,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1798218011587,
+                "timestamp": 1798259661952,
                 "toolsAdded": [
                   {
                     "name": "glass_ask_user",
@@ -3880,6 +3972,52 @@
                     }
                   },
                   {
+                    "name": "mcp__glass__wait_for_checks",
+                    "description": "When the user asks, wait once for checks on an open PR at an exact commit. Give the full head SHA and a UTC deadline with Z. Finish your Turn after registering. Unless the Thread settles or the wait is canceled, Glass sends one Update when checks pass or fail, the head changes, the PR merges or closes, or the deadline passes. Only a Turn started by a message can add a wait. Cancel with end_subscription.",
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "pullRequest": {
+                          "$ref": "#/$defs/PullRequestRefEncoded"
+                        },
+                        "head": {
+                          "type": "string"
+                        },
+                        "deadline": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": "string",
+                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        }
+                      },
+                      "required": ["pullRequest", "head", "deadline", "note"],
+                      "additionalProperties": true,
+                      "$defs": {
+                        "PullRequestRefEncoded": {
+                          "type": "object",
+                          "properties": {
+                            "owner": {
+                              "type": "string"
+                            },
+                            "repo": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "integer",
+                              "maximum": 2147483647,
+                              "exclusiveMinimum": 0
+                            }
+                          },
+                          "required": ["owner", "repo", "number"],
+                          "additionalProperties": true
+                        }
+                      }
+                    }
+                  },
+                  {
                     "name": "mcp__glass__schedule",
                     "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To hear when a PR's checks fail, or when it gets review feedback, merges, or closes, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                     "parameters": {
@@ -3982,7 +4120,7 @@
                     "text": "What are my To-dos?"
                   }
                 ],
-                "timestamp": 1798218011586
+                "timestamp": 1798259661950
               },
               {
                 "role": "assistant",
@@ -4012,10 +4150,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798218011620,
+                "timestamp": 1798259661979,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 13,
+                "durationMs": 12,
                 "thinkingLevel": "off"
               },
               {
@@ -4029,8 +4167,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 6,
-                "timestamp": 1798218011642
+                "durationMs": 8,
+                "timestamp": 1798259662002
               },
               {
                 "role": "assistant",
@@ -4058,7 +4196,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798218011646,
+                "timestamp": 1798259662006,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 3,
@@ -4109,7 +4247,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-11-376Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-26T04-34-21-851Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
@@ -4157,7 +4295,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798218011655
+              "timestamp": 1798259662017
             }
           }
         },
@@ -4172,7 +4310,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798218011655
+              "timestamp": 1798259662017
             }
           }
         },
@@ -4181,7 +4319,24 @@
             "type": "message_start",
             "message": {
               "role": "assistant",
-              "content": [],
+              "content": [
+                {
+                  "type": "toolCall",
+                  "id": "call-6",
+                  "name": "mcp__glass__read_pull_request",
+                  "arguments": {
+                    "pullRequest": {
+                      "owner": "acme",
+                      "repo": "api",
+                      "number": 42
+                    },
+                    "revision": {
+                      "base": "b0",
+                      "head": "h0"
+                    }
+                  }
+                }
+              ],
               "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
@@ -4200,7 +4355,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798218011658
+              "timestamp": 1798259662021
             }
           }
         },
@@ -4333,10 +4488,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218011658,
+              "timestamp": 1798259662021,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 3,
+              "durationMs": 4,
               "thinkingLevel": "off"
             }
           }
@@ -4374,7 +4529,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 28
+            "durationMs": 31
           }
         },
         {
@@ -4392,8 +4547,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 28,
-              "timestamp": 1798218011692
+              "durationMs": 31,
+              "timestamp": 1798259662058
             }
           }
         },
@@ -4412,8 +4567,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 28,
-              "timestamp": 1798218011692
+              "durationMs": 31,
+              "timestamp": 1798259662058
             }
           }
         },
@@ -4458,10 +4613,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218011658,
+              "timestamp": 1798259662021,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 3,
+              "durationMs": 4,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -4477,8 +4632,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 28,
-                "timestamp": 1798218011692
+                "durationMs": 31,
+                "timestamp": 1798259662058
               }
             ]
           }
@@ -4512,7 +4667,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798218011695
+              "timestamp": 1798259662062
             }
           }
         },
@@ -4616,10 +4771,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798218011695,
+              "timestamp": 1798259662062,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -4653,10 +4808,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798218011695,
+              "timestamp": 1798259662062,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -4674,7 +4829,7 @@
                     "text": "Read acme/api#42 at a stale Revision."
                   }
                 ],
-                "timestamp": 1798218011655
+                "timestamp": 1798259662017
               },
               {
                 "role": "assistant",
@@ -4714,10 +4869,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1798218011658,
+                "timestamp": 1798259662021,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 3,
+                "durationMs": 4,
                 "thinkingLevel": "off"
               },
               {
@@ -4732,8 +4887,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 28,
-                "timestamp": 1798218011692
+                "durationMs": 31,
+                "timestamp": 1798259662058
               },
               {
                 "role": "assistant",
@@ -4761,10 +4916,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1798218011695,
+                "timestamp": 1798259662062,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 2,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               }
             ],
@@ -4812,7 +4967,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-11-376Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-26T04-34-21-851Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 9,
