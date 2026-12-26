@@ -107,6 +107,15 @@ export const describeError = (error: BackendError): Problem =>
         title: "GitHub didn't merge the pull request",
         detail: gitHubReason(message),
       }),
+      DescriptionChanged: () => ({
+        title: "The description changed on GitHub",
+        detail:
+          "Someone changed it after you opened it. Replace it with yours, or cancel to see theirs.",
+      }),
+      DescriptionRejected: ({ message }) => ({
+        title: "GitHub didn't save the description",
+        detail: gitHubReason(message),
+      }),
       ReactionSubjectNotFound: () => ({
         title: "What you reacted to is gone from GitHub",
         detail: "It was deleted. Reload to see the pull request as it is now.",

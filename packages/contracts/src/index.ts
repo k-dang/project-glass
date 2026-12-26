@@ -50,6 +50,8 @@ export * from "./outsideAgent"
 
 export * from "./merge"
 
+export * from "./description"
+
 export * from "./pullRequest"
 
 export * from "./pullRequestList"

@@ -1048,6 +1048,49 @@ it("shows the PR as merged after merging it from the pane", async () => {
   expect(within(pane).getByText("Greet the world")).toBeTruthy()
 })
 
+it("edits the PR's description from the pane, keeping the text while you look at the code", async () => {
+  const { user, call } = mount({
+    seed: Effect.andThen(
+      seedGreeting({ body: "Says hello.", bodyHtml: "<p>Says hello.</p>" }),
+      filedPullRequest,
+    ),
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = within(await screen.findByRole("tabpanel", { name: /^#\d+$/ }))
+  await user.click(await pane.findByRole("button", { name: "Edit description" }))
+  const field = pane.getByRole<HTMLTextAreaElement>("textbox", { name: "Description" })
+  expect(field.value).toBe("Says hello.")
+  await user.clear(field)
+  await user.type(field, "Mine")
+
+  await user.click(pane.getByRole("tab", { name: "Code" }))
+  await user.click(pane.getByRole("tab", { name: "Summary" }))
+  expect(pane.getByRole("textbox", { name: "Description" })).toHaveProperty("value", "Mine")
+
+  const pullRequest = await call(() => fakePullRequest())
+  pullRequest.describe("Theirs")
+  await user.click(pane.getByRole("button", { name: /^Save/ }))
+  await pane.findByText("The description changed on GitHub")
+  expect(pullRequest.body).toBe("Theirs")
+
+  await user.click(pane.getByRole("button", { name: "Replace it" }))
+  await waitFor(() => expect(pane.queryByRole("textbox", { name: "Description" })).toBeNull())
+  expect(pane.getByText("Mine")).toBeTruthy()
+  expect(pullRequest.body).toBe("Mine")
+})
+
+it("offers no description edit when GitHub wouldn't let you", async () => {
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting({ viewerCanUpdate: false }), filedPullRequest),
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = within(await screen.findByRole("tabpanel", { name: /^#\d+$/ }))
+  await pane.findByText("No description provided.")
+  expect(pane.queryByRole("button", { name: "Edit description" })).toBeNull()
+})
+
 it("reloads the pane's PR after a stale merge while Reviews still has the PR open", async () => {
   const { user, call } = mount({
     seed: Effect.andThen(seedGreeting({ mergeMethods: ["SQUASH"] }), filedPullRequest),
