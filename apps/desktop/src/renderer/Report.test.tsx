@@ -65,6 +65,8 @@ it("leads a failed Thread's Report with what changed, then what it did not check
     greetingReport([{ claim: "Names with accents.", why: "No test data has one." }]),
   )
 
+  expect(screen.getByRole("button", { name: "Report: 1 not checked · Outdated" })).toBeTruthy()
+
   const heading = report.getByRole("heading")
   expect(heading.textContent).toBe("1 thing not checked")
   expect(

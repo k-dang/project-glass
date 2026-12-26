@@ -19,7 +19,6 @@ import { createImageViewer, ImageViewer, type ImageViewerController } from "./Im
 import { imageSrc } from "./pastedImages"
 import { plural } from "./plural"
 import { ShortSha } from "./shortSha"
-import { threadColumn } from "./threadColumn"
 
 export const threadReportAtom = Atom.family((threadId: string) =>
   watchBackend((backend) => backend.WatchThreadReport({ threadId })),
@@ -214,36 +213,45 @@ export function ReportSummary(props: { report: ThreadReport }) {
   )
 }
 
-export const useThreadReport = (threadId: string) =>
+const useThreadReport = (threadId: string) =>
   Option.getOrNull(AsyncResult.value(useAtomValue(threadReportAtom(threadId))))
+
+const chipLabel = (report: ThreadReport) =>
+  Match.valueTags(report, {
+    NoReport: () => "No Report",
+    Written: ({ report: { unchecked }, outdated }) =>
+      `${unchecked.length === 0 ? "No gaps flagged" : `${unchecked.length} not checked`}${outdated ? " · Outdated" : ""}`,
+  })
 
 export function ThreadReportChip(props: { threadId: string }) {
   const report = useThreadReport(props.threadId)
-  const [column, setColumn] = useState<HTMLDivElement | null>(null)
 
   if (report === null) return null
 
   const verdict = verdictOf(report)
+  const written = Predicate.isTagged(report, "Written")
+  const label = chipLabel(report)
 
   return (
-    <div className="pb-1.5">
-      <div ref={setColumn} className={cn(threadColumn, "flex justify-end")}>
-        <Popover>
-          <PopoverTrigger className="flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground">
-            <verdict.icon aria-hidden className="size-3.5" />
-            {Predicate.isTagged(report, "Written")
-              ? `Report · ${verdict.text}${report.outdated ? " · Outdated" : ""}`
-              : verdict.text}
-          </PopoverTrigger>
-          <PopoverContent
-            side="top"
-            anchor={column}
-            className="max-h-[70vh] w-(--anchor-width) overflow-y-auto p-4"
-          >
-            <ReportSummary report={report} />
-          </PopoverContent>
-        </Popover>
-      </div>
-    </div>
+    <Popover>
+      <PopoverTrigger
+        aria-label={written ? `Report: ${label}` : label}
+        className={cn(
+          "flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs hover:bg-muted/60 @max-sm/title:px-1.5 @max-sm/title:py-1",
+          verdict.warns || (written && report.outdated)
+            ? "text-modified"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        <verdict.icon aria-hidden className="size-3.5" />
+        <span className="whitespace-nowrap @max-sm/title:hidden">{label}</span>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="max-h-[70vh] w-xl max-w-[calc(100vw-2rem)] overflow-y-auto p-4"
+      >
+        <ReportSummary report={report} />
+      </PopoverContent>
+    </Popover>
   )
 }
