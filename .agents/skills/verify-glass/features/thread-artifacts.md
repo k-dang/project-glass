@@ -22,7 +22,7 @@ In the everyday demo, the seeded pi Thread `Write up the rate limit plan` covers
 
 1. `node $V launch --demo`, doctor. Open Threads, then `click --role link --name "Write up the rate limit plan"`. `wait --text "Worked for"`, so the Turn has ended and its file paths are buttons, then `wait --text "Message box"`. Screenshot the Mermaid block and check it is drawn as a diagram: an undrawn block falls back to its source, which holds the same text.
 2. Click each file button and wait for what only it shows, then screenshot. The first three open the Artifact view, which `press --key Escape` closes; the rest open a File pane:
-   - `the plan`: `wait --text "pick an element"`.
+   - `the plan`: `wait --role button --name "Pick element"`.
    - `chart.svg`: the chart, large.
    - `recording.webm`: a number counting down in a player reading `0:00 / 0:08`.
    - `notes.md`: `wait --text "Give each Connection a token bucket."`.
