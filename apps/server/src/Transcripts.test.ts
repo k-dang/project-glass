@@ -119,8 +119,7 @@ it.live("logs why a Thread's transcript couldn't be removed", () => {
 
     assert.equal(failure.message, "Couldn't read or save the Thread's transcript. Try again.")
     assert.lengthOf(logged, 1)
-    assert.strictEqual(JSON.parse(logged[0]!).error.tag, "SqlError")
-    assert.notInclude(logged[0], "no such table: visualization")
+    assert.include(JSON.parse(logged[0]!).error.message, "no such table: visualization")
   }).pipe(
     Effect.provide(Layer.provideMerge(transcriptsLayer, database)),
     Effect.provide(wideEvents("backend", (line) => logged.push(line))),
@@ -177,7 +176,7 @@ const TurnUnit = Schema.Struct({
   level: Schema.String,
   event: Schema.String,
   outcome: Schema.String,
-  error: Schema.optional(Schema.Struct({ tag: Schema.String })),
+  error: Schema.optional(Schema.Struct({ tag: Schema.String, message: Schema.String })),
   duration_ms: Schema.Number,
   thread_id: Schema.String,
   turn_id: Schema.String,
@@ -229,7 +228,7 @@ it.effect("records a Turn as a unit of work when it ends", () =>
         level: "WARN",
         event: "Turn",
         outcome: "failure",
-        error: { tag: "TurnFailure" },
+        error: { tag: "TurnFailure", message: "pi exited" },
         duration_ms: 3000,
         thread_id: threadId,
         turn_id: turnId,

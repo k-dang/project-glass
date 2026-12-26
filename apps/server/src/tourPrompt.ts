@@ -6,8 +6,10 @@ import { warn } from "./diagnosticLog"
 const optionalVisual = <S extends Schema.Constraint>(
   schema: S,
 ): Schema.middlewareDecoding<S, S["DecodingServices"]> =>
-  Schema.catchDecoding<S>(() =>
-    warn("Dropped a malformed Tour visual").pipe(Effect.as(Option.none())),
+  Schema.catchDecoding<S>((issue) =>
+    warn("Dropped a malformed Tour visual", new Schema.SchemaError(issue)).pipe(
+      Effect.as(Option.none()),
+    ),
   )(schema)
 
 const chapterAnswer = Schema.Struct({

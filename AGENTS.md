@@ -23,7 +23,7 @@ Before using ui-sdk (`@ui-sdk/react`, `@ui-sdk/core` in `apps/desktop`), read `a
 ## Gotchas
 
 - Run `pnpm dev:fake` with `--background`, which keeps its window invisible and unfocused so it never covers Kevin's windows.
-- The per-launch secret travels in the `token` query parameter, so request logging stays off (`disableLogger` in `apps/server/src/server.ts`) and HTTP spans redact it (`UrlParams.CurrentRedactedNames` there).
+- The per-launch secret travels in the `token` query parameter, so request logging stays off (`disableLogger` in `apps/server/src/server.ts`), HTTP spans redact it (`UrlParams.CurrentRedactedNames` there), and `hideFromLog` (`apps/server/src/logSecrets.ts`) replaces it in `backend.log`. Pass any new credential that an error message could carry to `hideFromLog` too.
 - If a temporary Glass home that you created for a test or demo won't delete (`EBUSY`, `EPERM`), its agent host is probably still running. `removeGlassHome` (`apps/server/test/glassHome.ts`) stops that host, then deletes the folder.
 
 ## Tests

@@ -74,6 +74,7 @@ import { storedOr } from "./storedOr"
 import { Transcripts } from "./Transcripts"
 import { WriteLock } from "./writeLock"
 import { warn } from "./diagnosticLog"
+import { hideFromLog } from "./logSecrets"
 
 const needsGitHub = new ThreadError({
   message: "A Sandbox works only in a GitHub repository. Start this Thread on this device.",
@@ -124,7 +125,7 @@ const providerHarnesses = Effect.fnUntraced(function* (provider: SandboxProvider
       Effect.flatMap((models) =>
         decodeModels(models).pipe(
           Effect.tapError((cause) =>
-            warn("A Sandbox provider listed models Glass can't read", cause),
+            warn(`${provider.name} listed models Glass can't read`, cause),
           ),
           Effect.mapError(
             () =>
@@ -249,8 +250,10 @@ const notInstalled = (providerId: string): Placement => {
     hostIfPrepared: () => Effect.succeedNone,
     connectedHost: () => Effect.succeedNone,
     baseRef: () => failure,
-    remove: () =>
-      warn("Removed a Thread whose Sandbox provider isn't installed, leaving its Sandbox"),
+    remove: ({ thread }) =>
+      warn(
+        `Removed Thread ${thread.id}, whose Sandbox provider ${providerId} isn't installed, leaving its Sandbox`,
+      ),
   }
 }
 
@@ -350,7 +353,7 @@ export class Sandboxes extends Context.Service<
                 ? change(threadId, (before) => withRecord(before, next)).pipe(
                     Effect.andThen(
                       Predicate.isTagged(next, "Gone")
-                        ? warn(`A Thread's Sandbox was ${next.reason}`)
+                        ? warn(`Thread ${threadId}'s Sandbox was ${next.reason}`)
                         : Effect.void,
                     ),
                     Effect.as(true),
@@ -399,7 +402,7 @@ export class Sandboxes extends Context.Service<
           const placed = yield* transcripts.advance(threadId, turnId, { type: "notOnHost" })
 
           if (placed !== null && placed.before !== placed.after)
-            yield* warn("A Thread's Sandbox agent host doesn't have its Turn")
+            yield* warn(`Thread ${threadId}'s Sandbox agent host doesn't have its Turn`)
         })
 
       const refuseIfGone = (threadId: string) =>
@@ -420,14 +423,18 @@ export class Sandboxes extends Context.Service<
           Effect.andThen(write(threadId, { type: "deleted" })),
         )
 
-      const hostWith = (token: string): SandboxHost => ({
-        bundle: config.agentHostBundle,
-        environment: {
-          GLASS_HOST_TOKEN: token,
-          GLASS_HOST_PORT: String(hostPort),
-          GLASS_HOST_ADDRESS: "0.0.0.0",
-        },
-      })
+      const hostWith = (token: string): SandboxHost => {
+        hideFromLog(token)
+
+        return {
+          bundle: config.agentHostBundle,
+          environment: {
+            GLASS_HOST_TOKEN: token,
+            GLASS_HOST_PORT: String(hostPort),
+            GLASS_HOST_ADDRESS: "0.0.0.0",
+          },
+        }
+      }
 
       const makePlacement = (provider: SandboxProvider, offered: OfferedHarnesses) => {
         const provision = ({ thread, folder }: PlacedThread) =>
@@ -468,7 +475,7 @@ export class Sandboxes extends Context.Service<
               }).pipe(Effect.ensuring(reports.caughtUp))
 
               if (recorded === undefined)
-                return yield* warn("A provider made a Sandbox without recording it").pipe(
+                return yield* warn(`${provider.name} made a Sandbox without recording it`).pipe(
                   Effect.andThen(
                     Effect.fail(
                       new ThreadError({ message: "Couldn't create the Sandbox. Try again." }),
@@ -557,7 +564,9 @@ export class Sandboxes extends Context.Service<
                 save: (journaled, events, journal) =>
                   journaled === threadId
                     ? transcripts.save(threadId, events, journal)
-                    : warn("Dropped a Sandbox's journal entries for another Thread"),
+                    : warn(
+                        `Dropped journal entries for Thread ${journaled} from Thread ${threadId}'s Sandbox`,
+                      ),
                 relay,
                 origin: ToolCallOrigin.Sandbox({ threadId }),
                 calls: scope,
@@ -614,8 +623,10 @@ export class Sandboxes extends Context.Service<
             )
 
             const replacingIfIncompatible = connection.pipe(
-              Effect.catchTag("IncompatibleHost", () =>
-                warn("Replacing a Sandbox's agent host, which speaks another protocol").pipe(
+              Effect.catchTag("IncompatibleHost", ({ protocol }) =>
+                warn(
+                  `Replacing Thread ${threadId}'s Sandbox agent host, which speaks protocol ${protocol}`,
+                ).pipe(
                   Effect.andThen(write(threadId, { type: "replacingHost" })),
                   Effect.andThen(afterReplacing),
                 ),
@@ -726,7 +737,9 @@ export class Sandboxes extends Context.Service<
 
             return yield* github.repositoryFiles(repository, baseBranch).pipe(
               Effect.tap(({ truncated }) =>
-                truncated ? warn("GitHub listed only some of a branch's files") : Effect.void,
+                truncated
+                  ? warn(`GitHub listed only some of the files on ${baseBranch}`)
+                  : Effect.void,
               ),
               Effect.map(({ paths }) => paths),
               Effect.tapError((cause) => warn("Couldn't list a branch's files", cause)),

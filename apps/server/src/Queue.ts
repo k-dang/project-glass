@@ -89,7 +89,7 @@ type Saved = Pick<LookedUpPullRequest, "id" | "summary" | "state"> & {
 type Candidate = Pick<QueuedPullRequest, "pullRequest" | "state" | "revision" | "problem">
 
 interface QueueWork {
-  readonly subject: "Tour" | "Agent review"
+  readonly subject: string
   readonly start: (pr: PullRequestRef, revision: Revision) => Effect.Effect<void, unknown>
   readonly cancel: (pr: PullRequestRef) => Effect.Effect<void>
   readonly cancelBackground: () => Effect.Effect<void>

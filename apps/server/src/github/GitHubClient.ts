@@ -235,8 +235,11 @@ const withGitHubDeadline = Effect.timeoutOrElse({
 const revisionOf = (current: { readonly baseRefOid: string; readonly headRefOid: string }) =>
   new Revision({ base: current.baseRefOid, head: current.headRefOid })
 
-const incomplete = (message = "GitHub had a problem answering. Try again in a moment.") =>
-  warn("GitHub returned an incomplete GraphQL response").pipe(
+const incomplete = (
+  why: string,
+  message = "GitHub had a problem answering. Try again in a moment.",
+) =>
+  warn("GitHub returned an incomplete GraphQL response", why).pipe(
     Effect.andThen(Effect.fail(new GitHubUnavailable({ message }))),
   )
 
@@ -500,7 +503,9 @@ export class GitHubClient extends Context.Service<
         }
 
         if (body.errors !== undefined || body.data == null) {
-          return yield* incomplete()
+          return yield* incomplete(
+            body.errors?.[0]?.message ?? `${operation.name} answered without data`,
+          )
         }
 
         return body.data
@@ -624,7 +629,7 @@ export class GitHubClient extends Context.Service<
           domainError: () => undefined,
         })
 
-        if (node == null) return yield* incomplete()
+        if (node == null) return yield* incomplete("PullRequestStatus found no PR")
 
         return {
           status: new PullRequestStatus(toPullRequestStatus(node)),
@@ -670,7 +675,7 @@ export class GitHubClient extends Context.Service<
           domainError: () => undefined,
         })
 
-        return node ?? (yield* incomplete())
+        return node ?? (yield* incomplete("PullRequestRevision found no PR"))
       })
 
       const allNodes = <A>(
@@ -691,7 +696,7 @@ export class GitHubClient extends Context.Service<
               domainError: () => undefined,
             })
 
-            if (data.node == null) return yield* incomplete()
+            if (data.node == null) return yield* incomplete(`${name} found no PR`)
 
             return data.node.connection
           }),
@@ -929,7 +934,7 @@ export class GitHubClient extends Context.Service<
 
               return yield* Result.match(aliasedAnswers(lookup, batch, body), {
                 onSuccess: Effect.succeed,
-                onFailure: () => incomplete(),
+                onFailure: incomplete,
               })
             }),
           { concurrency: "unbounded" },
@@ -962,7 +967,7 @@ export class GitHubClient extends Context.Service<
           domainError: () => undefined,
         })
 
-        if (node === null) return yield* incomplete()
+        if (node === null) return yield* incomplete("PullRequestReviewRequests found no PR")
 
         const page = toReviewRequestsPage(node.connection)
 
@@ -1116,6 +1121,7 @@ export class GitHubClient extends Context.Service<
 
         if (reviewThread == null || reviewThread.line === null || comment === undefined) {
           return yield* incomplete(
+            `Placed no review thread on ${draft.path}:${draft.line}`,
             "GitHub didn't accept a Draft on that line. Reload, then try again.",
           )
         }
@@ -1248,7 +1254,10 @@ export class GitHubClient extends Context.Service<
           const comment = addPullRequestReviewThreadReply?.comment
 
           if (comment == null) {
-            return yield* incomplete("GitHub didn't accept the Reply. Try again in a moment.")
+            return yield* incomplete(
+              `Added no comment to ${reviewThreadId}`,
+              "GitHub didn't accept the Reply. Try again in a moment.",
+            )
           }
 
           if (comment.state === "PENDING" && (yield* deletePending(comment.id)) !== "SUBMITTED") {
@@ -1280,7 +1289,10 @@ export class GitHubClient extends Context.Service<
           ?.thread
 
         if (reviewThread == null) {
-          return yield* incomplete("GitHub didn't update the Review thread. Try again in a moment.")
+          return yield* incomplete(
+            `Returned no review thread for ${reviewThreadId}`,
+            "GitHub didn't update the Review thread. Try again in a moment.",
+          )
         }
 
         return reviewThread.isResolved
@@ -1305,7 +1317,10 @@ export class GitHubClient extends Context.Service<
         const groups = data[field]?.subject?.reactionGroups
 
         if (groups == null) {
-          return yield* incomplete("GitHub didn't update the Reaction. Try again in a moment.")
+          return yield* incomplete(
+            `Returned no reactions for ${subjectId}`,
+            "GitHub didn't update the Reaction. Try again in a moment.",
+          )
         }
 
         return toReactionGroups(groups)

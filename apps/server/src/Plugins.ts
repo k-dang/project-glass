@@ -106,29 +106,33 @@ export class Plugins extends Context.Service<
 
         const loaded = yield* Effect.forEach(
           paths,
-          (plugin) => loadPlugin(fs, plugin, jiti).pipe(Effect.result),
+          (plugin) =>
+            loadPlugin(fs, plugin, jiti).pipe(
+              Effect.result,
+              Effect.map((result) => ({ path: plugin.path, result })),
+            ),
           { concurrency: "unbounded" },
         )
 
         const sandboxProviders = new Map<string, SandboxProvider>()
 
-        for (const result of loaded) {
+        for (const { path, result } of loaded) {
           if (Result.isFailure(result)) {
-            yield* warn("Couldn't load a Plugin", result.failure)
+            yield* warn(`Couldn't load the Plugin at ${path}`, result.failure)
             continue
           }
 
           for (const [id, provider] of result.success) {
             if (!validProviderId.test(id)) {
               yield* warn(
-                "Skipped a Sandbox provider whose id isn't lowercase letters, digits, and dashes",
+                `Skipped Sandbox provider "${id}" of ${path}: its id isn't lowercase letters, digits, and dashes`,
               )
             } else if (!listsHarnesses(provider)) {
               yield* warn(
-                "Skipped a Sandbox provider that doesn't list the Agent harnesses it runs",
+                `Skipped Sandbox provider "${id}" of ${path}: it doesn't list the Agent harnesses it runs`,
               )
             } else if (sandboxProviders.has(id)) {
-              yield* warn("Skipped a Sandbox provider already registered")
+              yield* warn(`Skipped Sandbox provider "${id}" of ${path}: it's already registered`)
             } else {
               sandboxProviders.set(id, provider)
             }

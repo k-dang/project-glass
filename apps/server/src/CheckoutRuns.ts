@@ -60,7 +60,7 @@ interface CheckoutTask<A> {
 interface CheckoutRun<I, A> {
   readonly pr: PullRequestRef
   readonly revision: Revision
-  readonly subject: "Tour" | "Agent review" | "answer"
+  readonly subject: string
   readonly timeout: Duration.Input
   readonly read: (pr: PullRequestRef, revision: Revision) => Effect.Effect<I, InputReadError>
   readonly task: (input: I) => Effect.Effect<CheckoutTask<A>, CheckoutRunFailure>
@@ -75,7 +75,7 @@ interface CheckoutAnswer<I, A> {
 interface CheckoutCopy<I> {
   readonly pr: PullRequestRef
   readonly revision: Revision
-  readonly subject: "Tour" | "Agent review" | "answer"
+  readonly subject: string
   readonly folder: string
   readonly read: CheckoutRun<I, unknown>["read"]
 }

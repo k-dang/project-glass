@@ -24,7 +24,7 @@ import { argumentLength, launchCommand } from "./processes"
 import { type AgentTools, claudeTaskFlags, isolatedPiResources, piTaskFlags } from "./agentTools"
 import { parsePiModelId } from "./piModelId"
 import { SettingsStore } from "./SettingsStore"
-import { agentExited, warn } from "./diagnosticLog"
+import { warn } from "./diagnosticLog"
 
 export interface AgentTask<A> {
   readonly subject: string
@@ -98,16 +98,8 @@ const claudeInvocation = <A>(command: string, engine: EngineSettings, task: File
 }
 
 const unusableFailure =
-  (name: string, subject: string, engine: EngineSettings) =>
-  (
-    why:
-      | "The agent returned no answer"
-      | "The agent returned an answer in the wrong format"
-      | "pi ended without an agent_end event"
-      | "The final pi message was not an answer"
-      | "pi stopped for an unexpected reason",
-  ) =>
-    warn(why).pipe(
+  (name: string, subject: string, engine: EngineSettings) => (why: string, cause?: unknown) =>
+    warn(`${name} returned an unusable ${subject}: ${why}`, cause).pipe(
       Effect.andThen(
         Effect.fail(
           agentFailure(
@@ -212,10 +204,11 @@ const runnerStrategies = Effect.gen(function* () {
       const envelope = Option.getOrNull(yield* decodeClaude(result.stdout).pipe(Effect.option))
 
       if (result.code !== 0 || envelope?.is_error) {
-        yield* agentExited(result.code)
+        const output = `${result.stderr}\n${envelope === null ? result.stdout : (envelope.result ?? "")}`
+        yield* warn(`${claudeCodeName} exited with code ${result.code}`, output)
 
         return yield* agentFailure(
-          runnerFailureReason(`${result.stderr}\n${envelope?.result ?? ""}`),
+          runnerFailureReason(output),
           `Claude Code could not write the ${task.subject}. Check that it is up to date, signed in, and can use this model, then try again.`,
           engine,
         )
@@ -223,10 +216,10 @@ const runnerStrategies = Effect.gen(function* () {
 
       const answer = envelope === null ? undefined : invocation.pick(envelope)
 
-      if (answer === undefined) return yield* unusable("The agent returned no answer")
+      if (answer === undefined) return yield* unusable("its output had no answer", result.stdout)
 
       return yield* Schema.decodeUnknownEffect(invocation.decode)(answer).pipe(
-        Effect.catch(() => unusable("The agent returned an answer in the wrong format")),
+        Effect.catch((cause) => unusable("the answer didn't match the schema", cause)),
       )
     })
 
@@ -283,7 +276,7 @@ const runnerStrategies = Effect.gen(function* () {
       )
 
       if (result.code !== 0) {
-        yield* agentExited(result.code)
+        yield* warn(`${piName} exited with code ${result.code}`, result.stderr)
 
         return yield* failed(runnerFailureReason(result.stderr))
       }
@@ -292,27 +285,29 @@ const runnerStrategies = Effect.gen(function* () {
 
       const end = Arr.findLast(result.stdout.split("\n"), (line) => decodePiCliEnd(line))
 
-      if (Option.isNone(end)) return yield* unusable("pi ended without an agent_end event")
+      if (Option.isNone(end))
+        return yield* unusable("its output had no agent_end event", result.stderr)
 
       const last = end.value.messages.at(-1)
       const answer = decodePiCliAnswer(last)
 
-      if (Option.isNone(answer)) return yield* unusable("The final pi message was not an answer")
+      if (Option.isNone(answer)) return yield* unusable("its last message wasn't an answer", last)
 
       const { stopReason, errorMessage = "", content } = answer.value
 
       if (stopReason === "error" || stopReason === "aborted") {
-        yield* warn("pi's provider rejected the request")
+        yield* warn("pi's provider rejected the request", errorMessage)
 
         return yield* failed(runnerFailureReason(errorMessage))
       }
 
-      if (stopReason !== "stop") return yield* unusable("pi stopped for an unexpected reason")
+      if (stopReason !== "stop")
+        return yield* unusable(`the model stopped with "${stopReason}"`, errorMessage)
 
       const text = content.flatMap((part) => ("text" in part ? [part.text] : [])).join("")
 
       return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(task.answer))(text).pipe(
-        Effect.catch(() => unusable("The agent returned an answer in the wrong format")),
+        Effect.catch((cause) => unusable("the answer didn't match the schema", cause)),
       )
     })
 

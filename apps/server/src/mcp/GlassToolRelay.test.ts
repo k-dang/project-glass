@@ -134,15 +134,15 @@ it.effect(
     Effect.gen(function* () {
       const answer = yield* relay
       const lines: Array<string> = []
-      const said = { name: "say", arguments: { message: "the user's private words" } }
+      const said = { name: "say", arguments: { message: "a tool's argument" } }
 
       yield* Effect.all([
         answer(ToolCallOrigin.ThisDevice(), localId, said),
-        answer(ToolCallOrigin.ThisDevice(), "private words", said),
-        answer(ToolCallOrigin.ThisDevice(), localId, { name: "private words", arguments: {} }),
+        answer(ToolCallOrigin.ThisDevice(), "unknown", said),
+        answer(ToolCallOrigin.ThisDevice(), localId, { name: "missing", arguments: {} }),
       ]).pipe(Effect.provide(wideEvents("backend", (line) => lines.push(line))))
 
-      assert.notInclude(lines.join(""), "private words")
+      assert.notInclude(lines.join(""), "a tool's argument")
       assert.deepStrictEqual(
         lines.map((line) => {
           const { event, tool, caller_id, tool_failed } = JSON.parse(line)
@@ -151,12 +151,13 @@ it.effect(
         }),
         [
           { event: "GlassToolRelay.answer", tool: "say", caller_id: localId, tool_failed: false },
-          ...Array.from({ length: 2 }, () => ({
+          { event: "GlassToolRelay.answer", tool: "say", caller_id: "unknown", tool_failed: true },
+          {
             event: "GlassToolRelay.answer",
-            tool: undefined,
-            caller_id: undefined,
+            tool: "missing",
+            caller_id: localId,
             tool_failed: true,
-          })),
+          },
         ],
       )
     }),

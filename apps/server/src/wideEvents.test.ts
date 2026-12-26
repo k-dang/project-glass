@@ -1,23 +1,39 @@
 import { assert, it } from "@effect/vitest"
-import { DIAGNOSTIC_FORMAT, DiagnosticLine, TourFailure } from "@glass/contracts"
-import { Cause, Data, DateTime, Effect, Exit, Layer, Option, Schema, Tracer } from "effect"
+import { TourFailure } from "@glass/contracts"
+import { Effect, Exit, Layer, Option, Schema, Tracer } from "effect"
+import { SqlClient } from "effect/sql"
+import { SqliteClient } from "@effect/sql-sqlite-node"
+import { testConfig } from "../test/testConfig"
 import { warn } from "./diagnosticLog"
-import {
-  annotateUnit,
-  recordUnit,
-  STORM_CALLS,
-  STORM_WINDOW_MS,
-  wideEvents,
-  withUnit,
-} from "./wideEvents"
+import { GitFailed } from "./git"
+import { hideFromLog } from "./logSecrets"
+import { annotateUnit, STORM_CALLS, STORM_WINDOW_MS, wideEvents, withUnit } from "./wideEvents"
 
-const decodeLine = Schema.decodeUnknownSync(Schema.fromJsonString(DiagnosticLine), {
-  onExcessProperty: "error",
+const Line = Schema.Struct({
+  level: Schema.String,
+  message: Schema.optional(Schema.String),
+  event: Schema.optional(Schema.String),
+  trace_id: Schema.optional(Schema.String),
+  launch_id: Schema.String,
+  outcome: Schema.optional(Schema.String),
+  duration_ms: Schema.optional(Schema.Number),
+  source: Schema.String,
+  pr: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  error: Schema.optional(
+    Schema.Struct({
+      tag: Schema.String,
+      message: Schema.optional(Schema.String),
+      reason: Schema.optional(Schema.String),
+    }),
+  ),
 })
+
+const decodeLine = Schema.decodeUnknownSync(Schema.fromJsonString(Line))
 
 const capture = () => {
   const raw: Array<string> = []
-  const lines: Array<typeof DiagnosticLine.Type> = []
+  const lines: Array<typeof Line.Type> = []
 
   const layer = wideEvents("backend", (line) => {
     raw.push(line)
@@ -29,16 +45,13 @@ const capture = () => {
 
 it.effect("writes one line for a unit of work, and its logs as they happen", () =>
   Effect.gen(function* () {
-    const { raw, lines, layer } = capture()
+    const { lines, layer } = capture()
 
     const readBrief = Effect.fn("AgentReviews.readBrief")(function* () {
-      yield* annotateUnit({ pr: "octo-org/hello-world#1", clone: "existing" })
-      yield* warn(
-        "Couldn't read a review brief",
-        Object.assign(new Error("secret file"), { code: "ENOENT" }),
-      ).pipe(Effect.annotateLogs({ level: "DEBUG" }))
+      yield* annotateUnit({ pr: "octo-org/hello-world#1", model: "openai/gpt-test" })
+      yield* warn("Couldn't read a review brief", new Error("ENOENT: no such file"))
 
-      return yield* new TourFailure({ message: "secret prompt", reason: "runner", runner: null })
+      return yield* new TourFailure({ message: "Try again.", reason: "runner", runner: null })
     })
 
     yield* readBrief().pipe(
@@ -51,182 +64,122 @@ it.effect("writes one line for a unit of work, and its logs as they happen", () 
 
     assert.strictEqual(lines.length, 2)
     assert.include(warning, { level: "WARN", message: "Couldn't read a review brief" })
-    assert.deepStrictEqual(warning?.error, { tag: "SystemError", code: "ENOENT" })
+    assert.deepStrictEqual(warning?.error, { tag: "Error", message: "ENOENT: no such file" })
     assert.strictEqual(warning?.trace_id, unit?.trace_id)
+    assert.strictEqual(unit?.launch_id, warning?.launch_id)
     assert.include(unit, {
       level: "WARN",
       event: "StartAgentReview",
       outcome: "failure",
       pr: "octo-org/hello-world#1",
-      clone: "existing",
+      model: "openai/gpt-test",
       source: "backend",
     })
-    assert.strictEqual(unit?.launch_id, warning?.launch_id)
     assert.deepStrictEqual(unit?.error, {
       tag: "TourFailure",
+      message: "Try again.",
       reason: "runner",
     })
-    assert.notInclude(raw.join("\n"), "secret")
     assert.isNumber(unit?.duration_ms)
   }),
 )
 
-it.effect("classifies a defect without copying its message, stack or nested error", () =>
+it.effect("says why a query, a git command, a promise and a defect failed", () =>
   Effect.gen(function* () {
-    const { raw, lines, layer } = capture()
+    const { lines, layer } = capture()
+    const sql = yield* SqlClient.SqlClient
 
-    yield* Effect.die(new Error("secret reply", { cause: new Error("secret key") })).pipe(
-      Effect.withSpan("ListPullRequests", { kind: "server" }),
-      Effect.ignoreCause,
-      Effect.provide(layer),
+    yield* Effect.all(
+      [
+        withUnit("Tour")(sql`SELECT * FROM missing`),
+        withUnit("Tour")(
+          new GitFailed({ args: ["fetch"], code: 128, stderr: "fatal: no remote\n" }),
+        ),
+        withUnit("Tour")(Effect.tryPromise(() => Promise.reject(new Error("the plugin threw")))),
+        withUnit("Tour")(Effect.die(new Error("a broken invariant"))),
+      ],
+      { mode: "result" },
+    ).pipe(Effect.ignoreCause, Effect.provide(layer))
+
+    const [query, git, promise, defect] = lines.map(({ error }) => error)
+
+    assert.deepStrictEqual(query, {
+      tag: "SqlError",
+      message: "Failed to prepare statement: no such table: missing",
+    })
+    assert.deepStrictEqual(git, {
+      tag: "GitFailed",
+      message: "git fetch exited with code 128: fatal: no remote",
+    })
+    assert.include(promise?.message, "the plugin threw")
+    assert.strictEqual(defect?.tag, "Defect")
+    assert.match(defect?.message ?? "", /a broken invariant\n\s+at /)
+    assert.deepStrictEqual(
+      lines.map(({ level }) => level),
+      ["WARN", "WARN", "WARN", "ERROR"],
+    )
+  }).pipe(Effect.provide(SqliteClient.layer({ filename: ":memory:" }))),
+)
+
+it.effect("never writes the launch token or another credential, whichever way a line is made", () =>
+  Effect.gen(function* () {
+    const { raw, layer } = capture()
+    yield* Layer.build(testConfig({ GLASS_TOKEN: "launch-token" }))
+    hideFromLog("host-token")
+
+    const failure = new Error(
+      "GET http://127.0.0.1:1/rpc?token=launch-token, run -e T=host-token, https://ghp_1@github.com/o/r",
     )
 
-    const [unit] = lines
-
-    assert.include(unit, { level: "ERROR", outcome: "failure" })
-    assert.strictEqual(unit?.error?.tag, "Defect")
-    assert.notInclude(raw.join("\n"), "secret")
-  }),
-)
-
-class PrivateFailure extends Data.TaggedError("secret tag") {}
-
-it.effect(
-  "keeps route templates and status without copying request data or unrelated span attributes",
-  () =>
-    Effect.gen(function* () {
-      const { raw, layer } = capture()
-
-      yield* Effect.fail(new PrivateFailure()).pipe(
-        Effect.withSpan("GET", {
-          kind: "server",
-          attributes: {
-            "http.route": "/thread-files/*",
-            "http.request.method": "GET",
-            "http.response.status_code": 403,
-            "url.full": "http://localhost/thread-files/secret?token=secret",
-            "user_agent.original": "secret user agent",
-            "http.request.header.authorization": "secret credential",
-            "rpc.method": "secret method",
-            model: "secret reply",
-            thread_id: { nested: "secret prompt" },
-            source: "secret source",
-          },
-        }),
-        Effect.ignore,
-        Effect.provide(layer),
-      )
-
-      assert.notInclude(raw.join("\n"), "secret")
-      assert.include(JSON.parse(raw[0]!), {
-        event: "GET",
-        source: "backend",
-        "http.request.method": "GET",
-        "http.route": "/thread-files/*",
-        "http.response.status_code": 403,
-      })
-    }),
-)
-
-it.effect("does not format arbitrary logger payloads, annotations or failure details", () =>
-  Effect.gen(function* () {
-    const raw: Array<string> = []
-    const layer = wideEvents("backend", (line) => raw.push(line))
-    const secret = "secret prompt"
-    const failure = new TourFailure({ message: secret, reason: "runner", runner: null })
-
     yield* Effect.all([
-      Effect.logWarning(secret, { nested: { text: secret } }),
-      Effect.logError("Provider failed", new Error(secret, { cause: failure })),
-      Effect.logError("Provider failed", Cause.fail(failure)),
-    ]).pipe(
-      Effect.annotateLogs({
-        source: secret,
-        error: { message: secret },
-        headers: { authorization: secret },
+      warn("Couldn't connect", failure),
+      warn(failure.message),
+      Effect.logError(failure),
+      Effect.fail(failure).pipe(withUnit("Tour"), Effect.ignore),
+      Effect.die(failure).pipe(withUnit("Tour"), Effect.ignoreCause),
+    ]).pipe(Effect.provide(layer))
+
+    assert.lengthOf(raw, 5)
+
+    for (const line of raw) {
+      assert.include(line, "GET http://127.0.0.1:1/rpc?token=<hidden>")
+      assert.include(line, "https://<hidden>@github.com/o/r")
+      assert.notMatch(line, /launch-token|host-token|ghp_1/)
+    }
+  }).pipe(Effect.scoped),
+)
+
+it.effect("keeps a request's route and status without its URL or headers", () =>
+  Effect.gen(function* () {
+    const { raw, layer } = capture()
+
+    yield* Effect.void.pipe(
+      Effect.withSpan("GET", {
+        kind: "server",
+        attributes: {
+          "http.route": "/thread-files/*",
+          "http.request.method": "GET",
+          "http.response.status_code": 200,
+          "url.full": "http://localhost/thread-files/private",
+          "http.request.header.authorization": "private",
+        },
       }),
       Effect.provide(layer),
     )
 
-    assert.lengthOf(raw, 3)
-    assert.notInclude(raw.join("\n"), "secret")
-    assert.deepStrictEqual(
-      raw.map((line) => JSON.parse(line).source),
-      ["backend", "backend", "backend"],
-    )
-  }),
-)
-
-it.effect("rejects caller-supplied trace text in both a request and its warning", () =>
-  Effect.gen(function* () {
-    const { raw, lines, layer } = capture()
-    const parent = Tracer.externalSpan({ traceId: "secret prompt", spanId: "8765432109876543" })
-
-    yield* warn("Reading changes").pipe(
-      Effect.withSpan("LoadPullRequest", { kind: "server", parent }),
-      Effect.provide(layer),
-    )
-
-    assert.notInclude(raw.join("\n"), "secret")
-    assert.deepStrictEqual(
-      lines.map((line) => line.trace_id),
-      [undefined, undefined],
-    )
-  }),
-)
-
-it.effect(
-  "validates individual unit fields, keeping grouping and counts without copying free text",
-  () =>
-    Effect.gen(function* () {
-      const { raw, layer } = capture()
-      const at = yield* DateTime.now
-
-      const fields = {
-        model: "secret/choice",
-        head: "secret",
-        effort: "secret",
-        thread_id: "secret",
-        turn_id: "bfc8aa7b-49a0-4d7a-ba9a-e5c443a92731",
-        tool_calls: 3,
-        extra: { prompt: "secret" },
-      }
-
-      yield* Effect.all([
-        annotateUnit(fields).pipe(withUnit("Tour")),
-        recordUnit("Turn", { startedAt: at, endedAt: at, exit: Exit.void, fields }),
-      ]).pipe(Effect.provide(layer))
-
-      assert.notInclude(raw.join("\n"), "secret")
-      const [tour, turn] = raw.map((line) => JSON.parse(line))
-      assert.match(tour.model_hash, /^[a-f0-9]{16}$/)
-      assert.strictEqual(tour.model_hash, turn.model_hash)
-
-      for (const line of [tour, turn])
-        assert.include(line, { turn_id: fields.turn_id, tool_calls: 3 })
-    }),
-)
-
-it.effect("a defective finalizer still makes a failed job an error", () =>
-  Effect.gen(function* () {
-    const { raw, lines, layer } = capture()
-
-    yield* Effect.fail(new TourFailure({ message: "secret", reason: "runner", runner: null })).pipe(
-      Effect.ensuring(Effect.die(new Error("secret cleanup"))),
-      withUnit("Tour"),
-      Effect.ignoreCause,
-      Effect.provide(layer),
-    )
-
-    assert.include(lines[0], { level: "ERROR", outcome: "failure" })
-    assert.deepStrictEqual(lines[0]?.error, { tag: "Defect" })
-    assert.notInclude(raw.join("\n"), "secret")
+    assert.notInclude(raw[0], "private")
+    assert.include(JSON.parse(raw[0]!), {
+      event: "GET",
+      "http.request.method": "GET",
+      "http.route": "/thread-files/*",
+      "http.response.status_code": 200,
+    })
   }),
 )
 
 it.effect("makes units from the tracer it is given, so they export like any other span", () =>
   Effect.gen(function* () {
-    const lines: Array<typeof DiagnosticLine.Type> = []
+    const lines: Array<typeof Line.Type> = []
     const spans: Array<Tracer.NativeSpan> = []
 
     const recording = Tracer.make({
@@ -269,7 +222,7 @@ it.effect("makes units from the tracer it is given, so they export like any othe
 for (const source of ["backend", "agent-host"] as const)
   it.effect(`completes a ${source} span once and keeps host calls out of the unit log`, () =>
     Effect.gen(function* () {
-      const lines: Array<typeof DiagnosticLine.Type> = []
+      const lines: Array<typeof Line.Type> = []
       let completions = 0
 
       class RecordedSpan extends Tracer.NativeSpan {
@@ -320,7 +273,7 @@ it.effect("warns once a window when one request repeats fast for the same Thread
     }).pipe(Effect.provide(wideEvents("backend", (line) => void raw.push(line))))
 
     const storms = raw.flatMap((line) => {
-      const parsed = decodeLine(line)
+      const parsed = JSON.parse(line)
 
       return parsed.event === "RpcStorm" ? [parsed] : []
     })
@@ -330,7 +283,6 @@ it.effect("warns once a window when one request repeats fast for the same Thread
       [
         {
           source: "backend",
-          format: DIAGNOSTIC_FORMAT,
           level: "WARN",
           message: "A request is repeating fast",
           event: "RpcStorm",

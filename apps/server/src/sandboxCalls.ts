@@ -59,17 +59,8 @@ const fromProvider = <A>(run: (signal: AbortSignal) => Promise<A>) =>
 const fromProviderAwaitingCleanup = <A>(run: (signal: AbortSignal) => Promise<A>) =>
   runProvider(run, abortThenAwaitProvider)
 
-type SandboxAction =
-  | "create the Sandbox"
-  | "list what its Sandboxes offer"
-  | "reach the Sandbox"
-  | "extend the Sandbox"
-  | "start the agent in the Sandbox"
-  | "delete the half-built Sandbox"
-  | "delete the Sandbox"
-
 const providerFailure =
-  (provider: SandboxProvider, action: SandboxAction) =>
+  (provider: SandboxProvider, action: string) =>
   ({ rejected }: { readonly rejected: unknown }) => {
     if (isMissingLogin(rejected))
       return Effect.fail(
@@ -83,7 +74,7 @@ const providerFailure =
         new ThreadError({ message: `${rejected.message} Try again in a little while.` }),
       )
 
-    return warn(`A provider couldn't ${action}`, rejected).pipe(
+    return warn(`${provider.name} couldn't ${action}`, rejected).pipe(
       Effect.andThen(
         Effect.fail(
           new ThreadError({
@@ -95,13 +86,13 @@ const providerFailure =
   }
 
 const boundSandboxCall =
-  (provider: SandboxProvider, action: SandboxAction, deadline: Duration.Duration) =>
+  (provider: SandboxProvider, action: string, deadline: Duration.Duration) =>
   <A, E, R>(operation: Effect.Effect<A, E, R>) =>
     operation.pipe(
       Effect.timeoutOrElse({
         duration: deadline,
         orElse: () =>
-          warn(`A provider didn't answer in time to ${action}`).pipe(
+          warn(`${provider.name} didn't answer in time to ${action}`).pipe(
             Effect.andThen(
               Effect.fail(
                 new ThreadError({
@@ -139,7 +130,7 @@ const hostUrl = (target: SandboxTarget, path: string) => {
 }
 
 const failureAbout =
-  (provider: SandboxProvider, action: SandboxAction) =>
+  (provider: SandboxProvider, action: string) =>
   ({ rejected }: { readonly rejected: unknown }): Effect.Effect<never, ThreadError | SandboxGone> =>
     isSandboxGone(rejected)
       ? Effect.fail(rejected)
@@ -147,7 +138,7 @@ const failureAbout =
 
 const callAbout = <A>(
   provider: SandboxProvider,
-  action: SandboxAction,
+  action: string,
   run: (signal: AbortSignal) => Promise<A>,
 ) => fromProvider(run).pipe(Effect.catch(failureAbout(provider, action)))
 
@@ -266,7 +257,7 @@ export const replaceHost = (
 export const deleteSandbox = (
   provider: SandboxProvider,
   { state, token }: { readonly state: SandboxState; readonly token: string },
-  action: SandboxAction,
+  action: string,
 ) =>
   shutDownHost(provider, state, token).pipe(
     Effect.andThen(callAbout(provider, action, (signal) => provider.remove(state, signal))),

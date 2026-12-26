@@ -215,7 +215,7 @@ export class ThreadStandings extends Context.Service<
           const exit = yield* Effect.exit(threads.removeIf(id, settledById(id), force))
 
           if (Exit.isFailure(exit)) {
-            yield* warn("Couldn't remove a Settled Thread", exit.cause)
+            yield* warn(`Couldn't remove Settled Thread ${id}`, exit.cause)
             failed.push(id)
           } else if (exit.value === "unwanted") skipped.push(id)
           else if (exit.value === "removed") removed.push(id)

@@ -36,11 +36,7 @@ export const isInside = (root: string, path: string) => {
 
 const shown = (root: string, file: string) => relative(root, file).split(sep).join("/")
 
-const unreadable = (path: string) =>
-  failure(
-    "Couldn't read a file in the Thread's folder.",
-    `Couldn't read ${path} in the Thread's folder.`,
-  )
+const unreadable = (path: string) => failure(`Couldn't read ${path} in the Thread's folder.`)
 
 export class FolderFiles extends Context.Service<
   FolderFiles,

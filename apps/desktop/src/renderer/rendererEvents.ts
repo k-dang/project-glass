@@ -1,5 +1,5 @@
 import { burstCounter, Remounting, RendererError, type RendererEvent } from "@glass/contracts"
-import { Predicate, Schema } from "effect"
+import { Formatter, Predicate } from "effect"
 import { useEffect } from "react"
 import { Backend, useBackendRuntime } from "./backend"
 
@@ -19,54 +19,29 @@ const report = (event: RendererEvent) => {
 
 const remounting = burstCounter(REMOUNT_LIMIT, REMOUNT_WINDOW_MS)
 
-const isMountKey = Schema.is(Remounting.fields.key)
-
-export function useMountWatch(component: typeof Remounting.Type.component, key: string | null) {
+export function useMountWatch(component: string, key: string | null) {
   useEffect(() => {
     if (remounting(`${component} ${key}`, performance.now()))
       report(
-        Remounting.make({
-          component,
-          key: isMountKey(key) ? key : null,
-          mounts: REMOUNT_LIMIT,
-          windowMs: REMOUNT_WINDOW_MS,
-        }),
+        Remounting.make({ component, key, mounts: REMOUNT_LIMIT, windowMs: REMOUNT_WINDOW_MS }),
       )
   }, [component, key])
 }
 
-const errorName = (event: ErrorEvent | PromiseRejectionEvent): typeof RendererError.Type.name => {
-  try {
-    const thrown: unknown = "reason" in event ? event.reason : event.error
+const errorOf = (kind: typeof RendererError.Type.kind, cause: unknown, described: string) =>
+  Predicate.isError(cause)
+    ? RendererError.make({
+        kind,
+        name: cause.name,
+        message: cause.message,
+        stack: cause.stack ?? null,
+      })
+    : RendererError.make({ kind, name: "NotAnError", message: described, stack: null })
 
-    if (thrown instanceof TypeError) return "TypeError"
-
-    if (thrown instanceof RangeError) return "RangeError"
-
-    if (thrown instanceof SyntaxError) return "SyntaxError"
-
-    if (thrown instanceof ReferenceError) return "ReferenceError"
-
-    if (thrown instanceof DOMException) return "DOMException"
-
-    return Predicate.isError(thrown) ? "Error" : "NotAnError"
-  } catch {
-    return "NotAnError"
-  }
-}
-
-const onError = (event: ErrorEvent) =>
-  report(
-    RendererError.make({
-      kind: "error",
-      name: errorName(event),
-      line: event.lineno,
-      column: event.colno,
-    }),
-  )
+const onError = (event: ErrorEvent) => report(errorOf("error", event.error, event.message))
 
 const onRejection = (event: PromiseRejectionEvent) =>
-  report(RendererError.make({ kind: "unhandledrejection", name: errorName(event) }))
+  report(errorOf("unhandledrejection", event.reason, Formatter.format(event.reason)))
 
 export function useRendererEvents() {
   const runtime = useBackendRuntime()

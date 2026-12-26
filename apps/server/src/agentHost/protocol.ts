@@ -29,7 +29,6 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import { Hello } from "./hostAddress"
 import { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
 import { warn } from "../diagnosticLog"
-import type { LiteralText } from "../unitFields"
 
 export const SteersNotTakenIn = Schema.Array(MessageWithContext)
 
@@ -341,12 +340,9 @@ export const notRunning = new HostThreadError({
 })
 
 export const failure =
-  <const Text extends string>(
-    operation: Text & LiteralText<NoInfer<Text>>,
-    message: string = operation,
-  ) =>
+  (message: string) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
-      Effect.tapError((cause) => warn<Text>(operation, cause)),
+      Effect.tapError((cause) => warn(message, cause)),
       Effect.mapError(() => new HostThreadError({ message })),
     )

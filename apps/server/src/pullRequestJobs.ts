@@ -352,7 +352,7 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
   const settle =
     <E>(
       job: PullRequestJob<O, P, F>,
-      span: "Tour" | "AgentReview",
+      span: string,
       failed: (error: Option.Option<E>, progress: P) => F,
     ) =>
     <A>(work: Effect.Effect<A, E>) =>

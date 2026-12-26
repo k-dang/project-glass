@@ -304,13 +304,13 @@ const sameEnd = Schema.toEquivalence(TurnEnd)
 const startsOrEndsTurn = (update: TranscriptUpdate) =>
   Predicate.isTagged(update, "TurnStarted") || Predicate.isTagged(update, "TurnEnded")
 
-class TurnFailure extends Data.TaggedError("TurnFailure") {}
+class TurnFailure extends Data.TaggedError("TurnFailure")<{ readonly message: string }> {}
 
 const turnExit = (ending: TurnEnding): Exit.Exit<void, TurnFailure> =>
   Predicate.isTagged(ending, "Done")
     ? Exit.void
     : Predicate.isTagged(ending, "Failed")
-      ? Exit.fail(new TurnFailure())
+      ? Exit.fail(new TurnFailure({ message: ending.reason }))
       : Exit.interrupt()
 
 const stored = storedOr(

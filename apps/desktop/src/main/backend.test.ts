@@ -138,14 +138,14 @@ const squat = (port: number) => {
 }
 
 describe("launchBackend", () => {
-  it.effect("keeps the data directory out of restart notes when the port cannot be saved", () =>
+  it.effect("says why the port cannot be saved", () =>
     Effect.gen(function* () {
       const { launch, dataDirectory, forked } = yield* launches
       yield* Effect.promise(() => mkdir(join(dataDirectory, "backend-port")))
 
       const error = yield* Effect.flip(Fiber.join(yield* launch))
 
-      assert.strictEqual(error.message, "Couldn't prepare the backend port")
+      assert.match(error.message, /^Couldn't prepare the backend port: .*(EISDIR|EPERM|EACCES)/)
       assert.strictEqual(yield* Queue.size(forked), 0)
     }),
   )

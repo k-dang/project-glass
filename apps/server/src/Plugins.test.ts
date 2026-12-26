@@ -152,17 +152,16 @@ export default () => {
       assert.deepStrictEqual(
         lines.map((line) => line.message),
         [
-          "Couldn't load a Plugin",
-          "Couldn't load a Plugin",
-          "Skipped a Sandbox provider already registered",
-          "Skipped a Sandbox provider whose id isn't lowercase letters, digits, and dashes",
-          "Couldn't load a Plugin",
-          "Couldn't load a Plugin",
+          `Couldn't load the Plugin at ${join(plugins, "a-throws.js")}`,
+          `Couldn't load the Plugin at ${join(plugins, "b-no-factory.js")}`,
+          `Skipped Sandbox provider "fine" of ${join(plugins, "d-duplicate.js")}: it's already registered`,
+          `Skipped Sandbox provider "sandbox:Fine" of ${join(plugins, "e-bad-id.js")}: its id isn't lowercase letters, digits, and dashes`,
+          `Couldn't load the Plugin at ${join(plugins, "f-hangs.js")}`,
+          `Couldn't load the Plugin at ${join(plugins, "g-unreadable")}`,
         ],
       )
+      assert.include(lines[0].error.message, "boom")
       assert.strictEqual(lines.at(-1).error.tag, "PlatformError")
-      assert.notInclude(logged.join(""), "sandbox:Fine")
-      assert.notInclude(logged.join(""), "a-throws.js")
     }),
   )
 })

@@ -260,7 +260,7 @@ export const startPiRpc = Effect.fnUntraced(function* (
 
   const stderr = yield* child.stderr.pipe(
     Stream.decodeText(),
-    Stream.tap((chunk) => (chunk.trim() === "" ? Effect.void : warn("pi wrote to stderr"))),
+    Stream.tap((chunk) => (chunk.trim() === "" ? Effect.void : warn("pi wrote to stderr", chunk))),
     Stream.splitLines,
     Stream.runForEach((line) =>
       Effect.sync(() => {
