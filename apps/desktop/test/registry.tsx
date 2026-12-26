@@ -1,8 +1,8 @@
 import { RegistryContext, scheduleTask } from "@effect/atom-react"
-import { cleanup } from "@testing-library/react"
 import { Effect, Layer } from "effect"
 import { type Atom, AtomRegistry } from "effect/reactivity"
 import { type ReactNode, useState } from "react"
+import { afterEach } from "vite-plus/test"
 
 const live = new Set<AtomRegistry.AtomRegistry>()
 
@@ -84,9 +84,7 @@ const drainScheduled = () => {
   }
 }
 
-export const disposeRegistries = async () => {
-  cleanup()
-
+const disposeRegistries = async () => {
   const registries = Array.from(live)
   live.clear()
 
@@ -130,3 +128,5 @@ export const disposeRegistries = async () => {
     )
   }
 }
+
+afterEach(disposeRegistries)
