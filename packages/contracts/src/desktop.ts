@@ -34,6 +34,7 @@ export interface ResourceUsage extends ResourceMeasurement {
 
 export interface DesktopBridge {
   readonly testCopy: boolean
+  readonly outboxScope: string
   readonly backendEndpoint: () => Promise<BackendEndpoint>
   readonly backendFailure: () => Promise<BackendFailure>
   readonly relaunch: () => Promise<void>

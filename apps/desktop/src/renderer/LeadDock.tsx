@@ -32,7 +32,13 @@ const sentIssueAnswerAtom = Atom.family((_askKey: string) =>
 const answerIssueAtom = Atom.family((_askKey: string) =>
   backendRuntime.fn(({ leadId, message }: { leadId: string; message: string }) =>
     Backend.use((backend) =>
-      backend.SendMessage({ threadId: leadId, message, images: [], feedback: [] }),
+      backend.SendMessage({
+        messageId: crypto.randomUUID(),
+        threadId: leadId,
+        message,
+        images: [],
+        feedback: [],
+      }),
     ),
   ),
 )

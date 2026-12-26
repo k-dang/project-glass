@@ -293,6 +293,7 @@ const run = Effect.gen(function* () {
 
     if (Predicate.isString(step)) {
       yield* client.SendMessage({
+        messageId: crypto.randomUUID(),
         threadId: thread.id,
         message: step,
         images: [],

@@ -39,6 +39,7 @@ import {
   MANDATE_NOTE,
   RULES_NOTE,
   type MessageDelivery,
+  type SendThreadMessage,
   type MessageInput,
   type ModelChoice,
   type NewLead,
@@ -140,6 +141,8 @@ import { annotateUnit } from "./wideEvents"
 import { warn } from "./diagnosticLog"
 
 const branchLock = WriteLock.keyed("Threads.branch")
+
+class AlreadyAccepted extends Data.TaggedError("AlreadyAccepted") {}
 
 const threadWriteLock = WriteLock.keyed("ThreadWrite")
 
@@ -403,6 +406,9 @@ export class Threads extends Context.Service<
     readonly dropReviewCheckout: (
       threadId: string,
     ) => Effect.Effect<void, ThreadNotFound | ThreadBusy | ThreadError>
+    readonly reply: (
+      input: typeof SendThreadMessage.Type,
+    ) => Effect.Effect<void, ThreadNotFound | RequestWaiting | ThreadError>
     readonly send: (
       threadId: string,
       input: SentMessage,
@@ -1214,6 +1220,34 @@ export class Threads extends Context.Service<
       const findWritable = (threadId: string) =>
         find(threadId).pipe(Effect.tap(() => sandboxes.refuseIfGone(threadId)))
 
+      const reply = Effect.fn("Threads.reply")(function* ({
+        threadId,
+        messageId,
+        message,
+        images,
+        feedback,
+      }: typeof SendThreadMessage.Type) {
+        const check = Effect.gen(function* () {
+          const receipts =
+            yield* sql`SELECT 1 FROM thread_receipt WHERE thread_id = ${threadId} AND message_id = ${messageId}`.pipe(
+              stored("check a message receipt"),
+            )
+
+          if (receipts.length > 0) return yield* new AlreadyAccepted()
+
+          return yield* findWritable(threadId)
+        })
+
+        yield* writeTo(threadId, check, () =>
+          turns.send(
+            threadId,
+            { message, images, context: null },
+            notes.take(threadNotes(threadId), feedback),
+            messageId,
+          ),
+        ).pipe(Effect.catchTag("AlreadyAccepted", () => Effect.void))
+      })
+
       const send = Effect.fn("Threads.send")(function* (
         threadId: string,
         { message, images }: SentMessage,
@@ -1825,6 +1859,7 @@ export class Threads extends Context.Service<
           ),
         ),
         dropReviewCheckout,
+        reply,
         send,
         sendFrom,
         answerFrom,

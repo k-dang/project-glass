@@ -7,7 +7,6 @@ import {
   type AgentHarness,
   type AgentModels,
   type HarnessStatus,
-  type ThreadMessageInput,
   type ThreadPlace,
   type ThreadStart,
   workplaceOf,
@@ -636,12 +635,6 @@ export const createLead = (registry: AtomRegistry.AtomRegistry, input: NewLead) 
     registry,
     Backend.use((backend) => backend.CreateLead(input)),
   )
-
-export const sendMessageAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn((sent: ThreadMessageInput) =>
-    Backend.use((backend) => backend.SendMessage({ threadId, ...sent })),
-  ),
-)
 
 export const steerAtom = Atom.family((threadId: string) =>
   backendRuntime.fn((sent: MessageInput) =>

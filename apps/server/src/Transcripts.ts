@@ -425,6 +425,7 @@ export class Transcripts extends Context.Service<
       threadId: string,
       input: MessageWithContext,
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
+      messageId?: string,
     ) => Effect.Effect<MessageDelivery, ThreadError>
     readonly cancelQueued: (
       threadId: string,
@@ -1723,12 +1724,32 @@ export class Transcripts extends Context.Service<
               }),
             ),
           ),
-        startOrQueue: (threadId, sent, feedback = Effect.succeed([])) =>
+        startOrQueue: (threadId, sent, feedback = Effect.succeed([]), messageId) =>
           stored("send a message")(
             changeWith(
               threadId,
               Effect.gen(function* () {
-                const message = { ...sent, feedback: yield* feedback, id: randomUUID() }
+                if (messageId !== undefined) {
+                  yield* writing(
+                    sql`INSERT INTO thread_receipt (thread_id,message_id) VALUES (${threadId},${messageId})`,
+                  )
+
+                  const [unsent] = yield* sql<{
+                    readonly message: string
+                  }>`SELECT message FROM thread_unsent_message WHERE thread_id = ${threadId}`
+
+                  if (unsent?.message.trim() === sent.message)
+                    yield* writing(
+                      sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId} AND images = ${encodeImages(sent.images)}`,
+                    )
+                }
+
+                const message = {
+                  ...sent,
+                  feedback: yield* feedback,
+                  id: messageId ?? randomUUID(),
+                }
+
                 const { outcome, updates } = yield* step(threadId, { type: "send", message })
 
                 return [outcome.type === "started" ? "started" : "queued", updates] as const
@@ -1916,6 +1937,7 @@ export class Transcripts extends Context.Service<
                   WHERE turn_id IN (SELECT id FROM thread_turn WHERE thread_id = ${threadId})
                 `
                 yield* sql`DELETE FROM thread_turn WHERE thread_id = ${threadId}`
+                yield* sql`DELETE FROM thread_receipt WHERE thread_id = ${threadId}`
                 yield* sql`DELETE FROM thread_queued_message WHERE thread_id = ${threadId}`
                 yield* sql`DELETE FROM visualization WHERE thread_id = ${threadId}`
                 yield* sql`DELETE FROM worktree_setup WHERE thread_id = ${threadId}`

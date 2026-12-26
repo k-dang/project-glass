@@ -189,7 +189,13 @@ export const threadsFixtureWith = ({
       )
 
     const send = (threadId: string, message: string, images: ReadonlyArray<Image> = []) =>
-      client.SendMessage({ threadId, message, images, feedback: [] })
+      client.SendMessage({
+        messageId: crypto.randomUUID(),
+        threadId,
+        message,
+        images,
+        feedback: [],
+      })
 
     const start = (
       message = "Say hello",

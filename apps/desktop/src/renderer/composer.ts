@@ -13,7 +13,7 @@ export interface PersistedComposer {
   readonly saveUnsent: (registry: AtomRegistry.AtomRegistry, composed: SentMessage) => void
 }
 
-const writtenAtom = Atom.family((_key: string) =>
+export const writtenAtom = Atom.family((_key: string) =>
   Atom.make<SentMessage | null>(null).pipe(Atom.keepAlive),
 )
 

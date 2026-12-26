@@ -154,7 +154,13 @@ const gapSentForAtom = Atom.family((_threadId: string) =>
 const coverGapAtom = Atom.family((_threadId: string) =>
   backendRuntime.fn(({ leadId, message }: { leadId: string; message: string }) =>
     Backend.use((backend) =>
-      backend.SendMessage({ threadId: leadId, message, images: [], feedback: [] }),
+      backend.SendMessage({
+        messageId: crypto.randomUUID(),
+        threadId: leadId,
+        message,
+        images: [],
+        feedback: [],
+      }),
     ),
   ),
 )

@@ -80,6 +80,8 @@ import {
   reachSandboxAtom,
   type TranscriptResult,
 } from "./threadsArea"
+import { backendReachableAtom } from "./backend"
+import { outbox, pendingReply, replyProblem, refusedReplies } from "./outbox"
 import { usePersistedComposer } from "./composer"
 import {
   threadAtoms,
@@ -861,6 +863,11 @@ function ThreadComposerView(props: {
   const atoms = useThreadAtoms()
   const [composed, setComposed] = usePersistedComposer(atoms)
   const commands = useThreadCommands(atoms.commands, composed.message)
+  const registry = useContext(RegistryContext)
+  const online = useAtomValue(backendReachableAtom)
+  const pending = useAtomValue(pendingReply(atoms.composerKey))
+  const recoverable = useAtomValue(refusedReplies(atoms.composerKey))
+  const refused = useAtomValue(replyProblem(atoms.composerKey))
   const sent = useAtomValue(atoms.send)
   const send = useAtomSet(atoms.send, { mode: "promiseExit" })
   const steered = useAtomValue(atoms.steer)
@@ -878,6 +885,27 @@ function ThreadComposerView(props: {
 
   return (
     <>
+      {recoverable.map((reply) => (
+        <div key={reply.input.messageId} className="flex items-center gap-2 px-6 text-sm">
+          <span className="truncate">{reply.input.message || "Feedback notes"}</span>
+          <Button
+            variant="link"
+            size="sm"
+            disabled={!isNothingUnsent(composed)}
+            onClick={() => {
+              void registry.get(outbox).restore(reply)
+            }}
+          >
+            Restore message
+          </Button>
+        </div>
+      ))}
+      {pending !== null && (
+        <div className="flex items-center gap-2 px-6 text-sm">
+          <output className="shrink-0">{online ? "Sending…" : "Waiting for connection"}</output>
+          <span className="truncate">{pending.input.message || "Feedback notes"}</span>
+        </div>
+      )}
       {props.queued.length > 0 && (
         <div className="px-6">
           <QueuedMessages queued={props.queued} running={running} />
@@ -889,9 +917,13 @@ function ThreadComposerView(props: {
         label={props.label ?? "Message"}
         textOnly={props.textOnly ?? false}
         placeholder={composerPlaceholder(running, waiting, props.idlePlaceholder)}
-        blocked={sent.waiting || steered.waiting || waiting !== undefined || editing}
+        holdUntilAccepted={atoms.durableSend || feedback.holdUntilAccepted === true}
+        blocked={
+          pending !== null || sent.waiting || steered.waiting || waiting !== undefined || editing
+        }
         problem={
           settledProblem(sent) ??
+          refused ??
           settledProblem(steered) ??
           settledProblem(stopped) ??
           settledProblem(canceled) ??

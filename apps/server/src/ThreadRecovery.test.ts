@@ -296,6 +296,7 @@ it.live("cuts off a running Turn when an updated Glass relaunches, stopping the 
     yield* hostExited(host)
 
     yield* relaunched.SendMessage({
+      messageId: crypto.randomUUID(),
       threadId: thread.id,
       message: "Third",
       images: [],
@@ -478,7 +479,13 @@ it.live("wakes a Lead once when Glass opens without the agent host that ran its 
     const relaunched = yield* f.restart
     yield* f.transcript(lead.id, settled(2), relaunched)
     const again = yield* f.restart
-    yield* again.SendMessage({ threadId: lead.id, message: "Third", images: [], feedback: [] })
+    yield* again.SendMessage({
+      messageId: crypto.randomUUID(),
+      threadId: lead.id,
+      message: "Third",
+      images: [],
+      feedback: [],
+    })
     const turns = yield* f.transcript(lead.id, settled(3), again)
 
     assert.deepStrictEqual(
@@ -503,6 +510,7 @@ it.live("doesn't wake a Lead whose agent host kept its Turn going while Glass wa
     yield* f.release("first")
     yield* f.transcript(lead.id, settled(1), relaunched)
     yield* relaunched.SendMessage({
+      messageId: crypto.randomUUID(),
       threadId: lead.id,
       message: "Second",
       images: [],

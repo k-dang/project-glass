@@ -226,7 +226,13 @@ const send = Command.make(
     const message = yield* readMessage(flags.message)
     const client = yield* connect
     const threadId = flags.threadId
-    yield* client.SendMessage({ threadId, message, images: [], feedback: [] })
+    yield* client.SendMessage({
+      messageId: crypto.randomUUID(),
+      threadId,
+      message,
+      images: [],
+      feedback: [],
+    })
 
     if (flags.wait) return yield* waitForThread(client, threadId)
 

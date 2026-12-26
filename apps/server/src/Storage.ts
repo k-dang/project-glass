@@ -36,6 +36,7 @@ const groupOfItem = new Map<string, StorageGroup>([
   ["thread_report", "threads"],
   ["thread_pull_request", "threads"],
   ["thread_picture", "threads"],
+  ["thread_receipt", "threads"],
   ["thread_queued_message", "threads"],
   ["thread_unsent_message", "threads"],
   ["feedback_note", "threads"],
