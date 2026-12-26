@@ -31,6 +31,7 @@ import { CLICK_MARK, profile, SHOWN_MARK } from "./profile.ts"
 import { baseline, compare, stamped } from "./baseline.ts"
 import { bench } from "./bench.ts"
 import { devBaseline } from "./devStartup.ts"
+import { runSteps } from "./steps.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import {
   DEMO_SCENARIOS,
@@ -85,6 +86,10 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          its live Threads are still being seeded
   seeded                                 wait until the demo's live Threads are seeded and print
                                          the seeding report; exit 1 with the error if seeding failed
+  run <file>|-                           take one command per line, such as click or wait, from a
+                                         file or stdin and stop at the first that fails, saving
+                                         a screenshot and snapshot of the window as it was;
+                                         quote values, and start a line with # for a comment
   doctor                                 read-only health check of the run
   text                                   print the window's visible text
   snapshot <name>                        print the accessibility tree; save evidence/<name>.aria.txt
@@ -111,6 +116,9 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          turn the wheel over the window, for views that load as you
                                          scroll
   wait --text <text> [--timeout <ms>]    wait until the window shows <text>
+  wait --role <role> --name <name> [--timeout <ms>]
+                                         wait for an accessible element, such as an icon button
+                                         or a field whose name isn't on screen
   memory [--samples <n>] [--interval <ms>] [--gc] [--out <name>]
                                          sample renderer, worker, and process memory to
                                          evidence/<name>.jsonl, then print what moved
@@ -188,8 +196,7 @@ interface RunState {
 }
 
 const fail = (message: string): never => {
-  console.error(`glass-verify: ${message}`)
-  process.exit(1)
+  throw new Error(message)
 }
 
 const runPaths = (id: string) => {
@@ -360,12 +367,14 @@ const axTree = async (page: Cdp) =>
 
 const HIDDEN_ROLES = new Set(["none", "generic", "InlineTextBox"])
 
+const isShown = (node: AxNode) => !node.ignored && !HIDDEN_ROLES.has(node.role?.value ?? "")
+
 const formatAxTree = (nodes: ReadonlyArray<AxNode>) => {
   const byId = new Map(nodes.map((node) => [node.nodeId, node]))
   const lines: Array<string> = []
 
   const visit = (node: AxNode, depth: number) => {
-    const shown = !node.ignored && !HIDDEN_ROLES.has(node.role?.value ?? "")
+    const shown = isShown(node)
 
     if (shown) {
       const name = node.name?.value ? ` "${node.name.value}"` : ""
@@ -438,15 +447,40 @@ const jsClick = async (page: Cdp, selector: string, text?: string, until?: strin
   return `Clicked ${target}${shownMs === null ? "" : `; "${until}" showed after ${shownMs.toFixed(1)}ms`}`
 }
 
-const hoverElement = async (page: Cdp, role: string, name: string) => {
-  const node = (await axTree(page)).find(
-    (n) => !n.ignored && n.role?.value === role && n.name?.value === name,
+const nearMatches = (nodes: ReadonlyArray<AxNode>, role: string, name: string) => {
+  const wanted = name.toLowerCase()
+  const named = nodes.filter((node) => isShown(node) && node.name?.value)
+  const alike = named.filter((node) => node.name?.value.toLowerCase().includes(wanted))
+  const sameRole = named.filter((node) => node.role?.value === role)
+
+  const labels = new Set(
+    [...alike, ...sameRole].map((node) => `${node.role?.value} "${node.name?.value.slice(0, 80)}"`),
   )
 
-  if (node?.backendDOMNodeId === undefined) fail(`no ${role} named "${name}"; run snapshot`)
+  return labels.size === 0
+    ? "nothing in the window is close"
+    : `the window has ${[...labels].slice(0, 8).join(", ")}`
+}
 
+const lookUp = async (page: Cdp, role: string, name: string) => {
+  const nodes = await axTree(page)
+
+  const id = nodes.find(
+    (node) => !node.ignored && node.role?.value === role && node.name?.value === name,
+  )?.backendDOMNodeId
+
+  return { id, missing: `no ${role} named "${name}"; ${nearMatches(nodes, role, name)}` }
+}
+
+const findElement = async (page: Cdp, role: string, name: string) => {
+  const { id, missing } = await lookUp(page, role, name)
+
+  return id ?? fail(missing)
+}
+
+const hoverElement = async (page: Cdp, role: string, name: string) => {
   const { object } = await page.send("DOM.resolveNode", RemoteObject, {
-    backendNodeId: node?.backendDOMNodeId,
+    backendNodeId: await findElement(page, role, name),
   })
 
   const {
@@ -925,12 +959,14 @@ const startGlass = async (
 
         if (visible) {
           if (!isAlive(launchedPid)) return electronExited()
-          child.once("exit", electronExited)
-          await visible().catch((error: Error) => backendFailed(error.message))
+          const exited = new Promise((exit) => child.once("exit", exit)).then(electronExited)
+          await Promise.race([
+            visible().catch((error: Error) => backendFailed(error.message)),
+            exited,
+          ])
 
           if (!(await backendHealthy(endpoint)))
             backendFailed("The backend stopped before showing the demo Dashboard")
-          child.off("exit", electronExited)
         }
 
         console.log(`Ready: run ${id} (CDP port ${cdpPort}, backend ${endpoint.url})`)
@@ -1064,7 +1100,7 @@ const doctor = async (run: RunState) => {
 
   checkBuilds(root, run.builds, check)
 
-  if (!ok) process.exit(1)
+  if (!ok) fail("a check failed")
 }
 
 const glassRunning = (run: RunState) => portIsOpen(run.cdpPort)
@@ -1149,8 +1185,14 @@ const stop = async (run: RunState, logs = runPaths(run.id).evidence) => {
   console.log(`Stopped run ${run.id}. Evidence kept in ${paths.evidence}`)
 }
 
-const waitForText = async (run: RunState, text: string, timeout: number) => {
+const waitFor = async (
+  run: RunState,
+  timeout: number,
+  check: (page: Cdp) => Promise<{ readonly found: boolean; readonly missing: string }>,
+) => {
+  if (!Number.isFinite(timeout) || timeout <= 0) fail("--timeout is a positive number of ms")
   const deadline = Date.now() + timeout
+  let missing = "no Glass window"
   let page: Cdp | undefined
 
   try {
@@ -1158,17 +1200,11 @@ const waitForText = async (run: RunState, text: string, timeout: number) => {
       try {
         page ??= await tryOpenWindow(run)
 
-        if (
-          page &&
-          ((await page.evaluate("document.body.innerText", Schema.String)).includes(text) ||
-            (await axTree(page)).some(
-              (node) =>
-                !node.ignored &&
-                node.role?.value === "StaticText" &&
-                node.name?.value.includes(text),
-            ))
-        ) {
-          return console.log(`Found "${text}"`)
+        if (page) {
+          const result = await check(page)
+
+          if (result.found) return
+          missing = result.missing
         }
       } catch {
         page?.close()
@@ -1181,8 +1217,14 @@ const waitForText = async (run: RunState, text: string, timeout: number) => {
     page?.close()
   }
 
-  return fail(`"${text}" did not appear within ${timeout}ms`)
+  fail(`${missing} (waited ${timeout}ms)`)
 }
+
+const showsText = async (page: Cdp, text: string) =>
+  (await page.evaluate("document.body.innerText", Schema.String)).includes(text) ||
+  (await axTree(page)).some(
+    (node) => !node.ignored && node.role?.value === "StaticText" && node.name?.value.includes(text),
+  )
 
 const trace = (run: RunState, seconds: number, out: string | undefined) => {
   if (!Number.isFinite(seconds) || seconds <= 0) fail("--seconds is a positive number")
@@ -1195,8 +1237,48 @@ const trace = (run: RunState, seconds: number, out: string | undefined) => {
   return record({ spansFile, outFile, seconds })
 }
 
-const main = async () => {
+const saveSnapshot = async (run: RunState, page: Cdp, name: string) => {
+  const tree = formatAxTree(await axTree(page))
+  const file = join(evidenceDir(run), `${name}.aria.txt`)
+  writeFileSync(file, `${tree}\n`)
+
+  return { tree, file }
+}
+
+const saveScreenshot = async (run: RunState, page: Cdp, name: string) => {
+  const { data } = await page.send(
+    "Page.captureScreenshot",
+    Schema.Struct({ data: Schema.String }),
+    { format: "png" },
+  )
+
+  const file = join(evidenceDir(run), `${name}.png`)
+  writeFileSync(file, Buffer.from(data, "base64"))
+
+  return file
+}
+
+const captureFailure = async (run: RunState) => {
+  const page = await tryOpenWindow(run)
+
+  if (!page) return ["no Glass window to capture"]
+  const name = stamped("failed-step")
+
+  const captures = await Promise.allSettled([
+    saveScreenshot(run, page, name),
+    saveSnapshot(run, page, name).then(({ file }) => file),
+  ])
+
+  page.close()
+
+  return captures.map((capture) =>
+    capture.status === "fulfilled" ? capture.value : `capture failed: ${capture.reason}`,
+  )
+}
+
+const main = async (args: Array<string>): Promise<void> => {
   const { values, positionals } = parseArgs({
+    args,
     allowPositionals: true,
     options: {
       run: { type: "string" },
@@ -1350,6 +1432,16 @@ const main = async () => {
       return quitOnly(run)
     case "launch-again":
       return launchAgain(run)
+    case "run": {
+      const source = arg ?? fail("run needs a file of steps, or - to read them from stdin")
+
+      return runSteps(
+        readFileSync(source === "-" ? 0 : source, "utf8"),
+        (step) => main([...step, "--run", run.id]),
+        () => captureFailure(run),
+      )
+    }
+
     case "seeded": {
       const services = run.services ?? fail("seeded requires a demo launched with --demo")
 
@@ -1405,7 +1497,26 @@ const main = async () => {
   if (command === "trace") return trace(run, Number(values.seconds), values.out)
 
   if (command === "wait") {
-    return waitForText(run, values.text ?? fail("wait needs --text"), Number(values.timeout))
+    const { role, name, text } = values
+    const timeout = Number(values.timeout)
+
+    if (role && name) {
+      await waitFor(run, timeout, async (page) => {
+        const { id, missing } = await lookUp(page, role, name)
+
+        return { found: id !== undefined, missing }
+      })
+
+      return console.log(`Found ${role} "${name}"`)
+    }
+
+    if (role || name || !text) return fail("wait needs --text, or --role and --name")
+    await waitFor(run, timeout, async (page) => ({
+      found: await showsText(page, text),
+      missing: `"${text}" did not appear`,
+    }))
+
+    return console.log(`Found "${text}"`)
   }
 
   const page = await (values.pane ? openPane(run) : openWindow(run))
@@ -1508,28 +1619,15 @@ const main = async () => {
       }
 
       case "snapshot": {
-        if (!arg) fail("snapshot needs a name")
-        const tree = formatAxTree(await axTree(page))
-        writeFileSync(join(evidenceDir(run), `${arg}.aria.txt`), `${tree}\n`)
+        if (!arg) return fail("snapshot needs a name")
 
-        return console.log(tree)
+        return console.log((await saveSnapshot(run, page, arg)).tree)
       }
 
       case "screenshot": {
-        if (!arg) fail("screenshot needs a name")
+        if (!arg) return fail("screenshot needs a name")
 
-        const { data } = await page.send(
-          "Page.captureScreenshot",
-          Schema.Struct({ data: Schema.String }),
-          {
-            format: "png",
-          },
-        )
-
-        const file = join(evidenceDir(run), `${arg}.png`)
-        writeFileSync(file, Buffer.from(data, "base64"))
-
-        return console.log(file)
+        return console.log(await saveScreenshot(run, page, arg))
       }
 
       case "click": {
@@ -1635,4 +1733,7 @@ const main = async () => {
   }
 }
 
-await main().catch((error) => fail(Predicate.isError(error) ? error.message : String(error)))
+await main(process.argv.slice(2)).catch((error) => {
+  console.error(`glass-verify: ${Predicate.isError(error) ? error.message : String(error)}`)
+  process.exit(1)
+})

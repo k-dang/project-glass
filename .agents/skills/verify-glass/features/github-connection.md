@@ -34,7 +34,7 @@ Preconditions:
 ## Gotchas
 
 - The status checks once at startup. To see a different starting state, launch a new run; to see a change mid-run, use Try again.
-- Until its menu is open, the status lives only in the avatar button's accessible name, so `wait --text` can't see it; assert on the button in a snapshot, and snapshot again if it still reads "Connecting to GitHub…".
+- Until its menu is open, the status lives only in the avatar button's accessible name, so `wait --text` can't see it; use `wait --role button --name "@octocat · via GH_TOKEN"`, with the login and source you expect.
 - A real-GitHub run uses whatever credential your shell has. Unset `GH_TOKEN`/`GITHUB_TOKEN` to prove the `gh` path, and say which source the proof used.
 - With `--github fake` the source label is always `GH_TOKEN` (the dummy token); `GITHUB_TOKEN` precedence needs a real run with only that variable set.
 - `--no-credentials` combined with `--github fake` still has no token, so the fake is never called.

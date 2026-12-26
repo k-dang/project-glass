@@ -31,15 +31,19 @@ Save the run ID. Pass `--run <id>` to each command when several runs exist. Only
 Use the window for the entire user action. Never call `window.glass` or the backend to create the state you're verifying. For example, starting on Dashboard with no PR open, inspect the snapshot before choosing Reviews.
 
 ```sh
-node $V snapshot before
-node $V screenshot before
-node $V click --role link --name Reviews
-node $V wait --text "My PRs"
-node $V snapshot after
-node $V screenshot after
+node $V run - <<'STEPS'
+snapshot before
+screenshot before
+click --role link --name Reviews
+wait --text "My PRs"
+snapshot after
+screenshot after
+STEPS
 ```
 
-- Target controls by accessible role and name from the snapshot. Avoid coordinates. After an RPC, wait for the resulting visible text. Match rendered capitalization. Check accessible names in a snapshot.
+`run` stops at the first failed step and saves what the window showed. Prefer it to chaining commands with `;`, where later steps run against the wrong screen. In PowerShell, write the steps to a file and pass its path. Any step also works alone, as `node $V <step>`.
+
+- Target controls by accessible role and name from the snapshot. Avoid coordinates. `click`, `hover` and `type` act at once, so wait for a control that is still loading. After an RPC, wait for the resulting visible text, matching rendered capitalization, or for a control with `wait --role <role> --name <name>`.
 - For a [Browser pane](features/browser-pane.md), add `--pane` to `snapshot`, `click` or `type`. For a folder picker, follow [Linking a Local checkout](references/local-checkout.md).
 - Capture each relevant state and inspect every screenshot. Check layout, copy and selected controls. Snapshots can omit radio and switch state.
 - Confirm side effects in the logs. Use `fake-github.log` for ordinary fake GitHub requests and `services.log` for demo services. Report synthetic results as such. They cannot establish live authentication or model quality.
