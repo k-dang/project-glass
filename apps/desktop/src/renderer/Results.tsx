@@ -23,7 +23,11 @@ import { requestedPaneAtom } from "./sidePanelState"
 import { Pictures, threadReportAtom, verdictOf } from "./Report"
 import { busyThreadsAtom, settledThreadsAtom } from "./standing"
 import { checksLabels, closedLabel, mergedLabel, StatusIcon, type StatusLabel } from "./status"
-import { currentPullRequest, useOpenPullRequest, useThreadPullRequests } from "./ThreadPullRequest"
+import {
+  currentPullRequest,
+  ThreadPullRequestLink,
+  useThreadPullRequests,
+} from "./ThreadPullRequest"
 
 const readMarks = (threadId: string): ReadonlyArray<string> => {
   const saved: unknown = JSON.parse(localStorage.getItem(lookedKey(threadId)) ?? "[]")
@@ -145,17 +149,8 @@ const usePullRequestLook = (threadId: string) => {
   return { pullRequest, look, attention }
 }
 
-function OpenPullRequest(props: { threadId: string }) {
-  const pullRequest = currentPullRequest(useThreadPullRequests(props.threadId))
-  const open = useOpenPullRequest()
-
-  return (
-    pullRequest !== undefined && (
-      <Button variant="outline" size="xs" onClick={() => open(pullRequest.ref)}>
-        Open PR
-      </Button>
-    )
-  )
+function ResultPullRequest(props: { threadId: string }) {
+  return <ThreadPullRequestLink pullRequests={useThreadPullRequests(props.threadId)} onResult />
 }
 
 function LooksGood(props: { onLooked: () => void }) {
@@ -363,7 +358,7 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
       )}
       <FailingChecks threadId={thread.id} />
       <div className="flex flex-wrap items-center gap-1.5">
-        <OpenPullRequest threadId={thread.id} />
+        <ResultPullRequest threadId={thread.id} />
         {!looked && <LooksGood onLooked={markLooked} />}
       </div>
     </article>
@@ -399,7 +394,7 @@ function Decide(props: { result: ThreadResult }) {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
-        <OpenPullRequest threadId={thread.id} />
+        <ResultPullRequest threadId={thread.id} />
         {looked ? (
           <span className="text-xs text-muted-foreground">You looked at this result</span>
         ) : (
