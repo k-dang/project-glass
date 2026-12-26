@@ -12,6 +12,7 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import { CircleCheck, CircleDashed, CircleDot, MessageSquareText, Pin } from "lucide-react"
 import { type ReactNode, use, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Age } from "./age"
 import { Backend, backendRuntime } from "./backend"
 import { IssueLinks } from "./glassLinks"
@@ -395,55 +396,59 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
     </span>
   )
 
-  if (looked && !unfolded)
-    return (
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
-        <span className="shrink-0">Looked at</span>
-        {title}
-        <Button variant="link" size="xs" className="px-0" onClick={() => setUnfolded(true)}>
-          Show result
-        </Button>
-      </div>
-    )
+  const open = !looked || unfolded
 
   return (
-    <article
-      aria-label={`Result of ${thread.name}`}
-      className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
-    >
-      <header className="flex items-center gap-2">
-        <verdict.icon
-          aria-hidden
-          className={cn("size-4 shrink-0", verdict.warns ? "text-modified" : "text-added")}
-        />
-        {title}
-        {Predicate.isTagged(report, "Written") && (
-          <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-            {report.outdated && <span className="text-modified">Outdated · </span>}
-            <Age at={report.report.writtenAt} className="" />
-          </span>
-        )}
-      </header>
-      {Predicate.isTagged(report, "Written") ? (
-        <ResultBody thread={thread} report={report.report} />
-      ) : (
-        <p className="text-pretty text-muted-foreground">
-          The agent changed files without writing a Report.
-        </p>
-      )}
-      <FailingChecks threadId={thread.id} />
-      <div className="flex flex-wrap items-center gap-1.5">
-        <OpenPullRequest threadId={thread.id} />
-        {looked ? (
-          <Button variant="outline" size="xs" onClick={() => setUnfolded(false)}>
-            Hide result
-          </Button>
+    <Collapsible open={open} onOpenChange={setUnfolded}>
+      <CollapsibleContent
+        render={<article />}
+        aria-label={`Result of ${thread.name}`}
+        className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
+      >
+        <header className="flex items-center gap-2">
+          <verdict.icon
+            aria-hidden
+            className={cn("size-4 shrink-0", verdict.warns ? "text-modified" : "text-added")}
+          />
+          {title}
+          {Predicate.isTagged(report, "Written") && (
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+              {report.outdated && <span className="text-modified">Outdated · </span>}
+              <Age at={report.report.writtenAt} className="" />
+            </span>
+          )}
+        </header>
+        {Predicate.isTagged(report, "Written") ? (
+          <ResultBody thread={thread} report={report.report} />
         ) : (
-          <LooksGood onLooked={markLooked} />
+          <p className="text-pretty text-muted-foreground">
+            The agent changed files without writing a Report.
+          </p>
         )}
-      </div>
-    </article>
+        <FailingChecks threadId={thread.id} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <OpenPullRequest threadId={thread.id} />
+          {looked ? (
+            <CollapsibleTrigger render={<Button variant="outline" size="xs" />}>
+              Hide result
+            </CollapsibleTrigger>
+          ) : (
+            <LooksGood onLooked={markLooked} />
+          )}
+        </div>
+      </CollapsibleContent>
+      {/* Below the card: above it, hiding the card scrolls this line out of view. */}
+      {!open && (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
+          <span className="shrink-0">Looked at</span>
+          {title}
+          <CollapsibleTrigger render={<Button variant="link" size="xs" className="px-0" />}>
+            Show result
+          </CollapsibleTrigger>
+        </div>
+      )}
+    </Collapsible>
   )
 }
 

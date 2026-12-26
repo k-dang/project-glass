@@ -162,6 +162,7 @@ it("lists results to look at on the Lead's Home until the user says one looks go
   await user.click(chat.getByRole("button", { name: "Hide result" }))
   expect(chat.queryByRole("article")).toBeNull()
   expect(chat.getByText("Looked at")).toBeTruthy()
+  expect(document.activeElement).toBe(chat.getByRole("button", { name: "Show result" }))
 })
 
 it("asks the Lead to cover the gaps a Report left", async () => {
