@@ -55,21 +55,16 @@ const watch = (workspace: PullRequestWorkspace, shown: Atom.Atom<boolean>) =>
     })
     .pipe(Atom.setIdleTTL(0))
 
-interface DescriptionSave {
-  readonly over: DateTime.Utc
-  readonly saved: SavedDescription
-}
-
-export const descriptionSaveAtom = Atom.family((_pullRequestId: string) =>
-  Atom.make<DescriptionSave | null>(null).pipe(Atom.keepAlive),
+export const savedDescriptionAtom = Atom.family((_pullRequestId: string) =>
+  Atom.make<SavedDescription | null>(null).pipe(Atom.keepAlive),
 )
 
 const withSavedDescription = (
   { pullRequest, updatedAt }: PullRequestWorkspace,
-  save: DescriptionSave | null,
+  saved: SavedDescription | null,
 ) =>
-  save !== null && DateTime.isLessThanOrEqualTo(updatedAt, save.over)
-    ? withDescription(pullRequest, save.saved)
+  saved !== null && DateTime.isLessThanOrEqualTo(updatedAt, saved.updatedAt)
+    ? withDescription(pullRequest, saved)
     : pullRequest
 
 const empty = Atom.make(AsyncResult.initial())
@@ -89,15 +84,15 @@ export function useLivePullRequest(workspace: PullRequestWorkspace | null) {
   const latest = Option.getOrNull(AsyncResult.value(useAtomValue(statusAtom)))
   const status = latest?.status
 
-  const descriptionSave = useAtomValue(descriptionSaveAtom(workspace?.pullRequest.id ?? ""))
+  const savedDescription = useAtomValue(savedDescriptionAtom(workspace?.pullRequest.id ?? ""))
 
   const pullRequest = useMemo(() => {
     if (workspace === null) return null
 
-    const loaded = withSavedDescription(workspace, descriptionSave)
+    const loaded = withSavedDescription(workspace, savedDescription)
 
     return status == null ? loaded : withStatus(loaded, status)
-  }, [workspace, status, descriptionSave])
+  }, [workspace, status, savedDescription])
 
   return { pullRequest, changed: latest?.changed ?? false }
 }

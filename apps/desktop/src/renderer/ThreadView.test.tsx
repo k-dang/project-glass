@@ -1072,13 +1072,37 @@ it("edits the PR's description from the pane, keeping the text while you look at
   const pullRequest = await call(() => fakePullRequest())
   pullRequest.describe("Theirs")
   await user.click(pane.getByRole("button", { name: /^Save/ }))
-  await pane.findByText("The description changed on GitHub")
+  await pane.findByText(/^The description changed on GitHub/)
+  expect(pane.getByText("Theirs")).toBeTruthy()
   expect(pullRequest.body).toBe("Theirs")
 
   await user.click(pane.getByRole("button", { name: "Replace it" }))
   await waitFor(() => expect(pane.queryByRole("textbox", { name: "Description" })).toBeNull())
   expect(pane.getByText("Mine")).toBeTruthy()
   expect(pullRequest.body).toBe("Mine")
+})
+
+it("shows a saved description before the reload after it answers", async () => {
+  const loads: Array<HeldCall<"LoadPullRequest">> = []
+
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting({ body: "Old", bodyHtml: "<p>Old</p>" }), filedPullRequest),
+    handlers: { LoadPullRequest: hold(loads) },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = within(await screen.findByRole("tabpanel", { name: /^#\d+$/ }))
+  const firstLoad = await next(loads)
+  firstLoad.proceed()
+  await user.click(await pane.findByRole("button", { name: "Edit description" }))
+  const field = pane.getByRole("textbox", { name: "Description" })
+  await user.clear(field)
+  await user.type(field, "New")
+  await user.click(pane.getByRole("button", { name: /^Save/ }))
+
+  await next(loads)
+  expect(await pane.findByText("New")).toBeTruthy()
+  expect(pane.queryByText("Old")).toBeNull()
 })
 
 it("offers no description edit when GitHub wouldn't let you", async () => {

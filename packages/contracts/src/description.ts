@@ -4,6 +4,7 @@ import { ConnectionError } from "./connection"
 export class SavedDescription extends Schema.Class<SavedDescription>("SavedDescription")({
   description: Schema.String,
   descriptionHtml: Schema.String,
+  updatedAt: Schema.DateTimeUtcFromString,
 }) {}
 
 export class DescriptionChanged extends Schema.TaggedError<DescriptionChanged>()(

@@ -1287,6 +1287,7 @@ export class GitHubClient extends Context.Service<
         return new SavedDescription({
           description: updated.body,
           descriptionHtml: updated.bodyHTML,
+          updatedAt: updated.updatedAt,
         })
       })
 

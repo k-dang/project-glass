@@ -87,9 +87,12 @@ export const withStatus = (pullRequest: PullRequest, status: PullRequestStatus) 
   // oxlint-disable-next-line typescript/no-misused-spread -- PullRequest is its own fields plus PullRequestStatus's.
   new PullRequest({ ...pullRequest, ...status })
 
-export const withDescription = (pullRequest: PullRequest, saved: SavedDescription) =>
-  // oxlint-disable-next-line typescript/no-misused-spread -- SavedDescription's fields are PullRequest's own.
-  new PullRequest({ ...pullRequest, ...saved })
+export const withDescription = (
+  pullRequest: PullRequest,
+  { description, descriptionHtml }: SavedDescription,
+) =>
+  // oxlint-disable-next-line typescript/no-misused-spread -- PullRequest's own fields, two of them replaced.
+  new PullRequest({ ...pullRequest, description, descriptionHtml })
 
 export const ChangeType = Schema.Literals(["added", "modified", "deleted", "renamed"])
 

@@ -109,8 +109,7 @@ export const describeError = (error: BackendError): Problem =>
       }),
       DescriptionChanged: () => ({
         title: "The description changed on GitHub",
-        detail:
-          "Someone changed it after you opened it. Replace it with yours, or cancel to see theirs.",
+        detail: "Someone changed it after you opened it.",
       }),
       DescriptionRejected: ({ message }) => ({
         title: "GitHub didn't save the description",

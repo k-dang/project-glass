@@ -1,10 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import {
-  DescriptionChanged,
-  DescriptionRejected,
-  PullRequestRef,
-  SavedDescription,
-} from "@glass/contracts"
+import { DescriptionChanged, DescriptionRejected, PullRequestRef } from "@glass/contracts"
 import { Effect } from "effect"
 import { startSignedInBackend } from "../../test/harness"
 
@@ -20,12 +15,18 @@ describe("Updating a PR's description", () => {
       const { github, client } = yield* startSignedInBackend
       const pr = github.seedPullRequest(seed)
       const change = { pullRequestId: pr.id, previous: "Old", description: "New" }
-      const expected = new SavedDescription({ description: "New", descriptionHtml: "<p>New</p>" })
 
-      assert.deepStrictEqual(yield* client.UpdatePullRequestDescription(change), expected)
-      assert.deepStrictEqual(yield* client.UpdatePullRequestDescription(change), expected)
+      yield* client.UpdatePullRequestDescription(change)
+      const saved = yield* client.UpdatePullRequestDescription(change)
 
-      const { pullRequest } = yield* client.LoadPullRequest({ pullRequest: new PullRequestRef(pr) })
+      const { pullRequest, updatedAt } = yield* client.LoadPullRequest({
+        pullRequest: new PullRequestRef(pr),
+      })
+
+      assert.deepStrictEqual(
+        [saved.description, saved.descriptionHtml, saved.updatedAt],
+        ["New", "<p>New</p>", updatedAt],
+      )
       assert.strictEqual(pullRequest.description, "New")
     }),
   )
