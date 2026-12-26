@@ -14,7 +14,7 @@ import { Socket } from "effect/socket"
 import { mkdtemp, realpath } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, vi } from "vite-plus/test"
+import { vi } from "vite-plus/test"
 import { useMigratedDatabase } from "./useMigratedDatabase"
 import { connectRpcClient } from "../src/rpcSocket"
 import { GlassToolRelay } from "../src/mcp/GlassToolRelay"
@@ -41,8 +41,6 @@ export const isolatedHome = Effect.acquireRelease(
   Effect.promise(() => mkdtemp(join(tmpdir(), "glass-test-")).then((made) => realpath(made))),
   (directory) => Effect.promise(() => removeGlassHome(directory)),
 )
-
-afterEach(() => vi.unstubAllEnvs())
 
 export const startBackend = Effect.fnUntraced(function* (
   env: Record<string, string>,

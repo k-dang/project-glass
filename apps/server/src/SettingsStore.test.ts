@@ -114,7 +114,7 @@ describe("settings file", () => {
         Layer.unwrap(
           Effect.map(isolatedHome, (home) =>
             SettingsStore.layer.pipe(
-              Layer.provide(testConfig({ GLASS_TOKEN: "test", GLASS_HOME: home })),
+              Layer.provide(testConfig({ GLASS_TOKEN: "settings-test-token", GLASS_HOME: home })),
               Layer.provide(NodeServices.layer),
             ),
           ),

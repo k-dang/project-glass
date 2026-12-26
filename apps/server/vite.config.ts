@@ -92,6 +92,8 @@ export default defineConfig({
   plugins: [piExtensionSources],
   test: {
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
+    isolate: false,
+    unstubEnvs: true,
     testTimeout: 30_000,
     ...workerCap,
     sequence: { shuffle: true },
