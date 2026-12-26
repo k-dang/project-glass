@@ -7,7 +7,27 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk"
-import { type Cause, Deferred, Effect, Fiber, Predicate, Queue, Redacted, Stream } from "effect"
+import {
+  applyTranscriptUpdate,
+  BackgroundReplyPart,
+  emptyTranscript,
+  SteerPart,
+  TextPart,
+  TurnDone,
+  type TurnPart,
+  TurnStopped,
+} from "@glass/contracts"
+import {
+  type Cause,
+  DateTime,
+  Deferred,
+  Effect,
+  Fiber,
+  Predicate,
+  Queue,
+  Redacted,
+  Stream,
+} from "effect"
 import { eventually } from "../../test/eventually"
 import { sdkMessage } from "../../test/sdkMessage"
 import { claudeAdapter, type ClaudeQuery } from "./claudeAdapter"
@@ -321,6 +341,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
     session,
     events,
     cancelled,
+    sentUuid,
     ask: (id: string) =>
       Effect.promise(
         async () =>
@@ -514,6 +535,331 @@ it.live("adds a model's version to its name only when the name lacks one and its
       listed.map(([, , expected]) => expected),
     )
   }),
+)
+
+const taskStarts = (id: string, type: string, fields: Parameters<typeof sdkMessage>[0] = {}) =>
+  system("task_started", { task_id: id, task_type: type, description: `Work ${id}`, ...fields })
+
+const taskFinishes = (id: string, status = "completed") =>
+  system("task_notification", { task_id: id, status })
+
+const causesOf = (events: ReadonlyArray<HostEvent>) =>
+  events.flatMap((event) =>
+    Predicate.isTagged(event, "TurnStarted") &&
+    Predicate.isTagged(event.context, "BackgroundWorkEnded")
+      ? event.context.work.map(({ description }) => description)
+      : [],
+  )
+
+it.live("lists only the main agent's own background work as what woke it", () =>
+  Effect.gen(function* () {
+    const turn = yield* stoppableTurn()
+    const subagents = { parent_task_id: "agent" }
+
+    yield* turn.send(
+      [
+        taskStarts("agent", "local_agent", { is_backgrounded: true }),
+        taskStarts("command", "local_bash", { is_backgrounded: true }),
+        taskStarts("stopped", "local_bash", { is_backgrounded: true }),
+        doneResult,
+        taskStarts("foreground", "local_bash", { ...subagents, is_backgrounded: false }),
+        taskStarts("background", "local_bash", { ...subagents, is_backgrounded: true }),
+        taskStarts("nested", "local_agent", { ...subagents, is_backgrounded: true }),
+        ...["foreground", "background", "nested"].map((id) => taskFinishes(id)),
+        taskFinishes("stopped", "stopped"),
+        taskFinishes("agent"),
+        taskFinishes("command", "failed"),
+        replies,
+      ],
+      ["TurnEnded", "TurnStarted"],
+    )
+
+    assert.deepStrictEqual(causesOf(turn.events), ["subagent: Work agent", "Work command"])
+  }).pipe(Effect.scoped),
+)
+
+const says = (text: string) => [
+  sdkMessage({
+    type: "stream_event",
+    parent_tool_use_id: null,
+    event: { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+  }),
+  sdkMessage({
+    type: "stream_event",
+    parent_tool_use_id: null,
+    event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
+  }),
+]
+
+const runStarts = (...uuids: ReadonlyArray<string>) => system("init", { user_message_uuids: uuids })
+
+const runEnds = (fields: Parameters<typeof sdkMessage>[0]) =>
+  sdkMessage({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    num_turns: 1,
+    result: "",
+    ...fields,
+  })
+
+const wakeEnds = (fields: Parameters<typeof sdkMessage>[0] = {}) =>
+  runEnds({ origin: { kind: "task-notification" }, ...fields })
+
+const wakeReplies = [replies, ...says("PONG")]
+
+const messageDuringWake = Effect.fnUntraced(function* (stampsAnswers: boolean) {
+  const turn = yield* stoppableTurn()
+
+  yield* turn.send(
+    [
+      ...(stampsAnswers ? [runStarts("prompt-1")] : []),
+      taskStarts("command", "local_bash", { is_backgrounded: true }),
+      doneResult,
+      taskFinishes("command"),
+    ],
+    ["TurnEnded"],
+  )
+  yield* turn.session.startTurn("turn-2", delivered("Say PROMPTED"))
+
+  return {
+    ...turn,
+    message: yield* turn.sentUuid,
+    second: () =>
+      turn.events.reduce(applyTranscriptUpdate, {
+        ...emptyTranscript,
+        turns: [
+          {
+            id: "turn-2",
+            message: "Say PROMPTED",
+            images: [],
+            context: null,
+            feedback: [],
+            sentAt: DateTime.makeUnsafe(0),
+            ended: null,
+            parts: [],
+          },
+        ],
+      }).turns[0],
+  }
+})
+
+const pong = TextPart.make({ text: "PONG" })
+
+const prompted = TextPart.make({ text: "PROMPTED" })
+
+const backgroundReply = (
+  partCount: number,
+  { of = "command", failure = null }: { of?: string; failure?: string | null } = {},
+) =>
+  BackgroundReplyPart.make({
+    partCount,
+    work: [{ kind: "command", description: `Work ${of}`, outcome: "completed" }],
+    failure,
+  })
+
+it.live("keeps a resumed session's report of lost background work from ending the Turn", () =>
+  Effect.gen(function* () {
+    const turn = yield* stoppableTurn()
+
+    yield* turn.send(
+      [
+        taskFinishes("lost", "stopped"),
+        wakeEnds({ num_turns: 0 }),
+        replies,
+        doneResult,
+        sessionIdle,
+      ],
+      ["TurnEnded"],
+    )
+  }).pipe(Effect.scoped),
+)
+
+it.live.each<{
+  readonly when: string
+  readonly sent: (message: string) => ReadonlyArray<SDKMessage>
+  readonly parts: ReadonlyArray<TurnPart>
+}>([
+  {
+    when: "its own run follows the wake's",
+    sent: (message) => [
+      ...wakeReplies,
+      wakeEnds(),
+      runStarts(message),
+      replies,
+      ...says("PROMPTED"),
+      runEnds({ user_message_uuids: [message] }),
+    ],
+    parts: [pong, backgroundReply(1), prompted],
+  },
+  {
+    when: "the wake's run took it in",
+    sent: (message) => [
+      ...wakeReplies,
+      runStarts(message),
+      replies,
+      ...says("PROMPTED"),
+      wakeEnds({ user_message_uuids: [message] }),
+    ],
+    parts: [pong, backgroundReply(1), prompted],
+  },
+  {
+    when: "the wake failed",
+    sent: (message) => [
+      wakeEnds({ is_error: true, result: "overloaded" }),
+      runStarts(message),
+      ...says("PROMPTED"),
+      runEnds({ user_message_uuids: [message] }),
+    ],
+    parts: [
+      backgroundReply(0, { failure: "Claude Code stopped with an error: overloaded" }),
+      prompted,
+    ],
+  },
+  {
+    when: "a second wake that fails comes first too",
+    sent: (message) => [
+      taskStarts("later", "local_bash", { is_backgrounded: true }),
+      ...wakeReplies,
+      taskFinishes("later"),
+      wakeEnds(),
+      ...says("AGAIN"),
+      wakeEnds({ is_error: true, result: "overloaded" }),
+      runStarts(message),
+      ...says("PROMPTED"),
+      runEnds({ user_message_uuids: [message] }),
+    ],
+    parts: [
+      pong,
+      backgroundReply(1),
+      TextPart.make({ text: "AGAIN" }),
+      backgroundReply(1, {
+        of: "later",
+        failure: "Claude Code stopped with an error: overloaded",
+      }),
+      prompted,
+    ],
+  },
+  {
+    when: "Claude Code goes idle without answering it",
+    sent: () => [...wakeReplies, wakeEnds(), sessionIdle],
+    parts: [pong, backgroundReply(1)],
+  },
+])("ends a message's Turn once when $when", ({ sent, parts }) =>
+  Effect.gen(function* () {
+    const turn = yield* messageDuringWake(true)
+
+    yield* turn.send([...sent(turn.message), taskRuns("local_bash")], ["TurnEnded", "1 running"])
+
+    assert.deepStrictEqual(turn.second()?.parts, parts)
+    assert.deepStrictEqual(turn.second()?.ended?.ending, TurnDone.make({}))
+  }).pipe(Effect.scoped),
+)
+
+it.live("ends a message's Turn on the wake's result when the session never stamped an answer", () =>
+  Effect.gen(function* () {
+    const turn = yield* messageDuringWake(false)
+
+    yield* turn.send([...wakeReplies, wakeEnds()], ["TurnEnded"])
+  }).pipe(Effect.scoped),
+)
+
+it.live("shows a Steer sent during the wake after the wake's reply", () =>
+  Effect.gen(function* () {
+    const turn = yield* messageDuringWake(true)
+    const steer = yield* turn.steer("Say STEERED")
+
+    yield* turn.send(
+      [
+        ...wakeReplies,
+        wakeEnds(),
+        runStarts(turn.message, steer),
+        ...says("PROMPTED"),
+        runEnds({ user_message_uuids: [turn.message, steer] }),
+      ],
+      ["TurnEnded"],
+    )
+
+    assert.deepStrictEqual(turn.second()?.parts, [
+      pong,
+      backgroundReply(1),
+      SteerPart.make({ message: "Say STEERED", images: [], context: null }),
+      prompted,
+    ])
+  }).pipe(Effect.scoped),
+)
+
+it.live("waits for the message's own run when the wake took in only a Steer", () =>
+  Effect.gen(function* () {
+    const turn = yield* messageDuringWake(true)
+    const steer = yield* turn.steer("Say STEERED")
+
+    yield* turn.send(
+      [
+        ...wakeReplies,
+        runStarts(steer),
+        ...says("STEERED"),
+        wakeEnds({ user_message_uuids: [steer] }),
+        runStarts(turn.message),
+        ...says("PROMPTED"),
+        runEnds({ user_message_uuids: [turn.message] }),
+        taskRuns("local_bash"),
+      ],
+      ["TurnEnded", "1 running"],
+    )
+
+    assert.deepStrictEqual(turn.second()?.parts, [
+      pong,
+      backgroundReply(1),
+      SteerPart.make({ message: "Say STEERED", images: [], context: null }),
+      TextPart.make({ text: "STEERED" }),
+      prompted,
+    ])
+  }).pipe(Effect.scoped),
+)
+
+it.live.each<{
+  readonly when: string
+  readonly before: ReadonlyArray<SDKMessage>
+  readonly last: SDKMessage
+}>([
+  {
+    when: "the wake's interrupted result",
+    before: wakeReplies,
+    last: wakeEnds({ is_error: true }),
+  },
+  {
+    when: "idle, when the wake's run was over",
+    before: [...wakeReplies, wakeEnds()],
+    last: sessionIdle,
+  },
+  {
+    when: "idle, after a report of lost work",
+    before: [wakeEnds({ num_turns: 0 })],
+    last: sessionIdle,
+  },
+])("ends a message's Turn stopped during the wake on $when", ({ before, last }) =>
+  Effect.gen(function* () {
+    const turn = yield* messageDuringWake(true)
+
+    yield* turn.send(before, [])
+    yield* turn.session.stopTurn("turn-2")
+    yield* turn.send([last], ["TurnEnded"])
+
+    assert.deepStrictEqual(turn.second()?.ended?.ending, TurnStopped.make({}))
+  }).pipe(Effect.scoped),
+)
+
+it.live("fails a message's Turn when Claude Code exits after the wake's result", () =>
+  Effect.gen(function* () {
+    const turn = yield* messageDuringWake(true)
+
+    yield* turn.send([...wakeReplies, wakeEnds()], [])
+    yield* turn.exit
+    yield* turn.send([], ["TurnEnded"])
+
+    assert.isTrue(Predicate.isTagged(turn.second()?.ended?.ending, "Failed"))
+  }).pipe(Effect.scoped),
 )
 
 it.live("awaits a Turn from when the last background task ends until its Turn ends", () =>

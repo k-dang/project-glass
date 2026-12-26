@@ -75,6 +75,7 @@ it("reports the work a notification ends and stops showing it", () => {
   assert.deepStrictEqual(tracked.ended, {
     work: { kind: "subagent", description: "Explore: Trace it", outcome: "stopped" },
     toolCallId: "toolu_1",
+    wakesMainAgent: true,
   })
   assert.deepStrictEqual(
     backgroundActivity(tracked.tasks).backgroundTasks.map(({ taskId }) => taskId),

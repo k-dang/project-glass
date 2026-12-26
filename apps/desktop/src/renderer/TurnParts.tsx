@@ -55,6 +55,7 @@ import {
 } from "./ThreadFiles"
 import { Visualization } from "./Visualization"
 import { PlanInChat, plannedIssueOf } from "./Plan"
+import { BackgroundReply } from "./BackgroundWorkEnded"
 import {
   BackgroundToolCalls,
   callStatus,
@@ -127,7 +128,22 @@ const nestParts = (parts: ReadonlyArray<TurnPart>): ReadonlyArray<NestedPart> =>
       return [{ part, index, nested: id !== null && byParent.has(id) ? under(id) : NOTHING_NESTED }]
     })
 
-  return under(null)
+  const items: Array<NestedPart> = []
+
+  for (const item of under(null)) {
+    const { part, index } = item
+
+    if (!Predicate.isTagged(part, "BackgroundReply")) {
+      items.push(item)
+      continue
+    }
+
+    const before = items.filter((other) => other.index < index - part.partCount).length
+
+    items.push({ ...item, nested: items.splice(before) })
+  }
+
+  return items
 }
 
 type GroupKind = "steps" | "subagents"
@@ -246,16 +262,21 @@ export const useIsShown = () => {
 
 export function TurnParts(props: { parts: ReadonlyArray<TurnPart>; streaming?: boolean }) {
   const [streamingAtMount] = useState(props.streaming ?? false)
+
+  return <GroupedParts items={nestParts(props.parts)} streaming={streamingAtMount} />
+}
+
+function GroupedParts(props: { items: ReadonlyArray<NestedPart>; streaming: boolean }) {
   const kindOf = usePartKind()
 
-  return groupParts(nestParts(props.parts), kindOf).map((run) => {
+  return groupParts(props.items, kindOf).map((run) => {
     const [first, ...rest] = run.kind === null ? [run.item] : run.items
 
     if (run.kind === null || rest.length === 0)
       return (
         <PartView
           key={first.index}
-          streaming={streamingAtMount}
+          streaming={props.streaming}
           part={first.part}
           nested={first.nested}
         />
@@ -556,6 +577,11 @@ export const PartView = memo(
         ToolCall: (call) => <ToolCallPartView call={call} nested={props.nested} />,
         PermissionRequest: (request) => <RequestCard part={request} />,
         Question: (question) => <RequestCard part={question} />,
+        BackgroundReply: ({ work, failure }) => (
+          <BackgroundReply work={work} failure={failure}>
+            <GroupedParts items={props.nested} streaming={false} />
+          </BackgroundReply>
+        ),
       }),
     )
   },

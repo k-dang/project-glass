@@ -136,7 +136,7 @@ it.live("delivers open reviews and skips a resolved conflict after checks pass",
   }),
 )
 
-it.live("tells a Thread every check failing on its PR, though Glass logged only the first", () =>
+it.live("tells a Thread every check failing on its PR", () =>
   Effect.gen(function* () {
     const f = yield* watchedPullRequest
     fail(f.pullRequest, failed("lint"))

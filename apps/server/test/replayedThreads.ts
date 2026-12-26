@@ -56,6 +56,7 @@ const partStates = (part: TurnPart): ReadonlyArray<string> =>
     ],
     PermissionRequest: ({ status }) => [`PermissionRequest ${status}`],
     Question: ({ status }) => [`Question ${status}`],
+    BackgroundReply: () => ["BackgroundReply"],
   })
 
 const turnStates = (turn: Turn): ReadonlyArray<string> => [

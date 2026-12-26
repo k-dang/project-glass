@@ -1,5 +1,6 @@
 import {
   AgentHarness,
+  backgroundReplyText,
   harnessProblem,
   isSettledHarness,
   listValues,
@@ -82,6 +83,7 @@ const turnText = (turn: Turn) => {
         `Question (${status}): ${questions.map((q) => q.question).join(" / ")}`,
       PermissionRequest: ({ toolName, status, inputSummary }) =>
         `Permission (${status}): ${toolName} ${inputSummary}`,
+      BackgroundReply: backgroundReplyText,
     }),
   )
 
