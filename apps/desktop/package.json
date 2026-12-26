@@ -49,6 +49,7 @@
     "effect": "catalog:",
     "electron": "catalog:",
     "electron-builder": "catalog:",
+    "fake-indexeddb": "^6.2.9",
     "github-markdown-css": "catalog:",
     "happy-dom": "catalog:",
     "lucide-react": "catalog:",

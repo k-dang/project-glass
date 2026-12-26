@@ -147,6 +147,7 @@ export class ThreadTurns extends Context.Service<
       threadId: string,
       message: MessageWithContext,
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
+      messageId?: string,
     ) => Effect.Effect<MessageDelivery, RequestWaiting | ThreadError>
     readonly steer: (
       thread: ClaimedThread,
@@ -551,7 +552,8 @@ export class ThreadTurns extends Context.Service<
         threadId: string,
         sent: MessageWithContext,
         feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
-      ) => withThread(threadId, transcripts.startOrQueue(threadId, sent, feedback))
+        messageId?: string,
+      ) => withThread(threadId, transcripts.startOrQueue(threadId, sent, feedback, messageId))
 
       const turns = ThreadTurns.of({
         serve,
@@ -565,10 +567,10 @@ export class ThreadTurns extends Context.Service<
               return yield* effect
             }),
           ),
-        send: Effect.fn("ThreadTurns.send")(function* (threadId, sent, feedback) {
+        send: Effect.fn("ThreadTurns.send")(function* (threadId, sent, feedback, messageId) {
           yield* refuseWhileWaiting(threadId)
 
-          return yield* startOrQueue(threadId, sent, feedback)
+          return yield* startOrQueue(threadId, sent, feedback, messageId)
         }),
         steer: Effect.fn("ThreadTurns.steer")(function* (thread, sent) {
           yield* refuseWhileWaiting(thread.id)

@@ -250,7 +250,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
 
     if (sent.message.trim() === "" && !props.allowEmpty) return Promise.resolve()
 
-    return deliver(props.holdUntilAccepted ? "held" : "cleared", sent, to)
+    return deliver(props.holdUntilAccepted && to === props.send ? "held" : "cleared", sent, to)
   }
 
   const addImages = (files: Iterable<File>) =>

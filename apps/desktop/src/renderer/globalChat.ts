@@ -119,6 +119,7 @@ export const globalChat: ThreadAtoms = {
   loadEarlier: backendRuntime.fn((before: string) =>
     Backend.use((backend) => backend.LoadEarlierGlobalTurns({ before })),
   ),
+  durableSend: false,
   send: backendRuntime.fn((sent: ThreadMessageInput, get) =>
     Backend.use((backend) => backend.SendGlobalMessage(sending(sent, get))),
   ),

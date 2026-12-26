@@ -36,6 +36,7 @@ import {
 } from "react"
 import { Toggle } from "@/components/ui/toggle"
 import { TooltipHint } from "@/components/ui/tooltip"
+import { outbox, outboxProblem } from "./outbox"
 import { backendReachableAtom } from "./backend"
 import { type Action, useActions } from "./actions"
 import { CommandMenu } from "./CommandMenu"
@@ -110,6 +111,7 @@ const ArtifactViewDialog = lazy(() =>
 )
 
 export function AppShell() {
+  useAtomValue(outbox)
   const registry = useContext(RegistryContext)
   const areas = useAreas()
   const navigate = useNavigate()
@@ -322,7 +324,12 @@ function AreaRail(props: {
 }
 
 function Reconnecting() {
-  if (useAtomValue(backendReachableAtom)) return null
+  const reachable = useAtomValue(backendReachableAtom)
+
+  if (useAtomValue(outboxProblem))
+    return <output>Glass couldn’t access pending messages. Reopen Glass to retry.</output>
+
+  if (reachable) return null
 
   return (
     <output className="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-6 py-2 text-sm text-foreground opacity-100 transition-opacity duration-160 ease-out starting:opacity-75 motion-reduce:duration-100 motion-reduce:starting:opacity-95">

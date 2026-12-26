@@ -1,6 +1,7 @@
+import { IDBFactory } from "fake-indexeddb"
 import { cleanup, configure } from "@testing-library/react"
 import { toast } from "@ui-sdk/react/toast"
-import { afterEach } from "vite-plus/test"
+import { afterEach, beforeEach } from "vite-plus/test"
 import { waitLimit } from "../../server/test/until.ts"
 
 configure({
@@ -16,6 +17,11 @@ afterEach(cleanup)
 afterEach(() => toast.dismiss())
 
 Object.assign(window, { glass: { testCopy: false } })
+
+beforeEach(() => {
+  Object.assign(globalThis, { indexedDB: new IDBFactory() })
+  Object.assign(window.glass, { outboxScope: "test" })
+})
 
 if (!("startViewTransition" in document))
   Object.defineProperty(document, "startViewTransition", {

@@ -236,7 +236,10 @@ const createWindow = () => {
       nodeIntegration: false,
       spellcheck: true,
       webviewTag: true,
-      additionalArguments: testCopy ? [TEST_COPY_ARGUMENT] : [],
+      additionalArguments: [
+        `--glass-outbox=${encodeURIComponent(dataDirectory)}`,
+        ...(testCopy ? [TEST_COPY_ARGUMENT] : []),
+      ],
     },
   })
 
