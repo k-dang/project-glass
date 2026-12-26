@@ -32,6 +32,7 @@ import {
   transcriptAtom,
 } from "./threadsArea"
 
+// oxlint-disable-next-line vitest/no-restricted-vi-methods -- The atoms call toast directly, and no Toaster is mounted to show it.
 vi.mock("@/components/ui/toast", () => ({ toast: vi.fn<typeof toast>() }))
 
 const threadOf = (id: string, name: string) => new Thread({ ...threadFields, id, name })

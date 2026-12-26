@@ -1,14 +1,14 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
-import type { TurnEnding } from "@glass/contracts"
-import { Deferred, Effect, Predicate } from "effect"
+import { TurnDone, type TurnEnding } from "@glass/contracts"
+import { Effect, Predicate, Queue } from "effect"
 import { randomUUID } from "node:crypto"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { vi } from "vite-plus/test"
 import { glassToolsBackend } from "../../test/adapterSessions"
 import { bundledPi } from "../../test/demoThread"
-import { fakeModelProvider } from "../../test/fakeModelProvider"
+import { type FakeModelSettings, fakeModelProvider, textOf } from "../../test/fakeModelProvider"
 import { isolatedHome, stubHome } from "../../test/harness"
 import { piAdapter } from "./piAdapter"
 import { PI_QUESTION_TOOL } from "./piQuestionTool"
@@ -22,7 +22,10 @@ const registers = (tool: string) => `export default (pi) => pi.registerTool({
   execute: async () => ({ content: [], details: undefined }),
 })`
 
-const startWithUserExtension = Effect.fnUntraced(function* (source: string) {
+const startWithUserExtension = Effect.fnUntraced(function* (
+  source: string,
+  fake: FakeModelSettings = { output: "ok" },
+) {
   const home = yield* isolatedHome
   stubHome(home)
   vi.stubEnv("PI_OFFLINE", "1")
@@ -30,10 +33,10 @@ const startWithUserExtension = Effect.fnUntraced(function* (source: string) {
   mkdirSync(folder)
   const extension = join(home, "user-extension.js")
   writeFileSync(extension, source)
-  yield* fakeModelProvider(home, { output: "ok" }, { extensions: [extension] })
+  yield* fakeModelProvider(home, fake, { extensions: [extension] })
   const { tools } = yield* glassToolsBackend("pi-stops")
   const adapter = yield* piAdapter(bundledPi)
-  const ending = yield* Deferred.make<TurnEnding>()
+  const endings = yield* Queue.unbounded<TurnEnding>()
 
   const session = yield* adapter.start({
     folder,
@@ -45,12 +48,12 @@ const startWithUserExtension = Effect.fnUntraced(function* (source: string) {
     workingChanged: () => Effect.void,
     report: (event) =>
       (Predicate.isTagged(event, "TurnEnded")
-        ? Deferred.succeed(ending, event.ended.ending)
+        ? Queue.offer(endings, event.ended.ending)
         : Effect.void
       ).pipe(Effect.as(false)),
   })
 
-  return { session, ending: Deferred.await(ending) }
+  return { session, ending: Queue.take(endings) }
 })
 
 it.live("starts pi when the user's settings already load a tool named ask_user", () =>
@@ -94,6 +97,38 @@ it.live("fails a Turn with only the error pi stopped on, not the rest of its out
     const failed = yield* ending
     assert.ok(Predicate.isTagged(failed, "Failed"))
     assert.match(failed.reason, /^pi stopped unexpectedly\. .*: TypeError: no such session$/)
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+)
+
+it.live("keeps Glass's tools when pi reloads its extensions", () =>
+  Effect.gen(function* () {
+    let toolSaid = ""
+
+    const { session, ending } = yield* startWithUserExtension(
+      `export default (pi) =>
+  pi.registerCommand("reload-extensions", { handler: (_args, ctx) => ctx.reload() })`,
+      {
+        reply: ({ messages }) => {
+          const last = messages.at(-1)
+
+          if (last?.role !== "tool")
+            return [{ toolCall: { id: "to-dos", name: "mcp__glass__list_to_dos", arguments: {} } }]
+
+          toolSaid = textOf(last)
+
+          return [{ text: "Done." }]
+        },
+      },
+    )
+
+    yield* session.configure({ model: null, effort: null, permissionMode: "bypassPermissions" })
+
+    for (const message of ["/reload-extensions", "What are my To-dos?"]) {
+      yield* session.startTurn(message, { prompt: message, message, images: [], context: null })
+      assert.deepStrictEqual(yield* ending, TurnDone.make({}))
+    }
+
+    assert.include(toolSaid, "Reply to Sam")
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 )
 

@@ -16,8 +16,10 @@ export const piGlassToolsEnvironment = (access: GlassToolsAccess) => ({
 })
 
 export const piGlassToolsExtension = `
-const url = process.env[${JSON.stringify(URL_VARIABLE)}]
-const bearer = process.env[${JSON.stringify(BEARER_VARIABLE)}]
+const { url, bearer } = (globalThis[Symbol.for("glass.tools")] ??= {
+  url: process.env[${JSON.stringify(URL_VARIABLE)}],
+  bearer: process.env[${JSON.stringify(BEARER_VARIABLE)}],
+})
 delete process.env[${JSON.stringify(URL_VARIABLE)}]
 delete process.env[${JSON.stringify(BEARER_VARIABLE)}]
 

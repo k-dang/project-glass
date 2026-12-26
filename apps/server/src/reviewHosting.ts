@@ -1,5 +1,5 @@
 import { PullRequestRef, Revision, ThreadError } from "@glass/contracts"
-import { Effect, type FileSystem, Option, Schema } from "effect"
+import { Effect, type FileSystem, Option, Schedule, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 import { boundHostCall } from "./hostControl"
 import { ReviewBrief } from "./agentHost/protocol"
@@ -89,9 +89,13 @@ export const reviewThreadHosting = (services: {
     remove: ({ thread, folder }) =>
       checkoutLock.exclusive(
         thread.id,
+        // WARNING: Windows refuses to delete a folder while the agent that was just stopped still exits in it, and Claude's SDK waits up to 7 seconds to kill it.
         fs
           .remove(folder, { recursive: true, force: true })
-          .pipe(stored("remove an Agent review's checkout")),
+          .pipe(
+            Effect.retry({ times: 40, schedule: Schedule.spaced("200 millis") }),
+            stored("remove an Agent review's checkout"),
+          ),
       ),
   }
 

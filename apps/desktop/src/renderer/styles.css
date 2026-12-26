@@ -55,6 +55,8 @@
 [data-theme="glass"] {
   --font-ui: "Geist Variable", sans-serif;
   --font-code: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --diffs-font-family: var(--font-code);
+  --diffs-header-font-family: var(--font-ui);
   --primary-hover: color-mix(in oklab, var(--primary) 80%, transparent);
   --radius: 0.625rem;
   --background: light-dark(oklch(1 0 0), oklch(0.145 0 0));
@@ -145,8 +147,6 @@
 [data-theme="linear"] {
   --font-ui: "Inter Variable", -apple-system, system-ui, sans-serif;
   --font-code: "JetBrains Mono Variable", ui-monospace, monospace;
-  --diffs-font-family: var(--font-code);
-  --diffs-header-font-family: var(--font-ui);
   --radius: 0.5rem;
   --background: light-dark(#fcfcfd, #010102);
   --chrome: light-dark(#f3f3f5, #000000);
@@ -178,8 +178,6 @@
 
 [data-theme="vercel"] {
   --font-code: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --diffs-font-family: var(--font-code);
-  --diffs-header-font-family: var(--font-ui);
   --radius: 0.375rem;
   --background: light-dark(#fafafa, #000000);
   --chrome: light-dark(#f0f0f0, #000000);

@@ -7,6 +7,7 @@ import {
   PullRequestContext,
   type PullRequestRef,
   type RequestAnswer,
+  sameReference,
 } from "@glass/contracts"
 import { Data, type DateTime, Effect, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -20,7 +21,7 @@ import {
 } from "./threadsArea"
 import { Backend, backendRuntime, backendRuntimeOf, watchBackend } from "./backend"
 import type { ThreadAtoms } from "./thread"
-import { openWorkspaceAtom, sameRef } from "./reviewsArea"
+import { openWorkspaceAtom } from "./reviewsArea"
 
 export const globalChatOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
 
@@ -80,7 +81,7 @@ export const capturedContextAtom = Atom.make((get): CapturedContext | null => {
     PullRequest: ({ ref }) => {
       const workspace = Option.getOrNull(AsyncResult.value(get(openWorkspaceAtom)))?.workspace
 
-      return workspace === undefined || !sameRef(workspace.pullRequest.ref, ref)
+      return workspace === undefined || !sameReference(workspace.pullRequest.ref, ref)
         ? null
         : PullRequestContext.make({
             pullRequest: workspace.pullRequest.ref,

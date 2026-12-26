@@ -1,4 +1,10 @@
-import { PullRequestList, PullRequestRef, type PullRequestWorkspace } from "@glass/contracts"
+import {
+  PullRequestList,
+  PullRequestRef,
+  type PullRequestWorkspace,
+  referenceKey,
+  sameReference,
+} from "@glass/contracts"
 import { linkOptions } from "@tanstack/react-router"
 import { Effect, Fiber, Option, Schema, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
@@ -51,12 +57,6 @@ const PullRequestParams = Schema.Struct({
 }).pipe(Schema.decodeTo(PullRequestRef))
 
 export const decodePullRequestParams = Schema.decodeUnknownOption(PullRequestParams)
-
-export const sameRef = (a: PullRequestRef, b: PullRequestRef) =>
-  a.owner === b.owner && a.repo === b.repo && a.number === b.number
-
-const urlOf = (ref: PullRequestRef) =>
-  `https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`
 
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" })
 
@@ -134,34 +134,34 @@ const isFresh = ({ agingSince }: Loaded) =>
 const isShown = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
   const target = registry.get(targetAtom)
 
-  return target !== null && sameRef(target, ref)
+  return target !== null && sameReference(target, ref)
 }
 
 const remember = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef, open: OpenWorkspace) =>
   registry.update(loadedAtom, (loaded) => {
     const target = registry.get(targetAtom)
-    const shown = target === null ? null : urlOf(target)
+    const shown = target === null ? null : referenceKey(target)
 
-    const kept = (url: string, entry: Loaded) =>
-      url !== urlOf(ref) && (url === shown || isFresh(entry))
+    const kept = (key: string, entry: Loaded) =>
+      key !== referenceKey(ref) && (key === shown || isFresh(entry))
 
     const next = new Map(loaded)
 
-    for (const [url, entry] of loaded) {
-      if (kept(url, entry)) continue
+    for (const [key, entry] of loaded) {
+      if (kept(key, entry)) continue
 
       entry.open.feedback.dispose()
 
-      next.delete(url)
+      next.delete(key)
     }
 
-    next.set(urlOf(ref), { open, agingSince: Date.now() })
+    next.set(referenceKey(ref), { open, agingSince: Date.now() })
 
     return next
   })
 
 const recall = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
-  const loaded = registry.get(loadedAtom).get(urlOf(ref))
+  const loaded = registry.get(loadedAtom).get(referenceKey(ref))
 
   return loaded !== undefined && (isShown(registry, ref) || isFresh(loaded))
     ? loaded.open
@@ -231,9 +231,9 @@ const loadShared = (ref: PullRequestRef, registry: AtomRegistry.AtomRegistry) =>
 
     if (recalled !== undefined) return Effect.succeed(recalled)
 
-    const url = urlOf(ref)
+    const key = referenceKey(ref)
     const loading = loadingIn.get(registry) ?? new Map<string, Loading>()
-    const running = loading.get(url)
+    const running = loading.get(key)
 
     loadingIn.set(registry, loading)
 
@@ -243,8 +243,8 @@ const loadShared = (ref: PullRequestRef, registry: AtomRegistry.AtomRegistry) =>
       Effect.forkDetach,
       Effect.tap((started) =>
         Effect.sync(() => {
-          loading.set(url, started)
-          started.addObserver(() => loading.delete(url))
+          loading.set(key, started)
+          started.addObserver(() => loading.delete(key))
         }),
       ),
       Effect.flatMap(Fiber.join),
@@ -261,9 +261,11 @@ const setAgingSince = (
   agingSince: number | null,
 ) =>
   registry.update(loadedAtom, (loaded) => {
-    const entry = loaded.get(urlOf(ref))
+    const entry = loaded.get(referenceKey(ref))
 
-    return entry === undefined ? loaded : new Map(loaded).set(urlOf(ref), { ...entry, agingSince })
+    return entry === undefined
+      ? loaded
+      : new Map(loaded).set(referenceKey(ref), { ...entry, agingSince })
   })
 
 export const preloadAtom = Atom.family((ref: PullRequestRef) =>
@@ -279,14 +281,14 @@ export const preloadAtom = Atom.family((ref: PullRequestRef) =>
 
 const forget = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) =>
   registry.update(loadedAtom, (loaded) => {
-    const entry = loaded.get(urlOf(ref))
+    const entry = loaded.get(referenceKey(ref))
 
     if (entry === undefined) return loaded
 
     entry.open.feedback.dispose()
 
     const next = new Map(loaded)
-    next.delete(urlOf(ref))
+    next.delete(referenceKey(ref))
 
     return next
   })
@@ -361,7 +363,7 @@ export const leftPullRequestRoute = (
   const from = decodePullRequestParams(current.params)
   const to = decodePullRequestParams(next.params)
 
-  return Option.isSome(from) && Option.isSome(to) && !sameRef(from.value, to.value)
+  return Option.isSome(from) && Option.isSome(to) && !sameReference(from.value, to.value)
 }
 
 export const leavesPullRequest = (
@@ -376,7 +378,7 @@ export const leavesPullRequest = (
 
   return (
     next.routeId === "/reviews/$owner/$repo/$number" &&
-    Option.exists(decodePullRequestParams(next.params), (ref) => !sameRef(ref, target))
+    Option.exists(decodePullRequestParams(next.params), (ref) => !sameReference(ref, target))
   )
 }
 

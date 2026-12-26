@@ -54,7 +54,7 @@ import { BackgroundGitHubRequest } from "../github/GitHubRequestPolicy"
 import { FollowedRepositories } from "../FollowedRepositories"
 import { LocalCheckouts } from "../LocalCheckouts"
 
-import { forEveryoneButThreads, forLeads } from "./toolAudience"
+import { forEveryoneButThreads, forLeads, forThreadsAndTheGlobalChat } from "./toolAudience"
 import { callingThreadId, McpCaller, type McpCallerIdentity } from "./McpCredentials"
 
 import { Sandboxes } from "../Sandboxes"
@@ -140,7 +140,7 @@ const ListStartedWork = Tool.make("list_started_work", {
     "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it, and each Thread with its PRs. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
   success: Schema.Struct({ items: Schema.Array(StartedItem) }),
   failure: GlassToolFailure,
-}).annotateMerge(readOnly)
+}).annotateMerge(readOnly.pipe(Context.merge(forThreadsAndTheGlobalChat)))
 
 const TurnSummary = Schema.Struct({
   message: Schema.String,

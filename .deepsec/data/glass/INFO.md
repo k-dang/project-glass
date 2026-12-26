@@ -3,7 +3,7 @@
 ## What this codebase does
 
 Glass is a single-user Electron desktop app for reviewing GitHub pull requests and running coding
-agents (Claude Code via the Claude Agent SDK, and pi). `apps/desktop` is Electron main, preload and
+agents (Claude Code via the Claude Agent SDK, Codex, and pi). `apps/desktop` is Electron main, preload and
 a React renderer; `apps/server` is an Effect 4 backend in a `utilityProcess` serving Effect RPC over
 WebSocket on `127.0.0.1`, with SQLite at `~/.project-glass/glass.db`. Agents run in an agent host
 (a small Node server) either as a local child process or inside a remote Sandbox from a provider
@@ -12,8 +12,10 @@ agent logins are the crown jewels.
 
 ## Auth shape
 
-- `RendererAccess` (`access.ts`): every renderer HTTP/WS request must carry the per-launch secret in
-  the `token` query param (`TOKEN_PARAM`) and an allowed `Origin`. Compared with `timingSafeSameSecret`.
+- `OwnerAccess` (`access.ts`): every renderer HTTP/WS request must carry the per-launch secret in
+  the `token` query param (`TOKEN_PARAM`), and its `Origin`, if it sends one, must be the renderer's.
+  Without an `Origin`, the RPC path also takes the `CliAccess` bearer, which Glass publishes to a file
+  in its data folder for the command line. Both are compared with `timingSafeSameSecret`.
 - `McpCredentials` / `McpCaller`: the backend's MCP endpoint takes per-caller bearers from `mintBearer`.
   Callers are `GlobalChatCaller`, `ThreadCaller` or `OutsideAgentCaller`; tools read identity from
   `McpCaller.current`, never from arguments.
@@ -33,8 +35,9 @@ Agent reviews intentionally get an unconfined shell (accepted risk), so don't re
 
 ## Project-specific patterns to flag
 
-- A loopback HTTP/WS route, MCP route, or CDP relay path that skips `RendererAccess`, `RequireToken`
-  or bearer authentication, or that trusts a thread/session id from the request body.
+- A loopback HTTP/WS route, MCP route, or the Sandbox Browser pane tunnel (`sandboxTunnelHttp.ts`,
+  ADR 0023) that skips `OwnerAccess`, `RequireToken` or bearer authentication, or that trusts a
+  thread/session id from the request body.
 - A Glass tool letting a Sandbox Thread act on a local Thread or the Global chat, or a tool
   offered to a wider audience than it names (`mcp/toolAudience.ts`).
 - Anything that could leak the per-launch token: logging URLs, unredacted spans, putting it in a
@@ -51,8 +54,8 @@ Agent reviews intentionally get an unconfined shell (accepted risk), so don't re
   `sql.unsafe` (migrations only) interpolates raw text.
 - `insecure-crypto` "weak cipher" hits on `DESC` in SQL `ORDER BY` clauses.
 - `missing-await` inside `Effect.gen`: effects are sequenced with `yield*`, not `await`.
-- `examples/` (a fake Sandbox provider), `apps/server/test`, `*.test.ts`, recordings, and the
+- `examples/fake-sandboxes`, `apps/server/test`, `*.test.ts`, recordings, and the
   `dev:fake` fake GitHub are fixtures, not shipped attack surface.
 - The standalone backend's `GLASS_TOKEN=secret` in the README is a local dev example.
-- Sandbox Threads may read local Threads' transcripts, To-dos, the Inbox and Activity through Glass
-  tools. Only acting on local Threads (creating, messaging, starting work) is refused.
+- Sandbox Threads may list local Threads and read their transcripts through Glass tools. Only acting
+  on local Threads (creating, messaging, starting work) is refused.

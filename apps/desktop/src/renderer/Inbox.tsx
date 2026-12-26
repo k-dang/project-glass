@@ -1,10 +1,10 @@
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
+import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import type { InboxItem } from "@glass/contracts"
 import { cn } from "cn"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Listbox, ListboxItem, ListboxItemIcon } from "@ui-sdk/react/listbox"
 import { ChevronLeft, ChevronRight, Inbox as InboxIcon } from "lucide-react"
-import { type ReactNode, useState, useRef, useLayoutEffect } from "react"
+import { type ReactNode, useRef, useLayoutEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { InboxHeadingCount } from "./InboxCount"
 import { AnswerDraftsContext } from "./answerDraft"
@@ -17,6 +17,8 @@ import { useSelectedKey } from "./useSelectedKey"
 import { useMinuteClock } from "./age"
 
 const pickedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
+
+const openedAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(Atom.keepAlive)
 
 function InboxRows(props: { status: InboxResult; onRetry: () => void; children: ReactNode }) {
   return AsyncResult.match(props.status, {
@@ -101,9 +103,12 @@ export function Inbox() {
   const [selectedKey, setPicked] = useSelectedKey(pickedAtom, keys)
   const index = selectedKey === null ? -1 : keys.indexOf(selectedKey)
   const selected = items[index] ?? null
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const [opened, setOpened] = useAtom(openedAtom)
 
-  if (selectedKey !== null && !opened.has(selectedKey)) setOpened(new Set([...opened, selectedKey]))
+  useLayoutEffect(() => {
+    if (selectedKey !== null && !opened.has(selectedKey))
+      setOpened(new Set([...opened, selectedKey]))
+  }, [selectedKey, opened, setOpened])
 
   const drafts = useAtomValue(inboxDraftsAtom)
 

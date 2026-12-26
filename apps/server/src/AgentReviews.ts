@@ -359,9 +359,10 @@ export class AgentReviews extends Context.Service<
             threadId: run.threadId,
           })
 
-          yield* threads
-            .dropReviewCheckout(run.threadId)
-            .pipe(Effect.catch((cause) => warn("Couldn't drop an Agent review's checkout", cause)))
+          yield* threads.dropReviewCheckout(run.threadId).pipe(
+            Effect.catch((cause) => warn("Couldn't drop an Agent review's checkout", cause)),
+            Effect.forkIn(scope),
+          )
 
           return review
         })

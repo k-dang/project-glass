@@ -159,3 +159,43 @@ it("keeps highlighting a pick when a notes change crosses it on the way to the r
     expect(last()).toMatchObject({ type: "rect" })
   })
 })
+
+it("moves a note's pin to the element that replaced the one it was left on", async () => {
+  const { window, document, overlay, send } = openPage()
+  const top = new WeakMap<HappyElement, number>()
+
+  Object.defineProperty(window.HTMLElement.prototype, "getBoundingClientRect", {
+    value(this: HappyElement) {
+      return this.isConnected
+        ? new window.DOMRect(10, top.get(this) ?? 10, 80, 16)
+        : new window.DOMRect()
+    },
+  })
+
+  const own = document.querySelector<HappyElement>("#own")!
+  top.set(own, 50)
+  send({
+    mode: { type: "reading" },
+    notes: [
+      {
+        id: "own",
+        part: PageElement.make({
+          label: "Button",
+          selector: "#own",
+          heading: "Limits",
+          excerpt: "Own button",
+        }),
+      },
+    ],
+  })
+
+  const pinTop = () => overlay().querySelector<HappyElement>(".pin")?.style.top
+  await eventually(() => expect(pinTop()).toBe("38px"))
+
+  const replacement = document.createElement("button")
+  replacement.id = "own"
+  top.set(replacement, 90)
+  own.replaceWith(replacement)
+
+  await eventually(() => expect(pinTop()).toBe("78px"))
+})

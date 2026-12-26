@@ -1,5 +1,5 @@
 import type { PullRequestWorkspace, ReviewDestination, ReviewPosition } from "@glass/contracts"
-import { referenceKey } from "@glass/contracts"
+import { sameReference } from "@glass/contracts"
 import { Equal } from "effect"
 import type { WorkspaceView } from "./reviewsArea"
 
@@ -17,7 +17,7 @@ export const restoreReviewPosition = (
 ) => {
   if (
     workspace.viewer.login.toLowerCase() !== destination.login.toLowerCase() ||
-    referenceKey(workspace.pullRequest.ref) !== referenceKey(destination.pullRequest)
+    !sameReference(workspace.pullRequest.ref, destination.pullRequest)
   ) {
     return { view: null, notice: null }
   }

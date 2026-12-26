@@ -282,8 +282,11 @@ export function pageNotes(window: typeof globalThis, { post, onState }: PageChan
     return anchors.get(id) ?? null
   }
 
+  const isGone = (anchor: Range | Element) =>
+    anchor instanceof Range ? anchor.collapsed : !anchor.isConnected
+
   const forgetMissing = () => {
-    for (const [id, anchor] of anchors) if (anchor === null) anchors.delete(id)
+    for (const [id, anchor] of anchors) if (anchor === null || isGone(anchor)) anchors.delete(id)
 
     schedule()
   }

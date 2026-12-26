@@ -120,17 +120,22 @@ const changeType = (status: string): ChangeType => {
   return status.startsWith("R") ? "renamed" : "modified"
 }
 
-const filePatch = (summary: Summary, patch: string): FilePatch => {
+const filePatch = (summary: Summary, sections: ReadonlyArray<string>): FilePatch => {
   if (summary.additions === null) return BinaryFile.make({})
 
-  const start = patch.search(/^@@ /m)
+  const hunks = sections
+    .flatMap((section) => {
+      const start = section.search(/^@@ /m)
 
-  if (start === -1)
+      return start === -1 ? [] : [section.slice(start)]
+    })
+    .join("")
+    .replace(/\n$/, "")
+
+  if (hunks === "")
     return summary.status === "A" || summary.status === "D"
       ? EmptyFile.make({})
       : NoTextChanges.make({})
-
-  const hunks = patch.slice(start).replace(/\n$/, "")
 
   return hunks.length > MAX_PATCH_CHARS ? PatchTooLarge.make({}) : TextPatch.make({ hunks })
 }
@@ -254,24 +259,31 @@ export class Changes extends Context.Service<
 
             const files = yield* Effect.fromResult(readSummary(summary))
 
-            const patches = patch
+            const sections = patch
               .split(/^(?=diff --git )/m)
               .filter((chunk) => chunk.startsWith("diff --git "))
 
-            if (patches.length !== files.length)
+            // WARNING: git writes a type change (T), such as a file replaced by a symlink, as two sections: a delete and an add.
+            const [used, patches] = Arr.mapAccum(files, 0, (at, { status }) => {
+              const end = at + (status.startsWith("T") ? 2 : 1)
+
+              return [end, sections.slice(at, end)]
+            })
+
+            if (used !== sections.length)
               return yield* Effect.fail("git's patch and summary name different files")
 
             return Arr.zipWith(
               files,
               patches,
-              (file, filePatchText) =>
+              (file, fileSections) =>
                 new ChangedFile({
                   path: file.path,
                   previousPath: file.previousPath,
                   changeType: changeType(file.status),
                   additions: file.additions ?? 0,
                   deletions: file.deletions ?? 0,
-                  patch: filePatch(file, filePatchText),
+                  patch: filePatch(file, fileSections),
                 }),
             )
           }).pipe(failed),

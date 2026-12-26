@@ -181,17 +181,17 @@ it("keeps only the latest card asking when the Lead asks again with the same pla
 })
 
 it("refuses a plan without exactly one recommended option or with mismatched tradeoffs", () => {
-  const decode = Schema.decodeUnknownExit(IssuePlan)
+  const decode = Schema.decodeUnknownSync(IssuePlan)
   const [inline, queue] = plan.options
 
-  expect(decode({ ...plan, options: [{ ...queue, recommended: undefined }, inline] })._tag).toBe(
-    "Failure",
+  expect(() => decode({ ...plan, options: [inline, { ...inline, label: "Retry later" }] })).toThrow(
+    "Mark exactly one option as recommended",
   )
-  expect(
+  expect(() =>
     decode({
       ...plan,
       options: [queue, { ...inline, tradeoffs: [{ quality: "Small change", score: 5 }] }],
-    })._tag,
-  ).toBe("Failure")
-  expect(decode(plan)._tag).toBe("Success")
+    }),
+  ).toThrow("Score the same qualities")
+  expect(() => decode(plan)).not.toThrow()
 })

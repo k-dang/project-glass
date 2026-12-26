@@ -5,7 +5,7 @@ import { eventually } from "../../test/eventually"
 import { testRegistry } from "../../test/testBackend"
 import { backendReachableAtom } from "./backend"
 import { rememberedKey } from "./browserAddress"
-import { minimisedKey } from "./leadRequests"
+import { lookedKey, minimisedKey } from "./leadRequests"
 import { threadCleanupAtom } from "./threadCleanup"
 
 it("replays cleanup after reconnect and confirms only a deleted partition", async ({
@@ -15,6 +15,7 @@ it("replays cleanup after reconnect and confirms only a deleted partition", asyn
   const key = rememberedKey(id)
   localStorage.setItem(key, "https://example.test/?private")
   localStorage.setItem(minimisedKey(id), "true")
+  localStorage.setItem(lookedKey(id), "[]")
 
   const forgetSandboxBrowser = vi
     .fn<typeof window.glass.forgetSandboxBrowser>()
@@ -26,6 +27,7 @@ it("replays cleanup after reconnect and confirms only a deleted partition", asyn
     vi.unstubAllGlobals()
     localStorage.removeItem(key)
     localStorage.removeItem(minimisedKey(id))
+    localStorage.removeItem(lookedKey(id))
   })
 
   const confirmed: string[] = []
@@ -43,6 +45,7 @@ it("replays cleanup after reconnect and confirms only a deleted partition", asyn
   registry.mount(threadCleanupAtom)
   await eventually(() => expect(localStorage.getItem(key)).toBeNull())
   expect(localStorage.getItem(minimisedKey(id))).toBeNull()
+  expect(localStorage.getItem(lookedKey(id))).toBeNull()
   expect(confirmed).toEqual([])
   registry.set(backendReachableAtom, false)
   registry.set(backendReachableAtom, true)

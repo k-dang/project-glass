@@ -314,33 +314,24 @@ class PlaceRepository extends Data.Class<{
   readonly repository: ThreadRepository
 }> {}
 
-const keptWhenFromGitHub = <A>(at: PlaceRepository, atom: Atom.Atom<A>) =>
-  Predicate.isTagged(placeOfKey(at.placeKey), "sandbox") ? atom.pipe(Atom.keepAlive) : atom
-
 const newThreadDefaultBranchFamily = Atom.family((at: PlaceRepository) =>
-  keptWhenFromGitHub(
-    at,
-    backendRuntime.atom(
-      Backend.use((backend) =>
-        backend.GetNewThreadDefaultBranch({
-          place: placeOfKey(at.placeKey),
-          repository: at.repository,
-        }),
-      ),
+  backendRuntime.atom(
+    Backend.use((backend) =>
+      backend.GetNewThreadDefaultBranch({
+        place: placeOfKey(at.placeKey),
+        repository: at.repository,
+      }),
     ),
   ),
 )
 
 const newThreadBranchesFamily = Atom.family((at: PlaceRepository) =>
-  keptWhenFromGitHub(
-    at,
-    backendRuntime.atom(
-      Backend.use((backend) =>
-        backend.ListNewThreadBranches({
-          place: placeOfKey(at.placeKey),
-          repository: at.repository,
-        }),
-      ),
+  backendRuntime.atom(
+    Backend.use((backend) =>
+      backend.ListNewThreadBranches({
+        place: placeOfKey(at.placeKey),
+        repository: at.repository,
+      }),
     ),
   ),
 )

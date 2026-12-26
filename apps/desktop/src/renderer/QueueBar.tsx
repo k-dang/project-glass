@@ -1,5 +1,5 @@
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react"
-import { type PullRequestRef, referenceKey } from "@glass/contracts"
+import { type PullRequestRef, referenceKey, sameReference } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Option } from "effect"
@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useActions } from "./actions"
 import { removeFromQueue, reviewedOutAtom, savedQueueAtom } from "./queue"
 import { QueueField } from "./QueueTab"
-import { listSearchAtom, openWorkspaceAtom, preloadAtom, sameRef, targetAtom } from "./reviewsArea"
+import { listSearchAtom, openWorkspaceAtom, preloadAtom, targetAtom } from "./reviewsArea"
 import { agentReviewStates } from "./useAgentReview"
 import { tourStates } from "./useTour"
 
@@ -47,7 +47,7 @@ export function QueueBar(props: {
       await navigate({ to: "/reviews/$owner/$repo/$number", params: next.pullRequest.ref })
 
       const target = registry.get(targetAtom)
-      const stayedToKeepUnsavedWork = target !== null && sameRef(target, current)
+      const stayedToKeepUnsavedWork = target !== null && sameReference(target, current)
 
       if (stayedToKeepUnsavedWork) return
     }

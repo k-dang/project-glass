@@ -136,7 +136,7 @@ export function PlanBody({ plan }: { plan: IssuePlan }) {
               <CollapsibleTrigger className="group flex w-full items-center gap-1.5 py-1 text-left text-sm font-medium">
                 <ChevronRight
                   aria-hidden
-                  className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 group-data-[panel-open]:rotate-90"
+                  className="size-3.5 shrink-0 transition-transform group-data-open:rotate-90"
                 />
                 {detail.title}
               </CollapsibleTrigger>

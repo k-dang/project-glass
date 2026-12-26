@@ -137,6 +137,48 @@ it.effect(
     }).pipe(Effect.provide(ChangesLive)),
 )
 
+it.effect("shows a file that replaced a symlink as one change, and the files after it", () =>
+  Effect.gen(function* () {
+    const folder = yield* temporaryFolder
+    const write = (path: string, text: string) => writeFileSync(join(folder, path), text)
+
+    gitIn(folder, "init", "--quiet", "--initial-branch=main")
+    gitIn(folder, "config", "core.symlinks", "false")
+    write("link.md", "target.md")
+    write("plan.md", "first\n")
+    gitIn(folder, "add", ".")
+    const link = gitIn(folder, "hash-object", "-w", "link.md").trim()
+    gitIn(folder, "update-index", "--cacheinfo", `120000,${link},link.md`)
+    gitIn(folder, "commit", "--quiet", "-m", "Start")
+    gitIn(folder, "update-index", "--cacheinfo", `100644,${link},link.md`)
+    write("link.md", "text\n")
+    write("plan.md", "next\n")
+
+    const changes = yield* Changes
+
+    assert.deepStrictEqual(yield* changes.since(folder, "main"), [
+      new ChangedFile({
+        path: "link.md",
+        previousPath: null,
+        changeType: "modified",
+        additions: 1,
+        deletions: 1,
+        patch: TextPatch.make({
+          hunks: "@@ -1 +0,0 @@\n-target.md\n\\ No newline at end of file\n@@ -0,0 +1 @@\n+text",
+        }),
+      }),
+      new ChangedFile({
+        path: "plan.md",
+        previousPath: null,
+        changeType: "modified",
+        additions: 1,
+        deletions: 1,
+        patch: TextPatch.make({ hunks: "@@ -1 +1 @@\n-first\n+next" }),
+      }),
+    ])
+  }).pipe(Effect.provide(ChangesLive)),
+)
+
 it.effect("lists a file in a merge conflict once", () =>
   Effect.gen(function* () {
     const folder = yield* temporaryFolder

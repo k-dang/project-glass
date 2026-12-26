@@ -9,7 +9,7 @@ import {
   StartFreshRefused,
   type Turn,
 } from "@glass/contracts"
-import { Cause, Data, Option, Predicate } from "effect"
+import { Data, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ArrowLeft, History, SquarePen, X } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
@@ -149,10 +149,6 @@ const freshBlocked = (
   return null
 }
 
-const refusedFresh = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
-  AsyncResult.isFailure(result) &&
-  Predicate.isTagged(Option.getOrNull(Cause.findErrorOption(result.cause)), "StartFreshRefused")
-
 function StartFreshButton(props: {
   blocked: StartFreshRefused["reason"] | null
   pending: boolean
@@ -210,7 +206,7 @@ function GlobalChat(props: { onShowEnded: () => void }) {
     if (focused && unseen !== null && endedAt !== undefined) markSeen(endedAt)
   }, [markSeen, focused, unseen, endedAt])
 
-  const startProblem = refusedFresh(started) ? null : settledProblem(started)
+  const startProblem = settledProblem(started)
 
   return (
     <>

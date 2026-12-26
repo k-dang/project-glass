@@ -375,7 +375,7 @@ void app.whenReady().then(() => {
     theme = next.theme
     nativeTheme.themeSource = next.colorScheme
 
-    for (const window of BrowserWindow.getAllWindows()) updateWindowTheme(window)
+    if (glassWindow !== undefined) updateWindowTheme(glassWindow)
 
     return nativeTheme.shouldUseDarkColors ? "dark" : "light"
   })
