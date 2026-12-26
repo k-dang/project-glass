@@ -273,7 +273,7 @@ export const step = (
     end(stopping ?? state.earlierRunFailure ?? state.wakeEnding)
   }
 
-  const onResult = (result: SDKResultMessage, isWakeBeforeOwnRun = false) => {
+  const onResult = (result: SDKResultMessage, answersOnlyWake = false) => {
     if (stopping !== null) {
       showSteers(state.steers)
 
@@ -284,7 +284,7 @@ export const step = (
 
     const ending = endingOf(result)
 
-    if (isWakeBeforeOwnRun && state.workBeforeMessage !== null) {
+    if (answersOnlyWake && state.workBeforeMessage !== null) {
       endBackgroundReply(Predicate.isTagged(ending, "Failed") ? ending.reason : null)
       state = { ...state, wakeEnding: ending }
 
@@ -293,7 +293,7 @@ export const step = (
 
     const earlierRunFailure = state.earlierRunFailure ?? (isFailure(result) ? ending : null)
 
-    if (isWakeBeforeOwnRun && (state.wakeEnding !== null || state.steers.length > 0)) {
+    if (answersOnlyWake && (state.wakeEnding !== null || state.steers.length > 0)) {
       state = { ...state, earlierRunFailure, wakeEnding: ending }
 
       return undefined
