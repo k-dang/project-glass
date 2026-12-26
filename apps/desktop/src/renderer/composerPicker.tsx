@@ -51,11 +51,15 @@ export interface PickerSource {
 const textOf = (doc: ProseMirrorNode, from: number, to: number) =>
   doc.textBetween(from, to, "\n", CHIP).padEnd(to - from, "\n")
 
-const tiptapAdapter = (editor: Editor, menu: TriggerMenuController, clearMatch: () => void) => {
+const tiptapAdapter = (
+  editor: Editor,
+  menu: TriggerMenuController,
+  clearMatch: (match: TriggerMatch) => void,
+) => {
   let listed: { match: TriggerMatch; choices: ReadonlyArray<Choice> } | null = null
 
   const clearPending = () => {
-    if (listed && !menu.isOpen()) clearMatch()
+    if (listed && !menu.isOpen()) clearMatch(listed.match)
   }
 
   const adapter: TextEditorAdapter = {
@@ -205,7 +209,10 @@ function MountedPicker(props: PickerProps) {
   const resumeCommand = useRef(false)
 
   const { adapter, setChoices } = useMemo(
-    () => tiptapAdapter(editor, menu, () => setMatch(null)),
+    () =>
+      tiptapAdapter(editor, menu, (stale) =>
+        setMatch((current) => (current === stale ? null : current)),
+      ),
     [editor, menu, setMatch],
   )
 

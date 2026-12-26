@@ -1,10 +1,10 @@
-import { useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import { mapMentions, type Mentioned, mentionLink, replaceMentions } from "@glass/contracts"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { type Editor } from "@tiptap/react"
 import { FileText, ListTodo } from "lucide-react"
-import { Fragment, useState } from "react"
+import { Fragment, useContext, useState } from "react"
 import { CHIP, Mention } from "./composerDocument"
 import { type PickerSource, type Range } from "./composerPicker"
 import { fileName, folderOf } from "./fileName"
@@ -56,13 +56,18 @@ export function useMentionSource(
 ): PickerSource | null {
   const openToDos = Option.getOrElse(AsyncResult.value(useAtomValue(openToDosAtom)), () => [])
 
-  const [query, setQuery] = useState<string | null>(null)
+  const registry = useContext(RegistryContext)
+  const [subscribedQuery, setQuery] = useState<string | null>(null)
 
-  const files = useAtomValue(
-    enabled && source !== undefined && query !== null
-      ? mentionFilesAtom({ source, query })
-      : unlistedFiles,
-  )
+  const filesAtom = (typed: string | null) =>
+    enabled && source !== undefined && typed !== null
+      ? mentionFilesAtom({ source, query: typed })
+      : unlistedFiles
+
+  const files = useAtomValue(filesAtom(subscribedQuery))
+
+  const filesFor = (typed: string) =>
+    typed === subscribedQuery ? files : registry.get(filesAtom(typed))
 
   return enabled
     ? {
@@ -70,15 +75,13 @@ export function useMentionSource(
         label: "Mentions",
         opensAt: (doc, start) => /^\s?$/.test(doc.textBetween(start - 1, start, undefined, CHIP)),
         onQuery: setQuery,
-        pending: (typed) => (typed === query && files === null ? "Searching files…" : undefined),
+        pending: (typed) => (filesFor(typed) === null ? "Searching files…" : undefined),
         choices: (typed) => {
           const mentioned = openToDos
             .filter(({ title }) => title.toLowerCase().includes(typed))
             .map(({ id, title }): Mentioned => ({ kind: "toDo", id, title }))
 
-          if (typed === query && files !== null) {
-            for (const path of files) mentioned.push({ kind: "file", path })
-          }
+          for (const path of filesFor(typed) ?? []) mentioned.push({ kind: "file", path })
 
           return mentioned.map((choice) => ({
             key: mentionLink(choice),
