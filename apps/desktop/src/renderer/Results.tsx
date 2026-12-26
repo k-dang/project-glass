@@ -9,9 +9,10 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { CircleCheck, CircleDashed, CircleDot, Pin } from "lucide-react"
+import { ChevronUp, CircleCheck, CircleDashed, CircleDot, Pin } from "lucide-react"
 import { type ReactNode, use, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Age } from "./age"
 import { IssueLinks } from "./glassLinks"
 import { highlightCount, useHighlights } from "./HighlightsPane"
@@ -319,49 +320,69 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
     </span>
   )
 
-  if (looked && !unfolded)
-    return (
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
-        <span className="shrink-0">Looked at</span>
-        {title}
-        <Button variant="link" size="xs" className="px-0" onClick={() => setUnfolded(true)}>
-          Show result
-        </Button>
-      </div>
-    )
+  const open = !looked || unfolded
 
   return (
-    <article
-      aria-label={`Result of ${thread.name}`}
-      className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
-    >
-      <header className="flex items-center gap-2">
-        <verdict.icon
-          aria-hidden
-          className={cn("size-4 shrink-0", verdict.warns ? "text-modified" : "text-added")}
-        />
-        {title}
-        {Predicate.isTagged(report, "Written") && (
-          <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-            {report.outdated && <span className="text-modified">Outdated · </span>}
-            <Age at={report.report.writtenAt} className="" />
-          </span>
+    <Collapsible open={open} onOpenChange={setUnfolded}>
+      <CollapsibleContent
+        render={<article />}
+        aria-label={`Result of ${thread.name}`}
+        className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
+      >
+        <header className="flex items-center gap-2">
+          <verdict.icon
+            aria-hidden
+            className={cn("size-4 shrink-0", verdict.warns ? "text-modified" : "text-added")}
+          />
+          {title}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {Predicate.isTagged(report, "Written") && (
+              <span className="text-xs text-muted-foreground">
+                {report.outdated && <span className="text-modified">Outdated · </span>}
+                <Age at={report.report.writtenAt} className="" />
+              </span>
+            )}
+            {looked && (
+              <CollapsibleTrigger
+                aria-label="Collapse result"
+                title="Collapse result"
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="-my-1 -mr-1 text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
+                  />
+                }
+              >
+                <ChevronUp aria-hidden />
+              </CollapsibleTrigger>
+            )}
+          </div>
+        </header>
+        {Predicate.isTagged(report, "Written") ? (
+          <ResultBody report={report.report} />
+        ) : (
+          <p className="text-pretty text-muted-foreground">
+            The agent changed files without writing a Report.
+          </p>
         )}
-      </header>
-      {Predicate.isTagged(report, "Written") ? (
-        <ResultBody report={report.report} />
-      ) : (
-        <p className="text-pretty text-muted-foreground">
-          The agent changed files without writing a Report.
-        </p>
+        <FailingChecks threadId={thread.id} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <ResultPullRequest threadId={thread.id} />
+          {!looked && <LooksGood onLooked={markLooked} />}
+        </div>
+      </CollapsibleContent>
+      {!open && (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
+          <span className="shrink-0">Looked at</span>
+          {title}
+          <CollapsibleTrigger render={<Button variant="link" size="xs" className="px-0" />}>
+            Show result
+          </CollapsibleTrigger>
+        </div>
       )}
-      <FailingChecks threadId={thread.id} />
-      <div className="flex flex-wrap items-center gap-1.5">
-        <ResultPullRequest threadId={thread.id} />
-        {!looked && <LooksGood onLooked={markLooked} />}
-      </div>
-    </article>
+    </Collapsible>
   )
 }
 

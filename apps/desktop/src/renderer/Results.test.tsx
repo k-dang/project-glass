@@ -184,6 +184,11 @@ it("lists results to look at on the Lead's Home until the user says one looks go
 
   await user.click(chat.getByRole("button", { name: "Show result" }))
   expect(chat.getByRole("article", { name: `Result of ${writer.name}` })).toBeTruthy()
+
+  await user.click(chat.getByRole("button", { name: "Collapse result" }))
+  expect(chat.queryByRole("article")).toBeNull()
+  expect(chat.getByText("Looked at")).toBeTruthy()
+  expect(document.activeElement).toBe(chat.getByRole("button", { name: "Show result" }))
 })
 
 it("opens the Thread behind an Issue's result with its Highlights showing", async () => {
