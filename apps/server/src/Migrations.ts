@@ -63,6 +63,7 @@ import issuesWithoutMerge from "./migrations/0062_issues_without_merge"
 import localFolders from "./migrations/0063_local_folders"
 import dropChecksPassed from "./migrations/0064_drop_checks_passed"
 import readyMergeFinishesIssue from "./migrations/0065_ready_merge_finishes_issue"
+import threadReceipts from "./migrations/0067_thread_receipts"
 import dropUnusedColumns from "./migrations/0066_drop_unused_columns"
 
 const migrations = {
@@ -131,6 +132,7 @@ const migrations = {
   "0064_drop_checks_passed": dropChecksPassed,
   "0065_ready_merge_finishes_issue": readyMergeFinishesIssue,
   "0066_drop_unused_columns": dropUnusedColumns,
+  "0067_thread_receipts": threadReceipts,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

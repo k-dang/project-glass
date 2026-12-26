@@ -12,6 +12,12 @@ window rather than hiding it, which frees the renderer's memory. Unsent messages
 types, but a half-written answer to a Question is lost, as it is on quit. Quitting still stops the
 backend, and `pnpm dev` quits with its window.
 
+One exception to backend storage is an ordinary Thread reply awaiting acceptance. The renderer
+commits it to IndexedDB scoped to the Glass home before clearing the composer, so closing a window
+during a disconnect preserves the intent to send. The next window retries with the same message ID.
+The backend records that ID alongside the Turn or Queued message and remembers it even after a
+cancellation. Steer stays live because replay could redirect a different Turn.
+
 The `glass` command is a second owner client. It connects to the running backend over the same
 typed RPCs as the renderer. Commands use the current Glass session, including its GitHub login,
 linked checkouts and live Threads. Starting a second backend would give the same saved work two

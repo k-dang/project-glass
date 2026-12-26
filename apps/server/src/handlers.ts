@@ -297,8 +297,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         threads.changePermissionMode(threadId, permissionMode),
       AnswerRequest: ({ threadId, requestId, answer }) =>
         threads.answer(threadId, requestId, answer),
-      SendMessage: ({ threadId, message, images, feedback }) =>
-        threads.send(threadId, { message, images }, feedback).pipe(Effect.asVoid),
+      SendMessage: (input) => threads.reply(input),
       Steer: ({ threadId, message, images }) => threads.steer(threadId, { message, images }),
       CancelQueuedMessage: ({ threadId, queuedMessageId }) =>
         threads.cancelQueued(threadId, queuedMessageId),

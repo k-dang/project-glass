@@ -497,6 +497,7 @@ describe("Glass's Thread tools called by a Thread", () => {
       yield* f.transcript(thread.id, settled(1), relaunched)
 
       yield* relaunched.SendMessage({
+        messageId: crypto.randomUUID(),
         threadId: thread.id,
         message: glassCall("list_started_work", {}),
         images: [],

@@ -143,6 +143,7 @@ it.live("after a restart sends nothing twice, and tells what happened while Glas
     yield* restarted.client.ListPullRequests()
 
     yield* restarted.client.SendMessage({
+      messageId: crypto.randomUUID(),
       threadId: f.thread.id,
       message: "Carry on",
       images: [],

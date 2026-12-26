@@ -544,7 +544,14 @@ it.live(
       for (const note of [capAttempts, keepError, later])
         yield* f.client.SaveFeedbackNote({ threadId, note })
 
-      const sent = { threadId, message: "", images: [], feedback: [capAttempts.id, keepError.id] }
+      const sent = {
+        messageId: crypto.randomUUID(),
+        threadId,
+        message: "",
+        images: [],
+        feedback: [capAttempts.id, keepError.id],
+      }
+
       yield* f.client.SendMessage(sent)
 
       const { queued } = yield* f.watch(threadId, (transcript) => transcript.queued.length === 1)
@@ -552,7 +559,13 @@ it.live(
       assert.deepStrictEqual(queued[0]?.feedback, [capAttempts, keepError])
       assert.deepStrictEqual(yield* f.client.ListFeedbackNotes({ threadId }), [later])
 
-      const again = yield* f.client.SendMessage(sent).pipe(Effect.flip)
+      yield* f.client.SendMessage(sent)
+      assert.equal(queued[0]?.id, sent.messageId)
+
+      const again = yield* f.client
+        .SendMessage({ ...sent, messageId: crypto.randomUUID() })
+        .pipe(Effect.flip)
+
       assert.equal(again._tag, "ThreadError")
       assert.lengthOf(yield* f.client.ListFeedbackNotes({ threadId }), 1)
 
@@ -560,6 +573,7 @@ it.live(
       yield* f.transcript(threadId, settled(2))
 
       const restarted = yield* f.restart
+      yield* restarted.SendMessage(sent)
 
       const { turns, queued: left } = yield* f.watch(
         threadId,
@@ -579,6 +593,36 @@ it.live(
       assert.include(received?.[0], "Keep the last error")
       assert.include(received?.[0], "attempts++\nreturn send()")
     }),
+)
+
+it.live("accepts simultaneous copies once and preserves newer Unsent text on replay", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id: threadId } = yield* f.start("hold:first")
+    yield* f.transcript(threadId, holding)
+
+    const reply = {
+      threadId,
+      messageId: crypto.randomUUID(),
+      message: "Next",
+      images: [],
+      feedback: [],
+    }
+
+    yield* f.client.SaveUnsentMessage({ threadId, message: "\tNext\n", images: [] })
+    yield* Effect.all([f.client.SendMessage(reply), f.client.SendMessage(reply)], {
+      concurrency: "unbounded",
+    })
+    assert.equal((yield* f.client.GetUnsentMessage({ threadId })).message, "")
+    yield* f.client.SaveUnsentMessage({ threadId, message: "Later", images: [] })
+    yield* f.client.SendMessage(reply)
+    assert.equal((yield* f.client.GetUnsentMessage({ threadId })).message, "Later")
+    const { queued } = yield* f.watch(threadId, (transcript) => transcript.queued.length > 0)
+    assert.deepStrictEqual(
+      queued.map((item) => item.id),
+      [reply.messageId],
+    )
+  }),
 )
 
 const queuedFeedback = Effect.gen(function* () {
@@ -603,6 +647,7 @@ const queuedFeedback = Effect.gen(function* () {
 
   for (const note of sent) yield* f.client.SaveFeedbackNote({ threadId, note })
   yield* f.client.SendMessage({
+    messageId: crypto.randomUUID(),
     threadId,
     message: "",
     images: [],
@@ -631,6 +676,13 @@ it.live(
       assert.deepStrictEqual(yield* f.client.CancelQueuedMessage(cancel), restored)
 
       const restarted = yield* f.restart
+      yield* restarted.SendMessage({
+        threadId,
+        messageId: queuedId,
+        message: "",
+        images: [],
+        feedback: sent.map((note) => note.id),
+      })
       assert.deepStrictEqual(yield* restarted.ListFeedbackNotes({ threadId }), restored)
     }),
 )
@@ -1033,6 +1085,7 @@ it.live("settles a Thread whose PR merged after its branch was renamed", () =>
     const f = yield* threadWithPullRequest
     moveBranch(f.worktree(f.thread.id), { branch: "feature/renamed" })
     yield* f.client.SendMessage({
+      messageId: crypto.randomUUID(),
       threadId: f.thread.id,
       message: "Carry on",
       images: [],

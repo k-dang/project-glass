@@ -869,11 +869,12 @@ const threadMessageFields = {
 }
 
 export const SendThreadMessage = Schema.Struct({
+  messageId: Schema.String.check(Schema.isUUID()),
   threadId: Schema.String,
   ...threadMessageFields,
 }).check(hasContent)
 
-export type ThreadMessageInput = Omit<typeof SendThreadMessage.Type, "threadId">
+export type ThreadMessageInput = Omit<typeof SendThreadMessage.Type, "threadId" | "messageId">
 
 export const nothingUnsent: SentMessage = { message: "", images: [] }
 
