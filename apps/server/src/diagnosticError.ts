@@ -15,19 +15,22 @@ const ownText = (cause: unknown) => {
   return Formatter.formatJson(cause) ?? String(cause)
 }
 
-export const describe = (cause: unknown) => {
-  const seen = new Set<unknown>()
-  const texts = new Set<string>()
-  let current = cause
+const textsOf = (cause: unknown, seen: Set<unknown>): ReadonlyArray<string> => {
+  if (cause == null || seen.has(cause)) return []
 
-  do {
-    seen.add(current)
-    texts.add(ownText(current).trim())
-    current = Predicate.hasProperty(current, "cause") ? current.cause : undefined
-  } while (current != null && !seen.has(current))
+  seen.add(cause)
 
-  return [...texts].filter((text) => text !== "").join(": ")
+  return [
+    ownText(cause).trim(),
+    ...(cause instanceof AggregateError
+      ? cause.errors.flatMap((nested) => textsOf(nested, seen))
+      : []),
+    ...(Predicate.hasProperty(cause, "cause") ? textsOf(cause.cause, seen) : []),
+  ]
 }
+
+export const describe = (cause: unknown) =>
+  [...new Set(textsOf(cause, new Set()))].filter((text) => text !== "").join(": ")
 
 const tagOf = (cause: unknown) => {
   if (Predicate.hasProperty(cause, "_tag") && Predicate.isString(cause._tag)) return cause._tag

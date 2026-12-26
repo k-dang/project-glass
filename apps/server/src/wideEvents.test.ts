@@ -84,7 +84,7 @@ it.effect("writes one line for a unit of work, and its logs as they happen", () 
   }),
 )
 
-it.effect("says why a query, a git command, a promise and a defect failed", () =>
+it.effect("says why a query, a git command, a promise, a connection and a defect failed", () =>
   Effect.gen(function* () {
     const { lines, layer } = capture()
     const sql = yield* SqlClient.SqlClient
@@ -96,12 +96,22 @@ it.effect("says why a query, a git command, a promise and a defect failed", () =
           new GitFailed({ args: ["fetch"], code: 128, stderr: "fatal: no remote\n" }),
         ),
         withUnit("Tour")(Effect.tryPromise(() => Promise.reject(new Error("the plugin threw")))),
+        withUnit("Tour")(
+          Effect.fail(
+            new TypeError("fetch failed", {
+              cause: new AggregateError([
+                new Error("connect ECONNREFUSED ::1:80"),
+                new Error("connect ECONNREFUSED 127.0.0.1:80"),
+              ]),
+            }),
+          ),
+        ),
         withUnit("Tour")(Effect.die(new Error("a broken invariant"))),
       ],
       { mode: "result" },
     ).pipe(Effect.ignoreCause, Effect.provide(layer))
 
-    const [query, git, promise, defect] = lines.map(({ error }) => error)
+    const [query, git, promise, connection, defect] = lines.map(({ error }) => error)
 
     assert.deepStrictEqual(query, {
       tag: "SqlError",
@@ -112,11 +122,15 @@ it.effect("says why a query, a git command, a promise and a defect failed", () =
       message: "git fetch exited with code 128: fatal: no remote",
     })
     assert.include(promise?.message, "the plugin threw")
+    assert.strictEqual(
+      connection?.message,
+      "fetch failed: connect ECONNREFUSED ::1:80: connect ECONNREFUSED 127.0.0.1:80",
+    )
     assert.strictEqual(defect?.tag, "Defect")
     assert.match(defect?.message ?? "", /a broken invariant\n\s+at /)
     assert.deepStrictEqual(
       lines.map(({ level }) => level),
-      ["WARN", "WARN", "WARN", "ERROR"],
+      ["WARN", "WARN", "WARN", "WARN", "ERROR"],
     )
   }).pipe(Effect.provide(SqliteClient.layer({ filename: ":memory:" }))),
 )
