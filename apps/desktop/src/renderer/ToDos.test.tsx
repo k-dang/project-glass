@@ -387,6 +387,24 @@ it("holds images after a failure, across areas, and retries the queued images to
   expect(attaches).toHaveLength(0)
 })
 
+it("drops a deleted to-do's unsaved images, so the next one doesn't show them", async () => {
+  const { user } = mount({
+    setup: toDos("Write release notes"),
+    handlers: { AttachToDoImages: () => failure },
+  })
+
+  await user.click(await screen.findByText("Write release notes"))
+  await pasteImage(user)
+  await screen.findByRole("button", { name: "Try again" })
+
+  await user.click(screen.getByRole("button", { name: "Delete Write release notes" }))
+  await screen.findByText("Nothing to do.")
+  await user.type(screen.getByRole("textbox", { name: "New to-do" }), "Rebase the branch{Enter}")
+  await screen.findByRole("list", { name: "Open to-dos" })
+
+  expect(screen.queryByRole("list", { name: "Images to save on Rebase the branch" })).toBeNull()
+})
+
 it("keeps finished to-dos collapsed and in the order the server sent", async () => {
   const { user } = mount({
     setup: (client) =>

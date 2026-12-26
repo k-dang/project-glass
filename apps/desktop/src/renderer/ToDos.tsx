@@ -1,4 +1,10 @@
-import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
+import {
+  RegistryContext,
+  useAtom,
+  useAtomRefresh,
+  useAtomSet,
+  useAtomValue,
+} from "@effect/atom-react"
 import {
   mentionedToDoIds,
   toDoMention,
@@ -16,6 +22,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  useContext,
   useState,
 } from "react"
 import { Button } from "@/components/ui/button"
@@ -138,6 +145,7 @@ const uploadBatch = (images: ReadonlyArray<DraftImage>, textBytes = 0) => {
 }
 
 function useToDoChanges() {
+  const registry = useContext(RegistryContext)
   const change = useAtomValue(changeAtom)
   const save = useAtomSet(changeAtom)
   const pending = change.waiting
@@ -199,7 +207,11 @@ function useToDoChanges() {
           })
         },
       }),
-    remove: (id: number) => run({ save: Backend.use((backend) => backend.DeleteToDo({ id })) }),
+    remove: (id: number) =>
+      run({
+        save: Backend.use((backend) => backend.DeleteToDo({ id })),
+        onSaved: () => registry.set(unsentAtom(id), []),
+      }),
     removeImage: (id: number) =>
       run({ save: Backend.use((backend) => backend.RemoveToDoImage({ id })) }),
   }
