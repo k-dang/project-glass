@@ -17,7 +17,7 @@ Open a Thread whose agent named an `.html` file in inline code or a Markdown lin
 ## Driving it with glass-verify
 
 1. `node $V launch --demo`, doctor. Open Threads, then `click --role link --name "Write up the rate limit plan"`. `wait --text "Worked for"`, so the Turn has ended and its file paths are buttons.
-2. `click --role button --name "the plan"`, `wait --role button --name "Pick element"`. Screenshot, and check the page has loaded: the button is disabled until then.
+2. `click --role button --name "the plan"`, `wait --pane --text "Rate-limit the poller"`. Screenshot.
 3. Click `Pick element`. `click --pane --role cell --name "5"`, then `wait --text "Add feedback"`. Snapshot: `form "Add Feedback note"` names `Table cell · Token bucket × Refill / min`.
 4. `type --role textbox --name "Feedback on the selected part of the page" --text "Make this ten"`, `press --key Enter --meta`, `wait --text "attached to this message"`. Screenshot: pin 1 on the cell.
 5. Pick element turned off once the cell was picked. Select the paragraph with `click --pane --role StaticText --name "Each Connection gets a burst of 20 requests and a refill of five per minute." --times 3`, then `click --pane --role button --name "Add Feedback note"`. Write and save a second note as in step 4. `wait --text "2 Feedback notes attached"`.
