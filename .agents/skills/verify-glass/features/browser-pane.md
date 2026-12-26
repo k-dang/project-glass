@@ -15,7 +15,7 @@ A Thread's Browser pane shows a web page beside the Chat. The user opens it from
 
 ## How to get to it (user POV)
 
-Open a Thread and choose Browser in its Details, which float over the Chat in a window at least 1200px wide and otherwise sit behind the Details button; or press Ctrl+D (⌘D on macOS), then B. For the Artifact view, click a `localhost` link in the agent's reply.
+Open a Thread and choose Browser in its Details, which float in the Chat's corner while it is at least 1008px wide and otherwise sit behind the Details button; or press Ctrl+D (⌘D on macOS), then B. For the Artifact view, click a `localhost` link in the agent's reply.
 
 ## Driving it with glass-verify
 

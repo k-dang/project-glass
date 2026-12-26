@@ -114,11 +114,11 @@ export function Transcript(props: {
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport
             className={cn(
-              "scroll-pb-[var(--composer-inset,0px)] pt-4 pb-[calc(1rem+var(--composer-inset,0px))]",
+              "flex scroll-pb-[var(--composer-inset,0px)] pt-4 pb-[calc(1rem+var(--composer-inset,0px))]",
               props.narrow ? "px-3.5" : "px-9",
             )}
           >
-            <MessageScrollerContent className={cn(threadColumn, "w-full")}>
+            <MessageScrollerContent className={cn(threadColumn, "w-full min-w-0")}>
               {props.above}
               {props.earlierTurns > 0 && (
                 <div className="text-center">
@@ -166,8 +166,11 @@ export function Transcript(props: {
                 )
               })}
             </MessageScrollerContent>
+            <div className="clear-of-details w-(--details-room) shrink-0" />
           </MessageScrollerViewport>
-          <MessageScrollerButton className="mb-[var(--composer-inset,0px)]" />
+          <div className="clear-of-details pointer-events-none absolute inset-y-0 right-(--details-room) left-0 *:data-[active=true]:pointer-events-auto">
+            <MessageScrollerButton className="mb-[var(--composer-inset,0px)]" />
+          </div>
           {!props.narrow && (rows.length > 1 || props.earlierTurns > 0) && !background && (
             <TranscriptRail
               rows={rows}

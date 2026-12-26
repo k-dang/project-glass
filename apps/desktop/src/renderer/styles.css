@@ -488,26 +488,85 @@
   }
 }
 
-@utility pinned-details-motion {
-  transform-origin: top right;
-  transition:
-    opacity 150ms var(--ease-out),
-    scale 150ms var(--ease-out),
-    height 150ms var(--ease-out),
-    visibility 150ms;
+@custom-variant details-fit {
+  @container chat (width >= 63rem) {
+    @slot;
+  }
+}
 
-  &[data-open="false"] {
-    visibility: hidden;
-    opacity: 0;
-    scale: 0.97;
-    transition-duration: 100ms;
+@utility pinned-details-motion {
+  visibility: hidden;
+  opacity: 0;
+  transform-origin: top right;
+
+  @variant details-fit {
+    --details-fits: 1;
+
+    [data-slides] & {
+      transition:
+        opacity 150ms var(--ease-out),
+        scale 150ms var(--ease-out),
+        height 150ms var(--ease-out),
+        visibility 150ms;
+    }
+
+    &[data-open="true"] {
+      visibility: visible;
+      opacity: 1;
+    }
+
+    &[data-open="false"] {
+      scale: 0.97;
+    }
+
+    [data-slides] &[data-open="false"] {
+      transition-duration: 100ms;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      [data-slides] & {
+        transition-property: opacity, visibility;
+      }
+
+      &[data-open="false"] {
+        scale: 1;
+      }
+    }
+  }
+}
+
+/* The Details card's 16rem and its 1rem margin, shared out as the Chat widens so its column moves
+   only as far as the card needs. A number animates instead of the length, so the column slides when
+   the card opens or closes but keeps up when the Chat is resized. `data-slides` is there only while
+   the card fits, so gaining or losing the room for it takes one step. */
+@property --details-beside {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --details-room {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@utility clear-of-details {
+  --details-room: calc(var(--details-beside) * clamp(0rem, 85rem - 100cqw, 17rem));
+
+  @variant details-fit {
+    [data-slides] & {
+      transition: --details-beside 150ms var(--ease-out);
+    }
+
+    [data-details="open"] & {
+      --details-beside: 1;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    transition-property: opacity, visibility;
-
-    &[data-open="false"] {
-      scale: 1;
+    [data-slides] & {
+      transition: none;
     }
   }
 }

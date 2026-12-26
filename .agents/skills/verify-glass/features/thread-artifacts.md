@@ -31,7 +31,7 @@ In the everyday demo, the seeded pi Thread `Write up the rate limit plan` covers
    - `poller.log`: `wait --text "File too large to show"`.
    - The inline image `Requests per minute`: screenshot the chart in the image viewer, then `press --key Escape`.
 3. Click `Open attachment 1`, which scrolls it into view. Screenshot: the image viewer.
-4. Click `Details`, or use the pinned details, and click `Highlights 5`. Check `Pinned` lists `The rate limit plan`, `The poller, limited` and `Secondary rate limits`, and `Files it wrote` lists `chart.svg` and `notes.md` without `plan.html` or `bucket.ts`. Click `notes.md`, then `Close notes.md`: the list is back with `notes.md` focused.
+4. Click `Details`, unless its card already shows, and click `Highlights 5`. Check `Pinned` lists `The rate limit plan`, `The poller, limited` and `Secondary rate limits`, and `Files it wrote` lists `chart.svg` and `notes.md` without `plan.html` or `bucket.ts`. Click `notes.md`, then `Close notes.md`: the list is back with `notes.md` focused.
 5. In the list named `Highlights` under the reply, click the card `The rate limit plan`. Check the Artifact view shows the page beside the chat, reads `1 of 3`, and steps to the video and `chart.svg` with `Next`. The other two cards aren't in it: `notes.md`, behind `1 more`, opens a File pane and `Secondary rate limits` your browser.
 
 ## Gotchas
