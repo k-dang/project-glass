@@ -32,6 +32,7 @@ type TestMessage = {
 }
 
 type TestScrollerOptions = {
+  above?: React.ReactNode
   autoScroll?: React.ComponentProps<typeof MessageScrollerProvider>["autoScroll"]
   messages: TestMessage[]
 }
@@ -215,6 +216,33 @@ describe("MessageScroller", () => {
 
     expect(rendered.viewport().hasAttribute("data-pending-scroll")).toBe(false)
     expect(rendered.scroller().hasAttribute("data-pending-scroll")).toBe(false)
+  })
+
+  it("keeps the message being read in place when earlier ones load under a row that stays first", async () => {
+    const latest = [
+      { id: "message-3", height: 80 },
+      { id: "message-4", height: 80 },
+    ]
+
+    const rendered = await renderTestScroller({
+      above: <button>Show earlier</button>,
+      autoScroll: true,
+      messages: latest,
+    })
+
+    await scrollViewportTo(rendered, 0)
+    const reading = rendered.message("message-3")
+    expect(reading.getBoundingClientRect().top).toBe(0)
+
+    await rendered.rerender([
+      { id: "message-1", height: 80 },
+      { id: "message-2", height: 80 },
+      ...latest,
+    ])
+
+    expect(rendered.message("message-3")).toBe(reading)
+    expect(reading.getBoundingClientRect().top).toBe(0)
+    expect(rendered.viewport().scrollTop).toBe(160)
   })
 
   it("follows later appends while resting at the end with autoScroll", async () => {
@@ -705,6 +733,7 @@ async function triggerResize(element: Element, frames?: number) {
 }
 
 function TestScroller({
+  above,
   apiRef,
   autoScroll,
   messages,
@@ -718,6 +747,7 @@ function TestScroller({
       <MessageScroller data-testid="scroller">
         <MessageScrollerViewport data-testid="viewport">
           <MessageScrollerContent data-testid="content">
+            {above}
             {messages.map((message) => (
               <MessageScrollerItem
                 key={message.id}

@@ -16,6 +16,7 @@ import {
   QueuedMessagesChanged,
   QueuedMessage,
   QueuedMessageStarted,
+  startedOnItsOwn,
   type RequestPart,
   requestPartTags,
   SentMessage,
@@ -1360,7 +1361,7 @@ export class Transcripts extends Context.Service<
           ),
         ).pipe(Effect.map((written) => written?.change ?? null))
 
-      const turnPage = Effect.fnUntraced(function* (
+      const turnsBefore = Effect.fnUntraced(function* (
         threadId: string,
         limit: number,
         before?: string,
@@ -1381,7 +1382,26 @@ export class Transcripts extends Context.Service<
           `,
         )
 
-        const turns = latestFirst.toReversed()
+        return latestFirst.toReversed()
+      })
+
+      const wholeRowsBefore = Effect.fnUntraced(function* (threadId: string, before?: string) {
+        const turns = yield* turnsBefore(threadId, RECENT_TURNS, before)
+
+        while (turns[0] !== undefined && startedOnItsOwn(turns[0])) {
+          const [previous] = yield* turnsBefore(threadId, 1, turns[0].id)
+
+          if (previous === undefined) break
+          turns.unshift(previous)
+        }
+
+        return turns
+      })
+
+      const pageOf = Effect.fnUntraced(function* (
+        threadId: string,
+        turns: Effect.Success<ReturnType<typeof turnsBefore>>,
+      ) {
         const first = turns[0]
 
         if (first === undefined) return { turns: [], earlierTurns: 0 }
@@ -1433,9 +1453,13 @@ export class Transcripts extends Context.Service<
           Effect.map(([found]) => found ?? null),
         )
 
-      const snapshot = Effect.fnUntraced(function* (threadId: string, turns = RECENT_TURNS) {
+      const snapshot = Effect.fnUntraced(function* (threadId: string, latest?: number) {
+        const turns = yield* latest === undefined
+          ? wholeRowsBefore(threadId)
+          : turnsBefore(threadId, latest)
+
         return TranscriptSnapshot.make({
-          ...(yield* turnPage(threadId, turns)),
+          ...(yield* pageOf(threadId, turns)),
           queued: yield* queued(threadId),
           status: statuses.get(threadId) ?? null,
           setup: runningSetups.get(threadId) ?? (yield* savedSetup(threadId))?.run ?? null,
@@ -1563,7 +1587,8 @@ export class Transcripts extends Context.Service<
           stored("read earlier Turns")(
             withThread(
               threadId,
-              turnPage(threadId, RECENT_TURNS, before).pipe(
+              wholeRowsBefore(threadId, before).pipe(
+                Effect.flatMap((turns) => pageOf(threadId, turns)),
                 Effect.flatMap((page) =>
                   PubSub.publish(published, {
                     threadId,

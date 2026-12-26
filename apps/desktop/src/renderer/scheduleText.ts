@@ -19,7 +19,7 @@ export const scheduleText = (
 
   return {
     label,
-    endLabel: `End the Schedule ${label}`,
+    fullName: `the Schedule ${label}`,
     details: [
       ...repeatsText(schedule),
       ...(nextDue === undefined ? [] : [`Due ${shortDate(nextDue)}`]),

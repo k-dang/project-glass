@@ -164,7 +164,10 @@ export class GitHubRequestPolicy extends Context.Service<
               ? undefined
               : Date.parse(retryAfter)
 
-        const resetAt = Option.isSome(parsed) ? parsed.value.reset * 1000 : undefined
+        const resetAt =
+          Option.isSome(parsed) && parsed.value.remaining === 0
+            ? parsed.value.reset * 1000
+            : undefined
 
         const pause = limitedPause(pauses.get(credential), { now, retryAt, resetAt })
 

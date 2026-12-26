@@ -55,8 +55,8 @@ import { createPortal, flushSync } from "react-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
-  bringBackThreadAtom,
-  settleThreadAtom,
+  bringBackThread,
+  settleThread,
   failedRemovalsAtom,
   foldedLeadsAtom,
   threadPullRequestsAtom,
@@ -703,27 +703,27 @@ function RowAction(props: {
 }
 
 function SettleButton(props: { thread: Thread }) {
-  const settle = useAtomSet(settleThreadAtom)
+  const registry = useContext(RegistryContext)
 
   return (
     <RowAction
       text="Settle"
       threadName={props.thread.name}
       icon={Check}
-      onClick={() => settle(props.thread.id)}
+      onClick={() => void settleThread(registry, props.thread)}
     />
   )
 }
 
 function BringBackButton(props: { thread: Thread }) {
-  const bringBack = useAtomSet(bringBackThreadAtom)
+  const registry = useContext(RegistryContext)
 
   return (
     <RowAction
       text="Bring back"
       threadName={props.thread.name}
       icon={Undo2}
-      onClick={() => bringBack(props.thread.id)}
+      onClick={() => void bringBackThread(registry, props.thread)}
     />
   )
 }
