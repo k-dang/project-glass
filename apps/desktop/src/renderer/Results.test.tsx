@@ -114,11 +114,10 @@ it("shows a finished Thread's result as a card in the Lead's chat, opening its I
   expect(card.getByText(report.changed)).toBeTruthy()
   expect(card.getByRole("link", { name: writer.name })).toBeTruthy()
   expect(card.getByRole("list", { name: "What the agent did" }).textContent).toBe(
-    "The list shows three Schedules · Opened Settings in the browserNot checked: Daylight saving time · The fixture uses UTC.Cover the gap",
+    "The list shows three Schedules · Opened Settings in the browserNot checked: Daylight saving time · The fixture uses UTC.",
   )
   expect(card.getAllByRole("button").map(({ textContent }) => textContent)).toEqual([
     "Issue 1",
-    "Cover the gap",
     "Looks good",
   ])
 
@@ -185,30 +184,6 @@ it("lists results to look at on the Lead's Home until the user says one looks go
 
   await user.click(chat.getByRole("button", { name: "Show result" }))
   expect(chat.getByRole("article", { name: `Result of ${writer.name}` })).toBeTruthy()
-})
-
-it("asks the Lead to cover the gaps a Report left", async () => {
-  const messages: string[] = []
-
-  const { user } = mount(
-    {
-      seed,
-      handlers: {
-        SendMessage: ({ threadId, message }) =>
-          Effect.sync(() => {
-            messages.push(`${threadId}: ${message}`)
-          }),
-      },
-    },
-    `/threads/${lead.id}`,
-  )
-
-  const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
-  await user.click(card.getByRole("button", { name: "Cover the gap" }))
-  expect(await card.findByText("Asked the Lead to cover it")).toBeTruthy()
-  expect(messages).toEqual([
-    `${lead.id}: Cover the gaps ${writer.name} (Issue 1) left in its Report:\n- Daylight saving time: The fixture uses UTC.`,
-  ])
 })
 
 it("opens the Thread behind an Issue's result with its Highlights showing", async () => {
@@ -288,7 +263,7 @@ it("still shows the Report of a Thread that was removed", async () => {
   expect(update.getByText(`${writer.name} · finished`)).toBeTruthy()
 })
 
-it("keeps each of a Thread's results folded and asked about on its own", async () => {
+it("keeps each of a Thread's results folded on its own", async () => {
   const earlier = new Report({
     checked: report.checked,
     unchecked: report.unchecked,
@@ -310,16 +285,8 @@ it("keeps each of a Thread's results folded and asked about on its own", async (
       }),
     })
 
-  const sent: string[] = []
-
   const { user } = mount(
     {
-      handlers: {
-        SendMessage: ({ message }) =>
-          Effect.sync(() => {
-            sent.push(message)
-          }),
-      },
       seed: Effect.all([
         seedThreads([lead, writer]),
         seedIssues([issue]),
@@ -351,11 +318,6 @@ it("keeps each of a Thread's results folded and asked about on its own", async (
 
   const chat = within(await screen.findByRole("list", { name: "Update from Glass" }))
   const [first, second] = await chat.findAllByRole("article")
-  await user.click(within(first!).getByRole("button", { name: "Cover the gap" }))
-  await user.click(within(second!).getByRole("button", { name: "Cover the gap" }))
-  expect(chat.getAllByText("Asked the Lead to cover it")).toHaveLength(2)
-  expect(sent).toHaveLength(2)
-
   await user.click(within(second!).getByRole("button", { name: "Looks good" }))
   expect(chat.getAllByRole("article")).toEqual([first])
   await user.click(within(first!).getByRole("button", { name: "Looks good" }))

@@ -7,20 +7,18 @@ import {
 } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Exit, Match, Option, Predicate } from "effect"
+import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { CircleCheck, CircleDashed, CircleDot, MessageSquareText, Pin } from "lucide-react"
+import { CircleCheck, CircleDashed, CircleDot, Pin } from "lucide-react"
 import { type ReactNode, use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Age } from "./age"
-import { Backend, backendRuntime } from "./backend"
 import { IssueLinks } from "./glassLinks"
 import { highlightCount, useHighlights } from "./HighlightsPane"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { lookedKey } from "./leadRequests"
 import { leadRow } from "./Leads"
 import { plural } from "./plural"
-import { problemText, settledProblem } from "./problems"
 import { requestedPaneAtom } from "./sidePanelState"
 import { Pictures, threadReportAtom, verdictOf } from "./Report"
 import { busyThreadsAtom, settledThreadsAtom } from "./standing"
@@ -151,70 +149,6 @@ const usePullRequestLook = (threadId: string) => {
   return { pullRequest, look, attention }
 }
 
-const gapSentForAtom = Atom.family((_threadId: string) =>
-  Atom.make<ReadonlyArray<number>>([]).pipe(Atom.keepAlive),
-)
-
-const coverGapAtom = Atom.family((_threadId: string) =>
-  backendRuntime.fn(({ leadId, message }: { leadId: string; message: string }) =>
-    Backend.use((backend) =>
-      backend.SendMessage({
-        messageId: crypto.randomUUID(),
-        threadId: leadId,
-        message,
-        images: [],
-        feedback: [],
-      }),
-    ),
-  ),
-)
-
-const gapMessage = (thread: Thread, report: WrittenReport) =>
-  [
-    `Cover the gaps ${thread.name}${thread.issue === null ? "" : ` (Issue ${thread.issue})`} left in its Report:`,
-    ...report.unchecked.map(({ claim, why }) => `- ${claim}: ${why}`),
-  ].join("\n")
-
-function CoverTheGap(props: { thread: Thread; report: WrittenReport }) {
-  const { thread, report } = props
-  const atom = coverGapAtom(thread.id)
-  const result = useAtomValue(atom)
-  const problem = settledProblem(result)
-  const send = useAtomSet(atom, { mode: "promiseExit" })
-  const [sentFor, setSentFor] = useAtom(gapSentForAtom(thread.id))
-
-  if (thread.startedBy === null || report.unchecked.length === 0) return null
-
-  const leadId = thread.startedBy
-
-  if (sentFor.includes(report.writtenAt.epochMilliseconds))
-    return <output className="text-xs text-muted-foreground">Asked the Lead to cover it</output>
-
-  return (
-    <>
-      <Button
-        variant="link"
-        size="xs"
-        className="h-auto px-0"
-        disabled={result.waiting}
-        onClick={async () => {
-          const exit = await send({ leadId, message: gapMessage(thread, report) })
-
-          if (Exit.isSuccess(exit)) setSentFor([...sentFor, report.writtenAt.epochMilliseconds])
-        }}
-      >
-        <MessageSquareText aria-hidden />
-        Cover the gap
-      </Button>
-      {problem !== null && (
-        <span role="alert" className="text-xs text-deleted">
-          {problemText(problem)}
-        </span>
-      )}
-    </>
-  )
-}
-
 function ResultPullRequest(props: { threadId: string }) {
   return <ThreadPullRequestLink pullRequests={useThreadPullRequests(props.threadId)} onResult />
 }
@@ -292,7 +226,7 @@ function FirstPicture(props: { report: WrittenReport; viewer: ImageViewerControl
   return claim !== undefined && <Pictures claim={claim} viewer={props.viewer} />
 }
 
-function Lines(props: { thread: Thread; report: WrittenReport }) {
+function Lines(props: { report: WrittenReport }) {
   const { checked, unchecked } = props.report
 
   return (
@@ -316,11 +250,6 @@ function Lines(props: { thread: Thread; report: WrittenReport }) {
           </span>
         </li>
       ))}
-      {unchecked.length > 0 && (
-        <li className="pl-5.5">
-          <CoverTheGap thread={props.thread} report={props.report} />
-        </li>
-      )}
     </ul>
   )
 }
@@ -338,15 +267,15 @@ function FailingChecks(props: { threadId: string }) {
   )
 }
 
-function ResultBody(props: { thread: Thread; report: WrittenReport }) {
-  const { thread, report } = props
+function ResultBody(props: { report: WrittenReport }) {
+  const { report } = props
   const [viewer] = useState(createImageViewer)
 
   return (
     <>
       <p className="line-clamp-4 whitespace-pre-wrap text-pretty break-words">{report.changed}</p>
       <FirstPicture report={report} viewer={viewer} />
-      <Lines thread={thread} report={report} />
+      <Lines report={report} />
       <ImageViewer controller={viewer} />
     </>
   )
@@ -421,7 +350,7 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
         )}
       </header>
       {Predicate.isTagged(report, "Written") ? (
-        <ResultBody thread={thread} report={report.report} />
+        <ResultBody report={report.report} />
       ) : (
         <p className="text-pretty text-muted-foreground">
           The agent changed files without writing a Report.
@@ -529,12 +458,7 @@ export function IssueSteps(props: {
                   The agent flagged nothing it didn't check.
                 </p>
               ) : (
-                <>
-                  <GapList report={written} />
-                  <div>
-                    <CoverTheGap thread={result.thread} report={written} />
-                  </div>
-                </>
+                <GapList report={written} />
               )}
             </Step>
           )}
