@@ -39,11 +39,20 @@ export const outbox = Atom.make((get) => {
     if (!closed) registry.set(outboxProblem, true)
   }
 
-  const forget = async (threadId: string) => {
+  const forget = async ({ threadId, feedback }: Reply["input"]) => {
     pending.delete(threadId)
     await changeReply(db, (store) => store.delete(threadId))
 
-    if (!closed) registry.set(pendingReply(threadId), null)
+    if (closed) return
+
+    if (feedback.length) {
+      registry.update(writtenFeedbackAtom(threadId), (notes) =>
+        notes === null ? null : notes.filter(({ id }) => !feedback.includes(id)),
+      )
+      registry.refresh(feedbackNotesAtom(threadId))
+    }
+
+    registry.set(pendingReply(threadId), null)
   }
 
   const restore = async ({ input }: Reply) => {
@@ -91,8 +100,7 @@ export const outbox = Atom.make((get) => {
     if (Exit.isSuccess(exit)) {
       registry.refresh(unsentMessageAtom(threadId))
 
-      if (input.feedback.length) registry.refresh(feedbackNotesAtom(threadId))
-      await forget(threadId)
+      await forget(input)
 
       return
     }

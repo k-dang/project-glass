@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { LineNote } from "@glass/contracts"
 import { Effect, Exit } from "effect"
 import { it, expect } from "vite-plus/test"
 import { storeRegistry, park, next, type ParkedCall } from "../../test/calls"
@@ -6,6 +7,36 @@ import { eventually } from "../../test/eventually"
 import { backendConnectedAtom } from "./backend"
 import { outbox, pendingReply } from "./outbox"
 import { openReplies, replies } from "./replyStore"
+import { writtenFeedbackAtom } from "./threadsArea"
+
+const note = (id: string) =>
+  new LineNote({
+    id,
+    path: "greet.ts",
+    side: "new",
+    start: 1,
+    end: 1,
+    code: "hello()",
+    changesId: "changes",
+    text: id,
+  })
+
+it("keeps only the newer Feedback note when a save overlaps delivery", async () => {
+  const sends: Array<ParkedCall<"SendMessage">> = []
+  const registry = storeRegistry({ SendMessage: park(sends) })
+  const written = writtenFeedbackAtom("thread")
+  const unmount = registry.mount(written)
+
+  await Effect.runPromise(
+    registry.get(outbox).submit("thread", { message: "", images: [], feedback: ["first"] }),
+  )
+  const attempt = await next(sends)
+  registry.set(written, [note("first"), note("second")])
+  attempt.answer(Effect.void)
+  await eventually(() => expect(registry.get(pendingReply("thread"))).toBeNull())
+  expect(registry.get(written)).toEqual([note("second")])
+  unmount()
+})
 
 it("reopens an offline reply and repeats the same submission after losing the acknowledgement", async () => {
   const sends: Array<ParkedCall<"SendMessage">> = []
