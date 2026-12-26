@@ -42,15 +42,15 @@ const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
       ]
     },
     ChecksWait: ({ pullRequest, head, deadline }) => {
-      const label = `Checks on ${referenceText(pullRequest)} at ${head.slice(0, 7)}`
+      const label = `Checks at ${head.slice(0, 7)}`
 
       return [
         {
           subscription,
           label,
           icon: BellRing,
-          detail: `Until ${DateTime.toDateUtc(deadline).toLocaleString()} · ${subscription.note}`,
-          endLabel: `Stop waiting for ${label}`,
+          detail: `${referenceText(pullRequest)} · Until ${DateTime.toDateUtc(deadline).toLocaleString()} · ${subscription.note}`,
+          endLabel: `Stop waiting for checks on ${referenceText(pullRequest)} at ${head.slice(0, 7)}`,
         },
       ]
     },
