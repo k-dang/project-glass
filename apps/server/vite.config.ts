@@ -93,12 +93,14 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
     isolate: false,
-    unstubEnvs: true,
     testTimeout: 30_000,
     ...workerCap,
     sequence: { shuffle: true },
     silent: "passed-only",
-    setupFiles: process.platform === "win32" ? ["test/gitDiagnostics.ts"] : [],
+    setupFiles: [
+      "test/restoreEnv.ts",
+      ...(process.platform === "win32" ? ["test/gitDiagnostics.ts"] : []),
+    ],
     globalSetup: ["test/buildBundles.ts", "test/isolateHome.ts", "test/migratedDatabase.ts"],
   },
 })
