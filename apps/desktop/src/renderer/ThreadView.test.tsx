@@ -2624,11 +2624,15 @@ it("searches only after @ and drops the previous file choices as typing continue
   expect(queries).toEqual([])
   await user.keyboard("@FOO")
   await screen.findByRole("option", { name: "foo.ts" })
+  const remove = vi.spyOn(composer, "removeAttribute")
+  onTestFinished(() => remove.mockRestore())
   await user.keyboard("b")
   await waitFor(() => expect(queries).toContain("foob"))
+  expect(screen.getByText("Searching files…")).toBeTruthy()
   expect(screen.queryByText("foo.ts")).toBeNull()
   Deferred.doneUnsafe(pending, Exit.void)
   await screen.findByRole("option", { name: "foobar.ts" })
+  expect(remove).not.toHaveBeenCalledWith("aria-controls")
 })
 
 it("offers the Thread's files after its To-dos, those named after what's typed first", async () => {
@@ -2693,6 +2697,58 @@ it("offers the commands again for a / typed after an earlier / was dismissed", a
   await user.keyboard("{Backspace}{Backspace}/")
 
   expect(await screen.findByRole("listbox", { name: "Commands" })).toBeTruthy()
+})
+
+const emptyPicker = async () => {
+  const searches: Array<string> = []
+
+  const { user } = mount({
+    handlers: {
+      SearchThreadFiles: ({ query }) => {
+        searches.push(query)
+
+        return Effect.succeed([])
+      },
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.click(composer)
+  const warn = vi.spyOn(console, "warn")
+  onTestFinished(() => warn.mockRestore())
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+
+  const paste = async (text: string) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData("text/plain", text)
+    fireEvent.paste(composer, { clipboardData })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+
+    expect(screen.queryByRole("listbox")).toBeNull()
+    expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/trigger-menu.*asked to open/))
+  }
+
+  return { composer, paste, searches }
+}
+
+it("refuses the menu's request to open for a slash inside a message", async () => {
+  const { composer, paste } = await emptyPicker()
+  await paste("run /gr")
+  expect(composer.textContent).toBe("run /gr")
+})
+
+it("keeps empty mention searches quiet even when the result is cached", async () => {
+  const { composer, paste, searches } = await emptyPicker()
+  await paste("@zz")
+  await paste("z")
+  await paste(" ")
+  await paste("@zz")
+  await paste("z")
+  expect(composer.textContent).toBe("@zzz @zzz")
+  expect(searches).toEqual(["zz", "zzz"])
 })
 
 it("offers the harness's commands after a leading /, and only there", async () => {
