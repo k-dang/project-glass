@@ -160,6 +160,7 @@ export function ThreadFrame(props: {
   label: string
   className?: string
   heading: ReactNode
+  report?: ReactNode
   details: Details | null
   sidePanel?: { open: boolean; onToggle: () => void; beside: HTMLElement | null }
   children: ReactNode
@@ -173,7 +174,10 @@ export function ThreadFrame(props: {
 
   const header = (
     <header className="flex min-w-0 flex-auto items-center gap-2 pr-3 pl-2 text-sm">
-      <div className="flex min-w-0 flex-1 items-center gap-2">{props.heading}</div>
+      <div className="@container/title flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">{props.heading}</div>
+        {props.report}
+      </div>
       {details !== null && <ThreadPullRequestLink pullRequests={details.pullRequests} />}
       {details !== null && <DetailsButton ref={button} details={details} cardId={id} fits={fits} />}
       {sidePanel !== undefined && (

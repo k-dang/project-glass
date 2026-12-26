@@ -549,6 +549,7 @@ const OpenThread = memo(function OpenThread(props: {
               </>
             )
           }
+          report={<ThreadReportChip threadId={thread.id} />}
           sidePanel={{
             open: panel.open,
             onToggle: toggleSidePanel,
@@ -695,7 +696,6 @@ export function ThreadChat(props: { thread: Thread; inArtifactView?: boolean }) 
         ref={measureComposer}
         className="clear-of-details absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0"
       >
-        <ThreadReportChip threadId={thread.id} />
         <ThreadAgentStatuses threadId={thread.id} />
         {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
         {readOnly !== null ? (
