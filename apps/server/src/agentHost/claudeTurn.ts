@@ -299,10 +299,12 @@ export const step = (
   }
 
   const onIdle = () => {
-    if (state.wakeEnding === null) return
+    const ending = stopping ?? (state.wakeEnding && (state.earlierRunFailure ?? state.wakeEnding))
+
+    if (ending === null) return
 
     showSteers(state.steers)
-    end(stopping ?? state.earlierRunFailure ?? state.wakeEnding)
+    end(ending)
   }
 
   const onWakeResult = (result: SDKResultMessage) => {

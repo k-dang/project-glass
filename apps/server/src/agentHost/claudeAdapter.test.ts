@@ -818,14 +818,31 @@ it.live("waits for the message's own run when the wake took in only a Steer", ()
   }).pipe(Effect.scoped),
 )
 
-it.live.each<{ readonly when: string; readonly last: SDKMessage }>([
-  { when: "the wake's interrupted result", last: wakeEnds({ is_error: true }) },
-  { when: "idle, when no run was left to interrupt", last: sessionIdle },
-])("ends a message's Turn stopped during the wake on $when", ({ last }) =>
+it.live.each<{
+  readonly when: string
+  readonly before: ReadonlyArray<SDKMessage>
+  readonly last: SDKMessage
+}>([
+  {
+    when: "the wake's interrupted result",
+    before: wakeReplies,
+    last: wakeEnds({ is_error: true }),
+  },
+  {
+    when: "idle, when the wake's run was over",
+    before: [...wakeReplies, wakeEnds()],
+    last: sessionIdle,
+  },
+  {
+    when: "idle, after a report of lost work",
+    before: [wakeEnds({ num_turns: 0 })],
+    last: sessionIdle,
+  },
+])("ends a message's Turn stopped during the wake on $when", ({ before, last }) =>
   Effect.gen(function* () {
     const turn = yield* messageDuringWake(true)
 
-    yield* turn.send([...wakeReplies, ...(last === sessionIdle ? [wakeEnds()] : [])], [])
+    yield* turn.send(before, [])
     yield* turn.session.stopTurn("turn-2")
     yield* turn.send([last], ["TurnEnded"])
 
