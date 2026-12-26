@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
-  type BackgroundWork,
   type SetupRun,
   startedOnItsOwn,
   type Turn,
@@ -9,19 +8,9 @@ import {
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, DateTime, Equivalence, Match, Predicate } from "effect"
-import {
-  Bot,
-  CircleCheck,
-  CirclePause,
-  CircleStop,
-  CircleX,
-  LoaderCircle,
-  SquareTerminal,
-  Unplug,
-} from "lucide-react"
+import { CircleCheck, CirclePause, CircleStop, CircleX, LoaderCircle, Unplug } from "lucide-react"
 import { memo, type ReactNode, use, useCallback, useMemo } from "react"
 import { Button } from "@/components/ui/button"
-import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
 import { Message, MessageContent, MessageGroup } from "@/components/ui/message"
 import {
   MessageScroller,
@@ -64,7 +53,8 @@ import { UpdateMessage, subjectText } from "./UpdateMessage"
 import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
 import { type RailTurn, TurnRail } from "./TurnRail"
-import { firstLine, shortLine } from "./firstLine"
+import { firstLine } from "./firstLine"
+import { BackgroundWorkEndedLines, backgroundWorkText } from "./BackgroundWorkEnded"
 import { SetupLine } from "./SetupLine"
 
 export function Transcript(props: {
@@ -186,46 +176,6 @@ export function Transcript(props: {
   )
 }
 
-const backgroundKindText: Record<BackgroundWork["kind"], string> = {
-  subagent: "Subagent",
-  command: "Command",
-}
-
-const backgroundOutcomeText: Record<BackgroundWork["outcome"], string> = {
-  completed: "finished",
-  failed: "failed",
-  stopped: "was stopped",
-}
-
-const backgroundWorkText = ({ kind, description, outcome }: BackgroundWork) =>
-  `${backgroundKindText[kind]} ${shortLine(description)} ${backgroundOutcomeText[outcome]}`
-
-function BackgroundWorkEndedLine(props: { work: BackgroundWork }) {
-  const { work } = props
-
-  const line = (
-    <TraceLine status={work.outcome === "failed" ? "error" : undefined}>
-      <TraceIcon>{work.kind === "subagent" ? <Bot /> : <SquareTerminal />}</TraceIcon>
-      <TraceTitle>{backgroundWorkText(work)}</TraceTitle>
-    </TraceLine>
-  )
-
-  if (shortLine(work.description) === work.description.trim()) return line
-
-  return (
-    <TraceCollapsible>
-      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
-        <CodeBlock size="sm">
-          <CodeBlockContent wrap className="max-h-64">
-            {work.description}
-          </CodeBlockContent>
-        </CodeBlock>
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
-  )
-}
-
 function TurnMessage(props: { turn: Turn; lead: LeadThread | null }) {
   const { turn } = props
 
@@ -260,17 +210,25 @@ const chainsOf = (turns: ReadonlyArray<Turn>) =>
     return chains
   }, [])
 
+const inBackgroundReply = ({ parts }: Turn, index: number) =>
+  index <= parts.findIndex(Predicate.isTagged("BackgroundReply"))
+
 const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
   const isStep = (part: TurnPart) =>
     Predicate.isTagged(part, "Thinking") || (Predicate.isTagged(part, "ToolCall") && !isShown(part))
 
-  if (!turns.some(({ parts }) => parts.some(isStep))) return null
+  if (
+    !turns.some((turn) =>
+      turn.parts.some((part, index) => isStep(part) && !inBackgroundReply(turn, index)),
+    )
+  )
+    return null
 
   const last = Arr.lastNonEmpty(turns)
   const lastStep = last.parts.findLastIndex(isStep)
 
   const inReply = (turn: Turn, part: TurnPart, index: number) =>
-    isShown(part) || (turn === last && index > lastStep)
+    isShown(part) || inBackgroundReply(turn, index) || (turn === last && index > lastStep)
 
   return {
     work: turns.map((turn) => ({
@@ -386,9 +344,7 @@ function ChainedTurn(props: { turn: Turn; parts?: ReadonlyArray<TurnPart>; last:
     <>
       {Predicate.isTagged(turn.context, "BackgroundWorkEnded") && (
         <Trace>
-          {turn.context.work.map((work, index) => (
-            <BackgroundWorkEndedLine key={index} work={work} />
-          ))}
+          <BackgroundWorkEndedLines work={turn.context.work} />
         </Trace>
       )}
       <TurnParts parts={props.parts ?? turn.parts} streaming={turn.ended === null} />

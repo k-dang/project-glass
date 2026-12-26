@@ -8,7 +8,7 @@ import {
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, type Equivalence, Match, Predicate } from "effect"
-import { Bot, Brain, Layers, Wrench } from "lucide-react"
+import { Bot, Brain, CircleX, Layers, Wrench } from "lucide-react"
 import { type ComponentProps, memo, type ReactNode, use, useContext, useState } from "react"
 import {
   type Components,
@@ -55,6 +55,7 @@ import {
 } from "./ThreadFiles"
 import { Visualization } from "./Visualization"
 import { PlanInChat, plannedIssueOf } from "./Plan"
+import { BackgroundWorkEndedLines } from "./BackgroundWorkEnded"
 import {
   BackgroundToolCalls,
   callStatus,
@@ -127,7 +128,13 @@ const nestParts = (parts: ReadonlyArray<TurnPart>): ReadonlyArray<NestedPart> =>
       return [{ part, index, nested: id !== null && byParent.has(id) ? under(id) : NOTHING_NESTED }]
     })
 
-  return under(null)
+  const items = under(null)
+  const end = items.findIndex(({ part }) => Predicate.isTagged(part, "BackgroundReply"))
+  const reply = items[end]
+
+  return reply === undefined
+    ? items
+    : [{ ...reply, nested: items.slice(0, end) }, ...items.slice(end + 1)]
 }
 
 type GroupKind = "steps" | "subagents"
@@ -246,16 +253,21 @@ export const useIsShown = () => {
 
 export function TurnParts(props: { parts: ReadonlyArray<TurnPart>; streaming?: boolean }) {
   const [streamingAtMount] = useState(props.streaming ?? false)
+
+  return <GroupedParts items={nestParts(props.parts)} streaming={streamingAtMount} />
+}
+
+function GroupedParts(props: { items: ReadonlyArray<NestedPart>; streaming: boolean }) {
   const kindOf = usePartKind()
 
-  return groupParts(nestParts(props.parts), kindOf).map((run) => {
+  return groupParts(props.items, kindOf).map((run) => {
     const [first, ...rest] = run.kind === null ? [run.item] : run.items
 
     if (run.kind === null || rest.length === 0)
       return (
         <PartView
           key={first.index}
-          streaming={streamingAtMount}
+          streaming={props.streaming}
           part={first.part}
           nested={first.nested}
         />
@@ -556,6 +568,26 @@ export const PartView = memo(
         ToolCall: (call) => <ToolCallPartView call={call} nested={props.nested} />,
         PermissionRequest: (request) => <RequestCard part={request} />,
         Question: (question) => <RequestCard part={question} />,
+        BackgroundReply: ({ work, failure }) => (
+          <section aria-label="Reply to background work" className="flex flex-col gap-2">
+            <Trace>
+              <BackgroundWorkEndedLines work={work} />
+            </Trace>
+            <div className="flex flex-col gap-4 border-l pl-3">
+              <GroupedParts items={props.nested} streaming={false} />
+              {failure !== null && (
+                <Trace>
+                  <TraceLine status="error" className="items-start">
+                    <TraceIcon className="mt-0.5">
+                      <CircleX />
+                    </TraceIcon>
+                    <span className="min-w-0 whitespace-normal">{failure}</span>
+                  </TraceLine>
+                </Trace>
+              )}
+            </div>
+          </section>
+        ),
       }),
     )
   },
