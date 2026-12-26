@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
-import { Cause, ConfigProvider, Duration, Effect, Layer, Redacted, Schema } from "effect"
+import { Cause, Console, ConfigProvider, Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { createHash, randomUUID } from "node:crypto"
@@ -374,7 +374,7 @@ const everydayDemo = Effect.fnUntraced(function* ({
 
 export const runEveryday = (launcher: ReturnType<typeof followLauncher>) =>
   everydayDemo(launcher).pipe(
-    Effect.tapCause((cause) => Effect.sync(() => console.error(Cause.pretty(cause)))),
+    Effect.tapCause((cause) => Console.error(Cause.pretty(cause))),
     Effect.provide(NodeSocket.layerWebSocketConstructor),
     Effect.provide(EventLoopStalls),
     Effect.scoped,

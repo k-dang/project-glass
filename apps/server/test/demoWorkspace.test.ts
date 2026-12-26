@@ -5,14 +5,13 @@ import { join } from "node:path"
 import { onTestFinished } from "vite-plus/test"
 import { startDemoWorkspace } from "./demoWorkspace"
 
-it("says why the demo's services stopped, leaving out earlier starts and log events", async () => {
+it("says why the demo's services stopped, leaving out earlier starts", async () => {
   const home = mkdtempSync(join(tmpdir(), "glass-demo-start-"))
   const logFile = join(home, "services.log")
   writeFileSync(logFile, "an earlier start\n")
   writeFileSync(
     join(home, "serveDemoWorkspace.mjs"),
-    `console.log('{"at":"now","message":"Stopped"}')
-     console.error("Error: the port is taken")
+    `console.error("Error: the port is taken")
      process.exit(3)`,
   )
 

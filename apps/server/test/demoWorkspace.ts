@@ -48,7 +48,7 @@ const lastWords = (logFile: string, from: number) =>
     .subarray(from)
     .toString("utf8")
     .split(/\r?\n/)
-    .filter((line) => line.trim() !== "" && !line.startsWith('{"at":'))
+    .filter((line) => line.trim() !== "")
     .slice(-30)
     .join("\n")
 
@@ -109,27 +109,20 @@ export const startDemoWorkspace = async (
   }
 
   const minutes = everyday ? DEMO_MINUTES : 1
-  let timedOut = false
+  const started = Promise.withResolvers<unknown>()
+  child.once("error", started.reject)
+  child.once("exit", (code, killedBy) =>
+    started.reject(new Error(`its services stopped with ${killedBy ?? `exit code ${code}`}`)),
+  )
+  child.once("message", started.resolve)
 
-  const timer = setTimeout(() => {
-    timedOut = true
-    interrupt()
-  }, minutes * 60_000)
+  const timer = setTimeout(
+    () => started.reject(new Error(`it wasn't ready after ${minutes} min`)),
+    minutes * 60_000,
+  )
 
   try {
-    const message = await new Promise<unknown>((resolve, reject) => {
-      child.once("error", reject)
-      child.once("exit", (code, killedBy) =>
-        reject(
-          new Error(
-            timedOut
-              ? `it wasn't ready after ${minutes} min`
-              : `its services stopped with ${killedBy ?? `exit code ${code}`}`,
-          ),
-        ),
-      )
-      child.once("message", resolve)
-    })
+    const message = await started.promise
 
     const Schema = await schema
 
