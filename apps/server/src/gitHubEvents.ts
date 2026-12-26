@@ -3,6 +3,7 @@ import {
   ChecksFailedEvent,
   ChecksPassedEvent,
   type Event,
+  type FailingCheck,
   type LoggedEvent,
   type PullRequestEvent,
   MergeConflictClearedEvent,
@@ -13,7 +14,6 @@ import {
   referenceKey,
   ReviewFeedbackEvent,
   UserCommentEvent,
-  type WaitingReviewThread,
 } from "@glass/contracts"
 import { Array as Arr, DateTime, Predicate } from "effect"
 import type { NewEvent } from "./EventLog"
@@ -26,6 +26,8 @@ type Detailed = MirroredPullRequest & { readonly details: SubscribedDetails }
 
 const isDetailed = (pr: MirroredPullRequest): pr is Detailed => pr.details !== null
 
+const failedRun = ({ name, url }: FailingCheck) => `${name} ${url}`
+
 const checksEvents = (
   was: Detailed | undefined,
   now: Detailed,
@@ -36,8 +38,9 @@ const checksEvents = (
     return moved ? [ChecksPassedEvent.make({ pullRequest: now.ref, head: now.head })] : []
 
   const checks = now.details.failingChecks.map(({ name, url }) => ({ name, url }))
+  const failedBefore = new Set(was?.details.failingChecks.map(failedRun))
 
-  return (moved || was.details.failingChecks.length === 0) &&
+  return (moved || checks.some((check) => !failedBefore.has(failedRun(check)))) &&
     now.checks === "failing" &&
     Arr.isReadonlyArrayNonEmpty(checks)
     ? [ChecksFailedEvent.make({ pullRequest: now.ref, head: now.head, checks })]
@@ -49,21 +52,11 @@ const reviewFeedbackEvents = (
   now: Detailed,
 ): ReadonlyArray<PullRequestEvent> => {
   const waitedBefore = new Set(
-    (was?.details.reviewThreads ?? []).flatMap(({ comments }) => comments.at(-1)?.id ?? []),
+    was?.details.reviewThreads.map(({ comments }) => Arr.lastNonEmpty(comments).id),
   )
 
-  const reviewThreads = now.details.reviewThreads.flatMap(
-    ({ id, path, line, comments }): ReadonlyArray<WaitingReviewThread> => {
-      const waiting = comments.at(-1)
-
-      if (waiting?.countsForReviewEvents !== true || waitedBefore.has(waiting.id)) return []
-
-      const written = comments.flatMap(({ countsForReviewEvents, ...comment }) =>
-        countsForReviewEvents ? [comment] : [],
-      )
-
-      return Arr.isReadonlyArrayNonEmpty(written) ? [{ id, path, line, comments: written }] : []
-    },
+  const reviewThreads = now.details.reviewThreads.filter(
+    ({ comments }) => !waitedBefore.has(Arr.lastNonEmpty(comments).id),
   )
 
   return Arr.isReadonlyArrayNonEmpty(reviewThreads)
@@ -80,8 +73,8 @@ const changesRequestedEvents = (
   )
 
   const reviewers = Arr.dedupe(
-    now.details.changesRequested.flatMap(({ reviewId, author, countsForReviewEvents }) =>
-      countsForReviewEvents && !requestedBefore.has(reviewId) ? [author] : [],
+    now.details.changesRequested.flatMap(({ reviewId, author }) =>
+      requestedBefore.has(reviewId) ? [] : [author],
     ),
   )
 
@@ -130,7 +123,7 @@ const toldItems = (event: Event): ReadonlyArray<string> => {
   if (Predicate.isTagged(event, "ChecksPassed")) return [event.head]
 
   if (Predicate.isTagged(event, "ChecksFailed"))
-    return [[event.head, ...event.checks.map(({ name, url }) => `${name} ${url}`)].join("\n")]
+    return event.checks.map((check) => `${event.head} ${failedRun(check)}`)
 
   if (Predicate.isTagged(event, "ReviewFeedback"))
     return event.reviewThreads.flatMap(({ comments }) => comments.map(({ id }) => id))

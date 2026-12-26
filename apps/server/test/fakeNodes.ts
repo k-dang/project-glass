@@ -17,6 +17,9 @@ export const avatarUrl = (login: string) => `https://avatars.githubusercontent.c
 export const author = (login: string | null) =>
   login === null ? null : { login, avatarUrl: avatarUrl(login) }
 
+export const reviewer = ({ author: login, isBot = false }: Pick<FakeReview, "author" | "isBot">) =>
+  login === null ? null : { __typename: isBot ? "Bot" : "User", login }
+
 export const inRepo = (owner: string, repo: string) => (pr: FakePullRequest) =>
   pr.owner.toLowerCase() === owner.toLowerCase() && pr.repo.toLowerCase() === repo.toLowerCase()
 
@@ -40,7 +43,7 @@ export const latestOpinionatedReviews = (pr: FakePullRequest) => {
 
   return [...latest.values()].map((review) => ({
     id: review.id,
-    author: author(review.author),
+    author: reviewer(review),
     authorAssociation: review.authorAssociation ?? "NONE",
     state: review.state,
   }))

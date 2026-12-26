@@ -5,6 +5,7 @@ import {
   connectionPage,
   inRepo,
   latestOpinionatedReviews,
+  reviewer,
   reviewRequestNodes,
 } from "./fakeNodes.ts"
 import { type FakePullRequest, VIEWER } from "./fakePullRequest.ts"
@@ -71,7 +72,7 @@ const subscribedNode = (pr: FakePullRequest) => ({
             body: text(comment.bodyHtml),
             state: "SUBMITTED",
             postedAt: comment.createdAt,
-            author: author(comment.author),
+            author: reviewer(comment),
             authorAssociation: comment.authorAssociation ?? "NONE",
             viewerDidAuthor: comment.author === VIEWER.login,
           })),
@@ -89,7 +90,7 @@ const subscribedNode = (pr: FakePullRequest) => ({
               body,
               state: "PENDING",
               postedAt: null,
-              author: author(VIEWER.login),
+              author: reviewer({ author: VIEWER.login }),
               authorAssociation: "OWNER",
               viewerDidAuthor: true,
             },

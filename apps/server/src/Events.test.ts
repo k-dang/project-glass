@@ -107,7 +107,35 @@ describe("Events from GitHub", () => {
   )
 
   it.live(
-    "records new review feedback and requested changes from people with write access alone",
+    "records failing checks again when another one fails, or a rerun fails, on the same head",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* subscribedTo([7, "feature/watched"])
+        const [pr] = f.pullRequests
+        fail(pr!, failed("lint"))
+        yield* f.read
+        fail(pr!, failed("lint"), failed("e2e"))
+        yield* f.read
+        fail(pr!, failed("e2e"))
+        yield* f.read
+        fail(pr!, failed("e2e", 2))
+        yield* f.read
+
+        const lint = { name: "lint", url: "https://ci.test/lint/1" }
+        const e2e = { name: "e2e", url: "https://ci.test/e2e/1" }
+
+        const rerunE2e = { name: "e2e", url: "https://ci.test/e2e/2" }
+
+        assert.deepStrictEqual(yield* f.events(), [
+          ChecksFailedEvent.make({ pullRequest: ref(pr!), head: "h7", checks: [rerunE2e] }),
+          ChecksFailedEvent.make({ pullRequest: ref(pr!), head: "h7", checks: [lint, e2e] }),
+          ChecksFailedEvent.make({ pullRequest: ref(pr!), head: "h7", checks: [lint] }),
+        ])
+      }),
+  )
+
+  it.live(
+    "records new review feedback and requested changes from review bots and people with write access alone",
     () =>
       Effect.gen(function* () {
         const f = yield* subscribedTo([7, "feature/watched"])
@@ -135,13 +163,24 @@ describe("Events from GitHub", () => {
           state: "CHANGES_REQUESTED",
         })
         pr!.addReview({ author: "mallory", state: "CHANGES_REQUESTED" })
+
+        const fromBot = pr!.addReviewThread({
+          path: "src/greet.ts",
+          line: 20,
+          comments: [
+            { author: "greptile-apps", isBot: true, bodyHtml: "<p>Handle null.</p>" },
+            { author: "mallory", bodyHtml: "<p>Never mind.</p>" },
+          ],
+        })
+
+        pr!.addReview({ author: "cursor", isBot: true, state: "CHANGES_REQUESTED" })
         yield* f.read
         yield* f.read
 
         const [first, , third] = reviewThread.comments
 
         assert.deepStrictEqual(yield* f.events(), [
-          ChangesRequestedEvent.make({ pullRequest: ref(pr!), reviewers: ["alice"] }),
+          ChangesRequestedEvent.make({ pullRequest: ref(pr!), reviewers: ["alice", "cursor"] }),
           ReviewFeedbackEvent.make({
             pullRequest: ref(pr!),
             reviewThreads: [
@@ -152,6 +191,14 @@ describe("Events from GitHub", () => {
                 comments: [
                   { id: first!.id, author: "alice", body: "Rename this." },
                   { id: third!.id, author: "alice", body: "To greetAll." },
+                ],
+              },
+              {
+                id: fromBot.id,
+                path: "src/greet.ts",
+                line: 20,
+                comments: [
+                  { id: fromBot.comments[0]!.id, author: "greptile-apps", body: "Handle null." },
                 ],
               },
             ],

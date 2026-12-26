@@ -4,6 +4,7 @@ import {
   type FollowedRepository,
   PullRequestRef,
   UserCommentEvent,
+  WaitingReviewThread,
 } from "@glass/contracts"
 import { Array as Arr, DateTime, Effect, Schema, Struct } from "effect"
 import { GitHubAuthor, login } from "./author"
@@ -261,10 +262,10 @@ export const SUBSCRIBED_PULL_REQUESTS_QUERY = `query SubscribedPullRequests($ids
       headRefOid
       baseRefOid
       mergeable
-      latestOpinionatedReviews(first: 100) { nodes { id state authorAssociation author { login } } }
+      latestOpinionatedReviews(first: 100) { nodes { id state authorAssociation author { __typename login } } }
       reviewThreads(first: 100) { nodes {
         id isResolved path line
-        comments(last: ${MAX_THREAD_COMMENTS}) { nodes { id body state postedAt: publishedAt authorAssociation viewerDidAuthor author { login } } }
+        comments(last: ${MAX_THREAD_COMMENTS}) { nodes { id body state postedAt: publishedAt authorAssociation viewerDidAuthor author { __typename login } } }
       } }
       comments(last: ${MAX_COMMENTS}) { nodes { id body postedAt: createdAt viewerDidAuthor } }
       reviews(last: ${MAX_COMMENTS}, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]) { nodes { id body postedAt: submittedAt viewerDidAuthor } }
@@ -273,8 +274,12 @@ export const SUBSCRIBED_PULL_REQUESTS_QUERY = `query SubscribedPullRequests($ids
   }
 }`
 
+const GitHubReviewer = Schema.NullOr(
+  Schema.Struct({ __typename: Schema.String, login: Schema.String }),
+)
+
 const gitHubAuthorFields = {
-  author: GitHubAuthor,
+  author: GitHubReviewer,
   authorAssociation: Schema.String,
 }
 
@@ -325,10 +330,6 @@ export const SubscribedPullRequestsData = Schema.Struct({
   ),
 })
 
-const authorFields = { author: Schema.String, countsForReviewEvents: Schema.Boolean }
-
-const savedAuthorKeys = { countsForReviewEvents: "hasWriteAccess" } as const
-
 const ViewerComment = Schema.Struct(Struct.omit(UserCommentEvent.fields, ["_tag", "pullRequest"]))
 
 type ViewerComment = typeof ViewerComment.Type
@@ -338,23 +339,8 @@ export const SubscribedDetails = Schema.Struct({
   base: Schema.String,
   mergeConflict: Schema.NullOr(Schema.Boolean),
   failingChecks: Schema.Array(Check).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-  reviewThreads: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      path: Schema.String,
-      line: Schema.NullOr(Schema.Int),
-      comments: Schema.Array(
-        Schema.Struct({ id: Schema.String, body: Schema.String, ...authorFields }).pipe(
-          Schema.encodeKeys(savedAuthorKeys),
-        ),
-      ),
-    }),
-  ),
-  changesRequested: Schema.Array(
-    Schema.Struct({ reviewId: Schema.String, ...authorFields }).pipe(
-      Schema.encodeKeys(savedAuthorKeys),
-    ),
-  ),
+  reviewThreads: Schema.Array(WaitingReviewThread),
+  changesRequested: Schema.Array(Schema.Struct({ reviewId: Schema.String, author: Schema.String })),
   viewerComments: Schema.Array(ViewerComment).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
@@ -364,21 +350,41 @@ export type SubscribedDetails = typeof SubscribedDetails.Type
 
 type SubscribedNode = NonNullable<(typeof SubscribedPullRequestsData.Type)["nodes"][number]>
 
-const awaitsReply = ({ isResolved, comments }: SubscribedNode["reviewThreads"]["nodes"][number]) =>
-  !isResolved && comments.nodes.at(-1)?.viewerDidAuthor === false
-
 const reviewEventAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
 
-const authorOf = ({
+const countsForReviewEvents = ({
   author,
   authorAssociation,
 }: {
-  readonly author: typeof GitHubAuthor.Type
+  readonly author: typeof GitHubReviewer.Type
   readonly authorAssociation: string
-}) => ({
-  author: login(author),
-  countsForReviewEvents: reviewEventAssociations.has(authorAssociation),
-})
+}) => author?.__typename === "Bot" || reviewEventAssociations.has(authorAssociation)
+
+const waitingReviewThreadsOf = ({ reviewThreads }: SubscribedNode) =>
+  reviewThreads.nodes.flatMap(
+    ({ id, isResolved, path, line, comments }): ReadonlyArray<WaitingReviewThread> => {
+      const heard = comments.nodes.filter(
+        (comment) => comment.viewerDidAuthor || countsForReviewEvents(comment),
+      )
+
+      return isResolved ||
+        !Arr.isReadonlyArrayNonEmpty(heard) ||
+        Arr.lastNonEmpty(heard).viewerDidAuthor
+        ? []
+        : [
+            {
+              id,
+              path,
+              line,
+              comments: Arr.map(heard, (comment) => ({
+                id: comment.id,
+                author: login(comment.author),
+                body: comment.body,
+              })),
+            },
+          ]
+    },
+  )
 
 const viewerCommentsOf = ({ comments, reviews, reviewThreads }: SubscribedNode) => {
   const written = [
@@ -414,19 +420,13 @@ export const toSubscribedDetails = (
                 failingChecks: checksOfCommits(node.commits).filter(
                   (check) => check.state === "failed",
                 ),
-                reviewThreads: node.reviewThreads.nodes.filter(awaitsReply).map((thread) => ({
-                  id: thread.id,
-                  path: thread.path,
-                  line: thread.line,
-                  comments: thread.comments.nodes.map((comment) => ({
-                    id: comment.id,
-                    body: comment.body,
-                    ...authorOf(comment),
-                  })),
-                })),
+                reviewThreads: waitingReviewThreadsOf(node),
                 changesRequested: node.latestOpinionatedReviews.nodes
-                  .filter(({ state }) => state === "CHANGES_REQUESTED")
-                  .map((review) => ({ reviewId: review.id, ...authorOf(review) })),
+                  .filter(
+                    (review) =>
+                      review.state === "CHANGES_REQUESTED" && countsForReviewEvents(review),
+                  )
+                  .map(({ id, author }) => ({ reviewId: id, author: login(author) })),
                 viewerComments: viewerCommentsOf(node),
               },
             ] as const,
