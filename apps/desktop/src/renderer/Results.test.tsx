@@ -153,8 +153,7 @@ it("lists results to look at on the Lead's Home until the user says one looks go
   await waitFor(() => expect(chat.queryByRole("article")).toBeNull())
   expect(chat.getByText("Looked at")).toBeTruthy()
 
-  await user.click(pane.getByRole("button", { name: "Back to Issues" }))
-  await user.click(pane.getByRole("button", { name: "Back to Home" }))
+  await user.click(pane.getByRole("tab", { name: "Home" }))
   expect(pane.queryByRole("region", { name: "Results to look at" })).toBeNull()
 
   await user.click(chat.getByRole("button", { name: "Show result" }))
