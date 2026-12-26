@@ -36,6 +36,7 @@ import { isolatedHome, restartableBackend } from "../../test/harness"
 import { connectMcp, decodeStructured, toolText } from "../../test/mcpClient"
 import { scriptedReviews } from "../../test/scriptedReviews"
 import { until } from "../../test/until"
+import { PI_CLIENT_NAME } from "../agentHost/piGlassTools"
 import { StartedItem } from "../StartedWork"
 
 const caller = GlobalChatCaller.make({
@@ -46,7 +47,11 @@ const caller = GlobalChatCaller.make({
 const startGlass = Effect.fnUntraced(function* (fixture: typeof threadsFixture = threadsFixture) {
   const f = yield* fixture
 
-  const { call } = yield* connectMcp(f.baseUrl, yield* f.mcpCredentials.issue(caller))
+  const { call } = yield* connectMcp(
+    f.baseUrl,
+    yield* f.mcpCredentials.issue(caller),
+    PI_CLIENT_NAME,
+  )
 
   return { ...f, call }
 })
@@ -269,7 +274,11 @@ const startReviewing = Effect.gen(function* () {
     { checkouts: emptyCheckouts },
   )
 
-  const { call } = yield* connectMcp(backend.baseUrl, yield* backend.mcpCredentials.issue(caller))
+  const { call } = yield* connectMcp(
+    backend.baseUrl,
+    yield* backend.mcpCredentials.issue(caller),
+    PI_CLIENT_NAME,
+  )
 
   const pr = github.seedPullRequest({
     base: { sha: "b0", files: { "greet.ts": "hi\n" } },

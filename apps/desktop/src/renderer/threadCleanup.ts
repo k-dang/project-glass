@@ -2,7 +2,7 @@ import { Effect, Stream } from "effect"
 import { toast } from "@/components/ui/toast"
 import { Backend, watchBackend } from "./backend"
 import { rememberedKey } from "./browserAddress"
-import { minimisedKey } from "./leadRequests"
+import { lookedKey, minimisedKey } from "./leadRequests"
 
 const forget = (threadId: string) =>
   Effect.gen(function* () {
@@ -10,6 +10,7 @@ const forget = (threadId: string) =>
       const cleared = await window.glass.forgetSandboxBrowser(threadId)
       localStorage.removeItem(rememberedKey(threadId))
       localStorage.removeItem(minimisedKey(threadId))
+      localStorage.removeItem(lookedKey(threadId))
 
       return cleared
     })

@@ -37,7 +37,7 @@ const groups: ReadonlyArray<ShortcutGroup> = [
   {
     title: "Anywhere",
     icon: AppWindow,
-    note: "Work in every area of Glass. Shortcuts with ⌘ or Ctrl also work while typing.",
+    note: "Work in every area of Glass. Shortcuts with ⌘ or Ctrl also work while typing, except Back and Forward.",
     shortcuts: [
       { label: "Dashboard", keys: ["Mod", "1"] },
       { label: "Inbox", keys: ["Mod", "2"] },

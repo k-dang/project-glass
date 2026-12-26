@@ -30,6 +30,9 @@ const testDeadlines = {
   "apps/server/test/until.ts": 1,
 }
 
+const noModuleMocking =
+  "Replace module mocking with dependency injection through a real interface, service layer, or faithful test implementation."
+
 export default defineConfig({
   fmt: {
     printWidth: 100,
@@ -66,6 +69,10 @@ export default defineConfig({
       "no-underscore-dangle": "off",
       "import/no-unassigned-import": ["error", { allow: ["**/*.css"] }],
       "vite-plus/prefer-vite-plus-imports": "error",
+      "vitest/no-restricted-vi-methods": [
+        "error",
+        { mock: noModuleMocking, doMock: noModuleMocking },
+      ],
       "oxc/no-accumulating-spread": "error",
       eqeqeq: ["error", "always", { null: "ignore" }],
       "no-fallthrough": "error",
@@ -85,7 +92,6 @@ export default defineConfig({
       "anti-slop/no-conditional-empty-object-spread": "error",
       "anti-slop/no-instanceof": "error",
       "anti-slop/no-known-value-widening": "error",
-      "anti-slop/no-module-mocking": "error",
       "anti-slop/no-object-parameters": "error",
       "anti-slop/no-reflect-apply": "error",
       "anti-slop/no-reflect-get": "error",

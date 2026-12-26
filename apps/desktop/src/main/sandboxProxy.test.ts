@@ -8,6 +8,7 @@ import { type OpenTunnel, publicAddressCheck, startSandboxProxy } from "./sandbo
 
 const PUBLIC_NAME = "app.example"
 
+// oxlint-disable-next-line vitest/no-restricted-vi-methods -- The proxy looks names up itself, and a test must not use real DNS.
 vi.mock("node:dns/promises", () => ({
   lookup: async (host: string) => (host === PUBLIC_NAME ? [{ address: "127.0.0.1" }] : []),
 }))

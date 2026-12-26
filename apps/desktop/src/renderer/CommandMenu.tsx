@@ -4,6 +4,7 @@ import {
   parsePullRequestReference,
   type PullRequestRef,
   referenceText,
+  sameReference,
   workplaceOf,
 } from "@glass/contracts"
 import { fuzzyScore } from "@ui-sdk/core/text-match"
@@ -38,7 +39,6 @@ import { knownPullRequestsAtom } from "./pullRequestLists"
 import { addToQueue } from "./queue"
 import { pullRequestRowId, recentAtom, withRecent } from "./recentRows"
 import { refusedHeldEscape } from "./refusedHeldEscape"
-import { sameRef } from "./reviewsArea"
 import { shortcutLabel } from "./shortcutLabel"
 import { useShortcuts } from "./useShortcuts"
 
@@ -158,7 +158,7 @@ export const pastedRows = (
 
   return {
     open:
-      current !== undefined && sameRef(reference, current)
+      current !== undefined && sameReference(reference, current)
         ? null
         : {
             id: "open-pasted",

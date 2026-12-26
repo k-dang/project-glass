@@ -660,9 +660,6 @@ export class Transcripts extends Context.Service<
           return next
         })
 
-      const refreshUnseen = (threadId: string) =>
-        unseenEnds(threadId).pipe(Effect.flatMap(([end]) => setUnseen(threadId, end?.ended)))
-
       const runningThreads = yield* SubscriptionRef.make<ReadonlySet<string>>(
         new Set(
           (yield* sql`SELECT DISTINCT thread_id AS id FROM thread_turn WHERE ended IS NULL`.pipe(
@@ -1849,22 +1846,24 @@ export class Transcripts extends Context.Service<
           const at = DateTime.formatIso(endedAt)
 
           return stored("mark a Turn seen")(
-            withThread(
-              threadId,
-              Effect.all(
-                [
-                  sql`
-                    UPDATE thread SET turn_seen_at = ${at}
-                    WHERE id = ${threadId} AND (turn_seen_at IS NULL OR turn_seen_at < ${at})
-                  `,
-                  sql`
-                    UPDATE global_chat_session SET turn_seen_at = ${at}
-                    WHERE id = ${threadId} AND (turn_seen_at IS NULL OR turn_seen_at < ${at})
-                  `,
-                ],
-                { concurrency: 1, discard: true },
-              ).pipe(Effect.andThen(refreshUnseen(threadId))),
-            ),
+            threadLock.step(threadId, {
+              check: Effect.void,
+              save: () =>
+                Effect.all(
+                  [
+                    sql`
+                      UPDATE thread SET turn_seen_at = ${at}
+                      WHERE id = ${threadId} AND (turn_seen_at IS NULL OR turn_seen_at < ${at})
+                    `,
+                    sql`
+                      UPDATE global_chat_session SET turn_seen_at = ${at}
+                      WHERE id = ${threadId} AND (turn_seen_at IS NULL OR turn_seen_at < ${at})
+                    `,
+                  ],
+                  { concurrency: 1, discard: true },
+                ).pipe(writing, Effect.andThen(unseenEnds(threadId))),
+              apply: (_, [end]) => setUnseen(threadId, end?.ended),
+            }),
           )
         },
         setStatus,

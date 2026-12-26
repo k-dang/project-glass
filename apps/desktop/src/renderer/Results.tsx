@@ -17,6 +17,7 @@ import { Backend, backendRuntime } from "./backend"
 import { IssueLinks } from "./glassLinks"
 import { highlightCount, useHighlights } from "./HighlightsPane"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
+import { lookedKey } from "./leadRequests"
 import { leadRow } from "./Leads"
 import { plural } from "./plural"
 import { problemText, settledProblem } from "./problems"
@@ -25,8 +26,6 @@ import { Pictures, threadReportAtom, verdictOf } from "./Report"
 import { busyThreadsAtom, settledThreadsAtom } from "./standing"
 import { checksLabels, closedLabel, mergedLabel, StatusIcon, type StatusLabel } from "./status"
 import { currentPullRequest, useOpenPullRequest, useThreadPullRequests } from "./ThreadPullRequest"
-
-const lookedKey = (threadId: string) => `glass.resultsLookedAt.${threadId}`
 
 const readMarks = (threadId: string): ReadonlyArray<string> => {
   const saved: unknown = JSON.parse(localStorage.getItem(lookedKey(threadId)) ?? "[]")

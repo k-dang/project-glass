@@ -12,6 +12,7 @@ import {
   threadsFixture,
 } from "../test/threadsFixture"
 import { connectMcp, decodeStructured } from "../test/mcpClient"
+import { PI_CLIENT_NAME } from "./agentHost/piGlassTools"
 import { GlobalChatCaller } from "./mcp/McpCredentials"
 import { StartedItem } from "./StartedWork"
 
@@ -44,7 +45,12 @@ it.live(
         sessionId: "global-session",
       })
 
-      const { call } = yield* connectMcp(baseUrl, yield* mcpCredentials.issue(caller))
+      const { call } = yield* connectMcp(
+        baseUrl,
+        yield* mcpCredentials.issue(caller),
+        PI_CLIENT_NAME,
+      )
+
       const listed = yield* call("list_started_work")
 
       assert.deepStrictEqual(

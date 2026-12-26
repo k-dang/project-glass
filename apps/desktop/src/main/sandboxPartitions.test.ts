@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { expect, it, vi } from "vite-plus/test"
 import { sandboxPartitions } from "./sandboxPartitions"
 
+// oxlint-disable-next-line vitest/no-restricted-vi-methods -- One test makes the real rm fail once, as Windows does for a busy folder.
 vi.mock("node:fs/promises", { spy: true })
 
 const name = (id: string) => sandboxBrowserPartition(id).slice("persist:".length)

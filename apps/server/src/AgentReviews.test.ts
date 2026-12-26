@@ -250,7 +250,7 @@ it.live(
       assert.notInclude(first?.message, "My own note")
       assert.notInclude(first?.message, "+hello name")
       assert.deepStrictEqual(texts(first), ["greet.ts,main.ts,src"])
-      assert.isFalse(existsSync(f.checkout(threadId)))
+      yield* eventually(Effect.sync(() => assert.isFalse(existsSync(f.checkout(threadId)))))
 
       const { activities } = yield* f.client.ListActivity({ limit: 10 })
       assert.deepStrictEqual(
@@ -450,7 +450,7 @@ it.live("checks the Revision out again for the first Follow-up, continuing the s
     yield* f.client.SetReviewPrompt({ prompt })
     yield* f.start
     const threadId = (yield* f.state(reviewed)).review!.threadId
-    assert.isFalse(existsSync(f.checkout(threadId)))
+    yield* eventually(Effect.sync(() => assert.isFalse(existsSync(f.checkout(threadId)))))
 
     yield* f.send(threadId, "show the review")
     const [, followUp] = yield* f.transcript(threadId, ended(2))

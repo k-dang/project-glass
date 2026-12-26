@@ -72,7 +72,7 @@ export function OutsideAgentsSettings() {
                     disabled={revoke.waiting}
                     onClick={() => disconnect(agent.id)}
                   >
-                    {revoke.waiting ? "Disconnecting…" : "Disconnect"}
+                    Disconnect
                   </Button>
                 </li>
               ))}

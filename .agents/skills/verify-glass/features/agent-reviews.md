@@ -10,7 +10,7 @@ An Agent review is private criticism of a PR Revision. Read it beside Changes or
 
 ## How to get to it (user POV)
 
-Open a PR, choose Threads in its header (`button "Agent work"`), then Start on the Agent review row and, once written, Read; or choose Read the full review on Overview's Agent review card.
+Open a PR, choose Agent work in its header (`button "Agent work"`), then Start on the Agent review row and, once written, Read; or choose Read the full review on Overview's Agent review card.
 
 ## Driving it with glass-verify
 

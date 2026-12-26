@@ -20,11 +20,7 @@ export class GitFailed extends Schema.TaggedError<GitFailed>()("GitFailed", {
 }
 
 const collect = (stream: Stream.Stream<Uint8Array, unknown>) =>
-  stream.pipe(
-    Stream.decodeText(),
-    Stream.mkString,
-    Effect.orElseSucceed(() => ""),
-  )
+  stream.pipe(Stream.decodeText(), Stream.mkString)
 
 export class Git extends Context.Service<
   Git,

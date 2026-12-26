@@ -2,8 +2,8 @@ import {
   type PullRequestRef,
   type QueueAddition,
   type QueuedPullRequest,
-  referenceKey,
   referenceText,
+  sameReference,
 } from "@glass/contracts"
 import { Effect, Option, Stream } from "effect"
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity"
@@ -24,9 +24,7 @@ export const reviewedOutAtom = Atom.make<{
 export const queuePosition = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
   const entries = Option.getOrElse(AsyncResult.value(registry.get(savedQueueAtom)), () => [])
 
-  const position = entries.findIndex(
-    (queued) => referenceKey(queued.pullRequest.ref) === referenceKey(ref),
-  )
+  const position = entries.findIndex((queued) => sameReference(queued.pullRequest.ref, ref))
 
   return position === -1 ? null : { ref, position }
 }
