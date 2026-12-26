@@ -57,12 +57,6 @@
       "skillPath": "skills/improve-animations/SKILL.md",
       "computedHash": ""
     },
-    "install-anti-slop": {
-      "source": "dmmulroy/anti-slop",
-      "sourceType": "github",
-      "skillPath": "skills/install-anti-slop/SKILL.md",
-      "computedHash": ""
-    },
     "review-animations": {
       "source": "emilkowalski/skill",
       "sourceType": "github",
