@@ -70,10 +70,7 @@ export function useMentionSource(
         label: "Mentions",
         opensAt: (doc, start) => /^\s?$/.test(doc.textBetween(start - 1, start, undefined, CHIP)),
         onQuery: setQuery,
-        pending: (typed) =>
-          source !== undefined && (typed !== query || files === null)
-            ? "Searching files…"
-            : undefined,
+        pending: (typed) => (typed === query && files === null ? "Searching files…" : undefined),
         choices: (typed) => {
           const mentioned = openToDos
             .filter(({ title }) => title.toLowerCase().includes(typed))

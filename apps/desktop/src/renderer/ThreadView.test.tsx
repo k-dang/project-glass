@@ -2558,6 +2558,7 @@ it("searches only after @ and drops the previous file choices as typing continue
   await screen.findByRole("option", { name: "foo.ts" })
   await user.keyboard("b")
   await waitFor(() => expect(queries).toContain("foob"))
+  expect(screen.getByText("Searching files…")).toBeTruthy()
   expect(screen.queryByText("foo.ts")).toBeNull()
   Deferred.doneUnsafe(pending, Exit.void)
   await screen.findByRole("option", { name: "foobar.ts" })
@@ -2625,6 +2626,23 @@ it("offers the commands again for a / typed after an earlier / was dismissed", a
   await user.keyboard("{Backspace}{Backspace}/")
 
   expect(await screen.findByRole("listbox", { name: "Commands" })).toBeTruthy()
+})
+
+it("refuses the menu's request to open for a slash inside a message", async () => {
+  const { user } = mount()
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.click(composer)
+  const warn = vi.spyOn(console, "warn")
+  onTestFinished(() => warn.mockRestore())
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+
+  const clipboardData = new DataTransfer()
+  clipboardData.setData("text/plain", "run /gr")
+  fireEvent.paste(composer, { clipboardData })
+  act(() => void vi.runOnlyPendingTimers())
+
+  expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/trigger-menu.*asked to open/))
 })
 
 it("offers the harness's commands after a leading /, and only there", async () => {
