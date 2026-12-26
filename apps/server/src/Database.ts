@@ -9,17 +9,17 @@ const migrations = SqliteMigrator.layer({
   loader: migrationLoader,
 })
 
-const synchronousNormal = Layer.effectDiscard(
+const synchronousFull = Layer.effectDiscard(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
 
-    yield* sql`PRAGMA synchronous = NORMAL`
+    yield* sql`PRAGMA synchronous = FULL`
   }),
 )
 
 export const databaseFile = (dataDirectory: string) => join(dataDirectory, "glass.db")
 
-export const DatabaseLive = Layer.merge(synchronousNormal, migrations).pipe(
+export const DatabaseLive = Layer.merge(synchronousFull, migrations).pipe(
   Layer.provideMerge(
     Layer.unwrap(
       Effect.gen(function* () {

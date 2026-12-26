@@ -1,3 +1,4 @@
+import { openOutbox, outboxPath, outboxBusy, journalWrites } from "./agentHost/outbox"
 import {
   AgentHarness,
   HarnessChecking,
@@ -140,6 +141,7 @@ export class LocalAgentHost extends Context.Service<
     readonly unhost: (threadId: string) => Effect.Effect<void>
     readonly running: Effect.Effect<Option.Option<HostClient>>
     readonly resume: Effect.Effect<Resumed>
+    readonly resumeThreads: Effect.Effect<CarriedOn>
     readonly followReattached: Effect.Effect<void>
     readonly lifetimeOf: (client: ThreadHost) => Effect.Effect<Option.Option<Scope.Scope>>
     readonly subscribeStopped: Effect.Effect<
@@ -209,11 +211,71 @@ export class LocalAgentHost extends Context.Service<
       const record = (recorded: RecordedHost) =>
         writeDataFile(fs, recordPath, Schema.encodeSync(RecordedHost)(recorded))
 
+      const recover = Effect.gen(function* () {
+        if (!(yield* fs.exists(outboxPath(recordPath)))) return
+        const outbox = yield* openOutbox(recordPath)
+        const pending = yield* outbox.pending
+
+        for (const [threadId, rows] of Map.groupBy(pending, (row) => row.entry.threadId)) {
+          const last = rows.at(-1)
+
+          if (!last) continue
+
+          const [position] = yield* sql<{ readonly saved: number }>`
+            SELECT CASE WHEN journal_host = ${last.host} THEN journal_saved ELSE 0 END AS saved
+            FROM thread WHERE id = ${threadId} AND removing = 0
+          `
+
+          if (!position || position.saved >= last.entry.sequence) continue
+
+          const events = rows
+            .filter(
+              (row) =>
+                row.entry.sequence > position.saved &&
+                !Predicate.isTagged(row.entry.event, "AgentStatusesChanged"),
+            )
+            .map((row) => row.entry.event)
+
+          yield* transcripts.save(threadId, events, {
+            host: last.host,
+            through: last.entry.sequence,
+          })
+        }
+
+        const last = pending.at(-1)
+
+        if (last)
+          yield* journalWrites.step(last.host, {
+            check: Effect.void,
+            save: () => outbox.prune(last.entry.sequence),
+            apply: () => Effect.void,
+          })
+      }).pipe(
+        Effect.scoped,
+        Effect.retry({
+          while: (error) => Predicate.isTagged(error, "OutboxError") && outboxBusy(error),
+          times: 50,
+          schedule: Schedule.spaced("100 millis"),
+        }),
+        Effect.tapCause((cause) => warn("Couldn't recover the local agent host's journal", cause)),
+        Effect.mapError(
+          () =>
+            new ThreadError({
+              message:
+                "Couldn't recover the previous agent host's output. Restart Glass and try again.",
+            }),
+        ),
+      )
+
       const stop = (attached: Attached) =>
         hostLock.step(hostKey, {
           check: Effect.sync(() => attachedOf(host) === attached),
           save: (current) =>
-            holdingHost(current ? forget.pipe(Effect.as(true)) : Effect.succeed(false)),
+            holdingHost(
+              current
+                ? recover.pipe(Effect.ignore, Effect.andThen(forget), Effect.as(true))
+                : Effect.succeed(false),
+            ),
           apply: (current) =>
             holdingHost(
               Effect.gen(function* () {
@@ -448,6 +510,8 @@ export class LocalAgentHost extends Context.Service<
 
                 if (running !== null) return { launched: false, attached: running }
 
+                yield* recover
+
                 return { launched: true, attached: yield* launch }
               }),
               save: (ready) => holdingHost(Effect.succeed(ready)),
@@ -507,6 +571,19 @@ export class LocalAgentHost extends Context.Service<
           }),
         running: Effect.sync(() => Option.fromNullishOr(attachedOf(host)?.client)),
         resume,
+        resumeThreads: resume.pipe(
+          Effect.tap(({ reattached }) =>
+            reattached
+              ? Effect.void
+              : hostLock.exclusive(
+                  hostKey,
+                  Effect.suspend(() =>
+                    attachedOf(host) === null ? recover.pipe(Effect.ignore) : Effect.void,
+                  ),
+                ),
+          ),
+          Effect.map((resumed) => resumed.carriedOn),
+        ),
         followReattached: resume.pipe(
           Effect.andThen(
             Effect.suspend(() => pendingFollow(step({ type: "followed" })) ?? Effect.void),

@@ -1,3 +1,4 @@
+import { openOutbox, OutboxError } from "./outbox"
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import {
   Config,
@@ -20,7 +21,7 @@ import type { HarnessSettings } from "@glass/contracts"
 import { HostHarnesses } from "./HostHarnesses"
 import { HostThreads, type Harnesses } from "./HostThreads"
 import { HostGlassTools } from "./HostGlassTools"
-import { Journal } from "./Journal"
+import { Journal, LocalOutbox } from "./Journal"
 import { Git } from "../git"
 import { HostReady } from "./protocol"
 import { hostServer, portOf } from "./server"
@@ -76,10 +77,16 @@ export const serveAgentHost = <E, R>(
 
     const shutDown = yield* Deferred.make<void>()
 
+    const outbox = Option.isSome(record) ? yield* openOutbox(record.value) : undefined
+
+    if (outbox && (yield* outbox.pending).length)
+      yield* new OutboxError({ cause: "Local agent events await recovery" })
+
     const services = yield* Layer.build(
       hostServer({ token, shutDown }).pipe(
         Layer.provideMerge(
           NodeHttpServer.layer(createServer, {
+            disablePreemptiveShutdown: outbox !== undefined,
             port: Option.getOrElse(port, () => 0),
             host: address,
           }),
@@ -92,7 +99,7 @@ export const serveAgentHost = <E, R>(
           ),
         ),
         Layer.provideMerge(HostGlassTools.layer),
-        Layer.provideMerge(Journal.layer),
+        Layer.provideMerge(Journal.layer.pipe(Layer.provide(Layer.succeed(LocalOutbox, outbox)))),
         Layer.provide(changes),
         Layer.provide(FolderFiles.layer),
         Layer.provide(Git.layer),
@@ -104,8 +111,9 @@ export const serveAgentHost = <E, R>(
 
     const journal = Context.get(services, Journal)
 
-    yield* Effect.raceAll([
+    yield* Effect.raceAllFirst([
       Deferred.await(shutDown),
+      outbox ? Deferred.await(outbox.failed) : Effect.never,
       standalone ? Effect.never : unattended(journal, Context.get(services, HostThreads)),
       Option.match(record, {
         onNone: () => Effect.never,

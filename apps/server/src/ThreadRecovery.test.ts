@@ -30,6 +30,7 @@ import {
   readHostRecord,
   RecordedHost,
 } from "./agentHost/hostAddress"
+import { openOutbox, outboxPath } from "./agentHost/outbox"
 import { AgentHostRpcs } from "./agentHost/protocol"
 import { greet } from "./hostJournal"
 import { JOURNAL_RETRY_SPACING } from "./LocalAgentHost"
@@ -211,6 +212,27 @@ it.live("keeps a running Turn going while Glass is closed, and shows its reply o
   }),
 )
 
+it.live("recovers the final reply after the detached host dies while Glass is closed", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.start("hold:offline")
+    const [turn] = yield* f.transcript(thread.id, holding)
+    const pid = runningHost(f.home)
+    yield* f.quit
+    yield* f.release("offline")
+    yield* leftHostEnded(f.home, turn!.id)
+    process.kill(pid, "SIGKILL")
+    yield* hostExited(pid)
+
+    const [saved] = yield* f.transcript(thread.id, settled(1), yield* f.restart)
+    assert.deepStrictEqual(saved?.ended?.ending, TurnDone.make({}))
+    assert.deepStrictEqual(saved?.parts, [
+      TextPart.make({ text: "Holding." }),
+      TextPart.make({ text: "Reply to: hold:offline" }),
+    ])
+  }),
+)
+
 it.live("replays an unconfirmed removal after restart without clearing a surviving Thread", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
@@ -242,6 +264,9 @@ it.live("starts a message Queued behind a Turn that ended while Glass was closed
     yield* f.quit
     yield* f.release("first")
     yield* leftHostEnded(f.home, running!.id)
+    const pid = runningHost(f.home)
+    process.kill(pid, "SIGKILL")
+    yield* hostExited(pid)
 
     const relaunched = yield* f.restart
     const turns = yield* f.transcript(thread.id, settled(2), relaunched)
@@ -359,6 +384,32 @@ it.live(
         )
       }),
     ),
+)
+
+it.live("cuts off the Turn and keeps its reply when the outbox cannot store the ending", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const record = hostRecordPath(join(f.home, ".project-glass"))
+    yield* openOutbox(record).pipe(Effect.scoped)
+
+    const database = new DatabaseSync(outboxPath(record))
+
+    try {
+      database.exec(`
+        CREATE TRIGGER refuse_reply BEFORE INSERT ON pending
+        WHEN json_extract(NEW.payload, '$.entry.event._tag') = 'TurnEnded'
+        BEGIN SELECT RAISE(FAIL, 'disk full'); END
+      `)
+    } finally {
+      database.close()
+    }
+
+    const thread = yield* f.start("First")
+    const [turn] = yield* f.transcript(thread.id, settled(1))
+    assert.deepStrictEqual(turn?.ended?.ending, TurnCutOff.make({}))
+    assert.deepStrictEqual(lastText(turn), TextPart.make({ text: "Reply to: First" }))
+    yield* hostExited(runningHost(f.home))
+  }),
 )
 
 it.live(

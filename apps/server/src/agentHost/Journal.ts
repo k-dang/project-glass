@@ -1,4 +1,14 @@
-import { Context, Effect, Layer, Predicate, PubSub, Stream, SubscriptionRef } from "effect"
+import { journalWrites as writes, type Outbox, type OutboxError } from "./outbox"
+import {
+  Context,
+  Deferred,
+  Effect,
+  Layer,
+  Predicate,
+  PubSub,
+  Stream,
+  SubscriptionRef,
+} from "effect"
 import { randomUUID } from "node:crypto"
 import {
   type HostEvent,
@@ -22,6 +32,10 @@ const keptAfter = (kept: ReadonlyArray<{ readonly entry: JournalEntry }>, sequen
   return index === -1 ? kept.length : index
 }
 
+export const LocalOutbox = Context.Reference<Outbox | undefined>("AgentHost.LocalOutbox", {
+  defaultValue: () => undefined,
+})
+
 export class Journal extends Context.Service<
   Journal,
   {
@@ -36,6 +50,13 @@ export class Journal extends Context.Service<
   static readonly layer = Layer.effect(
     Journal,
     Effect.gen(function* () {
+      const outbox = yield* LocalOutbox
+
+      const stop = (error: OutboxError) =>
+        outbox === undefined
+          ? Effect.die(error)
+          : Effect.andThen(Deferred.fail(outbox.failed, error), Effect.interrupt)
+
       const budget = yield* JournalBudget
       const host = randomUUID()
       const published = yield* PubSub.unbounded<JournalEntry>()
@@ -62,17 +83,24 @@ export class Journal extends Context.Service<
       return Journal.of({
         host,
         append: (threadId, event) =>
-          Effect.suspend(() => {
-            const entry = { sequence: ++sequence, threadId, event }
-            const chars = JSON.stringify(event).length
-            kept.push({ entry, chars })
-            keptChars += chars
+          writes
+            .step(host, {
+              check: Effect.sync(() => ({ sequence: sequence + 1, threadId, event })),
+              save: (entry) => outbox?.append(host, entry) ?? Effect.void,
+              apply: (entry) =>
+                Effect.suspend(() => {
+                  sequence = entry.sequence
+                  const chars = JSON.stringify(event).length
+                  kept.push({ entry, chars })
+                  keptChars += chars
 
-            return countKept.pipe(
-              Effect.andThen(PubSub.publish(published, entry)),
-              Effect.as(keptChars > budget),
-            )
-          }),
+                  return countKept.pipe(
+                    Effect.andThen(PubSub.publish(published, entry)),
+                    Effect.as(keptChars > budget),
+                  )
+                }),
+            })
+            .pipe(Effect.catch(stop)),
         watch: (watched, after) =>
           Stream.unwrap(
             Effect.gen(function* () {
@@ -93,13 +121,22 @@ export class Journal extends Context.Service<
             }),
           ),
         acknowledge: (acknowledged, through) =>
-          Effect.suspend(() => {
-            if (acknowledged !== host) return Effect.void
-            const dropped = kept.splice(0, keptAfter(kept, through))
-            keptChars -= dropped.reduce((total, { chars }) => total + chars, 0)
+          acknowledged !== host
+            ? Effect.void
+            : writes
+                .step(host, {
+                  check: Effect.sync(() => keptAfter(kept, through)),
+                  save: (count) =>
+                    count === 0 ? Effect.void : (outbox?.prune(through) ?? Effect.void),
+                  apply: (count) =>
+                    Effect.suspend(() => {
+                      const dropped = kept.splice(0, count)
+                      keptChars -= dropped.reduce((total, { chars }) => total + chars, 0)
 
-            return countKept
-          }),
+                      return countKept
+                    }),
+                })
+                .pipe(Effect.catch(stop)),
         attendance,
         unacknowledgedEnds: Effect.sync(() =>
           kept.flatMap(({ entry: { threadId, event } }) =>

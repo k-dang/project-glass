@@ -25,6 +25,10 @@ connection is gone; one slow to answer is busy with its Turns, not dead. The hos
 to the backend log file itself, because a pipe through the backend would break once the backend
 quits.
 
+The local host keeps unacknowledged events in `agent-host.json.db` beside its record. If the
+host dies, Glass reads that outbox before cutting off unfinished Turns. Only events newer than
+each Thread's saved position for that host are applied. The transcript stays in `glass.db`.
+
 When a Sandbox's host speaks another protocol, Glass saves that a replacement is under way before
 it ends the old host, so one that fails part-way is tried again, even after a relaunch. Calls to a
 provider stay bounded: Glass stops retrying a Sandbox it can't reach until the user or a relaunch
