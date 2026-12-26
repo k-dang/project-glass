@@ -8,7 +8,7 @@ Copied files:
 - `packages/eslint-plugin/rules/padding-line-between-statements/types.d.ts` → `padding-line-options.d.ts`
 - Root `LICENSE`, retained verbatim. Both OpenJS Foundation and ESLint Stylistic notices apply.
 
-The rule is MIT-licensed. Keep `LICENSE` with every redistributed copy, including skill assets. No Stylistic, ESLint, TypeScript-ESLint, or additional parser runtime dependency is required.
+The rule is MIT-licensed. Keep `LICENSE` with every redistributed copy. No Stylistic, ESLint, TypeScript-ESLint, or additional parser runtime dependency is required.
 
 ## Local adaptations
 
@@ -20,10 +20,10 @@ The rule is MIT-licensed. Keep `LICENSE` with every redistributed copy, includin
 - Replace the repository-specific `createRule` factory with `createPaddingLineRule(options)`. The anti-slop wrapper supplies typed options directly; it exposes no user configuration options.
 - Implement the small required AST helper surface in `padding-line-ast.ts` using Oxlint's public source-code/token API. `isParenthesized` only needs the one-pair check used to exclude parenthesized directive strings, not the upstream general-purpose overloads.
 - Retain the upstream statement matchers, scope tracking, comment-aware insertion/removal, selector support, and diagnostic text. Upstream naming and non-null assumptions remain localized here to keep future diffs reviewable; the file is not a model for new application code.
-- Glass's local insertion fix selects the source file's first line ending (CRLF, LF, or CR; defaults to LF when none exists). Previously a CRLF file acquired mixed line endings on autofix. Existing bytes and comments remain intact; the spacing policy is unchanged. This fix is not mirrored into the installation skill assets.
+- Glass's local insertion fix selects the source file's first line ending (CRLF, LF, or CR; defaults to LF when none exists). Previously a CRLF file acquired mixed line endings on autofix. Existing bytes and comments remain intact; the spacing policy is unchanged.
 
 The opinionated policy lives outside this directory in `../../rules/require-readable-spacing.ts`. It adds spacing without collapsing existing blank lines. Short local bindings, consecutive imports, and adjacent overload signatures/implementation remain grouped. Spacing is syntactic, not an inference of business-logic boundaries.
 
 ## Updating
 
-Fetch an explicit upstream revision, compare the original rule and types against the recorded revision, and port relevant fixes while retaining the adapters and local fix above. Update this record and preserve the license. The active Glass copy and installation templates have distinct roles, documented in [`../../UPSTREAM.md`](../../UPSTREAM.md).
+Fetch an explicit upstream revision, compare the original rule and types against the recorded revision, and port relevant fixes while retaining the adapters and local fix above. Update this record and preserve the license.

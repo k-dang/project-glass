@@ -19,7 +19,7 @@ const skill = (contents: string): SkillSource => ({
   ],
 })
 
-it("hashes Skill pack contents, not the buffers that carry them", () => {
+it("hashes skill contents, not the buffers that carry them", () => {
   assert.equal(skillsHash([skill("hello")]), skillsHash([skill("hello")]))
   assert.notEqual(skillsHash([skill("hello")]), skillsHash([skill("goodbye")]))
   assert.notEqual(skillsHash([skill("hello")]), skillsHash([]))

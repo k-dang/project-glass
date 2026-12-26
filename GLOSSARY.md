@@ -193,12 +193,6 @@ are about. One also wakes a Lead whose last Turn was lost with Glass or its agen
 Turn was on. An Update that never reached its agent is told again by the next one.
 _Avoid_: Notification, wake-up
 
-**PR update**:
-An Update carrying the Events on a PR a Thread or the Global chat has a Subscription to, such as
-checks failing, review feedback, the user's own comments on GitHub, changes requested, a merge
-conflict, or the PR merging.
-_Avoid_: Babysitting, PR watch
-
 **Schedule**:
 A Subscription to a set time, once or repeating, which a Thread's agent or the Global chat adds
 for itself with a note on what to do then.
