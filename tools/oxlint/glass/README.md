@@ -144,7 +144,7 @@ stuck and then advance the clock.
 These checks prevent the short-default Vitest wait removed from the Review thread tests by
 `3511ddf`, without blocking the clock-controlled deadline tests from `86fe313`.
 Testing Library's `waitFor` is the desktop DOM tests' wait and is outside this rule; its
-generous limit comes from `asyncUtilTimeout` in `apps/desktop/test/setup.ts`. It needs a DOM,
+generous limit comes from `asyncUtilTimeout` in `apps/desktop/test/domSetup.ts`. It needs a DOM,
 so tests in the Node environment use `eventually`.
 
 ## Text sizes
