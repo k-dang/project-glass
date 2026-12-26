@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { SUBAGENT_TOOL, TextPart, ThinkingPart, ToolCallPart } from "@glass/contracts"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, expect, it } from "vite-plus/test"
+import { afterEach, expect, it, vi } from "vite-plus/test"
 import { TurnParts } from "./TurnParts"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const call = (toolCallId: string, changes: Partial<typeof ToolCallPart.Type> = {}) =>
   ToolCallPart.make({
@@ -70,4 +73,30 @@ it("keeps an open subagent's nested calls up to date in a group", () => {
   rerender(<TurnParts streaming parts={[...subagents, call("nested", nested)]} />)
 
   expect(screen.getByRole("button", { name: /^Done: read/ })).toBeTruthy()
+})
+
+it("parses a finished Turn's markdown once that text is on screen", async () => {
+  const reveal = new Map<Element, () => void>()
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly notify: (entries: Array<{ isIntersecting: boolean }>) => void) {}
+      observe(element: Element) {
+        reveal.set(element, () => this.notify([{ isIntersecting: true }]))
+      }
+      unobserve(element: Element) {
+        reveal.delete(element)
+      }
+      disconnect() {}
+    },
+  )
+
+  render(<TurnParts parts={[TextPart.make({ text: "- one\n- two" })]} />)
+
+  expect(screen.getByText(/one/)).toBeTruthy()
+  expect(screen.queryByRole("list")).toBeNull()
+
+  reveal.values().next().value?.()
+
+  expect(await screen.findByRole("list")).toBeTruthy()
 })
