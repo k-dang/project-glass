@@ -427,7 +427,7 @@ describe("Glass's Thread tools called by a Thread", () => {
       assert.equal(createdIn(local).permissionMode, "default")
       assert.deepStrictEqual(calledBy(inSandbox), {
         status: "failed",
-        text: "A Thread in a Sandbox would ask the user less than you do, so you can't create one there. Create it on this device instead, or ask the user to.",
+        text: "Only a Thread on auto or bypass can create one in a Sandbox, since agents there never ask the user. Create it on this device instead, or ask the user to.",
       })
       assert.equal(createdIn(pi).permissionMode, "default")
       assert.equal((yield* f.threads).length, 3)
@@ -464,6 +464,32 @@ describe("Glass's Thread tools called by a Thread", () => {
         const [, , refused] = callsIn(yield* f.transcript(parent.id, callsSettled(3)))
         assert.include(calledBy(refused).text, "asks the user less than you do")
       }),
+  )
+
+  it.live("lets an auto Thread create and message a Thread in a Sandbox", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+
+      const parent = yield* f.start(
+        glassCall("create_thread", {
+          ...onThisDevice("Investigate"),
+          harness: "claude-code",
+          place: SandboxPlace.make({ providerId: "fake" }),
+        }),
+        { harness: "claude-code", model: null, effort: null, permissionMode: "auto" },
+      )
+
+      const [created] = callsIn(yield* f.transcript(parent.id, callsSettled(1)))
+      const sandboxed = createdIn(created)
+      yield* f.send(
+        parent.id,
+        glassCall("send_thread_message", { threadId: sandboxed.id, message: "Go on" }),
+      )
+      const [, sent] = callsIn(yield* f.transcript(parent.id, callsSettled(2)))
+
+      assert.equal(sandboxed.permissionMode, "bypassPermissions")
+      assert.equal(calledBy(sent).status, "done", calledBy(sent).text)
+    }),
   )
 
   it.live("refuses a message to itself", () =>

@@ -215,8 +215,9 @@ Agent review's Revision, the user's own folder when it isn't a git repository, o
 Thread's agent does for them. Any Thread can create and message other Threads through Glass's
 tools, but never one that asks the user less than it does, and never itself; one in a Sandbox can
 reach only Threads in a Sandbox. A Thread it creates gets its own Permission mode, or the broadest
-its Agent harness offers that asks no less. The one exception is a Lead on auto, which starts and
-messages pi Threads on bypass. A Thread is not a Session, which is one stretch of the Global chat.
+its Agent harness offers that asks no less. There are two exceptions on auto: any Thread can start
+and message Threads in a Sandbox, which never ask, and a Lead can start and message pi Threads that
+are on bypass. A Thread is not a Session, which is one stretch of the Global chat.
 _Avoid_: Conversation, chat, bot, box
 
 **Side chat**:

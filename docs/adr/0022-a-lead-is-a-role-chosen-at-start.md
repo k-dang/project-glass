@@ -76,10 +76,10 @@ The answer reaches the Thread's agent the way the user's does, and Glass records
 that the Lead answered, so the user sees it. Permission requests stay the user's alone, and Glass
 doesn't tell a Lead of them: an agent allowing another agent's tool call would bypass the
 Permission mode the user chose. Otherwise a Lead starts Threads under the rule every
-Thread follows, never work that asks the user less than it does, and nothing stops it from changing
-code itself.
+Thread follows, never work that asks the user less than it does except in a Sandbox (ADR 0015), and
+nothing stops it from changing code itself.
 
-The one exception is pi. A Lead on auto starts and messages pi Threads on bypass, since pi has no
+A Lead's own exception is pi: on auto, it starts and messages pi Threads on bypass, since pi has no
 auto and would otherwise ask the user about every command, so the Lead's work would stop until they
 answered. Those Threads ask nothing, and what they start can ask nothing either, so a user who wants
 to be asked puts the Lead on accept edits or default. Other Threads on auto still start pi on accept
