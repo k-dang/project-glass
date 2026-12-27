@@ -85,8 +85,13 @@ it("turns Tours for the Queue on from Settings, and back off if saving fails", a
   const { user } = mount({ handlers: { SetQueueWork: hold(saves) } })
   await user.click(await screen.findByRole("link", { name: "Follow repositories" }))
   const tours = within(await screen.findByRole("region", { name: "Tours" }))
-  const toggle = tours.getByRole("switch", { name: "Tours for the Queue" })
-  await waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull())
+
+  const toggle = await waitFor(() => {
+    const loaded = tours.getByRole("switch", { name: "Tours for the Queue" })
+    expect(loaded.getAttribute("aria-disabled")).toBeNull()
+
+    return loaded
+  })
 
   await user.click(toggle)
   expect(toggle.getAttribute("aria-checked")).toBe("true")
