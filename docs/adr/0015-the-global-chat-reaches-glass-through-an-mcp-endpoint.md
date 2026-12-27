@@ -35,8 +35,11 @@ isn't a Lead.
 Glass decides which Thread a call comes from per connection, never from the host's word alone: a
 Sandbox's host can call only as its own Thread, and a Thread in a Sandbox can create and message
 only Threads in a Sandbox. It can still read local Threads' transcripts: the limit is on acting on
-this device, not on what a Sandbox may see. A call is delivered at most once, so one that loses its
-connection midway says it may or may not have happened rather than running twice.
+this device, not on what a Sandbox may see. That limit is why a Thread on auto can create and message
+Threads in a Sandbox, though agents there never ask: what they run stays off this device. They can
+still push with the user's GitHub login and cost money, so a Thread on default or accept edits,
+whose user wants to be asked before commands, can't. A call is delivered at most once, so one that
+loses its connection midway says it may or may not have happened rather than running twice.
 
 A Thread attaches images to a message it sends another Thread by naming files. The backend reads them
 and sends their bytes with the message, as it does the user's, so they reach a Sandbox and outlive the
