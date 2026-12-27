@@ -257,13 +257,28 @@ export const useIsShown = () => {
     toolCallView(part) !== null
 }
 
-export function TurnParts(props: { parts: ReadonlyArray<TurnPart>; streaming?: boolean }) {
+export function TurnParts(props: {
+  parts: ReadonlyArray<TurnPart>
+  streaming?: boolean
+  eagerMarkdown?: boolean
+}) {
   const [streamingAtMount] = useState(props.streaming ?? false)
+  const eagerMarkdown = props.eagerMarkdown === true || streamingAtMount
 
-  return <GroupedParts items={nestParts(props.parts)} streaming={streamingAtMount} />
+  return (
+    <GroupedParts
+      items={nestParts(props.parts)}
+      streaming={streamingAtMount}
+      eagerMarkdown={eagerMarkdown}
+    />
+  )
 }
 
-function GroupedParts(props: { items: ReadonlyArray<NestedPart>; streaming: boolean }) {
+function GroupedParts(props: {
+  items: ReadonlyArray<NestedPart>
+  streaming: boolean
+  eagerMarkdown: boolean
+}) {
   const kindOf = usePartKind()
 
   return groupParts(props.items, kindOf).map((run) => {
@@ -274,17 +289,29 @@ function GroupedParts(props: { items: ReadonlyArray<NestedPart>; streaming: bool
         <PartView
           key={first.index}
           streaming={props.streaming}
+          eagerMarkdown={props.eagerMarkdown}
           part={first.part}
           nested={first.nested}
         />
       )
 
-    return <PartGroup key={first.index} kind={run.kind} items={run.items} />
+    return (
+      <PartGroup
+        key={first.index}
+        kind={run.kind}
+        items={run.items}
+        eagerMarkdown={props.eagerMarkdown}
+      />
+    )
   })
 }
 
 const PartGroup = memo(
-  function PartGroup(props: { kind: GroupKind; items: ReadonlyArray<NestedPart> }) {
+  function PartGroup(props: {
+    kind: GroupKind
+    items: ReadonlyArray<NestedPart>
+    eagerMarkdown: boolean
+  }) {
     const group = partGroups[props.kind]
     const parts = props.items.map(({ part }) => part)
     const calls = use(BackgroundToolCalls)
@@ -306,14 +333,22 @@ const PartGroup = memo(
           </TraceCollapsibleTrigger>
           <TraceCollapsibleContent className="flex flex-col gap-2">
             {props.items.map(({ part, index, nested }) => (
-              <PartView key={index} part={part} nested={nested} />
+              <PartView
+                key={index}
+                part={part}
+                nested={nested}
+                eagerMarkdown={props.eagerMarkdown}
+              />
             ))}
           </TraceCollapsibleContent>
         </TraceCollapsible>
       </Trace>
     )
   },
-  (before, after) => before.kind === after.kind && sameNestedParts(before.items, after.items),
+  (before, after) =>
+    before.kind === after.kind &&
+    before.eagerMarkdown === after.eagerMarkdown &&
+    sameNestedParts(before.items, after.items),
 )
 
 function FencedCode(props: { code: string; language: string }) {
@@ -462,22 +497,45 @@ function remarkHtmlAsText(this: { data: () => object }) {
 
 const leadTextPlugins = [remarkShowFilePaths, ...remarkPlugins, remarkHtmlAsText, remarkBreaks]
 
-export function ThreadMarkdown(props: { text: string; streaming?: boolean; leadText?: boolean }) {
+export function ThreadMarkdown(props: {
+  text: string
+  streaming?: boolean
+  leadText?: boolean
+  defer?: boolean
+}) {
+  const parseNow = props.defer !== true || props.streaming === true || props.leadText === true
+  const { setElement, visible } = useWhenVisible()
+  const [parsed, setParsed] = useState(parseNow || visible)
+  const className = cn("thread-markdown text-sm", props.leadText && "lead-text")
+
+  if ((parseNow || visible) && !parsed) setParsed(true)
+
+  if (!parsed) {
+    return (
+      <div ref={setElement} className={cn(className, "whitespace-pre-wrap")}>
+        {props.text}
+      </div>
+    )
+  }
+
   return (
-    <Streamdown
-      mode={props.streaming ? "streaming" : "static"}
-      className={cn("thread-markdown text-sm", props.leadText && "lead-text")}
-      components={markdownComponents}
-      remarkPlugins={props.leadText ? leadTextPlugins : remarkPlugins}
-    >
-      {props.text}
-    </Streamdown>
+    <div ref={props.defer === true ? setElement : undefined}>
+      <Streamdown
+        mode={props.streaming ? "streaming" : "static"}
+        className={className}
+        components={markdownComponents}
+        remarkPlugins={props.leadText ? leadTextPlugins : remarkPlugins}
+      >
+        {props.text}
+      </Streamdown>
+    </div>
   )
 }
 
 function ToolCallPartView(props: {
   call: typeof ToolCallPart.Type
   nested: ReadonlyArray<NestedPart>
+  eagerMarkdown?: boolean
 }) {
   const { call } = props
   const toolCallView = useToolCallView()
@@ -518,7 +576,12 @@ function ToolCallPartView(props: {
           {props.nested.length > 0 && (
             <div className="flex flex-col gap-1 border-l pl-3">
               {props.nested.map(({ part, index, nested }) => (
-                <PartView key={index} part={part} nested={nested} />
+                <PartView
+                  key={index}
+                  part={part}
+                  nested={nested}
+                  eagerMarkdown={props.eagerMarkdown === true}
+                />
               ))}
             </div>
           )}
@@ -541,6 +604,7 @@ function ToolCallPartView(props: {
 export const PartView = memo(
   function PartView(props: {
     streaming?: boolean
+    eagerMarkdown?: boolean
     part: TurnPart
     nested: ReadonlyArray<NestedPart>
   }) {
@@ -548,7 +612,11 @@ export const PartView = memo(
       Match.tagsExhaustive({
         Text: ({ text }) => (
           <div data-agent-reply>
-            <ThreadMarkdown text={text} streaming={props.streaming === true} />
+            <ThreadMarkdown
+              text={text}
+              streaming={props.streaming === true}
+              defer={props.eagerMarkdown !== true}
+            />
           </div>
         ),
         Steer: ({ message, images, context }) => (
@@ -575,12 +643,22 @@ export const PartView = memo(
             </TraceCollapsible>
           </Trace>
         ),
-        ToolCall: (call) => <ToolCallPartView call={call} nested={props.nested} />,
+        ToolCall: (call) => (
+          <ToolCallPartView
+            call={call}
+            nested={props.nested}
+            eagerMarkdown={props.eagerMarkdown === true}
+          />
+        ),
         PermissionRequest: (request) => <RequestCard part={request} />,
         Question: (question) => <RequestCard part={question} />,
         BackgroundReply: ({ work, failure }) => (
           <BackgroundReply work={work} failure={failure}>
-            <GroupedParts items={props.nested} streaming={false} />
+            <GroupedParts
+              items={props.nested}
+              streaming={false}
+              eagerMarkdown={props.eagerMarkdown === true}
+            />
           </BackgroundReply>
         ),
       }),
@@ -589,5 +667,6 @@ export const PartView = memo(
   (before, after) =>
     before.part === after.part &&
     before.streaming === after.streaming &&
+    before.eagerMarkdown === after.eagerMarkdown &&
     sameNestedParts(before.nested, after.nested),
 )
