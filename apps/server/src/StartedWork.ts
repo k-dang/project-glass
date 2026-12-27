@@ -201,6 +201,9 @@ export class StartedWork extends Context.Service<
               kinds: yield* threadKindsFor(startedBy),
               note: askedWith ?? "",
               since: actedAt,
+              untilReply: yield* threads
+                .findLead(threadId)
+                .pipe(Effect.match({ onFailure: () => false, onSuccess: () => true })),
             })
           }),
         startedAgentReview: ({ startedBy, sessionId }, pullRequest, actedAt) =>

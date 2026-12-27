@@ -319,4 +319,74 @@ describe("A Lead's Issues", () => {
       assert.deepStrictEqual(yield* standing, IssueInProgress.make({}))
     }),
   )
+
+  it.live("are listed with their Lead in list_threads, with what each needs", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const lead = yield* f.startLead("The greeting.")
+      const fromLead = callsFrom(f, lead.id)
+
+      yield* fromLead(filing("Greet in French"))
+      yield* fromLead(filing("Greet in German"))
+      yield* fromLead(
+        sayingWhereIssueStands(
+          2,
+          IssueNeedsYou.make({ what: "Pick a greeting", choices: ["Hallo", "Guten Tag"] }),
+        ),
+      )
+      const ordinary = yield* f.start()
+
+      const listed = decodeCall(
+        Schema.Struct({
+          threads: Schema.Array(
+            Schema.Struct({
+              thread: Schema.Struct({ id: Schema.String }),
+              issues: Schema.optionalKey(
+                Schema.Array(
+                  Schema.Struct({
+                    number: Schema.Int,
+                    title: Schema.String,
+                    standing: Schema.String,
+                    needsYou: Schema.optionalKey(Schema.String),
+                    choices: Schema.optionalKey(Schema.Array(Schema.String)),
+                    stalled: Schema.Boolean,
+                  }),
+                ),
+              ),
+            }),
+          ),
+        }),
+      )(yield* fromLead(glassCall("list_threads", {})))
+
+      const issuesOf = (threadId: string) =>
+        listed.threads.find(({ thread }) => thread.id === threadId)?.issues
+
+      assert.deepStrictEqual(
+        issuesOf(lead.id)?.map(({ number, title, standing, needsYou, choices }) => ({
+          number,
+          title,
+          standing,
+          needsYou,
+          choices,
+        })),
+        [
+          {
+            number: 1,
+            title: "Greet in French",
+            standing: "InProgress",
+            needsYou: undefined,
+            choices: undefined,
+          },
+          {
+            number: 2,
+            title: "Greet in German",
+            standing: "NeedsYou",
+            needsYou: "Pick a greeting",
+            choices: ["Hallo", "Guten Tag"],
+          },
+        ],
+      )
+      assert.isUndefined(issuesOf(ordinary.id))
+    }),
+  )
 })

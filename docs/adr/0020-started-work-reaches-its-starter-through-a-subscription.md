@@ -41,6 +41,13 @@ Thread as if the sender had started it. The exception is a Thread that messages 
 it: that is a report back, and following the starter would wake the Thread each time the starter
 finished a Turn that had nothing to do with it. A starter that wants something back sends a message.
 
+Following a Lead it messaged lasts only until the Lead replies: the Subscription ends with the first
+`ThreadFinished` or `ThreadFailed` it tells, while a `ThreadAsked` before that keeps it. A Lead runs for
+as long as its area of work, and most of its Turns answer the user in its own chat or the Threads it
+started, so following it for good would wake the Global chat for work the user already sees there.
+Messaging the Lead again follows it again until its next reply. The Global chat asks where Leads stand
+when the user asks it to, from `list_threads`, which gives each Lead's Issues.
+
 A Subscription belongs to its subscriber, a Thread or the Global chat, and Glass tells both the
 same way: it waits until the subscriber is idle and starts the Update as its next Turn, which for
 the Global chat is a Turn of the current Session. The Global chat's Subscriptions belong to it, not
@@ -75,6 +82,9 @@ counts as unheard.
   started, which stays with it across Sessions.
 - **Ending a started Thread's Subscription at its first outcome**: the starter would miss the
   Turns after it, such as the one it starts by messaging the Thread to carry on.
+  A Lead is the exception, as above: what it does after its reply is its own area's work.
+- **Following a Lead for good, or subscribing to its Issues**: the Global chat would hear about
+  every Lead it ever messaged. The user wants it to answer about Leads when asked, not to be told.
 - **Subscriptions as the record of started work**: ending a Subscription, or an Agent review's
   final Event, would forget who started the work, which the starter lists with
   `list_started_work`.

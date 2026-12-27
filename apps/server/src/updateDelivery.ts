@@ -80,6 +80,10 @@ export const heardWhenSettled = (news: Update["subscriptions"]): Update["subscri
     return Arr.isReadonlyArrayNonEmpty(events) ? [{ ...told, events }] : []
   })
 
+const replyKinds: ReadonlySet<EventKind> = new Set(["ThreadFinished", "ThreadFailed"])
+
+const isReply = ({ event }: LoggedEvent) => replyKinds.has(event._tag)
+
 const mergedIntoDoneIssue = (event: Event, subscriber: string) =>
   Predicate.isTagged(event, "ThreadPullRequestMerged") && event.doneIssueOf === subscriber
 
@@ -93,13 +97,6 @@ const standingOf = (
 ): Standing => {
   if (!Arr.isReadonlyArrayNonEmpty(mine)) return Standing.UpToDate()
 
-  const ends =
-    settled ||
-    endsWhenDue(state.subject) ||
-    mine.some(({ event }) => finalEventKinds.has(event._tag))
-
-  const nextWith = (progress: Progress) => (ends ? Ends() : Continues({ progress }))
-
   const deliveredThrough = Arr.lastNonEmpty(mine).id
 
   const asked = mine.filter(
@@ -108,6 +105,14 @@ const standingOf = (
       (!settled || endsPullRequest(logged)) &&
       !mergedIntoDoneIssue(logged.event, state.subscriber),
   )
+
+  const ends =
+    settled ||
+    endsWhenDue(state.subject) ||
+    mine.some(({ event }) => finalEventKinds.has(event._tag)) ||
+    (state.untilReply && asked.some(isReply))
+
+  const nextWith = (progress: Progress) => (ends ? Ends() : Continues({ progress }))
 
   if (!Arr.isReadonlyArrayNonEmpty(asked))
     return PassesOver({

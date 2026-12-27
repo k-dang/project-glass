@@ -1,5 +1,6 @@
 import {
   type ActivityLogError,
+  type Issue,
   ACTIVITY_PAGE_SIZE,
   LoggedActivity,
   Thread,
@@ -41,13 +42,25 @@ import {
   ThreadPlace,
   localPlace,
 } from "@glass/contracts"
-import { Context, DateTime, Effect, Match, Option, Predicate, Schema, Stream } from "effect"
+import {
+  Context,
+  DateTime,
+  Duration,
+  Effect,
+  Match,
+  Option,
+  Predicate,
+  Schema,
+  Stream,
+} from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { ActivityLog } from "../ActivityLog"
 import { AgentReviews } from "../AgentReviews"
 import { PullRequestMaterial, pullRequestMaterial } from "../agentReviewPrompt"
 import type { FileMaterial } from "../tourPrompt"
 import { Issues } from "../Issues"
+import { NeedsYou } from "../NeedsYou"
+import { issueKey } from "../stalledIssues"
 import { Threads } from "../Threads"
 import type { DocError } from "../GlassDocs"
 import { GitHubClient } from "../github/GitHubClient"
@@ -71,7 +84,7 @@ export class GlassToolFailure extends Schema.TaggedError<GlassToolFailure>()("Gl
 }) {}
 
 const toldOfThreads =
-  "When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress."
+  "When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. When the Thread is a Lead, Glass tells you only until it replies: after its next finish or failure, you hear nothing more unless you message it again."
 
 const MAX_TURNS = 20
 
@@ -121,17 +134,68 @@ const ListRecentActivity = Tool.make("list_recent_activity", {
   failure: GlassToolFailure,
 }).annotateMerge(readsNotForThreads)
 
+const DONE_ISSUES_LISTED_FOR = Duration.days(7)
+
+const LeadIssue = Schema.Struct({
+  number: Schema.Int,
+  title: Schema.String,
+  standing: Schema.Literals(["InProgress", "NeedsYou", "Done"]),
+  needsYou: Schema.optionalKey(Schema.String).annotate({
+    description: "When it needs the user: what they must decide or answer, in the Lead's words.",
+  }),
+  choices: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
+    description: "The replies the Lead offered the user for that decision.",
+  }),
+  plan: Schema.optionalKey(
+    Schema.Struct({ answer: Schema.String, options: Schema.Array(Schema.String) }),
+  ).annotate({
+    description:
+      "The plan waiting for the user's choice: the one the Lead recommends, and the options' labels.",
+  }),
+  readyPullRequest: Schema.optionalKey(PullRequestRef).annotate({
+    description: "The PR the Lead checked and named ready for the user to merge.",
+  }),
+  stalled: Schema.Boolean.annotate({
+    description:
+      "Whether the Issue is in progress but nothing works on it: no Thread or Lead Turn runs, no PR is open, and no news is on its way to the Lead.",
+  }),
+  pullRequests: Schema.Array(PullRequestRef),
+  changedAt: Schema.DateTimeUtcFromString,
+})
+
 const ListedThread = Schema.Struct({
   thread: Thread,
   waiting: Schema.Boolean.annotate({
     description:
       "Whether the Thread's agent is waiting for the user to answer a Question or Permission request.",
   }),
+  issues: Schema.optionalKey(Schema.Array(LeadIssue)).annotate({
+    description: `For a Lead: its Issues, oldest first, leaving out those Done more than ${Duration.toDays(DONE_ISSUES_LISTED_FOR)} days ago. A Thread's issue names the Issue of the Lead that started it.`,
+  }),
 })
+
+const leadIssueOf = (issue: Issue, stalled: boolean): typeof LeadIssue.Type => {
+  const { number, title, standing, pullRequests, changedAt } = issue
+  const fields = { number, title, standing: standing._tag, stalled, pullRequests, changedAt }
+
+  return Match.valueTags(standing, {
+    InProgress: ({ ready }) =>
+      ready === undefined ? fields : { ...fields, readyPullRequest: ready.pullRequest },
+    NeedsYou: ({ what, choices, plan }) => ({
+      ...fields,
+      needsYou: what,
+      ...(choices !== undefined && { choices }),
+      ...(plan !== undefined && {
+        plan: { answer: plan.answer, options: plan.options.map(({ label }) => label) },
+      }),
+    }),
+    Done: () => fields,
+  })
+}
 
 const ListThreads = Tool.make("list_threads", {
   description:
-    "Lists the user's Threads, each with its repository, base branch, harness, and whether it waits for the user's answer.",
+    "Lists the user's Threads, each with its repository, base branch, harness, and whether it waits for the user's answer. Each Lead comes with its Issues and where each stands, so one call answers where all the user's Leads stand; read a Lead's transcript for more on one.",
   success: Schema.Struct({ threads: Schema.Array(ListedThread) }),
   failure: GlassToolFailure,
 }).annotateMerge(readOnly)
@@ -516,6 +580,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
     const startedWork = yield* StartedWork
     const issues = yield* Issues
+    const needsYou = yield* NeedsYou
 
     const offeredModel = Effect.fnUntraced(function* ({
       harness,
@@ -567,19 +632,44 @@ export const GlassToolHandlers = GlassTools.toLayer(
           Effect.mapError(explained),
         ),
       list_threads: () =>
-        Effect.all([first(threads.watch()), first(threads.watchWaiting())], {
-          concurrency: 1,
-        }).pipe(
-          Effect.map(([listed, waiting]) => ({
+        Effect.gen(function* () {
+          const listed = yield* first(threads.watch())
+          const waiting = yield* first(threads.watchWaiting())
+          const filed = yield* first(issues.watch())
+          const needs = yield* first(needsYou.watch())
+          const doneSince = DateTime.subtractDuration(yield* DateTime.now, DONE_ISSUES_LISTED_FOR)
+
+          const stalled = new Set(
+            needs.flatMap((item) =>
+              Predicate.isTagged(item, "Issue") && Predicate.isTagged(item.reason, "Stalled")
+                ? [issueKey({ leadId: item.lead.id, number: item.number })]
+                : [],
+            ),
+          )
+
+          const issuesOf = (leadId: string) =>
+            filed
+              .filter(
+                (issue) =>
+                  issue.leadId === leadId &&
+                  !(
+                    Predicate.isTagged(issue.standing, "Done") &&
+                    DateTime.isLessThan(issue.changedAt, doneSince)
+                  ),
+              )
+              .toSorted((a, b) => a.number - b.number)
+              .map((issue) => leadIssueOf(issue, stalled.has(issueKey(issue))))
+
+          return {
             threads: listed
               .filter(({ forReview }) => !forReview)
               .map((thread) => ({
                 thread,
                 waiting: waiting.some((found) => found.thread.id === thread.id),
+                ...(thread.lead !== null && { issues: issuesOf(thread.id) }),
               })),
-          })),
-          Effect.mapError(explained),
-        ),
+          }
+        }).pipe(Effect.mapError(explained)),
       list_started_work: () =>
         Effect.gen(function* () {
           const starter = starterOf(yield* McpCaller.current)

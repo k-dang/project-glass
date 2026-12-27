@@ -10,6 +10,8 @@ import {
   PullRequestSubject,
   ScheduleDueEvent,
   ScheduleSubject,
+  ThreadAskedEvent,
+  ThreadFinishedEvent,
   ThreadPullRequestMergedEvent,
   ThreadSubject,
   UserCommentEvent,
@@ -53,6 +55,7 @@ const common = {
   deliveredThrough: 1,
   updatesInARow: 0,
   afterMessage: "message-turn",
+  untilReply: false,
   createdAt: CREATED,
 }
 
@@ -300,6 +303,42 @@ it("passes over a merge into the subscriber's own Done Issue, but tells anyone e
 
   assert.strictEqual(standingAfter(following.subscriber), "PassesOver")
   assert.strictEqual(standingAfter("another-lead"), "Tells")
+})
+
+it("ends a Subscription until a reply once the Thread finishes, but not when it only asks", () => {
+  const lead = ThreadSubject.make({ threadId: "lead" })
+
+  const untilReply: SubscriptionState = {
+    ...common,
+    subscriber: "global-chat",
+    source: "glass",
+    subject: lead,
+    subjectKey: subjectKey(lead),
+    kinds: ["ThreadAsked", "ThreadFinished"],
+    untilReply: true,
+    dueAfter: null,
+  }
+
+  const asked = logged(
+    2,
+    lead,
+    ThreadAskedEvent.make({ threadId: "lead", name: "Billing", requestId: "ask", questions: [] }),
+  )
+
+  const finished = logged(
+    3,
+    lead,
+    ThreadFinishedEvent.make({ threadId: "lead", name: "Billing", endedAt: NOW }),
+  )
+
+  const nextAfter = (subscription: SubscriptionState, events: ReadonlyArray<typeof asked>) =>
+    deliveredOf([pendingFor(subscription, events, "message-turn", NOW, false)]).map(
+      ({ next }) => next._tag,
+    )
+
+  assert.deepStrictEqual(nextAfter(untilReply, [asked]), ["Continues"])
+  assert.deepStrictEqual(nextAfter(untilReply, [asked, finished]), ["Ends"])
+  assert.deepStrictEqual(nextAfter({ ...untilReply, untilReply: false }, [finished]), ["Continues"])
 })
 
 it("tells a Settled subscriber only that its PR merged or closed, and ends each Subscription an Event reaches", () => {
