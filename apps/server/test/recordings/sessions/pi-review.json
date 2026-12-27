@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-12-25T03-05-22-275Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-12-27T22-57-25-678Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798167922378,
+              "timestamp": 1798412245774,
               "toolsAdded": "<redacted>"
             }
           }
@@ -117,7 +117,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798167922378,
+              "timestamp": 1798412245774,
               "toolsAdded": "<redacted>"
             }
           }
@@ -133,7 +133,7 @@
                   "text": "Draft comments on greet.ts."
                 }
               ],
-              "timestamp": 1798167922377
+              "timestamp": 1798412245774
             }
           }
         },
@@ -148,7 +148,7 @@
                   "text": "Draft comments on greet.ts."
                 }
               ],
-              "timestamp": 1798167922377
+              "timestamp": 1798412245774
             }
           }
         },
@@ -176,7 +176,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167922406
+              "timestamp": 1798412245799
             }
           }
         },
@@ -293,10 +293,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922406,
+              "timestamp": 1798412245799,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 26,
+              "durationMs": 22,
               "thinkingLevel": "off"
             }
           }
@@ -359,11 +359,11 @@
                 "output": "hi\nhello name\nbye\n",
                 "truncated": false,
                 "exit_code": 0,
-                "wall_time_seconds": 0.1
+                "wall_time_seconds": 0
               }
             },
             "isError": false,
-            "durationMs": 58
+            "durationMs": 49
           }
         },
         {
@@ -380,8 +380,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 58,
-              "timestamp": 1798167922493
+              "durationMs": 49,
+              "timestamp": 1798412245872
             }
           }
         },
@@ -399,8 +399,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 58,
-              "timestamp": 1798167922493
+              "durationMs": 49,
+              "timestamp": 1798412245872
             }
           }
         },
@@ -437,10 +437,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922406,
+              "timestamp": 1798412245799,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 26,
+              "durationMs": 22,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -455,8 +455,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 58,
-                "timestamp": 1798167922493
+                "durationMs": 49,
+                "timestamp": 1798412245872
               }
             ]
           }
@@ -490,7 +490,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167922496
+              "timestamp": 1798412245875
             }
           }
         },
@@ -611,7 +611,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922496,
+              "timestamp": 1798412245875,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 4,
@@ -646,7 +646,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 2
+            "durationMs": 1
           }
         },
         {
@@ -664,8 +664,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 2,
-              "timestamp": 1798167922504
+              "durationMs": 1,
+              "timestamp": 1798412245882
             }
           }
         },
@@ -684,8 +684,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 2,
-              "timestamp": 1798167922504
+              "durationMs": 1,
+              "timestamp": 1798412245882
             }
           }
         },
@@ -724,7 +724,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922496,
+              "timestamp": 1798412245875,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 4,
@@ -743,8 +743,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 2,
-                "timestamp": 1798167922504
+                "durationMs": 1,
+                "timestamp": 1798412245882
               }
             ]
           }
@@ -778,7 +778,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167922507
+              "timestamp": 1798412245885
             }
           }
         },
@@ -899,7 +899,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922507,
+              "timestamp": 1798412245885,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 4,
@@ -951,7 +951,7 @@
               ],
               "isError": false,
               "durationMs": 0,
-              "timestamp": 1798167922511
+              "timestamp": 1798412245889
             }
           }
         },
@@ -970,7 +970,7 @@
               ],
               "isError": false,
               "durationMs": 0,
-              "timestamp": 1798167922511
+              "timestamp": 1798412245889
             }
           }
         },
@@ -1009,7 +1009,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922507,
+              "timestamp": 1798412245885,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 4,
@@ -1028,7 +1028,7 @@
                 ],
                 "isError": false,
                 "durationMs": 0,
-                "timestamp": 1798167922511
+                "timestamp": 1798412245889
               }
             ]
           }
@@ -1062,7 +1062,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167922513
+              "timestamp": 1798412245891
             }
           }
         },
@@ -1185,7 +1185,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922513,
+              "timestamp": 1798412245891,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -1220,7 +1220,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 1
+            "durationMs": 0
           }
         },
         {
@@ -1237,8 +1237,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 1,
-              "timestamp": 1798167922518
+              "durationMs": 0,
+              "timestamp": 1798412245895
             }
           }
         },
@@ -1256,8 +1256,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 1,
-              "timestamp": 1798167922518
+              "durationMs": 0,
+              "timestamp": 1798412245895
             }
           }
         },
@@ -1297,7 +1297,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922513,
+              "timestamp": 1798412245891,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -1315,8 +1315,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 1,
-                "timestamp": 1798167922518
+                "durationMs": 0,
+                "timestamp": 1798412245895
               }
             ]
           }
@@ -1350,7 +1350,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167922521
+              "timestamp": 1798412245897
             }
           }
         },
@@ -1473,7 +1473,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922521,
+              "timestamp": 1798412245897,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -1528,7 +1528,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1798167922525
+              "timestamp": 1798412245900
             }
           }
         },
@@ -1548,7 +1548,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1798167922525
+              "timestamp": 1798412245900
             }
           }
         },
@@ -1588,7 +1588,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922521,
+              "timestamp": 1798412245897,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -1608,7 +1608,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 0,
-                "timestamp": 1798167922525
+                "timestamp": 1798412245900
               }
             ]
           }
@@ -1642,7 +1642,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167922527
+              "timestamp": 1798412245902
             }
           }
         },
@@ -1765,7 +1765,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922527,
+              "timestamp": 1798412245902,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 2,
@@ -1820,7 +1820,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1798167922530
+              "timestamp": 1798412245905
             }
           }
         },
@@ -1840,7 +1840,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1798167922530
+              "timestamp": 1798412245905
             }
           }
         },
@@ -1880,7 +1880,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167922527,
+              "timestamp": 1798412245902,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 2,
@@ -1900,7 +1900,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 0,
-                "timestamp": 1798167922530
+                "timestamp": 1798412245905
               }
             ]
           }
@@ -1934,7 +1934,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167922532
+              "timestamp": 1798412245907
             }
           }
         },
@@ -2038,7 +2038,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167922532,
+              "timestamp": 1798412245907,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -2075,7 +2075,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167922532,
+              "timestamp": 1798412245907,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -2132,7 +2132,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-12-25T03-05-22-275Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-12-27T22-57-25-678Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 15,

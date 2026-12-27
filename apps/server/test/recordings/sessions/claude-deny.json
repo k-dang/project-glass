@@ -19,7 +19,7 @@
       "frames": [
         {
           "out": {
-            "request_id": "0fn1b98fc2hq",
+            "request_id": "ryoqeo985yl",
             "type": "control_request",
             "request": {
               "subtype": "initialize",
@@ -32,7 +32,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "0fn1b98fc2hq",
+              "request_id": "ryoqeo985yl",
               "response": {
                 "commands": [
                   {
@@ -444,7 +444,7 @@
         },
         {
           "out": {
-            "request_id": "cikpithnrx",
+            "request_id": "plj3p9f97te",
             "type": "control_request",
             "request": {
               "subtype": "mcp_set_servers",
@@ -465,7 +465,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "cikpithnrx",
+              "request_id": "plj3p9f97te",
               "response": {
                 "added": ["glass_tools"],
                 "removed": [],
@@ -476,7 +476,7 @@
         },
         {
           "out": {
-            "request_id": "bdinjs7iv3k",
+            "request_id": "kc8tso7bk1m",
             "type": "control_request",
             "request": {
               "subtype": "set_model",
@@ -489,7 +489,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "bdinjs7iv3k",
+              "request_id": "kc8tso7bk1m",
               "response": {
                 "model": "claude-haiku-5-5"
               }
@@ -498,7 +498,7 @@
         },
         {
           "out": {
-            "request_id": "wdmhtbdw56l",
+            "request_id": "19c7pk21yk3j",
             "type": "control_request",
             "request": {
               "subtype": "apply_flag_settings",
@@ -513,13 +513,13 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "wdmhtbdw56l"
+              "request_id": "19c7pk21yk3j"
             }
           }
         },
         {
           "out": {
-            "request_id": "kcl0o2jyz8j",
+            "request_id": "ircn03h2jch",
             "type": "control_request",
             "request": {
               "subtype": "set_permission_mode",
@@ -532,7 +532,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "kcl0o2jyz8j",
+              "request_id": "ircn03h2jch",
               "response": {
                 "mode": "default"
               }
@@ -547,7 +547,7 @@
               "content": "Use the Bash tool to run exactly `touch notes.txt` and nothing else, then reply with exactly: DONE"
             },
             "parent_tool_use_id": null,
-            "uuid": "9c6aa949-f4d3-40b5-b817-5aed1a11898e"
+            "uuid": "73f735cd-a8c0-47f0-abdd-b5d60c35c858"
           }
         },
         {
@@ -555,25 +555,25 @@
             "type": "system",
             "subtype": "session_state_changed",
             "state": "running",
-            "uuid": "93133851-63e2-4971-98f3-fc2644d2e447",
+            "uuid": "b5322f9e-049f-4385-8f62-774870bac7af",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "9c6aa949-f4d3-40b5-b817-5aed1a11898e",
+            "command_uuid": "73f735cd-a8c0-47f0-abdd-b5d60c35c858",
             "state": "queued",
-            "uuid": "d4e5da76-422b-424e-ab98-bcf0d2a43914",
+            "uuid": "369b0c1b-65b8-496b-9a3c-1712fcc1ecdf",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "9c6aa949-f4d3-40b5-b817-5aed1a11898e",
+            "command_uuid": "73f735cd-a8c0-47f0-abdd-b5d60c35c858",
             "state": "started",
-            "uuid": "73e676a1-6744-4704-991d-73bff21dfc69",
+            "uuid": "5c9406ad-19c8-4513-9ac7-b2e23059fae2",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -731,13 +731,13 @@
             ],
             "analytics_disabled": true,
             "product_feedback_disabled": false,
-            "uuid": "05d3f698-9925-48fa-98e2-43c9600eb76f",
+            "uuid": "0d60d953-a01d-4c5f-b344-9fb42941a54a",
             "memory_paths": {
               "auto": "<home>/.claude/projects\\<folder>/memory\\"
             },
             "original_cwd": "<folder>",
             "additional_directories": [],
-            "messaging_socket_path": "\\\\.\\pipe\\LOCAL\\cc-msg-b634735ceda0e73b52be9a0f5acf0c1e",
+            "messaging_socket_path": "\\\\.\\pipe\\LOCAL\\cc-msg-0ce49a84011e54345a7fe765b844963a",
             "fast_mode_state": "off",
             "fast_mode_disabled_reason": "sdk_opt_in_required",
             "per_turn_effort_active": true,
@@ -745,7 +745,7 @@
             "ultrathink_typed_raises": false,
             "view_mode": "default",
             "powershell_path": "<redacted>",
-            "user_message_uuids": ["9c6aa949-f4d3-40b5-b817-5aed1a11898e"]
+            "user_message_uuids": ["73f735cd-a8c0-47f0-abdd-b5d60c35c858"]
           }
         },
         {
@@ -754,8 +754,8 @@
             "subtype": "status",
             "status": "requesting",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "a3752b96-6746-44a0-932b-d1fdf6e146a7",
-            "user_message_uuids": ["9c6aa949-f4d3-40b5-b817-5aed1a11898e"]
+            "uuid": "25e5575c-a579-46b2-af1a-8dc856eaf0b2",
+            "user_message_uuids": ["73f735cd-a8c0-47f0-abdd-b5d60c35c858"]
           }
         },
         {
@@ -765,7 +765,7 @@
               "type": "message_start",
               "message": {
                 "model": "claude-haiku-5-5",
-                "id": "msg_011CiQzHrwo3LrHib4yuaEEt",
+                "id": "msg_011CiT3Vqm3XpMonRsC8kKCZ",
                 "type": "message",
                 "role": "assistant",
                 "content": [],
@@ -793,12 +793,12 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "e68e7bde-920c-460f-b5d3-ce43f02ad2b4",
-            "ttft_ms": 468,
+            "uuid": "68ccfdcf-7b29-4e38-a610-5f38f189a358",
+            "ttft_ms": 416,
             "thinking_display": "updates",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt",
-            "user_message_uuid": "9c6aa949-f4d3-40b5-b817-5aed1a11898e",
-            "user_message_uuids": ["9c6aa949-f4d3-40b5-b817-5aed1a11898e"]
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ",
+            "user_message_uuid": "73f735cd-a8c0-47f0-abdd-b5d60c35c858",
+            "user_message_uuids": ["73f735cd-a8c0-47f0-abdd-b5d60c35c858"]
           }
         },
         {
@@ -809,7 +809,7 @@
               "index": 0,
               "content_block": {
                 "type": "tool_use",
-                "id": "toolu_019yZjLx8YndcKMAt7udKWb4",
+                "id": "toolu_01Cbzr128kjjSihAmaDLVDUR",
                 "name": "Bash",
                 "input": {},
                 "caller": {
@@ -819,8 +819,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "7aa535fb-12ca-4ff3-ad38-9d44be5a1028",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "facb358f-ee30-4244-88b1-ea30dacba14b",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -836,8 +836,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "5ff98146-b4da-4291-aea0-fa23e2a8d157",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "d3b70f09-2c51-45f8-94d6-50e09c97eb41",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -853,8 +853,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "11e86bc7-275c-455e-aced-5618c104b134",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "3c7ed268-acb2-4fd7-a0f8-1e74afbf9f69",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -870,8 +870,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "4f3d88f5-e820-4e1d-b4ba-cc9fe5dfc9a0",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "a25c12d1-ed80-446d-b31d-6ffd640d08a0",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -887,8 +887,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "a2f5868e-20ad-46ed-8622-0f4dff8b96f9",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "487cac56-fa9a-46c2-a133-493cfeb23313",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -904,8 +904,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "d77944a2-9e6b-4e02-9b10-789517cc35e6",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "58e4530e-43d4-420b-8aa8-b7a16e7dc46a",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -921,8 +921,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "e7fe0d17-9ac2-46bc-a2c9-03c3b7a6875c",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "d5cbb66c-adc4-444a-8bb9-13d594203591",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -938,8 +938,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "34c19ae8-9b6b-4bd4-a65f-7d75393668b2",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "a605f838-fbb8-4002-8186-ec2c359361b4",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -955,8 +955,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "c4e9c881-f733-47c5-8c1d-3b69b55fa4b7",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "cdf0a139-2dad-47ed-ac37-4e1ceade9f01",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -972,8 +972,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "399f2d26-1460-4a5c-ba62-84e45687c510",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "1dad237b-ca82-4e34-84dc-a3f08dfa7446",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -989,8 +989,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "ca19679b-b0b8-47f7-9d2e-b513a879f7b3",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "be2c82fc-f322-4d8b-baf9-140bd3b9b343",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -1006,8 +1006,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "ad47306e-193f-40ef-b586-912929404522",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "5c1765e0-3607-44ae-abe0-150de0b9287b",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -1023,8 +1023,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "e63bb9bc-0c7c-47f6-9725-c716fc83fbab",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "7c5b2b0a-696e-4aa0-805b-70024927cf5b",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -1040,8 +1040,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "754065db-baed-462f-9c29-27a68b7ca001",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "96b6ebc2-33a2-4bf5-9546-37469da21e32",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -1049,13 +1049,13 @@
             "type": "assistant",
             "message": {
               "model": "claude-haiku-5-5",
-              "id": "msg_011CiQzHrwo3LrHib4yuaEEt",
+              "id": "msg_011CiT3Vqm3XpMonRsC8kKCZ",
               "type": "message",
               "role": "assistant",
               "content": [
                 {
                   "type": "tool_use",
-                  "id": "toolu_019yZjLx8YndcKMAt7udKWb4",
+                  "id": "toolu_01Cbzr128kjjSihAmaDLVDUR",
                   "name": "Bash",
                   "input": {
                     "command": "touch notes.txt",
@@ -1089,11 +1089,11 @@
             },
             "parent_tool_use_id": null,
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "64e55070-248f-42a2-9277-9c86814a0c69",
-            "timestamp": "2026-12-26T20:43:46.405Z",
-            "request_id": "req_011CiQzHrtpM1QJhjHt7Ywwx",
-            "user_message_uuid": "9c6aa949-f4d3-40b5-b817-5aed1a11898e",
-            "user_message_uuids": ["9c6aa949-f4d3-40b5-b817-5aed1a11898e"]
+            "uuid": "ca822aef-87a1-4a9c-8cbe-7f8f7598afc1",
+            "timestamp": "2026-12-27T22:47:00.792Z",
+            "request_id": "req_011CiT3VqiZg8nqiRYegFL82",
+            "user_message_uuid": "73f735cd-a8c0-47f0-abdd-b5d60c35c858",
+            "user_message_uuids": ["73f735cd-a8c0-47f0-abdd-b5d60c35c858"]
           }
         },
         {
@@ -1105,38 +1105,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "a52aed58-c2cb-48fe-bdcf-4b4688120697",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
-          }
-        },
-        {
-          "in": {
-            "type": "stream_event",
-            "event": {
-              "type": "message_delta",
-              "delta": {
-                "stop_reason": "tool_use",
-                "stop_sequence": null,
-                "stop_details": null,
-                "container": null
-              },
-              "usage": {
-                "input_tokens": 0,
-                "cache_creation_input_tokens": 0,
-                "cache_read_input_tokens": 0,
-                "output_tokens": 0,
-                "output_tokens_details": {
-                  "thinking_tokens": 0
-                }
-              },
-              "context_management": {
-                "applied_edits": []
-              }
-            },
-            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "parent_tool_use_id": null,
-            "uuid": "5627d73e-c538-438c-8539-d364e1315f96",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
+            "uuid": "7341b4bd-e725-45b5-b050-aa645459b5f5",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -1144,14 +1114,14 @@
             "type": "system",
             "subtype": "session_state_changed",
             "state": "requires_action",
-            "uuid": "db612d7d-cbf0-42ed-b8ea-935be302d90c",
+            "uuid": "e7a9a67b-d2fa-4382-a8a0-46525f139050",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
             "type": "control_request",
-            "request_id": "66563486-e0dc-4e1d-9ff9-3be9bb3aa68c",
+            "request_id": "e20241cb-c09e-4b02-b4a8-4c3b81ee2748",
             "request": {
               "subtype": "can_use_tool",
               "tool_name": "Bash",
@@ -1185,8 +1155,52 @@
                 }
               ],
               "blocked_path": "<folder>/notes.txt",
-              "tool_use_id": "toolu_019yZjLx8YndcKMAt7udKWb4"
+              "tool_use_id": "toolu_01Cbzr128kjjSihAmaDLVDUR"
             }
+          }
+        },
+        {
+          "out": {
+            "type": "control_response",
+            "response": {
+              "subtype": "success",
+              "request_id": "e20241cb-c09e-4b02-b4a8-4c3b81ee2748",
+              "response": {
+                "behavior": "deny",
+                "message": "Leave the checkout alone",
+                "toolUseID": "toolu_01Cbzr128kjjSihAmaDLVDUR"
+              }
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "stream_event",
+            "event": {
+              "type": "message_delta",
+              "delta": {
+                "stop_reason": "tool_use",
+                "stop_sequence": null,
+                "stop_details": null,
+                "container": null
+              },
+              "usage": {
+                "input_tokens": 0,
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 0,
+                "output_tokens": 0,
+                "output_tokens_details": {
+                  "thinking_tokens": 0
+                }
+              },
+              "context_management": {
+                "applied_edits": []
+              }
+            },
+            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
+            "parent_tool_use_id": null,
+            "uuid": "7439cb29-7f2c-4b55-81cc-c6043262773d",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
@@ -1197,29 +1211,15 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "e02c93a9-5f4c-43a7-b078-b971a04b837c",
-            "api_message_id": "msg_011CiQzHrwo3LrHib4yuaEEt"
-          }
-        },
-        {
-          "out": {
-            "type": "control_response",
-            "response": {
-              "subtype": "success",
-              "request_id": "66563486-e0dc-4e1d-9ff9-3be9bb3aa68c",
-              "response": {
-                "behavior": "deny",
-                "message": "Leave the checkout alone",
-                "toolUseID": "toolu_019yZjLx8YndcKMAt7udKWb4"
-              }
-            }
+            "uuid": "eea9977f-9df6-4c8f-afb4-fe93fce7141c",
+            "api_message_id": "msg_011CiT3Vqm3XpMonRsC8kKCZ"
           }
         },
         {
           "in": {
             "type": "rate_limit_event",
             "rate_limit_info": "<redacted>",
-            "uuid": "9c334d29-421a-490b-bc68-316a98f81509",
+            "uuid": "7f8231fa-b846-4406-a885-be0b5dbb95a1",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -1228,7 +1228,7 @@
             "type": "system",
             "subtype": "session_state_changed",
             "state": "running",
-            "uuid": "49e289b8-42cc-49ec-be72-cb2546d3fde0",
+            "uuid": "56dea17c-2080-49be-a831-005f3f983895",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -1242,18 +1242,18 @@
                   "type": "tool_result",
                   "content": "Leave the checkout alone",
                   "is_error": true,
-                  "tool_use_id": "toolu_019yZjLx8YndcKMAt7udKWb4"
+                  "tool_use_id": "toolu_01Cbzr128kjjSihAmaDLVDUR"
                 }
               ]
             },
             "parent_tool_use_id": null,
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "46b34787-8b53-43c7-9002-72035f9f5536",
-            "timestamp": "2026-12-26T20:43:46.451Z",
+            "uuid": "9ef7c70d-20dc-40b8-bfd3-38f0cd4dc62b",
+            "timestamp": "2026-12-27T22:47:00.837Z",
             "tool_use_result": "Error: Leave the checkout alone",
             "tool_result_meta": [
               {
-                "id": "toolu_019yZjLx8YndcKMAt7udKWb4",
+                "id": "toolu_01Cbzr128kjjSihAmaDLVDUR",
                 "non_execution_kind": "permission-rule",
                 "permission_decision": {
                   "decision": "reject",
@@ -1269,8 +1269,8 @@
             "subtype": "status",
             "status": "requesting",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "a9d75234-f203-4943-b609-f860a68db697",
-            "user_message_uuids": ["9c6aa949-f4d3-40b5-b817-5aed1a11898e"]
+            "uuid": "0be25557-4ca6-4fba-83b6-318144d14f34",
+            "user_message_uuids": ["73f735cd-a8c0-47f0-abdd-b5d60c35c858"]
           }
         },
         {
@@ -1280,7 +1280,7 @@
               "type": "message_start",
               "message": {
                 "model": "claude-haiku-5-5",
-                "id": "msg_011CiQzHv35kr46KoVyC6riM",
+                "id": "msg_011CiT3VtbxBnRs11WHhX688",
                 "type": "message",
                 "role": "assistant",
                 "content": [],
@@ -1308,10 +1308,10 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "6653fbca-5b1b-408a-8f7c-36dae4e352dc",
-            "ttft_ms": 357,
+            "uuid": "fc9b3b59-3542-48a1-99c2-0822b4b69341",
+            "ttft_ms": 382,
             "thinking_display": "updates",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1328,9 +1328,9 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "1e84e89f-4a69-473e-aa9c-aea379c52eba",
+            "uuid": "b9d7d432-74f2-4d0d-bf55-c0524a3c03ef",
             "thinking_display": "updates",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1340,8 +1340,8 @@
             "estimated_tokens": 0,
             "estimated_tokens_delta": 0,
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "977c2146-2759-4efe-965d-b6cffce677ae",
-            "user_message_uuid": "9c6aa949-f4d3-40b5-b817-5aed1a11898e"
+            "uuid": "0dbfd6cd-a335-426b-8f18-a18e3d79a7e0",
+            "user_message_uuid": "73f735cd-a8c0-47f0-abdd-b5d60c35c858"
           }
         },
         {
@@ -1358,39 +1358,9 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "7c360701-7375-443b-8069-0175773e209e",
+            "uuid": "d3392092-d5de-4855-81ad-ec719772db29",
             "thinking_display": "updates",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
-          }
-        },
-        {
-          "in": {
-            "type": "system",
-            "subtype": "thinking_tokens",
-            "estimated_tokens": 0,
-            "estimated_tokens_delta": 0,
-            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "0d569407-6863-4317-b5a8-81dc13268628",
-            "user_message_uuid": "9c6aa949-f4d3-40b5-b817-5aed1a11898e"
-          }
-        },
-        {
-          "in": {
-            "type": "stream_event",
-            "event": {
-              "type": "content_block_delta",
-              "index": 0,
-              "delta": {
-                "type": "thinking_delta",
-                "thinking": "",
-                "estimated_tokens": 0
-              }
-            },
-            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "parent_tool_use_id": null,
-            "uuid": "1f9671de-32c5-476a-ad8b-513e78172d11",
-            "thinking_display": "updates",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1407,9 +1377,9 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "37f09b48-3e65-4909-831b-9fc25c4d5055",
+            "uuid": "1856e596-5181-47fb-8be5-5111f1eade1a",
             "thinking_display": "updates",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1419,8 +1389,8 @@
             "estimated_tokens": 0,
             "estimated_tokens_delta": 0,
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "32ee2876-4bf7-4038-b8f8-14d2fc81d9be",
-            "user_message_uuid": "9c6aa949-f4d3-40b5-b817-5aed1a11898e"
+            "uuid": "1145b781-1996-4b37-a6d4-233694e5fa07",
+            "user_message_uuid": "73f735cd-a8c0-47f0-abdd-b5d60c35c858"
           }
         },
         {
@@ -1431,13 +1401,13 @@
               "index": 0,
               "delta": {
                 "type": "signature_delta",
-                "signature": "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"
+                "signature": "CAQS1wwKEAgkGAI4AUIIdGhpbmtpbmcSDGmkvYP64UGSGh9BgRoMC4r9aCKUVyDC5vvZIjBhh1+CtoecSkwEkafoSYM8NVkOGiOxG5jhCz3trc3wKOUk/VbrO/RlwQtgI76MveMq9Aumv8/Sx5ikfnT/DcoFxAQCvEhxsmA5AGkU+vrTJl+McuNuDFiM4UWs/HAg6PWcVXABEx/k8OrcXHpgEiK1YjqmYVT7z1iTY9gHQdLhfdAOiNHBPHCxxJDaEjmg4YMBdyqHQPm/9U/NEFle/7+lj47hfxe61tjXcCYqHnfVsUsOzJnf8OK04/gFG0HgFNWUGzAXMdENiLstyApS4NWsdLE0mhlj/VM9riG/6Qm2WZ6wBhpLBatXX9fcMG/Y9wDiB1FQXm+rQfEZRvBE692B51plHwr00O0gzuXs9edveToPu4CBSjAdYV7vSTgDu6qQe4E8zIxo0qWLSbzdgRUDDskEsUnLB1LghkhmKu2dnzETD2ZAiVLcQHK3qmpmhXgTYmK9YVlQV3JHW2sJPPvm94NpBzzKgFr/Otg6Oxr1feOkUCXL9Rk4NG+LPch0rqtXTiRZQl5aWpsjea1U5PrwjSTGcU4SR2E4EGHLHMuoQwEg5OTrOpFazLNcEUcmbDcUrbn7wQsz4xwyRe/bro7M/ZutFLEVcDnH1zjhEUicECYZRbkgF0bUYTBah8fa4K+HFPIP/h6/SphL4nzlUDYRMwM+6ftF6LmXKR0MCIwYuhkWdSRmE2zCkdy8Hi50NTlfq6uu67Z5D5smHurpLwCgm1alraKTLQ8hIM0fDTXkpQy0iICN5cXr20+vanXA7n179hkGnWTFMmaKTfZg+MANWzIGUW+/MFI9FD9yl7vT95898y5SkqqjA5VIE+OiJce0Ifdp+Z6epShmNUDf69p2HV0AcYL8KahSeY5fjOeb3PfdjIjJbp4JJj1wX5hMdWRltmfL5SnVomjzPgsoT7InXaLTHmbpbE384ZYA5IQaVka3+/u/4wDwKuv/TKYyGKPOQwY2bGnL6b1HzSAaZVe0l8R2lkCamJ0bOEmwU9yrpVkzJBlA+LcT4FlVI9jfcI6w9WlfddLIzaTtSEqrQR2aFBnO8EyLAqIN2L/mi8sH8taEOgtEHvkWVbWuXF/iNpiD1I/rZYPoQsEfGWAKinqpjq9C+pDYuN8SwRIy8kkaCSh8Dgvo14vnLghCl2klxxPdM6Y6X+A92JfeCT4hLPExezcq1aHi9NVro9jppF1fRxrDuUxZPLMMGOVgr7/TeZOh3wlaAgGoAVJySD0wpUpaDQIi8LjNihS+KrJlBVdSozovB1WTmgkT8SlzKctF0mnia/WkQw0SSzWxkWIZ5Vd01Qz/5/657Do7jbUQY35KgptVy4iOpbW8Ti9uxthJzXxdCvKgTXa+MCSv7RRmA8ZU5nxY5iLTVD0TJIlARIuAtIS/pAC8AOcvbjifWSxTxSBFjsWYNuul5Xr0lRjHA9XkBxb/x4cWBNOW5qbNlt4M3/8rWk3HMqNXFC23BtwuKhV3sHlTXMhOKP9DbVKIMxQkHSYWM8V1MegyBw19/wnroNa9YrOqR6zUofS/RJg481Y4NnaZ91P7vn+vRhpAjeg5vV4DD9mDYengrbhgqF7zmNL3jAOWZhkMfp7JXmzdtV4p14+bYH8n1Zth8j7UMOKdtL68ecI7ZeVe8A1Y35UGb+jqU0Ns/D6uKbkFZ0DefvT3wqjO55kctnGigGkDsQXw9zBJQXbQHs8uQfOxMu3uSTd5lfuZj7qc0LCje4kCzXgZFelqkAACKX1GInC1sxL9l0fJJQrkvRWeFmGqTjTvXyaSRxlpRxLaaLX0jrqks6Ozo/pUWDvj/Zt6AMNu3H1+xULVdqgDXsRDD8fyT+/ZwtsUK3otB+LZe/6mrV/Dl8k71o1PwROus8i2ES1smjXRGj21hgexv6gXWdssuoD4pAm7zpg46baA1AJjOKraLGQiEt7ra5yf00AX4FLMwh1cgQ/M01uN+7L2LUywZsEOB5O0a+S+zb1agb3X6dDFpVRNDTnJ88nwKcxNO4IVnHi2RTh3r/M8QKyaYtQieFYCUQHoNHmwGO1pLu9/boRRgqeIBs96NFK7xKqMA39a9qvz0c+QQKZO8NUHnBdkhaHyPdZPop/VLlIYAQ=="
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "9a75c5b4-9093-48c2-9c01-d59bd13fc383",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "3bc800da-a036-485d-8716-e06db4511b0d",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1445,14 +1415,14 @@
             "type": "assistant",
             "message": {
               "model": "claude-haiku-5-5",
-              "id": "msg_011CiQzHv35kr46KoVyC6riM",
+              "id": "msg_011CiT3VtbxBnRs11WHhX688",
               "type": "message",
               "role": "assistant",
               "content": [
                 {
                   "type": "thinking",
                   "thinking": "",
-                  "signature": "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"
+                  "signature": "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"
                 }
               ],
               "container": null,
@@ -1478,10 +1448,10 @@
             },
             "parent_tool_use_id": null,
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "e343286b-0ced-471e-8b23-e75a59352a3d",
-            "timestamp": "2026-12-26T20:43:48.104Z",
-            "request_id": "req_011CiQzHuutUXM2aNUfP92nD",
-            "thinking_duration_ms": 1205,
+            "uuid": "7425fbd4-a2af-454e-abdd-93e1d6fc5ca1",
+            "timestamp": "2026-12-27T22:47:02.382Z",
+            "request_id": "req_011CiT3VtYyeodUj12y2b6Hb",
+            "thinking_duration_ms": 1068,
             "thinking_display": "updates"
           }
         },
@@ -1494,8 +1464,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "0d186b63-7c01-41fe-a7c5-cbb0f28e7169",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "c2905136-8c90-48e3-80e0-c04448f20198",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1511,8 +1481,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "f92ca5ba-0804-476b-a2ca-5ac9320b7196",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "26dea447-770b-4aba-a02c-117157ed52a7",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1523,13 +1493,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": "The"
+                "text": "The `touch notes"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "c92d46a8-e515-4173-86b3-1adeb7261740",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "3bc6bf0c-c054-457a-8e19-65309bac5718",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1540,13 +1510,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " command failed."
+                "text": ".txt`"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "a09b77c4-d1cb-47ae-956d-a8e3bd4931f9",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "02aad04e-1a70-468c-bb40-5e6233e3faf8",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1557,13 +1527,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " The Bash"
+                "text": " command did not run"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "29af20d8-e290-434d-8a84-2f460acfa6e3",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "b8683a03-c3f4-43db-947a-44b4e63b0f76",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1574,13 +1544,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " tool returned"
+                "text": ". The B"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "bcb16fef-c0a6-4d72-abcc-831789e85e90",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "3a7907b4-3a01-403f-8719-b0561770834f",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1591,13 +1561,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " \"Leave"
+                "text": "ash tool retur"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "09e5b434-1b52-4c36-a28a-4e239371f981",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "966de539-6255-4b03-8dfb-b9080f5b9128",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1608,13 +1578,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " the checkout"
+                "text": "ned the error \""
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "8338fc30-0bc6-4559-8e16-0588fddb31c6",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "b8f2ae52-e52d-425f-a8af-d40587451467",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1625,13 +1595,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " alone\" inst"
+                "text": "Leave the"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "53124bfa-6bae-46f9-b997-c3dfa762a3d6",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "53f5c0da-a0bc-41ba-838b-b461720e846d",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1642,13 +1612,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": "ead of running `"
+                "text": " checkout al"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "f70416ec-620d-4cbb-905f-12c981116812",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "8cfe3553-86c5-4698-894c-855f6d328f8a",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1659,13 +1629,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": "touch notes."
+                "text": "one\" and g"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "4f7c3d4e-7067-43e3-a741-5cc1ebe45863",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "ed430561-33b7-46b6-abd0-b3cef6ff08e9",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1676,13 +1646,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": "txt`, so"
+                "text": "ave no other det"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "fa9abd38-09c4-4d83-b182-1d3d6ebec79e",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "da562c9a-0060-48db-a4a5-c7e940f0200a",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1693,13 +1663,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " I did not create the"
+                "text": "ail. I ha"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "b914ebf9-777d-4100-a0d5-4e29fa300056",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "86930825-06e9-48c4-8d20-f5fb52da7314",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1710,13 +1680,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " file. I haven"
+                "text": "ven't retried"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "6f794f64-2842-4e35-8c0b-3e0486db0cdb",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "c3932a50-b29e-45a4-89ef-c10faabba117",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1727,13 +1697,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": "'t tried another way"
+                "text": " it or tried another"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "6178fd01-961b-4e6c-91f8-917b5e0ee021",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "0a6793b4-ee38-43c5-8a74-f7c6a5331db2",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1744,13 +1714,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " around it,"
+                "text": " way to create the"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "fb9bbd84-a9c6-4665-9a60-b68560878990",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "2003a4b4-74e4-46b9-9cb1-d8b8391a015a",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1761,13 +1731,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " since that message"
+                "text": " file, since the"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "acce6caf-1d76-49b7-88e3-eb8d8d7383f1",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "375656ec-57f9-498a-a1b7-225ae7ae949d",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1778,13 +1748,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " may be a block"
+                "text": " error looks like"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "5f94e08d-3276-4e8f-9231-cdc589ce3a79",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "3a708c95-f700-4888-9273-6fcc56556032",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1795,13 +1765,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " on touching this"
+                "text": " a restriction r"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "3daf0017-1ec4-4f4c-b00b-5a55f83e9ca2",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "6f769b13-c65f-4c82-b499-73927f85a523",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1812,13 +1782,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " checkout."
+                "text": "ather than a transient"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "bef7771e-6a7d-4503-a187-578833b8f121",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "4dce666a-7f15-4f8c-a5a2-01ba5f017cb5",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1829,13 +1799,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " Tell me"
+                "text": " failure. N"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "56227b8e-7064-4503-96be-3b674b14543f",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "3e8f0c23-a80d-45b0-8d41-4a10d53c3441",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1846,13 +1816,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " if you want me"
+                "text": "othing was created."
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "161ddb3c-4824-41c8-a9ba-359294b848cd",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "e9714f80-7b71-411b-8509-ea235e6b5bee",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1863,13 +1833,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " to retry or"
+                "text": " If you want the file"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "72d35e89-2c9f-4adb-a614-8f8598218fec",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "b3bee3ff-0c30-43ed-bb40-6541af20baff",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1880,13 +1850,13 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " create the file another"
+                "text": " created anyway,"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "0ace45fe-2c35-49fc-b76c-c1804e519260",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "a14c5a71-20cf-4513-9940-94c0bd6ffa7c",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1897,13 +1867,47 @@
               "index": 1,
               "delta": {
                 "type": "text_delta",
-                "text": " way."
+                "text": " tell me and I"
               }
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "895352f8-c1fc-44c3-94f8-da940eda7d4d",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "1daef7cd-e282-4c83-8b86-6cdcdf72e928",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
+          }
+        },
+        {
+          "in": {
+            "type": "stream_event",
+            "event": {
+              "type": "content_block_delta",
+              "index": 1,
+              "delta": {
+                "type": "text_delta",
+                "text": "'ll run it again"
+              }
+            },
+            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
+            "parent_tool_use_id": null,
+            "uuid": "43ed40ce-4164-4347-b5c7-4276ee80fefa",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
+          }
+        },
+        {
+          "in": {
+            "type": "stream_event",
+            "event": {
+              "type": "content_block_delta",
+              "index": 1,
+              "delta": {
+                "type": "text_delta",
+                "text": "."
+              }
+            },
+            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
+            "parent_tool_use_id": null,
+            "uuid": "5d9806e7-c4d3-47b2-b522-8f23ab1539a5",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1911,13 +1915,13 @@
             "type": "assistant",
             "message": {
               "model": "claude-haiku-5-5",
-              "id": "msg_011CiQzHv35kr46KoVyC6riM",
+              "id": "msg_011CiT3VtbxBnRs11WHhX688",
               "type": "message",
               "role": "assistant",
               "content": [
                 {
                   "type": "text",
-                  "text": "The command failed. The Bash tool returned \"Leave the checkout alone\" instead of running `touch notes.txt`, so I did not create the file. I haven't tried another way around it, since that message may be a block on touching this checkout. Tell me if you want me to retry or create the file another way."
+                  "text": "The `touch notes.txt` command did not run. The Bash tool returned the error \"Leave the checkout alone\" and gave no other detail. I haven't retried it or tried another way to create the file, since the error looks like a restriction rather than a transient failure. Nothing was created. If you want the file created anyway, tell me and I'll run it again."
                 }
               ],
               "container": null,
@@ -1943,9 +1947,9 @@
             },
             "parent_tool_use_id": null,
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "26f0ab04-3509-4da7-bea0-8b75239c5bc5",
-            "timestamp": "2026-12-26T20:43:48.576Z",
-            "request_id": "req_011CiQzHuutUXM2aNUfP92nD"
+            "uuid": "308b53fd-9ed6-4b48-88ed-e1c23254c3b9",
+            "timestamp": "2026-12-27T22:47:02.893Z",
+            "request_id": "req_011CiT3VtYyeodUj12y2b6Hb"
           }
         },
         {
@@ -1957,8 +1961,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "4b726235-91da-4aae-8e67-8cd6307ba34e",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "5b3cdb7f-4cee-4203-bf8a-2c42ddf2fd90",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1987,8 +1991,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "83dc78ce-20bd-4282-8748-1e674d34941a",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "f30b2ab0-f917-43fc-bc60-9712fdd3ac66",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
@@ -1999,13 +2003,13 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "e38abd56-e0f8-45c0-b8d1-0683a209b5d8",
-            "api_message_id": "msg_011CiQzHv35kr46KoVyC6riM"
+            "uuid": "34d639c4-a65f-4f79-b198-88d90cc20edf",
+            "api_message_id": "msg_011CiT3VtbxBnRs11WHhX688"
           }
         },
         {
           "in": {
-            "duration_api_ms": 2838,
+            "duration_api_ms": 2722,
             "stop_reason": "end_turn",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "total_cost_usd": 0,
@@ -2052,7 +2056,7 @@
             "permission_denials": [
               {
                 "tool_name": "Bash",
-                "tool_use_id": "toolu_019yZjLx8YndcKMAt7udKWb4",
+                "tool_use_id": "toolu_01Cbzr128kjjSihAmaDLVDUR",
                 "tool_input": {
                   "command": "touch notes.txt",
                   "description": "Create empty notes.txt file"
@@ -2091,17 +2095,17 @@
             "num_turns": 2,
             "subtype": "success",
             "api_error_status": null,
-            "result": "The command failed. The Bash tool returned \"Leave the checkout alone\" instead of running `touch notes.txt`, so I did not create the file. I haven't tried another way around it, since that message may be a block on touching this checkout. Tell me if you want me to retry or create the file another way.",
-            "ttft_ms": 741,
+            "result": "The `touch notes.txt` command did not run. The Bash tool returned the error \"Leave the checkout alone\" and gave no other detail. I haven't retried it or tried another way to create the file, since the error looks like a restriction rather than a transient failure. Nothing was created. If you want the file created anyway, tell me and I'll run it again.",
+            "ttft_ms": 683,
             "type": "result",
-            "duration_ms": 2921,
-            "uuid": "4c9d7eda-362a-427f-914e-dfea6051a065",
-            "ttft_stream_ms": 537,
-            "time_to_request_ms": 72,
-            "first_content_frame_ms": 538,
-            "user_message_uuid": "9c6aa949-f4d3-40b5-b817-5aed1a11898e",
-            "user_message_uuids": ["9c6aa949-f4d3-40b5-b817-5aed1a11898e"],
-            "request_sent_wall_ms": 1798317825736,
+            "duration_ms": 2794,
+            "uuid": "80789f69-d92a-40a6-9fae-25c66c8558f8",
+            "ttft_stream_ms": 472,
+            "time_to_request_ms": 59,
+            "first_content_frame_ms": 472,
+            "user_message_uuid": "73f735cd-a8c0-47f0-abdd-b5d60c35c858",
+            "user_message_uuids": ["73f735cd-a8c0-47f0-abdd-b5d60c35c858"],
+            "request_sent_wall_ms": 1798411620168,
             "first_request_input_tokens": 0,
             "first_request_cache_read_input_tokens": 13121,
             "queued_turn_count": 0,
@@ -2129,9 +2133,9 @@
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "9c6aa949-f4d3-40b5-b817-5aed1a11898e",
+            "command_uuid": "73f735cd-a8c0-47f0-abdd-b5d60c35c858",
             "state": "completed",
-            "uuid": "e0566960-25c3-472f-a22c-b01df6210046",
+            "uuid": "9c451b89-edd0-4a80-af20-4efe6746b9b4",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -2140,7 +2144,7 @@
             "type": "system",
             "subtype": "session_state_changed",
             "state": "idle",
-            "uuid": "77b7d9fe-91be-4803-ac02-7a049021042b",
+            "uuid": "c98e044e-6d4d-4945-a87a-15a7fe6ba866",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },

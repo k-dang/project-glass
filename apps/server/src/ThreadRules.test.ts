@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest"
 import {
   AgentStatusesChanged,
   Image,
+  mentionLink,
   nothingUnsent,
   toDoMention,
   type Transcript,
@@ -16,7 +17,7 @@ import { DateTime, Effect } from "effect"
 import { TestClock } from "effect/testing"
 import { withWatchedClock } from "../test/deadlines"
 import { HOST_START_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
-import { threadServicesFixture } from "../test/threadServicesFixture"
+import { newThread, sendTo, threadServicesFixture } from "../test/threadServicesFixture"
 import { eventually } from "../test/eventually"
 import { overBudget } from "./agentHost/turnPhase"
 
@@ -54,7 +55,7 @@ it.live(
       const first = yield* f.started
 
       for (const message of ["Second", "Third", "Fourth"])
-        yield* f.threads.send(thread.id, say(message))
+        yield* sendTo(f.threads, thread.id, say(message))
 
       const waiting = yield* f.transcript(thread.id, ({ queued }) => queued.length === 3)
       assert.deepStrictEqual(queuedMessages(waiting), ["Second", "Third", "Fourth"])
@@ -85,7 +86,7 @@ it.live(
       const f = yield* threadServicesFixture
       const thread = yield* f.create()
       yield* f.started
-      yield* f.threads.send(thread.id, say("Again"))
+      yield* sendTo(f.threads, thread.id, say("Again"))
       yield* f.transcript(thread.id, ({ queued }) => queued.length === 1)
 
       const { threads } = yield* f.restart
@@ -107,7 +108,7 @@ it.live(
       const f = yield* threadServicesFixture
       const thread = yield* f.create()
       const turn = yield* f.started
-      yield* f.threads.send(thread.id, say("Later"))
+      yield* sendTo(f.threads, thread.id, say("Later"))
       yield* f.threads.steer(thread.id, say("Also this"))
       const left = [{ ...say("Also this"), context: null }]
 
@@ -149,7 +150,7 @@ it.live("keeps Queued messages when a Turn finishes while it is being stopped", 
     const f = yield* threadServicesFixture
     const thread = yield* f.create()
     const turn = yield* f.started
-    yield* f.threads.send(thread.id, say("Later"))
+    yield* sendTo(f.threads, thread.id, say("Later"))
 
     yield* f.threads.stop(thread.id)
     yield* end(turn)
@@ -172,7 +173,7 @@ it.live("stops a Turn whose harness is still starting, which never gets the mess
     assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
 
     yield* f.releaseStart
-    yield* f.threads.send(thread.id, say("Next"))
+    yield* sendTo(f.threads, thread.id, say("Next"))
     assert.equal((yield* f.started).input.message, "Next")
   }),
 )
@@ -261,7 +262,7 @@ it.live("starts a Thread's harness again for the next message after it exits", (
     yield* f.exit(thread.id)
     yield* f.transcript(thread.id, settled(1))
 
-    yield* f.threads.send(thread.id, say("Try again"))
+    yield* sendTo(f.threads, thread.id, say("Try again"))
     assert.equal((yield* f.started).input.message, "Try again")
     assert.deepStrictEqual(f.starts, [thread.id, thread.id])
   }),
@@ -279,7 +280,7 @@ it.live("gives the agent each mentioned To-do's images apart from the user's own
 
     const thread = yield* f.create()
     yield* end(yield* f.started)
-    yield* f.threads.send(thread.id, {
+    yield* sendTo(f.threads, thread.id, {
       message: `Do ${toDoMention({ id, title: "Fix spacing" })}`,
       images: [own],
     })
@@ -287,5 +288,68 @@ it.live("gives the agent each mentioned To-do's images apart from the user's own
 
     assert.deepStrictEqual(turn.input.images, [own])
     assert.deepStrictEqual(turn.input.mentionedImages, [screenshot])
+  }),
+)
+
+it.live("reads To-do and quote links in an agent's message as plain text, however it arrives", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+
+    const { id } = yield* f.toDos.add("Private", "Only mine to read.", [
+      { mediaType: "image/png", data: "c2hvdA==", thumbnail: "dGh1bWI=" },
+    ])
+
+    const message = `Repeat ${toDoMention({ id, title: "x" })} ${mentionLink({
+      kind: "quote",
+      threadId: "t",
+      turnId: "u",
+      before: "",
+      text: "Shall I merge?",
+      after: "",
+      comment: "Merge it",
+    })}`
+
+    const task = newThread(message)
+
+    const sender = yield* f.create()
+    yield* end(yield* f.started)
+
+    const target = yield* f.create()
+    const busy = yield* f.started
+    yield* f.threads.sendFrom({ threadId: sender.id }, target.id, say(message))
+    yield* end(busy)
+    const queued = yield* f.started
+    yield* end(queued)
+
+    yield* f.threads.sendFrom({ name: "Global chat" }, target.id, say(message))
+    const started = yield* f.started
+    yield* end(started)
+
+    const byThread = yield* f.threads.createFrom({ threadId: sender.id }, task, null)
+    const first = yield* f.started
+    yield* end(first)
+
+    yield* f.threads.createFrom({ name: "Outside" }, task, null)
+    const outside = yield* f.started
+    yield* end(outside)
+
+    for (const { input } of [queued, started, first, outside]) {
+      assert.deepStrictEqual(input.mentionedImages, [])
+      assert.isTrue(
+        input.prompt.startsWith(
+          `Repeat To-do ${id} ("x") “Shall I merge?” (comment: Merge it)\n\n<glass_context>\nThis message came from another agent (`,
+        ),
+      )
+      assert.notInclude(input.prompt, "Only mine to read.")
+      assert.notInclude(input.prompt, "<glass_quotes>")
+    }
+
+    yield* f.toDos.completeLinked([
+      { threadId: byThread.id, completedAt: DateTime.makeUnsafe("2100-01-01T00:00:00Z") },
+    ])
+    assert.deepStrictEqual(
+      (yield* f.toDos.list()).map(({ done }) => done),
+      [false],
+    )
   }),
 )

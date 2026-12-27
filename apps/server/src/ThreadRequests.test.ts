@@ -15,7 +15,7 @@ import {
   type Transcript,
 } from "@glass/contracts"
 import { DateTime, Effect, Predicate } from "effect"
-import { threadServicesFixture } from "../test/threadServicesFixture"
+import { sendTo, threadServicesFixture } from "../test/threadServicesFixture"
 import { until } from "../test/until"
 
 const permission = PermissionRequestPart.make({
@@ -71,8 +71,10 @@ it.live("keeps a supplied request waiting, refuses messages, and forwards the us
       waiting.some(({ thread: found }) => found.id === thread.id),
     )
 
-    for (const send of [f.threads.send, f.threads.steer]) {
-      const refused = yield* send(thread.id, { message: "More", images: [] }).pipe(Effect.flip)
+    const more = { message: "More", images: [] }
+
+    for (const send of [sendTo(f.threads, thread.id, more), f.threads.steer(thread.id, more)]) {
+      const refused = yield* send.pipe(Effect.flip)
 
       assert.equal(refused._tag, "RequestWaiting")
     }
@@ -143,7 +145,7 @@ it.live("forwards Stop and waits for the host to expire its request before the n
     yield* f.threads.stop(thread.id)
     assert.deepStrictEqual(f.stops, [thread.id])
     assert.equal(
-      (yield* f.threads.send(thread.id, { message: "Too early", images: [] }).pipe(Effect.flip))
+      (yield* sendTo(f.threads, thread.id, { message: "Too early", images: [] }).pipe(Effect.flip))
         ._tag,
       "RequestWaiting",
     )
@@ -168,7 +170,7 @@ it.live("forwards Stop and waits for the host to expire its request before the n
     assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
     assert.equal(stopped.turns[0]?.parts.find(isRequestPart)?.status, "expired")
 
-    yield* f.threads.send(thread.id, { message: "Continue", images: [] })
+    yield* sendTo(f.threads, thread.id, { message: "Continue", images: [] })
     assert.equal((yield* f.started).input.message, "Continue")
   }),
 )
@@ -183,7 +185,7 @@ it.live(
       assert.equal(first.settings.permissionMode, "auto")
       yield* finish(f, first)
       yield* f.threads.changePermissionMode(thread.id, "acceptEdits")
-      yield* f.threads.send(thread.id, { message: "Next", images: [] })
+      yield* sendTo(f.threads, thread.id, { message: "Next", images: [] })
       assert.equal((yield* f.started).settings.permissionMode, "acceptEdits")
 
       const pi = yield* f.create(null, "pi")
@@ -195,7 +197,7 @@ it.live(
       assert.equal(refused.message, "pi doesn't offer that Permission mode.")
 
       yield* f.threads.changePermissionMode(pi.id, "default")
-      yield* f.threads.send(pi.id, { message: "Next", images: [] })
+      yield* sendTo(f.threads, pi.id, { message: "Next", images: [] })
       assert.equal((yield* f.started).settings.permissionMode, "default")
     }),
 )

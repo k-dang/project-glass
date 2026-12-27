@@ -61,6 +61,7 @@ import {
   type SentMessage,
   type SteerDelivery,
   StartedByLead,
+  withoutMentions,
 } from "@glass/contracts"
 import {
   Array as Arr,
@@ -215,7 +216,17 @@ const refuseReach = (
       ? Effect.fail(new ThreadError({ message: refusals.asksLess }))
       : Effect.void
 
-const messageFrom = ({ id, name }: Thread) => AgentMessage.make({ sender: name, threadId: id })
+const messageFrom = ({ id, name }: { readonly id?: string; readonly name: string }) =>
+  AgentMessage.make({ sender: name, ...(id !== undefined && { threadId: id }) })
+
+const isThread = Schema.is(Thread)
+
+export type AgentSender = { readonly threadId: string } | { readonly name: string }
+
+const writtenByAgent = <Context extends typeof AgentMessage.Type | typeof StartedByLead.Type>(
+  { message, images }: SentMessage,
+  context: Context,
+) => ({ message: withoutMentions(message), images, context })
 
 const refuseMessage = (sender: Thread, target: Thread) =>
   refuseReach({ place: sender.place, permissionMode: reachOver(sender, target) }, target, {
@@ -244,7 +255,9 @@ type Purpose = Data.TaggedEnum<{
 
 type ThreadSetup = Omit<NewLead, "permissionMode" | "name" | "mark">
 
-type FirstMessage = MessageInput & { readonly context: typeof StartedByLead.Type | null }
+type FirstMessage = MessageInput & {
+  readonly context: typeof StartedByLead.Type | typeof AgentMessage.Type | null
+}
 
 const Purpose = Data.taggedEnum<Purpose>()
 
@@ -394,7 +407,7 @@ export class Threads extends Context.Service<
     readonly openSideChat: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
     readonly closeSideChat: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly createFrom: (
-      parentId: string,
+      sender: AgentSender,
       input: Omit<NewThread, "permissionMode">,
       issue: number | null,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
@@ -427,13 +440,8 @@ export class Threads extends Context.Service<
     readonly answerIssue: (
       input: typeof AnswerIssueInput.Type,
     ) => Effect.Effect<void, ThreadNotFound | RequestWaiting | ThreadError>
-    readonly send: (
-      threadId: string,
-      input: SentMessage,
-      feedback?: ReadonlyArray<string>,
-    ) => Effect.Effect<MessageDelivery, ThreadNotFound | RequestWaiting | ThreadError>
     readonly sendFrom: (
-      sender: { readonly threadId: string } | { readonly name: string },
+      sender: AgentSender,
       threadId: string,
       input: SentMessage,
     ) => Effect.Effect<MessageDelivery, ThreadNotFound | RequestWaiting | ThreadError>
@@ -1222,42 +1230,44 @@ export class Threads extends Context.Service<
       })
 
       const createFrom = Effect.fn("Threads.createFrom")(function* (
-        parentId: string,
+        source: AgentSender,
         input: Omit<NewThread, "permissionMode">,
         issue: number | null,
       ) {
-        const parent = (yield* find(parentId)).thread
-
+        const sender = "name" in source ? source : (yield* find(source.threadId)).thread
+        const parent = isThread(sender) ? sender : null
         const forIssue = yield* issues.forNewThread(parent, issue)
-
-        const reach = reachOver(parent, input)
+        const reach = parent === null ? null : reachOver(parent, input)
         const permissionMode = startingPermissionMode(input.place, input.harness, reach)
 
-        yield* refuseReach(
-          { place: parent.place, permissionMode: reach },
-          { place: input.place, permissionMode },
-          {
-            leavesSandbox:
-              "A Thread in a Sandbox can only create Threads in a Sandbox. Ask the user to start one on this device.",
-            asksLess:
-              "Only a Thread on auto or bypass can create one in a Sandbox, since agents there never ask the user. Create it on this device instead, or ask the user to.",
-          },
-        )
+        if (parent !== null)
+          yield* refuseReach(
+            { place: parent.place, permissionMode: reach },
+            { place: input.place, permissionMode },
+            {
+              leavesSandbox:
+                "A Thread in a Sandbox can only create Threads in a Sandbox. Ask the user to start one on this device.",
+              asksLess:
+                "Only a Thread on auto or bypass can create one in a Sandbox, since agents there never ask the user. Create it on this device instead, or ask the user to.",
+            },
+          )
 
         const context =
-          parent.lead === null
-            ? null
+          parent === null || parent.lead === null
+            ? messageFrom(sender)
             : StartedByLead.make({
                 lead: parent.name,
                 rules: yield* leadNotes.text(parent.id, RULES_NOTE),
               })
 
+        const first = writtenByAgent(input, context)
+
         return yield* createWith(input, permissionMode, {
-          first: { ...input, context },
+          first,
           lead: null,
-          startedBy: parent.id,
+          startedBy: parent?.id ?? null,
           issue: forIssue,
-          about: input.message,
+          about: first.message,
         })
       })
 
@@ -1386,55 +1396,25 @@ export class Threads extends Context.Service<
           .pipe(Effect.catch((cause) => warn("Couldn't mark an Issue answered", cause)))
       })
 
-      const send = Effect.fn("Threads.send")(function* (
-        threadId: string,
-        { message, images }: SentMessage,
-        feedback: ReadonlyArray<string> = [],
-        context: typeof AgentMessage.Type | null = null,
-      ) {
-        return yield* writeTo(threadId, findWritable(threadId), () =>
-          turns.send(
-            threadId,
-            {
-              message,
-              images,
-              context,
-            },
-            notes.take(threadNotes(threadId), feedback),
-          ),
-        )
-      })
-
       const sendFrom = Effect.fn("Threads.sendFrom")(function* (
-        source: { readonly threadId: string } | { readonly name: string },
+        source: AgentSender,
         threadId: string,
         input: SentMessage,
       ) {
-        const target = (yield* find(threadId)).thread
+        const sender = "name" in source ? source : (yield* find(source.threadId)).thread
 
-        if ("name" in source)
-          return yield* send(
-            threadId,
-            input,
-            [],
-            target.lead === null ? null : AgentMessage.make({ sender: source.name }),
-          )
+        if (isThread(sender)) {
+          if (sender.id === threadId)
+            return yield* new ThreadError({
+              message: "A Thread can't send a message to itself.",
+            })
 
-        const senderId = source.threadId
+          yield* refuseMessage(sender, (yield* find(threadId)).thread)
+        }
 
-        if (senderId === threadId)
-          return yield* new ThreadError({
-            message: "A Thread can't send a message to itself.",
-          })
-
-        const sender = (yield* find(senderId)).thread
-
-        yield* refuseMessage(sender, target)
-
-        const labelled =
-          target.lead !== null || (sender.lead !== null && target.startedBy === sender.id)
-
-        return yield* send(threadId, input, [], labelled ? messageFrom(sender) : null)
+        return yield* writeTo(threadId, findWritable(threadId), () =>
+          turns.send(threadId, writtenByAgent(input, messageFrom(sender))),
+        )
       })
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {
@@ -1448,7 +1428,7 @@ export class Threads extends Context.Service<
       const steerFrom = Effect.fn("Threads.steerFrom")(function* (
         lead: Thread,
         threadId: string,
-        { message, images }: SentMessage,
+        input: SentMessage,
       ) {
         const { thread: target } = yield* findStartedBy(
           lead,
@@ -1459,7 +1439,7 @@ export class Threads extends Context.Service<
         yield* refuseMessage(lead, target)
 
         return yield* writeTo(threadId, findWritable(threadId), (row) =>
-          turns.steer(threadOf(row), { message, images, context: messageFrom(lead) }),
+          turns.steer(threadOf(row), writtenByAgent(input, messageFrom(lead))),
         )
       })
 
@@ -2064,7 +2044,6 @@ export class Threads extends Context.Service<
         dropReviewCheckout,
         reply,
         answerIssue,
-        send,
         sendFrom,
         answerFrom,
         changes,

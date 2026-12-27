@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "fdbe3eca-d9ad-4cc8-831f-0ab3a5247a2b",
+        "59fe248d-d026-4375-b5e5-fe26ff6198a3",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
@@ -32,9 +32,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "2420136f-5121-4889-96b2-17404e53ec8e",
+            "id": "56346ea4-abde-4979-b248-94a515079cd5",
             "method": "setStatus",
-            "statusKey": "fdbe3eca-d9ad-4cc8-831f-0ab3a5247a2b",
+            "statusKey": "59fe248d-d026-4375-b5e5-fe26ff6198a3",
             "statusText": "{}"
           }
         },
@@ -67,7 +67,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-04-56-318Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-11-296Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -86,9 +86,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "ac13062d-0026-4388-b801-0c4d336f889f",
+            "id": "663036e8-a8bd-4059-80eb-831964c5225f",
             "method": "setStatus",
-            "statusKey": "fdbe3eca-d9ad-4cc8-831f-0ab3a5247a2b",
+            "statusKey": "59fe248d-d026-4375-b5e5-fe26ff6198a3",
             "statusText": "{}"
           }
         },
@@ -139,7 +139,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798167896538,
+              "timestamp": 1798412231525,
               "toolsAdded": "<redacted>"
             }
           }
@@ -151,7 +151,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798167896538,
+              "timestamp": 1798412231525,
               "toolsAdded": "<redacted>"
             }
           }
@@ -167,7 +167,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167896537
+              "timestamp": 1798412231524
             }
           }
         },
@@ -182,7 +182,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167896537
+              "timestamp": 1798412231524
             }
           }
         },
@@ -210,7 +210,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167896560
+              "timestamp": 1798412231541
             }
           }
         },
@@ -419,10 +419,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167896560,
+              "timestamp": 1798412231541,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 11,
+              "durationMs": 12,
               "thinkingLevel": "off"
             }
           }
@@ -441,10 +441,10 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "4e440d0e-3af6-4417-ad2e-a9cbdadb580b",
+            "id": "8c37e813-b32e-4749-856d-22545dcbaa15",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "fdbe3eca-d9ad-4cc8-831f-0ab3a5247a2b{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"first.txt\",\"content\":\"hi\"}}"
+            "placeholder": "59fe248d-d026-4375-b5e5-fe26ff6198a3{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"first.txt\",\"content\":\"hi\"}}"
           }
         },
         {
@@ -475,7 +475,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "4e440d0e-3af6-4417-ad2e-a9cbdadb580b",
+            "id": "8c37e813-b32e-4749-856d-22545dcbaa15",
             "cancelled": true
           }
         },
@@ -516,10 +516,10 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "bf8d7e6b-bd4b-428d-ba95-6fd795a6aceb",
+            "id": "a0359f64-b2a3-441a-a3f1-3a7a732ba003",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "fdbe3eca-d9ad-4cc8-831f-0ab3a5247a2b{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"second.txt\",\"content\":\"hi\"}}"
+            "placeholder": "59fe248d-d026-4375-b5e5-fe26ff6198a3{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"second.txt\",\"content\":\"hi\"}}"
           }
         },
         {
@@ -554,8 +554,15 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167896576
+              "timestamp": 1798412231559
             }
+          }
+        },
+        {
+          "out": {
+            "type": "extension_ui_response",
+            "id": "a0359f64-b2a3-441a-a3f1-3a7a732ba003",
+            "cancelled": true
           }
         },
         {
@@ -573,7 +580,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167896576
+              "timestamp": 1798412231559
             }
           }
         },
@@ -592,15 +599,8 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167896577
+              "timestamp": 1798412231559
             }
-          }
-        },
-        {
-          "out": {
-            "type": "extension_ui_response",
-            "id": "bf8d7e6b-bd4b-428d-ba95-6fd795a6aceb",
-            "cancelled": true
           }
         },
         {
@@ -618,7 +618,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167896577
+              "timestamp": 1798412231559
             }
           }
         },
@@ -665,10 +665,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167896560,
+              "timestamp": 1798412231541,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 11,
+              "durationMs": 12,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -684,7 +684,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167896576
+                "timestamp": 1798412231559
               },
               {
                 "role": "toolResult",
@@ -698,7 +698,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167896577
+                "timestamp": 1798412231559
               }
             ]
           }
@@ -733,7 +733,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798167896579,
+              "timestamp": 1798412231561,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -764,7 +764,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798167896579,
+              "timestamp": 1798412231561,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -795,7 +795,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798167896579,
+              "timestamp": 1798412231561,
               "durationMs": 0,
               "thinkingLevel": "off"
             },
@@ -858,7 +858,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-04-56-318Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-11-296Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 6,

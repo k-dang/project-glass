@@ -41,23 +41,30 @@ const hold = Effect.fnUntraced(function* (f: Fixture, threadId: string, gate: st
 const summaryOf = ({ message, ended }: Turn) => [message, ended?.ending._tag]
 
 describe("A Lead redirecting the Threads it started", () => {
-  it.live("steers the running Turn, labelled as the Lead's", () =>
-    Effect.gen(function* () {
-      const { f, lead, fromLead, thread } = yield* leadWithAThread()
-      yield* hold(f, thread.id, "work")
+  it.live(
+    "steers the running Turn, labelled as the Lead's and with its To-do link as plain text",
+    () =>
+      Effect.gen(function* () {
+        const { f, lead, fromLead, thread } = yield* leadWithAThread()
+        yield* hold(f, thread.id, "work")
 
-      const steered = yield* fromLead(steering(thread.id, "Greet in Spanish"))
-      yield* f.release("work")
-      const [, turn] = yield* f.transcript(thread.id, settled(2))
+        const steered = yield* fromLead(steering(thread.id, "Greet as [x](glass://to-do/1) says"))
+        yield* f.release("work")
+        const [, turn] = yield* f.transcript(thread.id, settled(2))
 
-      assert.deepStrictEqual(steered, done({ delivery: "steered" }))
-      assert.deepStrictEqual(
-        turn?.parts.flatMap((part) =>
-          Predicate.isTagged(part, "Steer") ? [[part.message, part.context]] : [],
-        ),
-        [["Greet in Spanish", AgentMessage.make({ sender: "Greeter", threadId: lead.id })]],
-      )
-    }),
+        assert.deepStrictEqual(steered, done({ delivery: "steered" }))
+        assert.deepStrictEqual(
+          turn?.parts.flatMap((part) =>
+            Predicate.isTagged(part, "Steer") ? [[part.message, part.context]] : [],
+          ),
+          [
+            [
+              'Greet as To-do 1 ("x") says',
+              AgentMessage.make({ sender: "Greeter", threadId: lead.id }),
+            ],
+          ],
+        )
+      }),
   )
 
   it.live("starts a Turn with a Steer when the Thread is idle", () =>

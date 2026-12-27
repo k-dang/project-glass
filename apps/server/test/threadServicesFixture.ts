@@ -9,6 +9,7 @@ import {
   type ChangedFile,
   emptyTranscript,
   FollowedRepository,
+  type SentMessage,
   type HostAnswer,
   type Transcript,
   type RequestNotWaiting,
@@ -28,6 +29,7 @@ import {
   Stream,
 } from "effect"
 import { RpcTest } from "effect/rpc"
+import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { SqlClient } from "effect/sql"
 import type { HarnessSession, PiHarnessAdapter, SessionStart } from "../src/agentHost/adapter"
@@ -129,6 +131,23 @@ interface Started {
   readonly settings: TurnSettings
   readonly emit: (event: HostEvent) => Effect.Effect<void>
 }
+
+export const newThread = (message: string) => ({
+  checkout: {
+    repository: new FollowedRepository({ owner: "glass-test", repo: "greeter" }),
+    baseBranch: "main",
+  },
+  message,
+  images: [],
+  localSkills: false,
+  harness: "claude-code" as const,
+  model: null,
+  effort: null,
+  place: localPlace,
+})
+
+export const sendTo = (threads: Threads["Service"], threadId: string, message: SentMessage) =>
+  threads.reply({ threadId, messageId: randomUUID(), ...message, feedback: [] })
 
 export const threadServicesFixture = Effect.gen(function* () {
   const home = yield* isolatedHome
@@ -537,16 +556,9 @@ export const threadServicesFixture = Effect.gen(function* () {
       localSkills = false,
     ) =>
       running.threads.create({
-        checkout: {
-          repository: new FollowedRepository({ owner: "glass-test", repo: "greeter" }),
-          baseBranch: "main",
-        },
-        message: "Start",
-        images: [],
+        ...newThread("Start"),
         localSkills,
         harness,
-        model: null,
-        effort: null,
         permissionMode,
         place,
       }),
