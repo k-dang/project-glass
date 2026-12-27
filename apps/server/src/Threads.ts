@@ -1313,7 +1313,7 @@ export class Threads extends Context.Service<
           const naming =
             message.trim() === ""
               ? Named.make({})
-              : Naming.make({ placeholder: null, request: message })
+              : Naming.make({ placeholder: null, request: plainMessage(message) })
 
           yield* threadRowsLock.step({
             check: find(threadId),

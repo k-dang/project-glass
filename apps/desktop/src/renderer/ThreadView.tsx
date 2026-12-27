@@ -7,6 +7,7 @@ import {
   referenceText,
   type Thread,
 } from "@glass/contracts"
+import { useNavigate } from "@tanstack/react-router"
 import { Match, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -96,6 +97,7 @@ export function ThreadViews(props: { threadId: string | null }) {
   const byRecency = useKeptThreads(listedShown ? threadId : null, listed)
   const renderOrder = byRecency.toSorted()
   const registry = useContext(RegistryContext)
+  const navigate = useNavigate()
 
   useMountWatch("ThreadViews", null)
 
@@ -104,9 +106,11 @@ export function ThreadViews(props: { threadId: string | null }) {
   }, [registry, listedShown, threadId])
 
   useEffect(() => {
-    if (threadId !== null && linkedSideChat !== null)
-      registry.set(requestedPaneAtom(threadId), { kind: "sideChat", threadId: linkedSideChat })
-  }, [registry, threadId, linkedSideChat])
+    if (threadId === null || linkedSideChat === null) return
+
+    registry.set(requestedPaneAtom(threadId), { kind: "sideChat", threadId: linkedSideChat })
+    void navigate({ to: "/threads/$threadId", params: { threadId }, replace: true })
+  }, [registry, navigate, threadId, linkedSideChat])
 
   return (
     <>

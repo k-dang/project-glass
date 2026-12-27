@@ -238,3 +238,35 @@ it("cites a side chat's reply only in that side chat, and offers no side chat of
   await within(box).findByRole("link", { name: "Quote: Retries wait 2 s." })
   expect(within(side).getAllByRole("link")).toHaveLength(1)
 })
+
+it("opens a side chat beside its Thread each time a quote of its reply is clicked", async () => {
+  const link = mentionLink({
+    ...cited(""),
+    threadId: "side-1",
+    turnId: "side-turn",
+    text: "Servers need a pause.",
+  })
+
+  const { user } = mount({
+    seed: Effect.all([
+      seedThreads([sideChat(true)]),
+      seedTranscript(thread.id, turn(`See ${link}`, "Retries wait 2 s.")),
+      seedTranscript("side-1", []),
+    ]),
+    handlers: { CloseSideChat: () => Effect.void },
+  })
+
+  const quote = await screen.findByRole("link", { name: "Quote: Servers need a pause." })
+
+  await user.click(quote)
+  await screen.findByRole("textbox", { name: "Message the side chat" })
+  expect(quote.isConnected).toBe(true)
+
+  await user.click(screen.getByRole("button", { name: "Close Why wait?" }))
+  await waitFor(() =>
+    expect(screen.queryByRole("textbox", { name: "Message the side chat" })).toBeNull(),
+  )
+
+  await user.click(quote)
+  await screen.findByRole("textbox", { name: "Message the side chat" })
+})
