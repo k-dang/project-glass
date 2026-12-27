@@ -5,7 +5,7 @@ A desktop work hub for reviewing GitHub pull requests and working with coding ag
 - **Single user**: Kevin is Glass's only user, with one install and no releases. A migration only has to carry his one database forward; backward-compatibility shims and tests for already-run migrations protect nobody.
 - **Domain words** come from [`GLOSSARY.md`](GLOSSARY.md); use them in code, UI copy, and specs.
 - **Decisions** are recorded in [`docs/adr/`](docs/adr/). Check there before changing a design. Edit an ADR in place only when the decision itself changes; new behavior doesn't belong in one. Follow the format in [`docs/README.md`](docs/README.md#writing-an-adr), even when a skill gives another.
-- **How the parts work** is drawn in [`docs/architecture/`](docs/architecture/README.md). When you move a box or an arrow in one of its pictures, update it in the same PR.
+- **How the parts work** is drawn in [`docs/architecture.md`](docs/architecture.md). When you move a box or an arrow in one of its pictures, update it in the same PR.
 
 ## Effect 4
 
