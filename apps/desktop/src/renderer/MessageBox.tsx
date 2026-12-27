@@ -1,3 +1,4 @@
+import { RegistryContext } from "@effect/atom-react"
 import { cn } from "cn"
 import {
   type AgentCommand,
@@ -12,6 +13,7 @@ import { Document } from "@tiptap/extension-document"
 import { Paragraph } from "@tiptap/extension-paragraph"
 import { Text } from "@tiptap/extension-text"
 import { Placeholder, UndoRedo } from "@tiptap/extensions"
+import { Slice } from "@tiptap/pm/model"
 import { Selection, TextSelection } from "@tiptap/pm/state"
 import { type EditorView } from "@tiptap/pm/view"
 import { type Content, Editor, EditorContent, type EditorEvents } from "@tiptap/react"
@@ -22,6 +24,7 @@ import { ArrowUp, Paperclip, Square, X } from "lucide-react"
 import {
   memo,
   type ReactNode,
+  use,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -34,11 +37,20 @@ import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { threadColumn } from "./threadColumn"
 import { noCommands, type FileSource } from "./threadsArea"
 import { CommandHighlight, useCommandSource } from "./Commands"
-import { CHIP, pastedSlice, toContent, Mention, toMessage } from "./composerDocument"
+import { mountedComposersAtom } from "./composer"
+import {
+  CHIP,
+  holdsChips,
+  insertChip,
+  pastedSlice,
+  toContent,
+  Mention,
+  toMessage,
+} from "./composerDocument"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { imageFiles, imageSrc, readImages } from "./pastedImages"
 import { MarkdownStyling } from "./markdownStyling"
-import { useMentionSource } from "./Mentions"
+import { copiedText, useMentionSource } from "./Mentions"
 import { ComposerPicker } from "./composerPicker"
 import { type Problem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
@@ -156,7 +168,21 @@ function useComposerEditor(
   return editor
 }
 
+const showMessage = (editor: Editor, message: string) => {
+  if (message === toMessage(editor.state.doc.content)) return
+  editor
+    .chain()
+    .setContent(toContent(message), { emitUpdate: false })
+    .command(({ tr }) => {
+      tr.setSelection(Selection.atEnd(tr.doc)).setMeta("addToHistory", false)
+
+      return true
+    })
+    .run()
+}
+
 type MessageBoxProps = {
+  composerKey?: string
   composed: SentMessage
   setComposed: (update: (current: SentMessage) => SentMessage) => void
   label: string
@@ -222,18 +248,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
     if (focusOnOpen) editor.commands.focus()
   }, [editor, focusOnOpen])
 
-  useLayoutEffect(() => {
-    if (composed.message === toMessage(editor.state.doc.content)) return
-    editor
-      .chain()
-      .setContent(toContent(composed.message), { emitUpdate: false })
-      .command(({ tr }) => {
-        tr.setSelection(Selection.atEnd(tr.doc)).setMeta("addToHistory", false)
-
-        return true
-      })
-      .run()
-  }, [editor, composed.message])
+  useLayoutEffect(() => showMessage(editor, composed.message), [editor, composed.message])
 
   const written = (): SentMessage => ({ ...composed, message: toMessage(editor.state.doc.content) })
 
@@ -256,9 +271,34 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
     if (blocked || (sent.message.trim() === "" && !props.allowEmpty)) return
 
     setComposed(() => nothingUnsent)
+    // WARNING: Clear the editor here too. A quote inserted and sent in one step leaves composed.message at "", so the effect that syncs the editor never runs.
+    showMessage(editor, nothingUnsent.message)
 
     if (!(await deliver(sent, to))) setComposed((current) => putBack(sent, current))
   }
+
+  const { composerKey } = props
+  const registry = use(RegistryContext)
+  const send = () => void submit(props.send)
+  const sendWritten = useEffectEvent(send)
+
+  useLayoutEffect(() => {
+    if (composerKey === undefined) return undefined
+
+    const mounted = {
+      element: editor.view.dom,
+      insert: (link: string) => {
+        const { to } = editor.state.selection
+        insertChip(editor, { from: to, to }, link)
+      },
+      send: () => sendWritten(),
+    }
+
+    const all = mountedComposersAtom(composerKey)
+    registry.update(all, (others) => [...others, mounted])
+
+    return () => registry.update(all, (others) => others.filter((other) => other !== mounted))
+  }, [editor, registry, composerKey])
 
   const addImages = (files: Iterable<File>) =>
     void readImages(files).then((images) => {
@@ -310,7 +350,10 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const onPaste = (view: EditorView, { clipboardData }: ClipboardEvent) => {
     const { from, to } = view.state.selection
 
-    return takeImages(clipboardData) || takeText(view, clipboardData, from, to)
+    return (
+      takeImages(clipboardData) ||
+      (!holdsChips(clipboardData) && takeText(view, clipboardData, from, to))
+    )
   }
 
   const onDrop = (view: EditorView, event: DragEvent, moved: boolean) => {
@@ -318,7 +361,10 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
 
     const taken =
       takeImages(event.dataTransfer) ||
-      (!moved && at !== undefined && takeText(view, event.dataTransfer, at))
+      (!moved &&
+        !holdsChips(event.dataTransfer) &&
+        at !== undefined &&
+        takeText(view, event.dataTransfer, at))
 
     if (taken) {
       event.preventDefault()
@@ -353,7 +399,8 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
         handleKeyDown: (_view, event) => handlers.current.onKeyDown(event),
         handlePaste: (view, event) => handlers.current.onPaste(view, event),
         handleDrop: (view, event, _slice, moved) => handlers.current.onDrop(view, event, moved),
-        clipboardTextSerializer: (slice) => toMessage(slice.content),
+        transformPasted: (slice) => Slice.maxOpen(slice.content),
+        clipboardTextSerializer: (slice) => copiedText(toMessage(slice.content)),
       },
     })
   }, [editor, label, placeholder, picker])
@@ -392,7 +439,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
               ref={setPickerAnchor}
               onSubmit={(event) => {
                 event.preventDefault()
-                void submit(props.send)
+                send()
               }}
             >
               <ComposerPicker

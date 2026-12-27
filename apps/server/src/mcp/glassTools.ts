@@ -23,6 +23,7 @@ import {
   repositoryKey,
   ThreadRepository,
   MessageText,
+  plainMessage,
   type PullRequestAccessDenied,
   type PullRequestNotFound,
   type QueueError,
@@ -532,7 +533,7 @@ const activityOf = (turn: Turn) =>
         ToolCall: ({ name, inputSummary, status }) =>
           `Tool ${name} ${status}${inputSummary === "" ? "" : `: ${inputSummary}`}`,
         Steer: ({ message, context }) =>
-          `${Predicate.isTagged(context, "AgentMessage") ? `Agent ${context.sender}` : "User"} steered: ${withoutLongMiddle(message)}`,
+          `${Predicate.isTagged(context, "AgentMessage") ? `Agent ${context.sender}` : "User"} steered: ${withoutLongMiddle(plainMessage(message))}`,
         PermissionRequest: ({ toolName, inputSummary, status }) =>
           `Permission request for ${toolName} (${inputSummary}): ${status}`,
         Question: ({ questions, status, answeredBy }) =>
@@ -729,13 +730,15 @@ export const GlassToolHandlers = GlassTools.toLayer(
         threads.readTranscript(threadId, turns).pipe(
           Effect.map((transcript) => ({
             turns: transcript.turns.map((turn) => ({
-              message: withoutLongMiddle(turn.message),
+              message: withoutLongMiddle(plainMessage(turn.message)),
               sentAt: turn.sentAt,
               ending: turn.ended?.ending ?? null,
               activity: activityOf(turn),
             })),
             earlierTurns: transcript.earlierTurns,
-            queued: transcript.queued.map(({ message }) => withoutLongMiddle(message)),
+            queued: transcript.queued.map(({ message }) =>
+              withoutLongMiddle(plainMessage(message)),
+            ),
           })),
           Effect.mapError(explained),
         ),

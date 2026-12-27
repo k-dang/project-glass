@@ -1,15 +1,21 @@
-import { ReplyNote } from "@glass/contracts"
+import { RegistryContext } from "@effect/atom-react"
+import { mentionLink, type Quote } from "@glass/contracts"
 import { TextQuote } from "lucide-react"
 import { type ReactNode, use, useEffect, useEffectEvent, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent } from "@/components/ui/popover"
-import { FeedbackEditor, quoted } from "./FeedbackNotes"
+import { mountedComposersAtom } from "./composer"
 import { InBackground } from "./inBackground"
-import { useFeedbackNotes } from "./useFeedbackNotes"
+import { QuoteComment } from "./QuoteComment"
+import { type Passage, surroundingsOf } from "./replySelection"
 import { type OfferedPassage, useReplySelection } from "./useReplySelection"
 import { useShortcuts } from "./useShortcuts"
 
-type Step = { readonly tag: "offered" } | { readonly tag: "commenting"; readonly draft: string }
+type Source = ReturnType<typeof surroundingsOf>
+
+type Step =
+  | { readonly tag: "offered" }
+  | { readonly tag: "commenting"; readonly draft: string; readonly source: Source }
 
 interface Citing extends OfferedPassage {
   readonly open: boolean
@@ -23,8 +29,15 @@ const offering = (offered: OfferedPassage, current: Citing | null): Citing =>
     ? current
     : { ...offered, open: true, step: { tag: "offered" } }
 
+const quoteOf = (
+  threadId: string,
+  { turnId, text }: Passage,
+  { before, after }: Source,
+  comment: string,
+): Quote => ({ threadId, turnId, before, text, after, comment })
+
 export function CiteReply(props: { threadId: string; enabled: boolean; children: ReactNode }) {
-  const store = useFeedbackNotes(props.threadId)
+  const registry = use(RegistryContext)
   const background = use(InBackground)
   const root = useRef<HTMLDivElement>(null)
   const popup = useRef<HTMLDivElement>(null)
@@ -47,7 +60,14 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
   }
 
   const comment = (draft: string) =>
-    setCiting((current) => current && { ...current, step: { tag: "commenting", draft } })
+    setCiting((current) => {
+      if (current === null) return null
+
+      const { step, passage } = current
+      const source = step.tag === "commenting" ? step.source : surroundingsOf(passage)
+
+      return { ...current, step: { tag: "commenting", draft, source } }
+    })
 
   useShortcuts(
     offered
@@ -83,12 +103,18 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
     return () => document.removeEventListener("keydown", onKeyDown, true)
   }, [offered, background])
 
-  const cite = async (excerpt: string, text: string) => {
-    const problem = await store.save(new ReplyNote({ id: crypto.randomUUID(), excerpt, text }))
+  const messageBox = () => registry.get(mountedComposersAtom(props.threadId)).at(-1)
 
-    if (problem === null) close()
+  const cite = (text: string) => {
+    const composer = messageBox()
 
-    return problem
+    if (composer === undefined || citing?.step.tag !== "commenting") return undefined
+
+    const quote = quoteOf(props.threadId, citing.passage, citing.step.source, text)
+    composer.insert(mentionLink({ kind: "quote", ...quote }))
+    close()
+
+    return composer
   }
 
   return (
@@ -111,12 +137,8 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
             sideOffset={6}
             collisionPadding={8}
             initialFocus="none"
-            finalFocus={() =>
-              root.current
-                ?.closest("[data-thread-chat]")
-                ?.querySelector<HTMLElement>("[data-slot=message-box] [role=textbox]")
-            }
-            className={citing.step.tag === "offered" ? "w-auto p-1 select-none" : "w-80 p-0"}
+            finalFocus={() => messageBox()?.element}
+            className={citing.step.tag === "offered" ? "w-auto p-1 select-none" : "w-80 p-3"}
           >
             {citing.step.tag === "offered" ? (
               <Button
@@ -129,15 +151,13 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
                 Cite
               </Button>
             ) : (
-              <FeedbackEditor
-                className="border-0 bg-transparent shadow-none"
-                place={quoted(citing.passage.excerpt)}
-                about="reply"
-                olderCode={null}
-                saved={false}
+              <QuoteComment
+                text={citing.passage.text}
                 draft={citing.step.draft}
                 onDraftChange={comment}
-                onSave={(text) => cite(citing.passage.excerpt, text)}
+                saveLabel="Add quote"
+                onSave={cite}
+                onSend={(text) => cite(text)?.send()}
                 onCancel={close}
               />
             )}

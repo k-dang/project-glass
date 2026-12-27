@@ -1,5 +1,6 @@
 import { RegistryContext, useAtomSet, useAtomSubscribe, useAtomValue } from "@effect/atom-react"
 import { type Thread, type PullRequestRef, referenceKey, referenceText } from "@glass/contracts"
+import { useNavigate } from "@tanstack/react-router"
 import { Match, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -95,10 +96,14 @@ export function ThreadViews(props: { threadId: string | null }) {
     if (listedShown) rememberPlace(registry, { area: "threads", threadId })
   }, [registry, listedShown, threadId])
 
+  const navigate = useNavigate()
+
   useEffect(() => {
-    if (threadId !== null && linkedSideChat !== null)
-      registry.set(requestedPaneAtom(threadId), { kind: "sideChat", threadId: linkedSideChat })
-  }, [registry, threadId, linkedSideChat])
+    if (threadId === null || linkedSideChat === null) return
+
+    registry.set(requestedPaneAtom(threadId), { kind: "sideChat", threadId: linkedSideChat })
+    void navigate({ to: "/threads/$threadId", params: { threadId }, replace: true })
+  }, [registry, navigate, threadId, linkedSideChat])
 
   return (
     <>

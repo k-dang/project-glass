@@ -1,12 +1,21 @@
-import { type Mentioned } from "@glass/contracts"
+import type { Mention, Mentioned, Quote } from "@glass/contracts"
 import { FileText, ListTodo } from "lucide-react"
 import { cn } from "cn"
 import { fileName } from "./fileName"
+import { shortened } from "./firstLine"
 
-export const mentionLabel = (mentioned: Mentioned) =>
-  mentioned.kind === "toDo" ? mentioned.title : fileName(mentioned.path)
+const QUOTE_LABEL_LENGTH = 48
 
-export function MentionChip(props: { mentioned: Mentioned; className?: string }) {
+export const quoteLabel = ({ comment, text }: Quote) =>
+  shortened((comment === "" ? text : comment).replaceAll(/\s+/g, " "), QUOTE_LABEL_LENGTH)
+
+export const mentionLabel = (mentioned: Mentioned) => {
+  if (mentioned.kind === "quote") return quoteLabel(mentioned)
+
+  return mentioned.kind === "toDo" ? mentioned.title : fileName(mentioned.path)
+}
+
+export function MentionChip(props: { mentioned: Mention; className?: string }) {
   const { mentioned } = props
   const Icon = mentioned.kind === "toDo" ? ListTodo : FileText
 

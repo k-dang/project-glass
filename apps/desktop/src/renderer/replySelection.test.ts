@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from "vite-plus/test"
-import { passageIn, reselect } from "./replySelection"
+import { findQuote, passageIn, reselect, surroundingsOf } from "./replySelection"
 
 afterEach(() => {
   document.getSelection()?.removeAllRanges()
@@ -8,7 +8,7 @@ afterEach(() => {
 })
 
 const show = (html: string) => {
-  document.body.innerHTML = html
+  document.body.innerHTML = `<div data-message-id="turn-1">${html}</div>`
 
   return document.body
 }
@@ -35,7 +35,7 @@ it("takes a triple click whose selection ends at the start of the block after th
 
   const passage = passageIn(root, select(text("#a"), 0, text("#b"), 0))
 
-  expect(passage?.excerpt).toBe("Retries wait 2 s.")
+  expect(passage?.text).toBe("Retries wait 2 s.")
   expect(passage?.end).toEqual({ text: text("#a"), offset: 17 })
 })
 
@@ -64,4 +64,25 @@ it("selects a passage again after a streaming reply rewrites its text, unless th
 
   expect(reselect(passage, selection)).toBe(false)
   expect(selection.toString()).toBe("")
+})
+
+it("finds the quoted one of two equal passages by the text around it, after the reply is shown anew", () => {
+  const reply = `<div data-agent-reply><p>Before: <b>wait</b> 2 s.</p><p id="b">After: <b id="c">wait</b> 2 s.</p></div>`
+  const passage = passageIn(show(reply), select(text("#c"), 0, text("#c"), 4))!
+  const quote = { text: passage.text, ...surroundingsOf(passage) }
+
+  const found = findQuote(show(reply), quote)
+
+  expect(found?.toString()).toBe("wait")
+  expect(found?.startContainer).toBe(text("#c"))
+})
+
+it("finds a passage that spans blocks, and none once the reply changed", () => {
+  const quote = { before: "", text: "One\n\nTwo", after: "" }
+
+  expect(
+    findQuote(show(`<div data-agent-reply><p>One</p>\n<ul><li>Two</li></ul></div>`), quote),
+  ).not.toBeNull()
+
+  expect(findQuote(show(`<div data-agent-reply><p>One</p></div>`), quote)).toBeNull()
 })

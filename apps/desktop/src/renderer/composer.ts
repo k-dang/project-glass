@@ -13,6 +13,16 @@ export interface PersistedComposer {
   readonly saveUnsent: (registry: AtomRegistry.AtomRegistry, composed: SentMessage) => void
 }
 
+interface MountedComposer {
+  readonly element: HTMLElement
+  readonly insert: (link: string) => void
+  readonly send: () => void
+}
+
+export const mountedComposersAtom = Atom.family((_key: string) =>
+  Atom.make<ReadonlyArray<MountedComposer>>([]).pipe(Atom.keepAlive),
+)
+
 export const writtenAtom = Atom.family((_key: string) =>
   Atom.make<SentMessage | null>(null).pipe(Atom.keepAlive),
 )

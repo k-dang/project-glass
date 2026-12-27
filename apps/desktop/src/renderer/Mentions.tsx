@@ -1,42 +1,45 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
-import { mapMentions, type Mentioned, mentionLink, replaceMentions } from "@glass/contracts"
+import {
+  mapMentions,
+  type Mention,
+  mentionLink,
+  quoteInWords,
+  replaceMentions,
+} from "@glass/contracts"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { type Editor } from "@tiptap/react"
 import { FileText, ListTodo } from "lucide-react"
 import { Fragment, useContext, useState } from "react"
-import { CHIP, Mention } from "./composerDocument"
-import { type PickerSource, type Range } from "./composerPicker"
+import { CHIP, insertChip } from "./composerDocument"
+import { type PickerSource } from "./composerPicker"
 import { fileName, folderOf } from "./fileName"
 import { MentionChip, mentionLabel } from "./MentionChip"
+import { QuoteChip } from "./QuoteChip"
 import { type FileSource, mentionFilesAtom, unlistedFiles } from "./threadsArea"
 import { openToDosAtom } from "./toDoList"
 
 export const readableText = (message: string) => replaceMentions(message, mentionLabel)
 
+export const copiedText = (message: string) =>
+  replaceMentions(message, (mentioned) => {
+    if (mentioned.kind === "quote") return quoteInWords(mentioned)
+
+    return mentioned.kind === "toDo" ? mentioned.title : mentioned.path
+  })
+
 export function MessageText(props: { text: string }) {
   return mapMentions(props.text, {
     text: (text, key) => <Fragment key={key}>{text}</Fragment>,
-    mention: (mentioned, key) => <MentionChip key={key} mentioned={mentioned} />,
+    mention: (mentioned, key) =>
+      mentioned.kind === "quote" ? (
+        <QuoteChip key={key} quote={mentioned} />
+      ) : (
+        <MentionChip key={key} mentioned={mentioned} />
+      ),
   })
 }
 
-const insertMention = (editor: Editor, { from, to }: Range, mentioned: Mentioned) => {
-  const after = editor.state.doc.resolve(to).nodeAfter
-  const spaced = after?.isText === true && /^\s/.test(after.text ?? "")
-
-  editor
-    .chain()
-    .focus()
-    .insertContentAt({ from, to }, [
-      { type: Mention.name, attrs: { link: mentionLink(mentioned) } },
-      ...(spaced ? [] : [{ type: "text", text: " " }]),
-    ])
-    .setTextSelection(from + 2)
-    .run()
-}
-
-const mentionContent = (mentioned: Mentioned) =>
+const mentionContent = (mentioned: Mention) =>
   mentioned.kind === "toDo" ? (
     <>
       <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -79,14 +82,14 @@ export function useMentionSource(
         choices: (typed) => {
           const mentioned = openToDos
             .filter(({ title }) => title.toLowerCase().includes(typed))
-            .map(({ id, title }): Mentioned => ({ kind: "toDo", id, title }))
+            .map(({ id, title }): Mention => ({ kind: "toDo", id, title }))
 
           for (const path of filesFor(typed) ?? []) mentioned.push({ kind: "file", path })
 
           return mentioned.map((choice) => ({
             key: mentionLink(choice),
             content: mentionContent(choice),
-            insert: (editor, range) => insertMention(editor, range, choice),
+            insert: (editor, range) => insertChip(editor, range, mentionLink(choice)),
           }))
         },
       }

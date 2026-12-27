@@ -198,6 +198,7 @@ export class ThreadTurns extends Context.Service<
       const handOvers = new Map<string, object>()
 
       const delivered = Effect.fnUntraced(function* <Context extends TurnContext>(
+        threadId: string,
         sent: SentMessage & { readonly context: Context | null },
         told: {
           readonly feedback: ReadonlyArray<FeedbackNote>
@@ -245,7 +246,7 @@ export class ThreadTurns extends Context.Service<
           prompt: prompt(
             sent.message,
             mentioned.map(({ toDo }) => toDo),
-            { context: sent.context, ...told },
+            { threadId, context: sent.context, ...told },
           ),
         }
       })
@@ -350,7 +351,7 @@ export class ThreadTurns extends Context.Service<
               thread.ensureStarted(client),
               thread.mandate.pipe(
                 Effect.flatMap((mandate) =>
-                  delivered(sent, { feedback: sent.feedback, mandate, failedSetup }),
+                  delivered(thread.id, sent, { feedback: sent.feedback, mandate, failedSetup }),
                 ),
               ),
             ],
@@ -441,7 +442,7 @@ export class ThreadTurns extends Context.Service<
 
           if (Option.isNone(running)) return false
 
-          const message = yield* delivered(sent)
+          const message = yield* delivered(threadId, sent)
 
           return yield* boundHostCall(running.value.Steer({ threadId, ...message })).pipe(
             Effect.as(true),

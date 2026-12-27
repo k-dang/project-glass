@@ -36,6 +36,7 @@ import {
   MessageContext,
   EarlierTurns,
   type MessageWithContext,
+  plainMessage,
   TurnPart,
   TurnStarted,
   type Update,
@@ -1615,7 +1616,7 @@ export class Transcripts extends Context.Service<
           stored("read a running Turn")(
             sql`SELECT message FROM thread_turn WHERE thread_id = ${threadId} AND ended IS NULL`.pipe(
               Effect.flatMap(decodeMessages),
-              Effect.map(([turn]) => turn?.message ?? null),
+              Effect.map(([turn]) => (turn === undefined ? null : plainMessage(turn.message))),
             ),
           ),
         startedByMessage: (threadId, turnId) =>
