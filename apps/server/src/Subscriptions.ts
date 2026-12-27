@@ -54,7 +54,7 @@ const storedFields = {
   deliveredThrough: Schema.Int,
   updatesInARow: Schema.Int,
   afterMessage: Schema.NullOr(Schema.String),
-  untilReply: Schema.BooleanFromBit,
+  replyAfter: Schema.NullOr(Schema.DateTimeUtcFromString),
   createdAt: Schema.DateTimeUtcFromString,
 }
 
@@ -166,7 +166,7 @@ export class Subscriptions extends Context.Service<
       const columns = sql`
         id, subscriber, source, subject, subject_key AS subjectKey, kinds,
         note, delivered_through AS deliveredThrough, updates_in_a_row AS updatesInARow,
-        after_message AS afterMessage, due_after AS dueAfter, until_reply AS untilReply,
+        after_message AS afterMessage, due_after AS dueAfter, reply_after AS replyAfter,
         created_at AS createdAt
       `
 
@@ -237,10 +237,11 @@ export class Subscriptions extends Context.Service<
             kinds: encodeKinds(kinds),
             note,
             delivered_through: cursor,
-            until_reply: untilReply ? 1 : 0,
+            reply_after: untilReply ? DateTime.formatIso(since) : null,
             created_at: DateTime.formatIso(since),
           })}
-          ON CONFLICT (subscriber, source, subject_key) DO NOTHING
+          ON CONFLICT (subscriber, source, subject_key)
+          DO UPDATE SET reply_after = excluded.reply_after WHERE excluded.reply_after IS NOT NULL
         `.pipe(stored("save a Subscription"))
 
         yield* wrote

@@ -9,7 +9,7 @@ import {
   type Update,
   userEventKinds,
 } from "@glass/contracts"
-import { Array as Arr, Data, type DateTime, Predicate, Struct } from "effect"
+import { Array as Arr, Data, DateTime, Predicate, Struct } from "effect"
 import type { SubjectEvent } from "./EventLog"
 import { isScheduleState, type SubscriptionState } from "./Subscriptions"
 
@@ -82,7 +82,10 @@ export const heardWhenSettled = (news: Update["subscriptions"]): Update["subscri
 
 const replyKinds: ReadonlySet<EventKind> = new Set(["ThreadFinished", "ThreadFailed"])
 
-const isReply = ({ event }: LoggedEvent) => replyKinds.has(event._tag)
+const repliesAfter =
+  (since: DateTime.Utc) =>
+  ({ event }: LoggedEvent): boolean =>
+    replyKinds.has(event._tag) && "endedAt" in event && DateTime.isGreaterThan(event.endedAt, since)
 
 const mergedIntoDoneIssue = (event: Event, subscriber: string) =>
   Predicate.isTagged(event, "ThreadPullRequestMerged") && event.doneIssueOf === subscriber
@@ -110,7 +113,7 @@ const standingOf = (
     settled ||
     endsWhenDue(state.subject) ||
     mine.some(({ event }) => finalEventKinds.has(event._tag)) ||
-    (state.untilReply && asked.some(isReply))
+    (state.replyAfter !== null && asked.some(repliesAfter(state.replyAfter)))
 
   const nextWith = (progress: Progress) => (ends ? Ends() : Continues({ progress }))
 

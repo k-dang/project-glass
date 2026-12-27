@@ -41,11 +41,14 @@ Thread as if the sender had started it. The exception is a Thread that messages 
 it: that is a report back, and following the starter would wake the Thread each time the starter
 finished a Turn that had nothing to do with it. A starter that wants something back sends a message.
 
-Following a Lead it messaged lasts only until the Lead replies: the Subscription ends with the first
-`ThreadFinished` or `ThreadFailed` it tells, while a `ThreadAsked` before that keeps it. A Lead runs for
+Following a Lead it messaged lasts only until the Lead replies: the Subscription keeps when the latest
+message was sent, and ends with the first `ThreadFinished` or `ThreadFailed` it tells for a Turn that
+ended after then. A `ThreadAsked`, or a finish from before that message, is told and keeps it. A Lead runs for
 as long as its area of work, and most of its Turns answer the user in its own chat or the Threads it
 started, so following it for good would wake the Global chat for work the user already sees there.
-Messaging the Lead again follows it again until its next reply. The Global chat asks where Leads stand
+Messaging the Lead again, followed or not, waits for the reply to that message, without moving the
+cursor past news the follower hasn't heard. A Turn the Lead was already running when the message
+arrived can end first and count as the reply; the follower then reads the Lead's transcript. The Global chat asks where Leads stand
 when the user asks it to, from `list_threads`, which gives each Lead's Issues.
 
 A Subscription belongs to its subscriber, a Thread or the Global chat, and Glass tells both the

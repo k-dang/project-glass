@@ -1,6 +1,8 @@
 import {
   type ActivityLogError,
   type Issue,
+  readyAt,
+  sameReference,
   ACTIVITY_PAGE_SIZE,
   LoggedActivity,
   Thread,
@@ -60,6 +62,7 @@ import { PullRequestMaterial, pullRequestMaterial } from "../agentReviewPrompt"
 import type { FileMaterial } from "../tourPrompt"
 import { Issues } from "../Issues"
 import { NeedsYou } from "../NeedsYou"
+import { ThreadPullRequests } from "../ThreadPullRequests"
 import { issueKey } from "../stalledIssues"
 import { Threads } from "../Threads"
 import type { DocError } from "../GlassDocs"
@@ -153,7 +156,8 @@ const LeadIssue = Schema.Struct({
       "The plan waiting for the user's choice: the one the Lead recommends, and the options' labels.",
   }),
   readyPullRequest: Schema.optionalKey(PullRequestRef).annotate({
-    description: "The PR the Lead checked and named ready for the user to merge.",
+    description:
+      "The open PR the Lead checked and named ready for the user, at the head commit it has now. Left out once a new commit lands or the PR ends. Its checks may still be running: read_pull_request says.",
   }),
   stalled: Schema.Boolean.annotate({
     description:
@@ -174,13 +178,19 @@ const ListedThread = Schema.Struct({
   }),
 })
 
-const leadIssueOf = (issue: Issue, stalled: boolean): typeof LeadIssue.Type => {
+const leadIssueOf = (
+  issue: Issue,
+  stalled: boolean,
+  openHead: (pullRequest: PullRequestRef) => string | null | undefined,
+): typeof LeadIssue.Type => {
   const { number, title, standing, pullRequests, changedAt } = issue
   const fields = { number, title, standing: standing._tag, stalled, pullRequests, changedAt }
 
   return Match.valueTags(standing, {
     InProgress: ({ ready }) =>
-      ready === undefined ? fields : { ...fields, readyPullRequest: ready.pullRequest },
+      ready !== undefined && readyAt(standing, ready.pullRequest, openHead(ready.pullRequest))
+        ? { ...fields, readyPullRequest: ready.pullRequest }
+        : fields,
     NeedsYou: ({ what, choices, plan }) => ({
       ...fields,
       needsYou: what,
@@ -581,6 +591,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
     const startedWork = yield* StartedWork
     const issues = yield* Issues
     const needsYou = yield* NeedsYou
+    const pullRequestsOfThreads = yield* ThreadPullRequests
 
     const offeredModel = Effect.fnUntraced(function* ({
       harness,
@@ -637,6 +648,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           const waiting = yield* first(threads.watchWaiting())
           const filed = yield* first(issues.watch())
           const needs = yield* first(needsYou.watch())
+          const threadPullRequests = yield* first(pullRequestsOfThreads.watch())
           const doneSince = DateTime.subtractDuration(yield* DateTime.now, DONE_ISSUES_LISTED_FOR)
 
           const stalled = new Set(
@@ -646,6 +658,12 @@ export const GlassToolHandlers = GlassTools.toLayer(
                 : [],
             ),
           )
+
+          const openHead = (pullRequest: PullRequestRef) => {
+            const found = threadPullRequests.find(({ ref }) => sameReference(ref, pullRequest))
+
+            return found && Predicate.isTagged(found.state, "Open") ? found.state.head : undefined
+          }
 
           const issuesOf = (leadId: string) =>
             filed
@@ -658,7 +676,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
                   ),
               )
               .toSorted((a, b) => a.number - b.number)
-              .map((issue) => leadIssueOf(issue, stalled.has(issueKey(issue))))
+              .map((issue) => leadIssueOf(issue, stalled.has(issueKey(issue)), openHead))
 
           return {
             threads: listed

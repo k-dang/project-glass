@@ -39,6 +39,29 @@ const decodeStood = decodeCall(
   Schema.Struct({ issue: Issue, note: Schema.optionalKey(Schema.String) }),
 )
 
+const decodeListed = decodeCall(
+  Schema.Struct({
+    threads: Schema.Array(
+      Schema.Struct({
+        thread: Schema.Struct({ id: Schema.String }),
+        issues: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              number: Schema.Int,
+              title: Schema.String,
+              standing: Schema.String,
+              needsYou: Schema.optionalKey(Schema.String),
+              choices: Schema.optionalKey(Schema.Array(Schema.String)),
+              readyPullRequest: Schema.optionalKey(PullRequestRef),
+              stalled: Schema.Boolean,
+            }),
+          ),
+        ),
+      }),
+    ),
+  }),
+)
+
 const settledIds = (f: Fixture, arrived: (ids: ReadonlyArray<string>) => boolean) =>
   until(watchSettledIds(f.client), arrived)
 
@@ -298,11 +321,23 @@ describe("A Lead's Issues", () => {
       assert.equal(elsewhere.status, "failed")
       assert.include(elsewhere.text, "isn't the PR of any Thread working on Issue 2")
 
+      const readyInList = fromLead(glassCall("list_threads", {})).pipe(
+        Effect.map(
+          (listed) =>
+            decodeListed(listed)
+              .threads.flatMap(({ issues }) => issues ?? [])
+              .find(({ number }) => number === 1)?.readyPullRequest,
+        ),
+      )
+
+      assert.deepStrictEqual(yield* readyInList, ref)
+
       const unmatched = decodeStood(yield* naming(1, newer))
       assert.include(
         unmatched.note,
         `the head commit Glass last read is ${head}, and you named ${newer}`,
       )
+      assert.isUndefined(yield* readyInList)
 
       yield* fromLead(sayingWhereIssueStands(1, IssueInProgress.make({})))
       assert.deepStrictEqual(yield* standing, IssueInProgress.make({}))
@@ -336,27 +371,7 @@ describe("A Lead's Issues", () => {
       )
       const ordinary = yield* f.start()
 
-      const listed = decodeCall(
-        Schema.Struct({
-          threads: Schema.Array(
-            Schema.Struct({
-              thread: Schema.Struct({ id: Schema.String }),
-              issues: Schema.optionalKey(
-                Schema.Array(
-                  Schema.Struct({
-                    number: Schema.Int,
-                    title: Schema.String,
-                    standing: Schema.String,
-                    needsYou: Schema.optionalKey(Schema.String),
-                    choices: Schema.optionalKey(Schema.Array(Schema.String)),
-                    stalled: Schema.Boolean,
-                  }),
-                ),
-              ),
-            }),
-          ),
-        }),
-      )(yield* fromLead(glassCall("list_threads", {})))
+      const listed = decodeListed(yield* fromLead(glassCall("list_threads", {})))
 
       const issuesOf = (threadId: string) =>
         listed.threads.find(({ thread }) => thread.id === threadId)?.issues

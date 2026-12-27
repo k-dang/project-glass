@@ -55,7 +55,7 @@ const common = {
   deliveredThrough: 1,
   updatesInARow: 0,
   afterMessage: "message-turn",
-  untilReply: false,
+  replyAfter: null,
   createdAt: CREATED,
 }
 
@@ -305,7 +305,7 @@ it("passes over a merge into the subscriber's own Done Issue, but tells anyone e
   assert.strictEqual(standingAfter("another-lead"), "Tells")
 })
 
-it("ends a Subscription until a reply once the Thread finishes, but not when it only asks", () => {
+it("ends a Subscription until a reply once the Thread finishes after the message, but not when it only asks", () => {
   const lead = ThreadSubject.make({ threadId: "lead" })
 
   const untilReply: SubscriptionState = {
@@ -315,7 +315,7 @@ it("ends a Subscription until a reply once the Thread finishes, but not when it 
     subject: lead,
     subjectKey: subjectKey(lead),
     kinds: ["ThreadAsked", "ThreadFinished"],
-    untilReply: true,
+    replyAfter: CREATED,
     dueAfter: null,
   }
 
@@ -338,7 +338,11 @@ it("ends a Subscription until a reply once the Thread finishes, but not when it 
 
   assert.deepStrictEqual(nextAfter(untilReply, [asked]), ["Continues"])
   assert.deepStrictEqual(nextAfter(untilReply, [asked, finished]), ["Ends"])
-  assert.deepStrictEqual(nextAfter({ ...untilReply, untilReply: false }, [finished]), ["Continues"])
+  assert.deepStrictEqual(nextAfter({ ...untilReply, replyAfter: null }, [finished]), ["Continues"])
+  assert.deepStrictEqual(
+    nextAfter({ ...untilReply, replyAfter: DateTime.add(NOW, { minutes: 1 }) }, [finished]),
+    ["Continues"],
+  )
 })
 
 it("tells a Settled subscriber only that its PR merged or closed, and ends each Subscription an Event reaches", () => {
