@@ -30,34 +30,32 @@ interface Sending extends SentMessage {
   readonly feedback?: ReadonlyArray<FeedbackNote>
 }
 
-export const dropSent = (
-  registry: AtomRegistry.AtomRegistry,
-  composerKey: string,
-  messageId: string,
-) =>
-  registry.update(justSentAtom(composerKey), (all) =>
-    all.filter(({ turn }) => turn.id !== messageId),
-  )
-
 const hasMessage = ({ turns, queued }: Transcript, id: string) =>
   turns.some((turn) => turn.id === id) || queued.some((message) => message.id === id)
 
-const messagesSince = ({ turns, queued }: Transcript, turnId: string | undefined) => [
-  ...turns
-    .slice(
-      Math.max(
-        0,
-        turns.findIndex(({ id }) => id === turnId),
-      ),
-    )
-    .flatMap(({ id, message, parts }) => [
-      { id, message },
-      ...parts.flatMap((part, index) =>
-        Predicate.isTagged(part, "Steer") ? [{ id: `${id}/${index}`, message: part.message }] : [],
-      ),
+const countSince = ({ turns, queued }: Transcript, turnId: string | undefined, message: string) => {
+  const since = turns.slice(
+    Math.max(
+      0,
+      turns.findIndex(({ id }) => id === turnId),
+    ),
+  )
+
+  return [
+    ...since.flatMap((turn) => [
+      turn,
+      ...turn.parts.filter((part) => Predicate.isTagged(part, "Steer")),
     ]),
-  ...queued,
-]
+    ...queued,
+  ].filter((other) => other.message === message).length
+}
+
+const textArrival = (before: Transcript, message: string) => {
+  const turnId = before.turns.at(-1)?.id
+  const count = countSince(before, turnId, message)
+
+  return (current: Transcript) => countSince(current, turnId, message) > count
+}
 
 export const showSent = (
   registry: AtomRegistry.AtomRegistry,
@@ -83,41 +81,36 @@ export const showSent = (
     parts: [],
   }
 
-  const steer = messageId === undefined
+  const steers = messageId === undefined && lastTurn?.ended === null
 
-  const alreadyThere = new Set(steer ? messagesSince(before, lastTurn?.id).map(({ id }) => id) : [])
+  const arrived =
+    messageId === undefined
+      ? textArrival(before, message)
+      : (current: Transcript) => hasMessage(current, messageId)
 
   let accepted = false
 
-  const arrived = (current: Transcript) =>
-    steer
-      ? messagesSince(current, lastTurn?.id).some(
-          (other) => other.message === message && !alreadyThere.has(other.id),
-        )
-      : hasMessage(current, turn.id)
-
   const missedItsTurn = ({ turns }: Transcript) =>
-    steer && accepted && turns.some(({ id, ended }) => id === lastTurn?.id && ended !== null)
+    steers && accepted && turns.some(({ id, ended }) => id === lastTurn.id && ended !== null)
 
-  const drop = () => dropSent(registry, to.composerKey, turn.id)
+  registry.update(shown, (all) => [...all, { turn, steers }])
+
+  const drop = () => {
+    stop()
+    registry.update(shown, (all) => all.filter((sent) => sent.turn !== turn))
+  }
 
   const check = () => {
     const current = transcript()
 
     if (arrived(current) || missedItsTurn(current)) drop()
-
-    if (!registry.get(shown).some((sent) => sent.turn === turn)) stop()
   }
 
-  registry.update(shown, (all) => [...all, { turn, steers: steer && lastTurn?.ended === null }])
   const stop = registry.subscribe(to.transcript, check)
   check()
 
   return {
-    drop: () => {
-      stop()
-      drop()
-    },
+    drop,
     accept: () => {
       accepted = true
       check()

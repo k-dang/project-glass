@@ -897,6 +897,7 @@ function ThreadComposerView(props: {
   const sent = useAtomValue(atoms.send)
   const send = useAtomSet(atoms.send, { mode: "promiseExit" })
   const steered = useAtomValue(atoms.steer)
+  const inFlight = pending !== null || sent.waiting || steered.waiting
   const steer = useAtomSet(atoms.steer, { mode: "promiseExit" })
   const stopped = useAtomValue(atoms.stop)
   const stop = useAtomSet(atoms.stop)
@@ -926,7 +927,7 @@ function ThreadComposerView(props: {
           </Button>
         </div>
       ))}
-      {pending !== null && <DeliveryNotice key={pending.input.messageId} online={online} />}
+      {inFlight && <DeliveryNotice online={online} />}
       {props.queued.length + sending.length > 0 && (
         <div className="px-6">
           <QueuedMessages queued={props.queued} sending={sending} running={running} />
@@ -938,9 +939,7 @@ function ThreadComposerView(props: {
         label={props.label ?? "Message"}
         textOnly={props.textOnly ?? false}
         placeholder={composerPlaceholder(running, waiting, props.idlePlaceholder)}
-        blocked={
-          pending !== null || sent.waiting || steered.waiting || waiting !== undefined || editing
-        }
+        blocked={inFlight || waiting !== undefined || editing}
         problem={
           settledProblem(sent) ??
           refused ??

@@ -125,6 +125,7 @@ import { Gone } from "../../../server/test/desktopTests"
 import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
 import { loadHighlighter } from "./lib/highlighter"
 import { backendConnectedAtom } from "./backend"
+import { steerAtom } from "./threadsArea"
 import { useThreadCommands } from "./thread"
 import { InBackground } from "./inBackground"
 import { threadFileAddress } from "./browserAddress"
@@ -992,6 +993,45 @@ it("shows a Steer waiting for the agent until its Turn takes it in", async () =>
 
   await screen.findByText("Steered")
   expect(screen.queryByText("Waiting for the agent")).toBeNull()
+  expect(screen.getAllByText("Use tabs")).toHaveLength(1)
+})
+
+it("keeps a message Steered into an idle Thread in the chat until its Turn starts", async () => {
+  const steers: Array<HeldCall<"Steer">> = []
+  const updates = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
+  const ended = { ...runningTurn, ended: { at: sentAt, ending: TurnDone.make({}) } }
+
+  const { user, registry } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.concat(
+          Stream.make(TranscriptSnapshot.make({ turns: [ended], queued: [], status: null })),
+          Stream.fromQueue(updates),
+        ),
+      Steer: hold(steers),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "Use tabs{Meta>}{Enter}{/Meta}")
+  const steer = await next(steers)
+  steer.answer(Effect.void)
+  await waitFor(() => expect(registry.get(steerAtom(thread.id)).waiting).toBe(false))
+  expect(screen.getAllByText("Use tabs")).toHaveLength(1)
+
+  Queue.offerUnsafe(
+    updates,
+    TurnStarted.make({
+      turnId: "steered-turn",
+      message: "Use tabs",
+      images: [],
+      context: null,
+      feedback: [],
+      sentAt,
+    }),
+  )
+
+  await screen.findByRole("button", { name: "Stop" })
   expect(screen.getAllByText("Use tabs")).toHaveLength(1)
 })
 

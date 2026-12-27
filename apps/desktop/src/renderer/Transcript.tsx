@@ -249,7 +249,8 @@ const chainsOf = (turns: ReadonlyArray<Turn>) =>
   turns.reduce<Array<Chain>>((chains, turn) => {
     const last = chains.at(-1)
 
-    if (last !== undefined && startedOnItsOwn(turn)) chains[chains.length - 1] = [...last, turn]
+    if (last !== undefined && turn.feedback.length === 0 && startedOnItsOwn(turn))
+      chains[chains.length - 1] = [...last, turn]
     else chains.push([turn])
 
     return chains
