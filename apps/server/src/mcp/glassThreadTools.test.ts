@@ -74,6 +74,13 @@ const decodeActivity = decodeStructured(
   Schema.Struct({ turns: Schema.Array(Schema.Struct({ activity: Schema.Array(Schema.String) })) }),
 )
 
+const decodePage = decodeStructured(
+  Schema.Struct({
+    turns: Schema.Array(Schema.Struct({ id: Schema.String, message: Schema.String })),
+    earlierTurns: Schema.Int,
+  }),
+)
+
 describe("Glass's Thread tools over MCP", () => {
   it.live("uses the harness default for its listed model id", () =>
     Effect.gen(function* () {
@@ -244,6 +251,44 @@ describe("Glass's Thread tools over MCP", () => {
       const reply = turn!.activity.find((text) => text.startsWith("Reply to: "))!
       assert.include(reply, "(cut short)")
       assert.isTrue(reply.endsWith("Seed the fixtures first."))
+    }),
+  )
+
+  it.live("pages back through a transcript from the first Turn it read", () =>
+    Effect.gen(function* () {
+      const f = yield* startGlass()
+      const thread = yield* f.start("First")
+      yield* f.transcript(thread.id, settled(1))
+
+      for (const [index, message] of ["Second", "Third"].entries()) {
+        yield* f.call("send_thread_message", { threadId: thread.id, message })
+        yield* f.transcript(thread.id, settled(index + 2))
+      }
+
+      const read = (before?: string) =>
+        f.call("read_thread_transcript", {
+          threadId: thread.id,
+          turns: 2,
+          ...(before !== undefined && { before }),
+        })
+
+      const latest = decodePage(yield* read())
+      const earlier = decodePage(yield* read(latest.turns[0]!.id))
+
+      assert.deepStrictEqual(
+        [latest, earlier].map(({ turns, earlierTurns }) => [
+          turns.map(({ message }) => message),
+          earlierTurns,
+        ]),
+        [
+          [["Second", "Third"], 1],
+          [["First"], 0],
+        ],
+      )
+
+      const unknown = yield* read("no-such-turn")
+      assert.isTrue(unknown.isError)
+      assert.include(toolText(unknown), "no Turns before that one")
     }),
   )
 
