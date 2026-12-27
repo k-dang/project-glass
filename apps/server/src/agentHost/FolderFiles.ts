@@ -1,6 +1,6 @@
 import { BinaryFile, type ThreadFile, FileTooLarge, ImageFile, TextFile } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
-import { extname, isAbsolute, relative, resolve, sep } from "node:path"
+import { extname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { failure, type FilePart, type HostThreadError, type PlacedFile } from "./protocol"
 
 export const MAX_FILE_BYTES = 10_000_000
@@ -34,12 +34,47 @@ export const isInside = (root: string, path: string) => {
   return inside !== "" && inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)
 }
 
-export const fileIn = Effect.fnUntraced(function* (
+const MAX_LINKS = 40
+
+// WARNING: opening a path or link that leads to a network host makes Windows sign in there.
+const withoutLinks = Effect.fnUntraced(function* (
   fs: FileSystem.FileSystem,
+  folder: string,
   root: string,
   path: string,
+  linksLeft = MAX_LINKS,
+): Effect.fn.Return<string, "outside"> {
+  const target = resolve(folder, path)
+  const base = [root, folder].find((parent) => isInside(parent, target))
+
+  if (base === undefined || linksLeft < 0) return yield* Effect.fail("outside" as const)
+
+  const names = relative(base, target).split(sep)
+  let reached = root
+
+  for (const [index, name] of names.entries()) {
+    const parent = reached
+    reached = join(parent, name)
+
+    const link = yield* Effect.option(fs.readLink(reached))
+
+    if (Option.isSome(link)) {
+      const next = resolve(parent, link.value, ...names.slice(index + 1))
+
+      return yield* withoutLinks(fs, folder, root, next, linksLeft - 1)
+    }
+  }
+
+  return reached
+})
+
+export const fileIn = Effect.fnUntraced(function* (
+  fs: FileSystem.FileSystem,
+  folder: string,
+  path: string,
 ) {
-  const file = yield* fs.realPath(resolve(root, path))
+  const root = yield* fs.realPath(folder)
+  const file = yield* fs.realPath(yield* withoutLinks(fs, folder, root, path))
 
   if (!isInside(root, file)) return yield* Effect.fail("outside" as const)
 
@@ -85,7 +120,7 @@ export class FolderFiles extends Context.Service<
             Effect.forEach(
               paths,
               (path) =>
-                fileIn(fs, root, path).pipe(
+                fileIn(fs, folder, path).pipe(
                   Effect.map(({ file }) => ({ path: shown(root, file), found: true })),
                   Effect.orElseSucceed(() => {
                     const file = resolve(folder, path)
@@ -110,7 +145,7 @@ export class FolderFiles extends Context.Service<
         placed,
         read: (folder, path) =>
           Effect.gen(function* () {
-            const { file, size } = yield* fileIn(fs, yield* fs.realPath(folder), path)
+            const { file, size } = yield* fileIn(fs, folder, path)
 
             if (size > MAX_FILE_BYTES) return FileTooLarge.make({})
 
@@ -126,7 +161,7 @@ export class FolderFiles extends Context.Service<
           }).pipe(unreadable(path)),
         readPart: (folder, path, start, end) =>
           Effect.gen(function* () {
-            const { file, size } = yield* fileIn(fs, yield* fs.realPath(folder), path)
+            const { file, size } = yield* fileIn(fs, folder, path)
             const opened = yield* fs.open(file)
 
             const bytes = yield* opened.readAlloc(Math.min(end - start, MAX_PART_BYTES), {

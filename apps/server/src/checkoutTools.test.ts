@@ -120,5 +120,17 @@ it.live("searches and lists the checkout's files, and never takes a search for a
     assert.equal((yield* f.call("list_files", { glob: "src" })).text, "src/a.ts")
     assert.isFalse((yield* f.call("list_files", { glob: "../" })).accepted)
     assert.isFalse((yield* f.call("list_files", {})).accepted)
+
+    for (const glob of [join(f.checkout, "src"), "/src", "Z:src"]) {
+      const refusals = [
+        yield* f.call("list_files", { glob }),
+        yield* f.call("search_files", { pattern: "greet", glob }),
+      ]
+
+      for (const { accepted, text } of refusals) {
+        assert.isFalse(accepted)
+        assert.include(text, "Expected a glob from the checkout root")
+      }
+    }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 )

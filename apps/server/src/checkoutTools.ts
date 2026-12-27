@@ -1,5 +1,6 @@
 import { Effect, Fiber, FileSystem, flow, Result, Schema, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
+import { isAbsolute } from "node:path"
 import { fileIn } from "./agentHost/FolderFiles"
 import { decodeCall, type ToolOptions, toolParameters, type ToolReply } from "./agentHost/hostTool"
 import { warn } from "./diagnosticLog"
@@ -16,6 +17,14 @@ const Argument = Schema.String.check(
   Schema.isNonEmpty(),
   Schema.isMaxLength(500),
   Schema.makeFilter((text) => !/[\0\r\n]/.test(text) || "Expected one line of text"),
+)
+
+// WARNING: Git opens an absolute path, and a network one makes Windows sign in to that host.
+const Glob = Argument.check(
+  Schema.makeFilter(
+    (glob) =>
+      (!isAbsolute(glob) && !/^[a-z]:/i.test(glob)) || "Expected a glob from the checkout root",
+  ),
 )
 
 const within = (glob: string | null) => ["--", ...(glob === null ? [] : [`:(glob)${glob}`])]
@@ -107,8 +116,7 @@ export const checkoutTools = Effect.fnUntraced(function* (checkout: string) {
       },
       reply: ({ path, offset, limit }) =>
         Effect.gen(function* () {
-          const root = yield* fs.realPath(checkout)
-          const { file, size } = yield* fileIn(fs, root, path)
+          const { file, size } = yield* fileIn(fs, checkout, path)
 
           if (size > MAX_FILE_BYTES)
             return refused(`${path} is too large to read. Use search_files on it.`)
@@ -154,7 +162,7 @@ export const checkoutTools = Effect.fnUntraced(function* (checkout: string) {
       name: "search_files",
       description:
         "Search the text of the checkout's files. Answers with path:line:text for each matching line.",
-      input: Schema.Struct({ pattern: Argument, glob: Schema.NullOr(Argument) }),
+      input: Schema.Struct({ pattern: Argument, glob: Schema.NullOr(Glob) }),
       descriptions: {
         pattern: "A POSIX extended regular expression.",
         glob: "Only search these files: a folder, or a glob from the checkout root such as src/**/*.ts. Null searches all of them.",
@@ -168,7 +176,7 @@ export const checkoutTools = Effect.fnUntraced(function* (checkout: string) {
     checkoutTool({
       name: "list_files",
       description: "List the paths of the checkout's files.",
-      input: Schema.Struct({ glob: Schema.NullOr(Argument) }),
+      input: Schema.Struct({ glob: Schema.NullOr(Glob) }),
       descriptions: {
         glob: "Only list these files: a folder, or a glob from the checkout root such as src/**/*.ts. Null lists all of them.",
       },
