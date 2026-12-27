@@ -285,6 +285,8 @@ const modelName = ({ displayName, resolvedModel }: ModelInfo): string => {
   return displayName.replace(new RegExp(`^${family}\\b(?! \\d)`, "i"), `$& ${version}`)
 }
 
+const isOlder = (model: ModelInfo & { readonly overflow?: boolean }) => model.overflow === true
+
 const toModel = (info: ModelInfo): AgentModel => ({
   id: info.value,
   name: modelName(info),
@@ -693,7 +695,7 @@ export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): Harnes
               ...toModel(defaultModelEntry),
               name: modelName(resolved ?? defaultModelEntry),
             },
-      models: others.map(toModel),
+      models: others.filter((model) => !isOlder(model)).map(toModel),
     })
   }),
 
