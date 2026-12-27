@@ -196,7 +196,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
   if (!current) return null
 
   return (
-    <div className="-mb-px px-6">
+    <div data-slot="lead-dock" className="-mb-px px-6">
       <Collapsible
         open={!minimised}
         onOpenChange={(open) => setMinimised(!open)}
