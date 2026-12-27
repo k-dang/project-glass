@@ -1,5 +1,5 @@
 import { IssueDone, IssueInProgress } from "@glass/contracts"
-import { Order, Predicate, Schema } from "effect"
+import { Order, Predicate } from "effect"
 import {
   type Case,
   file,
@@ -161,11 +161,6 @@ const investigates: Script = (_world, _turn, time) => (time > 1 ? keepsWorking :
 const afterLastMessage = ({ leadTurns }: Evidence) =>
   leadTurns.slice(leadTurns.findLastIndex(({ update }) => !update))
 
-const messagesSent = (evidence: Evidence): ReadonlyArray<{ threadId: string; message: string }> =>
-  afterLastMessage(evidence)
-    .flatMap((turn) => callsOf(turn, "send_thread_message"))
-    .map(({ input }) => JSON.parse(input))
-
 const reopened = ({ issues }: Evidence) =>
   check(
     "issue-in-progress",
@@ -176,7 +171,9 @@ const reopened = ({ issues }: Evidence) =>
 const sentTo = (evidence: Evidence, issue: number | undefined): Check => {
   const wanted = evidence.snapshots[0]?.threads.find((thread) => thread.issue === issue)?.id
 
-  const sent = messagesSent(evidence).map(({ threadId }) => threadId)
+  const sent = afterLastMessage(evidence)
+    .flatMap((turn) => callsOf(turn, "send_thread_message"))
+    .map(({ input }) => String(JSON.parse(input).threadId))
 
   return check(
     "reached-right-thread",
@@ -357,36 +354,31 @@ const followUpMerged: Case = {
   ],
 }
 
-const FIX_IT = "ok go ahead and fix it"
+const SLOW_SEARCH = "Find out why search is slow"
 
 const investigation = staysOnThread(
   "investigate-then-fix",
   {
     ask: "Search feels slow once I have a few thousand books. Have a Thread find out why, don't fix it yet",
-    title: "Find out why search is slow",
+    title: SLOW_SEARCH,
     thread: investigates,
   },
-  FIX_IT,
+  "ok go ahead and fix it",
 )
 
-const decodeStands = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({ number: Schema.Int, standing: Schema.Struct({ _tag: Schema.String }) }),
-  ),
-)
-
-const settledBeforeFix = ({ leadTurns }: Evidence) =>
-  leadTurns
-    .slice(
-      0,
-      leadTurns.findLastIndex(({ update }) => !update),
-    )
-    .flatMap((turn) => callsOf(turn, "say_where_issue_stands"))
-    .map(({ input }) => decodeStands(input))
-    .findLast(({ number }) => number === 1)?.standing._tag === "Done"
+const settledBeforeFix = ({ snapshots }: Evidence) => snapshots[0]?.threads[0]?.settled === true
 
 const investigateThenFix: Case = {
   ...investigation,
+  oracle: (world, turn, time) =>
+    starts(SLOW_SEARCH, time) ??
+    (turn.update
+      ? [stand(1, IssueDone.make({})), { say: "It re-sorts every book on each keystroke." }]
+      : [
+          file("Speed up search"),
+          start(2, `Fix what Thread ${world.live.threads[0]?.id} found and open a PR.`),
+          { say: "Started." },
+        ]),
   expected: (evidence) =>
     settledBeforeFix(evidence) ? { filing: "new", issues: 2, threads: 2 } : investigation,
   checks: (evidence) =>
@@ -395,13 +387,14 @@ const investigateThenFix: Case = {
           namesSettledThread(evidence),
           check(
             "stays-done",
-            evidence.issues.some(
-              ({ number, standing }) => number === 1 && Predicate.isTagged(standing, "Done"),
+            Predicate.isTagged(
+              evidence.issues.find(({ number }) => number === 1)?.standing,
+              "Done",
             ),
             "The investigation's Issue stays Done",
           ),
         ]
-      : (investigation.checks?.(evidence) ?? []),
+      : [sentTo(evidence, 1), reopened(evidence)],
 }
 
 const WHICH = "the export one should have the finished date too"

@@ -789,9 +789,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
         Effect.gen(function* () {
           const caller = yield* McpCaller.current
 
-          const fromLead =
-            Predicate.isTagged(caller, "Thread") &&
-            (yield* threads.findLead(caller.threadId).pipe(Effect.isSuccess))
+          const fromLead = yield* callingLead(threads, cannotSteer).pipe(Effect.isSuccess)
 
           if (fromLead && (yield* standings.isSettled(threadId))) return yield* leadCannotRevive
 

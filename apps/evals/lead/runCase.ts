@@ -284,6 +284,7 @@ const run = Effect.gen(function* () {
       id: started.id,
       issue: started.issue,
       repo: githubCheckoutOf(started)?.repository.repo ?? null,
+      settled: threadStandings.get(started.id) === "Settled",
     }))
 
   const snapshots: Array<Evidence["snapshots"][number]> = []
