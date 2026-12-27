@@ -1,7 +1,7 @@
 # Started work reaches its starter through a Subscription
 
 **Decision.** Glass is a Source too. When the Global chat or a Thread starts a Thread or an Agent review, Glass
-subscribes it to that work, and its news arrives as an Update like any other (ADR 0019).
+subscribes it to that work, and its news arrives as an Update like any other.
 
 **Why.** Started work had a stream of its own: a second way to deliver news, with its own bookkeeping, and a PR's
 news and its Thread's reached the same starter as two Turns.
@@ -13,7 +13,8 @@ news and its Thread's reached the same starter as two Turns.
 - **A finish is told only when it carries news.** Otherwise a starter spends Turns learning nothing, and gives up
   before the real news.
 - **Following a Lead ends with its reply**, since the user already sees the rest of a Lead's work.
-- **A Lead isn't told of Permission requests**, because it can't answer them (ADR 0028).
+- **A Lead isn't told of Permission requests**, because it can't answer them.
+- **A side chat has no Subscriptions**, so it isn't told about work it starts.
 - **The Global chat's Subscriptions outlast its Sessions**, as the work it started does.
 
 ## Rejected

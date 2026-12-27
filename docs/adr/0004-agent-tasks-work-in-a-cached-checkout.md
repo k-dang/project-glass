@@ -2,7 +2,7 @@
 
 **Decision.** Every Tour, Ask and Agent review gets a checkout of the Revision's head, made from a
 blobless clone Glass keeps per repository and fetched with the Connection's token. Tours and Ask get
-read-only file tools; Agent reviews get a shell (ADR 0006).
+read-only file tools; Agent reviews get a shell.
 
 **Why.** With only the diff, an agent misses callers, surrounding code and untouched tests, and can't show
 what the system did before. Glass's own clones work whenever Glass does, whatever the user's git setup.

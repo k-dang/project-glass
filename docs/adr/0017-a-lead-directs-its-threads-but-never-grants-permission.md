@@ -13,6 +13,8 @@ allowing another agent's tool call would bypass the Permission mode the user cho
   progress and the Lead names the PR as ready, at the commit it checked.
 - **Glass moves an Issue itself in two cases**: the user answers it, or a PR merges that the Lead said would finish
   it. Otherwise an answered request stays on screen, and each merge costs a Turn of bookkeeping.
+- **Only a direct message from the user can change a Lead's Mandate or its Rules**, and the Lead can't edit text the
+  user saved there. News and other agents' messages can't rewrite its instructions.
 - **A stop cancels only the Lead's own queued messages.** The user's never disappear.
 - **A Lead that loses a Turn with Glass or its host is woken to carry on**, a few times at most. Other Threads wait
   for the user or their Lead.

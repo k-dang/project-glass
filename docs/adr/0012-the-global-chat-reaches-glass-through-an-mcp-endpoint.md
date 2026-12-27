@@ -4,7 +4,7 @@
 agents call its MCP endpoint directly, each with a credential of its own. A Thread calls an endpoint its
 agent host serves, which relays the call over the connection Glass already holds.
 
-**Why.** The tools act on state the backend owns (ADR 0001). Relaying gives a Sandbox no new way into this
+**Why.** The tools act on state the backend owns. Relaying gives a Sandbox no new way into this
 device.
 
 ## Rules

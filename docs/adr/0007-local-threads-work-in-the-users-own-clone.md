@@ -5,7 +5,7 @@ user's own git config and credentials. A folder without git has no worktrees, so
 the folder itself.
 
 **Why.** A Thread's commits belong where the user can push them and keep working. Agent tasks never commit,
-so they use Glass's cached clones instead (ADR 0005).
+so they use Glass's cached clones instead.
 
 A new worktree has no installed dependencies, so a Local checkout can name a Setup command that the first
 Turn waits for.

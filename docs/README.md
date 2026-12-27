@@ -37,6 +37,8 @@ What we knowingly live with.
 
 - Decision and Why are required. Use the other sections only when they have something to say, in this order.
 - Keep it to one page. A longer one has a spec inside it.
+- Don't refer to another ADR. Say the one fact you need instead. From other files, link to the ADR rather than giving its
+  number, so a broken link shows when it goes.
 - When the decision changes, rewrite the ADR in place. Git has the history, so leave out status and dates.
 - A feature that only adds behavior doesn't touch an ADR.
 

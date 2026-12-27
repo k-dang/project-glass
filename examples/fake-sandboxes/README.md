@@ -1,6 +1,6 @@
 # Fake Sandboxes
 
-A Sandbox provider Plugin (ADR 0011) for trying the plugin system without a Sandbox platform. Each
+A [Sandbox provider Plugin](../../packages/plugin/README.md) for trying the plugin system without a Sandbox platform. Each
 "Sandbox" is a folder under the system's temp folder: the Plugin clones the repository there and
 runs the agent host on this device, with `claude.mjs`, a fake Claude Code, in place of the real
 one. The seam it implements is `@glass/plugin`. To build a provider for your own platform, paste

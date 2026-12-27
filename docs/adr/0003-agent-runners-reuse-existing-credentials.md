@@ -2,7 +2,7 @@
 
 **Decision.** Agent tasks run through the user's installed Claude Code or pi CLI, whichever they chose.
 Glass keeps no API keys, checks each answer against the task's schema itself, and never falls back to
-the other CLI.
+the other CLI. Codex runs only Threads, not Agent tasks.
 
 **Why.** There is no authentication to set up, and any model the user's own pi lists works, including
 one behind a company gateway. An answer never quietly comes from a model the user didn't choose.

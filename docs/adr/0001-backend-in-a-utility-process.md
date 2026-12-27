@@ -5,7 +5,7 @@ contracts. Electron hosts it in a `utilityProcess` that serves RPC over WebSocke
 by a per-launch secret and an origin check. The renderer and the `glass` command are both clients of
 that one backend.
 
-**Why.** Agents need Node and long-running work, and a crash there shouldn't take the windows with it.
+**Why.** Agents run for a long time, and a crash there shouldn't take the windows with it.
 The backend never imports `electron` and takes its config from the environment, so moving it to a
 daemon later is only a hosting change.
 
@@ -21,7 +21,6 @@ daemon later is only a hosting change.
 - **No backend; the renderer calls GitHub**: script injected into the renderer could act with the full
   token.
 - **Logic in the main process**: no crash isolation, and a custom IPC transport for Effect RPC.
-- **A daemon now**: only agents need to outlive the app, and the agent host does that (ADR 0007, ADR
-  0016).
+- **A daemon now**: only agents need to outlive the app, and the agent host does that.
 - **A second backend for the CLI**: the same saved work would have two owners, so the CLI asks the user
   to open Glass instead.

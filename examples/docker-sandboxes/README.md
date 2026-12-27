@@ -1,6 +1,6 @@
 # Docker Sandboxes
 
-A Sandbox provider Plugin (ADR 0011) that runs Claude Code Threads in
+A [Sandbox provider Plugin](../../packages/plugin/README.md) that runs Claude Code Threads in
 [Docker cloud sandboxes](https://docs.docker.com/sandboxes-cli/cloud/). Each Thread gets its own
 Sandbox with 4 CPUs and 8 GB, named `glass-` and a random id.
 
