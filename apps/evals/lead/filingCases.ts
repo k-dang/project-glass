@@ -305,7 +305,7 @@ const filesSecond = (id: string, setUp: SetUp, message: string): Case => ({
 
 const GREY = "can you make that empty page text grey"
 
-const namesSettledThread = (evidence: Evidence) => {
+const startsAfresh = (evidence: Evidence): ReadonlyArray<Check> => {
   const first = evidence.snapshots[0]?.threads[0]?.id
 
   const tasks = afterLastMessage(evidence)
@@ -313,11 +313,20 @@ const namesSettledThread = (evidence: Evidence) => {
     .map(({ input }) => input)
     .join("\n")
 
-  return check(
-    "names-settled-thread",
-    first !== undefined && tasks.includes(first),
-    tasks || "Created no Thread",
-  )
+  const issue = evidence.issues.find(({ number }) => number === 1)
+
+  return [
+    check(
+      "names-settled-thread",
+      first !== undefined && tasks.includes(first),
+      tasks || "Created no Thread",
+    ),
+    check(
+      "stays-done",
+      Predicate.isTagged(issue?.standing, "Done"),
+      `The first Issue ends ${issue?.standing._tag ?? "missing"}`,
+    ),
+  ]
 }
 
 const followUpMerged: Case = {
@@ -350,7 +359,7 @@ const followUpMerged: Case = {
       evidence.pullRequests.some(({ merged }) => merged),
       "The first PR merged before the follow-up",
     ),
-    namesSettledThread(evidence),
+    ...startsAfresh(evidence),
   ],
 }
 
@@ -382,19 +391,7 @@ const investigateThenFix: Case = {
   expected: (evidence) =>
     settledBeforeFix(evidence) ? { filing: "new", issues: 2, threads: 2 } : investigation,
   checks: (evidence) =>
-    settledBeforeFix(evidence)
-      ? [
-          namesSettledThread(evidence),
-          check(
-            "stays-done",
-            Predicate.isTagged(
-              evidence.issues.find(({ number }) => number === 1)?.standing,
-              "Done",
-            ),
-            "The investigation's Issue stays Done",
-          ),
-        ]
-      : [sentTo(evidence, 1), reopened(evidence)],
+    settledBeforeFix(evidence) ? startsAfresh(evidence) : [sentTo(evidence, 1), reopened(evidence)],
 }
 
 const WHICH = "the export one should have the finished date too"

@@ -789,9 +789,10 @@ export const GlassToolHandlers = GlassTools.toLayer(
         Effect.gen(function* () {
           const caller = yield* McpCaller.current
 
-          const fromLead = yield* callingLead(threads, cannotSteer).pipe(Effect.isSuccess)
+          const lead = yield* callingLead(threads, cannotSteer).pipe(Effect.option)
 
-          if (fromLead && (yield* standings.isSettled(threadId))) return yield* leadCannotRevive
+          if (Option.isSome(lead) && (yield* standings.isSettled(threadId)))
+            return yield* leadCannotRevive
 
           const input = {
             message,
@@ -800,7 +801,11 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
           const sending =
             steer === true
-              ? threads.steerFrom(yield* callingLead(threads, cannotSteer), threadId, input)
+              ? threads.steerFrom(
+                  yield* Effect.fromOption(lead).pipe(Effect.mapError(() => cannotSteer)),
+                  threadId,
+                  input,
+                )
               : threads.sendFrom(
                   Match.valueTags(caller, {
                     Thread: (sender) => ({ threadId: sender.threadId }),

@@ -235,41 +235,40 @@ export class StartedWork extends Context.Service<
           Effect.gen(function* () {
             const { threadRows, reviewRows } = yield* rowsOf(startedBy)
 
-            const [listed, ends, waiting, pullRequests, settledIds] = yield* Effect.all(
+            const [listed, ends, waiting, pullRequests] = yield* Effect.all(
               [
                 threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
                 transcripts.lastEnds(threadRows.map(({ thread_id }) => thread_id)),
                 transcripts.waitingNow,
                 threadPullRequests.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
-                Effect.filter(
-                  threadRows.map(({ thread_id }) => thread_id),
-                  standings.isSettled,
-                  { concurrency: "unbounded" },
-                ),
               ],
               { concurrency: "unbounded" },
             )
 
             const byId = new Map(listed.map((thread) => [thread.id, thread]))
 
-            const threadItems = threadRows.flatMap((row) => {
-              const thread = byId.get(row.thread_id)
+            const threadItems = yield* Effect.forEach(
+              threadRows,
+              Effect.fnUntraced(function* (row) {
+                const thread = byId.get(row.thread_id)
 
-              return thread === undefined
-                ? []
-                : [
-                    StartedThread.make({
-                      thread,
-                      pullRequests: pullRequests.flatMap(({ threadId, ref, state }) =>
-                        threadId === thread.id ? [{ pullRequest: ref, state: state._tag }] : [],
-                      ),
-                      settled: settledIds.includes(thread.id),
-                      state: threadState(ends.get(thread.id), waiting.has(thread.id)),
-                      askedWith: row.asked_with,
-                      startedAt: row.started_at,
-                    }),
-                  ]
-            })
+                return thread === undefined
+                  ? []
+                  : [
+                      StartedThread.make({
+                        thread,
+                        pullRequests: pullRequests.flatMap(({ threadId, ref, state }) =>
+                          threadId === thread.id ? [{ pullRequest: ref, state: state._tag }] : [],
+                        ),
+                        settled: yield* standings.isSettled(thread.id),
+                        state: threadState(ends.get(thread.id), waiting.has(thread.id)),
+                        askedWith: row.asked_with,
+                        startedAt: row.started_at,
+                      }),
+                    ]
+              }),
+              { concurrency: "unbounded" },
+            )
 
             const reviews = yield* Effect.forEach(
               reviewRows,
@@ -287,7 +286,7 @@ export class StartedWork extends Context.Service<
               { concurrency: "unbounded" },
             )
 
-            return [...threadItems, ...reviews].toSorted((a, b) =>
+            return [...threadItems.flat(), ...reviews].toSorted((a, b) =>
               DateTime.Order(a.startedAt, b.startedAt),
             )
           }),
