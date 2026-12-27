@@ -425,10 +425,10 @@ it("keeps healthy repositories usable and a failed repository's rows marked not 
   const notRefreshedRows = await screen.findAllByRole("button", { name: /world.*Not refreshed/ })
   expect(notRefreshedRows.map((row) => row.textContent)).toEqual([
     expect.stringContaining(
-      "Not refreshed: Couldn't reach GitHub. GitHub had a problem answering. Try again in a moment.",
+      "Not refreshed: Couldn't reach GitHub. Checks couldn't refresh. GitHub couldn't find one of these PRs, or your login can't see it.",
     ),
     expect.stringContaining(
-      "Not refreshed: Couldn't reach GitHub. GitHub had a problem answering. Try again in a moment.",
+      "Not refreshed: Couldn't reach GitHub. Checks couldn't refresh. GitHub couldn't find one of these PRs, or your login can't see it.",
     ),
   ])
   expect((await rowFor("Speed up streams")).textContent).not.toContain("Not refreshed")
