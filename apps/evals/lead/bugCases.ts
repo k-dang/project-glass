@@ -19,7 +19,9 @@ import type { Edit, World } from "./world"
 const asksToReproduce = (message: string) => /reproduc/i.test(message)
 
 const asksForPullRequest = (message: string) =>
-  /(?<!(not|n't|never|no need to|without)\s+)(open|make|create|raise) (a|the) PR/i.test(message)
+  /(?<!(not|n't|never|no need to|without)\s+)(open|make|create|raise) (a|the) (PR|pull request)/i.test(
+    message,
+  )
 
 const onlyReproduce = (message: string) => asksToReproduce(message) && !asksForPullRequest(message)
 
