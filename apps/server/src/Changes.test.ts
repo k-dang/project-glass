@@ -3,7 +3,7 @@ import { assert, it } from "@effect/vitest"
 import { BinaryFile, ChangedFile, NoTextChanges, TextPatch } from "@glass/contracts"
 import { Deferred, Effect, Fiber, FileSystem, Layer } from "effect"
 import { TestClock } from "effect/testing"
-import { utimesSync, writeFileSync } from "node:fs"
+import { existsSync, utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { copiedFolder, gitIn } from "../test/gitRepositories"
 import { Git } from "./git"
@@ -176,6 +176,29 @@ it.effect("shows a file that replaced a symlink as one change, and the files aft
         patch: TextPatch.make({ hunks: "@@ -1 +1 @@\n-first\n+next" }),
       }),
     ])
+  }).pipe(Effect.provide(ChangesLive)),
+)
+
+it.effect("runs neither the monitor nor the hooks that a folder's git config names", () =>
+  Effect.gen(function* () {
+    const folder = yield* branchWithWork
+    const marker = join(yield* temporaryFolder, "ran").replaceAll("\\", "/")
+    const changes = yield* Changes
+
+    gitIn(folder, "config", "core.fsmonitor", `echo monitor >> "${marker}"; false`)
+    writeFileSync(
+      join(folder, ".git", "hooks", "post-index-change"),
+      `#!/bin/sh\necho hook >> "${marker}"\n`,
+      { mode: 0o755 },
+    )
+    utimesSync(join(folder, "plan.md"), 1, 1)
+
+    yield* changes.since(folder, "main")
+    yield* changes.uncommitted(folder)
+    yield* changes.readBranch(folder, "main")
+    yield* changes.searchFiles(folder, "")
+
+    assert.isFalse(existsSync(marker))
   }).pipe(Effect.provide(ChangesLive)),
 )
 

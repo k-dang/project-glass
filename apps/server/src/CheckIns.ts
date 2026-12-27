@@ -22,6 +22,7 @@ import {
   DateTime,
   type Duration,
   Effect,
+  FileSystem,
   Layer,
   Match,
   Option,
@@ -34,8 +35,9 @@ import { randomUUID } from "node:crypto"
 import { isAbsolute } from "node:path"
 import { Changes, changesId } from "./Changes"
 import { FeedbackNotes, folderNotes, type NotesOwner } from "./FeedbackNotes"
-import { defaultBranchOf, Git, topLevelOf } from "./git"
+import { defaultBranchOf, Git, topLevelOf, withoutFetching } from "./git"
 import { inboxWaitsOf } from "./inboxWaits"
+import { localFilterOf } from "./localFilters"
 import { warn } from "./diagnosticLog"
 
 export const CHECK_IN_TIMEOUT_SECONDS = 60 * 60
@@ -104,6 +106,7 @@ export class CheckIns extends Context.Service<
     CheckIns,
     Effect.gen(function* () {
       const git = yield* Git
+      const fs = yield* FileSystem.FileSystem
       const changes = yield* Changes
       const notes = yield* FeedbackNotes
 
@@ -151,11 +154,26 @@ export class CheckIns extends Context.Service<
               "The repository names no default branch (origin/HEAD), so pass baseRef, such as main.",
           })
 
-        const files = yield* changes.since(root, base).pipe(
+        const filter = yield* localFilterOf(git, root).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.tapError((cause) => warn("Couldn't read a Check-in's git config", cause)),
+          Effect.mapError(
+            refused(
+              `Glass couldn't check the git config of ${root}, so it didn't read the changes.`,
+            ),
+          ),
+        )
+
+        if (Option.isSome(filter))
+          return yield* new CheckInRefused({
+            message: `Glass didn't read the changes in ${root}, because that would run the command that ${filter.value.name} names in the git config of ${filter.value.folder}. Glass only runs filters from the user's global git config.`,
+          })
+
+        const files = yield* changes.since(root, base, withoutFetching).pipe(
           Effect.tapError((cause) => warn("Couldn't read a Check-in's changes", cause)),
           Effect.mapError(
             refused(
-              `Glass couldn't read the changes in ${root} against ${base}. Check that baseRef names a branch or commit there.`,
+              `Glass couldn't read the changes in ${root} against ${base}. Check that baseRef names a branch or commit there and, in a partial clone, that its files are fetched.`,
             ),
           ),
         )

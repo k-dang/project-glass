@@ -71,6 +71,10 @@ It freezes them, so your notes always match the code you read.
 3. Choose **Send feedback** for the agent to change the code, or **Approve** for it to carry on with your notes as
    guidance.
 
+Glass refuses a Check-in when the git config of the repository, or of one nested in it, defines a filter command, because
+reading the changes would run it. That includes a repository set up with `git lfs install --local`. Filters in your global
+git config, such as a normal Git LFS install, work.
+
 If the agent stops waiting first, your notes stay with the folder and come back on its next Check-in.
 
 To ask for a Check-in yourself, copy the [`glass-review`](glass-review/SKILL.md) folder into your agent's skills folder:
