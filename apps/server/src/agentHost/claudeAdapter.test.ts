@@ -671,7 +671,10 @@ const wakeEnds = (fields: Parameters<typeof sdkMessage>[0] = {}) =>
 
 const wakeReplies = [replies, ...says("PONG")]
 
-const messageDuringWake = Effect.fnUntraced(function* (stampsAnswers: boolean) {
+const messageDuringWake = Effect.fnUntraced(function* (
+  stampsAnswers: boolean,
+  sent = delivered("Say PROMPTED"),
+) {
   const turn = yield* stoppableTurn()
 
   yield* turn.send(
@@ -683,7 +686,7 @@ const messageDuringWake = Effect.fnUntraced(function* (stampsAnswers: boolean) {
     ],
     ["TurnEnded"],
   )
-  yield* turn.session.startTurn("turn-2", delivered("Say PROMPTED"))
+  yield* turn.session.startTurn("turn-2", sent)
 
   return {
     ...turn,
@@ -816,6 +819,25 @@ it.live.each<{
 
     assert.deepStrictEqual(turn.second()?.parts, parts)
     assert.deepStrictEqual(turn.second()?.ended?.ending, TurnDone.make({}))
+  }).pipe(Effect.scoped),
+)
+
+it.live("waits for the answer to Feedback notes sent without a message during the wake", () =>
+  Effect.gen(function* () {
+    const turn = yield* messageDuringWake(true, { ...delivered(""), prompt: "Say PROMPTED" })
+
+    yield* turn.send(
+      [
+        ...wakeReplies,
+        wakeEnds(),
+        runStarts(turn.message),
+        ...says("PROMPTED"),
+        runEnds({ user_message_uuids: [turn.message] }),
+      ],
+      ["TurnEnded"],
+    )
+
+    assert.deepStrictEqual(turn.second()?.parts, [pong, backgroundReply(1), prompted])
   }).pipe(Effect.scoped),
 )
 

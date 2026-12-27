@@ -47,6 +47,7 @@ export interface TurnMachine<State extends Steering, Input, Command> {
     message: TurnMessage,
     at: DateTime.Utc,
     endedWhileIdle: ReadonlyArray<BackgroundWork>,
+    onItsOwn: boolean,
   ) => State
   readonly startsRun: (input: Input) => boolean
   readonly endsBackgroundWork?: (input: Input) => BackgroundWork | null
@@ -159,7 +160,7 @@ const take = <State extends Steering, Input, Command>(
       }
 
       const turnId = randomUUID()
-      current = Phase.Running({ state: machine.begin(turnId, unprompted, at, []) })
+      current = Phase.Running({ state: machine.begin(turnId, unprompted, at, [], true) })
       opened.push(TurnStarted.make({ turnId, ...unprompted, feedback: [], sentAt: at }))
     }
   }
@@ -197,7 +198,9 @@ export const advance = <State extends Steering, Input, Command>(
     Begin: ({ turnId, message, at }) =>
       Phase.$is("Idle")(phase)
         ? changed(
-            Phase.Running({ state: machine.begin(turnId, message, at, phase.endedWhileIdle) }),
+            Phase.Running({
+              state: machine.begin(turnId, message, at, phase.endedWhileIdle, false),
+            }),
           )
         : unchanged,
     Take: ({ input, at }) => take(machine, phase, input, at),
