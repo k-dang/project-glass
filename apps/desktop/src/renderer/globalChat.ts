@@ -125,7 +125,7 @@ export const globalChat: ThreadAtoms = {
     Backend.use((backend) => backend.LoadEarlierGlobalTurns({ before })),
   ),
   send: backendRuntime.fn((sent: ThreadMessageInput, get) => {
-    const input = sending(sent, get)
+    const input = { messageId: crypto.randomUUID(), ...sending(sent, get) }
 
     return showWhileSending(
       get.registry,
@@ -140,7 +140,7 @@ export const globalChat: ThreadAtoms = {
     return showWhileSending(
       get.registry,
       sentToGlobalChat,
-      { ...input, steer: true },
+      input,
       Backend.use((backend) => backend.SteerGlobal(input)),
     )
   }),

@@ -9,7 +9,7 @@ import {
 import { cn } from "cn"
 import { Array as Arr, DateTime, Equivalence, Match, Predicate } from "effect"
 import { CircleCheck, CirclePause, CircleStop, CircleX, LoaderCircle, Unplug } from "lucide-react"
-import { memo, type ReactNode, use, useCallback, useLayoutEffect } from "react"
+import { memo, type ReactNode, use, useCallback, useLayoutEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Message, MessageContent, MessageGroup } from "@/components/ui/message"
 import {
@@ -72,13 +72,6 @@ export function Transcript(props: {
   narrow?: boolean
   justSent?: ReadonlyArray<JustSent>
 }) {
-  const justSent = props.justSent ?? noneSent
-  const sent = placeJustSent(justSent, props.turns.at(-1)?.ended === null)
-  const sentTurn = sent.turn
-  const online = useAtomValue(backendReachableAtom)
-
-  const chains = chainsOf(sentTurn === undefined ? props.turns : [...props.turns, sentTurn])
-
   const background = use(InBackground)
   const backgroundCallsAtom = use(BackgroundToolCalls)
 
@@ -87,6 +80,9 @@ export function Transcript(props: {
   )
 
   const isShown = useIsShown()
+  const sent = placeJustSent(props.justSent ?? [], props.turns.at(-1)?.ended === null)
+  const sentTurn = sent.turn
+  const chains = chainsOf(sentTurn === undefined ? props.turns : [...props.turns, sentTurn])
   const rows = transcriptRows(chains, props.lead, backgroundCalls, isShown)
   const before = props.turns[0]?.id
   const { onShowEarlier } = props
@@ -112,7 +108,7 @@ export function Transcript(props: {
 
   return (
     <MessageScrollerProvider autoScroll scrollEdgeThreshold={24} scrollMargin={16}>
-      <ScrollToSent id={sent.steers.at(-1)?.id ?? sentTurn?.id} />
+      <ScrollToSent sent={sent.steers.at(-1) ?? sentTurn} />
       <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport
@@ -140,7 +136,7 @@ export function Transcript(props: {
                       lead={props.lead ?? null}
                       turns={row.chain}
                       latest={latest}
-                      offline={!online && row.chain[0] === sentTurn}
+                      justSent={row.chain[0] === sentTurn}
                       status={latest ? props.status : null}
                       setup={
                         row.chain.some(({ id }) => id === props.setup?.turnId)
@@ -198,16 +194,31 @@ export function Transcript(props: {
   )
 }
 
-const noneSent: ReadonlyArray<JustSent> = []
-
-function ScrollToSent(props: { id: string | undefined }) {
+function ScrollToSent(props: { sent: Turn | undefined }) {
   const { scrollToEnd } = useMessageScroller()
+  const newest = useRef(0)
+  const sentAt = props.sent === undefined ? 0 : DateTime.toEpochMillis(props.sent.sentAt)
 
   useLayoutEffect(() => {
-    if (props.id !== undefined) scrollToEnd()
-  }, [props.id, scrollToEnd])
+    if (sentAt <= newest.current) return
+
+    newest.current = sentAt
+    scrollToEnd()
+  }, [sentAt, scrollToEnd])
 
   return null
+}
+
+function LatestEnding(props: { ending: Ending; justSent: boolean }) {
+  const online = useAtomValue(backendReachableAtom)
+
+  return (
+    (online || !props.justSent) && (
+      <Trace>
+        <TurnEnding ending={props.ending} />
+      </Trace>
+    )
+  )
 }
 
 function TurnMessage(props: { turn: Turn; lead: LeadThread | null }) {
@@ -395,7 +406,7 @@ const TurnChain = memo(
     turns: Chain
     lead: LeadThread | null
     latest: boolean
-    offline: boolean
+    justSent: boolean
     status: string | null
     setup: SetupRun | null
   }) {
@@ -435,11 +446,7 @@ const TurnChain = memo(
                   {turns.map((turn) => (
                     <ChainedTurn key={turn.id} turn={turn} last={turn === last} />
                   ))}
-                  {!settingUp && !props.offline && (
-                    <Trace>
-                      <TurnEnding ending={ending} />
-                    </Trace>
-                  )}
+                  {!settingUp && <LatestEnding ending={ending} justSent={props.justSent} />}
                 </>
               ) : (
                 <>
@@ -480,7 +487,7 @@ const TurnChain = memo(
   (before, after) =>
     before.lead === after.lead &&
     before.latest === after.latest &&
-    before.offline === after.offline &&
+    before.justSent === after.justSent &&
     before.status === after.status &&
     before.setup === after.setup &&
     sameTurns(before.turns, after.turns),

@@ -3,6 +3,7 @@ import {
   type QueuedMessageStarted,
   ThreadError,
   type MessageInputWithContext,
+  type SendGlobalMessage,
   EndedGlobalChatSession,
   GlobalChatSessionNotFound,
   ModelChoice,
@@ -76,9 +77,7 @@ export class GlobalChat extends Context.Service<
     readonly model: Effect.Effect<ModelChoice>
     readonly changeModel: (choice: ModelChoice) => Effect.Effect<void, ThreadError>
     readonly transcript: Stream.Stream<TranscriptUpdate, ThreadError>
-    readonly send: (
-      input: MessageInputWithContext,
-    ) => Effect.Effect<void, RequestWaiting | ThreadError>
+    readonly send: (input: SendGlobalMessage) => Effect.Effect<void, RequestWaiting | ThreadError>
     readonly steer: (
       input: MessageInputWithContext,
     ) => Effect.Effect<void, RequestWaiting | ThreadError>
@@ -318,7 +317,10 @@ export class GlobalChat extends Context.Service<
         transcript: followSession(transcripts.watch),
         loadEarlier: (before) =>
           inSession((sessionId) => transcripts.loadEarlier(sessionId, before)),
-        send: (input) => inSession((sessionId) => turns.send(sessionId, input)).pipe(Effect.asVoid),
+        send: ({ messageId, ...sent }) =>
+          inSession((sessionId) => turns.send(sessionId, sent, undefined, messageId)).pipe(
+            Effect.asVoid,
+          ),
         steer: (input) => inThread((current) => turns.steer(current, input)).pipe(Effect.asVoid),
         cancelQueued: (queuedId) =>
           inSession((sessionId) => transcripts.cancelQueued(sessionId, queuedId)),

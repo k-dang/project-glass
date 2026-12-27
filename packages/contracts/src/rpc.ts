@@ -32,6 +32,7 @@ import {
   LocalCheckout,
   MessageInput,
   MessageInputWithContext,
+  SendGlobalMessage,
   Lead,
   ModelChoice,
   MessageText,
@@ -729,7 +730,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("SendGlobalMessage", {
-    payload: MessageInputWithContext,
+    payload: SendGlobalMessage,
     error: Schema.Union([RequestWaiting, ThreadError]),
   }),
   Rpc.make("SteerGlobal", {

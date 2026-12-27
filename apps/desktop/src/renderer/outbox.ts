@@ -1,7 +1,8 @@
 import { isNothingUnsent, ThreadError, type ThreadMessageInput } from "@glass/contracts"
 import { Cause, Effect, Exit, Option, Predicate } from "effect"
-import { AsyncResult, Atom } from "effect/reactivity"
+import { Atom } from "effect/reactivity"
 import {
+  currentFeedbackAtom,
   feedbackNotesAtom,
   transcriptAtom,
   unsentMessageAtom,
@@ -10,7 +11,7 @@ import {
 import { Backend, backendConnectedAtom, backendRuntimeOf, backendRuntime } from "./backend"
 import { writtenAtom } from "./composer"
 import { problemOf, type Problem } from "./problems"
-import { showSent } from "./sentMessages"
+import { dropSent, showSent } from "./sentMessages"
 import { changeReply, openReplies, replies, type Reply } from "./replyStore"
 
 export const pendingReply = Atom.family((_id: string) =>
@@ -39,44 +40,27 @@ export const outbox = Atom.make((get) => {
   const pending = new Map<string, Reply>()
   const active = new Map<string, AbortController>()
   const waiting = new Map<string, ReturnType<typeof setTimeout>>()
-  const shown = new Map<string, ReturnType<typeof showSent>>()
   let closed = false
 
-  const notesOf = ({ threadId, feedback }: Reply["input"]) => {
-    if (feedback.length === 0) return []
-
+  const show = ({ threadId, messageId, message, images, feedback }: Reply["input"]) => {
     const notes =
-      registry.get(writtenFeedbackAtom(threadId)) ??
-      Option.getOrElse(AsyncResult.value(registry.get(feedbackNotesAtom(threadId))), () => [])
+      feedback.length === 0
+        ? []
+        : registry.get(currentFeedbackAtom(threadId)).filter(({ id }) => feedback.includes(id))
 
-    return notes.filter(({ id }) => feedback.includes(id))
-  }
-
-  const show = ({ input }: Reply) => {
-    const { threadId, messageId, message, images } = input
-
-    shown.set(
-      messageId,
-      showSent(
-        registry,
-        { composerKey: threadId, transcript: transcriptAtom(threadId) },
-        { id: messageId, message, images, feedback: notesOf(input) },
-      ),
+    showSent(
+      registry,
+      { composerKey: threadId, transcript: transcriptAtom(threadId) },
+      { messageId, message, images, feedback: notes },
     )
-  }
-
-  const hide = ({ messageId }: Reply["input"]) => {
-    shown.get(messageId)?.drop()
-    shown.delete(messageId)
   }
 
   const failed = () => {
     if (!closed) registry.set(outboxProblem, true)
   }
 
-  const forget = async ({ threadId, messageId, feedback }: Reply["input"]) => {
+  const forget = async ({ threadId, feedback }: Reply["input"]) => {
     pending.delete(threadId)
-    shown.delete(messageId)
     await changeReply(db, (store) => store.delete(threadId))
 
     if (closed) return
@@ -170,7 +154,7 @@ export const outbox = Atom.make((get) => {
       registry.refresh(feedbackNotesAtom(threadId))
     }
 
-    hide(input)
+    dropSent(registry, threadId, input.messageId)
     registry.set(pendingReply(threadId), null)
     registry.set(replyProblem(threadId), refused)
     const written = registry.get(writtenAtom(threadId))
@@ -191,7 +175,7 @@ export const outbox = Atom.make((get) => {
         registry.set(replyProblem(threadId), reply.refused)
       } else {
         pending.set(threadId, reply)
-        show(reply)
+        show(reply.input)
         registry.set(pendingReply(threadId), reply)
         void deliver(reply).catch(failed)
       }
@@ -225,17 +209,18 @@ export const outbox = Atom.make((get) => {
       Effect.tryPromise({
         try: async () => {
           await loaded
+
+          if (registry.get(pendingReply(threadId)) !== null) throw storageError()
           const reply = { input: { threadId, messageId: crypto.randomUUID(), ...sent } }
-          const outstanding = registry.get(pendingReply(threadId))
-          show(reply)
+          show(reply.input)
           registry.set(replyProblem(threadId), null)
           registry.set(pendingReply(threadId), reply)
 
           try {
             await changeReply(db, (store) => store.add(reply, threadId))
           } catch (error) {
-            hide(reply.input)
-            registry.set(pendingReply(threadId), outstanding)
+            dropSent(registry, threadId, reply.input.messageId)
+            registry.set(pendingReply(threadId), null)
             throw error
           }
 

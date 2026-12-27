@@ -870,6 +870,15 @@ export const MessageInputWithContext = Schema.Struct({
 
 export type MessageInputWithContext = typeof MessageInputWithContext.Type
 
+const MessageId = Schema.String.check(Schema.isUUID())
+
+export const SendGlobalMessage = Schema.Struct({
+  messageId: MessageId,
+  ...MessageInputWithContext.fields,
+})
+
+export type SendGlobalMessage = typeof SendGlobalMessage.Type
+
 const hasContent = Schema.makeFilter(
   ({ message, feedback }: { readonly message: string; readonly feedback: ReadonlyArray<string> }) =>
     message !== "" || feedback.length > 0 || "Write a message or attach Feedback notes",
@@ -882,7 +891,7 @@ const threadMessageFields = {
 }
 
 export const SendThreadMessage = Schema.Struct({
-  messageId: Schema.String.check(Schema.isUUID()),
+  messageId: MessageId,
   threadId: Schema.String,
   ...threadMessageFields,
 }).check(hasContent)

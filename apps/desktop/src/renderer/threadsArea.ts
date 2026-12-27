@@ -276,6 +276,14 @@ export const writtenFeedbackAtom = Atom.family((_threadId: string) =>
   Atom.make<ReadonlyArray<FeedbackNote> | null>(null),
 )
 
+export const currentFeedbackAtom = Atom.family((threadId: string) =>
+  Atom.make((get): ReadonlyArray<FeedbackNote> => {
+    const listed = get(feedbackNotesAtom(threadId))
+
+    return get(writtenFeedbackAtom(threadId)) ?? (AsyncResult.isSuccess(listed) ? listed.value : [])
+  }),
+)
+
 export const noteEditorsAtom = Atom.family((_threadId: string) =>
   Atom.make<ReadonlyArray<string>>([]),
 )
@@ -642,7 +650,7 @@ export const steerAtom = Atom.family((threadId: string) =>
     showWhileSending(
       get.registry,
       { composerKey: threadId, transcript: transcriptAtom(threadId) },
-      { ...sent, steer: true },
+      sent,
       Backend.use((backend) => backend.Steer({ threadId, ...sent })),
     ),
   ),

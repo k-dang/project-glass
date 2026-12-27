@@ -18,7 +18,7 @@ import { type Content, Editor, EditorContent, type EditorEvents } from "@tiptap/
 import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { createTriggerMenuController } from "@ui-sdk/react/trigger-menu"
 import { Predicate } from "effect"
-import { ArrowUp, LoaderCircle, Paperclip, Square, X } from "lucide-react"
+import { ArrowUp, Paperclip, Square, X } from "lucide-react"
 import { memo, type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 import { BorderBeam } from "@/components/border-beam/BorderBeam"
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group"
@@ -186,8 +186,6 @@ export function MessageBox(props: MessageBoxProps) {
   return editor !== null && <ComposerBox {...props} editor={editor} />
 }
 
-type SentBox = "cleared" | "untouched"
-
 const putBack = (sent: SentMessage, current: SentMessage): SentMessage =>
   isNothingUnsent(current)
     ? sent
@@ -200,9 +198,8 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const { composed, setComposed, editor } = props
   const fileInput = useRef<HTMLInputElement>(null)
   const [viewer] = useState(createImageViewer)
-  const [sending, setSending] = useState<SentBox | null>(null)
-  const awaiting = sending === "untouched"
-  const blocked = props.blocked || sending !== null
+  const [sending, setSending] = useState(false)
+  const blocked = props.blocked || sending
 
   const mentions = useMentionSource(!props.textOnly, props.fileSource)
   const commands = useCommandSource(editor, props.commands ?? noCommands)
@@ -225,36 +222,26 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const written = (): SentMessage => ({ ...composed, message: toMessage(editor.state.doc.content) })
 
   const deliver = async (
-    box: SentBox,
     sent: SentMessage,
     to: (message: MessageInput) => Promise<boolean>,
-  ) => {
-    if (blocked) return
-
-    setSending(box)
-
-    if (box === "cleared") setComposed(() => nothingUnsent)
-
-    let accepted = false
+  ): Promise<boolean> => {
+    setSending(true)
 
     try {
-      accepted = await to({ message: sent.message.trim(), images: sent.images })
+      return await to({ message: sent.message.trim(), images: sent.images })
     } finally {
-      setSending(null)
-
-      if (!accepted && box === "cleared") setComposed((current) => putBack(sent, current))
+      setSending(false)
     }
   }
 
-  const suggest = (prompt: string) =>
-    deliver("untouched", { message: prompt, images: [] }, props.send)
-
-  const submit = (to: (message: MessageInput) => Promise<boolean>) => {
+  const submit = async (to: (message: MessageInput) => Promise<boolean>) => {
     const sent = written()
 
-    if (sent.message.trim() === "" && !props.allowEmpty) return Promise.resolve()
+    if (blocked || (sent.message.trim() === "" && !props.allowEmpty)) return
 
-    return deliver("cleared", sent, to)
+    setComposed(() => nothingUnsent)
+
+    if (!(await deliver(sent, to))) setComposed((current) => putBack(sent, current))
   }
 
   const addImages = (files: Iterable<File>) =>
@@ -332,14 +319,12 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
 
   useLayoutEffect(() => {
     editor.setOptions({
-      editable: !awaiting,
       editorProps: {
         attributes: {
           role: "textbox",
           "aria-multiline": "true",
           "aria-label": label,
           "aria-placeholder": placeholder,
-          "aria-readonly": String(awaiting),
           "data-slot": "input-group-control",
           class: "max-h-60 w-full flex-1 overflow-y-auto p-3 text-base outline-none md:text-sm",
         },
@@ -352,7 +337,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
         clipboardTextSerializer: (slice) => toMessage(slice.content),
       },
     })
-  }, [editor, label, placeholder, awaiting, picker])
+  }, [editor, label, placeholder, picker])
 
   return (
     <>
@@ -373,7 +358,9 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                 <Suggestion
                   key={suggestion.label}
                   disabled={blocked}
-                  onClick={() => void suggest(suggestion.prompt)}
+                  onClick={() =>
+                    void deliver({ message: suggestion.prompt, images: [] }, props.send)
+                  }
                 >
                   {suggestion.label}
                 </Suggestion>
@@ -445,7 +432,6 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                         size="icon-sm"
                         className="text-muted-foreground"
                         aria-label="Attach images"
-                        disabled={awaiting}
                         onClick={() => fileInput.current?.click()}
                       >
                         <Paperclip />
@@ -474,9 +460,8 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                       className="rounded-full"
                       disabled={blocked || (composed.message.trim() === "" && !props.allowEmpty)}
                       aria-label="Send"
-                      aria-busy={awaiting}
                     >
-                      {awaiting ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
+                      <ArrowUp />
                     </InputGroupButton>
                   </div>
                 </InputGroupAddon>
