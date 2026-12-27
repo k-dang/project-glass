@@ -84,7 +84,7 @@ cut before the Turn the Thread is running:
 
 - **Claude Code** resumes the Thread's session with `forkSession`, up to the last message before that Turn.
 - **Codex** calls `thread/fork` with the last finished Turn.
-- **pi** starts with `--fork` on the session file, or on a trimmed copy of it while a Turn runs.
+- **pi** starts with `--fork` on a copy of the session file, trimmed while a Turn runs.
 
 A copied Claude Code or Codex session keeps the instructions it was recorded with. So the host tells
 those agents that they are in a side chat in the conversation itself, and pi in its system prompt.

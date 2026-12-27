@@ -443,27 +443,28 @@ const lookedUp = <A>(look: () => Promise<A>) =>
     ),
   )
 
+const isTaskNotification = Schema.is(
+  Schema.Struct({ content: Schema.String.check(Schema.isStartingWith("<task-notification>")) }),
+)
+
 const copyOptions = Effect.fnUntraced(function* (
   sdk: ClaudeSdk,
   dir: string,
   { thread, runningTurnMark }: SessionCopy,
 ) {
-  if ((yield* lookedUp(() => sdk.getSessionInfo(thread, { dir }))) === undefined)
-    return yield* nothingToCopy
-
-  const whole = { resume: thread, forkSession: true }
-  const start = yield* runningTurnMark
-
-  if (start === null) return whole
-
   const messages = yield* lookedUp(() => sdk.getSessionMessages(thread, { dir }))
+
+  // WARNING: Read the mark after the messages, or a Turn that starts in between is copied as if it had finished.
+  const start = yield* runningTurnMark
   const at = messages.findIndex(({ uuid }) => uuid === start)
+  const finished = at === -1 ? messages : messages.slice(0, at)
 
-  if (at === -1) return whole
+  // WARNING: A task notification at the end has started a Turn that has no mark until its first reply.
+  const last = finished.findLast(({ message }) => !isTaskNotification(message))
 
-  const last = messages.slice(0, at).findLast(({ type }) => type === "assistant")
+  if (last === undefined) return yield* nothingToCopy
 
-  return last === undefined ? yield* nothingToCopy : { ...whole, resumeSessionAt: last.uuid }
+  return { resume: thread, forkSession: true, resumeSessionAt: last.uuid }
 })
 
 const startSession = Effect.fnUntraced(function* (

@@ -66,8 +66,19 @@ it.effect("copies a pi session up to its last finished Turn, once", () =>
     assert.include(cut, "The desk number is 41.")
     assert.notInclude(cut, "Now count to ten.")
 
-    const whole = yield* copyFlags(home, "side-2", copyFrom(original.getSessionId(), null))
-    assert.deepStrictEqual(whole, ["--fork", original.getSessionFile()!])
+    const resting = yield* copyFlags(home, "side-2", {
+      ...copyFrom(original.getSessionId(), null),
+      runningTurnMark: Effect.sync(() => {
+        vi.setSystemTime(at(20))
+        exchange(original, "Now name the desk.", "Walnut")
+
+        return null
+      }),
+    })
+
+    const whole = copied(resting, "side-2")
+    assert.include(whole, "Now count to ten.")
+    assert.notInclude(whole, "Now name the desk.")
 
     assert.deepStrictEqual(
       yield* copyFlags(home, "side", copyFrom(original.getSessionId(), null)),

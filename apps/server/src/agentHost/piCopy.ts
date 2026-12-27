@@ -25,14 +25,11 @@ export const copyFlags = Effect.fnUntraced(
 
     if (original === undefined) return yield* nothingToCopy
 
+    const entries = parseSessionEntries(yield* fs.readFileString(original))
+
+    // WARNING: Read the mark after the entries, or a Turn that starts in between is copied as if it had finished.
     const runningTurnMark = yield* copy.runningTurnMark
-
-    if (runningTurnMark === null) return ["--fork", original]
-
-    const finished = entriesBefore(
-      parseSessionEntries(yield* fs.readFileString(original)),
-      runningTurnMark,
-    )
+    const finished = runningTurnMark === null ? entries : entriesBefore(entries, runningTurnMark)
 
     if (!finished.some(({ type }) => type === "message")) return yield* nothingToCopy
 

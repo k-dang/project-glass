@@ -75,11 +75,36 @@ const startThread = (
 
 const delivered = (text: string) => ({ message: text, images: [], context: null, prompt: text })
 
-for (const { when, runningTurnMark, resumeSessionAt } of [
-  { when: "whole while the Thread rests", runningTurnMark: null, resumeSessionAt: undefined },
+const promptEntry = (uuid: string) => ({ type: "user" as const, uuid, content: "Question" })
+
+const replyEntry = (uuid: string) => ({ type: "assistant" as const, uuid, content: [] })
+
+for (const { when, saved, startsMeanwhile, resumeSessionAt } of [
   {
-    when: "up to the last finished Turn",
-    runningTurnMark: "asked-2",
+    when: "to its end while the Thread rests",
+    saved: [promptEntry("asked-1"), replyEntry("replied-1"), promptEntry("interrupted-1")],
+    startsMeanwhile: null,
+    resumeSessionAt: "interrupted-1",
+  },
+  {
+    when: "without a Turn that starts during the copy",
+    saved: [
+      promptEntry("asked-1"),
+      replyEntry("replied-1"),
+      promptEntry("asked-2"),
+      replyEntry("replied-2"),
+    ],
+    startsMeanwhile: "asked-2",
+    resumeSessionAt: "replied-1",
+  },
+  {
+    when: "without a Turn that a background task just started",
+    saved: [
+      promptEntry("asked-1"),
+      replyEntry("replied-1"),
+      { ...promptEntry("woken"), content: "<task-notification>\nDone\n</task-notification>" },
+    ],
+    startsMeanwhile: null,
     resumeSessionAt: "replied-1",
   },
 ])
@@ -87,6 +112,7 @@ for (const { when, runningTurnMark, resumeSessionAt } of [
     Effect.gen(function* () {
       const launched: Array<Options | undefined> = []
       let prompts: AsyncIterator<SDKUserMessage> | undefined
+      let runningTurnMark: string | null = null
 
       const session = yield* claudeAdapter("claude-test", {
         query: ({ prompt, options }) => {
@@ -96,17 +122,19 @@ for (const { when, runningTurnMark, resumeSessionAt } of [
 
           return idleQuery()
         },
-        getSessionInfo: async (id) =>
-          id === "original" ? { sessionId: id, summary: "", lastModified: 0 } : undefined,
-        getSessionMessages: async () =>
-          (["asked-1", "replied-1", "asked-2", "replied-2"] as const).map((uuid) => ({
-            type: uuid.startsWith("asked") ? ("user" as const) : ("assistant" as const),
+        getSessionInfo: async () => undefined,
+        getSessionMessages: async () => {
+          runningTurnMark = startsMeanwhile
+
+          return saved.map(({ type, uuid, content }) => ({
+            type,
             uuid,
             session_id: "original",
-            message: {},
+            message: { content },
             parent_tool_use_id: null,
             parent_agent_id: null,
-          })),
+          }))
+        },
       }).start({
         folder: "checkout",
         thread: "new",
@@ -114,7 +142,7 @@ for (const { when, runningTurnMark, resumeSessionAt } of [
         instructions: "instructions",
         copy: {
           thread: "original",
-          runningTurnMark: Effect.succeed(runningTurnMark),
+          runningTurnMark: Effect.sync(() => runningTurnMark),
           instructions: "You are a side chat.",
         },
         skills: [],
