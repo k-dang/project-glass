@@ -140,7 +140,6 @@ type PiCommand =
   | { readonly type: "clear_queue" }
   | { readonly type: "abort" }
   | { readonly type: "get_state" }
-  | { readonly type: "get_entries" }
   | { readonly type: "get_available_models" }
   | { readonly type: "get_commands" }
   | { readonly type: "set_model"; readonly provider: string; readonly modelId: string }

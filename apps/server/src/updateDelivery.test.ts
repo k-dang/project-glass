@@ -310,7 +310,7 @@ it("ends a Subscription until a reply once the Thread finishes after the message
 
   const untilReply: SubscriptionState = {
     ...common,
-    subscriber: "global-chat",
+    subscriber: "thread",
     source: "glass",
     subject: lead,
     subjectKey: subjectKey(lead),

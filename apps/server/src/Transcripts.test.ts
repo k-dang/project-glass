@@ -46,7 +46,7 @@ import { until } from "../test/until"
 import type { JournalEntry } from "./agentHost/protocol"
 import { followJournal, JOURNAL_APPEND_WINDOW } from "./hostJournal"
 import { migrationLoader } from "./Migrations"
-import { RECENT_TURNS, Transcripts, type StartedTurn } from "./Transcripts"
+import { RECENT_TURNS, Transcripts } from "./Transcripts"
 import { wideEvents } from "./wideEvents"
 
 const database = SqliteClient.layer({ filename: ":memory:" })
@@ -385,35 +385,6 @@ const textOf = (transcript: Transcript, turnId: string) =>
     ?.parts.flatMap((part) => (Predicate.isTagged(part, "Text") ? [part.text] : []))
     .join("")
 
-it.effect("shows a watch a Turn sent again without the parts of its lost attempt", () =>
-  Effect.gen(function* () {
-    const transcripts = yield* Transcripts
-
-    yield* transcripts.startIfIdle(
-      "agent-1",
-      { message: "Tell it", images: [], feedback: [], context: null, redelivers: true },
-      () => Effect.void,
-    )
-    const turnId = yield* transcripts.runningTurn("agent-1")
-    assert.isNotNull(turnId)
-    yield* transcripts.advance("agent-1", turnId, { type: "handOver" })
-    yield* transcripts.save("agent-1", [
-      PartSet.make({ turnId, index: 0, part: TextPart.make({ text: "First try" }) }),
-    ])
-
-    const pull = yield* Stream.toPull(transcripts.watch("agent-1"))
-    let transcript = (yield* pull).reduce(applyTranscriptUpdate, emptyTranscript)
-    assert.equal(textOf(transcript, turnId), "First try")
-
-    yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
-
-    while (textOf(transcript, turnId) !== "")
-      transcript = (yield* pull).reduce(applyTranscriptUpdate, transcript)
-
-    assert.isNull(transcript.turns.find(({ id }) => id === turnId)?.ended)
-  }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
-)
-
 it.effect(
   "hands earlier Turns to a watch in order with its events, so a Turn changed while unloaded changes once",
   () =>
@@ -540,8 +511,8 @@ const interruptedTurnFixture = Effect.fnUntraced(function* (target: SqlWrite) {
     created_at: "2026-11-20T00:00:00.000Z",
   })}`
   yield* sql`
-    INSERT INTO thread_turn (id, thread_id, message, sent_at, phase, redelivers)
-    VALUES ('turn-1', 'agent-1', 'Tell it', '2026-11-20T00:00:00.000Z', 'delivered', 1)
+    INSERT INTO thread_turn (id, thread_id, message, sent_at, phase)
+    VALUES ('turn-1', 'agent-1', 'Tell it', '2026-11-20T00:00:00.000Z', 'delivered')
   `
   yield* sql`
     INSERT INTO thread_turn_part (turn_id, position, part)
@@ -571,49 +542,6 @@ it.effect("clears a removed transcript's mirrors when interrupted at commit", ()
     assert.isFalse((yield* transcripts.runningNow).has("agent-1"))
     assert.isFalse(yield* transcripts.isWaiting("agent-1"))
   }),
-)
-
-it.effect(
-  "hands a redelivered Turn back when interrupted after its commit, so the lost attempt stops showing as working",
-  () =>
-    Effect.gen(function* () {
-      const { transcripts, sql, reached } = yield* interruptedTurnFixture("UPDATE thread_turn")
-      const handed = yield* Queue.unbounded<StartedTurn>()
-
-      yield* transcripts.subscribeStarted.pipe(
-        Effect.flatMap((events) => Stream.runForEach(events, (turn) => Queue.offer(handed, turn))),
-        Effect.forkScoped,
-      )
-
-      yield* transcripts.setStatus("agent-1", "Still working")
-
-      assert.isTrue(yield* transcripts.isWaiting("agent-1"))
-      assert.equal((yield* transcripts.read("agent-1")).status, "Still working")
-      assert.isTrue((yield* until(transcripts.running)).has("agent-1"))
-      yield* interruptAtCommit(
-        transcripts.advance("agent-1", "turn-1", { type: "notOnHost" }),
-        reached,
-      )
-
-      const [row] = yield* sql<{ readonly phase: string | null; readonly ended: string | null }>`
-        SELECT phase, ended FROM thread_turn WHERE id = 'turn-1'
-      `
-
-      const parts = yield* sql`SELECT part FROM thread_turn_part WHERE turn_id = 'turn-1'`
-
-      assert.equal(row?.phase, "sent")
-      assert.isNull(row?.ended)
-      assert.equal(parts.length, 0)
-      assert.isNull((yield* transcripts.read("agent-1")).status)
-      assert.isFalse(yield* transcripts.isWaiting("agent-1"))
-      assert.equal(textOf(yield* transcripts.read("agent-1"), "turn-1"), "")
-      assert.isTrue((yield* until(transcripts.running)).has("agent-1"))
-
-      const again = yield* Queue.take(handed)
-
-      assert.equal(again.turnId, "turn-1")
-      assert.equal(again.threadId, "agent-1")
-    }),
 )
 
 const textPart = Schema.encodeSync(Schema.fromJsonString(TurnPart))(
@@ -654,8 +582,8 @@ it.effect(
       yield* insertThread(sql, "history-thread")
 
       yield* sql`
-        INSERT INTO thread_turn (id, thread_id, message, sent_at, phase, redelivers)
-        VALUES ('waiting-turn', 'waiting-thread', 'Ask', '2026-11-20T00:00:00.000Z', 'delivered', 0)
+        INSERT INTO thread_turn (id, thread_id, message, sent_at, phase)
+        VALUES ('waiting-turn', 'waiting-thread', 'Ask', '2026-11-20T00:00:00.000Z', 'delivered')
       `
       yield* sql`
         INSERT INTO thread_turn_part (turn_id, position, part)
@@ -663,9 +591,9 @@ it.effect(
       `
 
       yield* sql`
-        INSERT INTO thread_turn (id, thread_id, message, sent_at, phase, ended, redelivers, host_ended)
+        INSERT INTO thread_turn (id, thread_id, message, sent_at, phase, ended, host_ended)
         VALUES (
-          'ended-turn', 'ended-thread', 'Ask', '2026-11-20T00:00:00.000Z', NULL, ${endedTurn}, 0, 1
+          'ended-turn', 'ended-thread', 'Ask', '2026-11-20T00:00:00.000Z', NULL, ${endedTurn}, 1
         )
       `
       yield* sql`
@@ -677,11 +605,11 @@ it.effect(
         const turnId = `history-turn-${turn}`
         yield* sql`
           INSERT INTO thread_turn (
-            id, thread_id, message, sent_at, phase, ended, redelivers, host_ended
+            id, thread_id, message, sent_at, phase, ended, host_ended
           )
           VALUES (
             ${turnId}, 'history-thread', 'Keep going', '2026-11-20T00:00:00.000Z',
-            NULL, ${endedTurn}, 0, 1
+            NULL, ${endedTurn}, 1
           )
         `
         yield* sql`
@@ -718,8 +646,8 @@ it.effect(
 
       yield* insertThread(sql, "agent-1")
       yield* sql`
-      INSERT INTO thread_turn (id, thread_id, message, sent_at, phase, redelivers)
-      VALUES ('turn-1', 'agent-1', 'Ask', '2026-11-20T00:00:00.000Z', 'sent', 0)
+      INSERT INTO thread_turn (id, thread_id, message, sent_at, phase)
+      VALUES ('turn-1', 'agent-1', 'Ask', '2026-11-20T00:00:00.000Z', 'sent')
     `
       yield* sql`
       INSERT INTO thread_turn_part (turn_id, position, part)

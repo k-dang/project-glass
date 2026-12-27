@@ -52,7 +52,6 @@ export interface TurnState extends Steering {
   readonly providerError: string | null
   readonly generation: number
   readonly promptTakenIn: boolean
-  readonly retriesDelivery: boolean
 }
 
 interface Step {
@@ -96,12 +95,7 @@ export const stoppedReason = (lastError: string | null) =>
 
 const refusedReason = "pi didn't accept the message. Send it again."
 
-export const beginTurn = (
-  turnId: string,
-  sent: TurnMessage,
-  at: DateTime.Utc,
-  retriesDelivery = false,
-): TurnState => ({
+export const beginTurn = (turnId: string, sent: TurnMessage, at: DateTime.Utc): TurnState => ({
   turn: { id: turnId, ...sent, feedback: [], sentAt: at, ended: null, parts: [] },
   partByBlock: new Map(),
   toolCalls: new Map(),
@@ -109,7 +103,6 @@ export const beginTurn = (
   generation: 0,
   steers: [],
   promptTakenIn: false,
-  retriesDelivery,
 })
 
 const outputText = (result: ToolResult) =>
@@ -177,13 +170,6 @@ export const step = (
   }
 
   const finish = (turn: TurnState, ending: TurnEnding) => end(turn, stopping ?? ending)
-
-  const recoversOnNextHost = (turn: TurnState) => turn.retriesDelivery && stopping === null
-
-  const loseDelivery = (turn: TurnState, ending: TurnEnding) => {
-    if (recoversOnNextHost(turn)) state = null
-    else end(turn, ending)
-  }
 
   const showSteer = (turn: TurnState, steer: Steer) => {
     state = { ...turn, steers: turn.steers.filter((sent) => sent !== steer) }
@@ -285,8 +271,7 @@ export const step = (
       if (handled && state?.turn.id === turnId) finish(state, TurnDone.make({}))
     },
     Refused: ({ turnId }) => {
-      if (state?.turn.id === turnId)
-        loseDelivery(state, stopping ?? TurnFailed.make({ reason: refusedReason }))
+      if (state?.turn.id === turnId) finish(state, TurnFailed.make({ reason: refusedReason }))
     },
     Idle: ({ idle, generation }) => {
       if (state === null || !idle || generation !== state.generation) return
@@ -308,8 +293,7 @@ export const step = (
       if (state !== null) showSteer(state, steer)
     },
     Exited: ({ lastError }) => {
-      if (state !== null)
-        loseDelivery(state, stopping ?? TurnFailed.make({ reason: stoppedReason(lastError) }))
+      if (state !== null) finish(state, TurnFailed.make({ reason: stoppedReason(lastError) }))
     },
   })
 
@@ -335,7 +319,7 @@ export const clearedSteers = (
 
 export const machine: TurnMachine<TurnState, Input, Command> = {
   step,
-  begin: (turnId, sent, at) => beginTurn(turnId, sent, at),
+  begin: beginTurn,
   startsRun: (input) => Input.$is("Event")(input) && input.event.type === "agent_start",
   exitInput: Input.Exited({ lastError: null }),
   stoppedReason: stoppedReason(null),

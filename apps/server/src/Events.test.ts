@@ -25,7 +25,7 @@ import {
   rerun,
   subscribe,
 } from "../test/pullRequestUpdates"
-import { globalTurns, holding, sendGlobal, settled, threadsFixture } from "../test/threadsFixture"
+import { holding, settled, threadsFixture } from "../test/threadsFixture"
 import { greeterPullRequest, threadWithPullRequest } from "../test/threadWithPullRequest"
 import { EventLog } from "./EventLog"
 import { migrationLoader } from "./Migrations"
@@ -223,14 +223,6 @@ describe("Events from GitHub", () => {
           yield* f.release(id)
           yield* f.transcript(id, settled(2))
         }
-
-        yield* sendGlobal(f.client, subscribe("Watch it", f.pullRequest, ["PullRequestMerged"]))
-        yield* globalTurns(f.client, settled(1))
-        yield* sendGlobal(f.client, "hold:global")
-        yield* globalTurns(f.client, holding)
-        f.pullRequest.addComment({ author: VIEWER.login, bodyHtml: "Looks green" })
-        yield* f.release("global")
-        yield* globalTurns(f.client, settled(2))
 
         f.pullRequest.addDraft({
           path: "src/greet.ts",

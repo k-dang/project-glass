@@ -1,9 +1,5 @@
 import {
-  AgentReviewFailedEvent,
-  AgentReviewFinishedEvent,
   type Event,
-  jobFailure,
-  type PullRequestRef,
   referenceKey,
   ThreadFailedEvent,
   ThreadAskedEvent,
@@ -17,12 +13,10 @@ import {
 } from "@glass/contracts"
 import { DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
 import { withUnit } from "./wideEvents"
-import { AgentReviews } from "./AgentReviews"
 import { glassWentAway } from "./cutOffTurns"
 import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
 import { Issues } from "./Issues"
 import { Reports, sameStanding } from "./Reports"
-import { StartedWork } from "./StartedWork"
 import { Subscriptions } from "./Subscriptions"
 import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
@@ -40,22 +34,15 @@ const failureOf = (ending: TurnEnding) =>
     }),
   )
 
-interface Covered<Subject> {
-  readonly subject: Subject
+interface Covered {
   readonly since: DateTime.Utc
   readonly lastFollowed: DateTime.Utc
 }
 
-const cover = <Subject>(
-  covered: Map<string, Covered<Subject>>,
-  key: string,
-  subject: Subject,
-  followed: DateTime.Utc,
-) => {
+const cover = (covered: Map<string, Covered>, key: string, followed: DateTime.Utc) => {
   const { since, lastFollowed } = covered.get(key) ?? { since: followed, lastFollowed: followed }
 
   covered.set(key, {
-    subject,
     since: DateTime.min(since, followed),
     lastFollowed: DateTime.max(lastFollowed, followed),
   })
@@ -120,29 +107,18 @@ export const GlassSource = Layer.effectDiscard(
     const eventLog = yield* EventLog
     const transcripts = yield* Transcripts
     const threads = yield* Threads
-    const agentReviews = yield* AgentReviews
-    const startedWork = yield* StartedWork
     const reports = yield* Reports
     const issues = yield* Issues
     const threadPullRequests = yield* ThreadPullRequests
 
     const covered = subscriptions.about("glass").pipe(
       Effect.map((states) => {
-        const ofThreads = new Map<string, Covered<string>>()
-        const ofReviews = new Map<string, Covered<PullRequestRef>>()
+        const ofThreads = new Map<string, Covered>()
 
         for (const { subject, subjectKey, createdAt } of states)
-          Match.value(subject).pipe(
-            Match.tagsExhaustive({
-              Thread: ({ threadId }) => cover(ofThreads, subjectKey, threadId, createdAt),
-              AgentReview: ({ pullRequest }) =>
-                cover(ofReviews, subjectKey, pullRequest, createdAt),
-              PullRequest: () => undefined,
-              Schedule: () => undefined,
-            }),
-          )
+          if (Predicate.isTagged(subject, "Thread")) cover(ofThreads, subjectKey, createdAt)
 
-        return { ofThreads, ofReviews }
+        return ofThreads
       }),
     )
 
@@ -209,9 +185,7 @@ export const GlassSource = Layer.effectDiscard(
       }
     })
 
-    const threadEvents = Effect.fnUntraced(function* (
-      ofThreads: ReadonlyMap<string, Covered<string>>,
-    ) {
+    const threadEvents = Effect.fnUntraced(function* (ofThreads: ReadonlyMap<string, Covered>) {
       if (ofThreads.size === 0) return []
 
       const kept = DateTime.subtractDuration(yield* DateTime.now, KEPT_FOR)
@@ -313,63 +287,8 @@ export const GlassSource = Layer.effectDiscard(
       return [...parts.flatMap(({ events }) => events), ...reported.filter(Predicate.isNotNull)]
     })
 
-    const reviewEvents = (ofReviews: ReadonlyMap<string, Covered<PullRequestRef>>) =>
-      Effect.forEach(
-        ofReviews,
-        ([key, { subject: pullRequest, since }]) =>
-          Effect.gen(function* () {
-            const state = yield* agentReviews
-              .watch(pullRequest)
-              .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
-
-            const written = state.job.status === "finished" ? state.review : null
-
-            if (written !== null)
-              return DateTime.isGreaterThan(written.writtenAt, since)
-                ? [
-                    {
-                      subject: key,
-                      once: `written:${key}:${DateTime.formatIso(written.writtenAt)}`,
-                      event: AgentReviewFinishedEvent.make({
-                        pullRequest,
-                        writtenAt: written.writtenAt,
-                      }),
-                    },
-                  ]
-                : []
-
-            const reason = jobFailure(state.job)
-
-            if (reason === null) return []
-
-            const startedAt = (yield* startedWork.agentReviewStartedAt(pullRequest)) ?? since
-
-            return [
-              {
-                subject: key,
-                once: `failed:${key}:${DateTime.formatIso(startedAt)}`,
-                event: AgentReviewFailedEvent.make({ pullRequest, reason }),
-              },
-            ]
-          }).pipe(
-            Effect.catch((cause) =>
-              warn("Couldn't read a started Agent review", cause).pipe(
-                Effect.as<ReadonlyArray<NewEvent>>([]),
-              ),
-            ),
-          ),
-        { concurrency: "unbounded" },
-      ).pipe(Effect.map((found) => found.flat()))
-
     const report = Effect.gen(function* () {
-      const { ofThreads, ofReviews } = yield* covered
-
-      const [fromThreads, fromReviews] = yield* Effect.all(
-        [threadEvents(ofThreads), reviewEvents(ofReviews)],
-        { concurrency: "unbounded" },
-      )
-
-      yield* eventLog.record("glass", [...fromThreads, ...fromReviews])
+      yield* eventLog.record("glass", yield* threadEvents(yield* covered))
     }).pipe(
       Effect.catch((cause) => warn("Couldn't report on started work", cause)),
       withUnit("GlassSource.report"),
@@ -377,7 +296,7 @@ export const GlassSource = Layer.effectDiscard(
 
     const changes = subscriptions.changes.pipe(
       Stream.mapEffect(() => covered),
-      Stream.switchMap(({ ofThreads, ofReviews }) =>
+      Stream.switchMap((ofThreads) =>
         Stream.unwrap(
           Effect.gen(function* () {
             const ended = yield* transcripts.subscribeEnded
@@ -403,9 +322,6 @@ export const GlassSource = Layer.effectDiscard(
                       .join(),
                   ),
                   Stream.changes,
-                ),
-                ...[...ofReviews.values()].map(({ subject }) =>
-                  agentReviews.watch(subject).pipe(Stream.catch(() => Stream.empty)),
                 ),
               ].map((change: Stream.Stream<unknown>) => Stream.as(change, undefined)),
               { concurrency: "unbounded" },

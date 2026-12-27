@@ -76,18 +76,18 @@ Code: [`glassTools.ts`](../apps/server/src/mcp/glassTools.ts), [`toolAudience.ts
 
 ## Events and Updates
 
-![Sources write Events to one log, and Subscriptions tell Threads, Leads and the Global chat about them in Updates](architecture/events.svg)
+![Sources write Events to one log, and Subscriptions tell Threads and Leads about them in Updates](architecture/events.svg)
 
 | Subject          | Subscribed by                                           | Ends when                             |
 | ---------------- | ------------------------------------------------------- | ------------------------------------- |
 | A PR             | The agent, or the user with the toggle on a Thread's PR | The PR merges or closes               |
-| A started Thread | Glass, for whoever started or messaged it               | The Thread is removed                 |
-| A messaged Lead  | Glass, for whoever messaged it                          | The Lead replies                      |
-| An Agent review  | Glass, for whoever started it                           | It finishes or fails                  |
+| A started Thread | Glass, for the Thread that started or messaged it       | The Thread is removed                 |
+| A messaged Lead  | Glass, for the Thread that messaged it                  | The Lead replies                      |
 | A set time       | The agent, in a Turn that a message started             | It comes due once, or someone ends it |
 
 An agent or the user can end any of them early. A Schedule is never held for too many Updates in a row. A Settled Thread
-hears only that a PR it follows merged or closed.
+hears only that a PR it follows merged or closed. The Global chat has no Subscriptions: it works only when the user
+writes to it.
 
 Code: [`event.ts`](../packages/contracts/src/event.ts), [`updateDelivery.ts`](../apps/server/src/updateDelivery.ts),
 [`GitHubSource.ts`](../apps/server/src/GitHubSource.ts), [`GlassSource.ts`](../apps/server/src/GlassSource.ts),

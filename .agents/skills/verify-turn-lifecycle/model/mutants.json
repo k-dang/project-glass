@@ -1,12 +1,11 @@
 {
   "SendIgnoresRunningTurn": "OneRunningTurn",
   "PartsWrittenAfterFailure": "NoPartsAfterFailure",
-  "RetriedTurnsCutOff": "RetriedTurnsSurviveLoss",
-  "RestartKeepsLostTurns": "OrdinaryTurnsEnd",
-  "IdleHostRefusalIgnored": "OrdinaryTurnsEnd",
-  "StopKeepsRetrying": "StoppedTurnsEnd",
+  "RestartKeepsLostTurns": "RunningTurnsEnd",
+  "IdleHostRefusalIgnored": "RunningTurnsEnd",
+  "StoppedEndIgnored": "RunningTurnsEnd",
   "RestartInterruptsHandedTurns": "InterruptedNeverHandedOver",
-  "LostTurnsWaitForRestart": "SentTurnsGetDelivered",
+  "RestartKeepsSentTurns": "SentTurnsGetDelivered",
   "TurnedAwayLooksFailed": "TurnedAwaySaysSo",
   "FinalEndingsOverwritable": "FinalEndingsStay"
 }

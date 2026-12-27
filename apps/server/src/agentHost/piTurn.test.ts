@@ -18,8 +18,6 @@ const now = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
 const started = beginTurn("turn-1", { message: "Say hello", images: [], context: null }, now)
 
-const retrying = beginTurn("turn-1", { message: "", images: [], context: null }, now, true)
-
 const run = (
   inputs: ReadonlyArray<Input | PiEvent>,
   from: TurnState | null = started,
@@ -44,24 +42,13 @@ const assistantEnd = (stopReason: string, errorMessage = ""): PiEvent => ({
   message: { role: "assistant", stopReason, errorMessage },
 })
 
-it("releases a Turn that retries delivery after transport failure without claiming it ended", () => {
-  for (const input of [Input.Refused({ turnId: "turn-1" }), Input.Exited({ lastError: null })]) {
-    const lost = run([input], retrying)
-    assert.isNull(lost.state)
-    assert.deepStrictEqual(lost.events, [])
-  }
-})
-
-it("keeps a completed provider failure terminal for a Turn that retries delivery", () => {
-  const failed = run(
-    [
-      { type: "agent_start" },
-      assistantEnd("error", "Invalid API key"),
-      { type: "agent_settled" },
-      Input.Idle({ idle: true, generation: 1 }),
-    ],
-    retrying,
-  )
+it("fails a Turn whose provider refused it", () => {
+  const failed = run([
+    { type: "agent_start" },
+    assistantEnd("error", "Invalid API key"),
+    { type: "agent_settled" },
+    Input.Idle({ idle: true, generation: 1 }),
+  ])
 
   assert.isNull(failed.state)
   const ended = failed.events.at(-1)

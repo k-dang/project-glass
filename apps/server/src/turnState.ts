@@ -14,7 +14,6 @@ export type TurnPhase = (typeof turnPhases)[number]
 
 export interface UnfinishedTurn {
   readonly phase: TurnPhase
-  readonly redelivers: boolean
 }
 
 export interface EndedTurn {
@@ -29,13 +28,11 @@ export const TurnStateRow = Schema.Union([
   Schema.Struct({
     id: Schema.String,
     phase: Schema.Literals(turnPhases),
-    redelivers: Schema.BooleanFromBit,
     ended: Schema.Null,
   }),
   Schema.Struct({
     id: Schema.String,
     phase: Schema.Null,
-    redelivers: Schema.BooleanFromBit,
     ended: Schema.fromJsonString(TurnEnd),
     hostEnded: Schema.BooleanFromBit,
   }),
@@ -43,7 +40,7 @@ export const TurnStateRow = Schema.Union([
 
 export const stateOf = (row: typeof TurnStateRow.Type): TurnState =>
   row.ended === null
-    ? { phase: row.phase, redelivers: row.redelivers }
+    ? { phase: row.phase }
     : { phase: "ended", ended: row.ended, hostEnded: row.hostEnded }
 
 export type TurnEvent =
@@ -60,7 +57,7 @@ export type TurnEvent =
   | { readonly type: "refused"; readonly reason: string }
   | { readonly type: "hostEnded"; readonly ended: TurnEnd }
 
-export type TurnEffect = "none" | "closeParts" | "clearParts" | "redeliver" | "handBackSteers"
+export type TurnEffect = "none" | "closeParts" | "handBackSteers"
 
 export interface TurnStep {
   readonly state: TurnState
@@ -73,14 +70,9 @@ const neverReached = TurnFailed.make({ reason: displacedReason, undelivered: tru
 
 const kept = (state: TurnState): TurnStep => ({ state, effect: "none" })
 
-const moved = (state: UnfinishedTurn, phase: TurnPhase): TurnStep => ({
-  state: { ...state, phase },
+const moved = (phase: TurnPhase): TurnStep => ({
+  state: { phase },
   effect: "none",
-})
-
-const sentAgain = (state: UnfinishedTurn, effect: "clearParts" | "redeliver"): TurnStep => ({
-  state: { ...state, phase: "sent" },
-  effect,
 })
 
 const endedBy =
@@ -94,9 +86,6 @@ const hostEnded = (ended: TurnEnd): TurnStep => ({
   state: { phase: "ended", ended, hostEnded: true },
   effect: "none",
 })
-
-const runningEndedByHost = (state: UnfinishedTurn, ended: TurnEnd) =>
-  state.redelivers && Predicate.isTagged(ended.ending, "Stopped") ? kept(state) : hostEnded(ended)
 
 const stepEnded = (state: EndedTurn, event: TurnEvent): TurnStep => {
   if (event.type !== "hostEnded") return kept(state)
@@ -114,14 +103,13 @@ const stepSent = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc): Tu
   return Match.value(event).pipe(
     Match.withReturnType<TurnStep>(),
     Match.discriminatorsExhaustive("type")({
-      handOver: () => moved(state, "delivered"),
-      refused: ({ reason }) => (state.redelivers ? kept(state) : ends(TurnFailed.make({ reason }))),
+      handOver: () => moved("delivered"),
+      refused: ({ reason }) => ends(TurnFailed.make({ reason })),
       deliveryLost: () => kept(state),
       stop: () => ends(TurnStopped.make({})),
       notOnHost: () => kept(state),
-      glassRestarted: () =>
-        state.redelivers ? sentAgain(state, "redeliver") : ends(TurnInterrupted.make({})),
-      hostEnded: ({ ended }) => runningEndedByHost(state, ended),
+      glassRestarted: () => ends(TurnInterrupted.make({})),
+      hostEnded: ({ ended }) => hostEnded(ended),
       displaced: () => ends(neverReached),
       busy: () => kept(state),
     }),
@@ -135,14 +123,12 @@ const stepDelivered = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc
     Match.withReturnType<TurnStep>(),
     Match.discriminatorsExhaustive("type")({
       handOver: () => kept(state),
-      refused: ({ reason }) =>
-        state.redelivers ? sentAgain(state, "clearParts") : ends(TurnFailed.make({ reason })),
-      deliveryLost: () => (state.redelivers ? kept(state) : ends(TurnCutOff.make({}))),
-      stop: () => moved(state, "stopping"),
-      notOnHost: () =>
-        state.redelivers ? sentAgain(state, "redeliver") : ends(TurnCutOff.make({})),
+      refused: ({ reason }) => ends(TurnFailed.make({ reason })),
+      deliveryLost: () => ends(TurnCutOff.make({})),
+      stop: () => moved("stopping"),
+      notOnHost: () => ends(TurnCutOff.make({})),
       glassRestarted: () => kept(state),
-      hostEnded: ({ ended }) => runningEndedByHost(state, ended),
+      hostEnded: ({ ended }) => hostEnded(ended),
       displaced: () => ends(neverReached),
       busy: () => ends(neverReached),
     }),

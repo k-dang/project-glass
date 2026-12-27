@@ -402,7 +402,7 @@ it("starts the Global chat fresh once confirmed and reads an earlier Session", a
   expect(screen.queryByRole("button", { name: "Show earlier Turns" })).toBeNull()
 })
 
-it("marks the rail while a Global chat reply is unseen, and shows an Update about started work as from Glass", async () => {
+it("marks the rail while a Global chat reply is unseen, and still shows an Update it got before as from Glass", async () => {
   vi.spyOn(document, "hasFocus").mockReturnValue(true)
   const at = DateTime.makeUnsafe("2026-11-05T12:00:00Z")
   const ended = { at, ending: TurnDone.make({}) }

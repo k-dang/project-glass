@@ -1,12 +1,5 @@
-import {
-  GlobalChatSubscriber,
-  ListedSchedule,
-  type ScheduleSubscriber,
-  type ThreadError,
-  ThreadSubscriber,
-} from "@glass/contracts"
+import { ListedSchedule, type ThreadError } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Order, Schema, Stream } from "effect"
-import { GlobalChat } from "./GlobalChat"
 import { nextDue } from "./scheduleTimes"
 import { isScheduleState, type ScheduleState, Subscriptions } from "./Subscriptions"
 import { Threads } from "./Threads"
@@ -24,7 +17,6 @@ export class ScheduleList extends Context.Service<
     Effect.gen(function* () {
       const subscriptions = yield* Subscriptions
       const threads = yield* Threads
-      const globalChat = yield* GlobalChat
 
       const schedules = subscriptions.changes.pipe(
         Stream.mapEffect(() => subscriptions.about("clock")),
@@ -32,23 +24,17 @@ export class ScheduleList extends Context.Service<
 
       const watch = Stream.zipLatest(schedules, threads.watch()).pipe(
         Stream.map(([states, current]) => {
-          const subscriberOf = new Map<string, ScheduleSubscriber>([
-            [globalChat.id, GlobalChatSubscriber.make({ id: globalChat.id })],
-            ...current.map(({ id, name }): [string, ScheduleSubscriber] => [
-              id,
-              ThreadSubscriber.make({ id, name }),
-            ]),
-          ])
+          const threadsById = new Map(current.map((thread) => [thread.id, thread]))
 
           const listed = (state: ScheduleState) => {
-            const subscriber = subscriberOf.get(state.subscriber)
+            const thread = threadsById.get(state.subscriber)
 
-            return subscriber === undefined
+            return thread === undefined
               ? []
               : [
                   new ListedSchedule({
                     id: state.id,
-                    subscriber,
+                    thread: { id: thread.id, name: thread.name },
                     schedule: state.subject,
                     note: state.note,
                     nextDue: nextDue(state.subject, state.dueAfter),

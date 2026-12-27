@@ -1,7 +1,7 @@
 -------------------------------- MODULE Updates --------------------------------
 EXTENDS Naturals, FiniteSets, TLC
 
-CONSTANTS Subscribers, GlobalChat, RunAtOnce, GivesUpAfter, MaxEvents, MaxMessages, MaxRestarts, Broken
+CONSTANTS Subscribers, Leads, RunAtOnce, GivesUpAfter, MaxEvents, MaxMessages, MaxRestarts, Broken
 
 VARIABLES
     logged,
@@ -22,17 +22,16 @@ VARIABLES
     toldTwice,
     lost,
     cutIn,
-    dropped,
     streak,
     wokenSettled,
     keptSettled
 
 vars == <<logged, wakes, ends, comments, cursor, subscribed, count, afterNewMessage, turn, queued, unsaved,
-          tracked, messages, restarts, told, toldTwice, lost, cutIn, dropped, streak, wokenSettled,
+          tracked, messages, restarts, told, toldTwice, lost, cutIn, streak, wokenSettled,
           keptSettled>>
 
 log == <<logged, wakes, ends, comments>>
-ghosts == <<told, toldTwice, lost, cutIn, dropped, streak, wokenSettled, keptSettled>>
+ghosts == <<told, toldTwice, lost, cutIn, streak, wokenSettled, keptSettled>>
 bounds == <<messages, restarts>>
 
 Mutant(name) == name \in Broken
@@ -56,7 +55,6 @@ Init ==
     /\ toldTwice = FALSE
     /\ lost = FALSE
     /\ cutIn = FALSE
-    /\ dropped = FALSE
     /\ streak = [t \in Subscribers |-> 0]
     /\ wokenSettled = FALSE
     /\ keptSettled = FALSE
@@ -96,8 +94,9 @@ SlotFree ==
     \/ Cardinality(IF Mutant("CountRunningInMemory") THEN tracked ELSE Running) < RunAtOnce
 
 \* A read of the PR mirror records an Event: of a kind the Subscription didn't ask for, of one it
-\* did, or, for a Thread, the PR merging or closing, which it asked for. Events after the
-\* Subscription ended are before the cursor of any new one.
+\* did, or the PR merging or closing, which it asked for. Events after the
+\* Subscription ended are before the cursor of any new one. To keep the model small, a Lead's PR
+\* doesn't merge or close here.
 RecordEvent(t) ==
     /\ subscribed[t]
     /\ logged[t] < MaxEvents
@@ -105,7 +104,7 @@ RecordEvent(t) ==
     /\ \/ UNCHANGED <<wakes, ends>>
        \/ /\ wakes' = [wakes EXCEPT ![t] = @ \cup {logged[t] + 1}]
           /\ \/ UNCHANGED ends
-             \/ t \notin GlobalChat /\ ends' = [ends EXCEPT ![t] = @ \cup {logged[t] + 1}]
+             \/ t \notin Leads /\ ends' = [ends EXCEPT ![t] = @ \cup {logged[t] + 1}]
     /\ UNCHANGED <<comments, cursor, subscribed, count, afterNewMessage, turn, queued, unsaved,
                    tracked, bounds, ghosts>>
 
@@ -132,7 +131,7 @@ PassOver(t, settled) ==
     /\ count' = IF Mutant("ForgetPassedOverComment") THEN count ELSE [count EXCEPT ![t] = Count(t)]
     /\ streak' = IF CommentWaits(t) THEN [streak EXCEPT ![t] = 0] ELSE streak
     /\ UNCHANGED <<log, afterNewMessage, turn, queued, unsaved, tracked, bounds, told,
-                   toldTwice, cutIn, dropped, wokenSettled>>
+                   toldTwice, cutIn, wokenSettled>>
 
 DecideQuiet(t, settled) ==
     /\ Pending(t) # {}
@@ -180,13 +179,13 @@ StartUpdate(t, settled, wake) ==
     /\ streak' = [streak EXCEPT ![t] = (IF CommentWaits(t) /\ delivers THEN 0 ELSE @) + more]
     /\ wokenSettled' = (wokenSettled \/ (settled /\ ~(carried \subseteq ends[t])))
     /\ keptSettled' = (keptSettled \/ (settled /\ Pending(t) # {} /\ subscribed'[t]))
-    /\ UNCHANGED <<log, queued, bounds, dropped>>
+    /\ UNCHANGED <<log, queued, bounds>>
 
-\* A Thread can become Settled by itself, or stop being Settled, between any two decisions. The
-\* Global chat and a Lead never are.
+\* A Thread can become Settled by itself, or stop being Settled, between any two decisions. A
+\* Lead never is.
 Decide(t) ==
     /\ Idle(t) \/ Mutant("SkipIdleCheck")
-    /\ \E settled \in IF t \in GlobalChat THEN {FALSE} ELSE BOOLEAN :
+    /\ \E settled \in IF t \in Leads THEN {FALSE} ELSE BOOLEAN :
            \/ DecideQuiet(t, settled)
            \/ DecidePassOverWhileGivenUp(t, settled)
            \/ DecidePassOverWhileWaiting(t, settled)
@@ -196,7 +195,7 @@ Decide(t) ==
 \* settle in apps/server/src/Threads.ts: settling a Thread by hand ends its Subscriptions, dropping
 \* what they still had to tell.
 YouSettle(t) ==
-    /\ t \notin GlobalChat
+    /\ t \notin Leads
     /\ subscribed[t]
     /\ subscribed' = [subscribed EXCEPT ![t] = FALSE]
     /\ UNCHANGED <<log, cursor, count, afterNewMessage, turn, queued, unsaved, tracked, bounds,
@@ -213,7 +212,7 @@ MessageReaches(t) ==
            IF Mutant("IgnoreMessages") THEN afterNewMessage
            ELSE [afterNewMessage EXCEPT ![t] = TRUE]
     /\ streak' = [streak EXCEPT ![t] = 0]
-    /\ UNCHANGED <<told, toldTwice, lost, cutIn, dropped, wokenSettled, keptSettled>>
+    /\ UNCHANGED <<told, toldTwice, lost, cutIn, wokenSettled, keptSettled>>
 
 SendMessage(t) ==
     /\ messages < MaxMessages
@@ -270,16 +269,12 @@ StoppedQueueStarts(t) ==
     /\ turn[t] = "idle"
     /\ QueuedMessageStarts(t)
 
-\* A Turn whose agent host Glass didn't keep ends, and one on a kept host keeps running. An Update
-\* to the Global chat is delivered again in the same Turn.
+\* A Turn whose agent host Glass didn't keep ends, and one on a kept host keeps running.
 GlassRestarts ==
     /\ restarts < MaxRestarts
     /\ restarts' = restarts + 1
     /\ \E interrupted \in SUBSET {t \in Subscribers : turn[t] # "idle"} :
-           /\ \A t \in interrupted :
-                  t \in GlobalChat /\ turn[t] = "update" => Mutant("GlobalChatDoesNotRetry")
-           /\ turn' = [t \in Subscribers |-> IF t \in interrupted THEN "idle" ELSE turn[t]]
-           /\ dropped' = (dropped \/ \E t \in interrupted : t \in GlobalChat /\ turn[t] = "update")
+           turn' = [t \in Subscribers |-> IF t \in interrupted THEN "idle" ELSE turn[t]]
     /\ unsaved' = [t \in Subscribers |-> 0]
     /\ tracked' = {}
     /\ count' = IF Mutant("RestartForgetsCount") THEN [t \in Subscribers |-> 0] ELSE count
@@ -320,6 +315,4 @@ SettledEndsAtNextEvent == ~keptSettled
 MessageLetsItTryAgain == \A t \in Subscribers : Idle(t) => Count(t) <= streak[t]
 
 CommentLetsItTryAgain == \A t \in Subscribers : CommentWaits(t) => Count(t) = 0
-
-GlobalChatUpdatesSurviveRestart == ~dropped
 ==============================================================================

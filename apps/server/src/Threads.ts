@@ -1051,9 +1051,7 @@ export class Threads extends Context.Service<
               Effect.andThen(
                 transcripts.createThread(
                   id,
-                  purposed.firstTurn === null
-                    ? null
-                    : { ...purposed.firstTurn, feedback: [], redelivers: false },
+                  purposed.firstTurn === null ? null : { ...purposed.firstTurn, feedback: [] },
                   save,
                   publish,
                 ),

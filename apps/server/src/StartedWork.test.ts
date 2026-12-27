@@ -7,12 +7,15 @@ import {
   createdIn,
   glassCall,
   globalTurns,
+  lastSettled,
   sendGlobal,
   settled,
   startedWorkTold,
   thisDevice,
   threadsFixture,
 } from "../test/threadsFixture"
+import { watchUnseenTurns } from "../test/standings"
+import { until } from "../test/until"
 import { connectMcp, decodeStructured } from "../test/mcpClient"
 import { PI_CLIENT_NAME } from "./agentHost/piGlassTools"
 import { GlobalChatCaller } from "./mcp/McpCredentials"
@@ -69,20 +72,20 @@ it.live(
     }),
 )
 
-it.live("follows a Lead the Global chat messaged only until the Lead replies", () =>
+it.live("follows a Lead a Thread messaged only until the Lead replies", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
     const lead = yield* f.startLead("The greeting.")
 
-    yield* sendGlobal(
-      f.client,
+    const thread = yield* f.start(
       glassCall("send_thread_message", { threadId: lead.id, message: "Where do you stand?" }),
     )
-    yield* f.transcript(lead.id, settled(1))
-    const [, update] = yield* globalTurns(f.client, settled(2))
 
-    yield* sendGlobal(f.client, glassCall("list_subscriptions", {}))
-    const [, , listed] = yield* globalTurns(f.client, callsSettled(2))
+    yield* f.transcript(lead.id, settled(1))
+    const [, update] = yield* f.transcript(thread.id, settled(2))
+
+    yield* f.send(thread.id, glassCall("list_subscriptions", {}))
+    const [, , listed] = yield* f.transcript(thread.id, callsSettled(2))
 
     assert.deepStrictEqual(
       startedWorkTold([update!]).map(({ event }) => event._tag),
@@ -90,4 +93,31 @@ it.live("follows a Lead the Global chat messaged only until the Lead replies", (
     )
     assert.deepStrictEqual(JSON.parse(calledBy(listed).text), { subscriptions: [] })
   }),
+)
+
+it.live(
+  "doesn't tell the Global chat when a Thread it started finishes, and leaves it unseen",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
+
+      yield* sendGlobal(f.client, glassCall("create_thread", thisDevice("hold:reply")))
+      const created = createdIn((yield* globalTurns(f.client, settled(1)))[0])
+
+      yield* f.release("reply")
+      yield* until(watchUnseenTurns(f.client), (unseen) =>
+        unseen.some(({ threadId }) => threadId === created.id),
+      )
+
+      yield* sendGlobal(f.client, "What now?")
+      const turns = yield* globalTurns(f.client, lastSettled("What now?"))
+      const { client, globalChat } = yield* f.restartBackend
+
+      assert.lengthOf(turns, 2)
+      assert.deepStrictEqual(
+        yield* until(client.WatchSubscriptions({ subscriber: globalChat.id })),
+        [],
+      )
+    }),
 )

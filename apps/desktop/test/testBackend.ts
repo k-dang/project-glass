@@ -22,7 +22,6 @@ export {
   seedAgentReview,
   seedFailedRemoval,
   seedFollowedRepositories,
-  seedGlobalChat,
   seedGlobalChatSession,
   seedLeadNotes,
   seedReport,

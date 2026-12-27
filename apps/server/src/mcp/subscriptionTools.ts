@@ -11,17 +11,26 @@ import {
   ScheduleSubject,
   Subscription,
 } from "@glass/contracts"
-import { Context, Cron, DateTime, Duration, Effect, Match, Option, Result, Schema } from "effect"
+import {
+  Context,
+  Cron,
+  DateTime,
+  Duration,
+  Effect,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+} from "effect"
 import { randomUUID } from "node:crypto"
 import { localTime } from "../localTime"
 import { cronComesTooSoon, parseCron, SHORTEST_GAP, SKIPPED_AFTER } from "../scheduleTimes"
 import { Tool, Toolkit } from "effect/ai"
 import { GitHubSource } from "../GitHubSource"
 import { Subscriptions } from "../Subscriptions"
-import { Transcripts } from "../Transcripts"
 import { acting, explained, GlassToolFailure, readOnly } from "./glassTools"
 import { McpCaller } from "./McpCredentials"
-import { forThreadsAndTheGlobalChat } from "./toolAudience"
+import { forThreads } from "./toolAudience"
 
 const MAX_NOTE_CHARS = 2_000
 
@@ -34,7 +43,7 @@ const kindList = PullRequestEventKind.literals
   .join(", ")
 
 const Subscribe = Tool.make("subscribe", {
-  description: `Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. In a Thread, also use it when work you were asked to do on the Thread's own PR still waits on its checks or review feedback. Otherwise don't subscribe. From other people and bots, Glass tells you only about Review threads and requested changes, not approvals, review summaries or ordinary PR comments. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.`,
+  description: `Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Also use it when work you were asked to do on your own PR still waits on its checks or review feedback. Otherwise don't subscribe. From other people and bots, Glass tells you only about Review threads and requested changes, not approvals, review summaries or ordinary PR comments. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.`,
   parameters: Schema.Struct({
     subject: PullRequestSubject.annotate({
       description:
@@ -57,7 +66,7 @@ const Subscribe = Tool.make("subscribe", {
     standing: Schema.NullOr(Schema.Array(Event)),
   }),
   failure: GlassToolFailure,
-}).annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
+}).annotateMerge(acting.pipe(Context.merge(forThreads)))
 
 const LocalDateTime = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/),
@@ -111,14 +120,14 @@ const Schedule = Tool.make("schedule", {
   }),
   success: Schema.Struct({ subscription: AgentSubscription }),
   failure: GlassToolFailure,
-}).annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
+}).annotateMerge(acting.pipe(Context.merge(forThreads)))
 
 const ListSubscriptions = Tool.make("list_subscriptions", {
   description:
     "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and its note. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
   success: Schema.Struct({ subscriptions: Schema.Array(AgentSubscription) }),
   failure: GlassToolFailure,
-}).annotateMerge(readOnly.pipe(Context.merge(forThreadsAndTheGlobalChat)))
+}).annotateMerge(readOnly.pipe(Context.merge(forThreads)))
 
 const EndSubscription = Tool.make("end_subscription", {
   description:
@@ -130,7 +139,7 @@ const EndSubscription = Tool.make("end_subscription", {
   }),
   success: Schema.Struct({ ended: Schema.Literal(true) }),
   failure: GlassToolFailure,
-}).annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
+}).annotateMerge(acting.pipe(Context.merge(forThreads)))
 
 export const SubscriptionTools = Toolkit.make(
   Subscribe,
@@ -204,41 +213,25 @@ export const SubscriptionToolHandlers = SubscriptionTools.toLayer(
   Effect.gen(function* () {
     const subscriptions = yield* Subscriptions
     const gitHub = yield* GitHubSource
-    const transcripts = yield* Transcripts
 
     const calling = McpCaller.current.pipe(
       Effect.flatMap((caller) =>
-        Match.value(caller).pipe(
-          Match.tagsExhaustive({
-            Thread: ({ threadId, turnId }) =>
-              Effect.succeed({ subscriber: threadId, askedIn: { threadId, turnId } }),
-            GlobalChat: ({ globalChatId, sessionId }) =>
-              transcripts.runningTurn(sessionId).pipe(
-                Effect.mapError(explained),
-                Effect.map((turnId) => ({
-                  subscriber: globalChatId,
-                  askedIn: { threadId: sessionId, turnId },
-                })),
-              ),
-            OutsideAgent: () =>
-              Effect.fail(
-                new GlassToolFailure({
-                  message: "Only a Thread's agent and the Global chat have Subscriptions.",
-                }),
-              ),
-          }),
-        ),
+        Predicate.isTagged(caller, "Thread")
+          ? Effect.succeed(caller)
+          : Effect.fail(
+              new GlassToolFailure({ message: "Only a Thread's agent has Subscriptions." }),
+            ),
       ),
     )
 
     return SubscriptionTools.of({
       schedule: ({ note, when: given }) =>
         Effect.gen(function* () {
-          const { subscriber, askedIn } = yield* calling
+          const asking = yield* calling
           const when = yield* scheduleWhen(given)
 
           const subscription = yield* subscriptions
-            .subscribe(subscriber, askedIn, {
+            .subscribe(asking, {
               subject: Effect.succeed(ScheduleSubject.make({ id: randomUUID(), when })),
               kinds: scheduleEventKinds,
               note,
@@ -249,9 +242,9 @@ export const SubscriptionToolHandlers = SubscriptionTools.toLayer(
         }),
       subscribe: ({ subject, kinds, note }) =>
         calling.pipe(
-          Effect.flatMap(({ subscriber, askedIn }) =>
+          Effect.flatMap((asking) =>
             subscriptions
-              .subscribe(subscriber, askedIn, {
+              .subscribe(asking, {
                 subject: gitHub.subject(subject.pullRequest),
                 kinds: kinds ?? defaultSubscriptionKinds,
                 note,
@@ -266,17 +259,17 @@ export const SubscriptionToolHandlers = SubscriptionTools.toLayer(
         ),
       list_subscriptions: () =>
         calling.pipe(
-          Effect.flatMap(({ subscriber }) =>
-            subscriptions.list(subscriber).pipe(Effect.mapError(explained)),
+          Effect.flatMap(({ threadId }) =>
+            subscriptions.list(threadId).pipe(Effect.mapError(explained)),
           ),
           Effect.map((listed) => ({ subscriptions: listed.map(forAgent) })),
         ),
       end_subscription: ({ subscriptionId }) =>
         Effect.gen(function* () {
-          const { subscriber } = yield* calling
+          const { threadId } = yield* calling
 
           const ended = yield* subscriptions
-            .end(subscriber, subscriptionId)
+            .end(threadId, subscriptionId)
             .pipe(Effect.mapError(explained))
 
           if (!ended)

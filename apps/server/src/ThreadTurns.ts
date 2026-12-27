@@ -89,18 +89,14 @@ export interface Served {
   }>
 }
 
-export type Delivery = "dispatched" | "superseded" | "failed" | "pending"
+export type Delivery = "dispatched" | "superseded" | "failed"
 
 export type StartIdle = (
   turn: IdleTurn,
   record: (turnId: string) => Effect.Effect<void, ThreadError>,
 ) => Effect.Effect<void, ThreadError>
 
-export type IdleWork<E> = (
-  start: StartIdle,
-  threadId: string,
-  owed: OwedWork,
-) => Effect.Effect<void, E>
+export type IdleWork<E> = (start: StartIdle, owed: OwedWork) => Effect.Effect<void, E>
 
 type StartedMessage = Pick<Turn, "message" | "images" | "context" | "feedback">
 
@@ -196,7 +192,6 @@ export class ThreadTurns extends Context.Service<
       const toDos = yield* ToDos
       const scope = yield* Scope.Scope
       const withThread = threadLock.exclusive
-      const handOvers = new Map<string, object>()
 
       const delivered = Effect.fnUntraced(function* <Context extends TurnContext>(
         threadId: string,
@@ -253,34 +248,13 @@ export class ThreadTurns extends Context.Service<
         }
       })
 
-      const failTurn = (threadId: string, turnId: string, reason: string) =>
-        transcripts.advance(threadId, turnId, { type: "refused", reason }).pipe(
-          Effect.catch((cause) => warn("Couldn't fail an undelivered Turn", cause)),
-          Effect.as("failed" as const satisfies Delivery),
-        )
-
-      const settleUndelivered = (
-        thread: ClaimedThread,
-        turnId: string,
-        error: HostCallError,
-        event: TurnEvent,
-        handedOver: boolean,
-      ) =>
+      const settleUndelivered = (threadId: string, turnId: string, event: TurnEvent) =>
         Effect.gen(function* () {
-          const change = yield* transcripts.advance(thread.id, turnId, event)
+          const change = yield* transcripts.advance(threadId, turnId, event)
 
-          if (
-            change === null ||
-            change.before.phase === "ended" ||
-            (handedOver && change.before.phase === "sent")
-          )
-            return "superseded" as const satisfies Delivery
-
-          if (change.after.phase === "ended") return "failed" as const satisfies Delivery
-
-          yield* transcripts.setStatus(thread.id, hostFailure(error))
-
-          return "pending" as const satisfies Delivery
+          return change === null || change.before.phase === "ended"
+            ? ("superseded" as const satisfies Delivery)
+            : ("failed" as const satisfies Delivery)
         }).pipe(
           Effect.catch((cause) =>
             warn("Couldn't settle an undelivered Turn", cause).pipe(
@@ -293,17 +267,9 @@ export class ThreadTurns extends Context.Service<
         Effect.gen(function* () {
           const threadId = thread.id
 
-          const handOver = {}
-
           const handed = yield* withThread(
             threadId,
-            transcripts.advance(threadId, turnId, { type: "handOver" }).pipe(
-              Effect.tap((change) =>
-                Effect.sync(() => {
-                  if (change?.before.phase === "sent") handOvers.set(turnId, handOver)
-                }),
-              ),
-            ),
+            transcripts.advance(threadId, turnId, { type: "handOver" }),
           )
 
           if (handed?.before.phase !== "sent") return "superseded" as const satisfies Delivery
@@ -318,23 +284,15 @@ export class ThreadTurns extends Context.Service<
           return yield* withThread(
             threadId,
             Effect.gen(function* () {
-              const current = handOvers.get(turnId) === handOver
+              if (started !== "accepted")
+                return yield* settleUndelivered(threadId, turnId, startFailure(started)).pipe(
+                  Effect.tap(() => stopOn(client, threadId, turnId)),
+                )
 
-              if (current) handOvers.delete(turnId)
-
-              if (current && started !== "accepted")
-                return yield* settleUndelivered(
-                  thread,
-                  turnId,
-                  started,
-                  startFailure(started),
-                  true,
-                ).pipe(Effect.tap(() => stopOn(client, threadId, turnId)))
-
-              if (current && (yield* transcripts.runningTurn(threadId)) === turnId)
+              if ((yield* transcripts.runningTurn(threadId)) === turnId)
                 return "dispatched" as const satisfies Delivery
 
-              if (started === "accepted") yield* stopOn(client, threadId, turnId)
+              yield* stopOn(client, threadId, turnId)
 
               return "superseded" as const satisfies Delivery
             }),
@@ -343,9 +301,7 @@ export class ThreadTurns extends Context.Service<
 
       const deliver = (thread: ClaimedThread, turnId: string, sent: StartedMessage) => {
         const failed = (error: HostCallError) =>
-          Effect.yieldNow.pipe(
-            Effect.andThen(settleUndelivered(thread, turnId, error, refused(error), false)),
-          )
+          Effect.yieldNow.pipe(Effect.andThen(settleUndelivered(thread.id, turnId, refused(error))))
 
         const start = (client: ThreadHost, failedSetup: FailedSetup | null) =>
           // WARNING: Read this before ensureStarted copies the session. A Turn that ends between the two would otherwise be in neither.
@@ -405,7 +361,9 @@ export class ThreadTurns extends Context.Service<
                   ),
               }),
             ),
-            Effect.catch((error) => failTurn(threadId, turnId, error.message)),
+            Effect.catch((error) =>
+              settleUndelivered(threadId, turnId, { type: "refused", reason: error.message }),
+            ),
           )
 
         const started = yield* transcripts.subscribeStarted.pipe(Scope.provide(scope))
@@ -638,7 +596,6 @@ export class ThreadTurns extends Context.Service<
 
               yield* effect(
                 (turn, record) => transcripts.startIfIdle(threadId, turn, record, aheadOfQueued),
-                threadId,
                 owed,
               )
             }),

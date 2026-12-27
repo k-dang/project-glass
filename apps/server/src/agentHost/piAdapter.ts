@@ -11,7 +11,6 @@ import {
   AgentStatusesChanged,
   type RequestPart,
   SUGGEST_DRAFT_TOOL,
-  type TurnMessage,
   withContextOf,
 } from "@glass/contracts"
 import {
@@ -49,7 +48,6 @@ import {
   type PiEvent,
 } from "./piRpc"
 import {
-  beginTurn,
   Command,
   type Dialog,
   dialogQuestion,
@@ -89,7 +87,6 @@ import { SUBMIT_REVIEW_TOOL } from "./reviewTools"
 import { parsePiModelId, piModelId } from "../piModelId"
 import { permissionRequest } from "./toolCalls"
 import { runTurns } from "./turnLoop"
-import { redelivery, SessionEntries } from "./piRedelivery"
 import piReviewToolsSource from "virtual:pi-review-tools"
 import { warn } from "../diagnosticLog"
 
@@ -239,7 +236,6 @@ interface PiSetup {
     PlatformError.PlatformError,
     FileSystem.FileSystem
   >
-  readonly retriesUpdates: boolean
   readonly copy: SessionCopy | undefined
 }
 
@@ -300,9 +296,6 @@ export const piAdapter = (command: string) =>
       { folder, thread, report, turnChanged, workingChanged }: SessionStart,
       setup: PiSetup,
     ) {
-      const retriesDelivery = ({ context }: TurnMessage) =>
-        setup.retriesUpdates && Predicate.isTagged(context, "Update")
-
       const scope = yield* Scope.Scope
 
       const { flags, env, gateToken } = yield* setup.launch.pipe(
@@ -409,7 +402,6 @@ export const piAdapter = (command: string) =>
         harness: "pi",
         machine: {
           ...machine,
-          begin: (turnId, sent, at) => beginTurn(turnId, sent, at, retriesDelivery(sent)),
           get exitInput() {
             return Input.Exited({ lastError })
           },
@@ -514,47 +506,6 @@ export const piAdapter = (command: string) =>
         )
       })
 
-      const startRedelivered = Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
-        const delivery = yield* rpc.request({ type: "get_entries" }, SessionEntries).pipe(
-          Effect.map((session) => redelivery(turnId, sent.prompt, session)),
-          Effect.tapError((error) =>
-            warn("Couldn't recover what pi was sent before Glass restarted", error),
-          ),
-          Effect.mapError(
-            () =>
-              new HostThreadError({
-                message:
-                  "Couldn't recover what pi was sent before Glass restarted. Restart Glass to try again.",
-              }),
-          ),
-        )
-
-        yield* turns.begin(turnId, withContextOf(sent))
-
-        for (const event of delivery.events) yield* Queue.offer(inbox, Input.Event({ event }))
-
-        if (delivery.state === "completed") {
-          yield* Queue.offer(inbox, Input.Idle({ idle: true, generation: 0 }))
-
-          return
-        }
-
-        const { disposition } = yield* rpc
-          .request(piMessage("prompt", { ...sent, prompt: delivery.prompt }), PromptAccepted)
-          .pipe(
-            Effect.tapError(() => Queue.offer(inbox, Input.Refused({ turnId }))),
-            Effect.tapError((error) => warn("Couldn't confirm pi got the Turn again", error)),
-            Effect.mapError(
-              () =>
-                new HostThreadError({
-                  message: "Couldn't confirm pi got the Turn again. Restart Glass to try again.",
-                }),
-            ),
-          )
-
-        yield* Queue.offer(inbox, Input.Accepted({ turnId, handled: disposition === "handled" }))
-      })
-
       const choose = Effect.fnUntraced(function* ({ model, effort }: TurnSettings) {
         const target = model === null ? startingModel : parsePiModelId(model)
 
@@ -592,8 +543,7 @@ export const piAdapter = (command: string) =>
 
           applied = settings
         }),
-        startTurn: (turnId, sent) =>
-          retriesDelivery(sent) ? startRedelivered(turnId, sent) : startMessage(turnId, sent),
+        startTurn: startMessage,
         answer: dialogs.answerWhile(turns.isRunning),
         steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
           const steer = { ...sent, id: randomUUID() }
@@ -656,21 +606,18 @@ export const piAdapter = (command: string) =>
       start: (options) =>
         startSession(options, {
           launch: threadFlags(options.tools, options.skills, options.instructions),
-          retriesUpdates: false,
           copy: options.copy,
         }),
 
       startReview: (options) =>
         startSession(options, {
           launch: reviewFlags(options.review),
-          retriesUpdates: false,
           copy: undefined,
         }),
 
       startGlobalChat: (options) =>
         startSession(options, {
           launch: globalChatFlags(options.tools),
-          retriesUpdates: true,
           copy: undefined,
         }),
     } satisfies PiHarnessAdapter

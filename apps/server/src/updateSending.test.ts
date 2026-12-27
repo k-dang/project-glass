@@ -22,7 +22,6 @@ import { until } from "../test/until"
 import { randomUUID } from "node:crypto"
 import { EventLog } from "./EventLog"
 import { recorded } from "./gitHubEvents"
-import { GlobalChat } from "./GlobalChat"
 import { Subscriptions } from "./Subscriptions"
 import { Threads } from "./Threads"
 import { ThreadStandings } from "./ThreadStandings"
@@ -31,23 +30,11 @@ import { ToDos } from "./ToDos"
 import { Transcripts } from "./Transcripts"
 import { Updates } from "./Updates"
 
-const SESSION = "session"
-
 const settled = new Set<string>()
 
 const services = Updates.pipe(
   Layer.provide(
-    Layer.unwrap(
-      Effect.map(ThreadTurns, ({ whenIdle }) =>
-        Layer.merge(
-          Layer.mock(Threads)({ whenIdle }),
-          Layer.mock(GlobalChat)({
-            id: "global-chat",
-            whenIdle: (effect) => whenIdle(SESSION, effect),
-          }),
-        ),
-      ),
-    ),
+    Layer.unwrap(Effect.map(ThreadTurns, ({ whenIdle }) => Layer.mock(Threads)({ whenIdle }))),
   ),
   Layer.provide(
     Layer.mock(ThreadStandings)({
@@ -119,7 +106,6 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
     const [first] = yield* turns(threadId)
 
     return yield* subscriptions.subscribe(
-      threadId,
       { threadId, turnId: first!.id },
       {
         subject: Effect.succeed(PullRequestSubject.make({ pullRequest: greeter(number) })),
@@ -194,6 +180,7 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
         `Glass to wake ${threadId}`,
       ).pipe(Effect.map((all) => all.at(-1)!)),
     considered,
+    owedSubscribers: transcripts.owedSubscribers,
     watched,
     told: toldIn,
     subscribedThread: Effect.fnUntraced(function* (
@@ -743,29 +730,23 @@ it.effect("tells a Settled Thread only the PR's end again, and nothing once sett
   }),
 )
 
-it.effect(
-  "tells the Global chat an Update its busy agent refused again after the user starts fresh",
-  () =>
-    Effect.gen(function* () {
-      const database = yield* databaseWithAThread
-      const sql = yield* SqlClient.SqlClient.pipe(Effect.provide(database))
-      yield* sql`INSERT INTO global_chat ${sql.insert({ id: "global-chat", model: null, effort: null })}`
-      yield* sql`INSERT INTO global_chat_session ${sql.insert([
-        { id: "ended", started_at: "2026-11-20", ended_at: "2026-11-21" },
-        { id: SESSION, started_at: "2026-11-21", ended_at: null },
-      ])}`
+it.effect("doesn't send the Global chat an Update again that it never got", () =>
+  Effect.gen(function* () {
+    const database = yield* databaseWithAThread
+    const sql = yield* SqlClient.SqlClient.pipe(Effect.provide(database))
 
-      const s = yield* sendingOn(database)
-      yield* s.subscribedThread("thread", [[7, "PullRequestMerged"]])
-      yield* s.record(mergedPullRequest(7))
-      yield* s.updateStarted("thread")
-      yield* s.refuseAsBusy("thread")
-      yield* sql`UPDATE thread_turn SET thread_id = 'ended' WHERE thread_id = 'thread'`
+    const s = yield* sendingOn(database)
+    yield* s.subscribedThread("thread", [[7, "PullRequestMerged"]])
+    yield* s.record(mergedPullRequest(7))
+    yield* s.updateStarted("thread")
+    yield* s.refuseAsBusy("thread")
+    const owed = yield* s.owedSubscribers
 
-      yield* s.send(SESSION, "Good morning")
-      yield* s.endTurn(SESSION)
-      const again = (yield* s.updateStarted(SESSION)).at(-1)!
+    yield* sql`INSERT INTO global_chat ${sql.insert({ id: "global-chat", model: null, effort: null })}`
+    yield* sql`INSERT INTO global_chat_session ${sql.insert({ id: "session", started_at: "2026-11-20", ended_at: null })}`
+    yield* sql`UPDATE thread_turn SET thread_id = 'session' WHERE thread_id = 'thread'`
 
-      assert.deepStrictEqual(told(again), [["PR 7", mergedPullRequest(7)]])
-    }),
+    assert.deepStrictEqual(owed, ["thread"])
+    assert.deepStrictEqual(yield* s.owedSubscribers, [])
+  }),
 )

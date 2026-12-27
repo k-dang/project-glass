@@ -1,6 +1,5 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
-import type { ListedSchedule, ScheduleSubscriber } from "@glass/contracts"
-import { Match } from "effect"
+import type { ListedSchedule } from "@glass/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { useContext } from "react"
 import { Button } from "@/components/ui/button"
@@ -12,9 +11,6 @@ import { SettingsSection } from "./SettingsSection"
 import { endSubscription } from "./threadsArea"
 
 const schedulesAtom = watchBackend((backend) => backend.WatchSchedules())
-
-const subscriberName = (subscriber: ScheduleSubscriber) =>
-  Match.valueTags(subscriber, { Thread: ({ name }) => name, GlobalChat: () => "Global chat" })
 
 function ScheduleRow({ schedule }: { schedule: ListedSchedule }) {
   const registry = useContext(RegistryContext)
@@ -30,7 +26,7 @@ function ScheduleRow({ schedule }: { schedule: ListedSchedule }) {
       <span className="min-w-0">
         <span className="block truncate">{label}</span>
         <span className="mt-1 block text-muted-foreground">
-          {[subscriberName(schedule.subscriber), ...details].join(" · ")}
+          {[schedule.thread.name, ...details].join(" · ")}
         </span>
       </span>
       <Button
@@ -40,7 +36,7 @@ function ScheduleRow({ schedule }: { schedule: ListedSchedule }) {
         onClick={() =>
           void endSubscription(
             registry,
-            { subscriber: schedule.subscriber.id, subscriptionId: schedule.id },
+            { subscriber: schedule.thread.id, subscriptionId: schedule.id },
             fullName,
           )
         }
@@ -57,7 +53,7 @@ export function SchedulesSettings() {
   return (
     <SettingsSection
       title="Schedules"
-      description="The set times a Thread's agent or the Global chat added for itself, each with a note on what to do then. Ending one cancels it."
+      description="The set times a Thread's agent added for itself, each with a note on what to do then. Ending one cancels it."
     >
       {AsyncResult.builder(schedules)
         .onInitial(() => (

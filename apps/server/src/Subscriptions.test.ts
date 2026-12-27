@@ -294,14 +294,14 @@ it.effect("refuses a Subscription asked for by a Turn Glass has no record of", (
     const { subscriptions, usersTurn } = yield* storeInAUsersTurn
 
     const unheardOf = yield* subscriptions
-      .subscribe("thread", askedIn("a-turn-the-journal-has-not-brought"), greeterSeven)
+      .subscribe(askedIn("a-turn-the-journal-has-not-brought"), greeterSeven)
       .pipe(Effect.flip)
 
     const betweenTurns = yield* subscriptions
-      .subscribe("thread", askedIn(null), greeterSeven)
+      .subscribe(askedIn(null), greeterSeven)
       .pipe(Effect.flip)
 
-    const asked = yield* subscriptions.subscribe("thread", askedIn(usersTurn), greeterSeven)
+    const asked = yield* subscriptions.subscribe(askedIn(usersTurn), greeterSeven)
 
     assert.strictEqual(unheardOf.message, refusal.text)
     assert.strictEqual(betweenTurns.message, refusal.text)
@@ -312,7 +312,7 @@ it.effect("refuses a Subscription asked for by a Turn Glass has no record of", (
 it.effect("refuses to record an Update for a Subscription the user has ended", () =>
   Effect.gen(function* () {
     const { subscriptions, usersTurn } = yield* storeInAUsersTurn
-    const { id } = yield* subscriptions.subscribe("thread", askedIn(usersTurn), greeterSeven)
+    const { id } = yield* subscriptions.subscribe(askedIn(usersTurn), greeterSeven)
 
     const delivered = [
       {
@@ -339,7 +339,7 @@ it.effect("refuses to record an Update for a Subscription the user has ended", (
 it.effect("tells a Subscription made again only the Events from then on", () =>
   Effect.gen(function* () {
     const { subscriptions, eventLog, usersTurn } = yield* storeInAUsersTurn
-    yield* subscriptions.subscribe("thread", askedIn(usersTurn), greeterSeven)
+    yield* subscriptions.subscribe(askedIn(usersTurn), greeterSeven)
 
     yield* eventLog.record("github", [
       {
@@ -350,7 +350,7 @@ it.effect("tells a Subscription made again only the Events from then on", () =>
         }),
       },
     ])
-    yield* subscriptions.subscribe("thread", askedIn(usersTurn), { ...greeterSeven, note: "Again" })
+    yield* subscriptions.subscribe(askedIn(usersTurn), { ...greeterSeven, note: "Again" })
 
     const [again] = yield* subscriptions.states("thread")
 
@@ -400,7 +400,7 @@ it.effect(
       const lead = ThreadSubject.make({ threadId: "lead" })
 
       const followAt = (since: DateTime.Utc) =>
-        subscriptions.follow("global-chat", {
+        subscriptions.follow("asker", {
           subject: lead,
           kinds: ["ThreadFinished"],
           note: "",
@@ -410,18 +410,18 @@ it.effect(
 
       const first = yield* DateTime.now
       yield* followAt(first)
-      const [once] = yield* subscriptions.states("global-chat")
+      const [once] = yield* subscriptions.states("asker")
       yield* TestClock.adjust("1 minute")
       const second = yield* DateTime.now
       yield* followAt(second)
-      yield* subscriptions.follow("global-chat", {
+      yield* subscriptions.follow("asker", {
         subject: ThreadSubject.make({ threadId: "worker" }),
         kinds: ["ThreadFinished"],
         note: "",
         since: second,
       })
 
-      const [again, worker] = yield* subscriptions.states("global-chat")
+      const [again, worker] = yield* subscriptions.states("asker")
 
       assert.deepStrictEqual(once?.replyAfter, first)
       assert.deepStrictEqual(again?.replyAfter, second)

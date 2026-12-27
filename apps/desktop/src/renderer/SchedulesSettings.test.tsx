@@ -4,8 +4,8 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect } from "effect"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 import { SchedulesSettings } from "./SchedulesSettings"
-import { thread } from "../../test/thread"
-import { seedGlobalChat, seedSubscriptions, seedThreads } from "../../test/testBackend"
+import { otherThread, thread } from "../../test/thread"
+import { seedSubscriptions, seedThreads } from "../../test/testBackend"
 import { renderWithBackend } from "../../test/app"
 
 afterEach(cleanup)
@@ -13,8 +13,6 @@ afterEach(cleanup)
 beforeEach(() => {
   vi.stubEnv("TZ", "America/Los_Angeles")
 })
-
-const globalChat = "global-chat"
 
 const schedule = (id: string, subscriber: string, note: string, at: string) =>
   new Subscription({
@@ -34,8 +32,7 @@ const created = DateTime.makeUnsafe("2026-11-01T00:00:00.000Z")
 const mountSettings = () =>
   renderWithBackend(<SchedulesSettings />, {
     seed: Effect.gen(function* () {
-      yield* seedThreads([thread])
-      yield* seedGlobalChat(globalChat)
+      yield* seedThreads([thread, otherThread])
       yield* seedSubscriptions(
         [
           schedule(
@@ -44,7 +41,7 @@ const mountSettings = () =>
             "Check whether CI is through\nThen tell me what failed",
             "2094-11-28T17:20:00Z",
           ),
-          schedule("prs", globalChat, "Go through my open PRs", "2094-11-29T17:00:00Z"),
+          schedule("prs", otherThread.id, "Go through my open PRs", "2094-11-29T17:00:00Z"),
         ],
         { createdAt: created, dueAfter: created },
       )
@@ -56,16 +53,16 @@ const shownSchedules = async () =>
     .getAllByRole("listitem")
     .map((item) => item.textContent)
 
-it("lists every Schedule with its note's first line, its subscriber, and when it is next due", async () => {
+it("lists every Schedule with its note's first line, its Thread, and when it is next due", async () => {
   mountSettings()
 
   expect(await shownSchedules()).toEqual([
     expect.stringMatching(/^Check whether CI is throughagent\/swift-otter · Due Nov 28, 9:20\b/),
-    expect.stringMatching(/^Go through my open PRsGlobal chat · Due Nov 29, 9:00\b/),
+    expect.stringMatching(/^Go through my open PRsagent\/calm-heron · Due Nov 29, 9:00\b/),
   ])
 })
 
-it("ends a Schedule from Settings, given its subscriber", async () => {
+it("ends a Schedule from Settings", async () => {
   const { user } = mountSettings()
 
   await user.click(
