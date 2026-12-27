@@ -2,6 +2,7 @@ import type { ToDo } from "./toDo"
 
 export interface Quote {
   readonly threadId: string
+  // WARNING: This is the id of any Turn in the transcript row that holds the reply, not always of the Turn that wrote it.
   readonly turnId: string
   readonly before: string
   readonly text: string
@@ -9,10 +10,11 @@ export interface Quote {
   readonly comment: string
 }
 
-export type Mentioned =
+export type Mention =
   | ({ readonly kind: "toDo" } & Pick<ToDo, "id" | "title">)
   | { readonly kind: "file"; readonly path: string }
-  | ({ readonly kind: "quote" } & Quote)
+
+export type Mentioned = Mention | ({ readonly kind: "quote" } & Quote)
 
 const MENTION = /\[([^[\]\n]+)\]\(glass:\/\/(to-do|file|quote)\/([^\s()]+)\)/g
 
@@ -100,7 +102,7 @@ export const mentionLink = (mentioned: Mentioned) => {
 export const replaceMentions = (text: string, write: (mentioned: Mentioned) => string) =>
   mapMentions(text, { text: (piece) => piece, mention: write }).join("")
 
-export const pointedAt = (mentioned: Exclude<Mentioned, { readonly kind: "quote" }>) =>
+export const pointedAt = (mentioned: Mention) =>
   mentioned.kind === "toDo"
     ? `To-do ${mentioned.id} ("${mentioned.title}")`
     : `the file \`${mentioned.path}\``

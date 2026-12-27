@@ -45,7 +45,6 @@ import { copiedText, useMentionSource } from "./Mentions"
 import { ComposerPicker } from "./composerPicker"
 import { type Problem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
-import { SendMessage } from "./QuoteChip"
 
 export const Attachment = memo(function Attachment(props: {
   images: ReadonlyArray<Image>
@@ -255,6 +254,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
     if (blocked || (sent.message.trim() === "" && !props.allowEmpty)) return
 
     setComposed(() => nothingUnsent)
+    // WARNING: Clear the editor here too. A quote inserted and sent in one step leaves composed.message at "", so the effect that syncs the editor never runs.
     showMessage(editor, nothingUnsent.message)
 
     if (!(await deliver(sent, to))) setComposed((current) => putBack(sent, current))
@@ -269,6 +269,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
     if (composerKey === undefined) return undefined
 
     const mounted = {
+      element: editor.view.dom,
       insert: (link: string) => {
         const { to } = editor.state.selection
         insertChip(editor, { from: to, to }, link)
@@ -457,9 +458,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                     <ImageViewer controller={viewer} />
                   </InputGroupAddon>
                 )}
-                <SendMessage value={send}>
-                  <EditorContent editor={editor} className="w-full min-w-0" />
-                </SendMessage>
+                <EditorContent editor={editor} className="w-full min-w-0" />
                 <InputGroupAddon align="block-end" className="min-w-0 items-end gap-1">
                   {!props.textOnly && (
                     <>

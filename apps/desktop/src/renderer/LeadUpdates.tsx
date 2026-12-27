@@ -157,7 +157,7 @@ type BackgroundTurn = CompletedUpdate & {
   steps: readonly TurnPart[]
 }
 
-type Row =
+export type Row =
   | { chain: Chain }
   | { reply: ReplyTurn; lead: LeadThread }
   | { background: Arr.NonEmptyArray<BackgroundTurn>; lead: LeadThread }

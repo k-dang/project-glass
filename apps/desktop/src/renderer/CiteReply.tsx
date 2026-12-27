@@ -7,11 +7,15 @@ import { Popover, PopoverContent } from "@/components/ui/popover"
 import { mountedComposersAtom } from "./composer"
 import { InBackground } from "./inBackground"
 import { QuoteComment } from "./QuoteComment"
-import type { Passage } from "./replySelection"
+import { type Passage, surroundingsOf } from "./replySelection"
 import { type OfferedPassage, useReplySelection } from "./useReplySelection"
 import { useShortcuts } from "./useShortcuts"
 
-type Step = { readonly tag: "offered" } | { readonly tag: "commenting"; readonly draft: string }
+type Source = ReturnType<typeof surroundingsOf>
+
+type Step =
+  | { readonly tag: "offered" }
+  | { readonly tag: "commenting"; readonly draft: string; readonly source: Source }
 
 interface Citing extends OfferedPassage {
   readonly open: boolean
@@ -27,7 +31,8 @@ const offering = (offered: OfferedPassage, current: Citing | null): Citing =>
 
 const quoteOf = (
   threadId: string,
-  { turnId, before, text, after }: Passage,
+  { turnId, text }: Passage,
+  { before, after }: Source,
   comment: string,
 ): Quote => ({ threadId, turnId, before, text, after, comment })
 
@@ -55,7 +60,14 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
   }
 
   const comment = (draft: string) =>
-    setCiting((current) => current && { ...current, step: { tag: "commenting", draft } })
+    setCiting((current) => {
+      if (current === null) return null
+
+      const { step, passage } = current
+      const source = step.tag === "commenting" ? step.source : surroundingsOf(passage)
+
+      return { ...current, step: { tag: "commenting", draft, source } }
+    })
 
   useShortcuts(
     offered
@@ -91,9 +103,15 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
     return () => document.removeEventListener("keydown", onKeyDown, true)
   }, [offered, background])
 
-  const cite = (quote: Quote) => {
-    const composer = registry.get(mountedComposersAtom(props.threadId)).at(-1)
-    composer?.insert(mentionLink({ kind: "quote", ...quote }))
+  const messageBox = () => registry.get(mountedComposersAtom(props.threadId)).at(-1)
+
+  const cite = (text: string) => {
+    const composer = messageBox()
+
+    if (composer === undefined || citing?.step.tag !== "commenting") return undefined
+
+    const quote = quoteOf(props.threadId, citing.passage, citing.step.source, text)
+    composer.insert(mentionLink({ kind: "quote", ...quote }))
     close()
 
     return composer
@@ -119,11 +137,7 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
             sideOffset={6}
             collisionPadding={8}
             initialFocus="none"
-            finalFocus={() =>
-              root.current
-                ?.closest("[data-thread-chat]")
-                ?.querySelector<HTMLElement>("[data-slot=message-box] [role=textbox]")
-            }
+            finalFocus={() => messageBox()?.element}
             className={citing.step.tag === "offered" ? "w-auto p-1 select-none" : "w-80 p-3"}
           >
             {citing.step.tag === "offered" ? (
@@ -142,8 +156,8 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
                 draft={citing.step.draft}
                 onDraftChange={comment}
                 saveLabel="Add quote"
-                onSave={(text) => cite(quoteOf(props.threadId, citing.passage, text))}
-                onSend={(text) => cite(quoteOf(props.threadId, citing.passage, text))?.send()}
+                onSave={cite}
+                onSend={(text) => cite(text)?.send()}
                 onCancel={close}
               />
             )}

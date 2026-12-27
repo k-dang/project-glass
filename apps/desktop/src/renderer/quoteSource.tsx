@@ -1,7 +1,7 @@
 import { useAtomSet } from "@effect/atom-react"
 import type { Quote } from "@glass/contracts"
 import { Atom } from "effect/reactivity"
-import { useEffect, useEffectEvent } from "react"
+import { type RefObject, useEffect, useEffectEvent } from "react"
 import { useMessageScroller } from "@/components/ui/message-scroller"
 import { toast } from "@/components/ui/toast"
 import { findQuote } from "./replySelection"
@@ -62,27 +62,29 @@ const placeInView = (range: Range, viewport: Element) => {
 
 export function QuoteReveal(props: {
   quote: Quote
+  transcript: RefObject<HTMLElement | null>
   rowId: string | null
-  earlierTurns: number
+  canLoadMore: boolean
   onShowEarlier: () => void
 }) {
-  const { quote, rowId, onShowEarlier } = props
+  const { quote, transcript, rowId, canLoadMore, onShowEarlier } = props
   const seek = useAtomSet(soughtQuoteAtom(useThreadAtoms().composerKey))
   const { scrollToMessage } = useMessageScroller()
-  const canLoadMore = props.earlierTurns > 0
 
-  const finish = useEffectEvent((missing: string | null) => {
-    if (missing !== null) toast({ type: "warning", title: missing })
+  const giveUp = useEffectEvent((title: string) => {
+    toast({ type: "warning", title })
     seek(null)
   })
 
   useEffect(() => {
-    if (rowId === null) {
-      if (canLoadMore) onShowEarlier()
-      else finish("The reply this quote came from is no longer in this Thread")
+    if (rowId !== null) return
 
-      return undefined
-    }
+    if (canLoadMore) onShowEarlier()
+    else giveUp("The reply this quote came from is no longer in this Thread")
+  }, [rowId, canLoadMore, onShowEarlier])
+
+  useEffect(() => {
+    if (rowId === null) return undefined
 
     scrollToMessage(rowId)
 
@@ -94,11 +96,9 @@ export function QuoteReveal(props: {
     const step = () => {
       frames += 1
 
-      const row = Array.from(document.querySelectorAll<HTMLElement>("[data-message-id]")).find(
-        (element) => element.dataset.messageId === rowId && element.checkVisibility(),
-      )
+      const row = transcript.current?.querySelector(`[data-message-id="${CSS.escape(rowId)}"]`)
 
-      if (row !== undefined && range?.startContainer.isConnected !== true) {
+      if (row && range?.startContainer.isConnected !== true) {
         range = findQuote(row, quote)
 
         if (range !== null) openFoldsAround(range, row)
@@ -108,7 +108,7 @@ export function QuoteReveal(props: {
 
       if (range === null || !viewport) {
         if (frames < FRAMES_TO_RENDER) frame = requestAnimationFrame(step)
-        else finish("Couldn't find the quoted text in this reply")
+        else giveUp("Couldn't find the quoted text in this reply")
 
         return
       }
@@ -122,13 +122,14 @@ export function QuoteReveal(props: {
       }
 
       highlight(range)
-      finish(null)
+      // WARNING: Keep seeking while the highlight shows. A Thread just opened from its cached transcript soon gets its live one, which can drop the row and load it again.
+      setTimeout(() => seek((sought) => (sought === quote ? null : sought)), HIGHLIGHT_MS)
     }
 
     frame = requestAnimationFrame(step)
 
     return () => cancelAnimationFrame(frame)
-  }, [quote, rowId, canLoadMore, onShowEarlier, scrollToMessage])
+  }, [quote, transcript, rowId, scrollToMessage, seek])
 
   return null
 }

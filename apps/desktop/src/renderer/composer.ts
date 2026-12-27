@@ -14,6 +14,7 @@ export interface PersistedComposer {
 }
 
 interface MountedComposer {
+  readonly element: HTMLElement
   readonly insert: (link: string) => void
   readonly send: () => void
 }

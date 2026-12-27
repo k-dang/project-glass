@@ -47,6 +47,7 @@ import {
   LeadName,
   LeadReply,
   BackgroundUpdates,
+  type Row,
   transcriptRows,
 } from "./LeadUpdates"
 import { TurnHighlights } from "./HighlightCards"
@@ -89,7 +90,11 @@ export function Transcript(props: {
   const chains = chainsOf(sentTurn === undefined ? props.turns : [...props.turns, sentTurn])
   const rows = transcriptRows(chains, props.lead, backgroundCalls, isShown)
   const sought = useAtomValue(soughtQuoteAtom(useThreadAtoms().composerKey))
-  const soughtRow = sought && rows.find((row) => turnIdsOf(row).includes(sought.turnId))
+
+  const soughtRow =
+    sought && rows.find((row) => turnsOf(row).some(({ id }) => id === sought.turnId))
+
+  const section = useRef<HTMLElement>(null)
   const before = props.turns[0]?.id
   const { onShowEarlier } = props
 
@@ -118,12 +123,13 @@ export function Transcript(props: {
       {sought !== null && props.turns.length > 0 && !background && (
         <QuoteReveal
           quote={sought}
-          rowId={soughtRow ? rowIdOf(soughtRow) : null}
-          earlierTurns={props.earlierTurns}
+          transcript={section}
+          rowId={soughtRow ? turnsOf(soughtRow)[0].id : null}
+          canLoadMore={props.earlierTurns > 0}
           onShowEarlier={showEarlier}
         />
       )}
-      <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
+      <section ref={section} aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport
             className={cn(
@@ -142,7 +148,7 @@ export function Transcript(props: {
               )}
               {rows.map((row) => {
                 const latest = row === rows.at(-1)
-                const id = rowIdOf(row)
+                const { id } = turnsOf(row)[0]
 
                 return (
                   <RevealsHidden key={id} value={row === soughtRow}>
@@ -166,7 +172,7 @@ export function Transcript(props: {
                         ) : (
                           <BackgroundUpdates leadId={row.lead.id} turns={row.background} />
                         )}
-                        <TurnHighlights turnIds={turnIdsOf(row)} />
+                        <TurnHighlights turnIds={turnsOf(row).map((turn) => turn.id)} />
                       </MessageScrollerItem>
                     )}
                   </RevealsHidden>
@@ -201,16 +207,10 @@ export function Transcript(props: {
   )
 }
 
-const turnIdsOf = (row: ReturnType<typeof transcriptRows>[number]) => {
-  if ("chain" in row) return row.chain.map(({ id }) => id)
+const turnsOf = (row: Row) => {
+  if ("chain" in row) return row.chain
 
-  return "reply" in row ? [row.reply.id] : row.background.map(({ id }) => id)
-}
-
-const rowIdOf = (row: ReturnType<typeof transcriptRows>[number]) => {
-  if ("chain" in row) return row.chain[0].id
-
-  return "reply" in row ? row.reply.id : row.background[0].id
+  return "reply" in row ? ([row.reply] as const) : row.background
 }
 
 function ScrollToSent(props: { sent: Turn | undefined }) {
@@ -344,7 +344,7 @@ const replyOf = (parts: ReadonlyArray<TurnPart>) => {
 }
 
 const railTurnsOf = (
-  rows: ReturnType<typeof transcriptRows>,
+  rows: ReadonlyArray<Row>,
   status: string | null,
   backgroundCalls: ReadonlySet<string>,
 ) =>
@@ -387,7 +387,7 @@ const railTurnsOf = (
   })
 
 function TranscriptRail(props: {
-  rows: ReturnType<typeof transcriptRows>
+  rows: ReadonlyArray<Row>
   status: string | null
   earlierTurns: number
   onShowEarlier: () => void
