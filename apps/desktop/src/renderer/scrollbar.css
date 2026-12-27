@@ -1,0 +1,41 @@
+/* Setting `scrollbar-color` or `scrollbar-width` on an element makes Chromium ignore all of this
+   and draw its own scrollbar, with arrow buttons on Windows. */
+::-webkit-scrollbar {
+  width: var(--scrollbar-size, 12px);
+  height: var(--scrollbar-size, 12px);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Keeps the thumb out of rounded corners. */
+::-webkit-scrollbar-track:vertical {
+  margin-block: 8px;
+}
+
+::-webkit-scrollbar-track:horizontal {
+  margin-inline: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  min-width: 32px;
+  min-height: 32px;
+  border: var(--scrollbar-inset, 3px) solid transparent;
+  border-radius: 999px;
+  background-color: color-mix(in oklab, var(--muted-foreground) 40%, transparent);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--muted-foreground);
+}
