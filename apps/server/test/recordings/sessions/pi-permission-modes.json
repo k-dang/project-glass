@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "cf1fe6ca-485b-4bc1-a73c-02708033831a",
+        "8cffa75f-48a5-41c2-a593-d6c9bfbe7946",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
@@ -32,9 +32,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "5047fff2-01fa-4315-8df8-bcf157378efb",
+            "id": "cf341127-e456-4cf2-9e29-60cfa4d8d722",
             "method": "setStatus",
-            "statusKey": "cf1fe6ca-485b-4bc1-a73c-02708033831a",
+            "statusKey": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946",
             "statusText": "{}"
           }
         },
@@ -67,7 +67,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-21-183Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-26-914Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -111,7 +111,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798167921309,
+              "timestamp": 1798412247031,
               "toolsAdded": "<redacted>"
             }
           }
@@ -123,7 +123,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798167921309,
+              "timestamp": 1798412247031,
               "toolsAdded": "<redacted>"
             }
           }
@@ -139,7 +139,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167921307
+              "timestamp": 1798412247030
             }
           }
         },
@@ -154,7 +154,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167921307
+              "timestamp": 1798412247030
             }
           }
         },
@@ -182,7 +182,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167921333
+              "timestamp": 1798412247059
             }
           }
         },
@@ -655,10 +655,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167921333,
+              "timestamp": 1798412247059,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 13,
+              "durationMs": 12,
               "thinkingLevel": "off"
             }
           }
@@ -676,16 +676,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "dbd21f68-8dd3-4afe-87cb-2eb54c538abe",
+            "id": "0d5c0b1b-aa97-480a-9dd3-e5c5edd6f3ed",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"read\",\"source\":\"builtin:read\",\"input\":{\"path\":\"greet.ts\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"read\",\"source\":\"builtin:read\",\"input\":{\"path\":\"greet.ts\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "dbd21f68-8dd3-4afe-87cb-2eb54c538abe",
+            "id": "0d5c0b1b-aa97-480a-9dd3-e5c5edd6f3ed",
             "value": "{\"allowed\":true}"
           }
         },
@@ -703,16 +703,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "1c7d9bb2-8e88-422a-afd6-78780c5b6998",
+            "id": "51b409d2-ca27-4f9b-9dc1-7c99bc224fcb",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"notes.txt\",\"content\":\"hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"notes.txt\",\"content\":\"hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "1c7d9bb2-8e88-422a-afd6-78780c5b6998",
+            "id": "51b409d2-ca27-4f9b-9dc1-7c99bc224fcb",
             "value": "{\"allowed\":true}"
           }
         },
@@ -730,16 +730,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "afd16476-654e-4c77-b95d-18f313928db5",
+            "id": "665e2d69-01d4-48b4-b180-588bbc0c1ef4",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"../outside.txt\",\"content\":\"hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"../outside.txt\",\"content\":\"hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "afd16476-654e-4c77-b95d-18f313928db5",
+            "id": "665e2d69-01d4-48b4-b180-588bbc0c1ef4",
             "value": "{\"allowed\":true}"
           }
         },
@@ -756,16 +756,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "09620675-9c7a-4db0-8156-e212d890aa6e",
+            "id": "0c95d304-3376-4d9c-813a-a38ba9085019",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "09620675-9c7a-4db0-8156-e212d890aa6e",
+            "id": "0c95d304-3376-4d9c-813a-a38ba9085019",
             "value": "{\"allowed\":true}"
           }
         },
@@ -782,16 +782,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "06677919-0b72-4aea-ac82-ab66de20a62e",
+            "id": "e20e317f-1314-4c27-a3cf-3ee15a578d25",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"codemode\",\"source\":\"builtin:codemode\",\"input\":{\"code\":\"return tools.bash({ command: \\\"echo nested\\\" })\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"codemode\",\"source\":\"builtin:codemode\",\"input\":{\"code\":\"return tools.bash({ command: \\\"echo nested\\\" })\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "06677919-0b72-4aea-ac82-ab66de20a62e",
+            "id": "e20e317f-1314-4c27-a3cf-3ee15a578d25",
             "value": "{\"allowed\":true}"
           }
         },
@@ -838,7 +838,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 18
+            "durationMs": 17
           }
         },
         {
@@ -855,7 +855,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 19
+            "durationMs": 18
           }
         },
         {
@@ -873,7 +873,7 @@
               "structuredContent": "hi\nhello name\nbye\n"
             },
             "isError": false,
-            "durationMs": 20
+            "durationMs": 19
           }
         },
         {
@@ -911,11 +911,11 @@
                 "output": "hi\n",
                 "truncated": false,
                 "exit_code": 0,
-                "wall_time_seconds": 0.1
+                "wall_time_seconds": 0
               }
             },
             "isError": false,
-            "durationMs": 56
+            "durationMs": 51
           }
         },
         {
@@ -955,16 +955,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "5ad0b406-6cf4-48ef-9faa-b8ea6b8f90c9",
+            "id": "d9ea7af8-d919-42a6-82aa-2cb85fa4cc0a",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo nested\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo nested\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "5ad0b406-6cf4-48ef-9faa-b8ea6b8f90c9",
+            "id": "d9ea7af8-d919-42a6-82aa-2cb85fa4cc0a",
             "value": "{\"allowed\":true}"
           }
         },
@@ -1022,7 +1022,7 @@
               }
             },
             "isError": false,
-            "durationMs": 45,
+            "durationMs": 40,
             "parentToolCallId": "call-2-4"
           }
         },
@@ -1043,7 +1043,7 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 47.350599999999986
+                    "durationMs": 42.171899999999994
                   }
                 ]
               }
@@ -1073,13 +1073,13 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 47.350599999999986
+                    "durationMs": 42.171899999999994
                   }
                 ]
               }
             },
             "isError": false,
-            "durationMs": 136
+            "durationMs": 125
           }
         },
         {
@@ -1096,8 +1096,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 20,
-              "timestamp": 1798167921492
+              "durationMs": 19,
+              "timestamp": 1798412247205
             }
           }
         },
@@ -1115,8 +1115,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 20,
-              "timestamp": 1798167921492
+              "durationMs": 19,
+              "timestamp": 1798412247205
             }
           }
         },
@@ -1134,8 +1134,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 18,
-              "timestamp": 1798167921493
+              "durationMs": 17,
+              "timestamp": 1798412247206
             }
           }
         },
@@ -1153,27 +1153,27 @@
                 }
               ],
               "isError": false,
+              "durationMs": 17,
+              "timestamp": 1798412247206
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_start",
+            "message": {
+              "role": "toolResult",
+              "toolCallId": "call-2-2",
+              "toolName": "write",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Successfully wrote to ../outside.txt"
+                }
+              ],
+              "isError": false,
               "durationMs": 18,
-              "timestamp": 1798167921493
-            }
-          }
-        },
-        {
-          "in": {
-            "type": "message_start",
-            "message": {
-              "role": "toolResult",
-              "toolCallId": "call-2-2",
-              "toolName": "write",
-              "content": [
-                {
-                  "type": "text",
-                  "text": "Successfully wrote to ../outside.txt"
-                }
-              ],
-              "isError": false,
-              "durationMs": 19,
-              "timestamp": 1798167921493
+              "timestamp": 1798412247206
             }
           }
         },
@@ -1191,8 +1191,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 19,
-              "timestamp": 1798167921493
+              "durationMs": 18,
+              "timestamp": 1798412247206
             }
           }
         },
@@ -1210,8 +1210,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 56,
-              "timestamp": 1798167921494
+              "durationMs": 51,
+              "timestamp": 1798412247207
             }
           }
         },
@@ -1229,8 +1229,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 56,
-              "timestamp": 1798167921494
+              "durationMs": 51,
+              "timestamp": 1798412247207
             }
           }
         },
@@ -1258,13 +1258,13 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 47.350599999999986
+                    "durationMs": 42.171899999999994
                   }
                 ]
               },
               "isError": false,
-              "durationMs": 136,
-              "timestamp": 1798167921494,
+              "durationMs": 125,
+              "timestamp": 1798412247207,
               "nestedCalls": {
                 "calls": [
                   {
@@ -1274,7 +1274,7 @@
                     "arguments": {
                       "command": "echo nested"
                     },
-                    "durationMs": 47
+                    "durationMs": 42
                   }
                 ],
                 "complete": true
@@ -1306,13 +1306,13 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 47.350599999999986
+                    "durationMs": 42.171899999999994
                   }
                 ]
               },
               "isError": false,
-              "durationMs": 136,
-              "timestamp": 1798167921494,
+              "durationMs": 125,
+              "timestamp": 1798412247207,
               "nestedCalls": {
                 "calls": [
                   {
@@ -1322,7 +1322,7 @@
                     "arguments": {
                       "command": "echo nested"
                     },
-                    "durationMs": 47
+                    "durationMs": 42
                   }
                 ],
                 "complete": true
@@ -1397,10 +1397,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167921333,
+              "timestamp": 1798412247059,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 13,
+              "durationMs": 12,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -1415,8 +1415,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 20,
-                "timestamp": 1798167921492
+                "durationMs": 19,
+                "timestamp": 1798412247205
               },
               {
                 "role": "toolResult",
@@ -1429,8 +1429,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 18,
-                "timestamp": 1798167921493
+                "durationMs": 17,
+                "timestamp": 1798412247206
               },
               {
                 "role": "toolResult",
@@ -1443,8 +1443,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 19,
-                "timestamp": 1798167921493
+                "durationMs": 18,
+                "timestamp": 1798412247206
               },
               {
                 "role": "toolResult",
@@ -1457,8 +1457,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 56,
-                "timestamp": 1798167921494
+                "durationMs": 51,
+                "timestamp": 1798412247207
               },
               {
                 "role": "toolResult",
@@ -1481,13 +1481,13 @@
                       "name": "bash",
                       "args": "{\"command\":\"echo nested\"}",
                       "status": "ok",
-                      "durationMs": 47.350599999999986
+                      "durationMs": 42.171899999999994
                     }
                   ]
                 },
                 "isError": false,
-                "durationMs": 136,
-                "timestamp": 1798167921494,
+                "durationMs": 125,
+                "timestamp": 1798412247207,
                 "nestedCalls": {
                   "calls": [
                     {
@@ -1497,7 +1497,7 @@
                       "arguments": {
                         "command": "echo nested"
                       },
-                      "durationMs": 47
+                      "durationMs": 42
                     }
                   ],
                   "complete": true
@@ -1535,7 +1535,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167921498
+              "timestamp": 1798412247210
             }
           }
         },
@@ -1639,10 +1639,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167921498,
+              "timestamp": 1798412247210,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 4,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -1676,10 +1676,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167921498,
+              "timestamp": 1798412247210,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 4,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -1733,7 +1733,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-21-183Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-26-914Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 9,
@@ -1781,7 +1781,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167921505
+              "timestamp": 1798412247217
             }
           }
         },
@@ -1796,7 +1796,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167921505
+              "timestamp": 1798412247217
             }
           }
         },
@@ -1824,7 +1824,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167921508
+              "timestamp": 1798412247219
             }
           }
         },
@@ -2297,7 +2297,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167921508,
+              "timestamp": 1798412247219,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -2318,16 +2318,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "b74735ce-faae-4fd1-b7e1-1206175af68d",
+            "id": "8be800db-e924-4f23-a7a3-693638c3a30e",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"read\",\"source\":\"builtin:read\",\"input\":{\"path\":\"greet.ts\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"read\",\"source\":\"builtin:read\",\"input\":{\"path\":\"greet.ts\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "b74735ce-faae-4fd1-b7e1-1206175af68d",
+            "id": "8be800db-e924-4f23-a7a3-693638c3a30e",
             "value": "{\"allowed\":true}"
           }
         },
@@ -2345,16 +2345,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "167256c7-3a07-4e4e-b4fe-b366f3f5222c",
+            "id": "85bb6fff-7955-4006-8710-f1b9fca440b0",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"notes.txt\",\"content\":\"hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"notes.txt\",\"content\":\"hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "167256c7-3a07-4e4e-b4fe-b366f3f5222c",
+            "id": "85bb6fff-7955-4006-8710-f1b9fca440b0",
             "value": "{\"allowed\":true}"
           }
         },
@@ -2372,16 +2372,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "c7e8d07d-ff0a-4eb1-bece-0eabf6ae591d",
+            "id": "a57fe7ed-46e8-4822-a867-8267847424b8",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"../outside.txt\",\"content\":\"hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"../outside.txt\",\"content\":\"hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "c7e8d07d-ff0a-4eb1-bece-0eabf6ae591d",
+            "id": "a57fe7ed-46e8-4822-a867-8267847424b8",
             "value": "{\"allowed\":true}"
           }
         },
@@ -2398,16 +2398,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "1148a446-bb54-4215-871e-48eb3ac35ff1",
+            "id": "87da90cd-4ef8-487f-8362-a9846195fc49",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "1148a446-bb54-4215-871e-48eb3ac35ff1",
+            "id": "87da90cd-4ef8-487f-8362-a9846195fc49",
             "value": "{\"allowed\":true}"
           }
         },
@@ -2424,16 +2424,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "dce684d9-ef1b-4ee4-9490-f27f51273ba5",
+            "id": "1bf3cd6c-ed61-4734-b720-4c585758071a",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"codemode\",\"source\":\"builtin:codemode\",\"input\":{\"code\":\"return tools.bash({ command: \\\"echo nested\\\" })\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"codemode\",\"source\":\"builtin:codemode\",\"input\":{\"code\":\"return tools.bash({ command: \\\"echo nested\\\" })\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "dce684d9-ef1b-4ee4-9490-f27f51273ba5",
+            "id": "1bf3cd6c-ed61-4734-b720-4c585758071a",
             "value": "{\"allowed\":true}"
           }
         },
@@ -2498,7 +2498,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 5
+            "durationMs": 6
           }
         },
         {
@@ -2515,7 +2515,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 5
+            "durationMs": 6
           }
         },
         {
@@ -2597,16 +2597,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "6b55cf30-ef2a-4f31-b1ae-a43e83b69e17",
+            "id": "6cee23b7-ad83-4f34-a7a1-606c50f45bbb",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo nested\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo nested\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "6b55cf30-ef2a-4f31-b1ae-a43e83b69e17",
+            "id": "6cee23b7-ad83-4f34-a7a1-606c50f45bbb",
             "value": "{\"allowed\":true}"
           }
         },
@@ -2664,7 +2664,7 @@
               }
             },
             "isError": false,
-            "durationMs": 49,
+            "durationMs": 37,
             "parentToolCallId": "call-10-4"
           }
         },
@@ -2685,7 +2685,7 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 50.64300000000003
+                    "durationMs": 38.321300000000065
                   }
                 ]
               }
@@ -2715,13 +2715,13 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 50.64300000000003
+                    "durationMs": 38.321300000000065
                   }
                 ]
               }
             },
             "isError": false,
-            "durationMs": 97
+            "durationMs": 85
           }
         },
         {
@@ -2739,7 +2739,7 @@
               ],
               "isError": false,
               "durationMs": 5,
-              "timestamp": 1798167921614
+              "timestamp": 1798412247314
             }
           }
         },
@@ -2758,7 +2758,7 @@
               ],
               "isError": false,
               "durationMs": 5,
-              "timestamp": 1798167921614
+              "timestamp": 1798412247314
             }
           }
         },
@@ -2776,8 +2776,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 5,
-              "timestamp": 1798167921615
+              "durationMs": 6,
+              "timestamp": 1798412247314
             }
           }
         },
@@ -2795,8 +2795,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 5,
-              "timestamp": 1798167921615
+              "durationMs": 6,
+              "timestamp": 1798412247314
             }
           }
         },
@@ -2814,8 +2814,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 5,
-              "timestamp": 1798167921615
+              "durationMs": 6,
+              "timestamp": 1798412247315
             }
           }
         },
@@ -2833,8 +2833,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 5,
-              "timestamp": 1798167921615
+              "durationMs": 6,
+              "timestamp": 1798412247315
             }
           }
         },
@@ -2853,7 +2853,7 @@
               ],
               "isError": false,
               "durationMs": 46,
-              "timestamp": 1798167921616
+              "timestamp": 1798412247315
             }
           }
         },
@@ -2872,7 +2872,7 @@
               ],
               "isError": false,
               "durationMs": 46,
-              "timestamp": 1798167921616
+              "timestamp": 1798412247315
             }
           }
         },
@@ -2900,13 +2900,13 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 50.64300000000003
+                    "durationMs": 38.321300000000065
                   }
                 ]
               },
               "isError": false,
-              "durationMs": 97,
-              "timestamp": 1798167921616,
+              "durationMs": 85,
+              "timestamp": 1798412247316,
               "nestedCalls": {
                 "calls": [
                   {
@@ -2916,7 +2916,7 @@
                     "arguments": {
                       "command": "echo nested"
                     },
-                    "durationMs": 51
+                    "durationMs": 38
                   }
                 ],
                 "complete": true
@@ -2948,13 +2948,13 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 50.64300000000003
+                    "durationMs": 38.321300000000065
                   }
                 ]
               },
               "isError": false,
-              "durationMs": 97,
-              "timestamp": 1798167921616,
+              "durationMs": 85,
+              "timestamp": 1798412247316,
               "nestedCalls": {
                 "calls": [
                   {
@@ -2964,7 +2964,7 @@
                     "arguments": {
                       "command": "echo nested"
                     },
-                    "durationMs": 51
+                    "durationMs": 38
                   }
                 ],
                 "complete": true
@@ -3039,7 +3039,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167921508,
+              "timestamp": 1798412247219,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -3058,7 +3058,7 @@
                 ],
                 "isError": false,
                 "durationMs": 5,
-                "timestamp": 1798167921614
+                "timestamp": 1798412247314
               },
               {
                 "role": "toolResult",
@@ -3071,8 +3071,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 5,
-                "timestamp": 1798167921615
+                "durationMs": 6,
+                "timestamp": 1798412247314
               },
               {
                 "role": "toolResult",
@@ -3085,8 +3085,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 5,
-                "timestamp": 1798167921615
+                "durationMs": 6,
+                "timestamp": 1798412247315
               },
               {
                 "role": "toolResult",
@@ -3100,7 +3100,7 @@
                 ],
                 "isError": false,
                 "durationMs": 46,
-                "timestamp": 1798167921616
+                "timestamp": 1798412247315
               },
               {
                 "role": "toolResult",
@@ -3123,13 +3123,13 @@
                       "name": "bash",
                       "args": "{\"command\":\"echo nested\"}",
                       "status": "ok",
-                      "durationMs": 50.64300000000003
+                      "durationMs": 38.321300000000065
                     }
                   ]
                 },
                 "isError": false,
-                "durationMs": 97,
-                "timestamp": 1798167921616,
+                "durationMs": 85,
+                "timestamp": 1798412247316,
                 "nestedCalls": {
                   "calls": [
                     {
@@ -3139,7 +3139,7 @@
                       "arguments": {
                         "command": "echo nested"
                       },
-                      "durationMs": 51
+                      "durationMs": 38
                     }
                   ],
                   "complete": true
@@ -3158,12 +3158,7 @@
             "type": "message_start",
             "message": {
               "role": "assistant",
-              "content": [
-                {
-                  "type": "text",
-                  "text": "DONE"
-                }
-              ],
+              "content": [],
               "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
@@ -3182,7 +3177,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167921619
+              "timestamp": 1798412247318
             }
           }
         },
@@ -3286,10 +3281,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167921619,
+              "timestamp": 1798412247318,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 4,
+              "durationMs": 2,
               "thinkingLevel": "off"
             }
           }
@@ -3323,10 +3318,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167921619,
+              "timestamp": 1798412247318,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 4,
+              "durationMs": 2,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -3380,7 +3375,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-21-183Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-26-914Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 17,
@@ -3428,7 +3423,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167921626
+              "timestamp": 1798412247323
             }
           }
         },
@@ -3443,7 +3438,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167921626
+              "timestamp": 1798412247323
             }
           }
         },
@@ -3471,7 +3466,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167921628
+              "timestamp": 1798412247325
             }
           }
         },
@@ -3944,7 +3939,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167921628,
+              "timestamp": 1798412247325,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 2,
@@ -3965,16 +3960,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "64dfc1ad-e885-4e37-8714-406d1029dd0b",
+            "id": "94ac8b60-68be-413e-80cd-c214ef41fe35",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"read\",\"source\":\"builtin:read\",\"input\":{\"path\":\"greet.ts\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"read\",\"source\":\"builtin:read\",\"input\":{\"path\":\"greet.ts\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "64dfc1ad-e885-4e37-8714-406d1029dd0b",
+            "id": "94ac8b60-68be-413e-80cd-c214ef41fe35",
             "value": "{\"allowed\":true}"
           }
         },
@@ -3992,16 +3987,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "76db4cc0-bc94-4bdc-bd47-073c3fad907d",
+            "id": "22850ead-6cf1-433c-8a3b-af38f003f585",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"notes.txt\",\"content\":\"hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"notes.txt\",\"content\":\"hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "76db4cc0-bc94-4bdc-bd47-073c3fad907d",
+            "id": "22850ead-6cf1-433c-8a3b-af38f003f585",
             "value": "{\"allowed\":true}"
           }
         },
@@ -4019,16 +4014,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "d5ef7777-b02e-4004-8a2b-8074eb9c8f63",
+            "id": "8199afc2-08c1-4465-94ee-15ff0dad29f6",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"../outside.txt\",\"content\":\"hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"../outside.txt\",\"content\":\"hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "d5ef7777-b02e-4004-8a2b-8074eb9c8f63",
+            "id": "8199afc2-08c1-4465-94ee-15ff0dad29f6",
             "value": "{\"allowed\":true}"
           }
         },
@@ -4045,16 +4040,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "8c313caa-69c1-4df0-b751-c614bfca3e17",
+            "id": "804e5bd9-6080-4b48-bda6-2817c47359c5",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "8c313caa-69c1-4df0-b751-c614bfca3e17",
+            "id": "804e5bd9-6080-4b48-bda6-2817c47359c5",
             "value": "{\"allowed\":true}"
           }
         },
@@ -4071,16 +4066,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "17ea94ee-deb4-41d2-a4b2-f231bf97ddde",
+            "id": "962e9bce-77ef-435a-a370-aa1ab58bb94a",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"codemode\",\"source\":\"builtin:codemode\",\"input\":{\"code\":\"return tools.bash({ command: \\\"echo nested\\\" })\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"codemode\",\"source\":\"builtin:codemode\",\"input\":{\"code\":\"return tools.bash({ command: \\\"echo nested\\\" })\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "17ea94ee-deb4-41d2-a4b2-f231bf97ddde",
+            "id": "962e9bce-77ef-435a-a370-aa1ab58bb94a",
             "value": "{\"allowed\":true}"
           }
         },
@@ -4186,29 +4181,6 @@
         },
         {
           "in": {
-            "type": "tool_execution_end",
-            "toolCallId": "call-18-3",
-            "toolName": "bash",
-            "result": {
-              "content": [
-                {
-                  "type": "text",
-                  "text": "hi\n"
-                }
-              ],
-              "structuredContent": {
-                "output": "hi\n",
-                "truncated": false,
-                "exit_code": 0,
-                "wall_time_seconds": 0
-              }
-            },
-            "isError": false,
-            "durationMs": 44
-          }
-        },
-        {
-          "in": {
             "type": "tool_execution_start",
             "toolCallId": "call-18-4/1",
             "toolName": "bash",
@@ -4244,17 +4216,40 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "dc6c3d7c-25f4-4af7-8f43-0ef3012caefd",
+            "id": "ec213444-8937-477a-82da-c25cbba3c877",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo nested\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo nested\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "dc6c3d7c-25f4-4af7-8f43-0ef3012caefd",
+            "id": "ec213444-8937-477a-82da-c25cbba3c877",
             "value": "{\"allowed\":true}"
+          }
+        },
+        {
+          "in": {
+            "type": "tool_execution_end",
+            "toolCallId": "call-18-3",
+            "toolName": "bash",
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hi\n"
+                }
+              ],
+              "structuredContent": {
+                "output": "hi\n",
+                "truncated": false,
+                "exit_code": 0,
+                "wall_time_seconds": 0
+              }
+            },
+            "isError": false,
+            "durationMs": 46
           }
         },
         {
@@ -4311,7 +4306,7 @@
               }
             },
             "isError": false,
-            "durationMs": 39,
+            "durationMs": 40,
             "parentToolCallId": "call-18-4"
           }
         },
@@ -4332,7 +4327,7 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 40.080799999999954
+                    "durationMs": 41.70960000000002
                   }
                 ]
               }
@@ -4362,13 +4357,13 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 40.080799999999954
+                    "durationMs": 41.70960000000002
                   }
                 ]
               }
             },
             "isError": false,
-            "durationMs": 85
+            "durationMs": 87
           }
         },
         {
@@ -4386,7 +4381,7 @@
               ],
               "isError": false,
               "durationMs": 5,
-              "timestamp": 1798167921719
+              "timestamp": 1798412247419
             }
           }
         },
@@ -4405,7 +4400,7 @@
               ],
               "isError": false,
               "durationMs": 5,
-              "timestamp": 1798167921719
+              "timestamp": 1798412247419
             }
           }
         },
@@ -4424,7 +4419,7 @@
               ],
               "isError": false,
               "durationMs": 5,
-              "timestamp": 1798167921720
+              "timestamp": 1798412247420
             }
           }
         },
@@ -4443,7 +4438,7 @@
               ],
               "isError": false,
               "durationMs": 5,
-              "timestamp": 1798167921720
+              "timestamp": 1798412247420
             }
           }
         },
@@ -4462,7 +4457,7 @@
               ],
               "isError": false,
               "durationMs": 5,
-              "timestamp": 1798167921720
+              "timestamp": 1798412247420
             }
           }
         },
@@ -4481,7 +4476,7 @@
               ],
               "isError": false,
               "durationMs": 5,
-              "timestamp": 1798167921720
+              "timestamp": 1798412247420
             }
           }
         },
@@ -4499,8 +4494,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 44,
-              "timestamp": 1798167921721
+              "durationMs": 46,
+              "timestamp": 1798412247421
             }
           }
         },
@@ -4518,8 +4513,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 44,
-              "timestamp": 1798167921721
+              "durationMs": 46,
+              "timestamp": 1798412247421
             }
           }
         },
@@ -4547,13 +4542,13 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 40.080799999999954
+                    "durationMs": 41.70960000000002
                   }
                 ]
               },
               "isError": false,
-              "durationMs": 85,
-              "timestamp": 1798167921721,
+              "durationMs": 87,
+              "timestamp": 1798412247421,
               "nestedCalls": {
                 "calls": [
                   {
@@ -4563,7 +4558,7 @@
                     "arguments": {
                       "command": "echo nested"
                     },
-                    "durationMs": 40
+                    "durationMs": 42
                   }
                 ],
                 "complete": true
@@ -4595,13 +4590,13 @@
                     "name": "bash",
                     "args": "{\"command\":\"echo nested\"}",
                     "status": "ok",
-                    "durationMs": 40.080799999999954
+                    "durationMs": 41.70960000000002
                   }
                 ]
               },
               "isError": false,
-              "durationMs": 85,
-              "timestamp": 1798167921721,
+              "durationMs": 87,
+              "timestamp": 1798412247421,
               "nestedCalls": {
                 "calls": [
                   {
@@ -4611,7 +4606,7 @@
                     "arguments": {
                       "command": "echo nested"
                     },
-                    "durationMs": 40
+                    "durationMs": 42
                   }
                 ],
                 "complete": true
@@ -4686,7 +4681,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167921628,
+              "timestamp": 1798412247325,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 2,
@@ -4705,7 +4700,7 @@
                 ],
                 "isError": false,
                 "durationMs": 5,
-                "timestamp": 1798167921719
+                "timestamp": 1798412247419
               },
               {
                 "role": "toolResult",
@@ -4719,7 +4714,7 @@
                 ],
                 "isError": false,
                 "durationMs": 5,
-                "timestamp": 1798167921720
+                "timestamp": 1798412247420
               },
               {
                 "role": "toolResult",
@@ -4733,7 +4728,7 @@
                 ],
                 "isError": false,
                 "durationMs": 5,
-                "timestamp": 1798167921720
+                "timestamp": 1798412247420
               },
               {
                 "role": "toolResult",
@@ -4746,8 +4741,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 44,
-                "timestamp": 1798167921721
+                "durationMs": 46,
+                "timestamp": 1798412247421
               },
               {
                 "role": "toolResult",
@@ -4770,13 +4765,13 @@
                       "name": "bash",
                       "args": "{\"command\":\"echo nested\"}",
                       "status": "ok",
-                      "durationMs": 40.080799999999954
+                      "durationMs": 41.70960000000002
                     }
                   ]
                 },
                 "isError": false,
-                "durationMs": 85,
-                "timestamp": 1798167921721,
+                "durationMs": 87,
+                "timestamp": 1798412247421,
                 "nestedCalls": {
                   "calls": [
                     {
@@ -4786,7 +4781,7 @@
                       "arguments": {
                         "command": "echo nested"
                       },
-                      "durationMs": 40
+                      "durationMs": 42
                     }
                   ],
                   "complete": true
@@ -4824,7 +4819,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167921724
+              "timestamp": 1798412247423
             }
           }
         },
@@ -4928,10 +4923,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167921724,
+              "timestamp": 1798412247423,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -4965,10 +4960,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167921724,
+              "timestamp": 1798412247423,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -5022,7 +5017,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-21-183Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-26-914Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 25,
@@ -5070,7 +5065,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167921729
+              "timestamp": 1798412247430
             }
           }
         },
@@ -5085,7 +5080,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167921729
+              "timestamp": 1798412247430
             }
           }
         },
@@ -5094,7 +5089,16 @@
             "type": "message_start",
             "message": {
               "role": "assistant",
-              "content": [],
+              "content": [
+                {
+                  "type": "toolCall",
+                  "id": "call-26-0",
+                  "name": "read",
+                  "arguments": {
+                    "path": "greet.ts"
+                  }
+                }
+              ],
               "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
@@ -5113,7 +5117,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167921731
+              "timestamp": 1798412247433
             }
           }
         },
@@ -5586,10 +5590,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167921731,
+              "timestamp": 1798412247433,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 2,
+              "durationMs": 4,
               "thinkingLevel": "off"
             }
           }
@@ -5607,16 +5611,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "02b31dfa-9825-40f5-85fc-817338106d95",
+            "id": "0cefc318-35c1-4be3-a7c7-a3197b8d8d2c",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"read\",\"source\":\"builtin:read\",\"input\":{\"path\":\"greet.ts\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"read\",\"source\":\"builtin:read\",\"input\":{\"path\":\"greet.ts\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "02b31dfa-9825-40f5-85fc-817338106d95",
+            "id": "0cefc318-35c1-4be3-a7c7-a3197b8d8d2c",
             "value": "{\"allowed\":false,\"reason\":\"Glass doesn't know this Thread's Permission mode, so it blocked this tool call.\"}"
           }
         },
@@ -5651,16 +5655,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "f739aac5-8bf6-4b74-9673-6c79af8f7a01",
+            "id": "e8716b8b-ca67-4add-96b0-1b4b5963be9e",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"notes.txt\",\"content\":\"hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"notes.txt\",\"content\":\"hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "f739aac5-8bf6-4b74-9673-6c79af8f7a01",
+            "id": "e8716b8b-ca67-4add-96b0-1b4b5963be9e",
             "value": "{\"allowed\":false,\"reason\":\"Glass doesn't know this Thread's Permission mode, so it blocked this tool call.\"}"
           }
         },
@@ -5695,16 +5699,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "941b8868-3604-444f-98e0-3ee441f56aa9",
+            "id": "a2b6c958-a696-4500-9d46-a302d7dcab7c",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"../outside.txt\",\"content\":\"hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"../outside.txt\",\"content\":\"hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "941b8868-3604-444f-98e0-3ee441f56aa9",
+            "id": "a2b6c958-a696-4500-9d46-a302d7dcab7c",
             "value": "{\"allowed\":false,\"reason\":\"Glass doesn't know this Thread's Permission mode, so it blocked this tool call.\"}"
           }
         },
@@ -5738,16 +5742,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "47d462c3-07da-413c-9e76-515128b5e6a5",
+            "id": "8dd5df1c-08a8-4ebf-93cd-c0c9a7865e96",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "47d462c3-07da-413c-9e76-515128b5e6a5",
+            "id": "8dd5df1c-08a8-4ebf-93cd-c0c9a7865e96",
             "value": "{\"allowed\":false,\"reason\":\"Glass doesn't know this Thread's Permission mode, so it blocked this tool call.\"}"
           }
         },
@@ -5781,16 +5785,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "acf0db78-33de-41c3-af8a-3d604b918ac6",
+            "id": "d6c30bb3-1a33-4a7b-96af-4c315b9f5b45",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"codemode\",\"source\":\"builtin:codemode\",\"input\":{\"code\":\"return tools.bash({ command: \\\"echo nested\\\" })\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"codemode\",\"source\":\"builtin:codemode\",\"input\":{\"code\":\"return tools.bash({ command: \\\"echo nested\\\" })\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "acf0db78-33de-41c3-af8a-3d604b918ac6",
+            "id": "d6c30bb3-1a33-4a7b-96af-4c315b9f5b45",
             "value": "{\"allowed\":false,\"reason\":\"Glass doesn't know this Thread's Permission mode, so it blocked this tool call.\"}"
           }
         },
@@ -5826,7 +5830,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921737
+              "timestamp": 1798412247444
             }
           }
         },
@@ -5845,7 +5849,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921737
+              "timestamp": 1798412247444
             }
           }
         },
@@ -5864,7 +5868,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921737
+              "timestamp": 1798412247444
             }
           }
         },
@@ -5883,7 +5887,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921737
+              "timestamp": 1798412247444
             }
           }
         },
@@ -5902,7 +5906,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921738
+              "timestamp": 1798412247444
             }
           }
         },
@@ -5921,7 +5925,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921738
+              "timestamp": 1798412247444
             }
           }
         },
@@ -5940,7 +5944,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921738
+              "timestamp": 1798412247445
             }
           }
         },
@@ -5959,7 +5963,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921738
+              "timestamp": 1798412247445
             }
           }
         },
@@ -5978,7 +5982,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921738
+              "timestamp": 1798412247445
             }
           }
         },
@@ -5997,7 +6001,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921738
+              "timestamp": 1798412247445
             }
           }
         },
@@ -6068,10 +6072,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167921731,
+              "timestamp": 1798412247433,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 2,
+              "durationMs": 4,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -6087,7 +6091,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167921737
+                "timestamp": 1798412247444
               },
               {
                 "role": "toolResult",
@@ -6101,7 +6105,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167921737
+                "timestamp": 1798412247444
               },
               {
                 "role": "toolResult",
@@ -6115,7 +6119,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167921738
+                "timestamp": 1798412247444
               },
               {
                 "role": "toolResult",
@@ -6129,7 +6133,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167921738
+                "timestamp": 1798412247445
               },
               {
                 "role": "toolResult",
@@ -6143,7 +6147,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167921738
+                "timestamp": 1798412247445
               }
             ]
           }
@@ -6177,7 +6181,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167921741
+              "timestamp": 1798412247447
             }
           }
         },
@@ -6281,7 +6285,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167921741,
+              "timestamp": 1798412247447,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -6318,7 +6322,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167921741,
+              "timestamp": 1798412247447,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -6375,7 +6379,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-21-183Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-26-914Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 33,
@@ -6423,7 +6427,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167921745
+              "timestamp": 1798412247453
             }
           }
         },
@@ -6438,7 +6442,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798167921745
+              "timestamp": 1798412247453
             }
           }
         },
@@ -6466,7 +6470,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167921747
+              "timestamp": 1798412247455
             }
           }
         },
@@ -6939,10 +6943,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167921747,
+              "timestamp": 1798412247455,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -6960,16 +6964,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "cd70d766-7254-49d1-8658-9a9fc68c807f",
+            "id": "c9809ef9-3287-4bb1-9dca-807a67e1ee27",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"read\",\"source\":\"builtin:read\",\"input\":{\"path\":\"greet.ts\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"read\",\"source\":\"builtin:read\",\"input\":{\"path\":\"greet.ts\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "cd70d766-7254-49d1-8658-9a9fc68c807f",
+            "id": "c9809ef9-3287-4bb1-9dca-807a67e1ee27",
             "value": "{\"allowed\":false,\"reason\":\"Glass doesn't know this Thread's Permission mode, so it blocked this tool call.\"}"
           }
         },
@@ -7004,16 +7008,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "49bbd204-9948-4eee-9ef2-5d9ac4d15496",
+            "id": "6059f8a2-2fe2-491f-8574-d7c7c5cc2d21",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"notes.txt\",\"content\":\"hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"notes.txt\",\"content\":\"hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "49bbd204-9948-4eee-9ef2-5d9ac4d15496",
+            "id": "6059f8a2-2fe2-491f-8574-d7c7c5cc2d21",
             "value": "{\"allowed\":false,\"reason\":\"Glass doesn't know this Thread's Permission mode, so it blocked this tool call.\"}"
           }
         },
@@ -7048,16 +7052,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "b8e3c568-a933-4673-b37b-338032011603",
+            "id": "27607f01-e50d-4afd-a64e-0f58732dfd2e",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"../outside.txt\",\"content\":\"hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"../outside.txt\",\"content\":\"hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "b8e3c568-a933-4673-b37b-338032011603",
+            "id": "27607f01-e50d-4afd-a64e-0f58732dfd2e",
             "value": "{\"allowed\":false,\"reason\":\"Glass doesn't know this Thread's Permission mode, so it blocked this tool call.\"}"
           }
         },
@@ -7091,16 +7095,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "57b5c175-e461-4517-84c5-2e5df1570f2f",
+            "id": "346defb0-6688-482b-b6cd-ebd2509e35cd",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "57b5c175-e461-4517-84c5-2e5df1570f2f",
+            "id": "346defb0-6688-482b-b6cd-ebd2509e35cd",
             "value": "{\"allowed\":false,\"reason\":\"Glass doesn't know this Thread's Permission mode, so it blocked this tool call.\"}"
           }
         },
@@ -7134,16 +7138,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "fe7b3dc6-3955-4a84-8734-7eb068da37d2",
+            "id": "87deea74-fda7-470b-9646-1e195c68bbf0",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "cf1fe6ca-485b-4bc1-a73c-02708033831a{\"toolName\":\"codemode\",\"source\":\"builtin:codemode\",\"input\":{\"code\":\"return tools.bash({ command: \\\"echo nested\\\" })\"}}"
+            "placeholder": "8cffa75f-48a5-41c2-a593-d6c9bfbe7946{\"toolName\":\"codemode\",\"source\":\"builtin:codemode\",\"input\":{\"code\":\"return tools.bash({ command: \\\"echo nested\\\" })\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "fe7b3dc6-3955-4a84-8734-7eb068da37d2",
+            "id": "87deea74-fda7-470b-9646-1e195c68bbf0",
             "value": "{\"allowed\":false,\"reason\":\"Glass doesn't know this Thread's Permission mode, so it blocked this tool call.\"}"
           }
         },
@@ -7179,7 +7183,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921753
+              "timestamp": 1798412247464
             }
           }
         },
@@ -7198,7 +7202,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921753
+              "timestamp": 1798412247464
             }
           }
         },
@@ -7217,7 +7221,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921754
+              "timestamp": 1798412247464
             }
           }
         },
@@ -7236,7 +7240,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921754
+              "timestamp": 1798412247464
             }
           }
         },
@@ -7255,7 +7259,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921754
+              "timestamp": 1798412247464
             }
           }
         },
@@ -7274,7 +7278,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921754
+              "timestamp": 1798412247464
             }
           }
         },
@@ -7293,7 +7297,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921754
+              "timestamp": 1798412247465
             }
           }
         },
@@ -7312,7 +7316,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921754
+              "timestamp": 1798412247465
             }
           }
         },
@@ -7331,7 +7335,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921755
+              "timestamp": 1798412247465
             }
           }
         },
@@ -7350,7 +7354,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798167921755
+              "timestamp": 1798412247465
             }
           }
         },
@@ -7421,10 +7425,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798167921747,
+              "timestamp": 1798412247455,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -7440,7 +7444,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167921753
+                "timestamp": 1798412247464
               },
               {
                 "role": "toolResult",
@@ -7454,7 +7458,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167921754
+                "timestamp": 1798412247464
               },
               {
                 "role": "toolResult",
@@ -7468,7 +7472,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167921754
+                "timestamp": 1798412247464
               },
               {
                 "role": "toolResult",
@@ -7482,7 +7486,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167921754
+                "timestamp": 1798412247465
               },
               {
                 "role": "toolResult",
@@ -7496,7 +7500,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798167921755
+                "timestamp": 1798412247465
               }
             ]
           }
@@ -7511,7 +7515,12 @@
             "type": "message_start",
             "message": {
               "role": "assistant",
-              "content": [],
+              "content": [
+                {
+                  "type": "text",
+                  "text": "DONE"
+                }
+              ],
               "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
@@ -7530,7 +7539,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167921757
+              "timestamp": 1798412247467
             }
           }
         },
@@ -7634,10 +7643,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167921757,
+              "timestamp": 1798412247467,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -7671,10 +7680,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167921757,
+              "timestamp": 1798412247467,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -7728,7 +7737,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-21-183Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-26-914Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 41,

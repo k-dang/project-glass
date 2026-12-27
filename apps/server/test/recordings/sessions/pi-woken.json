@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "6b8bee73-8cac-46f9-9a6f-011701cac8be",
+        "2505bc5b-9e0a-4b5f-8791-02188d28ab64",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
@@ -32,9 +32,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "699dee65-b62d-47d4-b648-8d74b5c4a406",
+            "id": "24833e5f-ea10-4825-a71e-ff81451a4ee5",
             "method": "setStatus",
-            "statusKey": "6b8bee73-8cac-46f9-9a6f-011701cac8be",
+            "statusKey": "2505bc5b-9e0a-4b5f-8791-02188d28ab64",
             "statusText": "{}"
           }
         },
@@ -67,7 +67,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-07-334Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-26-281Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -111,7 +111,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798167907535,
+              "timestamp": 1798412246476,
               "toolsAdded": "<redacted>"
             }
           }
@@ -123,7 +123,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798167907535,
+              "timestamp": 1798412246476,
               "toolsAdded": "<redacted>"
             }
           }
@@ -139,7 +139,7 @@
                   "text": "Start the background task"
                 }
               ],
-              "timestamp": 1798167907534
+              "timestamp": 1798412246476
             }
           }
         },
@@ -154,7 +154,7 @@
                   "text": "Start the background task"
                 }
               ],
-              "timestamp": 1798167907534
+              "timestamp": 1798412246476
             }
           }
         },
@@ -182,7 +182,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167907556
+              "timestamp": 1798412246500
             }
           }
         },
@@ -286,10 +286,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167907556,
+              "timestamp": 1798412246500,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 9,
+              "durationMs": 11,
               "thinkingLevel": "off"
             }
           }
@@ -323,10 +323,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167907556,
+              "timestamp": 1798412246500,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 9,
+              "durationMs": 11,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -380,7 +380,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-07-334Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-26-281Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,
@@ -406,7 +406,7 @@
               "customType": "report",
               "content": "The background task finished.",
               "display": true,
-              "timestamp": 1798167907569
+              "timestamp": 1798412246515
             }
           }
         },
@@ -418,7 +418,7 @@
               "customType": "report",
               "content": "The background task finished.",
               "display": true,
-              "timestamp": 1798167907569
+              "timestamp": 1798412246515
             }
           }
         },
@@ -446,7 +446,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798167907571
+              "timestamp": 1798412246517
             }
           }
         },
@@ -550,7 +550,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167907571,
+              "timestamp": 1798412246517,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -587,7 +587,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798167907571,
+              "timestamp": 1798412246517,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -644,7 +644,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-07-334Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-26-281Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

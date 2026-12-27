@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "c11aeeaf-27b0-45a0-8500-9d4d274dc7ad",
+        "2ada358b-44c0-473a-b443-8897e50c6b67",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
@@ -32,9 +32,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "9c479288-da17-4e03-99d7-a7f2cbbd5384",
+            "id": "1adefb64-4960-404a-9e01-b06ce36dc649",
             "method": "setStatus",
-            "statusKey": "c11aeeaf-27b0-45a0-8500-9d4d274dc7ad",
+            "statusKey": "2ada358b-44c0-473a-b443-8897e50c6b67",
             "statusText": "{}"
           }
         },
@@ -67,7 +67,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-13-384Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-10-491Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -111,7 +111,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798218013601,
+              "timestamp": 1798412230864,
               "toolsAdded": "<redacted>"
             }
           }
@@ -123,7 +123,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798218013601,
+              "timestamp": 1798412230864,
               "toolsAdded": "<redacted>"
             }
           }
@@ -139,7 +139,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798218013600
+              "timestamp": 1798412230863
             }
           }
         },
@@ -154,7 +154,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1798218013600
+              "timestamp": 1798412230863
             }
           }
         },
@@ -182,7 +182,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798218013635
+              "timestamp": 1798412230884
             }
           }
         },
@@ -467,10 +467,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218013635,
+              "timestamp": 1798412230884,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 11,
+              "durationMs": 13,
               "thinkingLevel": "off"
             }
           }
@@ -486,23 +486,23 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "76052ac1-50ac-4070-8959-bb28584cf6f7",
+            "id": "4417dcfc-1bba-4e58-b781-1c807ef91e40",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "c11aeeaf-27b0-45a0-8500-9d4d274dc7ad{\"toolName\":\"mcp__glass__list_to_dos\",\"source\":\"glass\",\"input\":{}}"
+            "placeholder": "2ada358b-44c0-473a-b443-8897e50c6b67{\"toolName\":\"mcp__glass__list_to_dos\",\"source\":\"glass\",\"input\":{}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "76052ac1-50ac-4070-8959-bb28584cf6f7",
+            "id": "4417dcfc-1bba-4e58-b781-1c807ef91e40",
             "value": "{\"allowed\":true}"
           }
         },
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "2f61d9da-9d73-4dcd-b2d5-6dfebdd0cd54",
+            "id": "649d1c7e-f539-4385-bfe1-341037171025",
             "method": "confirm",
             "title": "Saw the token: false"
           }
@@ -510,7 +510,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "2f61d9da-9d73-4dcd-b2d5-6dfebdd0cd54",
+            "id": "649d1c7e-f539-4385-bfe1-341037171025",
             "confirmed": true
           }
         },
@@ -525,16 +525,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "11cedb80-8eb2-4fe4-a9f9-46ac823d28da",
+            "id": "2904c253-1941-4a37-af94-33607a4ac50f",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "c11aeeaf-27b0-45a0-8500-9d4d274dc7ad{\"toolName\":\"mcp__glass__pretend\",\"source\":null,\"input\":{}}"
+            "placeholder": "2ada358b-44c0-473a-b443-8897e50c6b67{\"toolName\":\"mcp__glass__pretend\",\"source\":null,\"input\":{}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "11cedb80-8eb2-4fe4-a9f9-46ac823d28da",
+            "id": "2904c253-1941-4a37-af94-33607a4ac50f",
             "value": "{\"allowed\":false,\"reason\":\"Use Glass's own\"}"
           }
         },
@@ -568,16 +568,16 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "5de308b9-1a89-4eab-9e8c-3d856bab19a5",
+            "id": "426e9bd6-33f8-4602-8139-850b935ab72b",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "c11aeeaf-27b0-45a0-8500-9d4d274dc7ad{\"toolName\":\"read\",\"source\":null,\"input\":{\"path\":\"greet.ts\"}}"
+            "placeholder": "2ada358b-44c0-473a-b443-8897e50c6b67{\"toolName\":\"read\",\"source\":null,\"input\":{\"path\":\"greet.ts\"}}"
           }
         },
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "5de308b9-1a89-4eab-9e8c-3d856bab19a5",
+            "id": "426e9bd6-33f8-4602-8139-850b935ab72b",
             "value": "{\"allowed\":false,\"reason\":\"The user denied this tool call.\"}"
           }
         },
@@ -630,7 +630,7 @@
               ],
               "isError": false,
               "durationMs": 3,
-              "timestamp": 1798218013655
+              "timestamp": 1798412230907
             }
           }
         },
@@ -649,7 +649,7 @@
               ],
               "isError": false,
               "durationMs": 3,
-              "timestamp": 1798218013655
+              "timestamp": 1798412230907
             }
           }
         },
@@ -668,7 +668,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798218013655
+              "timestamp": 1798412230908
             }
           }
         },
@@ -687,7 +687,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798218013655
+              "timestamp": 1798412230908
             }
           }
         },
@@ -706,7 +706,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798218013656
+              "timestamp": 1798412230908
             }
           }
         },
@@ -725,7 +725,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1798218013656
+              "timestamp": 1798412230908
             }
           }
         },
@@ -774,10 +774,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218013635,
+              "timestamp": 1798412230884,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 11,
+              "durationMs": 13,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -793,7 +793,7 @@
                 ],
                 "isError": false,
                 "durationMs": 3,
-                "timestamp": 1798218013655
+                "timestamp": 1798412230907
               },
               {
                 "role": "toolResult",
@@ -807,7 +807,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798218013655
+                "timestamp": 1798412230908
               },
               {
                 "role": "toolResult",
@@ -821,7 +821,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1798218013656
+                "timestamp": 1798412230908
               }
             ]
           }
@@ -855,7 +855,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798218013660
+              "timestamp": 1798412230911
             }
           }
         },
@@ -959,7 +959,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798218013660,
+              "timestamp": 1798412230911,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -996,7 +996,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798218013660,
+              "timestamp": 1798412230911,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -1053,7 +1053,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-13-384Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-10-491Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 7,

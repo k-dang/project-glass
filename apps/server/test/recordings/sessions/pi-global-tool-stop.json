@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-12-766Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-09-137Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798218012860,
+              "timestamp": 1798412229243,
               "toolsAdded": "<redacted>"
             }
           }
@@ -117,7 +117,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798218012860,
+              "timestamp": 1798412229243,
               "toolsAdded": "<redacted>"
             }
           }
@@ -133,7 +133,7 @@
                   "text": "Wait for release."
                 }
               ],
-              "timestamp": 1798218012859
+              "timestamp": 1798412229242
             }
           }
         },
@@ -148,7 +148,7 @@
                   "text": "Wait for release."
                 }
               ],
-              "timestamp": 1798218012859
+              "timestamp": 1798412229242
             }
           }
         },
@@ -176,7 +176,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798218012898
+              "timestamp": 1798412229262
             }
           }
         },
@@ -289,10 +289,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218012898,
+              "timestamp": 1798412229262,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 10,
+              "durationMs": 13,
               "thinkingLevel": "off"
             }
           }
@@ -351,7 +351,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 8
+            "durationMs": 7
           }
         },
         {
@@ -369,8 +369,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 8,
-              "timestamp": 1798218012919
+              "durationMs": 7,
+              "timestamp": 1798412229285
             }
           }
         },
@@ -389,8 +389,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 8,
-              "timestamp": 1798218012919
+              "durationMs": 7,
+              "timestamp": 1798412229285
             }
           }
         },
@@ -425,10 +425,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218012898,
+              "timestamp": 1798412229262,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 10,
+              "durationMs": 13,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -444,8 +444,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 8,
-                "timestamp": 1798218012919
+                "durationMs": 7,
+                "timestamp": 1798412229285
               }
             ]
           }
@@ -480,7 +480,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798218012923,
+              "timestamp": 1798412229289,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -511,7 +511,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798218012923,
+              "timestamp": 1798412229289,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -542,7 +542,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1798218012923,
+              "timestamp": 1798412229289,
               "durationMs": 0,
               "thinkingLevel": "off"
             },
@@ -605,7 +605,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-12-766Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-09-137Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

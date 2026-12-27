@@ -16,7 +16,11 @@ export type Mention =
 
 export type Mentioned = Mention | ({ readonly kind: "quote" } & Quote)
 
-const MENTION = /\[([^[\]\n]+)\]\(glass:\/\/(to-do|file|quote)\/([^\s()]+)\)/g
+const MENTION_START = String.raw`\]\(glass:\/\/(to-do|file|quote)\/`
+
+const MENTION = new RegExp(String.raw`\[([^[\]\n]+)${MENTION_START}([^\s()]+)\)`, "g")
+
+const ANY_MENTION_START = new RegExp(MENTION_START, "g")
 
 const linkSafe = (text: string, fallback: string) =>
   text.replaceAll(/[[\]\s]+/g, " ").trim() || fallback
@@ -114,6 +118,10 @@ export const plainMessage = (message: string) =>
   replaceMentions(message, (mentioned) =>
     mentioned.kind === "quote" ? quoteInWords(mentioned) : pointedAt(mentioned),
   )
+
+// WARNING: Words taken out of a link can hold another link, so what still reads as one is broken up.
+export const withoutMentions = (message: string) =>
+  plainMessage(message).replaceAll(ANY_MENTION_START, "] (glass://$1/")
 
 export const mentionsIn = (text: string): ReadonlyArray<Mentioned> =>
   mapMentions<Mentioned | null>(text, {

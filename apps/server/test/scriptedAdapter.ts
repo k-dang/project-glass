@@ -390,6 +390,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
             prompt.includes("<glass_feedback>") ||
             prompt.includes("<glass_mandate>") ||
             prompt.includes("<glass_notes>") ||
+            prompt.includes("<glass_to_dos>") ||
             prompt.includes("<glass_setup>") ||
             prompt.includes("<glass_running_turn>") ||
             Predicate.isTagged(context, "Update")

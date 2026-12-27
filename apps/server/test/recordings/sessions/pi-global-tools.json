@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-11-376Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-04-533Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798218011587,
+              "timestamp": 1798412224678,
               "toolsAdded": "<redacted>"
             }
           }
@@ -117,7 +117,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1798218011587,
+              "timestamp": 1798412224678,
               "toolsAdded": "<redacted>"
             }
           }
@@ -133,7 +133,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798218011586
+              "timestamp": 1798412224677
             }
           }
         },
@@ -148,7 +148,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1798218011586
+              "timestamp": 1798412224677
             }
           }
         },
@@ -176,7 +176,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798218011620
+              "timestamp": 1798412224714
             }
           }
         },
@@ -289,10 +289,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218011620,
+              "timestamp": 1798412224714,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 13,
+              "durationMs": 16,
               "thinkingLevel": "off"
             }
           }
@@ -319,7 +319,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 6
+            "durationMs": 11
           }
         },
         {
@@ -336,8 +336,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 6,
-              "timestamp": 1798218011642
+              "durationMs": 11,
+              "timestamp": 1798412224746
             }
           }
         },
@@ -355,8 +355,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 6,
-              "timestamp": 1798218011642
+              "durationMs": 11,
+              "timestamp": 1798412224746
             }
           }
         },
@@ -391,10 +391,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218011620,
+              "timestamp": 1798412224714,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 13,
+              "durationMs": 16,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -409,8 +409,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 6,
-                "timestamp": 1798218011642
+                "durationMs": 11,
+                "timestamp": 1798412224746
               }
             ]
           }
@@ -444,7 +444,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798218011646
+              "timestamp": 1798412224752
             }
           }
         },
@@ -548,10 +548,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798218011646,
+              "timestamp": 1798412224752,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 3,
+              "durationMs": 4,
               "thinkingLevel": "off"
             }
           }
@@ -585,10 +585,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798218011646,
+              "timestamp": 1798412224752,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 3,
+              "durationMs": 4,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -642,7 +642,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-11-376Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-04-533Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
@@ -690,7 +690,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798218011655
+              "timestamp": 1798412224770
             }
           }
         },
@@ -705,7 +705,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1798218011655
+              "timestamp": 1798412224770
             }
           }
         },
@@ -714,7 +714,24 @@
             "type": "message_start",
             "message": {
               "role": "assistant",
-              "content": [],
+              "content": [
+                {
+                  "type": "toolCall",
+                  "id": "call-6",
+                  "name": "mcp__glass__read_pull_request",
+                  "arguments": {
+                    "pullRequest": {
+                      "owner": "acme",
+                      "repo": "api",
+                      "number": 42
+                    },
+                    "revision": {
+                      "base": "b0",
+                      "head": "h0"
+                    }
+                  }
+                }
+              ],
               "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
@@ -733,7 +750,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798218011658
+              "timestamp": 1798412224776
             }
           }
         },
@@ -866,10 +883,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218011658,
+              "timestamp": 1798412224776,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 3,
+              "durationMs": 5,
               "thinkingLevel": "off"
             }
           }
@@ -907,7 +924,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 28
+            "durationMs": 56
           }
         },
         {
@@ -925,8 +942,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 28,
-              "timestamp": 1798218011692
+              "durationMs": 56,
+              "timestamp": 1798412224840
             }
           }
         },
@@ -945,8 +962,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 28,
-              "timestamp": 1798218011692
+              "durationMs": 56,
+              "timestamp": 1798412224840
             }
           }
         },
@@ -991,10 +1008,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1798218011658,
+              "timestamp": 1798412224776,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 3,
+              "durationMs": 5,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -1010,8 +1027,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 28,
-                "timestamp": 1798218011692
+                "durationMs": 56,
+                "timestamp": 1798412224840
               }
             ]
           }
@@ -1045,7 +1062,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1798218011695
+              "timestamp": 1798412224844
             }
           }
         },
@@ -1149,10 +1166,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798218011695,
+              "timestamp": 1798412224844,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 5,
               "thinkingLevel": "off"
             }
           }
@@ -1186,10 +1203,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1798218011695,
+              "timestamp": 1798412224844,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 5,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -1243,7 +1260,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T17-00-11-376Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-04-533Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 9,

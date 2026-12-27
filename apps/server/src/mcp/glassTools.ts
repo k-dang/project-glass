@@ -64,7 +64,7 @@ import { Issues } from "../Issues"
 import { NeedsYou } from "../NeedsYou"
 import { ThreadPullRequests } from "../ThreadPullRequests"
 import { issueKey } from "../stalledIssues"
-import { Threads } from "../Threads"
+import { type AgentSender, Threads } from "../Threads"
 import type { DocError } from "../GlassDocs"
 import { GitHubClient } from "../github/GitHubClient"
 import { BackgroundGitHubRequest } from "../github/GitHubRequestPolicy"
@@ -353,7 +353,7 @@ const CreateThread = Tool.make("create_thread", {
 }).annotateMerge(acting)
 
 const SendThreadMessage = Tool.make("send_thread_message", {
-  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, with two exceptions on auto: any Thread can message one in a Sandbox, and a Lead can message any pi Thread. One in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
+  description: `Sends a message to one of the user's Threads, labelled as from you, not the user. To-do and quote links in it arrive as plain text. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, with two exceptions on auto: any Thread can message one in a Sandbox, and a Lead can message any pi Thread. One in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",
@@ -554,6 +554,13 @@ const starterOf = (caller: McpCallerIdentity): Option.Option<Starter> =>
       OutsideAgent: () => Option.none(),
     }),
   )
+
+const senderOf = (caller: McpCallerIdentity): AgentSender =>
+  Match.valueTags(caller, {
+    Thread: ({ threadId }) => ({ threadId }),
+    GlobalChat: () => ({ name: "Global chat" }),
+    OutsideAgent: ({ name }) => ({ name }),
+  })
 
 const recordedFor = <A, E, R, E2>(
   work: Effect.Effect<A, E, R>,
@@ -784,14 +791,10 @@ export const GlassToolHandlers = GlassTools.toLayer(
             images: yield* attached(images),
           }
 
-          const parent = yield* callingThreadId
-
-          if (Option.isNone(parent)) yield* issues.forNewThread(null, issue ?? null)
+          const sender = senderOf(yield* McpCaller.current)
 
           const thread = yield* recordedFor(
-            Option.isSome(parent)
-              ? threads.createFrom(parent.value, created, issue ?? null)
-              : threads.create({ ...created, permissionMode: null }),
+            threads.createFrom(sender, created, issue ?? null),
             (starter, since, { id }) => startedWork.linkThread(starter, id, since),
           )
 
@@ -799,8 +802,6 @@ export const GlassToolHandlers = GlassTools.toLayer(
         }).pipe(Effect.mapError(explained)),
       send_thread_message: ({ threadId, message, images, steer }) =>
         Effect.gen(function* () {
-          const caller = yield* McpCaller.current
-
           const input = {
             message,
             images: yield* attached(images).pipe(Effect.mapError(explained)),
@@ -809,15 +810,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           const sending =
             steer === true
               ? threads.steerFrom(yield* callingLead(threads, cannotSteer), threadId, input)
-              : threads.sendFrom(
-                  Match.valueTags(caller, {
-                    Thread: (sender) => ({ threadId: sender.threadId }),
-                    GlobalChat: () => ({ name: "Global chat" }),
-                    OutsideAgent: ({ name }) => ({ name }),
-                  }),
-                  threadId,
-                  input,
-                )
+              : threads.sendFrom(senderOf(yield* McpCaller.current), threadId, input)
 
           const delivery = yield* recordedFor(sending, (starter, since) =>
             startedWork.linkThread(starter, threadId, since),

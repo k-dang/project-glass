@@ -19,7 +19,7 @@
       "frames": [
         {
           "out": {
-            "request_id": "cwluhlx7j9",
+            "request_id": "8cgnwbd0fiq",
             "type": "control_request",
             "request": {
               "subtype": "initialize",
@@ -32,7 +32,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "cwluhlx7j9",
+              "request_id": "8cgnwbd0fiq",
               "response": {
                 "commands": [
                   {
@@ -444,7 +444,7 @@
         },
         {
           "out": {
-            "request_id": "rxjens9uok",
+            "request_id": "3p76ivwikra",
             "type": "control_request",
             "request": {
               "subtype": "mcp_set_servers",
@@ -465,7 +465,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "rxjens9uok",
+              "request_id": "3p76ivwikra",
               "response": {
                 "added": ["glass_tools"],
                 "removed": [],
@@ -482,7 +482,7 @@
               "content": "Reply with exactly this text and nothing else: Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece."
             },
             "parent_tool_use_id": null,
-            "uuid": "a46a6a4e-0655-44ef-8a0e-21dd527dc329"
+            "uuid": "7b865e20-a6a9-44eb-8a76-629752ccf060"
           }
         },
         {
@@ -490,25 +490,25 @@
             "type": "system",
             "subtype": "session_state_changed",
             "state": "running",
-            "uuid": "c0504f81-f7ec-499e-8173-a8130d5c0a18",
+            "uuid": "5ebc0367-4b81-4d1a-bc90-8eeb42e81ad5",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "a46a6a4e-0655-44ef-8a0e-21dd527dc329",
+            "command_uuid": "7b865e20-a6a9-44eb-8a76-629752ccf060",
             "state": "queued",
-            "uuid": "c1d293e9-bea2-437d-985b-987b846d6390",
+            "uuid": "828a9b31-6f57-47cf-8f82-df01223da2ab",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "a46a6a4e-0655-44ef-8a0e-21dd527dc329",
+            "command_uuid": "7b865e20-a6a9-44eb-8a76-629752ccf060",
             "state": "started",
-            "uuid": "3c018475-8868-4f7d-b660-f218a5277788",
+            "uuid": "268e142f-65f7-485d-abae-8cf5aaa83f2f",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -666,13 +666,13 @@
             ],
             "analytics_disabled": true,
             "product_feedback_disabled": false,
-            "uuid": "5f146b2f-675f-466a-95e9-b91da8fc55af",
+            "uuid": "0916edd7-3341-4461-a385-58ddb9f01913",
             "memory_paths": {
               "auto": "<home>/.claude/projects\\<folder>/memory\\"
             },
             "original_cwd": "<folder>",
             "additional_directories": [],
-            "messaging_socket_path": "\\\\.\\pipe\\LOCAL\\cc-msg-f24be87613901f6263d3b9ce8d1c33cd",
+            "messaging_socket_path": "\\\\.\\pipe\\LOCAL\\cc-msg-aed9a6b0d0ee9260e08ce63f0518a14e",
             "fast_mode_state": "off",
             "fast_mode_disabled_reason": "sdk_opt_in_required",
             "per_turn_effort_active": true,
@@ -680,7 +680,7 @@
             "ultrathink_typed_raises": false,
             "view_mode": "default",
             "powershell_path": "<redacted>",
-            "user_message_uuids": ["a46a6a4e-0655-44ef-8a0e-21dd527dc329"]
+            "user_message_uuids": ["7b865e20-a6a9-44eb-8a76-629752ccf060"]
           }
         },
         {
@@ -689,8 +689,8 @@
             "subtype": "status",
             "status": "requesting",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "28bb4940-dfc6-450a-ab4d-e680b151b5d4",
-            "user_message_uuids": ["a46a6a4e-0655-44ef-8a0e-21dd527dc329"]
+            "uuid": "ec3bf3b9-a591-443d-952d-9de415ac65f9",
+            "user_message_uuids": ["7b865e20-a6a9-44eb-8a76-629752ccf060"]
           }
         },
         {
@@ -700,7 +700,7 @@
               "type": "message_start",
               "message": {
                 "model": "claude-haiku-5-5",
-                "id": "msg_011CiQzKVzGz26aDTFbura2k",
+                "id": "msg_011CiT3YPeFjnggpu83uP5y1",
                 "type": "message",
                 "role": "assistant",
                 "content": [],
@@ -728,12 +728,12 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "86199f14-a48e-47ed-a2a6-c55800128abd",
-            "ttft_ms": 438,
+            "uuid": "88c789bb-829c-442c-8da2-94e77c8b752b",
+            "ttft_ms": 379,
             "thinking_display": "updates",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k",
-            "user_message_uuid": "a46a6a4e-0655-44ef-8a0e-21dd527dc329",
-            "user_message_uuids": ["a46a6a4e-0655-44ef-8a0e-21dd527dc329"]
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1",
+            "user_message_uuid": "7b865e20-a6a9-44eb-8a76-629752ccf060",
+            "user_message_uuids": ["7b865e20-a6a9-44eb-8a76-629752ccf060"]
           }
         },
         {
@@ -742,162 +742,6 @@
             "event": {
               "type": "content_block_start",
               "index": 0,
-              "content_block": {
-                "type": "thinking",
-                "thinking": "",
-                "signature": ""
-              }
-            },
-            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "parent_tool_use_id": null,
-            "uuid": "97583ccc-d613-4f86-8489-5f2bc8402120",
-            "thinking_display": "updates",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
-          }
-        },
-        {
-          "in": {
-            "type": "system",
-            "subtype": "thinking_tokens",
-            "estimated_tokens": 0,
-            "estimated_tokens_delta": 0,
-            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "f248f274-63b4-43a8-921a-8918a3fd2f1b",
-            "user_message_uuid": "a46a6a4e-0655-44ef-8a0e-21dd527dc329"
-          }
-        },
-        {
-          "in": {
-            "type": "stream_event",
-            "event": {
-              "type": "content_block_delta",
-              "index": 0,
-              "delta": {
-                "type": "thinking_delta",
-                "thinking": "",
-                "estimated_tokens": 0
-              }
-            },
-            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "parent_tool_use_id": null,
-            "uuid": "05bd525d-7fd5-4d1a-b02f-4cfde39bb3ac",
-            "thinking_display": "updates",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
-          }
-        },
-        {
-          "in": {
-            "type": "stream_event",
-            "event": {
-              "type": "content_block_delta",
-              "index": 0,
-              "delta": {
-                "type": "thinking_delta",
-                "thinking": "",
-                "estimated_tokens": null
-              }
-            },
-            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "parent_tool_use_id": null,
-            "uuid": "74eb7d64-1d1e-4ebc-9096-b1448679203e",
-            "thinking_display": "updates",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
-          }
-        },
-        {
-          "in": {
-            "type": "system",
-            "subtype": "thinking_tokens",
-            "estimated_tokens": 0,
-            "estimated_tokens_delta": 0,
-            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "abb2d2b0-1344-4fe9-885c-05b30275a531",
-            "user_message_uuid": "a46a6a4e-0655-44ef-8a0e-21dd527dc329"
-          }
-        },
-        {
-          "in": {
-            "type": "stream_event",
-            "event": {
-              "type": "content_block_delta",
-              "index": 0,
-              "delta": {
-                "type": "signature_delta",
-                "signature": "CAQSqAgKEAgkGAI4AUIIdGhpbmtpbmcSDJUex1w0y1gbso1rRRoMR6+dbtqjhCdzcqG1IjC0f/QIiq/piUfwl4CDVVypi3IGvKPhQleTH2r6//0mPV9X1e6kAs6SuAA7LbOzhRMqxQcjkydMz4gjIn/5Nw0nPAuC+gBcTMfNaxckgbQlE8Ly31Rh2JJPEDWZYQ6p5rdWCdJuRv3GcwGseu/nK70Gjt0YPCKJcb+U+mX4MQX4IZkKuPKqRuI92KOZLQcJsjXjHQccMmp8oA8Gqx8OhoaEYY9agl8e9+5MnAn1gVOhPsE6Uov35QXqDXsGuPCMva61BmxfIYW1H+6seVlJqdMAybOllgr7Qs6QkCqpEE40WAxDsi5gdcnFm4nd9tQTJJxb2+8FxoUzq7cLN8kJgWm0KPQpYj4TBkBNMX9OTaDh8TXxQr81/nXYdhjiI+ixClfxkMSb2sNOnxNFUXKUCqAR6UcZLKJZNVqdmSwdO7pmNEFA3GRMplkSqY0bMiog9mBTAONxmeb/N2Fb9m7idFP83Irx0+32zHg9p9guF296LFWKgwZ1usEzpNTB8ueEfD0PESDJUL6BoAiZ4v+130EeQm58gSNTKT9Xa8YKt4HFcLegy3jbQDi+R/tosrFbSY4mF6Rx8CMm0MW1pviKkwgBxgRwUTTo053B6fhvyJ+tEIg8Um3xllBDnkydBGfKsb9LNPo08Dq8gRikpoj26o9PgOrItoSbY9SREvlAOu/0coNNEXoxnmbR6pX31G+ZhpGMrAqa2wPe+0GQQRT4HJIQW1k7fXWL/bjS43Xz3LxbXY52AQhyyDMyHDN2qf4R4qYRdTVhOJP5JGpRX4+PIz/hdefzh9R7qjXpRwe9SgukXZhAW5n7/Hr1IdyxJfssn/Ame544VRxrbIFLo0DspPafGyhX7JSG53+uSQs4ISgS9ZYkBrctJAZd6eTBLp2bnPYfvjm9Q9/8S+3LyIi0Rz2y4zOV0ci/FpOMoGferT2kWG3JG0E4yYZe3Yjh8BFk1t9NKQYoPsrS7Flxh4j14pwxKEgVjsj14OdCRyGUkb4USb3IpSrpnNTE6LE9CLZU3ai0Q59AFtVOFUNwPiDKP+t3OsaBgw0gAsbba7qI2psFMQRoAzYvs8+JD7pcTQf6z01RUZHnYg8ao2N1Vu8LCkaOODSq+Ux4A+NoW5NorRRfUAbQdjhjQyRlH78+YPTFsgvTsvLKXnZ7tpiMFobESw1FeAgu7GDPw55tJi19H5pZog+WkmucStf1lIcWBr5SjhmTXiRljBoVegb4HU6gUl/LB+KjWVgIHj0WuXMfj97I9DE/VIUXsQ2E+vLV37+S877xGPhiSj9zX9fJW58O0+t+GC1+V0/dtENAk3BN8eXbMKMS0O+MADf8NtlTGpUd18NzxTReuKmomxgB"
-              }
-            },
-            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "parent_tool_use_id": null,
-            "uuid": "a725752d-2e60-498b-9075-fb3a954d5691",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
-          }
-        },
-        {
-          "in": {
-            "type": "assistant",
-            "message": {
-              "model": "claude-haiku-5-5",
-              "id": "msg_011CiQzKVzGz26aDTFbura2k",
-              "type": "message",
-              "role": "assistant",
-              "content": [
-                {
-                  "type": "thinking",
-                  "thinking": "",
-                  "signature": "CAQSqAgKEAgkGAI4AUIIdGhpbmtpbmcSDJUex1w0y1gbso1rRRoMR6+dbtqjhCdzcqG1IjC0f/QIiq/piUfwl4CDVVypi3IGvKPhQleTH2r6//0mPV9X1e6kAs6SuAA7LbOzhRMqxQcjkydMz4gjIn/5Nw0nPAuC+gBcTMfNaxckgbQlE8Ly31Rh2JJPEDWZYQ6p5rdWCdJuRv3GcwGseu/nK70Gjt0YPCKJcb+U+mX4MQX4IZkKuPKqRuI92KOZLQcJsjXjHQccMmp8oA8Gqx8OhoaEYY9agl8e9+5MnAn1gVOhPsE6Uov35QXqDXsGuPCMva61BmxfIYW1H+6seVlJqdMAybOllgr7Qs6QkCqpEE40WAxDsi5gdcnFm4nd9tQTJJxb2+8FxoUzq7cLN8kJgWm0KPQpYj4TBkBNMX9OTaDh8TXxQr81/nXYdhjiI+ixClfxkMSb2sNOnxNFUXKUCqAR6UcZLKJZNVqdmSwdO7pmNEFA3GRMplkSqY0bMiog9mBTAONxmeb/N2Fb9m7idFP83Irx0+32zHg9p9guF296LFWKgwZ1usEzpNTB8ueEfD0PESDJUL6BoAiZ4v+130EeQm58gSNTKT9Xa8YKt4HFcLegy3jbQDi+R/tosrFbSY4mF6Rx8CMm0MW1pviKkwgBxgRwUTTo053B6fhvyJ+tEIg8Um3xllBDnkydBGfKsb9LNPo08Dq8gRikpoj26o9PgOrItoSbY9SREvlAOu/0coNNEXoxnmbR6pX31G+ZhpGMrAqa2wPe+0GQQRT4HJIQW1k7fXWL/bjS43Xz3LxbXY52AQhyyDMyHDN2qf4R4qYRdTVhOJP5JGpRX4+PIz/hdefzh9R7qjXpRwe9SgukXZhAW5n7/Hr1IdyxJfssn/Ame544VRxrbIFLo0DspPafGyhX7JSG53+uSQs4ISgS9ZYkBrctJAZd6eTBLp2bnPYfvjm9Q9/8S+3LyIi0Rz2y4zOV0ci/FpOMoGferT2kWG3JG0E4yYZe3Yjh8BFk1t9NKQYoPsrS7Flxh4j14pwxKEgVjsj14OdCRyGUkb4USb3IpSrpnNTE6LE9CLZU3ai0Q59AFtVOFUNwPiDKP+t3OsaBgw0gAsbba7qI2psFMQRoAzYvs8+JD7pcTQf6z01RUZHnYg8ao2N1Vu8LCkaOODSq+Ux4A+NoW5NorRRfUAbQdjhjQyRlH78+YPTFsgvTsvLKXnZ7tpiMFobESw1FeAgu7GDPw55tJi19H5pZog+WkmucStf1lIcWBr5SjhmTXiRljBoVegb4HU6gUl/LB+KjWVgIHj0WuXMfj97I9DE/VIUXsQ2E+vLV37+S877xGPhiSj9zX9fJW58O0+t+GC1+V0/dtENAk3BN8eXbMKMS0O+MADf8NtlTGpUd18NzxTReuKmomxgB"
-                }
-              ],
-              "container": null,
-              "stop_reason": null,
-              "stop_sequence": null,
-              "stop_details": null,
-              "usage": {
-                "input_tokens": 0,
-                "cache_creation_input_tokens": 0,
-                "cache_read_input_tokens": 0,
-                "cache_creation": {
-                  "ephemeral_5m_input_tokens": 0,
-                  "ephemeral_1h_input_tokens": 0
-                },
-                "output_tokens": 0,
-                "service_tier": "standard",
-                "inference_geo": "global",
-                "speed": "standard"
-              },
-              "input_transformations": [],
-              "diagnostics": null,
-              "context_management": null
-            },
-            "parent_tool_use_id": null,
-            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "3cd6a60a-6640-4169-9c33-10165e1eeee2",
-            "timestamp": "2026-12-26T20:44:08.845Z",
-            "request_id": "req_011CiQzKVwJQvnbtaurxcu5z",
-            "thinking_duration_ms": 436,
-            "thinking_display": "updates",
-            "user_message_uuid": "a46a6a4e-0655-44ef-8a0e-21dd527dc329",
-            "user_message_uuids": ["a46a6a4e-0655-44ef-8a0e-21dd527dc329"]
-          }
-        },
-        {
-          "in": {
-            "type": "stream_event",
-            "event": {
-              "type": "content_block_stop",
-              "index": 0
-            },
-            "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "parent_tool_use_id": null,
-            "uuid": "4c26264f-abca-4d61-94a2-9ef2bd73adfd",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
-          }
-        },
-        {
-          "in": {
-            "type": "stream_event",
-            "event": {
-              "type": "content_block_start",
-              "index": 1,
               "content_block": {
                 "type": "text",
                 "text": ""
@@ -905,8 +749,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "72d01e86-b0d9-47ca-8e70-b51543b8571b",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "d8b9b765-59ab-4b03-9de1-28944a1b3ba7",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -914,7 +758,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": "Every word of this reply streams"
@@ -922,8 +766,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "6056d1a3-d361-40e3-94be-59c77f8a8b25",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "f24ef41e-9bea-4bdb-9f61-c09f61f87d67",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -931,7 +775,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " in its own small piece."
@@ -939,8 +783,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "542d0322-bdf0-430e-a0d7-08e8f7044ac8",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "6ec96b22-7a74-4fa4-891e-7717e47f658e",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -948,7 +792,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " Every word of this reply streams"
@@ -956,8 +800,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "165c501a-63ca-4648-b177-e97c77aa49e6",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "862bba0a-c141-41f4-b3b7-5acd0d7cb8f3",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -965,7 +809,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " in its own small piece."
@@ -973,8 +817,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "1c690402-f340-4ae9-a98a-35b90de1fd77",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "a2a3bf75-ac69-4126-9f01-c5f81b41a0b1",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -982,7 +826,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " Every word of this reply streams"
@@ -990,8 +834,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "022953e2-d59c-4f4b-bf4f-45b2900d88ff",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "18c42845-dd06-48d3-949a-2e5f0616b049",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -999,7 +843,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " in its own small piece."
@@ -1007,8 +851,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "5a8d70e7-747a-46f8-8121-14972f7553a8",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "b9473417-e8e1-4f4c-bafc-7faf574df52f",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1016,7 +860,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " Every word of this reply streams"
@@ -1024,8 +868,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "20cf797a-431a-4336-871f-6022169c08b8",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "d8a1de75-318a-42dc-b271-4b7bfb181ec8",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1033,7 +877,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " in its own small piece."
@@ -1041,8 +885,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "9b4ec748-9321-4b53-b739-41b99819ec59",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "e715ef36-3906-4248-b001-d0e516146bb8",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1050,7 +894,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " Every word of this reply streams"
@@ -1058,8 +902,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "e73e20df-4ea4-4090-ae2b-6ffb81317ad2",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "b7d03157-b3c7-48a8-a477-d843ae0b6bac",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1067,7 +911,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " in its own small piece."
@@ -1075,8 +919,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "45e133db-97ea-4be7-8ea8-4c1e1b121acb",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "9c14da33-daff-4202-99d1-da4feb9b02ca",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1084,7 +928,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " Every word of this reply streams"
@@ -1092,8 +936,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "c474e07f-5c11-4c7d-8531-379132e4fc5a",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "781c92c4-f73c-4b52-8bfb-e88e473ddd5f",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1101,7 +945,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " in its own small piece."
@@ -1109,8 +953,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "14b747f9-7591-400b-bc74-de7667ba6c4e",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "b6cb7f05-249c-4da1-99fb-a6fd0040c8e6",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1118,7 +962,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " Every word of this reply streams"
@@ -1126,8 +970,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "87d1712a-3da8-447c-8855-f966c3171960",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "2b234003-b0d7-46e2-863d-fcfa92fc5c3c",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1135,7 +979,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " in its own small piece."
@@ -1143,8 +987,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "d8a74d79-9a12-44a9-9eaa-4da63f8dc49e",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "279de886-038e-4715-a5fe-553984b758e6",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1152,7 +996,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " Every word of this reply streams"
@@ -1160,8 +1004,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "08e926ea-64be-4a3a-beb5-eea05d4258da",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "69f2c2cd-c936-45bb-aab0-0916d2d9570d",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1169,7 +1013,7 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_delta",
-              "index": 1,
+              "index": 0,
               "delta": {
                 "type": "text_delta",
                 "text": " in its own small piece."
@@ -1177,8 +1021,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "f6a04fc1-303c-49d5-b1d1-0ba97991835f",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "a4cc7693-41e8-45a7-ba62-6e2b5ca01352",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1186,7 +1030,7 @@
             "type": "assistant",
             "message": {
               "model": "claude-haiku-5-5",
-              "id": "msg_011CiQzKVzGz26aDTFbura2k",
+              "id": "msg_011CiT3YPeFjnggpu83uP5y1",
               "type": "message",
               "role": "assistant",
               "content": [
@@ -1218,9 +1062,11 @@
             },
             "parent_tool_use_id": null,
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "91aba577-0497-4f6a-b11e-d103d6ec6aa4",
-            "timestamp": "2026-12-26T20:44:09.190Z",
-            "request_id": "req_011CiQzKVwJQvnbtaurxcu5z"
+            "uuid": "e6f6e81a-66b0-42fb-af70-95e366ae24cc",
+            "timestamp": "2026-12-27T22:47:35.487Z",
+            "request_id": "req_011CiT3YPbXa4sdxFxwF83fP",
+            "user_message_uuid": "7b865e20-a6a9-44eb-8a76-629752ccf060",
+            "user_message_uuids": ["7b865e20-a6a9-44eb-8a76-629752ccf060"]
           }
         },
         {
@@ -1228,12 +1074,12 @@
             "type": "stream_event",
             "event": {
               "type": "content_block_stop",
-              "index": 1
+              "index": 0
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "efe04466-5ee3-4105-add1-3158cf98e6c4",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "40347961-50ef-4da6-84e0-ac5d7faa6e1c",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1262,8 +1108,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "75461520-3eb6-46ae-ab63-0c6348691da5",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "c3b18f03-47bc-4913-85fc-e2ff22f3bbdc",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
@@ -1274,21 +1120,21 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "4a36d225-3404-414c-a4c2-915fa2176bfc",
-            "api_message_id": "msg_011CiQzKVzGz26aDTFbura2k"
+            "uuid": "c24eeec6-fe71-438a-a442-614c1b462542",
+            "api_message_id": "msg_011CiT3YPeFjnggpu83uP5y1"
           }
         },
         {
           "in": {
             "type": "rate_limit_event",
             "rate_limit_info": "<redacted>",
-            "uuid": "b04a77e4-63de-4a3e-8225-d6d06e634c15",
+            "uuid": "50316fec-08d3-496b-968b-2ce1ca0d8d63",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
-            "duration_api_ms": 1230,
+            "duration_api_ms": 748,
             "stop_reason": "end_turn",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "total_cost_usd": 0,
@@ -1366,16 +1212,16 @@
             "subtype": "success",
             "api_error_status": null,
             "result": "Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece. Every word of this reply streams in its own small piece.",
-            "ttft_ms": 941,
+            "ttft_ms": 829,
             "type": "result",
-            "duration_ms": 1296,
-            "uuid": "e90e4d3d-5704-4494-8534-b8c4b36e1ba3",
-            "ttft_stream_ms": 504,
-            "time_to_request_ms": 68,
-            "first_content_frame_ms": 504,
-            "user_message_uuid": "a46a6a4e-0655-44ef-8a0e-21dd527dc329",
-            "user_message_uuids": ["a46a6a4e-0655-44ef-8a0e-21dd527dc329"],
-            "request_sent_wall_ms": 1798317847972,
+            "duration_ms": 842,
+            "uuid": "ff176c63-69ec-4f39-b3a6-7ceded413ac2",
+            "ttft_stream_ms": 471,
+            "time_to_request_ms": 95,
+            "first_content_frame_ms": 471,
+            "user_message_uuid": "7b865e20-a6a9-44eb-8a76-629752ccf060",
+            "user_message_uuids": ["7b865e20-a6a9-44eb-8a76-629752ccf060"],
+            "request_sent_wall_ms": 1798411654754,
             "first_request_input_tokens": 0,
             "first_request_cache_read_input_tokens": 13121,
             "queued_turn_count": 0,
@@ -1403,9 +1249,9 @@
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "a46a6a4e-0655-44ef-8a0e-21dd527dc329",
+            "command_uuid": "7b865e20-a6a9-44eb-8a76-629752ccf060",
             "state": "completed",
-            "uuid": "a46e4029-36ec-40c8-a6e0-ddf8c183c41e",
+            "uuid": "9036320f-971f-475b-a20a-8fe461fa93d0",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -1414,7 +1260,7 @@
             "type": "system",
             "subtype": "session_state_changed",
             "state": "idle",
-            "uuid": "25692493-fe7d-4d26-808c-ecb0aebade79",
+            "uuid": "fae984a9-8cc8-4e2f-a934-a2b0afb1d9fb",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },

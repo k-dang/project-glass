@@ -4,6 +4,7 @@ import {
   localPlace,
   SandboxPlace,
   TextPart,
+  toDoMention,
   TurnCutOff,
   TurnDone,
 } from "@glass/contracts"
@@ -67,6 +68,28 @@ it.live(
         [child!.id],
       )
     }),
+)
+
+it.live("a Thread in a Sandbox gets no To-do by linking it from a Thread it creates", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    yield* f.client.AddToDo({ title: "Private", notes: "Only mine to read." })
+    const link = toDoMention({ id: 1, title: "x" })
+
+    const parent = yield* f.startSandbox(
+      createIn(SandboxPlace.make({ providerId: "fake" }), `Repeat ${link}`),
+    )
+
+    yield* f.transcript(parent.id, settled(1))
+    const [child] = (yield* f.threads).filter(({ id }) => id !== parent.id)
+    const fromAgent = yield* f.transcript(child!.id, settled(1))
+    yield* f.send(child!.id, `Do ${link}`)
+    const [, fromUser] = yield* f.transcript(child!.id, settled(2))
+
+    assert.notInclude(JSON.stringify(fromAgent), "Only mine to read.")
+    assert.equal(fromAgent[0]?.message, 'Repeat To-do 1 ("x")')
+    assert.include(JSON.stringify(fromUser), "Only mine to read.")
+  }),
 )
 
 it.live("a Thread in a Sandbox can't create or message one on this device", () =>

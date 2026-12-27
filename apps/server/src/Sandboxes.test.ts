@@ -23,7 +23,7 @@ import {
 import { DateTime, Deferred, Effect, Fiber, Option, Predicate, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { resolve } from "node:path"
-import { threadServicesFixture } from "../test/threadServicesFixture"
+import { sendTo, threadServicesFixture } from "../test/threadServicesFixture"
 import { withWatchedClock } from "../test/deadlines"
 import { HOST_PROTOCOL } from "./agentHost/protocol"
 import { HOST_CONTROL_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
@@ -236,7 +236,7 @@ it.live(
       )
 
       f.sandboxes.configure({})
-      yield* f.threads.send(thread.id, say("Try again"))
+      yield* sendTo(f.threads, thread.id, say("Try again"))
       yield* end(yield* f.started)
       assert.equal(failedReason(yield* f.transcript(thread.id, settled(2))), "Done")
     }),
@@ -350,7 +350,7 @@ it.live("deletes a Sandbox still being made when Glass quits, and makes a new on
     yield* removed(f, thread.id)
 
     f.sandboxes.configure({})
-    yield* threads.send(thread.id, say("Again"))
+    yield* sendTo(threads, thread.id, say("Again"))
     const again = yield* f.started
     assert.equal(again.input.message, "Again")
     yield* end(again)
@@ -479,9 +479,9 @@ it.live(
       const relaunched = yield* f.restart
       yield* until(sandboxOf(relaunched.threads, thread.id), ({ reach }) => reach === "deleted")
 
-      const refused = yield* relaunched.threads
-        .send(thread.id, say("Still there?"))
-        .pipe(Effect.flip)
+      const refused = yield* sendTo(relaunched.threads, thread.id, say("Still there?")).pipe(
+        Effect.flip,
+      )
 
       assert.equal(
         refused.message,
@@ -546,7 +546,7 @@ it.effect(
 
       assert.equal(expired.expiresAt && DateTime.toEpochMillis(expired.expiresAt), 3000)
 
-      const refused = yield* f.threads.send(thread.id, say("Still there?")).pipe(Effect.flip)
+      const refused = yield* sendTo(f.threads, thread.id, say("Still there?")).pipe(Effect.flip)
 
       assert.equal(
         refused.message,
@@ -574,7 +574,9 @@ it.effect("keeps a Thread's Sandbox gone, though its host still answers", () =>
 
     assert.equal(status.reach, "deleted")
 
-    const refused = yield* relaunched.threads.send(thread.id, say("Still there?")).pipe(Effect.flip)
+    const refused = yield* sendTo(relaunched.threads, thread.id, say("Still there?")).pipe(
+      Effect.flip,
+    )
 
     assert.include(refused.message, "deleted")
   }),
@@ -622,7 +624,7 @@ it.effect(
       assert.deepStrictEqual(cutOff?.ended?.ending, TurnCutOff.make({}))
       assert.deepStrictEqual(texts(cutOff), said)
 
-      yield* f.threads.send(thread.id, say("Again"))
+      yield* sendTo(f.threads, thread.id, say("Again"))
       const second = yield* f.started
       yield* reply(second, ["six"])
       yield* end(second)
@@ -660,7 +662,7 @@ for (const [spoken, kind] of [
         assert.deepStrictEqual(texts(cutOff), ["one"])
         assert.isNull((yield* f.transcript(thread.id, () => true)).status)
 
-        yield* f.threads.send(thread.id, say("Still there?"))
+        yield* sendTo(f.threads, thread.id, say("Still there?"))
         yield* end(yield* f.started)
         assert.equal(failedReason(yield* f.transcript(thread.id, settled(2))), "Done")
       }),
@@ -678,7 +680,7 @@ const failedReplacement = Effect.fnUntraced(function* (
   yield* f.sandboxes.restartHost(thread.id, { kind: "versioned", protocol: HOST_PROTOCOL + 1 })
   yield* retryWaitSet
 
-  yield* f.threads.send(thread.id, say("Still there?"))
+  yield* sendTo(f.threads, thread.id, say("Still there?"))
   assert.equal(
     failedReason(yield* f.transcript(thread.id, settled(2))),
     "Couldn't start the agent in the Sandbox. Try again.",
@@ -697,7 +699,7 @@ it.effect(
         const f = yield* threadServicesFixture
         const thread = yield* failedReplacement(f, retryWaitSet)
 
-        yield* f.threads.send(thread.id, say("Back?"))
+        yield* sendTo(f.threads, thread.id, say("Back?"))
         yield* end(yield* f.started)
         assert.equal(failedReason(yield* f.transcript(thread.id, settled(3))), "Done")
       }),
@@ -713,7 +715,7 @@ it.effect(
         const thread = yield* failedReplacement(f, retryWaitSet)
 
         const { threads } = yield* f.restart
-        yield* threads.send(thread.id, say("Back?"))
+        yield* sendTo(threads, thread.id, say("Back?"))
         yield* end(yield* f.started)
         assert.equal(failedReason(yield* f.transcript(thread.id, settled(3), threads)), "Done")
       }),
@@ -729,7 +731,7 @@ it.effect("runs a message sent after Glass relaunches on its Sandbox's replaceme
 
     yield* f.sandboxes.restartHost(thread.id)
     const { threads } = yield* f.restart
-    yield* threads.send(thread.id, say("Again"))
+    yield* sendTo(threads, thread.id, say("Again"))
     yield* end(yield* f.started)
 
     assert.equal(failedReason(yield* f.transcript(thread.id, settled(2), threads)), "Done")
@@ -742,7 +744,7 @@ const sendingHeld = Effect.fnUntraced(function* (f: Fixture) {
   yield* f.transcript(thread.id, settled(1))
 
   const reading = yield* f.holdLocalSkills
-  yield* f.threads.send(thread.id, say("Again"))
+  yield* sendTo(f.threads, thread.id, say("Again"))
   yield* reading.reached
 
   return { thread, release: reading.release }
@@ -755,7 +757,7 @@ it.effect("a stopped delivery can outlive the next Turn and still delay removal"
     yield* f.threads.stop(thread.id)
 
     const next = yield* f.holdLocalSkills
-    yield* f.threads.send(thread.id, say("Next"))
+    yield* sendTo(f.threads, thread.id, say("Next"))
     yield* next.reached
     yield* next.release
     const turn = yield* f.started
@@ -778,7 +780,7 @@ it.effect("a stopped delivery can outlive the next Turn and still delay removal"
       yield* f.threads.removeIf(thread.id, Effect.succeed(true), false),
       "uncommittedChanges",
     )
-    yield* f.threads.send(thread.id, say("Keep going"))
+    yield* sendTo(f.threads, thread.id, say("Keep going"))
     assert.equal((yield* f.started).input.message, "Keep going")
   }),
 )
@@ -866,7 +868,7 @@ it.effect(
       yield* f.transcript(thread.id, settled(1))
 
       yield* f.holdAcceptance
-      yield* f.threads.send(thread.id, say("Again"))
+      yield* sendTo(f.threads, thread.id, say("Again"))
       yield* f.started
 
       yield* f.sandboxes.restartHost(thread.id)
@@ -886,7 +888,7 @@ it.effect(
       yield* f.transcript(thread.id, settled(1))
 
       yield* f.holdAcceptance
-      yield* f.threads.send(thread.id, say("Again"))
+      yield* sendTo(f.threads, thread.id, say("Again"))
       yield* f.started
 
       const { threads } = yield* f.restartAfter(f.sandboxes.restartHost(thread.id))
@@ -922,7 +924,7 @@ it.effect(
         )
         yield* removed(f, thread.id)
 
-        yield* f.threads.send(thread.id, say("Again"))
+        yield* sendTo(f.threads, thread.id, say("Again"))
         yield* end(yield* f.started)
         assert.equal(failedReason(yield* f.transcript(thread.id, settled(2))), "Done")
       }),
@@ -973,7 +975,7 @@ it.effect(
         assert.notInclude(f.sandboxes.events, `removed ${thread.id}`)
 
         f.sandboxes.configure({})
-        yield* f.threads.send(thread.id, say("Again"))
+        yield* sendTo(f.threads, thread.id, say("Again"))
         yield* end(yield* f.started)
         assert.equal(failedReason(yield* f.transcript(thread.id, settled(2))), "Done")
         assert.include(f.sandboxes.events, `removed ${thread.id}`)

@@ -27,10 +27,10 @@
           "in": {
             "id": 1,
             "result": {
-              "userAgent": "glass/0.177.3 (Debian 13.0.0; x86_64) unknown (glass; 1)",
+              "userAgent": "glass/0.177.3 (Windows 10.0.26300; x86_64) xterm-256color (glass; 1)",
               "codexHome": "<codex-home>",
-              "platformFamily": "unix",
-              "platformOs": "linux"
+              "platformFamily": "windows",
+              "platformOs": "windows"
             }
           }
         },
@@ -55,7 +55,7 @@
               "installationId": "<redacted>",
               "environmentId": null
             },
-            "emittedAtMs": 1798394343246
+            "emittedAtMs": 1798411974414
           }
         },
         {

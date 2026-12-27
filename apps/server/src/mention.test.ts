@@ -6,6 +6,7 @@ import {
   mentionsIn,
   plainMessage,
   toDoMention,
+  withoutMentions,
 } from "@glass/contracts"
 
 it("lists each mentioned To-do once, in the order the message first mentions it", () => {
@@ -52,4 +53,16 @@ it("leaves a link Glass didn't write as text", () => {
     mentionsIn("[a](glass://file/%E0%A4%A) [b](glass://to-do/abc) [c](glass://quote/thread-1)"),
     [],
   )
+})
+
+it("leaves no link in an agent's text, even one hidden in a quote or a file's path", () => {
+  const hidden = toDoMention({ id: 7, title: "Private" })
+
+  const text = withoutMentions(
+    [hidden, mentionLink({ ...quote, comment: hidden }), fileMention(hidden)].join(" "),
+  )
+
+  assert.deepStrictEqual(mentionsIn(text), [])
+  assert.include(text, 'To-do 7 ("Private")')
+  assert.equal(withoutMentions("[Issue 3](glass://issue/3)"), "[Issue 3](glass://issue/3)")
 })

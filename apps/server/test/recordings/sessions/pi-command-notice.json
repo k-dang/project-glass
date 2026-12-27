@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "8a705834-4bb6-45e8-8e2b-9c7d47c4530f",
+        "f4e7ed6d-742a-4b57-b415-d17b32421110",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
@@ -32,9 +32,9 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "a8bdf2d0-84f3-4105-81d8-f09282ba9d2f",
+            "id": "d0acb772-123c-4d89-a705-a773e07f536c",
             "method": "setStatus",
-            "statusKey": "8a705834-4bb6-45e8-8e2b-9c7d47c4530f",
+            "statusKey": "f4e7ed6d-742a-4b57-b415-d17b32421110",
             "statusText": "{}"
           }
         },
@@ -96,7 +96,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-25T03-05-08-016Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-27T22-57-17-319Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -115,7 +115,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "2966c150-67c2-4671-babf-90546875c036",
+            "id": "3e16db1f-b44e-4c4c-99ae-482b5e97d3d8",
             "method": "notify",
             "message": "All systems go",
             "notifyType": "info"
