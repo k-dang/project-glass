@@ -96,7 +96,6 @@ const sourcesOf = (
         join(folder, ".claude", "commands"),
         join(folder, ".claude", "settings.json"),
         join(folder, ".claude", "settings.local.json"),
-        join(folder, ".mcp.json"),
       ]
     case "codex":
       return [

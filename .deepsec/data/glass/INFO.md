@@ -10,6 +10,10 @@ WebSocket on `127.0.0.1`, with SQLite at `~/.project-glass/glass.db`. Agents run
 plugin. There is no multi-tenant server and no other users; the user's own GitHub token and
 agent logins are the crown jewels.
 
+Agents also run without the user writing to them. Threads subscribe to PRs and set times
+(`Subscriptions.ts`), and `Updates.ts` starts a Turn when an Event comes in from GitHub, the clock or
+another Thread. A Lead is a Thread that files Issues, keeps Notes and starts other Threads.
+
 ## Auth shape
 
 - `OwnerAccess` (`access.ts`): every renderer HTTP/WS request must carry the per-launch secret in
@@ -21,6 +25,9 @@ agent logins are the crown jewels.
   `McpCaller.current`, never from arguments.
 - Agent host (`agentHost/server.ts`): `RequireToken` guards its RPC; `HostGlassTools` relays MCP calls
   from its Threads, and the backend decides the calling Thread per connection, not from the host's word.
+- Lead tools: `LeadsOnly` (`mcp/toolAudience.ts`) only hides a tool in the agent host. The check that
+  counts is in the backend's handler: `callingLead` for a Lead, `callingUnderLead` for a Lead or a
+  Thread it started.
 - `OutsideAgents`: agents Glass didn't launch get a user-approved bearer with a 30-day TTL, stored digested.
 - Electron windows use `contextIsolation`, `sandbox`, no `nodeIntegration`, plus `setWindowOpenHandler`
   and `will-navigate` guards (`main/index.ts`, `main/browserPanes.ts`).
@@ -29,8 +36,10 @@ agent logins are the crown jewels.
 
 The highest-impact attacker is content Glass renders or hands to an agent: a hostile PR, web page,
 or agent-written HTML trying to reach the backend secret, the user's GitHub token, or run commands
-on this device. Next is a compromised or hostile Sandbox host trying to act as another Thread or
-reach this device. Last is another local process trying to use the loopback ports without the secret.
+on this device. PR text reaches agents unattended through Updates: check names, and Review thread
+comments from bots, owners, members and collaborators (`countsForReviewEvents`).
+Next is a compromised or hostile Sandbox host trying to act as another Thread or reach this device.
+Last is another local process trying to use the loopback ports without the secret.
 Agent reviews intentionally get an unconfined shell (accepted risk), so don't report that by itself.
 A Visualization can reach this device through DNS rebinding (accepted risk): main refuses names that
 resolve to this device or a private network, but Chromium resolves the name again to connect.
@@ -49,9 +58,18 @@ resolve to this device or a private network, but Chromium resolves the name agai
 - Building a shell command line from PR, branch, path or agent input (`processes.ts` runs `.cmd`
   files through `shell: true` on Windows with its own escaping); path traversal out of a Thread's
   folder in `threadFilesHttp`.
+- Text from GitHub, a Report or another Thread put in a prompt (`prompt.ts`) without `withoutBlockTags`
+  or `attribute`, so it could close its block and pose as Glass or the user. A `UserComment` Event
+  is told as the user's own request, so it must only ever carry a comment the user's account wrote.
+- A Lead or Notes tool whose handler skips `callingLead` or `callingUnderLead`, or a Thread adding a
+  Subscription or Schedule in a Turn no message started (`Subscriptions.ts` refuses it).
+- A tool call pi's permission gate (`agentHost/piPermissionGate.ts`) lets through unasked: a path that
+  leaves the Thread's folder, or an extension posing as a built-in tool or learning the gate's token.
 
 ## Known false-positives
 
+- `WorktreeSetup.ts` runs a Local checkout's Setup command through a shell. The user writes that
+  command in Settings; report it only if something else can set it.
 - `sql\`...${x}\`` from `effect/sql` is parameterised, including `sql.update`/`sql.in`; only
   `sql.unsafe` (tests only) interpolates raw text.
 - `insecure-crypto` "weak cipher" hits on `DESC` in SQL `ORDER BY` clauses.

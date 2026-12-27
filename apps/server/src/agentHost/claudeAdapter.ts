@@ -420,7 +420,7 @@ const startClaudeForDiscovery = (
   sdk: ClaudeSdk,
   command: string,
   folder: string,
-  options: Pick<Options, "plugins" | "settingSources" | "strictMcpConfig">,
+  options: Pick<Options, "plugins" | "settingSources">,
 ) =>
   startClaude(
     sdk,
@@ -428,7 +428,14 @@ const startClaudeForDiscovery = (
     folder,
     Stream.toAsyncIterable(Stream.never),
     () => Promise.resolve({ behavior: "deny", message: "Glass is only asking what it offers." }),
-    { options: { ...options, persistSession: false, settings: { disableAllHooks: true } } },
+    {
+      options: {
+        ...options,
+        strictMcpConfig: true,
+        persistSession: false,
+        settings: { disableAllHooks: true },
+      },
+    },
   ).pipe(
     Effect.map(({ initialized }) => initialized),
     Effect.scoped,
@@ -675,7 +682,6 @@ export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): Harnes
   models: Effect.gen(function* () {
     const { models } = yield* startClaudeForDiscovery(sdk, command, homedir(), {
       settingSources: ["user"],
-      strictMcpConfig: true,
     })
 
     const defaultModelEntry = models.find((model) => model.value === "default")

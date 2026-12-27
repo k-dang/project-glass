@@ -76,6 +76,35 @@ it.live.skipIf(process.platform !== "win32")(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 )
 
+for (const { environment, options } of [
+  { environment: "the inherited environment", options: {} },
+  {
+    environment: "an environment that extends it and clears the lookup setting",
+    options: { env: { NoDefaultCurrentDirectoryInExePath: undefined }, extendEnv: true },
+  },
+])
+  it.live.skipIf(process.platform !== "win32")(
+    `never runs a checkout's node from a .cmd shim, given ${environment}`,
+    () =>
+      Effect.gen(function* () {
+        const home = yield* isolatedHome
+        const checkout = join(home, "checkout")
+        yield* installShim(home, "agent", "cli.js", "node")
+        yield* Effect.promise(async () => {
+          await mkdir(checkout)
+          await writeFile(join(checkout, "node.cmd"), "@ECHO planted\r\n")
+          await writeFile(join(home, "cli.js"), 'process.stdout.write("installed")')
+        })
+        vi.stubEnv("NoDefaultCurrentDirectoryInExePath", undefined)
+
+        const output = yield* (yield* ChildProcessSpawner.ChildProcessSpawner).string(
+          launchCommand("agent", [], { ...options, cwd: checkout }, windowsHost(home)),
+        )
+
+        assert.strictEqual(output, "installed")
+      }).pipe(Effect.provide(NodeServices.layer)),
+  )
+
 it.live("hands the Claude SDK a full path when the command isn't on the Windows PATH", () =>
   Effect.gen(function* () {
     const folder = yield* isolatedHome

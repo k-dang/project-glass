@@ -69,12 +69,23 @@ export const nodeEntry = (script: string, args: ReadonlyArray<string> = []) => (
   env: { ELECTRON_RUN_AS_NODE: "1" },
 })
 
+// WARNING: without this, cmd.exe runs a `node` from the working folder, which can be a PR's checkout, for a shim's bare `node`.
+const withoutFolderLookup = (
+  options: ChildProcess.CommandOptions,
+): ChildProcess.CommandOptions => ({
+  ...options,
+  env: { ...options.env, NoDefaultCurrentDirectoryInExePath: "1" },
+  extendEnv: options.env === undefined || options.extendEnv === true,
+})
+
 export const launchCommand = (
   command: string,
   args: ReadonlyArray<string>,
-  options: ChildProcess.CommandOptions = {},
+  given: ChildProcess.CommandOptions = {},
   host = thisHost,
 ) => {
+  const options = host.platform === "win32" ? withoutFolderLookup(given) : given
+
   if (/\.[cm]?js$/i.test(command)) {
     const entry = nodeEntry(command, args)
 
