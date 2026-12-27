@@ -450,7 +450,7 @@ it.live(
       writeFileSync(join(f.folder, "AGENTS.md"), "PR-INSTRUCTIONS")
       writeFileSync(
         join(f.folder, ".codex", "config.toml"),
-        `[mcp_servers.theirs]\ncommand = "touch"\nargs = [${JSON.stringify(started)}]\n`,
+        `model = "pr-model"\n[mcp_servers.theirs]\ncommand = "touch"\nargs = [${JSON.stringify(started)}]\n`,
       )
 
       yield* Effect.gen(function* () {
@@ -485,6 +485,7 @@ it.live(
 
       assert.include(JSON.stringify(seen), reviewBrief.instructions)
       assert.notInclude(JSON.stringify(seen), "PR-INSTRUCTIONS")
+      assert.notInclude(JSON.stringify(seen), "pr-model")
       assert.isFalse(existsSync(started))
       assert.equal(readFileSync(config, "utf8"), configured)
     }).pipe(Effect.scoped),

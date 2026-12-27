@@ -122,16 +122,22 @@ export const checkoutTools = Effect.fnUntraced(function* (checkout: string) {
 
           if (first > lines.length) return refused(`${path} has only ${lines.length} lines.`)
 
-          const shown = wholeLines(
-            lines
-              .slice(first - 1, first - 1 + (limit ?? MAX_LINES))
-              .map((line, index) => `${first + index}\t${line}`)
-              .join("\n"),
-          )
+          const asked = lines
+            .slice(first - 1, first - 1 + (limit ?? MAX_LINES))
+            .map((line, index) => `${first + index}\t${line}`)
+            .join("\n")
 
+          const shown = wholeLines(asked)
+          const cut = shown.length < asked.length && asked[shown.length] !== "\n"
           const left = lines.length - (first - 1 + shown.split("\n").length)
 
-          return answered(left > 0 ? `${shown}\n… (${left} more lines)` : shown)
+          return answered(
+            [
+              shown,
+              ...(cut ? [`… (line ${first} is too long: the rest of it is left out)`] : []),
+              ...(left > 0 ? [`… (${left} more lines)`] : []),
+            ].join("\n"),
+          )
         }).pipe(
           Effect.catch((problem) =>
             Effect.succeed(

@@ -50,7 +50,7 @@ it.live("reads a file of the checkout by numbered lines, saying how many are lef
 it.live("cuts a long answer at a whole line, saying what is left", () =>
   Effect.gen(function* () {
     const long = Array.from({ length: 1500 }, () => "x".repeat(80)).join("\n")
-    const f = yield* checkoutWith({ "long.txt": long, "one-line.txt": "y".repeat(90_000) })
+    const f = yield* checkoutWith({ "long.txt": long, "one-line.txt": `${"y".repeat(90_000)}\nz` })
 
     const { text } = yield* f.call("read_file", read("long.txt"))
     const shown = text.split("\n")
@@ -58,7 +58,10 @@ it.live("cuts a long answer at a whole line, saying what is left", () =>
     assert.match(shown.at(-2)!, /^\d+\tx{80}$/)
     assert.equal(shown.at(-1), `… (${1500 - (shown.length - 1)} more lines)`)
 
-    assert.match((yield* f.call("read_file", read("one-line.txt"))).text, /^1\ty{59000,}$/)
+    assert.match(
+      (yield* f.call("read_file", read("one-line.txt"))).text,
+      /^1\ty{59000,}\n… \(line 1 is too long: the rest of it is left out\)\n… \(1 more lines\)$/,
+    )
 
     const found = yield* f.call("search_files", { pattern: "x", glob: "long.txt" })
     assert.match(found.text, /:x{80}\n… \(more matches left out: narrow it down\)$/)

@@ -112,6 +112,7 @@ interface SessionPolicy {
   ) => Effect.Effect<Omit<ThreadSettings, "cwd">, CodexRequestFailed | CodexStopped>
   readonly tools: ReadonlyArray<ServedTool>
   readonly permissionMode?: PermissionMode
+  readonly trustsFolder: boolean
 }
 
 const threadPolicy = (tools: GlassToolsAccess, instructions: string): SessionPolicy => ({
@@ -121,6 +122,7 @@ const threadPolicy = (tools: GlassToolsAccess, instructions: string): SessionPol
       developerInstructions: `${instructions}\n\n${askUserInstructions}`,
     }),
   tools: [],
+  trustsFolder: true,
 })
 
 const reviewPolicy = (brief: ReviewBrief, checkout: string): SessionPolicy => ({
@@ -134,6 +136,7 @@ const reviewPolicy = (brief: ReviewBrief, checkout: string): SessionPolicy => ({
     reply: (given) => Effect.sync(() => tool.reply(given)),
   })),
   permissionMode: "bypassPermissions",
+  trustsFolder: false,
 })
 
 const userInput = Effect.fnUntraced(function* (
@@ -254,7 +257,9 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
 
       const [defaults] = yield* Effect.all(
         [
-          listModels(server, folder).pipe(failure("Codex didn't list its models. Try again.")),
+          listModels(server, policy.trustsFolder ? folder : undefined).pipe(
+            failure("Codex didn't list its models. Try again."),
+          ),
           offerSkills(server, skills).pipe(
             failure("Codex couldn't load the Thread's skills. Try again."),
           ),

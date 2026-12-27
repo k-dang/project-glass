@@ -13,6 +13,8 @@ import { recordingSessions } from "../test/sessionTape"
 import { AgentFailure } from "./agentFailure"
 import { AgentRunners } from "./agentRunners"
 
+const isGit = (command: string) => /(^|[\\/])git(\.exe)?$/i.test(command)
+
 type Session = Effect.Success<ReturnType<typeof codexTape>>
 
 const untapedGit = (tape: Session["tape"]) =>
@@ -27,7 +29,7 @@ const untapedGit = (tape: Session["tape"]) =>
 
       return ChildProcessSpawner.make((command) =>
         Effect.flatMap(singleCommand(command), (given) =>
-          (given.command === "git" ? real : taped).spawn(given),
+          (isGit(given.command) ? real : taped).spawn(given),
         ),
       )
     }),
