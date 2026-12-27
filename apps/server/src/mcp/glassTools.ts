@@ -88,7 +88,7 @@ export class GlassToolFailure extends Schema.TaggedError<GlassToolFailure>()("Gl
 }) {}
 
 const toldOfThreads =
-  "When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. When the Thread is a Lead, Glass tells you only until it replies: after its next finish or failure, you hear nothing more unless you message it again."
+  "When you are a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait. When the Thread is a Lead, Glass tells you only until it replies: after its next finish or failure, you hear nothing more unless you message it again. When you aren't a Thread, Glass doesn't tell you: read_thread_transcript shows its progress."
 
 const MAX_TURNS = 20
 
@@ -400,7 +400,7 @@ const ReadAgentReview = Tool.make("read_agent_review", {
 
 const StartAgentReview = Tool.make("start_agent_review", {
   description:
-    "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one.",
+    "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Glass doesn't tell you when it is done. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one.",
   parameters: Schema.Struct({
     pullRequest: PullRequestRef,
     revision: Revision.annotate({
@@ -541,8 +541,9 @@ const starterOf = (caller: McpCallerIdentity): Option.Option<Starter> =>
   Match.value(caller).pipe(
     Match.tagsExhaustive({
       GlobalChat: ({ globalChatId, sessionId }) =>
-        Option.some({ startedBy: globalChatId, sessionId }),
-      Thread: ({ threadId }) => Option.some({ startedBy: threadId, sessionId: threadId }),
+        Option.some({ startedBy: globalChatId, sessionId, hearsBack: false }),
+      Thread: ({ threadId }) =>
+        Option.some({ startedBy: threadId, sessionId: threadId, hearsBack: true }),
       OutsideAgent: () => Option.none(),
     }),
   )

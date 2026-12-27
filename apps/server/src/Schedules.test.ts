@@ -5,15 +5,7 @@ import { TestClock } from "effect/testing"
 import { vi } from "vite-plus/test"
 import { eventually } from "../test/eventually"
 import { eventsTool } from "../test/pullRequestUpdates"
-import {
-  calledBy,
-  globalTurns,
-  glassCall,
-  holding,
-  sendGlobal,
-  settled,
-  threadsFixtureWith,
-} from "../test/threadsFixture"
+import { calledBy, glassCall, holding, settled, threadsFixtureWith } from "../test/threadsFixture"
 import { until } from "../test/until"
 
 const NOW = "2026-11-28T17:00:00Z"
@@ -149,30 +141,6 @@ it.live("a restart right after a Schedule comes due tells it once", () =>
   }),
 )
 
-it.live("a Schedule set in the Global chat starts an Update there after Start fresh", () =>
-  Effect.gen(function* () {
-    const f = yield* scheduledFixture
-    yield* sendGlobal(f.client, scheduleCall({ note: "Go through my PRs", when: { in: "1 hour" } }))
-    const [scheduled] = yield* globalTurns(f.client, settled(1))
-    yield* sendGlobal(f.client, glassCall("list_subscriptions", {}))
-    const [, listed] = yield* globalTurns(f.client, settled(2))
-
-    yield* f.client.StartGlobalChatFresh()
-    yield* f.clock.adjust("1 hour")
-    const [update] = yield* globalTurns(f.client, settled(1))
-
-    assert.strictEqual(calledBy(scheduled).status, "done", calledBy(scheduled).text)
-    assert.include(calledBy(listed).text, "Go through my PRs")
-    assert.include(calledBy(listed).text, "2026-11-28T18:00:00.000Z")
-    assert.deepStrictEqual(scheduleTold(update), [
-      {
-        note: "Go through my PRs",
-        events: [due("2026-11-28T18:00:00Z", false)],
-      },
-    ])
-  }),
-)
-
 it.live(
   "an every Schedule while the Thread is busy gives one Update after the Turn, then counts on from it",
   () =>
@@ -244,7 +212,7 @@ it.live(
 )
 
 it.live(
-  "Settings watches every Schedule with its subscriber and when it is next due, as they are added, delivered, ended, and removed with their Thread",
+  "Settings watches every Schedule with its Thread and when it is next due, as they are added, delivered, ended, and removed with their Thread",
   () =>
     Effect.gen(function* () {
       const f = yield* scheduledFixture
@@ -256,11 +224,12 @@ it.live(
       yield* f.transcript(soon.id, settled(1))
       const later = yield* f.start(scheduleCall({ note: "Look again", when: { in: "2 hours" } }))
       yield* f.transcript(later.id, settled(1))
-      yield* sendGlobal(
-        f.client,
+
+      const between = yield* f.start(
         scheduleCall({ note: "Go through my PRs", when: { in: "1 hour" } }),
       )
-      yield* globalTurns(f.client, settled(1))
+
+      yield* f.transcript(between.id, settled(1))
 
       const schedulesWhen = (count: number) =>
         until(
@@ -269,9 +238,9 @@ it.live(
           `${count} Schedules`,
         ).pipe(
           Effect.map((schedules) =>
-            schedules.map(({ note, subscriber, nextDue }) => ({
+            schedules.map(({ note, thread, nextDue }) => ({
               note,
-              subscriber: Predicate.isTagged(subscriber, "Thread") ? subscriber.id : "Global chat",
+              thread: thread.id,
               nextDue: DateTime.formatIso(nextDue),
             })),
           ),
@@ -283,14 +252,8 @@ it.live(
       yield* f.transcript(soon.id, settled(2))
       const delivered = yield* schedulesWhen(2)
 
-      const globalSchedule = (yield* until(f.client.WatchSchedules())).find(({ subscriber }) =>
-        Predicate.isTagged(subscriber, "GlobalChat"),
-      )!
-
-      yield* f.client.EndSubscription({
-        subscriber: globalSchedule.subscriber.id,
-        subscriptionId: globalSchedule.id,
-      })
+      const [next] = yield* until(f.client.WatchSchedules())
+      yield* f.client.EndSubscription({ subscriber: next!.thread.id, subscriptionId: next!.id })
       const ended = yield* schedulesWhen(1)
 
       yield* f.client.RemoveThread({ threadId: later.id })
@@ -299,17 +262,17 @@ it.live(
       assert.deepStrictEqual(added, [
         {
           note: "Check CI\nThen fix it",
-          subscriber: soon.id,
+          thread: soon.id,
           nextDue: "2026-11-28T17:20:00.000Z",
         },
         {
           note: "Go through my PRs",
-          subscriber: "Global chat",
+          thread: between.id,
           nextDue: "2026-11-28T18:00:00.000Z",
         },
         {
           note: "Look again",
-          subscriber: later.id,
+          thread: later.id,
           nextDue: "2026-11-28T19:00:00.000Z",
         },
       ])

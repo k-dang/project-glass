@@ -22,8 +22,7 @@ export type ThreadEvent =
       readonly whileStopping: boolean
     }
 
-export type StartingTurn = Omit<QueuedMessage, "context"> &
-  Pick<TurnMessage, "context"> & { readonly redelivers: boolean }
+export type StartingTurn = Omit<QueuedMessage, "context"> & Pick<TurnMessage, "context">
 
 export type ThreadWrite =
   | { readonly type: "startTurn"; readonly message: StartingTurn }
@@ -51,7 +50,7 @@ const unchanged: ThreadStep = { outcome: { type: "unchanged" }, writes: [] }
 
 const startSent = (message: QueuedMessage): ThreadWrite => ({
   type: "startTurn",
-  message: { ...message, redelivers: false },
+  message,
 })
 
 const startQueued = (queued: QueuedMessage): ThreadStep => ({

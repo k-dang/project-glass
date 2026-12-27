@@ -31,8 +31,6 @@ export const withoutAgentComments = Effect.map(SqlClient.SqlClient, (sql) => {
         WHERE source = 'github' AND subject_key = ${referenceKey(pullRequest)}
       ), agent AS (
         SELECT subscriber AS id FROM following
-        UNION SELECT id FROM global_chat_session
-        WHERE EXISTS (SELECT 1 FROM following JOIN global_chat g ON g.id = subscriber)
         UNION SELECT id FROM thread
         WHERE owner = ${pullRequest.owner} COLLATE NOCASE
           AND repo = ${pullRequest.repo} COLLATE NOCASE

@@ -1,6 +1,4 @@
 import {
-  agentReviewEventKinds,
-  AgentReviewSubject,
   type AgentReviewFailure,
   type AgentReviewState,
   PullRequestRef,
@@ -85,16 +83,13 @@ const decodeThreadRows = Schema.decodeUnknownEffect(Schema.Array(ThreadRow))
 
 const decodeReviewRows = Schema.decodeUnknownEffect(Schema.Array(ReviewRow))
 
-const decodeStartedAt = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ startedAt: Schema.NullOr(Schema.DateTimeUtcFromString) })),
-)
-
 const pullRequestOf = ({ owner, repo, number }: ReviewRow) =>
   new PullRequestRef({ owner, repo, number })
 
 export interface Starter {
   readonly startedBy: string
   readonly sessionId: string
+  readonly hearsBack: boolean
 }
 
 const stored = storedOr(
@@ -147,9 +142,6 @@ export class StartedWork extends Context.Service<
     readonly list: (
       startedBy: string,
     ) => Effect.Effect<ReadonlyArray<typeof StartedItem.Type>, ThreadError | AgentReviewFailure>
-    readonly agentReviewStartedAt: (
-      pullRequest: PullRequestRef,
-    ) => Effect.Effect<DateTime.Utc | null, ThreadError>
   }
 >()("@glass/server/StartedWork") {
   static readonly layer = Layer.effect(
@@ -189,7 +181,7 @@ export class StartedWork extends Context.Service<
         agentReviews.watch(pullRequestOf(row)).pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
       return StartedWork.of({
-        linkThread: ({ startedBy, sessionId }, threadId, actedAt) =>
+        linkThread: ({ startedBy, sessionId, hearsBack }, threadId, actedAt) =>
           Effect.gen(function* () {
             if ((yield* threads.startedBy(startedBy)) === threadId) return
 
@@ -201,6 +193,9 @@ export class StartedWork extends Context.Service<
               VALUES (${startedBy}, ${threadId}, ${askedWith}, ${startedAt})
               ON CONFLICT DO NOTHING
             `.pipe(stored("save a started Thread"))
+
+            if (!hearsBack) return
+
             yield* subscriptions.follow(startedBy, {
               subject: ThreadSubject.make({ threadId }),
               kinds: yield* threadKindsFor(startedBy),
@@ -224,12 +219,6 @@ export class StartedWork extends Context.Service<
               ON CONFLICT DO UPDATE
                 SET asked_with = excluded.asked_with, started_at = excluded.started_at
             `.pipe(stored("save a started Agent review"))
-            yield* subscriptions.follow(startedBy, {
-              subject: AgentReviewSubject.make({ pullRequest }),
-              kinds: agentReviewEventKinds,
-              note: askedWith ?? "",
-              since: actedAt,
-            })
           }),
         list: (startedBy) =>
           Effect.gen(function* () {
@@ -290,15 +279,6 @@ export class StartedWork extends Context.Service<
               DateTime.Order(a.startedAt, b.startedAt),
             )
           }),
-        agentReviewStartedAt: ({ owner, repo, number }) =>
-          sql`
-            SELECT MAX(started_at) AS startedAt FROM started_agent_review
-            WHERE owner = ${owner} AND repo = ${repo} AND number = ${number}
-          `.pipe(
-            Effect.flatMap(decodeStartedAt),
-            Effect.map(([found]) => found?.startedAt ?? null),
-            stored("read when an Agent review started"),
-          ),
       })
     }),
   )

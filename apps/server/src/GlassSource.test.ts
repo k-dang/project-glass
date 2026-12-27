@@ -24,8 +24,6 @@ import {
   type Fixture,
   threadsFixture,
   glassCall,
-  glassCalls,
-  globalTurns,
   holding,
   issuesWhere,
   lastSettled,
@@ -34,7 +32,6 @@ import {
   threadEventsTold,
   repository,
   sayingWhereIssueStands,
-  sendGlobal,
   settled,
   writingReport,
 } from "../test/threadsFixture"
@@ -65,30 +62,30 @@ const startedThreadWithPullRequest = Effect.fnUntraced(function* () {
   const f = yield* threadsFixture
   yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
   yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
-  yield* sendGlobal(f.client, createThread("hold:open-7"))
-  yield* globalTurns(f.client, settled(1))
-  const [thread] = yield* f.threads
+  const starter = yield* f.start(createThread("hold:open-7"))
+  yield* f.transcript(starter.id, settled(1))
+  const thread = (yield* f.threads).find(({ id }) => id !== starter.id)
   assert.isDefined(thread)
 
-  return { ...f, ...(yield* openPullRequest(f, thread, 7, {})) }
+  return { ...f, starter, ...(yield* openPullRequest(f, thread, 7, {})) }
 })
 
 const startedWorkUpdates = (turns: ReadonlyArray<Turn>) =>
   turns.filter((turn) => startedWorkTold([turn]).length > 0)
 
 it.live(
-  "tells the Global chat in one Update about the Threads that finished during its own Turn, marking them seen",
+  "tells a Thread in one Update about the Threads it started that finished during its own Turn, marking them seen",
   () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
       yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
 
-      yield* sendGlobal(f.client, createThread("hold:first"))
-      yield* sendGlobal(f.client, createThread("hold:second"))
-      yield* sendGlobal(f.client, "hold:global")
-      yield* globalTurns(f.client, holding)
+      const starter = yield* f.start(createThread("hold:first"))
+      yield* f.send(starter.id, createThread("hold:second"))
+      yield* f.send(starter.id, "hold:starter")
+      yield* f.transcript(starter.id, holding)
 
-      const started = yield* f.threads
+      const started = (yield* f.threads).filter(({ id }) => id !== starter.id)
       assert.lengthOf(started, 2)
 
       yield* f.release("first")
@@ -110,8 +107,8 @@ it.live(
           ),
         ),
       )
-      yield* f.release("global")
-      const turns = yield* globalTurns(f.client, settled(4))
+      yield* f.release("starter")
+      const turns = yield* f.transcript(starter.id, settled(4))
 
       assert.lengthOf(startedWorkUpdates(turns), 1)
       assert.strictEqual(turns[3]?.message, "")
@@ -136,53 +133,29 @@ it.live("keeps an Update about started work after restart without telling it aga
   Effect.gen(function* () {
     const f = yield* threadsFixture
     yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
-    yield* sendGlobal(f.client, createThread("Finish this"))
+    const starter = yield* f.start(createThread("Finish this"))
 
-    const before = yield* globalTurns(
-      f.client,
+    const before = yield* f.transcript(
+      starter.id,
       (all) => startedWorkUpdates(all).length === 1 && all.every(({ ended }) => ended !== null),
     )
 
     const startedWorkUpdateId = startedWorkUpdates(before)[0]?.id
     const restarted = yield* f.restart
-    yield* sendGlobal(restarted, "After restart")
-    const after = yield* globalTurns(restarted, lastSettled("After restart"))
+    yield* restarted.SendMessage({
+      messageId: crypto.randomUUID(),
+      threadId: starter.id,
+      message: "After restart",
+      images: [],
+      feedback: [],
+    })
+    const after = yield* f.transcript(starter.id, lastSettled("After restart"), restarted)
 
     assert.deepStrictEqual(
       startedWorkUpdates(after).map(({ id }) => id),
       [startedWorkUpdateId],
     )
     assert.deepStrictEqual(threadEventsTold(after), threadEventsTold(before))
-  }),
-)
-
-it.live("tells the new Session about work started before Start fresh", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
-    yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
-
-    const asked = createThread("hold:first")
-    yield* sendGlobal(f.client, asked)
-    yield* globalTurns(f.client, settled(1))
-    const [thread] = yield* f.threads
-    assert.isDefined(thread)
-
-    yield* f.client.StartGlobalChatFresh()
-    yield* f.release("first")
-
-    const [startedWorkUpdate] = yield* globalTurns(f.client, settled(1))
-
-    assert.deepStrictEqual(
-      startedWorkTold(startedWorkUpdate === undefined ? [] : [startedWorkUpdate]).map(
-        ({ note, event }) => ["threadId" in event && event.threadId, event._tag, note],
-      ),
-      [[thread.id, "ThreadFinished", asked]],
-    )
-
-    yield* sendGlobal(f.client, "call:list_started_work")
-    const [, listed] = yield* globalTurns(f.client, settled(2))
-
-    assert.include(glassCalls(listed)?.[0]?.output, thread.id)
   }),
 )
 
@@ -369,9 +342,9 @@ it.live(
       yield* f.send(f.thread.id, "start a background task")
       yield* f.transcript(f.thread.id, settled(2))
 
-      yield* sendGlobal(f.client, createThread("Finish after it"))
-      yield* globalTurns(f.client, (turns) => turns.length > 1 && settled(turns.length)(turns))
-      const other = (yield* f.threads).find(({ id }) => id !== f.thread.id)
+      yield* f.send(f.starter.id, createThread("Finish after it"))
+      yield* f.transcript(f.starter.id, (turns) => turns.length > 1 && settled(turns.length)(turns))
+      const other = (yield* f.threads).find(({ id }) => id !== f.thread.id && id !== f.starter.id)
       assert.isDefined(other)
       const otherFinish = endedAt(yield* f.transcript(other.id, settled(1)), [0])
       yield* recorded(2)
@@ -428,14 +401,14 @@ it.live(
 it.live.each([
   ["merges", "MERGED", "ThreadPullRequestMerged"],
   ["closes", "CLOSED", "ThreadPullRequestClosed"],
-] as const)("tells the Global chat when the PR of a Thread it started %s", ([, state, kind]) =>
+] as const)("tells a Thread when the PR of a Thread it started %s", ([, state, kind]) =>
   Effect.gen(function* () {
     const f = yield* startedThreadWithPullRequest()
 
     f.pullRequest.edit({ state })
     yield* f.client.ListPullRequests()
 
-    const turns = yield* globalTurns(f.client, (all) =>
+    const turns = yield* f.transcript(f.starter.id, (all) =>
       threadEventsTold(all).some(([, told]) => told === kind),
     )
 

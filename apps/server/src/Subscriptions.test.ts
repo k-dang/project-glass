@@ -400,7 +400,7 @@ it.effect(
       const lead = ThreadSubject.make({ threadId: "lead" })
 
       const followAt = (since: DateTime.Utc) =>
-        subscriptions.follow("global-chat", {
+        subscriptions.follow("asker", {
           subject: lead,
           kinds: ["ThreadFinished"],
           note: "",
@@ -410,18 +410,18 @@ it.effect(
 
       const first = yield* DateTime.now
       yield* followAt(first)
-      const [once] = yield* subscriptions.states("global-chat")
+      const [once] = yield* subscriptions.states("asker")
       yield* TestClock.adjust("1 minute")
       const second = yield* DateTime.now
       yield* followAt(second)
-      yield* subscriptions.follow("global-chat", {
+      yield* subscriptions.follow("asker", {
         subject: ThreadSubject.make({ threadId: "worker" }),
         kinds: ["ThreadFinished"],
         note: "",
         since: second,
       })
 
-      const [again, worker] = yield* subscriptions.states("global-chat")
+      const [again, worker] = yield* subscriptions.states("asker")
 
       assert.deepStrictEqual(once?.replyAfter, first)
       assert.deepStrictEqual(again?.replyAfter, second)

@@ -32,7 +32,7 @@ import { randomUUID } from "node:crypto"
 import { LocalAgentHost } from "./LocalAgentHost"
 import { GlobalChatCaller, McpCredentials } from "./mcp/McpCredentials"
 import { storedOr } from "./storedOr"
-import { type ClaimedThread, type ThreadHost, ThreadTurns, type IdleWork } from "./ThreadTurns"
+import { type ClaimedThread, type ThreadHost, ThreadTurns } from "./ThreadTurns"
 import { boundHostCall } from "./hostControl"
 import { globalChatSessionDirectory } from "./ServerConfig"
 import { Transcripts } from "./Transcripts"
@@ -108,7 +108,6 @@ export class GlobalChat extends Context.Service<
     readonly waiting: Stream.Stream<boolean>
     readonly unseen: Stream.Stream<TurnEnd | null>
     readonly markSeen: (endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
-    readonly whenIdle: <E>(effect: IdleWork<E>) => Effect.Effect<void, E | ThreadError>
   }
 >()("@glass/server/GlobalChat") {
   static readonly layer = Layer.effect(
@@ -347,7 +346,6 @@ export class GlobalChat extends Context.Service<
           transcripts.unseen.pipe(Stream.map((unseen) => unseen.get(sessionId) ?? null)),
         ).pipe(Stream.changesWith(Schema.toEquivalence(Schema.NullOr(TurnEnd)))),
         markSeen: (endedAt) => inSession((sessionId) => transcripts.markSeen(sessionId, endedAt)),
-        whenIdle: (effect) => inSession((sessionId) => turns.whenIdle(sessionId, effect)),
       })
     }),
   )

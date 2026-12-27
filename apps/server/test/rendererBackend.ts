@@ -237,12 +237,6 @@ export const seedActivity = (occurredAt: Date, activity: Activity) =>
       })}`,
   )
 
-export const seedGlobalChat = (id: string) =>
-  Effect.flatMap(
-    SqlClient.SqlClient,
-    (sql) => sql`INSERT INTO global_chat ${sql.insert({ id, model: null, effort: null })}`,
-  )
-
 export const seedGlobalChatSession = (
   id: string,
   {

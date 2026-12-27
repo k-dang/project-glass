@@ -19,7 +19,7 @@ import {
 
 const at = DateTime.makeUnsafe("2026-11-30T12:00:00Z")
 
-const turn = (phase: TurnPhase, redelivers = false): TurnState => ({ phase, redelivers })
+const turn = (phase: TurnPhase): TurnState => ({ phase })
 
 const ended = (ending: TurnEnding, hostEnded = false): TurnState => ({
   phase: "ended",
@@ -49,36 +49,24 @@ const cases: ReadonlyArray<readonly [string, TurnState, TurnEvent, TurnState, Tu
     "closeParts",
   ],
   [
-    "holds a refused Turn that redelivers as sent until the host goes",
-    turn("delivered", true),
-    { type: "refused", reason: "No such folder" },
-    turn("sent", true),
-    "clearParts",
-  ],
-  [
     "cuts off a Turn whose hand-over lost the connection",
     turn("delivered"),
     { type: "deliveryLost" },
     ended(TurnCutOff.make({})),
     "closeParts",
   ],
-  keeps(
-    "keeps a Turn that redelivers when its hand-over lost the connection",
-    turn("delivered", true),
-    { type: "deliveryLost" },
-  ),
   [
     "stops a sent Turn at once",
-    turn("sent", true),
+    turn("sent"),
     { type: "stop" },
     ended(TurnStopped.make({})),
     "closeParts",
   ],
   [
     "waits for the host to stop a delivered Turn",
-    turn("delivered", true),
+    turn("delivered"),
     { type: "stop" },
-    turn("stopping", true),
+    turn("stopping"),
     "none",
   ],
   [
@@ -88,19 +76,12 @@ const cases: ReadonlyArray<readonly [string, TurnState, TurnEvent, TurnState, Tu
     ended(TurnCutOff.make({})),
     "closeParts",
   ],
-  [
-    "delivers a Turn that redelivers again when no host has it",
-    turn("delivered", true),
-    { type: "notOnHost" },
-    turn("sent", true),
-    "redeliver",
-  ],
   keeps("leaves a sent Turn being delivered when a host goes", turn("sent"), {
     type: "notOnHost",
   }),
   [
     "stops a stopping Turn no host has",
-    turn("stopping", true),
+    turn("stopping"),
     { type: "notOnHost" },
     ended(TurnStopped.make({})),
     "closeParts",
@@ -112,22 +93,10 @@ const cases: ReadonlyArray<readonly [string, TurnState, TurnEvent, TurnState, Tu
     ended(TurnInterrupted.make({})),
     "closeParts",
   ],
-  [
-    "delivers a sent Turn that redelivers again after a restart",
-    turn("sent", true),
-    restarted,
-    turn("sent", true),
-    "redeliver",
-  ],
   keeps("leaves a delivered Turn to its host across a restart", turn("delivered"), restarted),
-  keeps(
-    "ignores a host's Stopped for a Turn that redelivers",
-    turn("delivered", true),
-    hostEnded(TurnStopped.make({})),
-  ),
   [
     "takes a host's Stopped once the user asked to stop",
-    turn("stopping", true),
+    turn("stopping"),
     hostEnded(TurnStopped.make({})),
     ended(TurnStopped.make({}), true),
     "none",
@@ -159,8 +128,8 @@ const cases: ReadonlyArray<readonly [string, TurnState, TurnEvent, TurnState, Tu
     "closeParts",
   ],
   [
-    "fails a sent Turn that redelivers when the agent's own Turn displaced it",
-    turn("sent", true),
+    "fails a sent Turn the agent's own Turn displaced",
+    turn("sent"),
     { type: "displaced" },
     ended(neverReached),
     "closeParts",
@@ -172,14 +141,7 @@ const cases: ReadonlyArray<readonly [string, TurnState, TurnEvent, TurnState, Tu
     ended(neverReached),
     "closeParts",
   ],
-  [
-    "fails a Turn that redelivers when the busy agent refused it",
-    turn("delivered", true),
-    { type: "busy" },
-    ended(neverReached),
-    "closeParts",
-  ],
-  keeps("ignores a busy agent's late answer for a Turn sent again", turn("sent", true), {
+  keeps("ignores a busy agent's answer for a Turn it wasn't handed", turn("sent"), {
     type: "busy",
   }),
   [

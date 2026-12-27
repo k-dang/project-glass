@@ -246,15 +246,15 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
 
     return sql`
         INSERT INTO thread_turn (
-          id, thread_id, message, sent_at, phase, ended, images, context, feedback, redelivers,
-          unprompted, host_ended
+          id, thread_id, message, sent_at, phase, ended, images, context, feedback, unprompted,
+          host_ended
         )
         SELECT
           id || ${suffix}, ${to}, message, strftime('%Y-%m-%dT%H:%M:%fZ', sent_at, ${later}), phase,
           json_set(
             ended, '$.at', strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(ended, '$.at'), ${later})
           ),
-          images, context, feedback, redelivers, unprompted, host_ended
+          images, context, feedback, unprompted, host_ended
         FROM thread_turn WHERE thread_id = ${from.id} ORDER BY rowid
       `.pipe(
       Effect.andThen(sql`

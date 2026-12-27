@@ -172,30 +172,30 @@ _Avoid_: History, audit log, event log, telemetry
 
 **Event**:
 Something that happened which the user didn't do in Glass and which Glass noticed, such as a PR's
-checks failing, a Thread the Global chat started finishing, or a Schedule coming due.
+checks failing, a Thread another Thread started finishing, or a Schedule coming due.
 _Avoid_: Activity (what the user did), notification, trigger
 
 **Source**:
-Somewhere Events come from: GitHub, Glass itself for the work the Global chat and Threads start,
-or the clock that brings Schedules due.
+Somewhere Events come from: GitHub, Glass itself for the work Threads start, or the clock that
+brings Schedules due.
 _Avoid_: Integration, feed, provider (a Sandbox provider makes Sandboxes)
 
 **Subscription**:
-A standing instruction that a Thread or the Global chat be told about the Events on one subject,
-such as a PR or work it started, with a note in plain words on what to do about them. A Thread's
-agent or the Global chat makes one for itself, Glass makes one for whoever starts work, and the user
-can turn one on for a Thread's open PR.
+A standing instruction that a Thread be told about the Events on one subject, such as a PR or a
+Thread it started, with a note in plain words on what to do about them. A Thread's agent makes one
+for itself, Glass makes one for a Thread that starts another, and the user can turn one on for a
+Thread's open PR. The Global chat has none.
 _Avoid_: Watch, trigger, rule, hook
 
 **Update**:
-A Turn Glass starts in a Thread or the Global chat to tell it about the Events its Subscriptions
-are about. One also wakes a Lead whose last Turn was lost with Glass or its agent, with what that
-Turn was on. An Update that never reached its agent is told again by the next one.
+A Turn Glass starts in a Thread to tell it about the Events its Subscriptions are about. One
+also wakes a Lead whose last Turn was lost with Glass or its agent, with what that Turn was on. An
+Update that never reached its agent is told again by the next one.
 _Avoid_: Notification, wake-up
 
 **Schedule**:
-A Subscription to a set time, once or repeating, which a Thread's agent or the Global chat adds
-for itself with a note on what to do then.
+A Subscription to a set time, once or repeating, which a Thread's agent adds for itself with a
+note on what to do then.
 _Avoid_: Scheduled task (a To-do is not a task), reminder, timer, cron job, wake-up
 
 ### Planning
@@ -259,8 +259,9 @@ _Avoid_: Archived, done, finished, closed
 
 **Global chat**:
 The one chat the user has with Glass itself, opened over any Area, which works through
-Glass's tools rather than in a repository. Its model, the work it started, and its Subscriptions
-stay with it across Sessions.
+Glass's tools rather than in a repository. It works only when the user writes to it: it has no
+Subscriptions, and isn't told when work it started finishes. Its model and the work it started stay
+with it across Sessions.
 _Avoid_: Assistant, copilot, Global conversation
 
 **Session**:
@@ -269,7 +270,7 @@ ends the current Session and begins the next; an ended Session stays readable bu
 _Avoid_: Past chat, Past conversation, history, archived chat
 
 **Started work update**:
-An Update carrying the Events of work the Global chat or a Thread started: it finished with news
+An Update carrying the Events of a Thread another Thread started: it finished with news
 (a new report, its branch moved past its report, or a Turn someone sent it), failed, asks a
 Question, one of its PRs merged or closed, or, unless the starter is a Lead, it waits on a Permission
 request. A Turn that ends with background tasks still running isn't a finish unless it wrote a new

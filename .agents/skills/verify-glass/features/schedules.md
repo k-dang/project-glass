@@ -1,6 +1,6 @@
 # Schedules
 
-A Thread's agent or the Global chat adds a Schedule for itself when the user asks for something later or as a routine; the user has no form for one. Until it ends, it shows in the Thread's Details under Subscriptions, and in Settings' Schedules, with its note, whose it is, how it repeats, and when it is next due. When it comes due, the Thread gets an Update, "<note>: came due", which starts a Turn. A one-time Schedule then leaves both lists. End cancels one before it comes due.
+A Thread's agent adds a Schedule for itself when the user asks for something later or as a routine; the user has no form for one. Until it ends, it shows in the Thread's Details under Subscriptions, and in Settings' Schedules, with its note, whose it is, how it repeats, and when it is next due. When it comes due, the Thread gets an Update, "<note>: came due", which starts a Turn. A one-time Schedule then leaves both lists. End cancels one before it comes due.
 
 ## Sub-features
 
@@ -27,4 +27,3 @@ Preconditions: `node $V launch --demo`, doctor, then `node $V seeded`. In the de
 - Send from the named pi Thread. Choosing Threads alone opens New Thread, and a new Claude Code Thread starts in Auto, where the demo denies the call: "Auto mode is unavailable".
 - A repeating Schedule can come due at most every 5 minutes, so this recipe doesn't wait for one; a one-time Schedule proves coming due.
 - The demo's agent has no scripted answer to the Update, so its Turn ends without a reply.
-- The demo's Global chat has no prompt that adds a Schedule, so "Global chat" as the owner in Settings isn't covered.

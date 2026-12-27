@@ -39,10 +39,6 @@ export const ScheduleSubject = Schema.TaggedStruct("Schedule", {
 
 export type ScheduleSubject = typeof ScheduleSubject.Type
 
-export const StartedWorkSubject = Schema.Union([ThreadSubject, AgentReviewSubject])
-
-export type StartedWorkSubject = typeof StartedWorkSubject.Type
-
 export const SubscriptionSubject = Schema.Union([
   PullRequestSubject,
   ThreadSubject,
@@ -76,7 +72,7 @@ export const subjectKey = (subject: SubscriptionSubject) =>
 
 export class Subscription extends Schema.Class<Subscription>("Subscription")({
   id: Schema.String,
-  subscriber: Schema.String.annotate({ description: "The Thread or the Global chat it tells." }),
+  subscriber: Schema.String.annotate({ description: "The Thread it tells." }),
   source: EventSource,
   subject: SubscriptionSubject.annotate({ description: "What it is about." }),
   kinds: Schema.Array(EventKind),
@@ -86,20 +82,9 @@ export class Subscription extends Schema.Class<Subscription>("Subscription")({
   }),
 }) {}
 
-export const ThreadSubscriber = Schema.TaggedStruct("Thread", {
-  id: Schema.String,
-  name: Schema.String,
-})
-
-export const GlobalChatSubscriber = Schema.TaggedStruct("GlobalChat", { id: Schema.String })
-
-export const ScheduleSubscriber = Schema.Union([ThreadSubscriber, GlobalChatSubscriber])
-
-export type ScheduleSubscriber = typeof ScheduleSubscriber.Type
-
 export class ListedSchedule extends Schema.Class<ListedSchedule>("ListedSchedule")({
   id: Schema.String,
-  subscriber: ScheduleSubscriber,
+  thread: Schema.Struct({ id: Schema.String, name: Schema.String }),
   schedule: ScheduleSubject,
   note: Schema.String,
   nextDue: Schema.DateTimeUtcFromString,

@@ -15,6 +15,5 @@
   "IgnoreMessages": "MessageLetsItTryAgain",
   "IgnoreComments": "CommentLetsItTryAgain",
   "ForgetPassedOverComment": "MessageLetsItTryAgain",
-  "CommentsNeverCount": "StopsAtTheLimit",
-  "GlobalChatDoesNotRetry": "GlobalChatUpdatesSurviveRestart"
+  "CommentsNeverCount": "StopsAtTheLimit"
 }

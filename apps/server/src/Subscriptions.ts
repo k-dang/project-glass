@@ -5,7 +5,7 @@ import {
   isSchedule,
   ScheduleSubject,
   type PullRequestSubject,
-  type StartedWorkSubject,
+  type ThreadSubject,
   Subscription,
   SubscriptionSubject,
   subjectKey,
@@ -101,7 +101,7 @@ export interface AskedIn {
 }
 
 interface Following {
-  readonly subject: StartedWorkSubject | typeof PullRequestSubject.Type
+  readonly subject: typeof ThreadSubject.Type | typeof PullRequestSubject.Type
   readonly kinds: ReadonlyArray<EventKind>
   readonly note: string
   readonly since: DateTime.Utc

@@ -2,7 +2,6 @@ import { ThreadError, Update, type UpdatedSubscription } from "@glass/contracts"
 import { Array as Arr, DateTime, Effect, Exit, Layer, Predicate, Ref, Stream } from "effect"
 import { EventLog } from "./EventLog"
 import { withLostNews } from "./cutOffTurns"
-import { GlobalChat } from "./GlobalChat"
 import { ThreadStandings } from "./ThreadStandings"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
 import { Threads } from "./Threads"
@@ -56,7 +55,6 @@ const updated = ({ state, standing: { events } }: Telling): UpdatedSubscription 
 })
 
 const asUnitOfWork = <E, R>(
-  subscriber: string,
   threadId: string,
   told: ReadonlyArray<Telling>,
   send: (started: (turnId: string) => Effect.Effect<void>) => Effect.Effect<unknown, E, R>,
@@ -77,7 +75,6 @@ const asUnitOfWork = <E, R>(
             endedAt: yield* DateTime.now,
             exit,
             fields: {
-              subscriber,
               thread_id: threadId,
               turn_id: turnId,
               subjects: told.map(({ state }) => state.subjectKey).join(),
@@ -95,25 +92,21 @@ const asUnitOfWork = <E, R>(
 export const Updates = Layer.effectDiscard(
   Effect.gen(function* () {
     const threads = yield* Threads
-    const global = yield* GlobalChat
     const subscriptions = yield* Subscriptions
     const transcripts = yield* Transcripts
     const eventLog = yield* EventLog
     const standings = yield* ThreadStandings
 
-    const whenIdleFor = (subscriber: string): (typeof GlobalChat.Service)["whenIdle"] =>
-      subscriber === global.id ? global.whenIdle : (effect) => threads.whenIdle(subscriber, effect)
-
-    const sendUpdate = (subscriber: string, waits: Effect.Effect<void>) =>
-      whenIdleFor(subscriber)((start, threadId, owed) =>
+    const sendUpdate = (threadId: string, waits: Effect.Effect<void>) =>
+      threads.whenIdle(threadId, (start, owed) =>
         Effect.gen(function* () {
           const lastMessageTurn = yield* transcripts.lastMessageTurn(threadId)
 
-          const settled = yield* standings.isSettled(subscriber)
+          const settled = yield* standings.isSettled(threadId)
 
           const pending = yield* pendingOf(
             eventLog,
-            yield* subscriptions.states(subscriber),
+            yield* subscriptions.states(threadId),
             lastMessageTurn,
             settled,
           )
@@ -139,14 +132,13 @@ export const Updates = Layer.effectDiscard(
             ...(cutOff !== null && { cutOff }),
           })
 
-          return yield* asUnitOfWork(subscriber, threadId, told, (started) =>
+          return yield* asUnitOfWork(threadId, told, (started) =>
             start(
               {
                 message: "",
                 images,
                 feedback,
                 context,
-                redelivers: subscriber === global.id,
               },
               (turnId) =>
                 subscriptions.deliver(deliveredOf(pending)).pipe(Effect.andThen(started(turnId))),

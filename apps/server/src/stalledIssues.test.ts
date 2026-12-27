@@ -139,7 +139,6 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
         images: [],
         feedback: [],
         context: Update.make({ subscriptions: [] }),
-        redelivers: false,
       },
       () => subscriptions.deliver(deliveredOf(pending)),
     )

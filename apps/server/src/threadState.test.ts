@@ -21,7 +21,7 @@ const startsQueued = (id: string): ThreadStep => ({
   outcome: { type: "started" },
   writes: [
     { type: "dequeue", queuedId: id },
-    { type: "startTurn", message: { ...message(id), redelivers: false } },
+    { type: "startTurn", message: message(id) },
   ],
 })
 
@@ -47,7 +47,7 @@ it("advances the queue head only after Done and Failed, never for a Turn being s
 })
 
 it("starts an idle-only Turn after the running Turn, and after Queued messages unless it goes ahead of them", () => {
-  const idleOnly = { ...message("idleOnly"), redelivers: true }
+  const idleOnly = message("idleOnly")
   const empty: ThreadState = { running: null, queued: [] }
 
   const step = (state: ThreadState, aheadOfQueued: boolean) =>
