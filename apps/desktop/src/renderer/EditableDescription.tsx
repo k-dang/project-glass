@@ -1,5 +1,5 @@
 import { useAtom, useAtomSet } from "@effect/atom-react"
-import type { PullRequest } from "@glass/contracts"
+import type { PullRequest, PullRequestWorkspace } from "@glass/contracts"
 import { Cause, Effect, Exit, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { LoaderCircle, Pencil } from "lucide-react"
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { Textarea } from "@/components/ui/textarea"
 import { Backend, backendRuntime } from "./backend"
-import { savedDescriptionAtom } from "./liveStatus"
+import { descriptionSaveAtom } from "./liveStatus"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
 import { PullRequestDescription } from "./PullRequestDescription"
@@ -22,18 +22,29 @@ interface DescriptionEdit {
   readonly text: string
 }
 
+interface DescriptionUpdate {
+  readonly workspace: PullRequestWorkspace
+  readonly previous: string
+  readonly description: string
+}
+
 const editAtom = Atom.family((_pullRequestId: string) =>
   Atom.make<DescriptionEdit | null>(null).pipe(Atom.keepAlive),
 )
 
 const updateAtom = Atom.family((pullRequestId: string) =>
   backendRuntime
-    .fn((request: { readonly previous: string; readonly description: string }, get) =>
+    .fn(({ workspace, ...change }: DescriptionUpdate, get) =>
       Backend.use((backend) =>
-        backend.UpdatePullRequestDescription({ pullRequestId, ...request }),
+        backend.UpdatePullRequestDescription({ pullRequestId, ...change }),
       ).pipe(
         Effect.tap((saved) =>
-          Effect.sync(() => get.set(savedDescriptionAtom(pullRequestId), saved)),
+          Effect.sync(() =>
+            get.set(descriptionSaveAtom(pullRequestId), {
+              saved,
+              editedWorkspace: new WeakRef(workspace),
+            }),
+          ),
         ),
       ),
     )
@@ -46,6 +57,7 @@ const focusStart = (field: HTMLTextAreaElement | null) => {
 }
 
 export function EditableDescription(props: {
+  workspace: PullRequestWorkspace
   pullRequest: PullRequest
   reactions: Reactions
   onReload: () => void
@@ -94,7 +106,10 @@ export function EditableDescription(props: {
   const save = async (over: string) => {
     setEdit({ previous: over, text })
 
-    if (Exit.isFailure(await send({ previous: over, description: text }))) return
+    if (
+      Exit.isFailure(await send({ workspace: props.workspace, previous: over, description: text }))
+    )
+      return
 
     setEdit(null)
     props.onReload()

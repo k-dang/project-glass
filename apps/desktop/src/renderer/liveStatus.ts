@@ -55,17 +55,26 @@ const watch = (workspace: PullRequestWorkspace, shown: Atom.Atom<boolean>) =>
     })
     .pipe(Atom.setIdleTTL(0))
 
-export const savedDescriptionAtom = Atom.family((_pullRequestId: string) =>
-  Atom.make<SavedDescription | null>(null).pipe(Atom.keepAlive),
+interface DescriptionSave {
+  readonly saved: SavedDescription
+  readonly editedWorkspace: WeakRef<PullRequestWorkspace>
+}
+
+export const descriptionSaveAtom = Atom.family((_pullRequestId: string) =>
+  Atom.make<DescriptionSave | null>(null).pipe(Atom.keepAlive),
 )
 
-const withSavedDescription = (
-  { pullRequest, updatedAt }: PullRequestWorkspace,
-  saved: SavedDescription | null,
-) =>
-  saved !== null && DateTime.isLessThan(updatedAt, saved.updatedAt)
-    ? withDescription(pullRequest, saved)
-    : pullRequest
+const withSavedDescription = (workspace: PullRequestWorkspace, save: DescriptionSave | null) => {
+  const { pullRequest, updatedAt } = workspace
+
+  if (save === null) return pullRequest
+
+  const readBeforeSave =
+    save.editedWorkspace.deref() === workspace ||
+    DateTime.isLessThan(updatedAt, save.saved.updatedAt)
+
+  return readBeforeSave ? withDescription(pullRequest, save.saved) : pullRequest
+}
 
 const empty = Atom.make(AsyncResult.initial())
 
@@ -84,15 +93,15 @@ export function useLivePullRequest(workspace: PullRequestWorkspace | null) {
   const latest = Option.getOrNull(AsyncResult.value(useAtomValue(statusAtom)))
   const status = latest?.status
 
-  const savedDescription = useAtomValue(savedDescriptionAtom(workspace?.pullRequest.id ?? ""))
+  const descriptionSave = useAtomValue(descriptionSaveAtom(workspace?.pullRequest.id ?? ""))
 
   const pullRequest = useMemo(() => {
     if (workspace === null) return null
 
-    const loaded = withSavedDescription(workspace, savedDescription)
+    const loaded = withSavedDescription(workspace, descriptionSave)
 
     return status == null ? loaded : withStatus(loaded, status)
-  }, [workspace, status, savedDescription])
+  }, [workspace, status, descriptionSave])
 
   return { pullRequest, changed: latest?.changed ?? false }
 }

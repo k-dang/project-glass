@@ -61,6 +61,7 @@ import {
   GitHubUnavailable,
   type FeedbackNote,
   threadChanges,
+  SavedDescription,
 } from "@glass/contracts"
 import {
   act,
@@ -1110,6 +1111,43 @@ it("shows a saved description until the reload brings GitHub's, even one changed
   reload.proceed()
 
   expect(await pane.findByText("Theirs")).toBeTruthy()
+})
+
+it("shows a description saved in the same second the PR last changed", async () => {
+  const loads: Array<HeldCall<"LoadPullRequest">> = []
+  const updatedAt = "2026-12-26T12:00:00Z"
+
+  const { user } = mount({
+    seed: Effect.andThen(
+      seedGreeting({ body: "Old", bodyHtml: "<p>Old</p>", updatedAt }),
+      filedPullRequest,
+    ),
+    handlers: {
+      LoadPullRequest: hold(loads),
+      UpdatePullRequestDescription: ({ description }) =>
+        Effect.succeed(
+          new SavedDescription({
+            description,
+            descriptionHtml: `<p>${description}</p>`,
+            updatedAt: DateTime.makeUnsafe(updatedAt),
+          }),
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = within(await screen.findByRole("tabpanel", { name: /^#\d+$/ }))
+  const firstLoad = await next(loads)
+  firstLoad.proceed()
+  await user.click(await pane.findByRole("button", { name: "Edit description" }))
+  const field = pane.getByRole("textbox", { name: "Description" })
+  await user.clear(field)
+  await user.type(field, "New")
+  await user.click(pane.getByRole("button", { name: /^Save/ }))
+
+  await next(loads)
+  expect(await pane.findByText("New")).toBeTruthy()
+  expect(pane.queryByText("Old")).toBeNull()
 })
 
 it("offers no description edit when GitHub wouldn't let you", async () => {

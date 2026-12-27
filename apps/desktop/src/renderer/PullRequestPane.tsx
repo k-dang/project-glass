@@ -159,6 +159,7 @@ function LoadedPullRequest(props: {
         >
           <EditableDescription
             key={pullRequest.id}
+            workspace={props.workspace}
             pullRequest={pullRequest}
             reactions={props.reactions}
             onReload={props.onReload}
