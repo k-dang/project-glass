@@ -7,7 +7,7 @@ const filterIn = (config: string) =>
     Arr.chunksOf(config.split("\0"), 2),
     ([scope, name = ""]) =>
       (scope === "local" || scope === "worktree") &&
-      /^filter\..*\.(?:clean|smudge|process)$/s.test(name),
+      /^(?:filter|lfs\.extension)\..*\.(?:clean|smudge|process)$/s.test(name),
   ).pipe(Option.map(([, name = ""]) => name))
 
 const nestedIn = (index: string) =>

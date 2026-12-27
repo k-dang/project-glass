@@ -113,6 +113,8 @@ const filterPlaces = {
     writeFileSync(join(project, ".gitattributes"), "*.md filter=mark\u2028\n")
     gitIn(project, "config", "filter.mark\u2028.clean", command)
   },
+  "a Git LFS extension, which the global LFS filter runs,": ({ project, command }) =>
+    gitIn(project, "config", "lfs.extension.mark.clean", command),
   "a file the local config includes": ({ project, home, command }) => {
     const included = join(home, "included")
     gitIn(home, "config", "--file", included, "filter.mark.process", command)
@@ -143,7 +145,10 @@ for (const [place, define] of Object.entries(filterPlaces))
       )
 
       assert.isFalse(existsSync(marker), "the filter ran")
-      assert.match(refusal, /filter\.mark\u2028?\.(clean|process) names in the git config/)
+      assert.match(
+        refusal,
+        /(filter|lfs\.extension)\.mark\u2028?\.(clean|process) names in the git config/,
+      )
     }).pipe(Effect.provide(CheckInsLive)),
   )
 
