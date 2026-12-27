@@ -10,7 +10,7 @@ const PicturePath = Schema.Trimmed.check(Schema.isNonEmpty()).annotate({
 })
 
 const claimFields = {
-  claim: Prose.annotate({ description: "What works, in one short sentence." }),
+  claim: Prose.annotate({ description: "What works, in one sentence of about 12 words." }),
   how: Prose.annotate({
     description:
       "How you checked it, in a few words, such as the command you ran or what you did in the page.",
@@ -45,9 +45,9 @@ export const picturesOf = ({ before, after }: CheckedClaim) => [
 ]
 
 export const UncheckedClaim = Schema.Struct({
-  claim: Prose.annotate({ description: "What you did not check, in one short sentence." }),
+  claim: Prose.annotate({ description: "What you did not check, in about 8 words." }),
   why: Prose.annotate({
-    description: "Why it matters and why you did not check it, in one short sentence.",
+    description: "Why it matters and why you did not check it, in one sentence of about 15 words.",
   }),
 })
 
@@ -56,8 +56,14 @@ export type UncheckedClaim = typeof UncheckedClaim.Type
 const reportFields = <Claim extends Schema.Top>(claim: Claim) => ({
   changed: Prose.annotate({
     description:
-      "What is different now for whoever uses it, and anything the task asked for that is missing or still failing, in one or two sentences, without the PR's link or how you got there. If a Lead started you, a learning for it may follow in one more sentence.",
+      "The headline: the main thing that is different now for whoever uses it, in one plain sentence of about 15 words. Don't chain more in with semicolons or asides, and leave out the PR's link.",
   }),
+  details: Schema.optionalKey(
+    Schema.Array(Prose).check(Schema.isMaxLength(3)).annotate({
+      description:
+        "Up to three more things the user should know, each in one sentence of about 12 words: first anything the task asked for that is missing or still failing, then other changes they would notice. If a Lead started you, the last may be a learning for it. Leave out edge cases, what stayed the same and how you got there. Omit it when the headline says enough.",
+    }),
+  ),
   checked: Schema.Array(claim).annotate({
     description:
       "The few claims the user would want proven before accepting the work. Combine similar ones, such as the same behavior on several pages, into one.",
