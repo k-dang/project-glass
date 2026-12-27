@@ -62,6 +62,14 @@ interface DetailsCard {
   button: RefObject<HTMLButtonElement | null>
 }
 
+const DetailsCorner = (props: { id: string }) => (
+  <span id={props.id} aria-hidden className="absolute top-3 right-3" />
+)
+
+const chatCorner = (cardId: string) => `${cardId}-chat-corner`
+
+const frameCorner = (cardId: string) => `${cardId}-frame-corner`
+
 const DetailsCard = createContext<DetailsCard | null>(null)
 
 const cardFits = (card: HTMLElement) =>
@@ -124,6 +132,7 @@ export function ChatBesideDetails(props: { children: ReactNode }) {
   return (
     <ChatArea ref={chat} detailsOpen={pinned}>
       {props.children}
+      <DetailsCorner id={chatCorner(card.id)} />
       <aside
         ref={aside}
         id={card.id}
@@ -132,7 +141,7 @@ export function ChatBesideDetails(props: { children: ReactNode }) {
         aria-hidden={!pinned}
         inert={!pinned}
         className={cn(
-          "pinned-details-motion no-scrollbar absolute top-2 right-4 z-10 max-h-[calc(100%-1rem)] w-64 overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10",
+          "pinned-details-motion no-scrollbar absolute top-3 right-3 z-10 max-h-[calc(100%-1.5rem)] w-64 overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10",
           !background &&
             "[:active-view-transition-type(start-thread)_&]:data-[open=true]:[view-transition-name:thread-details]",
         )}
@@ -162,7 +171,12 @@ export function ThreadFrame(props: {
   heading: ReactNode
   report?: ReactNode
   details: Details | null
-  sidePanel?: { open: boolean; onToggle: () => void; beside: HTMLElement | null }
+  sidePanel?: {
+    open: boolean
+    onToggle: () => void
+    element: HTMLElement | null
+    chatHidden: boolean
+  }
   children: ReactNode
 }) {
   const [fits, setFits] = useState(false)
@@ -179,9 +193,17 @@ export function ThreadFrame(props: {
         {props.report}
       </div>
       {details !== null && <ThreadPullRequestLink pullRequests={details.pullRequests} />}
-      {details !== null && <DetailsButton ref={button} details={details} cardId={id} fits={fits} />}
+      {details !== null && (
+        <DetailsButton
+          ref={button}
+          details={details}
+          cardId={id}
+          fits={fits}
+          corner={sidePanel?.chatHidden ? frameCorner(id) : chatCorner(id)}
+        />
+      )}
       {sidePanel !== undefined && (
-        <AbovePanel panel={sidePanel.beside}>
+        <AbovePanel panel={sidePanel.chatHidden ? null : sidePanel.element}>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -208,12 +230,13 @@ export function ThreadFrame(props: {
         >
           {props.children}
         </DetailsCard>
+        <DetailsCorner id={frameCorner(id)} />
       </div>
     </section>
   )
 }
 
-const CARD_MARGIN = 16
+const CARD_MARGIN = 12
 
 const PANEL_BORDER = 1
 
@@ -256,6 +279,7 @@ function DetailsButton(props: {
   details: Details
   cardId: string
   fits: boolean
+  corner: string
 }) {
   const { details, cardId, fits } = props
   const [pinned, setPinned] = useAtom(threadDetailsPinnedAtom)
@@ -301,7 +325,9 @@ function DetailsButton(props: {
         <PanelTop aria-hidden />
       </PopoverTrigger>
       <PopoverContent
+        anchor={`#${props.corner}`}
         align="end"
+        sideOffset={0}
         className={cn("w-64 gap-0 p-1", instant && "data-ending-style:transition-none")}
       >
         <ClosePopover
