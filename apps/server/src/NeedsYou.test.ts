@@ -4,12 +4,13 @@ import {
   AllowRequest,
   AnswerQuestion,
   isWaiting,
+  NeedsYouIssue,
   type NeedsYouItems,
   IssueDone,
   IssueInProgress,
   IssueNeedsYou,
 } from "@glass/contracts"
-import { Deferred, Effect, Predicate, Ref, Stream } from "effect"
+import { DateTime, Deferred, Effect, Predicate, Ref, Schema, Stream } from "effect"
 import {
   callsFrom,
   callsIn,
@@ -189,6 +190,51 @@ describe("Leads", () => {
 
         yield* needsYouWhen(f.client, (items) => issuesListed(items).length === 0)
       }),
+  )
+
+  it.live("drops an Issue the user answered while its Lead still works on the answer", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const lead = yield* f.startLead("The greeting.")
+      const fromLead = callsFrom(f, lead.id)
+      yield* fromLead(filing("Greet in French"))
+
+      const asking = (what: string) =>
+        fromLead(sayingWhereIssueStands(1, IssueNeedsYou.make({ what }))).pipe(
+          Effect.andThen(
+            needsYouWhen(f.client, (items) =>
+              issuesListed(items).some(({ reason }) => reason === what),
+            ),
+          ),
+          Effect.map((items) => items.find(Schema.is(NeedsYouIssue))),
+        )
+
+      const answering = (askedAt: DateTime.Utc, message: string) =>
+        f.client.AnswerIssue({
+          leadId: lead.id,
+          number: 1,
+          askedAt,
+          messageId: crypto.randomUUID(),
+          message,
+        })
+
+      const first = yield* asking("Pick a greeting")
+      assert.isDefined(first)
+      yield* answering(first.since, "hold:lead")
+
+      yield* needsYouWhen(f.client, (items) => issuesListed(items).length === 0)
+      assert.isTrue(holding((yield* f.transcript(lead.id, holding)).slice(-1)))
+      yield* f.release("lead")
+      yield* needsYouWhen(f.client, stalled(lead.id))
+
+      yield* asking("Pick another greeting")
+      yield* answering(first.since, "An answer to the first question")
+
+      assert.deepStrictEqual(
+        issuesListed(yield* current(f.client)).map(({ reason }) => reason),
+        ["Pick another greeting"],
+      )
+    }),
   )
 
   it.live("leaves out what a Lead's Threads finish or fail, but lists their Questions", () =>

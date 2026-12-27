@@ -286,7 +286,8 @@ A piece of work a Lead has taken on, with a number, a title and a description in
 follow-up to that work stays on the same Issue, and a request that needs no Thread gets no Issue.
 Every Thread the Lead starts works on one of its Issues. An Issue keeps every PR those Threads have
 had, even after the Threads are removed. The Lead says where each Issue stands: in
-progress, needs the user with what for, or done. An Issue needs the user only for a decision or an answer.
+progress, needs the user with what for, or done. An Issue needs the user only for a decision or an answer,
+and goes back in progress as soon as the user answers it in Needs you or on its plan.
 One whose PR waits for reviews or a merge stays in progress.
 Once the Lead has checked that PR, it names the PR on the Issue as ready, at the head commit it checked.
 The PR is then ready for the user until a new commit, or until something else gets in its way.

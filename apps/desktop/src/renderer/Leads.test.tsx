@@ -873,8 +873,8 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
               }),
             ),
           ]),
-        SendMessage: ({ threadId, message }) =>
-          Effect.sync(() => void messages.push(threadId + " " + message)),
+        AnswerIssue: ({ leadId, message }) =>
+          Effect.sync(() => void messages.push(leadId + " " + message)),
         AnswerRequest: ({ threadId }) => Effect.sync(() => void replies.push(threadId)),
       },
     },
@@ -949,8 +949,8 @@ it("lists a Stalled Issue on its Lead after what needs an answer, and asks the L
             needsYouIssue(lead, editing, IssueStalled.make({})),
             ...items,
           ]),
-        SendMessage: ({ threadId, message }) =>
-          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
+        AnswerIssue: ({ leadId, message }) =>
+          Effect.sync(() => void messages.push(`${leadId} ${message}`)),
       },
     },
     `/threads/${lead.id}`,
