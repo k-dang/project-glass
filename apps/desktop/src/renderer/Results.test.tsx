@@ -58,6 +58,7 @@ const issue = new Issue({
 
 const report = new Report({
   changed: "Settings lists every Schedule with its next run.",
+  details: ["Paused Schedules show last."],
   checked: [{ claim: "The list shows three Schedules", how: "Opened Settings in the browser" }],
   unchecked: [{ claim: "Daylight saving time", why: "The fixture uses UTC." }],
   commit: "abc1234",
@@ -112,6 +113,7 @@ it("shows a finished Thread's result as a card in the Lead's chat, opening its I
   const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
 
   expect(card.getByText(report.changed)).toBeTruthy()
+  expect(card.getByText("Paused Schedules show last.")).toBeTruthy()
   expect(card.getByRole("link", { name: writer.name })).toBeTruthy()
   expect(card.getByRole("list", { name: "What the agent did" }).textContent).toBe(
     "The list shows three Schedules · Opened Settings in the browserNot checked: Daylight saving time · The fixture uses UTC.",
@@ -133,6 +135,7 @@ it("shows a finished Thread's result as a card in the Lead's chat, opening its I
   ).toEqual(["You asked", `${writer.name} changed`, "Checked", "Gap", "You decide"])
   expect(steps.getByText(issue.description)).toBeTruthy()
   expect(steps.getByText(report.changed)).toBeTruthy()
+  expect(steps.getByText("Paused Schedules show last.")).toBeTruthy()
   expect(steps.getByText("The fixture uses UTC.")).toBeTruthy()
   expect(page.getByRole("region", { name: "Threads" })).toBeTruthy()
 })
@@ -168,7 +171,9 @@ it("lists results to look at on the Lead's Home until the user says one looks go
   const results = within(await pane.findByRole("region", { name: "Results to look at" }))
 
   await user.click(
-    results.getByRole("button", { name: /agent\/schedule-list.*1 thing not checked · Issue 1/ }),
+    results.getByRole("button", {
+      name: /agent\/schedule-list.*1 not checked · Issue 1/,
+    }),
   )
 
   const steps = within(await pane.findByRole("list", { name: "Steps" }))

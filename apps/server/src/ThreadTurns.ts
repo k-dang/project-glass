@@ -17,7 +17,18 @@ import {
   type TurnContext,
   withContextOf,
 } from "@glass/contracts"
-import { Context, Effect, Layer, Option, Predicate, Schema, Scope, Stream } from "effect"
+import {
+  Context,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+  Scope,
+  Stream,
+} from "effect"
 import { SqlClient } from "effect/sql"
 import type { DeliveredTurn } from "./agentHost/deliveredMessage"
 import type { TurnSettings } from "./agentHost/protocol"
@@ -158,9 +169,9 @@ export class ThreadTurns extends Context.Service<
       effect: IdleWork<E>,
     ) => Effect.Effect<void, E | ThreadError>
     readonly sendQueued: (
-      threadId: string,
+      thread: ClaimedThread,
       queuedId: string,
-    ) => Effect.Effect<void, ThreadBusy | ThreadError>
+    ) => Effect.Effect<void, ThreadBusy | RequestWaiting | ThreadError>
     readonly stop: (thread: ClaimedThread) => Effect.Effect<void, ThreadError>
     readonly stopAndWait: (thread: ClaimedThread) => Effect.Effect<boolean, ThreadError>
     readonly stopBackgroundTask: (
@@ -555,6 +566,30 @@ export class ThreadTurns extends Context.Service<
         messageId?: string,
       ) => withThread(threadId, transcripts.startOrQueue(threadId, sent, feedback, messageId))
 
+      const sendQueued = Effect.fn("ThreadTurns.sendQueued")(function* (
+        thread: ClaimedThread,
+        queuedId: string,
+      ) {
+        yield* refuseWhileWaiting(thread.id)
+
+        const queued = yield* withThread(thread.id, transcripts.sendQueued(thread.id, queuedId))
+
+        if (queued === null) return
+
+        const sent = withContextOf(queued)
+        const steered = yield* Effect.result(trySteer(thread, sent))
+
+        if (Result.isSuccess(steered) && steered.success) return
+
+        yield* withThread(thread.id, transcripts.returnSteer(thread.id, sent))
+
+        if (Result.isFailure(steered))
+          yield* new ThreadError({
+            message:
+              "Glass couldn't confirm that the agent took your message, so it's Queued again. If it also shows in the Turn, cancel the Queued one.",
+          })
+      })
+
       const turns = ThreadTurns.of({
         serve,
         whileIdle: (threadId, effect) =>
@@ -596,8 +631,8 @@ export class ThreadTurns extends Context.Service<
               )
             }),
           ),
-        sendQueued: (threadId, queuedId) =>
-          withThread(threadId, transcripts.startQueued(threadId, queuedId)),
+        sendQueued: (thread, queuedId) =>
+          sendQueued(thread, queuedId).pipe(Effect.forkIn(scope), Effect.flatMap(Fiber.join)),
         stop: (thread) => Effect.asVoid(stop(thread)),
         stopAndWait,
         stopBackgroundTask,

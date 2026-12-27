@@ -26,6 +26,7 @@ export interface SentTo {
 
 interface Sending extends SentMessage {
   readonly messageId?: string
+  readonly queuedId?: string
   readonly context?: QueuedMessage["context"]
   readonly feedback?: ReadonlyArray<FeedbackNote>
 }
@@ -33,7 +34,12 @@ interface Sending extends SentMessage {
 const hasMessage = ({ turns, queued }: Transcript, id: string) =>
   turns.some((turn) => turn.id === id) || queued.some((message) => message.id === id)
 
-const countSince = ({ turns, queued }: Transcript, turnId: string | undefined, message: string) => {
+const transcriptOf = (registry: AtomRegistry.AtomRegistry, to: SentTo) =>
+  Option.getOrElse(AsyncResult.value(registry.get(to.transcript)), () => emptyTranscript)
+
+const countSince = ({ turns, queued }: Transcript, before: Transcript, message: string) => {
+  const turnId = before.turns.at(-1)?.id
+
   const since = turns.slice(
     Math.max(
       0,
@@ -46,32 +52,28 @@ const countSince = ({ turns, queued }: Transcript, turnId: string | undefined, m
       turn,
       ...turn.parts.filter((part) => Predicate.isTagged(part, "Steer")),
     ]),
-    ...queued,
+    ...queued.filter(({ id }) => before.queued.every((earlier) => earlier.id !== id)),
   ].filter((other) => other.message === message).length
 }
 
 const textArrival = (before: Transcript, message: string) => {
-  const turnId = before.turns.at(-1)?.id
-  const count = countSince(before, turnId, message)
+  const count = countSince(before, before, message)
 
-  return (current: Transcript) => countSince(current, turnId, message) > count
+  return (current: Transcript) => countSince(current, before, message) > count
 }
 
 export const showSent = (
   registry: AtomRegistry.AtomRegistry,
   to: SentTo,
-  { messageId, message, images, context = null, feedback = [] }: Sending,
+  { messageId, queuedId, message, images, context = null, feedback = [] }: Sending,
 ) => {
   const shown = justSentAtom(to.composerKey)
 
-  const transcript = () =>
-    Option.getOrElse(AsyncResult.value(registry.get(to.transcript)), () => emptyTranscript)
-
-  const before = transcript()
+  const before = transcriptOf(registry, to)
   const lastTurn = before.turns.at(-1)
 
   const turn = {
-    id: messageId ?? crypto.randomUUID(),
+    id: messageId ?? queuedId ?? crypto.randomUUID(),
     message,
     images,
     context,
@@ -101,7 +103,7 @@ export const showSent = (
   }
 
   const check = () => {
-    const current = transcript()
+    const current = transcriptOf(registry, to)
 
     if (arrived(current) || missedItsTurn(current)) drop()
   }
@@ -129,6 +131,23 @@ export const showWhileSending = <A, E, R>(
     return send.pipe(
       Effect.onExit((exit) => Effect.sync(Exit.isSuccess(exit) ? shown.accept : shown.drop)),
     )
+  })
+
+export const showWhileSendingQueued = <A, E, R>(
+  registry: AtomRegistry.AtomRegistry,
+  to: SentTo,
+  queuedId: string,
+  send: Effect.Effect<A, E, R>,
+) =>
+  Effect.suspend(() => {
+    const { turns, queued } = transcriptOf(registry, to)
+
+    const steered =
+      turns.at(-1)?.ended === null ? queued.find(({ id }) => id === queuedId) : undefined
+
+    return steered === undefined
+      ? send
+      : showWhileSending(registry, to, { ...steered, queuedId }, send)
   })
 
 export const placeJustSent = (all: ReadonlyArray<JustSent>, running: boolean) => {

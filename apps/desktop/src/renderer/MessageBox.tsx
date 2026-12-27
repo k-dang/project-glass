@@ -171,6 +171,7 @@ type MessageBoxProps = {
   notice?: ReactNode
   send: (message: MessageInput) => Promise<boolean>
   steer: ((message: MessageInput) => Promise<boolean>) | null
+  sendNextQueued?: (() => void) | undefined
   recall: SentMessage | null
   onStop: (() => void) | null
   beam?: boolean
@@ -274,8 +275,11 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
       editor.commands.splitBlock()
     } else if (event.key === "Enter") {
       event.preventDefault()
-      const steer = event.metaKey || event.ctrlKey ? props.steer : null
-      void submit(steer ?? props.send)
+      const modified = event.metaKey || event.ctrlKey
+
+      if (modified && props.sendNextQueued && isNothingUnsent(written())) {
+        if (!blocked) props.sendNextQueued()
+      } else void submit((modified ? props.steer : null) ?? props.send)
     } else if (event.key === "ArrowUp" && isNothingUnsent(written()) && props.recall !== null) {
       event.preventDefault()
       const { recall } = props

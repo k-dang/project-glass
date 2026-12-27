@@ -65,7 +65,7 @@ import {
 import { changeOrToast } from "./changeOrToast"
 import { problemOf } from "./problems"
 import { newThreadComposer, updateComposed } from "./composer"
-import { showWhileSending } from "./sentMessages"
+import { showWhileSending, showWhileSendingQueued } from "./sentMessages"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
@@ -687,8 +687,13 @@ export const cancelQueuedAtom = Atom.family((threadId: string) =>
 )
 
 export const sendQueuedAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn((queuedMessageId: string) =>
-    Backend.use((backend) => backend.SendQueuedMessage({ threadId, queuedMessageId })),
+  backendRuntime.fn((queuedMessageId: string, get) =>
+    showWhileSendingQueued(
+      get.registry,
+      { composerKey: threadId, transcript: transcriptAtom(threadId) },
+      queuedMessageId,
+      Backend.use((backend) => backend.SendQueuedMessage({ threadId, queuedMessageId })),
+    ),
   ),
 )
 

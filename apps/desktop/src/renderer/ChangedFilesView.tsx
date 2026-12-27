@@ -335,7 +335,7 @@ export function DiffView<M>(props: DiffViewProps<M>) {
         "min-h-0 min-w-0 flex-1 overflow-auto outline-none",
         stickyHeaderClassName,
         inTour
-          ? "[scrollbar-width:thin] [&_diffs-container]:rounded-t-[6px] [&_diffs-container]:bg-transparent"
+          ? "[&_diffs-container]:rounded-t-[6px] [&_diffs-container]:bg-transparent"
           : "border-t [&_diffs-container]:shadow-[0_1px_0_var(--border)]",
       )}
     />
