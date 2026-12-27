@@ -21,6 +21,7 @@ import {
   type PageState,
   PageText,
   PartSet,
+  QueuedMessagesChanged,
   PullRequestClosed,
   PullRequestMerged,
   PullRequestRef,
@@ -1123,6 +1124,44 @@ it("Steers the next Queued message with ⌘Enter in an empty composer, showing i
   expect(within(queue).queryByText("Use tabs")).toBeNull()
 
   send.answer(Effect.void)
+  Queue.offerUnsafe(
+    updates,
+    PartSet.make({
+      turnId: runningTurn.id,
+      index: runningTurn.parts.length,
+      part: SteerPart.make({ message: "Use tabs", images: [], context: null }),
+    }),
+  )
+
+  await screen.findByText("Steered")
+  expect(screen.queryByText("Waiting for the agent")).toBeNull()
+})
+
+it("clears a Steered Queued message once it arrives, though another with its text was canceled meanwhile", async () => {
+  const updates = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.concat(
+          running([
+            { id: "queued-1", message: "Use tabs" },
+            { id: "queued-2", message: "Use tabs" },
+          ]),
+          Stream.fromQueue(updates),
+        ),
+      SendQueuedMessage: () => Effect.void,
+    },
+  })
+
+  const [first] = await screen.findAllByRole("button", { name: "Steer: Use tabs" })
+  await user.click(first!)
+  await screen.findByText("Waiting for the agent")
+
+  Queue.offerUnsafe(updates, QueuedMessagesChanged.make({ queued: [] }))
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull())
+  expect(screen.getByText("Waiting for the agent")).toBeTruthy()
+
   Queue.offerUnsafe(
     updates,
     PartSet.make({

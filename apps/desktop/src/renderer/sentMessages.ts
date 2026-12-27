@@ -37,11 +37,9 @@ const hasMessage = ({ turns, queued }: Transcript, id: string) =>
 const transcriptOf = (registry: AtomRegistry.AtomRegistry, to: SentTo) =>
   Option.getOrElse(AsyncResult.value(registry.get(to.transcript)), () => emptyTranscript)
 
-const countSince = (
-  { turns, queued }: Transcript,
-  turnId: string | undefined,
-  sent: QueuedMessage,
-) => {
+const countSince = ({ turns, queued }: Transcript, before: Transcript, message: string) => {
+  const turnId = before.turns.at(-1)?.id
+
   const since = turns.slice(
     Math.max(
       0,
@@ -54,15 +52,14 @@ const countSince = (
       turn,
       ...turn.parts.filter((part) => Predicate.isTagged(part, "Steer")),
     ]),
-    ...queued.filter(({ id }) => id !== sent.id),
-  ].filter((other) => other.message === sent.message).length
+    ...queued.filter(({ id }) => before.queued.every((earlier) => earlier.id !== id)),
+  ].filter((other) => other.message === message).length
 }
 
-const textArrival = (before: Transcript, sent: QueuedMessage) => {
-  const turnId = before.turns.at(-1)?.id
-  const count = countSince(before, turnId, sent)
+const textArrival = (before: Transcript, message: string) => {
+  const count = countSince(before, before, message)
 
-  return (current: Transcript) => countSince(current, turnId, sent) > count
+  return (current: Transcript) => countSince(current, before, message) > count
 }
 
 export const showSent = (
@@ -90,7 +87,7 @@ export const showSent = (
 
   const arrived =
     messageId === undefined
-      ? textArrival(before, turn)
+      ? textArrival(before, message)
       : (current: Transcript) => hasMessage(current, messageId)
 
   let accepted = false
