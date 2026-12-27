@@ -52,7 +52,9 @@ running, that message carries a summary of it. The side chat works in its Thread
 
 **Removing a Thread** first saves that it is being removed, which hides it. Glass then stops it on the host, deletes its
 files, and deletes its rows. Every step is safe to repeat, so a removal that Glass quit in the middle of runs again at the
-next launch. The user's own folder is never deleted.
+next launch. Deleting the files is slow, so Glass saves a new path beside it, `<folder>.removed-…`, renames the folder to it, and deletes
+it in the background; whatever paths are still saved at the next launch, it deletes then. The user's own folder is never
+deleted.
 
 Code: [`turnState.ts`](../apps/server/src/turnState.ts), [`LocalAgentHost.ts`](../apps/server/src/LocalAgentHost.ts),
 [`Sandboxes.ts`](../apps/server/src/Sandboxes.ts), [`protocol.ts`](../apps/server/src/agentHost/protocol.ts),

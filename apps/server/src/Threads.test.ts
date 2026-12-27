@@ -33,7 +33,7 @@ import {
 } from "effect"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises"
-import { join, resolve } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import {
   callsFrom,
   createdBy,
@@ -395,6 +395,38 @@ it.live("removes a Thread whose worktree an earlier removal left half deleted", 
     yield* f.client.RemoveThread({ threadId: thread.id })
 
     assert.isFalse(existsSync(worktree))
+    assert.notInclude(gitIn(f.clone.checkout, "worktree", "list"), thread.branch!)
+  }),
+)
+
+it.live("removes a Thread without unregistering a worktree that's missing for now", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsWithGit
+    const kept = yield* f.start()
+    const gone = yield* f.start()
+    yield* f.transcript(kept.id, settled(1))
+    yield* f.transcript(gone.id, settled(1))
+    const worktree = f.worktree(kept.id)
+    const away = `${worktree}-away`
+    yield* Effect.promise(() => rename(worktree, away))
+
+    yield* f.client.RemoveThread({ threadId: gone.id })
+
+    yield* Effect.promise(() => rename(away, worktree))
+    assert.equal(gitIn(worktree, "branch", "--show-current"), kept.branch)
+    assert.notInclude(gitIn(f.clone.checkout, "worktree", "list"), gone.branch!)
+  }),
+)
+
+it.live("unregisters a removed Thread's worktree when the folders above it are gone too", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsWithGit
+    const thread = yield* f.start()
+    yield* f.transcript(thread.id, settled(1))
+    yield* Effect.promise(() => rm(dirname(f.worktree(thread.id)), { recursive: true }))
+
+    yield* f.client.RemoveThread({ threadId: thread.id })
+
     assert.notInclude(gitIn(f.clone.checkout, "worktree", "list"), thread.branch!)
   }),
 )

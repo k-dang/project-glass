@@ -19,6 +19,7 @@ export const fixedSettings = (harnesses: HarnessSettings) => {
     queueAgentReviews: false,
     reviewPrompt: defaultReviewPrompt,
     harnesses,
+    worktreesFolder: null,
   }
 
   return Layer.succeed(

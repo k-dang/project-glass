@@ -49,6 +49,6 @@ test("removes a Thread whose worktree has Electron installed", async ({ app, hom
   const notifications = window.getByRole("region", { name: "Notifications" })
   await expect(notifications.getByText("Removed 1 Settled Thread")).toBeVisible()
   expect(existsSync(worktree)).toBe(false)
-  await expect.poll(() => readdirSync(join(home, ".project-glass", "removed"))).toEqual([])
+  await expect.poll(() => readdirSync(worktrees)).toEqual([])
   await expect(window.getByRole("region", { name: "Couldn't remove" })).toHaveCount(0)
 })

@@ -62,6 +62,9 @@ const Settings = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed(defaultReviewPrompt)),
   ),
   harnesses: SavedHarnesses.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
+  worktreesFolder: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
 })
 
 export type Settings = typeof Settings.Type

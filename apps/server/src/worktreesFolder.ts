@@ -1,0 +1,44 @@
+import { InvalidWorktreesFolder } from "@glass/contracts"
+import { Effect } from "effect"
+import { randomUUID } from "node:crypto"
+import { mkdir, realpath, rmdir } from "node:fs/promises"
+import { isAbsolute, join } from "node:path"
+import { warn } from "./diagnosticLog"
+import { type SettingsStore } from "./SettingsStore"
+
+// WARNING: Node calls \folder absolute on Windows, though it lands on whichever drive Glass runs from.
+const isFullPath = (path: string) =>
+  isAbsolute(path) && (process.platform !== "win32" || /^(?:[a-z]:|[\\/]{2})/i.test(path))
+
+export const usableWorktreesFolder = Effect.fnUntraced(function* (path: string) {
+  if (!isFullPath(path))
+    return yield* new InvalidWorktreesFolder({
+      message: `${path} isn't a full path. Enter one that starts from ${process.platform === "win32" ? "a drive, such as D:\\worktrees" : "/"}.`,
+    })
+
+  return yield* Effect.tryPromise(async () => {
+    const probe = join(path, `.glass-${randomUUID()}`)
+    await mkdir(probe)
+    await rmdir(probe)
+
+    return await realpath(path)
+  }).pipe(
+    Effect.tapError((cause) => warn("Couldn't use the worktrees folder", cause)),
+    Effect.mapError(
+      () =>
+        new InvalidWorktreesFolder({
+          message: `Glass can't make folders in ${path}. Check that it exists and that you can write there.`,
+        }),
+    ),
+  )
+})
+
+export const chooseWorktreesFolder = Effect.fnUntraced(function* (
+  settings: SettingsStore["Service"],
+  folder: string | null,
+) {
+  const usable = folder === null ? null : yield* usableWorktreesFolder(folder)
+  const updated = yield* settings.update((current) => ({ ...current, worktreesFolder: usable }))
+
+  return updated.worktreesFolder
+})

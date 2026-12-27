@@ -1,6 +1,6 @@
 import { ThreadError } from "@glass/contracts"
 import { Effect } from "effect"
-import type { Git, GitFailed } from "./git"
+import { englishErrors, type Git, type GitFailed } from "./git"
 import { WriteLock } from "./writeLock"
 import { warn } from "./diagnosticLog"
 
@@ -13,6 +13,8 @@ export const gitFailure =
       Effect.tapError((cause) => warn("Git failed while preparing or removing a worktree", cause)),
       Effect.mapError(() => new ThreadError({ message })),
     )
+
+const isUnregistered = ({ stderr }: GitFailed) => /is not a working tree/.test(stderr)
 
 export const baseRefOf = (remote: string | null, baseBranch: string) =>
   remote === null ? `refs/heads/${baseBranch}` : `refs/remotes/${remote}/${baseBranch}`
@@ -64,8 +66,22 @@ export const discardWorktree = (
       .pipe(Effect.andThen(git.run(path, ["update-ref", "-d", `refs/heads/${branch}`]))),
   )
 
-export const pruneWorktrees = (git: Git["Service"], path: string) =>
-  checkoutLock.exclusive(path, git.run(path, ["worktree", "prune"]))
+// WARNING: Once the folders above a worktree are gone too, git on Windows finds it only by the path it saved, which has forward slashes.
+const withForwardSlashes = (folder: string) =>
+  process.platform === "win32" ? folder.replaceAll("\\", "/") : folder
+
+// WARNING: Not `git worktree prune`: that also unregisters every worktree on a drive that isn't there.
+export const unregisterWorktree = (git: Git["Service"], path: string, folder: string) =>
+  checkoutLock.exclusive(
+    path,
+    git
+      .run(
+        path,
+        ["worktree", "remove", "--force", "--force", withForwardSlashes(folder)],
+        englishErrors,
+      )
+      .pipe(Effect.catchIf(isUnregistered, () => Effect.void)),
+  )
 
 export const fetchIntoBareClone = (
   git: Git["Service"],

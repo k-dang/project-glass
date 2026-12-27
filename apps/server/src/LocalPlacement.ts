@@ -10,19 +10,27 @@ import {
   type GitRepository,
   type ThreadStart,
 } from "@glass/contracts"
-import { Context, Effect, FileSystem, Layer, Option } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Predicate } from "effect"
 import { removeFolder } from "./removeFolder"
-import { folderRemover } from "./removedFolders"
+import { folderRemover, requireDrive } from "./removedFolders"
 import { join } from "node:path"
-import { addWorktree, baseRefOf, discardWorktree, gitFailure, pruneWorktrees } from "./checkoutGit"
+import {
+  addWorktree,
+  baseRefOf,
+  discardWorktree,
+  gitFailure,
+  unregisterWorktree,
+} from "./checkoutGit"
 import { filesIn } from "./fileSearch"
 import { Git } from "./git"
 import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts, workTreeOf } from "./LocalCheckouts"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
 import { ServerConfig } from "./ServerConfig"
+import { SettingsStore } from "./SettingsStore"
 import { warn } from "./diagnosticLog"
 import { storedOr } from "./storedOr"
+import { usableWorktreesFolder } from "./worktreesFolder"
 
 const worktreesOf = (repository: GitRepository) =>
   isOnGitHub(repository)
@@ -48,7 +56,28 @@ export class LocalPlacement extends Context.Service<
       const git = yield* Git
       const checkouts = yield* LocalCheckouts
       const host = yield* LocalAgentHost
-      const removeInBackground = yield* folderRemover(join(config.dataDirectory, "removed"))
+      const settings = yield* SettingsStore
+      const removeInBackground = yield* folderRemover
+
+      const newWorktreesFolder = Effect.gen(function* () {
+        const { worktreesFolder } = yield* settings.read()
+
+        if (worktreesFolder === null) return join(config.dataDirectory, "worktrees")
+
+        yield* usableWorktreesFolder(worktreesFolder)
+
+        return worktreesFolder
+      }).pipe(
+        Effect.catchTags({
+          SettingsError: ({ message }) => Effect.fail(new ThreadError({ message })),
+          InvalidWorktreesFolder: ({ message }) =>
+            Effect.fail(
+              new ThreadError({
+                message: `${message} You can change the worktrees folder in Settings.`,
+              }),
+            ),
+        }),
+      )
 
       const placeFolder = Effect.fnUntraced(function* (threadId: string) {
         const folder = join(config.dataDirectory, "leads", threadId)
@@ -84,7 +113,7 @@ export class LocalPlacement extends Context.Service<
         const { repository, baseBranch } = from
         const checkout = yield* checkouts.get(repository)
 
-        const folder = join(config.dataDirectory, "worktrees", ...worktreesOf(repository), branch)
+        const folder = join(yield* newWorktreesFolder, ...worktreesOf(repository), branch)
 
         yield* addWorktree(git, checkout, baseBranch, branch, folder)
 
@@ -139,9 +168,16 @@ export class LocalPlacement extends Context.Service<
 
         const message = `Couldn't remove ${placed.thread.name}'s folder. Try again.`
 
-        yield* removeInBackground(placed.folder, placed.thread.id).pipe(
+        yield* removeInBackground(placed.folder).pipe(
           Effect.tapError((cause) => warn("Couldn't remove the Thread's folder", cause)),
-          Effect.mapError(() => new ThreadError({ message })),
+          Effect.mapError(
+            (cause) =>
+              new ThreadError({
+                message: Predicate.isTagged(cause, "DriveUnreachable")
+                  ? `Glass can't reach ${cause.root}, where ${placed.thread.name}'s folder is. Connect its drive, then try again.`
+                  : message,
+              }),
+          ),
         )
 
         if (placed.thread.checkout === null) return
@@ -149,7 +185,9 @@ export class LocalPlacement extends Context.Service<
         const checkout = yield* checkouts.get(placed.thread.checkout.repository).pipe(Effect.option)
 
         if (Option.isSome(checkout))
-          yield* pruneWorktrees(git, checkout.value.path).pipe(gitFailure(message))
+          yield* unregisterWorktree(git, checkout.value.path, placed.folder).pipe(
+            gitFailure(message),
+          )
       })
 
       return LocalPlacement.of({
@@ -192,7 +230,8 @@ export class LocalPlacement extends Context.Service<
         prepareHost: ({ thread }) => host.clientFor(thread.id),
         connectedHost: () => host.running,
         hostIfPrepared: ({ folder }) =>
-          fs.exists(folder).pipe(
+          requireDrive(fs, folder).pipe(
+            Effect.andThen(fs.exists(folder)),
             Effect.tapError((cause) => warn("Couldn't check the Thread's worktree", cause)),
             Effect.mapError(
               () =>

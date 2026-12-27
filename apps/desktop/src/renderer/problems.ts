@@ -192,6 +192,10 @@ export const describeError = (error: BackendError): Problem =>
         title: "Glass can't use that folder",
         detail: message,
       }),
+      InvalidWorktreesFolder: ({ message }) => ({
+        title: "Glass can't use that folder",
+        detail: message,
+      }),
       RpcClientError: () => ({
         title: "Couldn't reach the Glass backend",
         detail: "Glass reconnects on its own. Try again in a moment.",

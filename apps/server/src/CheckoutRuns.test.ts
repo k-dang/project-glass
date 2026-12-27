@@ -20,6 +20,7 @@ const settings: Settings = {
   queueAgentReviews: false,
   reviewPrompt: defaultReviewPrompt,
   harnesses: defaultHarnessSettings,
+  worktreesFolder: null,
 }
 
 const engine = engineSettingsOf(settings, "tours")
