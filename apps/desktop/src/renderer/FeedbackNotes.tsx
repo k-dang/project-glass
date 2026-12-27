@@ -36,6 +36,8 @@ type About = "code" | "page" | "reply"
 interface NoteView {
   readonly place: string
   readonly location: string
+  readonly cardName: string
+  readonly cardQuote: string | null
   readonly about: About
   readonly code: string | null
   readonly quote: string | null
@@ -55,14 +57,27 @@ const viewOf = (note: FeedbackNote): NoteView =>
     LineNote: ({ path, side, start, end, code }): NoteView => {
       const place = rangeLabel(side, start, end)
 
-      return { place, location: `${path} ${place}`, about: "code", code, quote: null }
-    },
-    PageNote: ({ page, part }): NoteView => {
-      const place = pagePartLabel(part)
+      const location = `${path} ${place}`
 
       return {
         place,
-        location: `${Predicate.isTagged(page, "FilePage") ? page.path : page.url} · ${place}`,
+        location,
+        cardName: `Feedback on ${location}`,
+        cardQuote: null,
+        about: "code",
+        code,
+        quote: null,
+      }
+    },
+    PageNote: ({ page, part }): NoteView => {
+      const place = pagePartLabel(part)
+      const location = `${Predicate.isTagged(page, "FilePage") ? page.path : page.url} · ${place}`
+
+      return {
+        place,
+        location,
+        cardName: `Feedback on ${location}`,
+        cardQuote: null,
         about: "page",
         code: null,
         quote: part.excerpt,
@@ -71,6 +86,8 @@ const viewOf = (note: FeedbackNote): NoteView =>
     ReplyNote: ({ excerpt }): NoteView => ({
       place: quoted(excerpt),
       location: "Agent's reply",
+      cardName: `Citation of ${quoted(excerpt)}`,
+      cardQuote: excerpt,
       about: "reply",
       code: null,
       quote: excerpt,
@@ -113,9 +130,7 @@ export function FeedbackNoteCard(props: {
 
   return (
     <article
-      aria-label={
-        view.about === "reply" ? `Citation of ${view.place}` : `Feedback on ${view.location}`
-      }
+      aria-label={view.cardName}
       className="flex flex-col gap-2 rounded-lg border bg-background p-3 font-sans text-sm"
     >
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -133,7 +148,7 @@ export function FeedbackNoteCard(props: {
         {props.snippet === "older" && <OlderVersion />}
       </div>
       {snippet !== null && <Snippet code={snippet} />}
-      {view.about === "reply" && view.quote !== null && <Quote text={view.quote} />}
+      {view.cardQuote !== null && <Quote text={view.cardQuote} />}
       <NoteText text={note.text} />
       {problem !== null && (
         <ProblemAlert problem={problem} action={{ label: "Retry", run: () => void remove() }} />
@@ -262,6 +277,7 @@ const changeRequest = {
   editing: "Edit feedback",
   placeholder: "What should the agent change here?",
   add: "Add note",
+  commentOptional: false,
 }
 
 const editorWords = {
@@ -273,6 +289,7 @@ const editorWords = {
     field: "Comment on the cited text",
     placeholder: "Add an optional comment…",
     add: "Cite",
+    commentOptional: true,
   },
 }
 
@@ -285,12 +302,13 @@ export function FeedbackEditor(props: {
   onDraftChange: (draft: string) => void
   onSave: (text: string) => Promise<Problem | null>
   onCancel: () => void
+  className?: string
 }) {
   const { olderCode, saved, draft } = props
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   const words = editorWords[props.about]
-  const incomplete = props.about !== "reply" && draft.trim() === ""
+  const incomplete = !words.commentOptional && draft.trim() === ""
 
   const save = async () => {
     if (incomplete || saving) return
@@ -304,7 +322,10 @@ export function FeedbackEditor(props: {
   return (
     <form
       aria-label={saved ? "Edit Feedback note" : "Add Feedback note"}
-      className="flex flex-col gap-2 rounded-lg border bg-background p-3 font-sans text-sm shadow-sm"
+      className={cn(
+        "flex flex-col gap-2 rounded-lg border bg-background p-3 font-sans text-sm shadow-sm",
+        props.className,
+      )}
       onSubmit={(event) => {
         event.preventDefault()
         void save()
