@@ -6,7 +6,9 @@ recorded again. Glass's own rules are tested at seams Glass owns. Recordings als
 behaviour a hand-written fake can't.
 
 A session recording names the pinned SDK or bundled pi version it came from, and its replay fails
-once that pin moves, because Glass ships those versions. A runner recording only notes its version,
+once that pin moves, because Glass ships those versions. Glass ships no Codex, so a Codex session
+recording names the `codex` version the tests pin (`CODEX_PROGRAM`), and recording checks every
+message against that version's own protocol schema. A runner recording only notes its version,
 since users run whichever `claude` and `pi` they have.
 
 ## Considered options

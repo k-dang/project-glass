@@ -2,7 +2,7 @@
 
 The Global chat's tools read and act on state owned by backend services (ADR 0001), while
 its Agent harness runs in the agent host (ADR 0007). So the backend serves the tools itself, over an
-MCP endpoint that Claude Code and pi both reach, with a credential of its own rather than the
+MCP endpoint that the Global chat's pi reaches with a credential of its own rather than the
 renderer's.
 
 Every other Thread working on a branch reaches Glass's tools through its agent host, on this
