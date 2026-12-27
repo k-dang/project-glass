@@ -17,6 +17,7 @@ interface MountedComposer {
   readonly element: HTMLElement
   readonly insert: (link: string) => void
   readonly send: () => void
+  readonly focus: () => void
 }
 
 export const mountedComposersAtom = Atom.family((_key: string) =>
@@ -46,6 +47,25 @@ export const updateComposed = async (
   registry.update(writtenAtom(composer.composerKey), (written) =>
     update(written ?? (Exit.isSuccess(kept) ? kept.value : nothingUnsent)),
   )
+}
+
+export const withAdded = (message: string, text: string) => {
+  const before = message.trimEnd()
+
+  return before === "" ? `${text} ` : `${before} ${text} `
+}
+
+export const addToUnsent = async (
+  registry: AtomRegistry.AtomRegistry,
+  composer: PersistedComposer,
+  link: string,
+) => {
+  await updateComposed(registry, composer, (current) => ({
+    ...current,
+    message: withAdded(current.message, link),
+  }))
+
+  registry.get(mountedComposersAtom(composer.composerKey)).at(-1)?.focus()
 }
 
 export function usePersistedComposer(composer: PersistedComposer) {

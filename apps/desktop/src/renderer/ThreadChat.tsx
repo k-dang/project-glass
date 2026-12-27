@@ -1,6 +1,7 @@
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type BackgroundTask,
+  type Quote,
   type Thread,
   type Transcript as TranscriptModel,
   emptyTranscript,
@@ -237,7 +238,7 @@ function ThreadTranscript(props: { thread: Thread; narrow: boolean }) {
       above={
         atStart &&
         ((lead !== null && <LeadIntro lead={lead} />) ||
-          (thread.sideChat !== null && <SideChatIntro />))
+          (thread.sideChat !== null && <SideChatIntro threadId={thread.sideChat.of} />))
       }
       lead={lead}
       narrow={props.narrow}
@@ -274,7 +275,12 @@ function measureComposer(element: HTMLDivElement | null) {
   }
 }
 
-export function ThreadChat(props: { thread: Thread; narrow?: boolean; notices?: ReactNode }) {
+export function ThreadChat(props: {
+  thread: Thread
+  narrow?: boolean
+  notices?: ReactNode
+  onAskInSideChat?: ((quote: Quote) => void) | undefined
+}) {
   const { thread, narrow = false } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
@@ -288,7 +294,11 @@ export function ThreadChat(props: { thread: Thread; narrow?: boolean; notices?: 
     <div data-thread-chat className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <BackgroundToolCalls value={backgroundCalls}>
         <TranscriptThread value={thread}>
-          <CiteReply threadId={thread.id} enabled={readOnly === null}>
+          <CiteReply
+            threadId={thread.id}
+            enabled={readOnly === null}
+            onAskInSideChat={props.onAskInSideChat}
+          >
             <ThreadTranscript thread={thread} narrow={narrow} />
           </CiteReply>
         </TranscriptThread>

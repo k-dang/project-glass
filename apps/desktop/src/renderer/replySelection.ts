@@ -162,37 +162,44 @@ const uncoveredBounds = (viewport: Element) => {
   return { top, right, left, bottom: bottom - composerHeight }
 }
 
-export const toolbarSide = (passage: Passage, viewport: Element) => {
-  const edges = edgesOf(passage)
-  const bounds = uncoveredBounds(viewport)
-
-  if (edges === null || edges.last.bottom <= bounds.top || edges.first.top >= bounds.bottom)
-    return null
-
-  if (passage.backward)
-    return edges.first.top - TOOLBAR_HEIGHT_AND_GAP >= bounds.top ? "top" : "bottom"
-
-  return edges.last.bottom + TOOLBAR_HEIGHT_AND_GAP <= bounds.bottom ? "bottom" : "top"
-}
-
-export const passageAnchor = (passage: Passage, viewport: Element) => {
-  let lastPlace = new DOMRect()
+const toolbarSpot = (
+  { first, last }: NonNullable<ReturnType<typeof edgesOf>>,
+  { top, bottom }: ReturnType<typeof uncoveredBounds>,
+) => {
+  if (first.top - TOOLBAR_HEIGHT_AND_GAP >= top) return { side: "top" as const, edge: first }
 
   return {
+    side: last.bottom + TOOLBAR_HEIGHT_AND_GAP <= bottom ? ("bottom" as const) : ("top" as const),
+    edge: last,
+  }
+}
+
+export const toolbarPlace = (passage: Passage, viewport: Element) => {
+  const shown = edgesOf(passage)
+  const visible = uncoveredBounds(viewport)
+
+  if (shown === null || shown.last.bottom <= visible.top || shown.first.top >= visible.bottom)
+    return null
+
+  let lastPlace = new DOMRect()
+
+  const anchor = {
     getBoundingClientRect: () => {
       const edges = edgesOf(passage)
 
       if (edges === null) return lastPlace
 
-      const { top, right, bottom, left } = uncoveredBounds(viewport)
-      const edge = passage.backward ? edges.first : edges.last
-      const y = clamp(edge.top, top, bottom)
-      const x = clamp(passage.backward ? edge.left : edge.right, left, right)
-      lastPlace = new DOMRect(x, y, 0, clamp(edge.bottom, top, bottom) - y)
+      const bounds = uncoveredBounds(viewport)
+      const { edge } = toolbarSpot(edges, bounds)
+      const y = clamp(edge.top, bounds.top, bounds.bottom)
+      const x = clamp(edges.first.left, bounds.left, bounds.right)
+      lastPlace = new DOMRect(x, y, 0, clamp(edge.bottom, bounds.top, bounds.bottom) - y)
 
       return lastPlace
     },
   }
+
+  return { side: toolbarSpot(shown, visible).side, anchor }
 }
 
 const withoutSpace = (text: string) => text.replaceAll(/\s+/g, "")

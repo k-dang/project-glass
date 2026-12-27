@@ -72,6 +72,7 @@ export interface ClaimedThread {
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError>
   readonly settings: TurnSettings
   readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
+  readonly runningBeside: Effect.Effect<Turn | null, ThreadError>
   readonly setUp: (turnId: string) => Effect.Effect<FailedSetup | null, ThreadError>
   readonly prepareHost: Effect.Effect<ThreadHost, ThreadError>
   readonly connectedHost: Effect.Effect<Option.Option<ThreadHost>>
@@ -203,8 +204,9 @@ export class ThreadTurns extends Context.Service<
         told: {
           readonly feedback: ReadonlyArray<FeedbackNote>
           readonly mandate: LeadMandate | null
+          readonly runningBeside: Turn | null
           readonly failedSetup: FailedSetup | null
-        } = { feedback: [], mandate: null, failedSetup: null },
+        } = { feedback: [], mandate: null, runningBeside: null, failedSetup: null },
       ) {
         if (Predicate.isTagged(sent.context, "AgentReview"))
           return { ...withContextOf(sent), mentionedImages: [], prompt: sent.message }
@@ -346,17 +348,26 @@ export class ThreadTurns extends Context.Service<
           )
 
         const start = (client: ThreadHost, failedSetup: FailedSetup | null) =>
-          Effect.all(
-            [
-              thread.ensureStarted(client),
-              thread.mandate.pipe(
-                Effect.flatMap((mandate) =>
-                  delivered(thread.id, sent, { feedback: sent.feedback, mandate, failedSetup }),
-                ),
+          // WARNING: Read this before ensureStarted copies the session. A Turn that ends between the two would otherwise be in neither.
+          thread.runningBeside.pipe(
+            Effect.flatMap((runningBeside) =>
+              Effect.all(
+                [
+                  thread.ensureStarted(client),
+                  thread.mandate.pipe(
+                    Effect.flatMap((mandate) =>
+                      delivered(thread.id, sent, {
+                        feedback: sent.feedback,
+                        mandate,
+                        runningBeside,
+                        failedSetup,
+                      }),
+                    ),
+                  ),
+                ],
+                { concurrency: "unbounded" },
               ),
-            ],
-            { concurrency: "unbounded" },
-          ).pipe(
+            ),
             Effect.flatMap(([, message]) => dispatch(thread, turnId, { client, message })),
             Effect.catch(failed),
             thread.withDelivery,

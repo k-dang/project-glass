@@ -70,6 +70,34 @@ it.live(
     }),
 )
 
+it.live("tells a side chat, once, what the Thread's running Turn has done so far", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.start()
+    yield* f.transcript(thread.id, settled(1))
+    yield* f.send(thread.id, "call:list_threads {}\nhold:second")
+    yield* f.transcript(
+      thread.id,
+      (turns) => holding(turns) && JSON.stringify(turns.at(-1)?.parts).includes("list_threads"),
+    )
+
+    const side = yield* f.client.OpenSideChat({ threadId: thread.id })
+    yield* f.send(side.id, "What is it doing?")
+    const [first] = yield* f.transcript(side.id, settled(1))
+    const told = JSON.stringify(first?.parts)
+    assert.include(told, "<glass_running_turn>")
+    assert.include(told, "It was asked: call:list_threads")
+    assert.match(told, /- Tool \S*list_threads done/)
+
+    yield* f.send(side.id, "And now?")
+    const [, second] = yield* f.transcript(side.id, settled(2))
+    assert.notInclude(JSON.stringify(second?.parts), "<glass_running_turn>")
+
+    yield* f.release("second")
+    yield* f.transcript(thread.id, settled(2))
+  }),
+)
+
 it.live("closing a side chat deletes it only while it has no messages", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture

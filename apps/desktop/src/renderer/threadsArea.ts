@@ -64,7 +64,7 @@ import {
 } from "./backend"
 import { changeOrToast } from "./changeOrToast"
 import { problemOf } from "./problems"
-import { newThreadComposer, updateComposed } from "./composer"
+import { newThreadComposer, updateComposed, withAdded } from "./composer"
 import { showWhileSending, showWhileSendingQueued } from "./sentMessages"
 
 export const threadsPanelOpenAtom = Atom.make(true)
@@ -704,11 +704,10 @@ export function useStartThread() {
   return (add: string | ((written: string) => string | undefined), repository?: string) => {
     void updateComposed(registry, newThreadComposer, (composed) => {
       const text = Predicate.isString(add) ? add : add(composed.message)
-      const before = composed.message.trimEnd()
 
       return text === undefined
         ? composed
-        : { ...composed, message: before === "" ? `${text} ` : `${before} ${text} ` }
+        : { ...composed, message: withAdded(composed.message, text) }
     })
 
     void navigate({

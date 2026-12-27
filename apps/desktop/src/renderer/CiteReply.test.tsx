@@ -208,12 +208,43 @@ it("keeps a comment being written when the user presses outside, and drops it on
   expect(within(box).queryByRole("link")).toBeNull()
 })
 
-const sideChat = new Thread({
-  ...threadFields,
-  id: "side-1",
-  name: "Why wait?",
-  branch: null,
-  sideChat: { of: thread.id, used: true },
+const sideChatFields = { ...threadFields, id: "side-1", name: "Why wait?", branch: null }
+
+const sideChat = new Thread({ ...sideChatFields, sideChat: { of: thread.id, used: true } })
+
+it("asks about selected text in the open unused side chat, after what is typed there", async () => {
+  const sent: Array<{ threadId: string; message: string }> = []
+
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        seedThreads([new Thread({ ...sideChatFields, sideChat: { of: thread.id, used: false } })]),
+        seedTranscript(thread.id, turn("Build it", "Retries wait 2 s.")),
+      ]),
+      handlers: {
+        OpenSideChat: () => Effect.die("The open side chat should be used as it is"),
+        SendMessage: ({ threadId, message }) =>
+          Effect.sync(() => void sent.push({ threadId, message })),
+      },
+    },
+    `/threads/${sideChat.id}`,
+  )
+
+  const side = await screen.findByRole("textbox", { name: "Message the side chat" })
+  await user.type(side, "Explain")
+  selectTextOf(await screen.findByText("Retries wait 2 s."))
+  await user.click(await screen.findByRole("button", { name: "Ask in side chat" }))
+
+  await within(side).findByRole("link", { name: "Quote: Retries wait 2 s." })
+  await waitFor(() => expect(document.activeElement).toBe(side))
+  expect(within(messageBox()).queryByRole("link")).toBeNull()
+  expect(sent).toEqual([])
+
+  await user.keyboard("why?{Enter}")
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.threadId).toBe(sideChat.id)
+  expect(sent[0]?.message).toMatch(/^Explain \[Quote\]\S+ why\?$/)
+  expect(mentionsIn(sent[0]!.message)).toEqual([cited("")])
 })
 
 it("cites a side chat's reply only in that side chat, and its Thread's reply only in the Thread", async () => {
@@ -243,6 +274,7 @@ it("cites a side chat's reply only in that side chat, and its Thread's reply onl
   await user.click(sideReply)
   selectTextOf(sideReply)
   const cite = await screen.findByRole("button", { name: "Cite" })
+  expect(screen.queryByRole("button", { name: "Ask in side chat" })).toBeNull()
   await user.keyboard("{Tab}")
   expect(document.activeElement).toBe(cite)
   await user.keyboard("{Enter}")
@@ -253,7 +285,7 @@ it("cites a side chat's reply only in that side chat, and its Thread's reply onl
 
   await user.click(threadReply)
   selectTextOf(threadReply)
-  await screen.findByRole("button", { name: "Cite" })
+  await screen.findByRole("button", { name: "Ask in side chat" })
   await user.keyboard("{Control>}{Shift>}c{/Shift}{/Control}")
   await user.type(await screen.findByRole("textbox", COMMENT), "{Enter}")
   await within(box).findByRole("link", { name: "Quote: Retries wait 2 s." })

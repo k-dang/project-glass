@@ -292,6 +292,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
         insertChip(editor, { from: to, to }, link)
       },
       send: () => sendWritten(),
+      focus: () => editor.view.focus(),
     }
 
     const all = mountedComposersAtom(composerKey)

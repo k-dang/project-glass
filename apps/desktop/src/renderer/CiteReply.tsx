@@ -1,6 +1,6 @@
 import { RegistryContext } from "@effect/atom-react"
 import { mentionLink, type Quote } from "@glass/contracts"
-import { TextQuote } from "lucide-react"
+import { MessagesSquare, Quote as QuoteIcon } from "lucide-react"
 import { type ReactNode, use, useEffect, useEffectEvent, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent } from "@/components/ui/popover"
@@ -36,7 +36,13 @@ const quoteOf = (
   comment: string,
 ): Quote => ({ threadId, turnId, before, text, after, comment })
 
-export function CiteReply(props: { threadId: string; enabled: boolean; children: ReactNode }) {
+export function CiteReply(props: {
+  threadId: string
+  enabled: boolean
+  onAskInSideChat?: ((quote: Quote) => void) | undefined
+  children: ReactNode
+}) {
+  const { onAskInSideChat } = props
   const registry = use(RegistryContext)
   const background = use(InBackground)
   const root = useRef<HTMLDivElement>(null)
@@ -134,22 +140,41 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
             aria-label="Selected reply text"
             anchor={citing.anchor}
             side={citing.side}
+            align="start"
             sideOffset={6}
             collisionPadding={8}
             initialFocus="none"
             finalFocus={() => messageBox()?.element}
-            className={citing.step.tag === "offered" ? "w-auto p-1 select-none" : "w-80 p-3"}
+            className={
+              citing.step.tag === "offered" ? "w-auto flex-row gap-0.5 p-1 select-none" : "w-80 p-3"
+            }
           >
             {citing.step.tag === "offered" ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-keyshortcuts="Control+Shift+C Meta+Shift+C"
-                onClick={() => comment("")}
-              >
-                <TextQuote data-icon="inline-start" aria-hidden />
-                Cite
-              </Button>
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-keyshortcuts="Control+Shift+C Meta+Shift+C"
+                  onClick={() => comment("")}
+                >
+                  <QuoteIcon data-icon="inline-start" aria-hidden />
+                  Cite
+                </Button>
+                {onAskInSideChat !== undefined && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const { passage } = citing
+                      onAskInSideChat(quoteOf(props.threadId, passage, surroundingsOf(passage), ""))
+                      close()
+                    }}
+                  >
+                    <MessagesSquare data-icon="inline-start" aria-hidden />
+                    Ask in side chat
+                  </Button>
+                )}
+              </>
             ) : (
               <QuoteComment
                 text={citing.passage.text}

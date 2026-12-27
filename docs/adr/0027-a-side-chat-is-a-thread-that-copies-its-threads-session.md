@@ -15,8 +15,9 @@ Subscriptions and PRs leave them out, and only the Thread's own removal deletes 
   what the summary kept.
 - **Copy when the tab opens**: the copy would miss Turns that finish before the user writes, and every tab
   opened and closed would leave a session file behind.
-- **Tell the side chat what the Thread did since the copy**: it can read the Thread's current state with
-  `read_thread_transcript` when a question needs it.
+- **Keep telling the side chat what the Thread did since the copy**: it can read the Thread's current state
+  with `read_thread_transcript` when a question needs it. Only its first message says what the running
+  Turn has done so far, because the user often asks about that Turn and the copy leaves it out.
 
 ## Consequences
 
