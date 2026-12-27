@@ -37,14 +37,13 @@ export const isInside = (root: string, path: string) => {
 const MAX_LINKS = 40
 
 // WARNING: opening a path or link that leads to a network host makes Windows sign in there.
-const withoutLinks = Effect.fnUntraced(function* (
+const checkLinks = Effect.fnUntraced(function* (
   fs: FileSystem.FileSystem,
   folder: string,
   root: string,
-  path: string,
+  target: string,
   linksLeft = MAX_LINKS,
-): Effect.fn.Return<string, "outside"> {
-  const target = resolve(folder, path)
+): Effect.fn.Return<undefined, "outside"> {
   const base = [root, folder].find((parent) => isInside(parent, target))
 
   if (base === undefined || linksLeft < 0) return yield* Effect.fail("outside" as const)
@@ -61,11 +60,11 @@ const withoutLinks = Effect.fnUntraced(function* (
     if (Option.isSome(link)) {
       const next = resolve(parent, link.value, ...names.slice(index + 1))
 
-      return yield* withoutLinks(fs, folder, root, next, linksLeft - 1)
+      return yield* checkLinks(fs, folder, root, next, linksLeft - 1)
     }
   }
 
-  return reached
+  return undefined
 })
 
 export const fileIn = Effect.fnUntraced(function* (
@@ -74,7 +73,11 @@ export const fileIn = Effect.fnUntraced(function* (
   path: string,
 ) {
   const root = yield* fs.realPath(folder)
-  const file = yield* fs.realPath(yield* withoutLinks(fs, folder, root, path))
+  const target = resolve(folder, path)
+
+  yield* checkLinks(fs, folder, root, target)
+
+  const file = yield* fs.realPath(target)
 
   if (!isInside(root, file)) return yield* Effect.fail("outside" as const)
 
