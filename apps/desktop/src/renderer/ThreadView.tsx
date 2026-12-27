@@ -100,6 +100,7 @@ import { type Problem, problemText, settledProblem, streamProblem } from "./prob
 import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
 import { justSentAtom, placeJustSent } from "./sentMessages"
+import { shortcutLabel } from "./shortcutLabel"
 import { useComposerFeedback } from "./useComposerFeedback"
 import { BrowserLinks, BrowserPane } from "./BrowserPane"
 import { endedTurnsStateAtom, fileIcon, FileLinks, FilePane, useFileLinks } from "./ThreadFiles"
@@ -728,7 +729,7 @@ const composerPlaceholder = (
 ) => {
   if (waiting !== undefined) return `Answer the ${requestNames[waiting._tag]} above first`
 
-  return running ? "Queue a message, or Steer the agent with ⌘Enter" : idle
+  return running ? `Queue a message, or Steer the agent with ${shortcutLabel("Enter")}` : idle
 }
 
 function WaitingNotice(props: { waiting: RequestPart }) {
@@ -894,7 +895,9 @@ function ThreadComposerView(props: {
   const registry = useContext(RegistryContext)
   const online = useAtomValue(backendReachableAtom)
   const pending = useAtomValue(pendingReply(atoms.composerKey))
-  const sending = placeJustSent(useAtomValue(justSentAtom(atoms.composerKey)), running).queued
+  const justSent = placeJustSent(useAtomValue(justSentAtom(atoms.composerKey)), running)
+  const sending = justSent.queued
+  const queued = props.queued.filter(({ id }) => justSent.steers.every((steer) => steer.id !== id))
   const recoverable = useAtomValue(refusedReplies(atoms.composerKey))
   const refused = useAtomValue(replyProblem(atoms.composerKey))
   const sent = useAtomValue(atoms.send)
@@ -906,12 +909,18 @@ function ThreadComposerView(props: {
   const stop = useAtomSet(atoms.stop)
   const canceled = useAtomValue(atoms.cancelQueued)
   const sentNow = useAtomValue(atoms.sendQueued)
+  const sendQueued = useAtomSet(atoms.sendQueued)
+
+  const canSendNow = ({ feedback }: QueuedMessage) =>
+    !running || (waiting === undefined && feedback.length === 0)
 
   const { editing, ...feedback } = useComposerFeedback(
     props.feedback,
     async (message) => Exit.isSuccess(await send(message)),
     async (message) => Exit.isSuccess(await steer(message)),
   )
+
+  const next = feedback.allowEmpty ? undefined : queued.find(canSendNow)
 
   return (
     <>
@@ -931,10 +940,14 @@ function ThreadComposerView(props: {
         </div>
       ))}
       {inFlight && <DeliveryNotice online={online} />}
-      {props.queued.length + sending.length > 0 && (
-        <div className="px-6">
-          <QueuedMessages queued={props.queued} sending={sending} running={running} />
-        </div>
+      {queued.length + sending.length > 0 && (
+        <QueuedMessages
+          queued={queued}
+          sending={sending}
+          running={running}
+          canSendNow={canSendNow}
+          shortcutFor={isNothingUnsent(composed) ? next : undefined}
+        />
       )}
       <MessageBox
         composed={composed}
@@ -955,6 +968,7 @@ function ThreadComposerView(props: {
         }
         {...feedback}
         dock={props.dock}
+        sendNextQueued={next === undefined || sentNow.waiting ? null : () => sendQueued(next.id)}
         recall={props.recall}
         onStop={running ? () => stop() : null}
         beam={props.beam ?? false}

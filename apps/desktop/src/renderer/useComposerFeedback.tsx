@@ -15,6 +15,7 @@ export function useComposerFeedback(
       editing: false,
       send: (message: MessageInput) => send({ ...message, feedback: [] }),
       steer,
+      allowEmpty: false,
     }
 
   const { notes } = store

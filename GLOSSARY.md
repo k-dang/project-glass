@@ -420,7 +420,8 @@ and `localhost` in its Browser pane is its Sandbox, never this device.
 _Avoid_: Preview, webview, browser tab
 
 **Queued message**:
-A message sent while a Turn runs, waiting to start the next Turn.
+A message sent while a Turn runs, waiting to start the next Turn. The user can Steer it into the
+running Turn instead.
 
 **Mention**:
 A To-do or file the user points at from a message to a Thread by typing `@` and picking it.

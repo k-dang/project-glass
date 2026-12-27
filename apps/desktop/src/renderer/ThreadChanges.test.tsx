@@ -362,7 +362,9 @@ it("shows sent and Queued Feedback notes with the code they were left on", async
   })
 
   const queue = await screen.findByRole("region", { name: "Queued messages" })
-  expect(within(queue).getByText("Feedback notes without a message")).toBeTruthy()
+  expect(
+    within(queue).getByRole("listitem", { name: "Feedback notes without a message" }),
+  ).toBeTruthy()
   expect(within(queue).getByText("1 Feedback note")).toBeTruthy()
 
   const transcript = screen.getByRole("region", { name: "Transcript" })

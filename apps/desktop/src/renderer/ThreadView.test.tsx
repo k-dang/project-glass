@@ -1094,6 +1094,48 @@ it("puts a Steer the agent refused back above what was typed since", async () =>
   expect(screen.queryByText("Waiting for the agent")).toBeNull()
 })
 
+it("Steers the next Queued message with ⌘Enter in an empty composer, showing it once until the agent takes it", async () => {
+  const updates = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
+  const sends: Array<HeldCall<"SendQueuedMessage">> = []
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.concat(
+          running([
+            { id: "queued-1", message: "Use tabs" },
+            { id: "queued-2", message: "Then docs" },
+          ]),
+          Stream.fromQueue(updates),
+        ),
+      SendQueuedMessage: hold(sends),
+    },
+  })
+
+  const queue = await screen.findByRole("region", { name: "Queued messages" })
+  expect(within(queue).getByRole("button", { name: "Steer: Then docs" })).toBeTruthy()
+  await user.click(screen.getByRole("textbox", { name: "Message" }))
+  await user.keyboard("{Meta>}{Enter}{/Meta}")
+  const send = await next(sends)
+
+  expect(await screen.findByText("Waiting for the agent")).toBeTruthy()
+  expect(screen.getAllByText("Use tabs")).toHaveLength(1)
+  expect(within(queue).queryByText("Use tabs")).toBeNull()
+
+  send.answer(Effect.void)
+  Queue.offerUnsafe(
+    updates,
+    PartSet.make({
+      turnId: runningTurn.id,
+      index: runningTurn.parts.length,
+      part: SteerPart.make({ message: "Use tabs", images: [], context: null }),
+    }),
+  )
+
+  await screen.findByText("Steered")
+  expect(screen.queryByText("Waiting for the agent")).toBeNull()
+})
+
 it("lists a message sent during a Turn as Queued before the backend has it", async () => {
   const sends: Array<HeldCall<"SendMessage">> = []
 
@@ -2605,7 +2647,7 @@ it("queues a message sent with Enter while a Turn runs, and Steers one sent with
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
-  await waitFor(() => expect(composer.getAttribute("aria-placeholder")).toContain("⌘Enter"))
+  await waitFor(() => expect(composer.getAttribute("aria-placeholder")).toMatch(/(⌘|Ctrl\+)Enter/))
   await user.type(composer, "Then add docs{Enter}")
   await user.type(composer, "Use tabs")
   await waitFor(() =>
@@ -2640,7 +2682,6 @@ it("lists Queued messages, cancels one, and sends one now once no Turn runs", as
   const { user } = mount({ handlers: { WatchTranscript: () => running(queued), ...handlers } })
 
   const list = await screen.findByRole("region", { name: "Queued messages" })
-  expect(within(list).queryByRole("button", { name: "Send now: Then add docs" })).toBeNull()
   await user.click(within(list).getByRole("button", { name: "Cancel: Then add docs" }))
   await waitFor(() => expect(cancelled).toEqual(["queued-1"]))
 

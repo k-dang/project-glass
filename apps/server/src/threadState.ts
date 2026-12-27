@@ -7,7 +7,7 @@ export interface ThreadState {
 }
 
 export type ThreadEvent =
-  | { readonly type: "send"; readonly message: QueuedMessage }
+  | { readonly type: "send" | "steerReturned"; readonly message: QueuedMessage }
   | {
       readonly type: "startIfIdle"
       readonly message: StartingTurn
@@ -38,6 +38,7 @@ export interface CanceledFrom {
 
 type StepOutcome =
   | { readonly type: "started" | "queued" | "busy" | "unchanged" }
+  | { readonly type: "steering"; readonly message: QueuedMessage }
   | { readonly type: "canceled"; readonly feedback: ReadonlyArray<FeedbackNote> }
   | ({ readonly type: "canceledFrom" } & CanceledFrom)
 
@@ -70,12 +71,23 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
         state.running === null
           ? { outcome: { type: "started" }, writes: [startSent(message)] }
           : { outcome: { type: "queued" }, writes: [{ type: "enqueue", message }] },
+      steerReturned: ({ message }) =>
+        state.running === null
+          ? { outcome: { type: "started" }, writes: [startSent(message)] }
+          : { outcome: { type: "queued" }, writes: [{ type: "prepend", messages: [message] }] },
       sendQueued: ({ queuedId }) => {
-        if (state.running !== null) return { outcome: { type: "busy" }, writes: [] }
-
         const chosen = state.queued.find(({ id }) => id === queuedId)
 
-        return chosen === undefined ? unchanged : startQueued(chosen)
+        if (chosen === undefined) return unchanged
+
+        if (state.running === null) return startQueued(chosen)
+
+        return chosen.feedback.length > 0
+          ? { outcome: { type: "busy" }, writes: [] }
+          : {
+              outcome: { type: "steering", message: chosen },
+              writes: [{ type: "dequeue", queuedId }],
+            }
       },
       cancelQueued: ({ queuedId }) => {
         const canceled = state.queued.find(({ id }) => id === queuedId)

@@ -1126,6 +1126,68 @@ it.effect("queues a Steer the host refuses, as it does once the Turn is stopping
   }).pipe(Effect.provide(layer)),
 )
 
+it.effect("Steers a Queued message into the running Turn, ahead of the ones before it", () =>
+  Effect.gen(function* () {
+    let steers = 0
+
+    const desk = yield* scripted({
+      "agent-a": {
+        running: true,
+        steer: () =>
+          Effect.sync(() => {
+            steers += 1
+          }),
+      },
+    })
+
+    const thread = desk.threads.get("agent-a")
+    assert.isDefined(thread)
+
+    yield* desk.turns.send("agent-a", sent("Build it"))
+    yield* desk.turns.send("agent-a", sent("Then docs"))
+    yield* desk.turns.send("agent-a", sent("Use tabs"))
+
+    const before = yield* desk.transcripts.read("agent-a")
+    yield* desk.turns.sendQueued(thread, before.queued[1]?.id ?? "")
+
+    const { queued } = yield* desk.transcripts.read("agent-a")
+    assert.equal(steers, 1)
+    assert.deepStrictEqual(
+      queued.map(({ message }) => message),
+      ["Then docs"],
+    )
+  }).pipe(Effect.provide(layer)),
+)
+
+for (const [outcome, error] of [
+  ["refuses", notRunning],
+  ["may not have", new HostThreadError({ message: "No reply", deliveryUncertain: true })],
+] as const) {
+  it.effect(`puts a Queued message whose Steer the agent ${outcome} first in the queue`, () =>
+    Effect.gen(function* () {
+      const desk = yield* scripted({
+        "agent-a": { running: true, steer: () => Effect.fail(error) },
+      })
+
+      const thread = desk.threads.get("agent-a")
+      assert.isDefined(thread)
+
+      yield* desk.turns.send("agent-a", sent("Build it"))
+      yield* desk.turns.send("agent-a", sent("Then docs"))
+      yield* desk.turns.send("agent-a", sent("Use tabs"))
+
+      const before = yield* desk.transcripts.read("agent-a")
+      yield* Effect.exit(desk.turns.sendQueued(thread, before.queued[1]?.id ?? ""))
+
+      const { queued } = yield* desk.transcripts.read("agent-a")
+      assert.deepStrictEqual(
+        queued.map(({ message }) => message),
+        ["Use tabs", "Then docs"],
+      )
+    }).pipe(Effect.provide(layer)),
+  )
+}
+
 for (const [source, error] of [
   [
     "connection",

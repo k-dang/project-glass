@@ -1,99 +1,87 @@
-import { useAtomSet } from "@effect/atom-react"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { QueuedMessage } from "@glass/contracts"
 import { cn } from "cn"
 import { ArrowUp, X } from "lucide-react"
-import { useState } from "react"
-import {
-  QueueItem,
-  QueueItemAction,
-  QueueItemActions,
-  QueueItemAttachment,
-  QueueItemContent,
-  QueueItemRow,
-  QueueList,
-} from "@/components/ui/queue"
-import { SentFeedback } from "./FeedbackNotes"
-import { createImageViewer, ImageViewer } from "./ImageViewer"
-import { MessageText, readableText } from "./Mentions"
-import { Attachment } from "./MessageBox"
+import { Button } from "@/components/ui/button"
+import { Kbd } from "@/components/ui/kbd"
+import { readableText } from "./Mentions"
+import { shortcutLabel } from "./shortcutLabel"
 import { useThreadAtoms } from "./thread"
 import { threadColumn } from "./threadColumn"
-import { sentFrom } from "./UserMessage"
+import { sentFrom, UserMessage } from "./UserMessage"
 
 export function QueuedMessages(props: {
   queued: ReadonlyArray<QueuedMessage>
   sending: ReadonlyArray<QueuedMessage>
   running: boolean
+  canSendNow: (queued: QueuedMessage) => boolean
+  shortcutFor: QueuedMessage | undefined
 }) {
   const atoms = useThreadAtoms()
   const cancel = useAtomSet(atoms.cancelQueued)
   const sendNow = useAtomSet(atoms.sendQueued)
-  const [viewer] = useState(createImageViewer)
+  const sending = useAtomValue(atoms.sendQueued).waiting
+  const sendLabel = props.running ? "Steer" : "Send now"
 
   return (
     <section aria-label="Queued messages" className={cn(threadColumn, "flex flex-col gap-1 pt-2")}>
-      <p className="text-xs text-muted-foreground">
+      <p className="self-end text-xs text-muted-foreground">
         {props.running
           ? "Queued · Starts when the agent finishes"
           : "Queued · Waiting until you send"}
       </p>
-      <QueueList>
+      <ul className="flex max-h-60 flex-col gap-2 overflow-y-auto">
         {[...props.queued, ...props.sending].map((queued) => {
-          const feedbackOnly = queued.message === ""
-
-          const readable = feedbackOnly
-            ? "Feedback notes without a message"
-            : readableText(queued.message)
+          const readable =
+            queued.message === ""
+              ? "Feedback notes without a message"
+              : readableText(queued.message)
 
           return (
-            <QueueItem key={queued.id} aria-label={readable}>
-              <QueueItemRow>
-                <QueueItemContent>
-                  {feedbackOnly ? readable : <MessageText text={queued.message} />}
-                  {queued.context !== null && (
-                    <span className="block text-xs text-muted-foreground">
-                      {sentFrom(queued.context)}
-                    </span>
-                  )}
-                </QueueItemContent>
-                {!props.sending.includes(queued) && (
-                  <QueueItemActions>
-                    {!props.running && (
-                      <QueueItemAction
-                        aria-label={`Send now: ${readable}`}
-                        onClick={() => sendNow(queued.id)}
-                      >
-                        <ArrowUp />
-                      </QueueItemAction>
-                    )}
-                    <QueueItemAction
-                      aria-label={`Cancel: ${readable}`}
-                      onClick={() => cancel(queued.id)}
+            <li
+              key={queued.id}
+              aria-label={readable}
+              className="flex shrink-0 flex-col items-end gap-1"
+            >
+              <UserMessage
+                compact
+                waiting
+                label={sentFrom(queued.context)}
+                message={queued.message}
+                images={queued.images}
+                feedback={queued.feedback}
+              />
+              {!props.sending.includes(queued) && (
+                <div className="flex items-center gap-1 text-muted-foreground">
+                  {props.canSendNow(queued) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      aria-label={`${sendLabel}: ${readable}`}
+                      disabled={sending}
+                      onClick={() => sendNow(queued.id)}
                     >
-                      <X />
-                    </QueueItemAction>
-                  </QueueItemActions>
-                )}
-              </QueueItemRow>
-              {queued.feedback.length > 0 && <SentFeedback feedback={queued.feedback} />}
-              {queued.images.length > 0 && (
-                <QueueItemAttachment>
-                  {queued.images.map((_, index) => (
-                    <Attachment
-                      key={index}
-                      images={queued.images}
-                      index={index}
-                      viewer={viewer}
-                      className="size-8 rounded border object-cover"
-                    />
-                  ))}
-                </QueueItemAttachment>
+                      <ArrowUp />
+                      {sendLabel}
+                      {queued === props.shortcutFor && <Kbd>{shortcutLabel("↵")}</Kbd>}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Cancel: ${readable}`}
+                    onClick={() => cancel(queued.id)}
+                  >
+                    <X />
+                  </Button>
+                </div>
               )}
-            </QueueItem>
+            </li>
           )
         })}
-      </QueueList>
-      <ImageViewer controller={viewer} />
+      </ul>
     </section>
   )
 }

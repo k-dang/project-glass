@@ -436,10 +436,14 @@ export class Transcripts extends Context.Service<
       threadId: string,
       sender: string,
     ) => Effect.Effect<CanceledFrom, ThreadError>
-    readonly startQueued: (
+    readonly sendQueued: (
       threadId: string,
       queuedId: string,
-    ) => Effect.Effect<void, ThreadBusy | ThreadError>
+    ) => Effect.Effect<QueuedMessage | null, ThreadBusy | ThreadError>
+    readonly returnSteer: (
+      threadId: string,
+      steer: MessageWithContext,
+    ) => Effect.Effect<void, ThreadError>
     readonly subscribeStarted: Effect.Effect<Stream.Stream<StartedTurn>, never, Scope.Scope>
     readonly subscribeEnded: Effect.Effect<Stream.Stream<string>, never, Scope.Scope>
     readonly subscribeMaybeIdle: Effect.Effect<Stream.Stream<string>, never, Scope.Scope>
@@ -1796,14 +1800,32 @@ export class Transcripts extends Context.Service<
               ),
             ),
           ),
-        startQueued: (threadId, queuedId) =>
-          stored("start a Queued message")(
-            change(
+        sendQueued: (threadId, queuedId) =>
+          stored("send a Queued message")(
+            changeWith(
               threadId,
               Effect.flatMap(
                 step(threadId, { type: "sendQueued", queuedId }),
                 ({ outcome, updates }) =>
-                  outcome.type === "busy" ? Effect.fail(new ThreadBusy()) : Effect.succeed(updates),
+                  outcome.type === "busy"
+                    ? Effect.fail(new ThreadBusy())
+                    : Effect.succeed([
+                        outcome.type === "steering" ? outcome.message : null,
+                        updates,
+                      ] as const),
+              ),
+            ),
+          ),
+        returnSteer: (threadId, steer) =>
+          stored("queue a Steer again")(
+            change(
+              threadId,
+              Effect.map(
+                step(threadId, {
+                  type: "steerReturned",
+                  message: { ...steer, feedback: [], id: randomUUID() },
+                }),
+                ({ updates }) => updates,
               ),
             ),
           ),
