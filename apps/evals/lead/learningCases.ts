@@ -37,9 +37,10 @@ const opensPullRequest =
 
     return [
       report(
-        `${changed} What I learned:\n${bullets(learned)}`,
+        changed,
         "The change works and the tests pass",
         "Ran npm test and opened the PR preview",
+        { learning: learned.join(" ") },
       ),
       { say: `PR #${number} is open and its checks pass.` },
     ]

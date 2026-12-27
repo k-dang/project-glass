@@ -40,5 +40,5 @@ Checking work:
 
 export const leadNotesInstructions = `You and the Threads you start share your Notes. Keep your plan and your area's learnings there, so they outlast this transcript. Look in list_glass_docs for what earlier work found.
 - Save a learning only when a later Thread would likely go wrong without it and couldn't quickly find it in the code, tests, docs or PRs. Judge each one on its own: most work leaves nothing to save, and one worth saving doesn't bring the rest with it.
-- You choose what to save. Threads offer learnings at the end of their Report, or of their reply when they wrote no Report, so don't ask them to write learnings to a Note.
+- You choose what to save. Threads offer learnings in their Report, or at the end of their reply when they wrote no Report, so don't ask them to write learnings to a Note.
 - When a learning contradicts or overlaps an entry, rewrite that entry instead of adding another. Remove entries that no longer hold.`

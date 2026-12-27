@@ -21,7 +21,7 @@ import { lookedKey } from "./leadRequests"
 import { leadRow } from "./Leads"
 import { plural } from "./plural"
 import { requestedPaneAtom } from "./sidePanelState"
-import { Pictures, threadReportAtom, verdictOf } from "./Report"
+import { Details, hasGaps, Missing, Pictures, threadReportAtom, verdictOf } from "./Report"
 import { busyThreadsAtom, settledThreadsAtom } from "./standing"
 import { checksLabels, closedLabel, mergedLabel, StatusIcon, type StatusLabel } from "./status"
 import {
@@ -275,6 +275,7 @@ function ResultBody(props: { report: WrittenReport }) {
   return (
     <>
       <p className="line-clamp-4 whitespace-pre-wrap text-pretty break-words">{report.changed}</p>
+      <Missing report={report} />
       <FirstPicture report={report} viewer={viewer} />
       <Lines report={report} />
       <ImageViewer controller={viewer} />
@@ -405,6 +406,22 @@ function Step(props: { label: string; look: "done" | "gap" | "you"; children: Re
   )
 }
 
+function Gaps(props: { report: WrittenReport }) {
+  if (!hasGaps(props.report))
+    return (
+      <Step label="No gaps" look="done">
+        <p className="text-sm text-muted-foreground">The agent flagged nothing it didn't check.</p>
+      </Step>
+    )
+
+  return (
+    <Step label="Gap" look="gap">
+      <Missing report={props.report} />
+      {props.report.unchecked.length > 0 && <GapList report={props.report} />}
+    </Step>
+  )
+}
+
 function Decide(props: { result: ThreadResult }) {
   const { thread, report } = props.result
   const [looked, markLooked] = useLooked(thread.id, report)
@@ -467,26 +484,14 @@ export function IssueSteps(props: {
             <p className="text-sm whitespace-pre-wrap text-pretty break-words">
               {written?.changed ?? "The agent changed files without writing a Report."}
             </p>
+            {written !== null && <Details report={written} />}
           </Step>
           {written !== null && written.checked.length > 0 && (
             <Step label="Checked" look="done">
               <CheckedList report={written} viewer={viewer} />
             </Step>
           )}
-          {written !== null && (
-            <Step
-              label={written.unchecked.length === 0 ? "No gaps" : "Gap"}
-              look={written.unchecked.length === 0 ? "done" : "gap"}
-            >
-              {written.unchecked.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  The agent flagged nothing it didn't check.
-                </p>
-              ) : (
-                <GapList report={written} />
-              )}
-            </Step>
-          )}
+          {written !== null && <Gaps report={written} />}
           <Decide result={result} />
         </>
       )}

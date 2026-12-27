@@ -18,7 +18,6 @@ import { Age } from "./age"
 import { Backend, backendRuntime, watchBackend } from "./backend"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { imageSrc } from "./pastedImages"
-import { plural } from "./plural"
 import { ShortSha } from "./shortSha"
 
 export const threadReportAtom = Atom.family((threadId: string) =>
@@ -31,18 +30,54 @@ const pictureAtom = Atom.family((id: string) =>
 
 const SIDES = { before: "Before", after: "After" } as const
 
+export const hasGaps = ({ missing, unchecked }: WrittenReport) =>
+  missing !== undefined || unchecked.length > 0
+
 export const verdictOf = (report: ThreadReport) =>
   Match.valueTags(report, {
     NoReport: () => ({ text: "No Report", warns: true, icon: FileQuestion }),
-    Written: ({ report: { unchecked } }) =>
-      unchecked.length === 0
-        ? { text: "No gaps flagged", warns: false, icon: CircleCheck }
-        : {
-            text: `${plural(unchecked.length, "thing")} not checked`,
+    Written: ({ report: written }) =>
+      hasGaps(written)
+        ? {
+            text: [
+              ...(written.missing === undefined ? [] : ["Part missing"]),
+              ...(written.unchecked.length === 0
+                ? []
+                : [`${written.unchecked.length} not checked`]),
+            ].join(" · "),
             warns: true,
             icon: CircleDashed,
-          },
+          }
+        : { text: "No gaps flagged", warns: false, icon: CircleCheck },
   })
+
+export function Details(props: { report: WrittenReport }) {
+  const { details = [] } = props.report
+
+  return (
+    details.length > 0 && (
+      <ul aria-label="Details" className="flex list-disc flex-col gap-1 pl-5 text-sm">
+        {details.map((detail, index) => (
+          <li key={index} className="text-pretty break-words">
+            {detail}
+          </li>
+        ))}
+      </ul>
+    )
+  )
+}
+
+export function Missing(props: { report: WrittenReport }) {
+  const { missing } = props.report
+
+  return (
+    missing !== undefined && (
+      <p className="text-sm text-pretty break-words">
+        <span className="font-medium text-modified">Missing:</span> {missing}
+      </p>
+    )
+  )
+}
 
 function Picture(props: {
   id: string
@@ -195,6 +230,8 @@ export function ReportSummary(props: { report: ThreadReport }) {
             </p>
           )}
           <p className="whitespace-pre-wrap text-pretty break-words">{report.report.changed}</p>
+          <Details report={report.report} />
+          <Missing report={report.report} />
           <Verdict report={report}>
             <span className="text-xs text-muted-foreground">
               Report at <ShortSha sha={report.report.commit} /> ·{" "}
@@ -218,13 +255,6 @@ export function ReportSummary(props: { report: ThreadReport }) {
 const useThreadReport = (threadId: string) =>
   Option.getOrNull(AsyncResult.value(useAtomValue(threadReportAtom(threadId))))
 
-const chipLabel = (report: ThreadReport) =>
-  Match.valueTags(report, {
-    NoReport: () => "No Report",
-    Written: ({ report: { unchecked }, outdated }) =>
-      `${unchecked.length === 0 ? "No gaps flagged" : `${unchecked.length} not checked`}${outdated ? " · Outdated" : ""}`,
-  })
-
 export function ThreadReportChip(props: { threadId: string }) {
   const report = useThreadReport(props.threadId)
 
@@ -232,7 +262,7 @@ export function ThreadReportChip(props: { threadId: string }) {
 
   const verdict = verdictOf(report)
   const written = Predicate.isTagged(report, "Written")
-  const label = chipLabel(report)
+  const label = written && report.outdated ? `${verdict.text} · Outdated` : verdict.text
 
   return (
     <Popover>

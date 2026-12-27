@@ -42,11 +42,15 @@ const reported = (
   ),
 })
 
-const greetingReport = (unchecked: Report["unchecked"]) =>
+const greetingReport = (
+  unchecked: Report["unchecked"],
+  more: Pick<Report, "details" | "missing" | "learning"> = {},
+) =>
   new Report({
     changed: "The greeting names the user.",
     checked: [{ claim: "It greets Ada by name.", how: "Ran the greeter." }],
     unchecked,
+    ...more,
     commit: "a1b2c3d4e5",
     writtenAt: ago({ minutes: 3 }),
   })
@@ -68,7 +72,7 @@ it("leads a failed Thread's Report with what changed, then what it did not check
   expect(screen.getByRole("button", { name: "Report: 1 not checked · Outdated" })).toBeTruthy()
 
   const heading = report.getByRole("heading")
-  expect(heading.textContent).toBe("1 thing not checked")
+  expect(heading.textContent).toBe("1 not checked")
   expect(
     report.getByText("The greeting names the user.").compareDocumentPosition(heading) &
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -78,6 +82,23 @@ it("leads a failed Thread's Report with what changed, then what it did not check
     "Names with accents.No test data has one.",
   )
   expect(report.getByText(/^Report at/).textContent).toBe("Report at a1b2c3d · 3m")
+})
+
+it("lists a Report's details and what is missing, which counts as a gap, and leaves out the Lead's learning", async () => {
+  const report = await reportOf(
+    "a1b2c3d4e5",
+    greetingReport([], {
+      details: ["The page title does too."],
+      missing: "The footer still says Hello.",
+      learning: "The preview caches pages.",
+    }),
+  )
+
+  expect(screen.getByRole("button", { name: "Report: Part missing" })).toBeTruthy()
+  expect(report.getByRole("heading").textContent).toBe("Part missing")
+  expect(report.getByRole("list", { name: "Details" }).textContent).toBe("The page title does too.")
+  expect(report.getByText("The footer still says Hello.")).toBeTruthy()
+  expect(report.queryByText(/preview caches/)).toBeNull()
 })
 
 it("folds away what the agent checked until you open it", async () => {
