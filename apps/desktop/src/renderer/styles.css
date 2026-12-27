@@ -12,6 +12,11 @@
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
+/* These replace Tailwind's `group-has-*`, whose `:is(:where(.group):has(…) *)` makes Chromium
+   restyle the whole page each time any element is inserted. */
+@custom-variant row-action-focused (.group\/row:has([data-row-action]:focus-visible) &);
+@custom-variant section-action-active (.group\/section:has([data-section-action]:is(:focus-visible, :disabled)) &);
+
 @theme inline {
   --font-sans: var(--font-ui);
   --font-mono: var(--font-code);
@@ -618,16 +623,13 @@
   }
 }
 
-/* The chat shows beside the inset Lead dock, so what surrounds the dock carries the background instead. */
+/* The chat shows beside the inset Lead dock, so what surrounds the dock carries the background
+   instead. Naming each level keeps `:has()` off the parents, where it would make Chromium restyle
+   the whole page each time any element is inserted. */
 @utility clear-beside-dock {
-  &:has([data-slot="lead-dock"]) {
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
-  }
-
-  &:has([data-slot="lead-dock"]) > :not([data-slot="lead-dock"], :has([data-slot="lead-dock"])),
-  & :has([data-slot="lead-dock"]) > :not([data-slot="lead-dock"], :has([data-slot="lead-dock"])) {
+  & > :not(:has([data-slot="lead-dock"])),
+  & > [data-slot="message-box"] > * > :not(:has([data-slot="lead-dock"])),
+  & [data-slot="lead-dock"] ~ * {
     border-radius: var(--radius-lg);
     background-color: var(--background);
     /* Fills the gap below each part, so no line of chat shows between it and the dock. */

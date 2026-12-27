@@ -30,6 +30,7 @@ import { threadColumn } from "./threadColumn"
 import { isLead } from "./Leads"
 import { LeadDock } from "./LeadDock"
 import { LeadIntro } from "./LeadIntro"
+import { hasLeadRequestsAtom } from "./leadRequests"
 import { requestNames } from "./standing"
 import {
   changeModelAtom,
@@ -275,6 +276,8 @@ function measureComposer(element: HTMLDivElement | null) {
   }
 }
 
+const notDockedAtom = Atom.make(false)
+
 export function ThreadChat(props: {
   thread: Thread
   narrow?: boolean
@@ -288,7 +291,8 @@ export function ThreadChat(props: {
   const reach = thread.sandbox?.reach
   const readOnly = isGone(reach) ? goneExplanation(reach) : null
 
-  const dock = isLead(thread) && <LeadDock key={thread.id} leadId={thread.id} />
+  const docked = useAtomValue(isLead(thread) ? hasLeadRequestsAtom(thread.id) : notDockedAtom)
+  const dock = docked && <LeadDock key={thread.id} leadId={thread.id} />
 
   return (
     <div data-thread-chat className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -305,7 +309,10 @@ export function ThreadChat(props: {
       </BackgroundToolCalls>
       <div
         ref={measureComposer}
-        className="clear-of-details clear-beside-dock absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0"
+        className={cn(
+          "clear-of-details absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0",
+          docked ? "clear-beside-dock" : "bg-background/95 shadow-sm backdrop-blur-md",
+        )}
       >
         <ThreadAgentStatuses threadId={thread.id} />
         {props.notices}

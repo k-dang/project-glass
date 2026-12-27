@@ -183,17 +183,17 @@ export const pullRequestsOfThreadAtom = Atom.make((get) => {
   return (threadId: string) => all?.get(threadId) ?? noPullRequests
 })
 
-export const transcriptOf = <E, R>(updates: Stream.Stream<TranscriptUpdate, E, R>) =>
+export const transcriptOf = <E, R>(
+  updates: Stream.Stream<TranscriptUpdate, E, R>,
+  shown: () => Transcript = () => emptyTranscript,
+) =>
   updates.pipe(
     Stream.groupedWithin(Number.POSITIVE_INFINITY, FRAME),
-    Stream.mapAccum(
-      (): Transcript => emptyTranscript,
-      (transcript, batch) => {
-        const next = batch.reduce(applyTranscriptUpdate, transcript)
+    Stream.mapAccum(shown, (transcript, batch) => {
+      const next = batch.reduce(applyTranscriptUpdate, transcript)
 
-        return [next, [next]] as const
-      },
-    ),
+      return [next, [next]] as const
+    }),
   )
 
 export type TranscriptResult = AsyncResult.AsyncResult<
@@ -220,7 +220,11 @@ export const cachedTranscriptStream = (
   cached: Atom.Writable<TranscriptResult, TranscriptResult>,
   watch: (backend: Backend["Service"]) => Stream.Stream<TranscriptUpdate, BackendError, Backend>,
 ): Atom.Atom<TranscriptResult> => {
-  const live = watchBackend((backend) => transcriptOf(watch(backend)))
+  const live = watchBackend((backend, get) =>
+    transcriptOf(watch(backend), () =>
+      Option.getOrElse(AsyncResult.value(get.once(cached)), () => emptyTranscript),
+    ),
+  )
 
   return Atom.transform(live, (get) => {
     get.mount(cached)
