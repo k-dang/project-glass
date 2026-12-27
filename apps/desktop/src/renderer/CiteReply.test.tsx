@@ -179,7 +179,7 @@ it("asks about selected text in the open unused side chat, after what is typed t
         seedTranscript(thread.id, turn("Build it", "Retries wait 2 s.")),
       ]),
       handlers: {
-        OpenSideChat: () => Effect.succeed(sideChat(false)),
+        OpenSideChat: () => Effect.die("The open side chat should be used as it is"),
         SendMessage: ({ threadId, message }) =>
           Effect.sync(() => void sent.push({ threadId, message })),
       },

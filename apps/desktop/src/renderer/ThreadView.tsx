@@ -228,7 +228,13 @@ const OpenThread = memo(function OpenThread(props: {
   const showSideChat = (threadId: string) => show({ kind: "sideChat", threadId })
 
   const openNewSideChat = async (quote?: Quote) => {
-    const opened = await openSideChat(registry, thread.id)
+    const unused = sideChats.find(
+      ({ thread: { id, sideChat } }) =>
+        sideChat?.used === false &&
+        panel.panes.some((open) => open.kind === "sideChat" && open.threadId === id),
+    )
+
+    const opened = unused?.thread ?? (await openSideChat(registry, thread.id))
 
     if (opened === null) return
 
