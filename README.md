@@ -2,6 +2,8 @@
 
 A desktop work hub for reviewing GitHub pull requests and working with coding agents.
 
+[`docs/`](docs/README.md) draws how the parts fit together and records why they were built this way.
+
 ## Layout
 
 | Path                 | What it is                                                                     |
@@ -12,7 +14,7 @@ A desktop work hub for reviewing GitHub pull requests and working with coding ag
 | `apps/evals`         | Evals of the prompts Glass gives its agents, run on real models.               |
 | `apps/gallery`       | Screenshots every app state into one page, and compares two captures.          |
 | `packages/contracts` | Effect Schema RPC definitions and errors shared by every app.                  |
-| `packages/plugin`    | The types a Plugin implements to add a kind of Sandbox (ADR 0011).             |
+| `packages/plugin`    | The types a Plugin implements to add a kind of Sandbox.                        |
 | `examples`           | Sandbox provider Plugins and a prompt for writing your own.                    |
 | `tools/oxlint`       | Lint rules `pnpm check` runs, including Glass's import and test-wait policies. |
 | `tools/tla`          | The runner for the TLA+ models the `verify-*` skills keep.                     |

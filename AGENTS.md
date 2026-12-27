@@ -4,14 +4,14 @@ A desktop work hub for reviewing GitHub pull requests and working with coding ag
 
 - **Single user**: Kevin is Glass's only user, with one install and no releases. A migration only has to carry his one database forward; backward-compatibility shims and tests for already-run migrations protect nobody.
 - **Domain words** come from [`GLOSSARY.md`](GLOSSARY.md); use them in code, UI copy, and specs.
-- **Decisions** are recorded in [`docs/adr/`](docs/adr/). Check there before changing a design; when the decision itself changes, edit its ADR in place.
+- **Decisions** are recorded in [`docs/adr/`](docs/adr/). Check there before changing a design. Edit an ADR in place only when the decision itself changes; new behavior doesn't belong in one. Follow the format in [`docs/README.md`](docs/README.md#writing-an-adr), even when a skill gives another.
+- **How the parts work** is drawn in [`docs/architecture.md`](docs/architecture.md). When you move a box or an arrow in one of its pictures, update it in the same PR.
 
 ## Effect 4
 
 The repo uses Effect 4, whose APIs differ from the Effect 3 most examples show (`effect/rpc`, `effect/http`, `effect/process` subpaths; `Context.Service`). Read the installed source and its `AGENTS.md` and `ai-docs/` under `node_modules/.pnpm/effect@*/node_modules/effect/` as the truth.
 
 - Expected failures are tagged errors in the error channel; services stay transport-agnostic and RPC handlers stay thin (`apps/server/src/handlers.ts`).
-- A write to state that outlives the call goes through `WriteLock.step`. `WriteLock.exclusive` is for reads and external work and provides no `Held`.
 
 ## ui-sdk
 
