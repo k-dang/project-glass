@@ -533,7 +533,10 @@ function ToDoRow(props: { toDo: ToDo }) {
   }
 
   return (
-    <li className="flex items-start gap-3 px-3 py-2">
+    <li
+      data-completing={checked && !toDo.done}
+      className="completing-motion flex items-start gap-3 px-3 py-2"
+    >
       <Checkbox
         aria-label={toDo.title}
         className="mt-1"
