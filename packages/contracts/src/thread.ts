@@ -364,6 +364,9 @@ export type BackgroundWork = typeof BackgroundWork.Type
 export const BackgroundTask = Schema.Struct({
   taskId: Schema.String,
   kind: BackgroundWork.fields.kind,
+  agentType: Schema.optionalKey(
+    Schema.String.annotate({ description: "A subagent's type, such as Explore." }),
+  ),
   description: Schema.String,
   toolCallId: Schema.NullOr(Schema.String),
   startedAt: Schema.DateTimeUtcFromString,
