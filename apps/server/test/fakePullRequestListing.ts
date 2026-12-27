@@ -415,7 +415,7 @@ export const answerListing = (
       const repository = /repo:(\S+)/.exec(query)?.[1]
 
       if (repository !== undefined && unavailableRepositories.has(repository)) {
-        return repositoryFailure
+        return { data: { search: candidatesPage([], viewerLogin, after) } }
       }
 
       const filters = query.split(" ").map(searchFilter)
