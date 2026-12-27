@@ -1,6 +1,8 @@
 import type { CodeViewReactOptions } from "@pierre/diffs/react"
 import type { ReactNode } from "react"
 
+import { diffScrollbarCSS } from "./shadowScrollbar"
+
 const HEADER_HEIGHT = 44
 
 const WRAPPED_PADDING_BOTTOM = 0
@@ -17,7 +19,7 @@ export const lineOptions = (
     : { diffHeaderHeight: HEADER_HEIGHT },
   unsafeCSS: wrap
     ? `[data-code] { scrollbar-width: none; } [data-diff] { padding-bottom: ${WRAPPED_PADDING_BOTTOM}px; }`
-    : "",
+    : diffScrollbarCSS,
 })
 
 export const codeCardOptions: CodeOptions = lineOptions(true)

@@ -7,6 +7,7 @@
 @import "@fontsource-variable/jetbrains-mono";
 
 @import "github-markdown-css/github-markdown.css";
+@import "./scrollbar.css" layer(base);
 @source "../../node_modules/streamdown/dist/*.js";
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
@@ -387,7 +388,6 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent) transparent;
   }
   body {
     @apply bg-background text-foreground;
