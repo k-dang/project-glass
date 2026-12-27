@@ -619,8 +619,7 @@ function FoldedSection(props: {
             <span
               className={cn(
                 "ml-auto tabular-nums",
-                "group-has-[[data-section-action]]/section:group-hover/section:opacity-0",
-                "group-has-[[data-section-action]:is(:focus-visible,:disabled)]/section:opacity-0",
+                props.action && "group-hover/section:opacity-0 section-action-active:opacity-0",
               )}
             >
               {props.count}
@@ -679,8 +678,7 @@ function SettledSection(props: {
   )
 }
 
-const hiddenUnderRowAction =
-  "group-has-[[data-row-action]]/row:group-hover/row:opacity-0 group-has-[[data-row-action]:focus-visible]/row:opacity-0"
+const hiddenUnderRowAction = "group-hover/row:opacity-0 row-action-focused:opacity-0"
 
 function RowAction(props: {
   text: string
@@ -906,11 +904,11 @@ const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Th
             thread={thread}
             inputClassName="text-foreground"
             className={cn(
-              "min-w-0 flex-1 overflow-hidden mask-r-from-90% text-sm whitespace-nowrap group-hover/row:text-foreground group-has-[[aria-current=page]]/row:text-foreground",
+              "min-w-0 flex-1 overflow-hidden mask-r-from-90% text-sm whitespace-nowrap group-hover/row:text-foreground in-aria-[current=page]:text-foreground",
               active !== null && active !== workingLook && "font-medium text-foreground",
             )}
           />
-          <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
+          <span className={cn("flex shrink-0", !renaming && hiddenUnderRowAction)}>
             {active === null && <Age at={thread.createdAt} className="tabular-nums" />}
             <span
               id={standingId}
@@ -1089,7 +1087,7 @@ const ThreadRow = memo(function ThreadRow(
             {selected && <span className="sr-only">Selected </span>}
             {repositoryName(workplaceOf(thread))}
           </span>
-          <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
+          <span className={cn("flex shrink-0", !renaming && hiddenUnderRowAction)}>
             {marker === null ? (
               <Age at={thread.createdAt} className="tabular-nums" />
             ) : (

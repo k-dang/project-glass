@@ -61,7 +61,7 @@ it.live("copies each scaled ending into independent histories without logging se
     const sql = yield* SqlClient.SqlClient
     const transcripts = yield* Transcripts
     const logs: Array<string> = []
-    const scale = { threads: 53, turns: 2, busy: 0, settled: 0, prs: 0, files: 0 }
+    const scale = { threads: 53, turns: 2, busy: 0, settled: 0, prs: 0, files: 0, heavy: 1 }
 
     yield* seedScaledThreads(scale, "demo").pipe(
       Effect.provide(wideEvents("backend", (line) => logs.push(line))),

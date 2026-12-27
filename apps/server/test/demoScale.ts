@@ -7,6 +7,7 @@ import {
   TurnDone,
   TurnEnded,
   type TurnEnding,
+  type TurnPart,
   TurnFailed,
   TurnStarted,
   TurnStopped,
@@ -20,13 +21,21 @@ import { Transcripts } from "../src/Transcripts"
 import { DEMO_REPOSITORY, demoBranch, scaledSettledPullRequest } from "./demoPullRequests"
 import { lines } from "./demoScript"
 
-const scaleKeys = ["threads", "turns", "prs", "busy", "settled", "files"] as const
+const scaleKeys = ["threads", "turns", "prs", "busy", "settled", "files", "heavy"] as const
 
 type ScaleKey = (typeof scaleKeys)[number]
 
 export type FakeScale = Readonly<Record<ScaleKey, number>>
 
-const noScale: FakeScale = { threads: 0, turns: 1, prs: 0, busy: 0, settled: 0, files: 0 }
+const noScale: FakeScale = {
+  threads: 0,
+  turns: 1,
+  prs: 0,
+  busy: 0,
+  settled: 0,
+  files: 0,
+  heavy: 0,
+}
 
 class FakeScaleError extends Data.TaggedError("FakeScaleError")<{
   readonly message: string
@@ -127,7 +136,73 @@ const sentAtOf = (startedAt: DateTime.Utc, turn: number) =>
 const endOf = (startedAt: DateTime.Utc, turn: number) =>
   DateTime.add(sentAtOf(startedAt, turn), { minutes: TURN_MINUTES - 1 })
 
-const transcriptOf = (turns: number, startedAt: DateTime.Utc, lastEnding: TurnEnding) =>
+const lightParts = (turnId: string, turn: number): ReadonlyArray<TurnPart> => [
+  ThinkingPart.make({ text: "Reading the relevant files before changing anything." }),
+  ToolCallPart.make({
+    toolCallId: `scale-${turnId}`,
+    name: "bash",
+    inputSummary: "pnpm test",
+    input: JSON.stringify({ command: "pnpm test" }),
+    output: "Test Files  12 passed (12)\n     Tests  148 passed (148)",
+    status: "done",
+    parentToolCallId: null,
+  }),
+  TextPart.make({ text: reply(turn) }),
+]
+
+const HEAVY_STEPS = 36
+
+const heavyReply = (name: string, turn: number) =>
+  lines(
+    `${name}, step ${turn + 1}: the branch is up to date and every check passes.`,
+    "",
+    ...Array.from({ length: 8 }, (_, index) =>
+      lines(
+        `**Change ${index + 1}:** \`handler${index}.ts\` had moved to \`service${index}.ts\`, so I kept this branch's version and made the change in \`src/services/service${index}.ts\`. See [the PR](https://github.com/octo-org/hello-world/pull/${index + 1}).`,
+        "",
+        "- The handler only validates input and hands off to the **service**.",
+        "- The service applies the change and writes `rows` back in one transaction.",
+        "",
+      ),
+    ),
+    "| Check | Result |",
+    "| --- | --- |",
+    "| server | pass |",
+    "| desktop | pass |",
+    "",
+    "```ts",
+    ...Array.from(
+      { length: 12 },
+      (_, index) => `const step${index} = rows.filter((row) => row.active)`,
+    ),
+    "```",
+  )
+
+const heavyParts =
+  (name: string) =>
+  (turnId: string, turn: number): ReadonlyArray<TurnPart> => [
+    ...Array.from({ length: HEAVY_STEPS }, (_, step) => [
+      TextPart.make({ text: `Now I'll check \`file${step}.ts\` and its callers.` }),
+      ThinkingPart.make({ text: "The callers decide what this may return. ".repeat(12) }),
+      ToolCallPart.make({
+        toolCallId: `heavy-${turnId}-${step}`,
+        name: "bash",
+        inputSummary: `rg -n step${step} src`,
+        input: JSON.stringify({ command: `rg -n step${step} src` }),
+        output: `src/services/file${step}.ts:12: rows.filter((row) => row.active)\n`.repeat(60),
+        status: "done",
+        parentToolCallId: null,
+      }),
+    ]).flat(),
+    TextPart.make({ text: heavyReply(name, turn) }),
+  ]
+
+const transcriptOf = (
+  turns: number,
+  startedAt: DateTime.Utc,
+  lastEnding: TurnEnding,
+  partsOf = lightParts,
+) =>
   Array.from({ length: turns }, (_, turn): ReadonlyArray<HostEvent> => {
     const turnId = randomUUID()
     const sentAt = sentAtOf(startedAt, turn)
@@ -142,25 +217,7 @@ const transcriptOf = (turns: number, startedAt: DateTime.Utc, lastEnding: TurnEn
         feedback: [],
         sentAt,
       }),
-      PartSet.make({
-        turnId,
-        index: 0,
-        part: ThinkingPart.make({ text: "Reading the relevant files before changing anything." }),
-      }),
-      PartSet.make({
-        turnId,
-        index: 1,
-        part: ToolCallPart.make({
-          toolCallId: `scale-${turnId}`,
-          name: "bash",
-          inputSummary: "pnpm test",
-          input: JSON.stringify({ command: "pnpm test" }),
-          output: "Test Files  12 passed (12)\n     Tests  148 passed (148)",
-          status: "done",
-          parentToolCallId: null,
-        }),
-      }),
-      PartSet.make({ turnId, index: 2, part: TextPart.make({ text: reply(turn) }) }),
+      ...partsOf(turnId, turn).map((part, index) => PartSet.make({ turnId, index, part })),
       TurnEnded.make({
         turnId,
         ended: {
@@ -215,6 +272,29 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
     )
   }
 
+  const insertThread = (thread: {
+    readonly id: string
+    readonly name: string
+    readonly harness: (typeof harnesses)[number]
+    readonly createdAt: DateTime.Utc
+    readonly seen: boolean
+    readonly branch: string | null
+  }) =>
+    sql`INSERT INTO thread ${sql.insert({
+      id: thread.id,
+      name: thread.name,
+      owner: DEMO_REPOSITORY.owner,
+      repo: DEMO_REPOSITORY.repo,
+      base_branch: "main",
+      harness: thread.harness,
+      folder,
+      created_at: DateTime.formatIso(thread.createdAt),
+      branch: thread.branch,
+      turn_seen_at: thread.seen
+        ? DateTime.formatIso(endOf(thread.createdAt, scale.turns - 1))
+        : null,
+    })}`
+
   yield* sql.withTransaction(
     Effect.gen(function* () {
       for (let thread = 0; thread < scale.threads; thread++) {
@@ -227,19 +307,15 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
           minutes: scale.turns * TURN_MINUTES,
         })
 
-        yield* sql`INSERT INTO thread ${sql.insert({
+        yield* insertThread({
           id,
           name,
-          owner: DEMO_REPOSITORY.owner,
-          repo: DEMO_REPOSITORY.repo,
-          base_branch: "main",
           harness: harnesses[thread % harnesses.length]!,
-          folder,
-          created_at: DateTime.formatIso(createdAt),
+          createdAt,
+          seen,
           branch:
             thread < scale.settled ? demoBranch(scaledSettledPullRequest(thread).title) : null,
-          turn_seen_at: seen ? DateTime.formatIso(endOf(createdAt, scale.turns - 1)) : null,
-        })}`
+        })
 
         const template = saved.get(ending._tag)
 
@@ -247,6 +323,26 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
           yield* transcripts.save(id, transcriptOf(scale.turns, createdAt, ending))
           saved.set(ending._tag, { id, thread })
         } else yield* copyTranscript(template, id, thread)
+      }
+
+      for (let thread = 1; thread <= scale.heavy; thread++) {
+        const name = `heavy/transcript-${thread}`
+        const id = newId(name)
+        const createdAt = DateTime.subtract(now, { minutes: scale.turns * TURN_MINUTES })
+
+        yield* insertThread({
+          id,
+          name,
+          harness: "claude-code",
+          createdAt,
+          seen: true,
+          branch: null,
+        })
+
+        yield* transcripts.save(
+          id,
+          transcriptOf(scale.turns, createdAt, TurnDone.make({}), heavyParts(name)),
+        )
       }
     }),
   )

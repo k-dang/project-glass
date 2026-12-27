@@ -363,7 +363,7 @@ function UnavailableRow(props: {
 }) {
   return (
     <Item variant="outline" size="xs" className="col-span-full border-dashed">
-      <ItemMedia variant="icon">
+      <ItemMedia variant="icon" className="translate-y-0.5 self-start">
         <TriangleAlert className="text-modified" aria-hidden />
       </ItemMedia>
       <ItemContent>
