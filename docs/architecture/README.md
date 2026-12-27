@@ -13,15 +13,18 @@
 
 | When                | Backend          | Local Threads             | Sandbox Threads           |
 | ------------------- | ---------------- | ------------------------- | ------------------------- |
-| The window closes   | Keeps running    | Keep running              | Keep running              |
+| The window closes   | Keeps running \* | Keep running              | Keep running              |
 | The backend crashes | Main restarts it | Keep running              | Keep running              |
 | Glass quits         | Stops            | Keep running              | Keep running              |
 | The agent host dies | Keeps running    | Running Turns are cut off | Running Turns are cut off |
 | The device restarts | Stops            | Running Turns are cut off | Keep running              |
 
+\* On macOS and Windows. On Linux, and on Windows in development, closing the last window quits Glass.
+
 The Global chat is the exception: its Turn ends when Glass quits.
 
-Everything Glass must remember is in `glass.db` in the data directory. Beside it, `settings.json` holds settings,
+Most of what Glass remembers is in `glass.db` in the data directory. Saved Docs are Markdown files in its `docs`
+folder. Beside the database, `settings.json` holds settings,
 `agent-host.json` says where the local agent host listens, and `agent-host.json.db` keeps the events that host has
 written and Glass hasn't saved.
 
