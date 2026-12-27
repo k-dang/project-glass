@@ -12,7 +12,7 @@ import {
 import { Array as Arr, DateTime, Predicate } from "effect"
 
 export interface SettlementFacts {
-  readonly thread: Pick<Thread, "lead" | "forReview">
+  readonly thread: Pick<Thread, "lead" | "forReview" | "sideChat">
   readonly waiting: boolean
   readonly running: boolean
   readonly backgrounded: boolean
@@ -50,7 +50,9 @@ const finishedAt = (facts: SettlementFacts) => {
 }
 
 export const isSettledBy = (facts: SettlementFacts) => {
-  if (facts.waiting || facts.running || facts.backgrounded || facts.thread.lead !== null)
+  const { lead, sideChat } = facts.thread
+
+  if (facts.waiting || facts.running || facts.backgrounded || lead !== null || sideChat !== null)
     return false
 
   const at = finishedAt(facts)

@@ -680,7 +680,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
           return {
             threads: listed
-              .filter(({ forReview }) => !forReview)
+              .filter(({ forReview, sideChat }) => !forReview && sideChat === null)
               .map((thread) => ({
                 thread,
                 waiting: waiting.some((found) => found.thread.id === thread.id),

@@ -491,7 +491,7 @@ it("opens a Lead beside its pane, answering its Thread's Question above the comp
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
 
   const needsYou = await screen.findByRole("region", { name: "Lead requests" })
-  const card = within(needsYou).getByRole("region", { name: "The Thread asks" })
+  const card = within(needsYou).getByRole("region", { name: "The agent asks" })
   await user.click(within(card).getByRole("radio", { name: "Keep it" }))
   await user.click(within(card).getByRole("button", { name: "Answer" }))
 

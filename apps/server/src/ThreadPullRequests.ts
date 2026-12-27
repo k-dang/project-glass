@@ -325,8 +325,10 @@ export class ThreadPullRequests extends Context.Service<
         readonly keys: ReadonlySet<string>
       } | null>(null)
 
-      const afterTurn = (threadId: string) =>
+      const afterTurn = (endedIn: string) =>
         Effect.gen(function* () {
+          const threadId = yield* threads.workThreadOf(endedIn)
+
           if (Option.isNone(yield* threads.followBranch(threadId))) return
 
           const latest = yield* Stream.zipLatest(threads.watch(), threads.visitedBranches()).pipe(

@@ -371,7 +371,10 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
   const standingIds = useAtomValue(threadsWithStandingAtom)
 
   const shown = useMemo(
-    () => props.list.filter((thread) => !thread.forReview && standingIds.has(thread.id)),
+    () =>
+      props.list.filter(
+        (thread) => !thread.forReview && thread.sideChat === null && standingIds.has(thread.id),
+      ),
     [props.list, standingIds],
   )
 

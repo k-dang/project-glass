@@ -61,6 +61,7 @@ const startThread = (
   claudeAdapter("claude-test", {
     query: ({ options }) => query(options),
     getSessionInfo: async () => undefined,
+    getSessionMessages: async () => [],
   }).start({
     folder: "checkout",
     thread: "new",
@@ -73,6 +74,62 @@ const startThread = (
   })
 
 const delivered = (text: string) => ({ message: text, images: [], context: null, prompt: text })
+
+for (const { when, turnStart, resumeSessionAt } of [
+  { when: "whole while the Thread rests", turnStart: null, resumeSessionAt: undefined },
+  { when: "up to the last finished Turn", turnStart: "asked-2", resumeSessionAt: "replied-1" },
+])
+  it.live(`starts a side chat from a copy of its Thread's session, ${when}`, () =>
+    Effect.gen(function* () {
+      const launched: Array<Options | undefined> = []
+      let prompts: AsyncIterator<SDKUserMessage> | undefined
+
+      const session = yield* claudeAdapter("claude-test", {
+        query: ({ prompt, options }) => {
+          launched.push(options)
+
+          if (!Predicate.isString(prompt)) prompts = prompt[Symbol.asyncIterator]()
+
+          return idleQuery()
+        },
+        getSessionInfo: async (id) =>
+          id === "original" ? { sessionId: id, summary: "", lastModified: 0 } : undefined,
+        getSessionMessages: async () =>
+          (["asked-1", "replied-1", "asked-2", "replied-2"] as const).map((uuid) => ({
+            type: uuid.startsWith("asked") ? ("user" as const) : ("assistant" as const),
+            uuid,
+            session_id: "original",
+            message: {},
+            parent_tool_use_id: null,
+            parent_agent_id: null,
+          })),
+      }).start({
+        folder: "checkout",
+        thread: "new",
+        tools,
+        instructions: "instructions",
+        copy: {
+          thread: "original",
+          turnStart: Effect.succeed(turnStart),
+          instructions: "You are a side chat.",
+        },
+        skills: [],
+        report: () => Effect.succeed(false),
+        turnChanged: () => Effect.void,
+        workingChanged: () => Effect.void,
+      })
+
+      const sentText = Effect.promise(async () =>
+        JSON.stringify((await prompts?.next())?.value?.message.content),
+      )
+
+      yield* session.startTurn("turn-1", delivered("What did we decide?"))
+
+      assert.deepInclude(launched[0], { sessionId: "new", resume: "original", forkSession: true })
+      assert.equal(launched[0]?.resumeSessionAt, resumeSessionAt)
+      assert.match(yield* sentText, /What did we decide\?.*You are a side chat\./)
+    }).pipe(Effect.scoped),
+  )
 
 it.live("says Claude Code isn't installed when the SDK can't find it, and closes the query", () =>
   Effect.gen(function* () {
@@ -313,6 +370,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
       return query
     },
     getSessionInfo: async () => undefined,
+    getSessionMessages: async () => [],
   }).start({
     folder: "checkout",
     thread: "new",
@@ -528,6 +586,7 @@ it.live("adds a model's version to its name only when the name lacks one and its
           }),
         }),
       getSessionInfo: async () => undefined,
+      getSessionMessages: async () => [],
     }).models
 
     assert.deepStrictEqual(

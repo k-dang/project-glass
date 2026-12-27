@@ -205,7 +205,7 @@ function Questions(props: {
   }
 
   const title =
-    question.questions.length === 1 ? "The Thread asks" : "The Thread asks you a few things"
+    question.questions.length === 1 ? "The agent asks" : "The agent asks you a few things"
 
   return (
     <Confirmation aria-label={title} className={flatFrame}>

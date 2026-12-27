@@ -608,6 +608,15 @@ export class GlassRpcs extends RpcGroup.make(
     success: Thread,
     error: Schema.Union([InvalidLocalCheckout, ThreadError]),
   }),
+  Rpc.make("OpenSideChat", {
+    payload: { threadId: Schema.String },
+    success: Thread,
+    error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
+  Rpc.make("CloseSideChat", {
+    payload: { threadId: Schema.String },
+    error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
   Rpc.make("SendMessage", {
     payload: SendThreadMessage,
     error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),

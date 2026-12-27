@@ -173,7 +173,7 @@ export function ThreadSetup(props: SetupProps & { resetKey?: number }) {
         providers={providers}
         followed={followed}
         newest={Option.getOrElse(AsyncResult.value(threads), () => []).find(
-          (thread) => !thread.forReview && workplaceOf(thread) !== null,
+          (thread) => !thread.forReview && thread.sideChat === null && workplaceOf(thread) !== null,
         )}
       />
     ))

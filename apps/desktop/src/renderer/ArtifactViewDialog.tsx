@@ -132,6 +132,7 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
   const { thread, artifact, reopens } = props
   const show = useAtomSet(artifactViewAtom)
   const router = useRouter()
+  const threadId = thread.sideChat?.of ?? thread.id
   const inView = useMatch({ from: "/threads/$threadId", shouldThrow: false })?.params.threadId
   const [chatting, setChatting] = useState(true)
   const transcript = useActiveTranscriptAtom(useThreadAtoms())
@@ -218,10 +219,10 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
                 <PaneHeader
                   heading={<ThreadName name={thread.name} />}
                   actions={
-                    inView !== thread.id && (
+                    inView !== threadId && (
                       <Link
                         to="/threads/$threadId"
-                        params={{ threadId: thread.id }}
+                        params={{ threadId }}
                         className={buttonVariants({ variant: "ghost", size: "sm" })}
                       >
                         Open the Thread

@@ -26,6 +26,7 @@ import {
   GitPullRequest,
   Globe,
   LayoutList,
+  MessagesSquare,
   Pin,
   PanelRightClose,
   PanelRightOpen,
@@ -91,6 +92,8 @@ import {
   useThreadAtoms,
 } from "./thread"
 import { type ComposerSuggestion, MessageBox } from "./MessageBox"
+import { SideChatIntro, SideChatPane, WaitingSideChats } from "./SideChatPane"
+import { closeSideChat, openSideChat, sideChatsAtom, waitingSideChatsAtom } from "./sideChats"
 import { ModelPicker } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
 import { ProblemAlert } from "./ProblemAlert"
@@ -112,6 +115,7 @@ const paneLooks = {
   changes: { label: "Changes", icon: FileDiff },
   highlights: { label: "Highlights", icon: Pin },
   browser: { label: "Browser", icon: Globe },
+  sideChat: { label: "Side chat", icon: MessagesSquare },
 }
 
 const KEPT_THREADS = 8
@@ -142,9 +146,9 @@ function useKeptThreads(shown: string | null, listed: ReadonlyArray<Thread>) {
 }
 
 export function ThreadViews(props: { threadId: string | null }) {
-  const { threadId } = props
   const threads = useAtomValue(threadsAtom)
   const listed = Option.getOrElse(AsyncResult.value(threads), () => [])
+  const threadId = listed.find(({ id }) => id === props.threadId)?.sideChat?.of ?? props.threadId
   const listedShown = threadId !== null && listed.some(({ id }) => id === threadId)
   const byRecency = useKeptThreads(listedShown ? threadId : null, listed)
   const renderOrder = byRecency.toSorted()
@@ -392,6 +396,21 @@ const OpenThread = memo(function OpenThread(props: {
   const pullRequests = useThreadPullRequests(thread.id)
   const pullRequest = currentPullRequest(pullRequests)
 
+  const sideChats = useAtomValue(sideChatsAtom(thread.id))
+  const waitingSideChats = useAtomValue(waitingSideChatsAtom(thread.id))
+
+  const showSideChat = (threadId: string) => show({ kind: "sideChat", threadId })
+
+  const openNewSideChat = async () => {
+    const opened = await openSideChat(registry, thread.id)
+
+    if (opened !== null) showSideChat(opened.id)
+  }
+
+  const noSideChat = local
+    ? ended.lastEnded === null && "Available once the Thread's first Turn ends."
+    : "Not available for a Thread in a Sandbox."
+
   const paneChoices: ReadonlyArray<PaneChoice> = [
     ...(thread.lead === null
       ? []
@@ -444,7 +463,38 @@ const OpenThread = memo(function OpenThread(props: {
             open: () => openPullRequestPane(pullRequest.ref),
           },
         ]),
+    {
+      id: "side-chat",
+      ...paneLooks.sideChat,
+      key: "s",
+      ...(noSideChat !== false && { unavailable: noSideChat }),
+      open: () => void openNewSideChat(),
+    },
   ]
+
+  const availableChoices = paneChoices.filter(({ unavailable }) => unavailable === undefined)
+
+  const earlierSideChats = sideChats
+    .filter(({ sideChat }) => sideChat?.used)
+    .map(({ id, name }): PaneChoice => ({
+      id: `side-chat:${id}`,
+      label: name,
+      icon: MessagesSquare,
+      detail: (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {waitingSideChats.some((waiting) => waiting.id === id) ? "Waiting on you" : "Side chat"}
+        </span>
+      ),
+      open: () => showSideChat(id),
+    }))
+
+  const closeTab = (id: string) => {
+    const closing = panel.panes.find((open) => paneId(open) === id)
+
+    setPanel((current) => closePane(current, id))
+
+    if (closing?.kind === "sideChat") void closeSideChat(registry, closing.threadId)
+  }
 
   useActions([
     {
@@ -455,7 +505,7 @@ const OpenThread = memo(function OpenThread(props: {
       shortcut: { key: "d", mod: true, allowInEditable: true },
       run: toggleSidePanel,
     },
-    ...paneChoices.map(({ id, label, icon, open }): Action => ({
+    ...availableChoices.map(({ id, label, icon, open }): Action => ({
       id: `thread-pane-${id}`,
       title: `Open ${label}`,
       group: "Thread",
@@ -473,7 +523,7 @@ const OpenThread = memo(function OpenThread(props: {
         picker: () => ({
           label: "New tab",
           icon: Plus,
-          content: <PanePicker choices={paneChoices} />,
+          content: <PanePicker choices={[...paneChoices, ...earlierSideChats]} />,
         }),
         lead: () => ({
           ...paneLooks.lead,
@@ -525,6 +575,20 @@ const OpenThread = memo(function OpenThread(props: {
           icon: GitPullRequest,
           content: <PullRequestPane pullRequest={tab.pullRequest} />,
         }),
+        sideChat: (tab) => {
+          const sideChat = sideChats.find(({ id }) => id === tab.threadId)
+
+          return {
+            ...paneLooks.sideChat,
+            ...(sideChat !== undefined && { label: sideChat.name }),
+            content:
+              sideChat === undefined ? (
+                <p className="p-6 text-sm text-muted-foreground">This side chat is gone.</p>
+              ) : (
+                <SideChatPane sideChat={sideChat} openFile={openTarget} />
+              ),
+          }
+        },
       }),
     )
 
@@ -563,7 +627,7 @@ const OpenThread = memo(function OpenThread(props: {
             pullRequests,
             subscriptions: <ThreadSubscriptions threadId={thread.id} pullRequests={pullRequests} />,
             localSkills: thread.localSkills,
-            actions: paneChoices.map(({ id, label, icon: Icon, detail, open }) => (
+            actions: availableChoices.map(({ id, label, icon: Icon, detail, open }) => (
               <ThreadDetailsAction key={id} onNavigate={open}>
                 <Icon aria-hidden className="text-muted-foreground" />
                 <span className="truncate">{label}</span>
@@ -579,7 +643,16 @@ const OpenThread = memo(function OpenThread(props: {
                 <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
                   <SidePanelMain>
                     <ChatBesideDetails>
-                      <ThreadChat thread={thread} />
+                      <ThreadChat
+                        thread={thread}
+                        notices={
+                          <WaitingSideChats
+                            threadId={thread.id}
+                            shown={pane?.kind === "sideChat" ? pane.threadId : null}
+                            onOpen={showSideChat}
+                          />
+                        }
+                      />
                     </ChatBesideDetails>
                   </SidePanelMain>
                   {pane !== undefined && (
@@ -589,7 +662,7 @@ const OpenThread = memo(function OpenThread(props: {
                       selected={paneId(pane)}
                       width={thread.lead === null ? threadPaneWidthAtom : leadPaneWidthAtom}
                       onSelect={(id) => setPanel((current) => selectPane(current, id))}
-                      onClose={(id) => setPanel((current) => closePane(current, id))}
+                      onClose={closeTab}
                       onNewTab={() => show({ kind: "picker" })}
                     />
                   )}
@@ -640,7 +713,11 @@ function ThreadTranscript(props: { thread: Thread; inArtifactView: boolean }) {
       onShowEarlier={loadEarlier}
       status={status}
       setup={setup}
-      above={lead !== null && atStart && <LeadIntro lead={lead} />}
+      above={
+        atStart &&
+        ((lead !== null && <LeadIntro lead={lead} />) ||
+          (thread.sideChat !== null && <SideChatIntro />))
+      }
       lead={lead}
       narrow={props.inArtifactView}
     />
@@ -675,7 +752,11 @@ function measureComposer(element: HTMLDivElement | null) {
   }
 }
 
-export function ThreadChat(props: { thread: Thread; inArtifactView?: boolean }) {
+export function ThreadChat(props: {
+  thread: Thread
+  inArtifactView?: boolean
+  notices?: ReactNode
+}) {
   const { thread, inArtifactView = false } = props
   const atoms = useThreadAtoms()
   const activeTranscript = useActiveTranscriptAtom(atoms)
@@ -697,6 +778,7 @@ export function ThreadChat(props: { thread: Thread; inArtifactView?: boolean }) 
         className="clear-of-details absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0"
       >
         <ThreadAgentStatuses threadId={thread.id} />
+        {props.notices}
         {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
         {readOnly !== null ? (
           <>
@@ -739,7 +821,7 @@ function WaitingNotice(props: { waiting: RequestPart }) {
 
   return (
     <p className="flex items-center gap-2 text-sm text-muted-foreground">
-      The Thread waits on your answer to its {requestNames[waiting._tag]}.
+      The agent waits on your answer to its {requestNames[waiting._tag]}.
       <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={show}>
         Show it
       </Button>
@@ -781,7 +863,11 @@ function Composer(props: { thread: Thread; dock: ReactNode; beam: boolean }) {
   const changePermissionMode = useAtomSet(changePermissionModeAtom(thread.id))
   const feedback = useFeedbackNotes(thread.id)
 
-  const placeholder = isLead(thread) ? `Message ${thread.name}` : "Message the Thread"
+  const placeholder = isLead(thread)
+    ? `Message ${thread.name}`
+    : thread.sideChat === null
+      ? "Message the Thread"
+      : "Ask in this side chat"
 
   useMountWatch("Composer", thread.id)
 
@@ -793,6 +879,8 @@ function Composer(props: { thread: Thread; dock: ReactNode; beam: boolean }) {
       recall={state.recall}
       feedback={feedback}
       dock={props.dock}
+      label={thread.sideChat === null ? "Message" : "Message the side chat"}
+      focusOnOpen={thread.sideChat !== null}
       idlePlaceholder={
         isLead(thread) && state.empty ? `What should ${thread.name} look after?` : placeholder
       }
@@ -852,6 +940,7 @@ function ThreadComposerView(props: {
   queued: ReadonlyArray<QueuedMessage>
   recall: SentMessage | null
   dock?: ReactNode
+  focusOnOpen?: boolean
   label?: string
   idlePlaceholder?: string
   textOnly?: boolean
@@ -935,6 +1024,7 @@ function ThreadComposerView(props: {
         }
         {...feedback}
         dock={props.dock}
+        focusOnOpen={props.focusOnOpen ?? false}
         recall={props.recall}
         onStop={running ? () => stop() : null}
         beam={props.beam ?? false}

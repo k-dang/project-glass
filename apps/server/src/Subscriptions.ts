@@ -191,6 +191,15 @@ export class Subscriptions extends Context.Service<
               "Only a Turn a message started can subscribe. Glass started this one, or it began by itself.",
           })
 
+        const sideChats = yield* sql`
+          SELECT 1 FROM thread WHERE id = ${subscriber} AND side_chat_of IS NOT NULL
+        `.pipe(stored("read who subscribes"))
+
+        if (sideChats.length > 0)
+          return yield* new ThreadError({
+            message: "A side chat can't have Subscriptions. Its Thread can.",
+          })
+
         const subject = yield* input.subject
         const source = subjectSource(subject)
         const deliveredThrough = yield* eventLog.latestId.pipe(Effect.mapError(noEvents))

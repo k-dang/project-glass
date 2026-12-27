@@ -385,9 +385,9 @@ function useJumps(onOpen: Destinations["onOpen"], onOpenThread: Destinations["on
   const threadRows: Array<Row> = []
 
   for (const thread of threads) {
-    const { id, name, branch, forReview } = thread
+    const { id, name, branch, forReview, sideChat } = thread
 
-    if (forReview) continue
+    if (forReview || sideChat !== null) continue
 
     const repoKey = repositoryName(workplaceOf(thread))
 

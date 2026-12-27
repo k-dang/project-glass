@@ -2309,7 +2309,7 @@ it("answers a Question with an option for one and the user's own words for anoth
     },
   })
 
-  const card = await screen.findByRole("region", { name: "The Thread asks you a few things" })
+  const card = await screen.findByRole("region", { name: "The agent asks you a few things" })
   const answer = within(card).getByRole("button", { name: "Answer" })
   expect(answer).toHaveProperty("disabled", true)
 
@@ -3948,4 +3948,109 @@ it("pauses a kept background Thread's WatchTranscript stream and resumes seamles
 
   Deferred.doneUnsafe(resumed, Exit.void)
   await within(activeTranscript).findByText("First streaming chunk and caught up")
+})
+
+const sideChat = new Thread({
+  ...threadFields,
+  id: "side-1",
+  name: "Why greet twice?",
+  branch: null,
+  sideChat: { of: thread.id, used: true },
+})
+
+const finishedTurn = (id: string, message: string, reply: string) =>
+  turnEvents({
+    id,
+    message,
+    context: null,
+    sentAt,
+    parts: [TextPart.make({ text: reply })],
+    ended: { at: sentAt, ending: TurnDone.make({}) },
+  })
+
+const openNewTab = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(
+    screen.queryByRole("button", { name: "New tab" }) ??
+      (await screen.findByRole("button", { name: "Show side panel" })),
+  )
+
+  return screen.findByRole("tabpanel", { name: "New tab" })
+}
+
+it("offers a side chat only once the Thread has a finished Turn", async () => {
+  const { user } = mount()
+  const picker = await openNewTab(user)
+  const entry = within(picker).getByRole("button", { name: /^Side chat/ })
+
+  expect(entry).toHaveProperty("disabled", true)
+  expect(entry.textContent).toContain("Available once the Thread's first Turn ends.")
+})
+
+it("opens a side chat beside the Thread, and tells Glass when its tab closes", async () => {
+  const closed: Array<{ readonly threadId: string }> = []
+
+  const { user } = mount({
+    handlers: { CloseSideChat: recording(closed) },
+    seed: seedTranscript(thread.id, finishedTurn("turn-1", "Greet the world", "Greeted.")),
+  })
+
+  await screen.findByText("Greeted.")
+  await user.click(within(await openNewTab(user)).getByRole("button", { name: /^Side chat/ }))
+
+  const pane = await screen.findByRole("tabpanel", { name: "Side chat" })
+  expect(within(pane).getByRole("region", { name: "About this side chat" })).toBeTruthy()
+  expect(within(pane).queryByText("Greeted.")).toBeNull()
+  const message = within(pane).getByRole("textbox", { name: "Message the side chat" })
+  await waitFor(() => expect(document.activeElement).toBe(message))
+
+  await user.click(screen.getByRole("button", { name: "Close Side chat" }))
+  await waitFor(() => expect(closed).toHaveLength(1))
+  expect(screen.queryByRole("tab", { name: "Side chat" })).toBeNull()
+})
+
+it("reopens a closed side chat from the New tab list, and keeps it out of the Threads list", async () => {
+  const { user } = mount({
+    seed: Effect.andThen(
+      seedThreads([sideChat]),
+      Effect.andThen(
+        seedTranscript(thread.id, finishedTurn("turn-1", "Greet the world", "Greeted.")),
+        seedTranscript(sideChat.id, finishedTurn("side-turn", "Why twice?", "Once per name.")),
+      ),
+    ),
+  })
+
+  await screen.findByText("Greeted.")
+
+  const reopen = async () =>
+    user.click(
+      await within(await openNewTab(user)).findByRole("button", { name: /Why greet twice\?/ }),
+    )
+
+  await reopen()
+  const pane = await screen.findByRole("tabpanel", { name: sideChat.name })
+  expect(await within(pane).findByText("Once per name.")).toBeTruthy()
+  expect(
+    within(screen.getByRole("navigation", { name: "Threads list" })).queryByText(sideChat.name),
+  ).toBeNull()
+
+  await user.click(screen.getByRole("button", { name: `Close ${sideChat.name}` }))
+  await reopen()
+  expect(await screen.findByRole("tabpanel", { name: sideChat.name })).toBeTruthy()
+})
+
+it("tells the user in the Thread when a side chat waits on them out of sight", async () => {
+  const { user } = mount({
+    seed: seedThreads([sideChat]),
+    handlers: {
+      WatchThreadStandings: () =>
+        Stream.make([
+          standingOf(thread, StandingWaiting.make({})),
+          standingOf(sideChat, StandingWaiting.make({})),
+        ]).pipe(Stream.concat(Stream.never)),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Open side chat" }))
+  await screen.findByRole("tabpanel", { name: sideChat.name })
+  expect(screen.queryByRole("button", { name: "Open side chat" })).toBeNull()
 })

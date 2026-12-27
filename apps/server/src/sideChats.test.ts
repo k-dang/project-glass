@@ -1,0 +1,157 @@
+import { assert, it } from "@effect/vitest"
+import { listValues, type Thread, threadLists } from "@glass/contracts"
+import { Effect, Predicate, Stream } from "effect"
+import { existsSync } from "node:fs"
+import {
+  type Fixture,
+  holding,
+  lastText,
+  settled,
+  threadsFixture,
+  threadsWithGit,
+} from "../test/threadsFixture"
+import { until } from "../test/until"
+
+const threadsWhen = (f: Fixture, arrived: (threads: ReadonlyArray<Thread>) => boolean) =>
+  until(f.client.WatchThreads().pipe(threadLists), arrived)
+
+const standingWhen = (f: Fixture, threadId: string, tag: string) =>
+  until(
+    f.client.WatchThreadStandings().pipe(
+      listValues,
+      Stream.map((all) => all.find((listed) => listed.threadId === threadId)?.standing._tag),
+    ),
+    (standing) => standing === tag,
+  )
+
+const textOf = (part: ReturnType<typeof lastText>) =>
+  Predicate.isTagged(part, "Text") ? part.text : ""
+
+it.live(
+  "opens a side chat in its Thread's folder that starts from a copy of the Thread's session, even mid-Turn",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const thread = yield* f.start("hold:first")
+
+      const tooEarly = yield* f.client.OpenSideChat({ threadId: thread.id }).pipe(Effect.flip)
+      assert.include(tooEarly.message, "finished Turns")
+
+      yield* f.release("first")
+      yield* f.transcript(thread.id, settled(1))
+
+      const side = yield* f.client.OpenSideChat({ threadId: thread.id })
+      assert.deepInclude(side, {
+        sideChat: { of: thread.id, used: false },
+        harness: thread.harness,
+        model: thread.model,
+        effort: thread.effort,
+        permissionMode: thread.permissionMode,
+        checkout: thread.checkout,
+        branch: null,
+      })
+      assert.equal((yield* f.client.OpenSideChat({ threadId: thread.id })).id, side.id)
+
+      const nested = yield* f.client.OpenSideChat({ threadId: side.id }).pipe(Effect.flip)
+      assert.include(nested.message, "can't have a side chat")
+
+      yield* f.send(thread.id, "hold:second")
+      yield* f.transcript(thread.id, (turns) => turns.length === 2 && holding(turns))
+      yield* f.send(side.id, "show the copy")
+
+      const [turn] = yield* f.transcript(side.id, settled(1))
+      assert.include(JSON.stringify(turn?.parts), `${thread.id} mid-Turn`)
+      assert.equal(textOf(lastText(turn)), "Reply to: show the copy")
+
+      yield* f.release("second")
+      yield* f.transcript(thread.id, settled(2))
+    }),
+)
+
+it.live("closing a side chat deletes it only while it has no messages", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.start()
+    yield* f.transcript(thread.id, settled(1))
+
+    const unused = yield* f.client.OpenSideChat({ threadId: thread.id })
+    yield* f.client.CloseSideChat({ threadId: unused.id })
+    yield* threadsWhen(f, (threads) => threads.every(({ id }) => id !== unused.id))
+
+    const used = yield* f.client.OpenSideChat({ threadId: thread.id })
+    yield* f.send(used.id, "Why greet?")
+    yield* f.transcript(used.id, settled(1))
+    yield* f.client.CloseSideChat({ threadId: used.id })
+
+    const listed = yield* threadsWhen(f, (threads) =>
+      threads.some(({ sideChat }) => sideChat?.used === true),
+    )
+
+    assert.sameMembers(
+      listed.map(({ id }) => id),
+      [thread.id, used.id],
+    )
+    assert.notEqual((yield* f.client.OpenSideChat({ threadId: thread.id })).id, used.id)
+
+    const restarted = yield* f.restart
+    const [turn] = yield* f.transcript(used.id, settled(1), restarted)
+    assert.equal(turn?.message, "Why greet?")
+    yield* until(restarted.WatchThreads().pipe(threadLists), (threads) =>
+      threads.some(({ id, sideChat }) => id === used.id && sideChat?.used === true),
+    )
+  }),
+)
+
+it.live(
+  "removing a side chat leaves the Thread's worktree, and removing the Thread takes both",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsWithGit
+      const thread = yield* f.start()
+      yield* f.transcript(thread.id, settled(1))
+      const worktree = f.worktree(thread.id)
+
+      const unused = yield* f.client.OpenSideChat({ threadId: thread.id })
+      yield* f.client.CloseSideChat({ threadId: unused.id })
+      assert.isTrue(existsSync(worktree))
+
+      const used = yield* f.client.OpenSideChat({ threadId: thread.id })
+      yield* f.send(used.id, "hold:side")
+      yield* f.transcript(used.id, holding)
+      yield* f.client.RemoveThread({ threadId: used.id })
+      assert.isTrue(existsSync(worktree))
+
+      const kept = yield* f.client.OpenSideChat({ threadId: thread.id })
+      yield* f.send(kept.id, "hold:side")
+      yield* f.transcript(kept.id, holding)
+      yield* f.client.RemoveThread({ threadId: thread.id })
+      assert.isFalse(existsSync(worktree))
+      assert.deepStrictEqual(yield* threadsWhen(f, (threads) => threads.length === 0), [])
+    }),
+)
+
+it.live("a Thread waits while its side chat does, and settling it stops the side chat", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.start()
+    yield* f.transcript(thread.id, settled(1))
+    const side = yield* f.client.OpenSideChat({ threadId: thread.id })
+    yield* f.send(side.id, "Ask a question")
+    yield* standingWhen(f, thread.id, "Waiting")
+
+    yield* f.client.SettleThread({ threadId: thread.id })
+    yield* standingWhen(f, thread.id, "Settled")
+    const [turn] = yield* f.transcript(side.id, settled(1))
+    assert.equal(turn?.ended?.ending._tag, "Stopped")
+    yield* standingWhen(f, side.id, "Idle")
+  }),
+)
+
+it.live("refuses side chats beside a Thread in a Sandbox", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.startSandbox()
+    const refused = yield* f.client.OpenSideChat({ threadId: thread.id }).pipe(Effect.flip)
+    assert.include(refused.message, "Sandbox")
+  }),
+)

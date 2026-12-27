@@ -5,7 +5,12 @@ import {
   RequestNotWaiting,
 } from "@glass/contracts"
 import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
-import { instructionsWithoutCheckout, PICTURES, threadInstructions } from "./threadInstructions"
+import {
+  instructionsWithoutCheckout,
+  PICTURES,
+  sideChatInstructions,
+  threadInstructions,
+} from "./threadInstructions"
 import { join } from "node:path"
 import {
   Context,
@@ -287,6 +292,7 @@ export class HostThreads extends Context.Service<
         skills,
         lead,
         hasCheckout,
+        sideChatOf,
       }: ThreadStart) {
         const adapter = yield* harnesses.adapter(harness)
 
@@ -310,6 +316,23 @@ export class HostThreads extends Context.Service<
               lead,
               runningTurn: runningTurn(threadId),
             })
+
+            if (sideChatOf !== null) {
+              const sideChat = sideChatInstructions(sideChatOf)
+
+              return yield* adapter.start({
+                ...options,
+                tools,
+                instructions: `${instructionsWithoutCheckout}\n${sideChat}`,
+                copy: {
+                  thread: sideChatOf,
+                  turnStart: Effect.suspend(
+                    () => running.get(sideChatOf)?.session.turnStart ?? Effect.succeed(null),
+                  ),
+                  instructions: sideChat,
+                },
+              })
+            }
 
             return yield* adapter.start({
               ...options,

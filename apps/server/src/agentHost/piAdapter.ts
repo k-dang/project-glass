@@ -16,6 +16,7 @@ import {
 } from "@glass/contracts"
 import {
   type Cause,
+  DateTime,
   Duration,
   Effect,
   FileSystem,
@@ -32,7 +33,7 @@ import { randomUUID } from "node:crypto"
 import { stripVTControlCharacters } from "node:util"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import type { HarnessSession, PiHarnessAdapter, SessionStart } from "./adapter"
+import type { HarnessSession, PiHarnessAdapter, SessionCopy, SessionStart } from "./adapter"
 import { agentImages, type DeliveredMessage, type DeliveredTurn } from "./deliveredMessage"
 import {
   AvailableCommands,
@@ -77,6 +78,7 @@ import {
   supportedThinkingLevels,
   userEffortSettings,
 } from "./piEfforts"
+import { copyFlags } from "./piCopy"
 import { piFilesFolder, removeUnusedFiles, storedFile } from "./piFiles"
 import type { WrittenSkills } from "./sentSkills"
 import { isolatedPiResources, piTools } from "../agentTools"
@@ -238,6 +240,7 @@ interface PiSetup {
     FileSystem.FileSystem
   >
   readonly retriesUpdates: boolean
+  readonly copy: SessionCopy | undefined
 }
 
 const dialogReply = (method: string, settled: RequestPart): DialogReply => {
@@ -309,6 +312,13 @@ export const piAdapter = (command: string) =>
           () => new HostThreadError({ message: "Couldn't prepare pi's tools. Try again." }),
         ),
       )
+
+      const copied =
+        setup.copy === undefined
+          ? []
+          : yield* copyFlags(folder, thread, setup.copy).pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+            )
 
       const inbox = yield* Queue.unbounded<Input, Cause.Done>()
       const dialogs = waitingRequests(inbox)
@@ -455,7 +465,7 @@ export const piAdapter = (command: string) =>
           }),
       })
 
-      const rpc: PiRpc = yield* startPi(folder, thread, flags, env, (event) =>
+      const rpc: PiRpc = yield* startPi(folder, thread, [...copied, ...flags], env, (event) =>
         isDialog(event)
           ? openDialog(event)
           : trackStatus(event).pipe(
@@ -571,6 +581,11 @@ export const piAdapter = (command: string) =>
       return {
         closed: turns.closed,
         stopped: turns.stopped,
+        turnStart: Effect.sync(() => {
+          const running = turns.current()
+
+          return running === null ? null : DateTime.formatIso(running.turn.sentAt)
+        }),
         configure: Effect.fnUntraced(function* (settings) {
           if (settings.model !== applied.model || settings.effort !== applied.effort)
             yield* choose(settings)
@@ -642,18 +657,21 @@ export const piAdapter = (command: string) =>
         startSession(options, {
           launch: threadFlags(options.tools, options.skills, options.instructions),
           retriesUpdates: false,
+          copy: options.copy,
         }),
 
       startReview: (options) =>
         startSession(options, {
           launch: reviewFlags(options.review),
           retriesUpdates: false,
+          copy: undefined,
         }),
 
       startGlobalChat: (options) =>
         startSession(options, {
           launch: globalChatFlags(options.tools),
           retriesUpdates: true,
+          copy: undefined,
         }),
     } satisfies PiHarnessAdapter
   })

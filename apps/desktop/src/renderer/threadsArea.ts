@@ -570,7 +570,7 @@ export const answerRequestAtom = Atom.family((request: ThreadRequest) =>
   ),
 )
 
-const listedOnceCreated = <E>(
+export const listedOnceCreated = <E>(
   registry: AtomRegistry.AtomRegistry,
   create: Effect.Effect<Thread, E, Backend>,
 ) =>
