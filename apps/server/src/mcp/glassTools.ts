@@ -49,7 +49,6 @@ import {
   DateTime,
   Duration,
   Effect,
-  FileSystem,
   Match,
   Option,
   Predicate,
@@ -61,7 +60,6 @@ import { ActivityLog } from "../ActivityLog"
 import { AgentReviews } from "../AgentReviews"
 import { PullRequestMaterial, pullRequestMaterial } from "../agentReviewPrompt"
 import type { FileMaterial } from "../tourPrompt"
-import { readImageFiles } from "../imageFiles"
 import { Issues } from "../Issues"
 import { NeedsYou } from "../NeedsYou"
 import { ThreadPullRequests } from "../ThreadPullRequests"
@@ -464,7 +462,7 @@ type ServiceFailure =
   | StaleRevision
   | ToDoError
 
-export const callingThread = (notAThread: GlassToolFailure) =>
+export const callingThread = <E>(notAThread: E) =>
   callingThreadId.pipe(
     Effect.flatMap(Option.match({ onNone: () => Effect.fail(notAThread), onSome: Effect.succeed })),
   )
@@ -604,21 +602,16 @@ export const GlassToolHandlers = GlassTools.toLayer(
     const needsYou = yield* NeedsYou
     const pullRequestsOfThreads = yield* ThreadPullRequests
 
-    const fs = yield* FileSystem.FileSystem
-
     const attached = Effect.fnUntraced(function* (paths: ReadonlyArray<string> = []) {
       if (paths.length === 0) return []
 
-      const sender = yield* callingThreadId
-
-      if (Option.isNone(sender))
-        return yield* new ThreadError({
+      const sender = yield* callingThread(
+        new ThreadError({
           message: "Only a Thread can attach images. Send the message without images.",
-        })
+        }),
+      )
 
-      yield* threads.refuseImageFiles(sender.value)
-
-      return yield* readImageFiles(paths).pipe(Effect.provideService(FileSystem.FileSystem, fs))
+      return yield* threads.readImages(sender, paths)
     })
 
     const offeredModel = Effect.fnUntraced(function* ({

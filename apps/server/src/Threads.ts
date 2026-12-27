@@ -1,4 +1,5 @@
 import {
+  type Image,
   AgentMessage,
   AgentReviewTurn,
   LeadAnswer,
@@ -82,6 +83,7 @@ import {
 import { SqlClient, type SqlError } from "effect/sql"
 import { resolve } from "node:path"
 import { cachedFileSearch } from "./fileSearch"
+import { readImageFiles } from "./imageFiles"
 import { changesId } from "./Changes"
 import { boundHostCall, HOST_START_DEADLINE } from "./hostControl"
 import type { CanceledFrom } from "./threadState"
@@ -390,9 +392,10 @@ export class Threads extends Context.Service<
       issue: number | null,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
-    readonly refuseImageFiles: (
+    readonly readImages: (
       threadId: string,
-    ) => Effect.Effect<void, ThreadNotFound | ThreadError>
+      paths: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyArray<Image>, ThreadNotFound | ThreadError>
     readonly startedBy: (threadId: string) => Effect.Effect<string | null>
     readonly leadOf: (threadId: string) => Effect.Effect<Option.Option<string>>
     readonly rename: (
@@ -1572,20 +1575,24 @@ export class Threads extends Context.Service<
         return yield* withSandbox(saved)
       })
 
-      const refuseImageFiles = Effect.fnUntraced(function* (threadId: string) {
+      const readImages = Effect.fn("Threads.readImages")(function* (
+        threadId: string,
+        paths: ReadonlyArray<string>,
+      ) {
         const { thread } = yield* find(threadId)
 
-        if (inSandbox(thread.place))
-          yield* new ThreadError({
-            message:
+        yield* refuseReach(
+          thread,
+          { place: localPlace, permissionMode: "auto" },
+          {
+            leavesSandbox:
               "A Thread in a Sandbox can't attach images: their paths would name files on the user's device. Send the message without images.",
-          })
-
-        if (asksLessThan("auto", modeOf(thread)))
-          yield* new ThreadError({
-            message:
+            asksLess:
               "Only a Thread on auto or bypass can attach images, since Glass reads the files without asking the user. Send the message without images.",
-          })
+          },
+        )
+
+        return yield* readImageFiles(paths).pipe(Effect.provideService(FileSystem.FileSystem, fs))
       })
 
       const findLead = Effect.fnUntraced(function* (threadId: string) {
@@ -1882,7 +1889,7 @@ export class Threads extends Context.Service<
         createLead,
         createFrom,
         findLead,
-        refuseImageFiles,
+        readImages,
         startedBy: (threadId) =>
           rowFor(threadId).pipe(Effect.map((row) => row?.thread.startedBy ?? null)),
         leadOf,

@@ -2,7 +2,7 @@ import { NodeFileSystem } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, FileSystem } from "effect"
 import { basename, join } from "node:path"
-import { readDemoImage } from "../test/demoImages"
+import { demoSketch, readDemoImage } from "../test/demoImages"
 import { MAX_IMAGE_BYTES, readImageFiles } from "./imageFiles"
 
 const refusalOf = (...paths: ReadonlyArray<string>) =>
@@ -18,9 +18,7 @@ describe("readImageFiles", () => {
       const path = join(yield* fs.makeTempDirectoryScoped(), "sketch.jpg")
       yield* fs.writeFile(path, readDemoImage("sketch"))
 
-      assert.deepStrictEqual(yield* readImageFiles([path]), [
-        { mediaType: "image/png", data: readDemoImage("sketch").toString("base64") },
-      ])
+      assert.deepStrictEqual(yield* readImageFiles([path]), [demoSketch()])
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   )
 

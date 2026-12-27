@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
-import { AgentMessage, type Turn } from "@glass/contracts"
+import { AgentMessage, SandboxPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { readDemoImage } from "../../test/demoImages"
+import { demoSketch, readDemoImage } from "../../test/demoImages"
 import {
   calledBy,
   callsIn,
@@ -17,11 +17,11 @@ import {
   settled,
 } from "../../test/threadsFixture"
 
-const steering = (threadId: string, message: string) =>
-  glassCall("send_thread_message", { threadId, message, steer: true })
+const steering = (threadId: string, message: string, images: ReadonlyArray<string> = []) =>
+  glassCall("send_thread_message", { threadId, message, images, steer: true })
 
-const messaging = (threadId: string, message: string) =>
-  glassCall("send_thread_message", { threadId, message })
+const messaging = (threadId: string, message: string, images: ReadonlyArray<string> = []) =>
+  glassCall("send_thread_message", { threadId, message, images })
 
 const stopping = (threadId: string) => glassCall("stop_thread", { threadId })
 
@@ -203,10 +203,6 @@ describe("A Lead's pi Threads", () => {
     )
 })
 
-const sketch = [
-  { mediaType: "image/png" as const, data: readDemoImage("sketch").toString("base64") },
-]
-
 const savedSketch = (f: Fixture) => {
   const path = join(f.home, "sketch.png")
   writeFileSync(path, readDemoImage("sketch"))
@@ -218,33 +214,30 @@ const bypassing = { harness: "pi", permissionMode: "bypassPermissions" } as cons
 
 describe("A Lead attaching images", () => {
   it.live(
-    "puts them on a new Thread's task, a message and a Steer, and they outlive the file",
+    "puts them on a Sandbox Thread's task, a message and a Steer, and they outlive the file",
     () =>
       Effect.gen(function* () {
         const { f, fromLead } = yield* leadWithAThread(bypassing)
         const images = [savedSketch(f)]
 
         const thread = createdBy(
-          yield* fromLead(glassCall("create_thread", { ...forIssue("Match this", 1), images })),
+          yield* fromLead(
+            glassCall("create_thread", {
+              ...forIssue("Match this", 1),
+              place: SandboxPlace.make({ providerId: "fake" }),
+              images,
+            }),
+          ),
         )
 
         yield* f.transcript(thread.id, settled(1))
 
-        yield* fromLead(
-          glassCall("send_thread_message", { threadId: thread.id, message: "Look again", images }),
-        )
+        yield* fromLead(messaging(thread.id, "Look again", images))
         yield* f.transcript(thread.id, settled(2))
 
         yield* hold(f, thread.id, "work")
 
-        const steered = yield* fromLead(
-          glassCall("send_thread_message", {
-            threadId: thread.id,
-            message: "Closer",
-            images,
-            steer: true,
-          }),
-        )
+        const steered = yield* fromLead(steering(thread.id, "Closer", images))
 
         rmSync(images[0]!)
         yield* f.release("work")
@@ -253,13 +246,13 @@ describe("A Lead attaching images", () => {
         assert.deepStrictEqual(steered, done({ delivery: "steered" }))
         assert.deepStrictEqual(
           turns.map((turn) => turn.images),
-          [sketch, sketch, []],
+          [[demoSketch()], [demoSketch()], []],
         )
         assert.deepStrictEqual(
           turns[2]!.parts.flatMap((part) =>
             Predicate.isTagged(part, "Steer") ? [part.images] : [],
           ),
-          [sketch],
+          [[demoSketch()]],
         )
       }),
   )
@@ -269,18 +262,15 @@ describe("A Lead attaching images", () => {
       const { f, lead, fromLead, thread } = yield* leadWithAThread(bypassing)
       const images = [savedSketch(f), join(f.home, "missing.png")]
 
-      const sent = yield* fromLead(
-        glassCall("send_thread_message", { threadId: thread.id, message: "Look", images }),
-      )
+      const sent = yield* fromLead(messaging(thread.id, "Look", images))
 
       const created = yield* fromLead(
         glassCall("create_thread", { ...forIssue("Match this", 1), images }),
       )
 
-      assert.deepStrictEqual(
-        [sent, created],
-        [1, 2].map(() => refused(`Glass couldn't read ${images[1]}. Nothing was sent.`)),
-      )
+      const unread = refused(`Glass couldn't read ${images[1]}. Nothing was sent.`)
+
+      assert.deepStrictEqual([sent, created], [unread, unread])
       assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
       assert.sameMembers(
         (yield* f.threads).map(({ id }) => id),
