@@ -568,7 +568,7 @@
   }
 }
 
-/* The Details card's 16rem and its 1rem margin, shared out as the Chat widens so its column moves
+/* The Details card's 16rem and its 0.75rem margin, shared out as the Chat widens so its column moves
    only as far as the card needs. A number animates instead of the length, so the column slides when
    the card opens or closes but keeps up when the Chat is resized. `data-slides` is there only while
    the card fits, so gaining or losing the room for it takes one step. */
@@ -599,7 +599,7 @@
 }
 
 @utility clear-of-details {
-  --details-room: calc(var(--details-beside) * clamp(0rem, 85rem - 100cqw, 17rem));
+  --details-room: calc(var(--details-beside) * clamp(0rem, 84.5rem - 100cqw, 16.75rem));
 
   @variant details-fit {
     [data-slides] & {
