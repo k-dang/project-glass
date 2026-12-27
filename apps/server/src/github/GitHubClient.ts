@@ -122,6 +122,7 @@ import {
   aliasedQuery,
   aliasedVariables,
 } from "./aliasedLookups"
+import { type GraphQLError, isMissingNode } from "./graphQLErrors"
 import { DESCRIPTION_QUERY, UPDATE_DESCRIPTION_MUTATION } from "./description"
 import { REPLY_MUTATION } from "./replies"
 import { ADD_REVIEW_MUTATION, reviewEvents, SUBMIT_REVIEW_MUTATION } from "./reviews"
@@ -135,7 +136,6 @@ import {
 
 import {
   type GraphQLBody,
-  type GraphQLError,
   ConnectionPageResponse,
   PULL_REQUEST_QUERY,
   PULL_REQUEST_REVISION_QUERY,
@@ -495,6 +495,7 @@ export class GitHubClient extends Context.Service<
         readonly variables: Record<string, string | number | ReadonlyArray<string> | null>
         readonly response: Schema.Codec<GraphQLBody<Data>, unknown>
         readonly domainError: (error: GraphQLError) => E | undefined
+        readonly accepts?: (error: GraphQLError) => boolean
       }) {
         const { body } = yield* send(
           HttpClientRequest.post("/graphql").pipe(
@@ -513,10 +514,10 @@ export class GitHubClient extends Context.Service<
           if (domainError !== undefined) return yield* Effect.fail(domainError)
         }
 
-        if (body.errors !== undefined || body.data == null) {
-          return yield* incomplete(
-            body.errors?.[0]?.message ?? `${operation.name} answered without data`,
-          )
+        const unaccepted = body.errors?.find((error) => operation.accepts?.(error) !== true)
+
+        if (unaccepted !== undefined || body.data == null) {
+          return yield* incomplete(unaccepted?.message ?? `${operation.name} answered without data`)
         }
 
         return body.data
@@ -889,6 +890,7 @@ export class GitHubClient extends Context.Service<
               variables: { ids },
               response: operation.response,
               domainError: () => undefined,
+              accepts: isMissingNode,
             }).pipe(Effect.map(operation.decode)),
           { concurrency: "unbounded" },
         )

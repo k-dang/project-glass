@@ -184,6 +184,9 @@ const repositoryFailure = {
   errors: [{ type: "INTERNAL", path: [], message: "Something went wrong" }],
 }
 
+const TIMED_OUT =
+  "Something went wrong while executing your query. This may be the result of a timeout."
+
 const queuedNode = (pr: FakePullRequest) => ({
   id: pr.id,
   number: pr.number,
@@ -224,8 +227,7 @@ const queuedPullRequest = (
       value: null,
       error: {
         path: [alias],
-        message:
-          "Something went wrong while executing your query. This may be the result of a timeout.",
+        message: TIMED_OUT,
       },
     }
   }
@@ -350,6 +352,40 @@ const branchPullRequests = (
   return errors.length === 0 ? { data } : { data, errors }
 }
 
+const nodesAnswer = <Node>(
+  ids: ReadonlyArray<string>,
+  pullRequests: ReadonlyArray<FakePullRequest>,
+  { unavailableRepositories, timingOutRepositories }: ListingFaults,
+  toNode: (pr: FakePullRequest) => Node,
+) => {
+  const errors: Array<{ type?: string; path: ReadonlyArray<string | number>; message: string }> = []
+
+  const nodes = ids.map((id, index) => {
+    const pr = pullRequests.find((candidate) => candidate.id === id)
+    const path = ["nodes", index]
+
+    if (pr === undefined || unavailableRepositories.has(`${pr.owner}/${pr.repo}`)) {
+      errors.push({
+        type: "NOT_FOUND",
+        path,
+        message: `Could not resolve to a node with the global id of '${id}'.`,
+      })
+
+      return null
+    }
+
+    if (timingOutRepositories.has(`${pr.owner}/${pr.repo}`)) {
+      errors.push({ path, message: TIMED_OUT })
+
+      return null
+    }
+
+    return toNode(pr)
+  })
+
+  return errors.length === 0 ? { data: { nodes } } : { data: { nodes }, errors }
+}
+
 interface ListingFaults {
   readonly unavailableRepositories: ReadonlySet<string>
   readonly timingOutRepositories: ReadonlySet<string>
@@ -359,8 +395,10 @@ interface ListingFaults {
 export const answerListing = (
   request: typeof ListingRequest.Type,
   pullRequests: ReadonlyArray<FakePullRequest>,
-  { unavailableRepositories, timingOutRepositories, unindexedPullRequests }: ListingFaults,
+  faults: ListingFaults,
 ) => {
+  const { unavailableRepositories, timingOutRepositories, unindexedPullRequests } = faults
+
   switch (request.operationName) {
     case "RepositoryPullRequests": {
       const { owner, name, viewerLogin, after } = request.variables
@@ -390,36 +428,18 @@ export const answerListing = (
     }
 
     case "PullRequestObservations":
-      return {
-        data: {
-          nodes: request.variables.ids.map((id) => {
-            const pr = pullRequests.find((candidate) => candidate.id === id)
-
-            return pr === undefined
-              ? null
-              : {
-                  id: pr.id,
-                  state: pr.state,
-                  isDraft: pr.isDraft,
-                  headRefOid: pr.head.sha,
-                  mergeable: pr.mergeable,
-                  latestOpinionatedReviews: { nodes: latestOpinionatedReviews(pr) },
-                  commits: checksNode(pr),
-                }
-          }),
-        },
-      }
+      return nodesAnswer(request.variables.ids, pullRequests, faults, (pr) => ({
+        id: pr.id,
+        state: pr.state,
+        isDraft: pr.isDraft,
+        headRefOid: pr.head.sha,
+        mergeable: pr.mergeable,
+        latestOpinionatedReviews: { nodes: latestOpinionatedReviews(pr) },
+        commits: checksNode(pr),
+      }))
 
     case "SubscribedPullRequests":
-      return {
-        data: {
-          nodes: request.variables.ids.map((id) => {
-            const pr = pullRequests.find((candidate) => candidate.id === id)
-
-            return pr === undefined ? null : subscribedNode(pr)
-          }),
-        },
-      }
+      return nodesAnswer(request.variables.ids, pullRequests, faults, subscribedNode)
 
     case "QueuedPullRequests":
       return queuedPullRequests(

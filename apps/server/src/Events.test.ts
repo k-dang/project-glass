@@ -318,6 +318,47 @@ describe("Events from GitHub", () => {
       }),
   )
 
+  it.live("keeps recording Events when another subscribed PR's repository becomes unreadable", () =>
+    Effect.gen(function* () {
+      const f = yield* subscribedTo([7, "feature/watched"])
+      yield* f.client.FollowRepository({ input: "glass-demo/gone" })
+
+      const gone = f.github.seedPullRequest({
+        ...greeterPullRequest(8, "feature/gone"),
+        repo: "gone",
+      })
+
+      pass(gone)
+
+      const thread = yield* f.start(subscribe("Watch it", gone, ["PullRequestClosed"]))
+      yield* f.transcript(thread.id, settled(1))
+      yield* f.read
+
+      f.github.unavailableRepositories.add("glass-demo/gone")
+      const [watched] = f.pullRequests
+      fail(watched!, failed("lint"))
+      const listings = yield* f.read
+
+      assert.deepStrictEqual(yield* f.events(), [
+        ChecksFailedEvent.make({
+          pullRequest: ref(watched!),
+          head: "h7",
+          checks: [{ name: "lint", url: "https://ci.test/lint/1" }],
+        }),
+        ChecksPassedEvent.make({ pullRequest: ref(gone), head: "h8" }),
+      ])
+      assert.deepStrictEqual(
+        listings["my-prs"].flatMap(({ pullRequests }) =>
+          pullRequests.map(({ ref: { repo }, checks }) => [repo, checks]),
+        ),
+        [
+          ["gone", "passing"],
+          ["greeter", "failing"],
+        ],
+      )
+    }),
+  )
+
   it.live("records each end of a subscribed PR that closes, reopens, then merges", () =>
     Effect.gen(function* () {
       const f = yield* subscribedTo([7, "feature/watched"])
