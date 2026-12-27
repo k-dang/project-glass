@@ -18,15 +18,15 @@ import { stopBackgroundTaskAtom, ThreadBackgroundTask } from "./threadsArea"
 function KindIcon(props: { kind: BackgroundTask["kind"] }) {
   const Icon = props.kind === "command" ? Terminal : Bot
 
-  return (
-    <>
-      <Icon aria-hidden className="size-3 shrink-0" />
-      <span className="sr-only">{backgroundKindText[props.kind]}</span>
-    </>
-  )
+  return <Icon aria-hidden className="size-3 shrink-0" />
 }
 
-function BackgroundTaskRow(props: { threadId: string; task: BackgroundTask; shown: boolean }) {
+function BackgroundTaskRow(props: {
+  threadId: string
+  task: BackgroundTask
+  shown: boolean
+  onStop: () => void
+}) {
   const { task } = props
 
   const atom = stopBackgroundTaskAtom(
@@ -42,6 +42,7 @@ function BackgroundTaskRow(props: { threadId: string; task: BackgroundTask; show
     <li className="flex flex-col">
       <span className="flex items-center gap-2 rounded-md py-0.5 pr-1 pl-2 text-muted-foreground hover:bg-muted/50">
         <KindIcon kind={task.kind} />
+        <span className="sr-only">{backgroundKindText[task.kind]}</span>
         <span className="truncate">
           <span className="text-foreground">{task.description}</span>
           {task.agentType !== undefined && ` ${task.agentType}`}
@@ -54,7 +55,10 @@ function BackgroundTaskRow(props: { threadId: string; task: BackgroundTask; show
           className="ml-auto"
           disabled={stopping}
           aria-label={`${stopping ? "Stopping" : "Stop"} ${task.description}`}
-          onClick={() => stop()}
+          onClick={() => {
+            props.onStop()
+            stop()
+          }}
         >
           <Square className="fill-current" />
           {stopping ? "Stopping…" : "Stop"}
@@ -81,7 +85,6 @@ function BackgroundTasks(props: { threadId: string; tasks: ReadonlyArray<Backgro
   const [expanded, setExpanded] = useState(false)
   const folds = tasks.length > 1
   const open = expanded || !folds
-  const Icon = tasks.some(({ kind }) => kind === "subagent") ? Bot : Terminal
 
   return (
     <Collapsible
@@ -91,7 +94,7 @@ function BackgroundTasks(props: { threadId: string; tasks: ReadonlyArray<Backgro
     >
       {folds && (
         <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-md py-1 pr-2 pl-2 text-left text-muted-foreground outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-          <Icon aria-hidden className="size-3 shrink-0" />
+          <KindIcon kind={tasks.some(({ kind }) => kind === "subagent") ? "subagent" : "command"} />
           <span className="truncate">
             <span className="text-foreground">{runningText(tasks)}</span>
             {` · ${tasks.map(({ description }) => shortLine(description)).join(", ")}`}
@@ -116,6 +119,7 @@ function BackgroundTasks(props: { threadId: string; tasks: ReadonlyArray<Backgro
               threadId={props.threadId}
               task={task}
               shown={open}
+              onStop={() => setExpanded(true)}
             />
           ))}
         </ul>
@@ -147,7 +151,9 @@ export function AgentStatuses(props: {
           ))}
         </output>
       )}
-      {props.tasks.length > 0 && <BackgroundTasks threadId={props.threadId} tasks={props.tasks} />}
+      {props.tasks.length > 0 && (
+        <BackgroundTasks key={props.threadId} threadId={props.threadId} tasks={props.tasks} />
+      )}
     </>
   )
 }

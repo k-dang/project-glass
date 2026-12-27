@@ -2225,11 +2225,58 @@ it("folds background tasks into one line that opens to stop each, and shows the 
   expect(stopTests.textContent).toBe("Stopping…")
   expect(stopExplore.textContent).toBe("Stopping…")
 
+  await user.click(summary)
+  await waitFor(() => expect(screen.queryByRole("list", { name: "Background tasks" })).toBeNull())
+  await user.click(summary)
+  expect(await screen.findByRole("button", { name: "Stopping Run the tests" })).toBeTruthy()
+
   Deferred.doneUnsafe(stopped, Exit.void)
 
   await waitFor(() => expect(within(statuses).queryByText(/Run the tests/)).toBeNull())
   expect(within(statuses).getByRole("listitem").textContent).toMatch(/^SubagentTrace it Explore/)
   expect(screen.queryByRole("button", { name: /running · / })).toBeNull()
+})
+
+it("keeps a background task that wouldn't stop in view when another one starts", async () => {
+  const another = Deferred.makeUnsafe<void>()
+  const first = backgroundTask("task-1", "command", "Run the tests", "bash-1")
+  const second = backgroundTask("task-2", "subagent", "Trace it", "agent-1", "Explore")
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            queued: [],
+            status: null,
+            backgroundTasks: [first],
+            turns: [],
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(another).pipe(
+                Effect.as(
+                  AgentStatusesChanged.make({
+                    agentStatuses: [],
+                    backgroundTasks: [first, second],
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      StopBackgroundTask: () => Effect.fail(new ThreadError({ message: "It won't stop." })),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Stop Run the tests" }))
+  const problem = await screen.findByText(/It won't stop/)
+
+  Deferred.doneUnsafe(another, Exit.void)
+
+  await screen.findByRole("button", { name: /^1 subagent, 1 command running/ })
+  expect(screen.getAllByRole("alert")).toContain(problem)
 })
 
 it("marks a tool call running in the background until its work ends, then continues its Turn with what ended", async () => {
