@@ -33,6 +33,10 @@ export const readImageFiles = Effect.fn("readImageFiles")(function* (paths: Read
       return yield* refuse(`${path} isn't an absolute path to a file on this device.`)
 
     const unreadable = () => refuse(`Glass couldn't read ${path}.`)
+    const isSymlink = yield* fs.readLink(path).pipe(Effect.isSuccess)
+
+    if (isSymlink) return yield* refuse(`${path} is a link. Attach the file itself.`)
+
     const { type, nlink, size } = yield* fs.stat(path).pipe(Effect.mapError(unreadable))
 
     if (type !== "File" || Option.exists(nlink, (links) => links > 1n))

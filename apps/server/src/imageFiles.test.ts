@@ -32,9 +32,12 @@ describe("readImageFiles", () => {
       yield* fs.writeFile(image, readDemoImage("sketch"))
       const linked = join(folder, "linked.png")
       yield* fs.link(image, linked)
+      const symlinked = join(folder, "symlinked.png")
+      yield* fs.symlink(join(folder, "secret.png"), symlinked)
 
       assert.include(yield* refusalOf(secret), "isn't a PNG, JPEG, GIF or WebP image")
       assert.include(yield* refusalOf(linked), "isn't a regular file")
+      assert.include(yield* refusalOf(symlinked), "is a link")
       assert.include(yield* refusalOf(folder), "isn't a regular file")
       assert.include(yield* refusalOf(basename(image)), "isn't an absolute path")
       assert.include(yield* refusalOf("//host/share/a.png"), "isn't an absolute path")

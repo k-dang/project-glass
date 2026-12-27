@@ -41,7 +41,9 @@ connection midway says it may or may not have happened rather than running twice
 A Thread attaches images to a message it sends another Thread by naming files. The backend reads them
 and sends their bytes with the message, as it does the user's, so they reach a Sandbox and outlive the
 file. Since the backend reads without asking the user, only a Thread on this device on auto or bypass
-can name files.
+can name files. Glass refuses a network path, which would make Windows sign in to another machine as the
+user, and a file that is a link or has a second hard link, whose name doesn't say what it really is. It
+follows a linked folder on the way to a file, since an agent on auto or bypass could open that itself.
 
 ## Considered options
 
