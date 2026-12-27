@@ -1,6 +1,6 @@
 # Glass docs
 
-- [How Glass works](architecture/README.md): the parts, and how work moves between them
+- [How Glass works](architecture.md): the parts, and how work moves between them
 - [Decisions](adr/): why it is built this way
 - [Outside agents](user/outside-agents.md): connecting your own agent
 - [Flaky tests](flaky-tests.md): what is skipped, and what we saw

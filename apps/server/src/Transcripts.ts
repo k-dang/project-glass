@@ -366,7 +366,11 @@ export class Transcripts extends Context.Service<
       threadId: string,
       names: ReadonlyArray<string>,
     ) => Stream.Stream<ReadonlyArray<DoneCall>, ThreadError>
-    readonly read: (threadId: string, turns?: number) => Effect.Effect<Transcript, ThreadError>
+    readonly read: (
+      threadId: string,
+      turns?: number,
+      before?: string,
+    ) => Effect.Effect<Transcript, ThreadError>
     readonly loadEarlier: (threadId: string, before: string) => Effect.Effect<void, ThreadError>
     readonly advance: (
       threadId: string,
@@ -1361,10 +1365,14 @@ export class Transcripts extends Context.Service<
           Effect.map(([found]) => found ?? null),
         )
 
-      const snapshot = Effect.fnUntraced(function* (threadId: string, latest?: number) {
+      const snapshot = Effect.fnUntraced(function* (
+        threadId: string,
+        latest?: number,
+        before?: string,
+      ) {
         const turns = yield* latest === undefined
-          ? wholeRowsBefore(threadId)
-          : turnsBefore(threadId, latest)
+          ? wholeRowsBefore(threadId, before)
+          : turnsBefore(threadId, latest, before)
 
         return TranscriptSnapshot.make({
           ...(yield* pageOf(threadId, turns)),
@@ -1483,8 +1491,8 @@ export class Transcripts extends Context.Service<
               ),
             ),
           ),
-        read: (threadId, turns) =>
-          stored("read a transcript")(withThread(threadId, snapshot(threadId, turns))),
+        read: (threadId, turns, before) =>
+          stored("read a transcript")(withThread(threadId, snapshot(threadId, turns, before))),
         loadEarlier: (threadId, before) =>
           stored("read earlier Turns")(
             withThread(
