@@ -226,11 +226,17 @@ export class Changes extends Context.Service<
         if (Option.isSome(mtime)) yield* fs.utimes(destination, mtime.value, mtime.value)
       })
 
+      // WARNING: An agent can name the ref, and git diff would take one such as --output=<file> as an option.
+      const commitOf = (folder: string, ref: string, env: Record<string, string>) =>
+        git.run(folder, ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], env)
+
       const diffWorkingTree = Effect.fnUntraced(function* (
         folder: string,
         baseRef: string,
         env: Record<string, string>,
       ) {
+        const base = yield* commitOf(folder, baseRef, env)
+
         const [index, scratch] = yield* Effect.all(
           [Cache.get(indexPaths, folder), fs.makeTempDirectoryScoped()],
           { concurrency: "unbounded" },
@@ -247,7 +253,7 @@ export class Changes extends Context.Service<
             "diff",
             "--cached",
             "--merge-base",
-            baseRef,
+            base,
             ...diffOptions,
             "--raw",
             "--numstat",

@@ -326,6 +326,36 @@ it.live("reads a queued PR ahead again once the Queue sees it changed", () =>
   }),
 )
 
+const lookedUp = (reference: PullRequestRef, headSha: string, updatedAt: DateTime.Utc) => ({
+  id: "pr",
+  summary: new PullRequestSummary({
+    ref: reference,
+    url: "https://github.com/octo/glass/pull/1",
+    title: "First",
+    author: "hubot",
+    isDraft: false,
+    checks: "failing",
+    updatedAt,
+  }),
+  revision: new Revision({ base: "base", head: headSha }),
+  state: "open" as const,
+  closedAt: null,
+  mergedAt: null,
+})
+
+const queueReading = (queuedPullRequests: GitHubClient["Service"]["queuedPullRequests"]) =>
+  Queue.layer.pipe(
+    Layer.provide(fixedSettings(defaultHarnessSettings)),
+    Layer.provide(Layer.mock(GitHubClient)({ queuedPullRequests })),
+    Layer.provide(Layer.mock(Tours)({ cancel: () => Effect.void })),
+    Layer.provide(Layer.mock(AgentReviews)({ cancel: () => Effect.void })),
+    Layer.provideMerge(
+      SqliteMigrator.layer({ loader: migrationLoader }).pipe(
+        Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+      ),
+    ),
+  )
+
 it.effect(
   "shares active Queue refreshes, recovers after failure and leaves passive readers idle",
   () =>
@@ -334,15 +364,7 @@ it.effect(
       const release = yield* Deferred.make<void>()
       const reference = missing("octo", "glass", 1)
 
-      const summary = new PullRequestSummary({
-        ref: reference,
-        url: "https://github.com/octo/glass/pull/1",
-        title: "First",
-        author: "hubot",
-        isDraft: false,
-        checks: "failing",
-        updatedAt: yield* DateTime.now,
-      })
+      const updatedAt = yield* DateTime.now
 
       let calls = 0
 
@@ -356,16 +378,7 @@ it.effect(
 
         if (calls === 3) return yield* new GitHubUnavailable({ message: "offline" })
 
-        return [
-          {
-            id: "pr",
-            summary,
-            revision: new Revision({ base: "base", head: calls < 4 ? "h1" : "h2" }),
-            state: "open" as const,
-            closedAt: null,
-            mergedAt: null,
-          },
-        ]
+        return [lookedUp(reference, calls < 4 ? "h1" : "h2", updatedAt)]
       })
 
       yield* Effect.gen(function* () {
@@ -420,20 +433,67 @@ it.effect(
         yield* until(queue.watchRefresh())
         yield* TestClock.adjust("1 minute")
         assert.strictEqual(calls, 4)
-      }).pipe(
-        Effect.provide(
-          Queue.layer.pipe(
-            Layer.provide(fixedSettings(defaultHarnessSettings)),
-            Layer.provide(Layer.mock(GitHubClient)({ queuedPullRequests: () => lookup })),
-            Layer.provide(Layer.mock(Tours)({})),
-            Layer.provide(Layer.mock(AgentReviews)({})),
-            Layer.provideMerge(
-              SqliteMigrator.layer({ loader: migrationLoader }).pipe(
-                Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
-              ),
-            ),
-          ),
-        ),
-      )
+      }).pipe(Effect.provide(queueReading(() => lookup)))
     }),
+)
+
+it.effect("keeps updating, marks opened and removes a queued PR whose repository was renamed", () =>
+  Effect.gen(function* () {
+    const before = missing("octo", "glass", 1)
+    const after = missing("octo", "looking-glass", 1)
+    const updatedAt = yield* DateTime.now
+    const onGitHub = { ref: before, head: "h1" }
+
+    const lookup = (references: ReadonlyArray<PullRequestRef>) =>
+      Effect.sync(() => references.map(() => lookedUp(onGitHub.ref, onGitHub.head, updatedAt)))
+
+    yield* Effect.gen(function* () {
+      const queue = yield* Queue
+      yield* queue.add([before])
+
+      onGitHub.ref = after
+      yield* queue.refresh()
+      onGitHub.head = "h2"
+      yield* queue.refresh()
+      yield* queue.opened(after)
+
+      assert.deepStrictEqual(
+        (yield* queue.saved()).map(({ pullRequest, revision, openedSinceQueued }) => [
+          pullRequest.ref,
+          revision?.head,
+          openedSinceQueued,
+        ]),
+        [[after, "h2", true]],
+      )
+      assert.deepStrictEqual((yield* queue.add([before])).alreadyQueued, [before])
+
+      yield* queue.remove(after)
+      assert.deepStrictEqual(yield* queue.saved(), [])
+    }).pipe(Effect.provide(queueReading(lookup)))
+  }),
+)
+
+it.effect("keeps a queued PR as it was when its name now belongs to another PR", () =>
+  Effect.gen(function* () {
+    const reference = missing("octo", "glass", 1)
+    const queued = lookedUp(reference, "h1", yield* DateTime.now)
+    const answers = { now: queued }
+
+    yield* Effect.gen(function* () {
+      const queue = yield* Queue
+      yield* queue.add([reference])
+
+      answers.now = { ...lookedUp(reference, "h2", queued.summary.updatedAt), id: "another" }
+      yield* queue.refresh()
+
+      assert.deepStrictEqual(
+        (yield* queue.saved()).map(({ id, revision, problem }) => [
+          id,
+          revision?.head,
+          problem?._tag,
+        ]),
+        [["pr", "h1", "GitHubUnavailable"]],
+      )
+    }).pipe(Effect.provide(queueReading(() => Effect.sync(() => [answers.now]))))
+  }),
 )

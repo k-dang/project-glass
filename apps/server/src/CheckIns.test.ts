@@ -182,19 +182,23 @@ const fetchingFor = (project: string, marker: string, missing: string) => {
     gitIn(project, "config", name, value)
 }
 
-it.effect(
-  "fetches no missing file for a Check-in, since the folder's config names the command",
-  () =>
-    Effect.gen(function* () {
-      const { project, marker } = yield* changedRepository
-      fetchingFor(project, marker, "HEAD:notes.md")
+for (const [missing, object] of [
+  ["file", "HEAD:notes.md"],
+  ["base commit", "main"],
+] as const)
+  it.effect(
+    `fetches no missing ${missing} for a Check-in, since the folder's config names the command`,
+    () =>
+      Effect.gen(function* () {
+        const { project, marker } = yield* changedRepository
+        fetchingFor(project, marker, object)
 
-      const { message } = yield* Effect.flip(checkIn(project))
+        const { message } = yield* Effect.flip(checkIn(project))
 
-      assert.isFalse(existsSync(marker), "the fetch command ran")
-      assert.include(message, "in a partial clone")
-    }).pipe(Effect.provide(CheckInsLive)),
-)
+        assert.isFalse(existsSync(marker), "the fetch command ran")
+        assert.include(message, "in a partial clone")
+      }).pipe(Effect.provide(CheckInsLive)),
+  )
 
 it.effect("fetches no missing folder while it looks for a Check-in's filters", () =>
   Effect.gen(function* () {

@@ -16,6 +16,10 @@ export const gitFailure =
 
 const isUnregistered = ({ stderr }: GitFailed) => /is not a working tree/.test(stderr)
 
+const notInABranchName = /^[-+]|[\p{Cc} ~^:?*[\\]|\.\.|@\{|(?:^|\/)(?:[./]|$)|\.lock(?:\/|$)|\.$/u
+
+export const isBranchName = (name: string) => !notInABranchName.test(name)
+
 export const baseRefOf = (remote: string | null, baseBranch: string) =>
   remote === null ? `refs/heads/${baseBranch}` : `refs/remotes/${remote}/${baseBranch}`
 
@@ -31,7 +35,7 @@ export const addWorktree = (
     Effect.gen(function* () {
       if (remote !== null)
         yield* git
-          .run(path, ["fetch", remote, baseBranch])
+          .run(path, ["fetch", remote, `refs/heads/${baseBranch}`])
           .pipe(
             gitFailure(
               `Couldn't fetch ${baseBranch} from ${remote}. Check the branch and your connection, then try again.`,

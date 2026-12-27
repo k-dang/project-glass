@@ -6,6 +6,8 @@ import sideChats from "./migrations/0069_side_chats"
 import replyNotesToQuotes from "./migrations/0070_reply_notes_to_quotes"
 import threadsAloneSubscribe from "./migrations/0071_threads_alone_subscribe"
 import removedFolder from "./migrations/0072_removed_folder"
+import eventIdsStartAgain from "./migrations/0073_event_ids_start_again"
+import queueByNodeId from "./migrations/0074_queue_by_node_id"
 
 const migrations = {
   "0066_baseline": baseline,
@@ -15,6 +17,8 @@ const migrations = {
   "0070_reply_notes_to_quotes": replyNotesToQuotes,
   "0071_threads_alone_subscribe": threadsAloneSubscribe,
   "0072_removed_folder": removedFolder,
+  "0073_event_ids_start_again": eventIdsStartAgain,
+  "0074_queue_by_node_id": queueByNodeId,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)
