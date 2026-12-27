@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import { type EngineHarness, EngineSettings } from "@glass/contracts"
+import { type AgentHarness, EngineSettings } from "@glass/contracts"
 import { Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -24,9 +24,11 @@ import {
 
 const Summary = Schema.Struct({ summary: Schema.String })
 
+export type CliHarness = Exclude<AgentHarness, "codex">
+
 export interface RunnerScenario {
   readonly name: string
-  readonly harness: EngineHarness
+  readonly harness: CliHarness
   readonly instructions: string
   readonly tools?: AgentTools
   readonly recordEnv?: Readonly<Record<string, string | undefined>>

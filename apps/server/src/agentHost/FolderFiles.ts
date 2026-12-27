@@ -34,6 +34,22 @@ export const isInside = (root: string, path: string) => {
   return inside !== "" && inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)
 }
 
+export const fileIn = Effect.fnUntraced(function* (
+  fs: FileSystem.FileSystem,
+  root: string,
+  path: string,
+) {
+  const file = yield* fs.realPath(resolve(root, path))
+
+  if (!isInside(root, file)) return yield* Effect.fail("outside" as const)
+
+  const info = yield* fs.stat(file)
+
+  if (info.type !== "File") return yield* Effect.fail("not-a-file" as const)
+
+  return { file, size: info.size }
+})
+
 const shown = (root: string, file: string) => relative(root, file).split(sep).join("/")
 
 const unreadable = (path: string) => failure(`Couldn't read ${path} in the Thread's folder.`)
@@ -63,25 +79,13 @@ export class FolderFiles extends Context.Service<
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
 
-      const fileIn = Effect.fnUntraced(function* (root: string, path: string) {
-        const file = yield* fs.realPath(resolve(root, path))
-
-        if (!isInside(root, file)) return yield* Effect.fail(`${path} leaves the folder`)
-
-        const info = yield* fs.stat(file)
-
-        if (info.type !== "File") return yield* Effect.fail(`${path} isn't a file`)
-
-        return { file, size: info.size }
-      })
-
       const placed = (folder: string, paths: ReadonlyArray<string>) =>
         fs.realPath(folder).pipe(
           Effect.flatMap((root) =>
             Effect.forEach(
               paths,
               (path) =>
-                fileIn(root, path).pipe(
+                fileIn(fs, root, path).pipe(
                   Effect.map(({ file }) => ({ path: shown(root, file), found: true })),
                   Effect.orElseSucceed(() => {
                     const file = resolve(folder, path)
@@ -106,7 +110,7 @@ export class FolderFiles extends Context.Service<
         placed,
         read: (folder, path) =>
           Effect.gen(function* () {
-            const { file, size } = yield* fileIn(yield* fs.realPath(folder), path)
+            const { file, size } = yield* fileIn(fs, yield* fs.realPath(folder), path)
 
             if (size > MAX_FILE_BYTES) return FileTooLarge.make({})
 
@@ -122,7 +126,7 @@ export class FolderFiles extends Context.Service<
           }).pipe(unreadable(path)),
         readPart: (folder, path, start, end) =>
           Effect.gen(function* () {
-            const { file, size } = yield* fileIn(yield* fs.realPath(folder), path)
+            const { file, size } = yield* fileIn(fs, yield* fs.realPath(folder), path)
             const opened = yield* fs.open(file)
 
             const bytes = yield* opened.readAlloc(Math.min(end - start, MAX_PART_BYTES), {

@@ -1,0 +1,76 @@
+{
+  "scenario": "codex-task-signed-out",
+  "program": "codex-cli 0.177.3",
+  "processes": [
+    {
+      "args": ["app-server"],
+      "cwd": "",
+      "frames": [
+        {
+          "out": {
+            "id": 1,
+            "method": "initialize",
+            "params": {
+              "clientInfo": {
+                "name": "glass",
+                "title": "Glass",
+                "version": "1"
+              },
+              "capabilities": {
+                "experimentalApi": true,
+                "requestAttestation": false
+              }
+            }
+          }
+        },
+        {
+          "in": {
+            "id": 1,
+            "result": {
+              "userAgent": "glass/0.177.3 (Debian 13.0.0; x86_64) unknown (glass; 1)",
+              "codexHome": "<codex-home>",
+              "platformFamily": "unix",
+              "platformOs": "linux"
+            }
+          }
+        },
+        {
+          "out": {
+            "method": "initialized"
+          }
+        },
+        {
+          "out": {
+            "id": 2,
+            "method": "account/read",
+            "params": {}
+          }
+        },
+        {
+          "in": {
+            "method": "remoteControl/status/changed",
+            "params": {
+              "status": "disabled",
+              "serverName": "<redacted>",
+              "installationId": "<redacted>",
+              "environmentId": null
+            },
+            "emittedAtMs": 1798394343246
+          }
+        },
+        {
+          "in": {
+            "id": 2,
+            "result": {
+              "account": null,
+              "userId": null,
+              "requiresOpenaiAuth": true,
+              "workspaceRouting": null
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "calls": []
+}

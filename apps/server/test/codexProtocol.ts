@@ -116,7 +116,7 @@ const loadProtocol = (home: string) => {
       `Recordings pin ${CODEX_PROGRAM}, but codex --version says ${installed}. Install it, or update CODEX_PROGRAM.`,
     )
 
-  execSync("codex app-server generate-json-schema --out protocol", options)
+  execSync("codex app-server generate-json-schema --experimental --out protocol", options)
   const file = join(home, "protocol", "codex_app_server_protocol.schemas.json")
 
   const bundle = z
@@ -125,7 +125,8 @@ const loadProtocol = (home: string) => {
 
   const validator = new Ajv({
     allowUnionTypes: true,
-    strict: true,
+    strictTuples: true,
+    strictTypes: false,
     validateFormats: false,
   }).addSchema(bundle, "codex")
 

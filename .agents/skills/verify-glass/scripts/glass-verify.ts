@@ -73,7 +73,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          every span the backend and agent host end goes to
                                          evidence/spans.jsonl
                                          GitHub defaults to fake; --github real selects live GitHub
-                                         Outside demos, Claude Code and pi are off unless you select
+                                         Outside demos, every Agent harness is off unless you select
                                          --real-agents, which may incur model charges
                                          --demo runs Glass with the same isolated demo
                                          services and Threads as pnpm dev:fake --scenario everyday
@@ -770,6 +770,7 @@ const launch = async (options: {
           ? {
               "claude-code": join(paths.state, "claude-disabled"),
               pi: join(paths.state, "pi-disabled"),
+              codex: join(paths.state, "codex-disabled"),
             }
           : undefined,
       )

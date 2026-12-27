@@ -1,70 +1,17 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
-import {
-  Cause,
-  Deferred,
-  Effect,
-  Fiber,
-  Layer,
-  Queue,
-  Schema,
-  Sink,
-  Stream,
-  Redacted,
-  Result,
-  Predicate,
-} from "effect"
+import { Deferred, Effect, Fiber, Layer, Queue, Schema, Redacted, Result, Predicate } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { isolatedHome } from "../../../test/harness"
-import { playedHandle } from "../../../test/replay"
+import { fakeCodex } from "../../../test/fakeCodexServer"
 import { HOST_CONTROL_DEADLINE } from "../../hostControl"
 import type { SessionCopy } from "../adapter"
-import { lineFramer } from "../lineFramer"
 import { refuseAll, startCodexAppServer, type ServerRequestHandlers } from "./appServer"
 import { codexAdapter } from "./codexAdapter"
 import type { Notification } from "./protocol"
-
-const decodeLine = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
-
-const fakeCodex = Effect.gen(function* () {
-  const stdout = yield* Queue.unbounded<Uint8Array, Cause.Done>()
-  const stderr = yield* Queue.unbounded<Uint8Array, Cause.Done>()
-  const heard = yield* Queue.unbounded<Schema.Json>()
-  const exitCode = yield* Deferred.make<ChildProcessSpawner.ExitCode>()
-  const frame = lineFramer()
-  const decoder = new TextDecoder()
-  const encoder = new TextEncoder()
-
-  const handle = playedHandle({
-    stdout: Stream.fromQueue(stdout),
-    stderr: Stream.fromQueue(stderr),
-    exitCode: Deferred.await(exitCode),
-    isRunning: Effect.succeed(true),
-    stdin: Sink.forEach((chunk: Uint8Array) =>
-      Queue.offerAll(
-        heard,
-        frame(decoder.decode(chunk)).map((line) => decodeLine(line)),
-      ),
-    ),
-  })
-
-  return {
-    spawner: ChildProcessSpawner.make(() => Effect.succeed(handle)),
-    say: (message: Schema.Json) =>
-      Queue.offer(stdout, encoder.encode(`${JSON.stringify(message)}\n`)),
-    hear: Queue.take(heard),
-    exit: (code: number, reason: string) =>
-      Effect.gen(function* () {
-        yield* Queue.offer(stderr, encoder.encode(reason))
-        yield* Queue.end(stderr)
-        yield* Queue.end(stdout)
-        yield* Deferred.succeed(exitCode, ChildProcessSpawner.ExitCode(code))
-      }),
-  }
-})
 
 const start = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
@@ -162,10 +109,10 @@ describe("startCodexAppServer", () => {
           Effect.succeed({ decision: params.command === "ls" ? "accept" : "decline" }),
       })
 
-      yield* codex.say({ id: 7, method: "item/tool/call", params: {} })
+      yield* codex.say({ id: 7, method: "account/chatgptAuthTokens/refresh", params: {} })
       assert.deepStrictEqual(yield* codex.hear, {
         id: 7,
-        error: { code: -32601, message: "Glass doesn't handle item/tool/call" },
+        error: { code: -32601, message: "Glass doesn't handle account/chatgptAuthTokens/refresh" },
       })
 
       yield* codex.say({
@@ -287,22 +234,11 @@ const openSession = Effect.fnUntraced(function* (saved?: string, copy?: SessionC
     })
     .pipe(Effect.forkChild)
 
-  const request = Effect.fnUntraced(function* (method: string) {
-    const next = yield* codex.hear
-    assert.isTrue(Predicate.hasProperty(next, "method") && next.method === method)
+  yield* codex.greet(home)
+  yield* codex.answer("config/read", { config: {} })
+  yield* codex.answer("model/list", { data: [], nextCursor: null })
 
-    if (!Predicate.hasProperty(next, "id") || !Predicate.isNumber(next.id))
-      assert.fail("Missing request ID")
-
-    return next.id
-  })
-
-  yield* codex.say({ id: yield* request("initialize"), result: { codexHome: home } })
-  assert.deepStrictEqual(yield* codex.hear, { method: "initialized" })
-  yield* codex.say({ id: yield* request("config/read"), result: { config: {} } })
-  yield* codex.say({ id: yield* request("model/list"), result: { data: [], nextCursor: null } })
-
-  return { ...codex, home, mapping, opening, request, recorded, ended: Deferred.await(ended) }
+  return { ...codex, home, mapping, opening, recorded, ended: Deferred.await(ended) }
 })
 
 const JsonRequest = Schema.Struct({ id: Schema.Int, method: Schema.String, params: Schema.Unknown })

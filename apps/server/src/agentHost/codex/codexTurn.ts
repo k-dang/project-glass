@@ -85,11 +85,13 @@ const McpResult = Schema.Struct({
 
 const decodeMcpResult = Schema.decodeUnknownOption(McpResult)
 
+const textsOf = (parts: ReadonlyArray<{ readonly text?: string | undefined }>) =>
+  parts.flatMap(({ text }) => (text === undefined ? [] : [text])).join("\n")
+
 const mcpOutput = (result: Schema.Json | null) =>
   Option.match(decodeMcpResult(result), {
     onNone: () => "",
-    onSome: ({ content }) =>
-      content.flatMap(({ text }) => (text === undefined ? [] : [text])).join("\n"),
+    onSome: ({ content }) => textsOf(content),
   })
 
 const toolCallOf = (item: ThreadItem) => {
@@ -106,6 +108,8 @@ const toolCallOf = (item: ThreadItem) => {
       }
     case "mcpToolCall":
       return { name: `mcp__${item.server}__${item.tool}`, input: inputOf(item.arguments) }
+    case "dynamicToolCall":
+      return { name: item.tool, input: inputOf(item.arguments) }
     case "webSearch":
       return { name: "web_search", input: { query: item.query } }
     default:
@@ -127,6 +131,8 @@ const finishedToolCall = (item: ThreadItem) => {
         output: item.error?.message ?? mcpOutput(item.result),
         done: item.status === "completed",
       }
+    case "dynamicToolCall":
+      return { output: textsOf(item.contentItems ?? []), done: item.status === "completed" }
     case "webSearch":
       return { output: "", done: true }
     default:

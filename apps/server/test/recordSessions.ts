@@ -46,7 +46,13 @@ const vp = (...args: Array<string>) =>
 
 const tests =
   harness === "claude" || harness === "pi" || harness === "codex"
-    ? vp("test", "run", `${harness}Adapter.integration`, ...rest)
+    ? vp(
+        "test",
+        "run",
+        `${harness}Adapter.integration`,
+        ...(harness === "codex" ? ["codexRunner.integration"] : []),
+        ...rest,
+      )
     : vp("test", "run", "Adapter.integration", ...options)
 
 const format = vp("fmt", "test/recordings/sessions")

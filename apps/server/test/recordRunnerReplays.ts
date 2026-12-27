@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import type { EngineHarness, EngineSettings } from "@glass/contracts"
+import type { EngineSettings } from "@glass/contracts"
 import { Effect, Schema, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { spawnSync } from "node:child_process"
@@ -13,6 +13,7 @@ import { piModelId } from "../src/piModelId"
 import { launchCommand } from "../src/processes"
 import { recordingExecutable } from "./recordingExecutable"
 import {
+  type CliHarness,
   Recording,
   type RunnerScenario,
   recordingFile,
@@ -94,7 +95,7 @@ const withEnv = <A>(env: Readonly<Record<string, string | undefined>>, run: () =
 }
 
 const record = async (scenario: RunnerScenario, checkout: string) => {
-  const models: Record<EngineHarness, string> = {
+  const models: Record<CliHarness, string> = {
     "claude-code": values["claude-model"],
     pi:
       scenario.piModelId === undefined ? piModel : piModelId({ provider, id: scenario.piModelId }),

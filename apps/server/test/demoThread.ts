@@ -64,7 +64,16 @@ import {
 import { decodeMaterial, requestToName, syntheticTour } from "./fakeAgentRunners"
 import type { demoControls } from "./demoControls"
 import { instructedTask, lastUserWords, replyTo, startFakeAnthropic } from "./fakeAnthropic"
-import { fakeCodexEnvironment, startFakeCodexModel } from "./fakeCodexModel"
+import {
+  type CodexAnswer,
+  type CodexRequest,
+  codexTool,
+  fakeCodexEnvironment,
+  lastWordsIn,
+  startFakeCodexModel,
+  toolOutputs,
+  wordsIn,
+} from "./fakeCodexModel"
 import { globalChatReply, isGlobalChat } from "./fakeGlobalChat"
 import {
   type FakeModelDelta,
@@ -301,6 +310,41 @@ const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | u
       },
     },
   ]
+}
+
+const codexTaskReply = (request: CodexRequest): CodexAnswer | undefined => {
+  const asked = lastWordsIn(request)
+
+  if (!asked.startsWith("PR material")) return undefined
+
+  const guidance = wordsIn(request, "developer")
+  const result = toolOutputs(request).at(-1)
+
+  const read = result?.match(/(?<=^\d+\t).*/gm)?.join("\n") ?? result
+
+  if (guidance.includes(askInstructions)) {
+    const { line } = decodeMaterial(asked)
+
+    if (line === undefined) return { text: "Missing diff line." }
+
+    const reply = askReply(line, read)
+
+    return reply.read
+      ? codexTool("read_file", reply.read)
+      : { text: JSON.stringify({ answer: reply.answer }) }
+  }
+
+  if (guidance.includes(tourInstructions)) {
+    const reply = tourReply(asked, read)
+
+    return reply.read === undefined
+      ? { text: reply.error ?? reply.text }
+      : codexTool("read_file", { path: reply.read, offset: null, limit: null })
+  }
+
+  return result === undefined
+    ? codexTool(SUBMIT_REVIEW_TOOL, syntheticReview(asked))
+    : { text: "Handed in the Agent review." }
 }
 
 export interface DemoShowcase {
@@ -601,7 +645,7 @@ export const startDemoProviders = Effect.fnUntraced(function* (
   nameFor?: (prompt: string) => ThreadNameAnswer | undefined,
 ) {
   const claude = yield* startDemoClaude(join(demo, "claude"), showcase, waitForReplies, nameFor)
-  const codexUrl = yield* startFakeCodexModel(waitForReplies)
+  const codexUrl = yield* startFakeCodexModel(waitForReplies, codexTaskReply)
   const directory = join(demo, "pi")
   const scripted = scriptedReply(showcase)
 

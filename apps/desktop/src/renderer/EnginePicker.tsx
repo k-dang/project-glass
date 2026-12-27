@@ -1,4 +1,4 @@
-import { EngineHarness, type EngineSettings, localPlace } from "@glass/contracts"
+import { AgentHarness, type EngineSettings, localPlace } from "@glass/contracts"
 import { useAtomValue } from "@effect/atom-react"
 import { Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -18,7 +18,7 @@ export function EnginePicker(props: {
   const { harness, model, effort } = props.value
   const statuses = AsyncResult.value(useAtomValue(harnessStatusesAtom(localKey)))
 
-  const options = EngineHarness.literals.filter(
+  const options = AgentHarness.literals.filter(
     (offered) =>
       offered === harness || !Predicate.isTagged(Option.getOrUndefined(statuses)?.[offered], "Off"),
   )

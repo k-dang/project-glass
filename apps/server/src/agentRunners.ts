@@ -1,5 +1,5 @@
 import {
-  type EngineHarness,
+  type AgentHarness,
   type EngineSettings,
   harnessDefinitions,
   turnedOff,
@@ -9,7 +9,6 @@ import {
   Context,
   Effect,
   FileSystem,
-  type JsonSchema,
   Layer,
   Option,
   Predicate,
@@ -21,25 +20,20 @@ import { ChildProcessSpawner } from "effect/process"
 import { join } from "node:path"
 import { type AgentFailure, agentFailure, runnerFailureReason } from "./agentFailure"
 import { argumentLength, launchCommand } from "./processes"
-import { type AgentTools, claudeTaskFlags, isolatedPiResources, piTaskFlags } from "./agentTools"
+import { claudeTaskFlags, isolatedPiResources, piTaskFlags } from "./agentTools"
+import {
+  type AgentTask,
+  type PlacedTask,
+  type Invoke,
+  schemaText,
+  startFailure,
+  unusableFailure,
+  withSchema,
+} from "./agentTask"
+import { codexRunner } from "./codexRunner"
 import { parsePiModelId } from "./piModelId"
 import { SettingsStore } from "./SettingsStore"
 import { warn } from "./diagnosticLog"
-
-export interface AgentTask<A> {
-  readonly subject: string
-  readonly instructions: string
-  readonly prompt: string
-  readonly answer: Schema.Decoder<A>
-  readonly tools: AgentTools
-  readonly checkout: string
-}
-
-interface FileTask<A> extends Omit<AgentTask<A>, "instructions"> {
-  readonly instructionsFile: string
-}
-
-type Invoke = <A>(task: FileTask<A>) => Effect.Effect<A, AgentFailure>
 
 interface AgentRunner {
   readonly run: <A>(task: AgentTask<A>) => Effect.Effect<A, AgentFailure>
@@ -49,17 +43,7 @@ const claudeCodeName = harnessDefinitions["claude-code"].name
 
 const piName = harnessDefinitions.pi.name
 
-const answerSchema = (answer: Schema.Decoder<unknown>): JsonSchema.JsonSchema => {
-  const document = Schema.toJsonSchemaDocument(answer)
-
-  return { ...document.schema, $defs: document.definitions }
-}
-
 export const argumentLimit = 1000
-
-const schemaText = (task: FileTask<unknown>) => JSON.stringify(answerSchema(task.answer))
-
-const withSchema = (prompt: string, schema: string) => `${prompt}\n\nOutput JSON Schema:\n${schema}`
 
 const ClaudeEnvelope = Schema.Struct({
   is_error: Schema.optional(Schema.Boolean),
@@ -67,7 +51,12 @@ const ClaudeEnvelope = Schema.Struct({
   structured_output: Schema.optional(Schema.Unknown),
 })
 
-const claudeInvocation = <A>(command: string, engine: EngineSettings, task: FileTask<A>) => {
+const claudeInvocation = <A>(
+  command: string,
+  engine: EngineSettings,
+  task: PlacedTask<A>,
+  instructionsFile: string,
+) => {
   const schema = schemaText(task)
 
   const args = [
@@ -79,7 +68,7 @@ const claudeInvocation = <A>(command: string, engine: EngineSettings, task: File
     "--output-format",
     "json",
     "--append-system-prompt-file",
-    task.instructionsFile,
+    instructionsFile,
   ]
 
   return argumentLength(command, schema) < argumentLimit
@@ -97,28 +86,8 @@ const claudeInvocation = <A>(command: string, engine: EngineSettings, task: File
       }
 }
 
-const unusableFailure =
-  (name: string, subject: string, engine: EngineSettings) => (why: string, cause?: unknown) =>
-    warn(`${name} returned an unusable ${subject}: ${why}`, cause).pipe(
-      Effect.andThen(
-        Effect.fail(
-          agentFailure(
-            "unusable-output",
-            `${name} returned an unusable ${subject}. Try again.`,
-            engine,
-          ),
-        ),
-      ),
-    )
-
-const startFailure = (name: string) => (error: { readonly reason: unknown }) => {
-  const missing = Predicate.isTagged(error.reason, "NotFound")
-
-  return agentFailure(
-    missing ? "not-installed" : "not-ready",
-    missing ? `${name} is not installed.` : `${name} could not start. Check its installation.`,
-  )
-}
+const commandFailure = (name: string) => (error: { readonly reason: unknown }) =>
+  startFailure(name, Predicate.isTagged(error.reason, "NotFound"))
 
 const claudeFlags = ["--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"]
 
@@ -154,12 +123,32 @@ const runnerStrategies = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const fs = yield* FileSystem.FileSystem
 
+  const services = Context.make(ChildProcessSpawner.ChildProcessSpawner, spawner).pipe(
+    Context.add(FileSystem.FileSystem, fs),
+  )
+
   const workingDirectory = fs.makeTempDirectoryScoped({ prefix: "glass-agent-" }).pipe(
     Effect.tapError((cause) => warn("Couldn't make the agent's directory", cause)),
     Effect.mapError(() =>
       agentFailure("storage", "Couldn't prepare a directory for the agent. Try again."),
     ),
   )
+
+  const writeInstructions = Effect.fnUntraced(function* (
+    engine: EngineSettings,
+    { instructions, workingDirectory: directory }: PlacedTask<unknown>,
+  ) {
+    const { name } = harnessDefinitions[engine.harness]
+    const file = join(directory, "instructions.md")
+    yield* fs.writeFileString(file, instructions).pipe(
+      Effect.tapError((cause) => warn("Couldn't write the agent's instructions", cause)),
+      Effect.mapError(() =>
+        agentFailure("storage", `Couldn't prepare ${name}'s instructions. Try again.`, engine),
+      ),
+    )
+
+    return file
+  })
 
   const execute = Effect.fnUntraced(function* (
     command: string,
@@ -190,16 +179,22 @@ const runnerStrategies = Effect.gen(function* () {
   const decodeClaude = Schema.decodeUnknownEffect(Schema.fromJsonString(ClaudeEnvelope))
 
   const runClaudeCode = (engine: EngineSettings, command: string): Invoke =>
-    Effect.fn("runClaudeCode")(function* <A>(task: FileTask<A>) {
+    Effect.fn("runClaudeCode")(function* <A>(task: PlacedTask<A>) {
       const unusable = unusableFailure(claudeCodeName, task.subject, engine)
-      const invocation = claudeInvocation(command, engine, task)
+
+      const invocation = claudeInvocation(
+        command,
+        engine,
+        task,
+        yield* writeInstructions(engine, task),
+      )
 
       const result = yield* execute(
         command,
         invocation.args,
         task.checkout,
         invocation.prompt,
-      ).pipe(Effect.mapError(startFailure(claudeCodeName)))
+      ).pipe(Effect.mapError(commandFailure(claudeCodeName)))
 
       const envelope = Option.getOrNull(yield* decodeClaude(result.stdout).pipe(Effect.option))
 
@@ -245,7 +240,7 @@ const runnerStrategies = Effect.gen(function* () {
   )
 
   const runPiCli = (engine: EngineSettings, model: PiModel | null, piCommand: string): Invoke =>
-    Effect.fn("runPiCli")(function* <A>(task: FileTask<A>) {
+    Effect.fn("runPiCli")(function* <A>(task: PlacedTask<A>) {
       const failed = (reason: AgentFailure["reason"]) =>
         agentFailure(
           reason,
@@ -265,7 +260,7 @@ const runnerStrategies = Effect.gen(function* () {
           ...piModelFlags(model),
           ...optionalFlag("--thinking", engine.effort),
           "--append-system-prompt",
-          task.instructionsFile,
+          yield* writeInstructions(engine, task),
         ],
         task.checkout,
         withSchema(task.prompt, schemaText(task)),
@@ -329,7 +324,7 @@ const runnerStrategies = Effect.gen(function* () {
       piCommand,
       ["--offline", ...isolatedPiResources, "--list-models", ...search],
       cwd,
-    ).pipe(Effect.mapError(startFailure(piName)))
+    ).pipe(Effect.mapError(commandFailure(piName)))
 
     if (listed.code !== 0)
       return yield* agentFailure(
@@ -343,14 +338,15 @@ const runnerStrategies = Effect.gen(function* () {
   })
 
   const runners: Record<
-    EngineHarness,
+    AgentHarness,
     (engine: EngineSettings, command: string) => Effect.Effect<Invoke, AgentFailure, Scope.Scope>
   > = {
     "claude-code": (engine, command) => Effect.succeed(runClaudeCode(engine, command)),
     pi: piCliRunner,
+    codex: (engine, command) => codexRunner(engine, command).pipe(Effect.provideContext(services)),
   }
 
-  const turnedOn = (harness: EngineHarness) =>
+  const turnedOn = (harness: AgentHarness) =>
     settings.read().pipe(
       Effect.mapError(() =>
         agentFailure("not-ready", "Glass couldn't read its settings. Try again."),
@@ -362,19 +358,11 @@ const runnerStrategies = Effect.gen(function* () {
       ),
     )
 
-  const withInstructions = (engine: EngineSettings, invoke: Invoke): AgentRunner => ({
-    run: Effect.fnUntraced(function* <A>({ instructions, ...task }: AgentTask<A>) {
+  const inWorkingDirectory = (engine: EngineSettings, invoke: Invoke): AgentRunner => ({
+    run: Effect.fnUntraced(function* <A>(task: AgentTask<A>) {
       yield* turnedOn(engine.harness)
-      const name = harnessDefinitions[engine.harness].name
-      const instructionsFile = join(yield* workingDirectory, "instructions.md")
-      yield* fs.writeFileString(instructionsFile, instructions).pipe(
-        Effect.tapError((cause) => warn("Couldn't write the agent's instructions", cause)),
-        Effect.mapError(() =>
-          agentFailure("storage", `Couldn't prepare ${name}'s instructions. Try again.`, engine),
-        ),
-      )
 
-      return yield* invoke({ ...task, instructionsFile })
+      return yield* invoke({ ...task, workingDirectory: yield* workingDirectory })
     }, Effect.scoped),
   })
 
@@ -382,7 +370,7 @@ const runnerStrategies = Effect.gen(function* () {
     turnedOn(engine.harness).pipe(
       Effect.flatMap(({ command }) => runners[engine.harness](engine, command)),
       Effect.scoped,
-      Effect.map((invoke) => withInstructions(engine, invoke)),
+      Effect.map((invoke) => inWorkingDirectory(engine, invoke)),
       Effect.timeoutOrElse({
         duration: "30 seconds",
         orElse: () =>

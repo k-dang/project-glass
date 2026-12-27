@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { type EngineHarness, PullRequestRef, Revision, type TourState } from "@glass/contracts"
+import { type AgentHarness, PullRequestRef, Revision, type TourState } from "@glass/contracts"
 import { Array as Arr, Effect, Fiber, Schema, Stream } from "effect"
 import { scriptedCheckouts } from "../test/scriptedCheckouts"
 import { startFakeGitHub } from "../test/fakeGitHub"
@@ -78,7 +78,7 @@ const fixture = Effect.fnUntraced(function* (settings: Partial<ScriptedSettings>
       return yield* until(restarted.client.WatchTour({ pullRequest: ref }))
     }),
     write: client.WriteTour({ pullRequest: ref, revision }),
-    useHarness: (harness: EngineHarness) =>
+    useHarness: (harness: AgentHarness) =>
       client.SetEngineSettings({
         feature: "tours",
         engineSettings: { harness, model: null, effort: null },

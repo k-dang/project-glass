@@ -1,7 +1,7 @@
 import {
   defaultReviewPrompt,
+  type AgentHarness,
   type EngineFeature,
-  type EngineHarness,
   EngineSettings,
   FollowedRepository,
   harnessDefinitions,
@@ -36,7 +36,7 @@ const sameHarnesses = Schema.toEquivalence(HarnessSettings)
 const holdingSettings = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.andThen(settingsLock.held, effect)
 
-const savedEngine = (harness: EngineHarness) =>
+const savedEngine = (harness: AgentHarness) =>
   EngineSettings.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed({ harness, model: null, effort: null })),
   )

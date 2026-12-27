@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import {
   AgentReviewTurn,
-  type EngineHarness,
+  type AgentHarness,
   type AgentReviewState,
   applyTranscriptUpdate,
   defaultReviewPrompt,
@@ -72,7 +72,7 @@ const fixture = Effect.fnUntraced(function* ({
   harness = "pi",
 }: {
   readonly script?: ReviewScript
-  readonly harness?: EngineHarness
+  readonly harness?: AgentHarness
 } = {}) {
   const github = yield* startFakeGitHub()
   const home = yield* isolatedHome

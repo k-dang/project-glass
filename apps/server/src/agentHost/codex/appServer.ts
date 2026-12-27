@@ -12,6 +12,7 @@ import {
 } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { launchCommand } from "../../processes"
+import type { ToolReply } from "../hostTool"
 import { lineFramer } from "../lineFramer"
 import {
   Notification,
@@ -46,11 +47,32 @@ export type ServerRequestHandlers = {
   ) => Effect.Effect<ServerRequestResults[M]>
 }
 
+const toolAnswer = ({ accepted, text }: ToolReply): ServerRequestResults["item/tool/call"] => ({
+  contentItems: [{ type: "inputText", text }],
+  success: accepted,
+})
+
+export interface ServedTool {
+  readonly name: string
+  readonly description: string
+  readonly parameters: object
+  readonly reply: (given: Schema.Json) => Effect.Effect<ToolReply>
+}
+
+export const answerToolCalls =
+  (tools: ReadonlyArray<ServedTool>): ServerRequestHandlers["item/tool/call"] =>
+  ({ tool, arguments: given }) =>
+    (
+      tools.find(({ name }) => name === tool)?.reply(given) ??
+      Effect.succeed({ accepted: false, text: `There is no tool ${tool}.` })
+    ).pipe(Effect.map(toolAnswer))
+
 export const refuseAll: ServerRequestHandlers = {
   "item/commandExecution/requestApproval": () => Effect.succeed({ decision: "cancel" }),
   "item/fileChange/requestApproval": () => Effect.succeed({ decision: "cancel" }),
   "item/permissions/requestApproval": () => Effect.succeed({ permissions: {}, scope: "turn" }),
   "item/tool/requestUserInput": () => Effect.succeed({ answers: {} }),
+  "item/tool/call": answerToolCalls([]),
 }
 
 export interface CodexAppServerOptions {
@@ -172,6 +194,8 @@ export const startCodexAppServer = Effect.fnUntraced(function* (options: CodexAp
       case "item/fileChange/requestApproval":
         return options.answer[request.method](request.params)
       case "item/permissions/requestApproval":
+        return options.answer[request.method](request.params)
+      case "item/tool/call":
         return options.answer[request.method](request.params)
       default:
         return options.answer[request.method](request.params)
