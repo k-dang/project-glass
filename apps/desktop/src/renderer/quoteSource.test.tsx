@@ -27,7 +27,7 @@ const turn = (id: string, text: string): Turn => ({
   parts: [TextPart.make({ text })],
 })
 
-it("loads a quote's Turn again when the live transcript drops it just after the reveal", async () => {
+it("loads a quote's Turn again when the live transcript drops it just after the reveal, and tries once more on another click", async () => {
   const highlights = new Map<string, unknown>()
   vi.stubGlobal("Highlight", Array)
   vi.stubGlobal("CSS", { highlights, escape: (text: string) => text })
@@ -48,14 +48,16 @@ it("loads a quote's Turn again when the live transcript drops it just after the 
     </RegistryContext>
   )
 
-  registry.set(soughtQuoteAtom("agent-1"), {
+  const quote = {
     threadId: "agent-1",
     turnId: "turn-1",
     before: "",
     text: "2 s",
     after: "",
     comment: "",
-  })
+  }
+
+  registry.set(soughtQuoteAtom("agent-1"), quote)
 
   const [first, second] = [turn("turn-1", "Retries wait 2 s."), turn("turn-2", "Done.")]
   const { rerender } = render(transcript([first, second], 0))
@@ -64,4 +66,7 @@ it("loads a quote's Turn again when the live transcript drops it just after the 
 
   rerender(transcript([second], 1))
   await waitFor(() => expect(onShowEarlier).toHaveBeenCalledWith("turn-2"))
+
+  registry.set(soughtQuoteAtom("agent-1"), { ...quote })
+  await waitFor(() => expect(onShowEarlier).toHaveBeenCalledTimes(2))
 })

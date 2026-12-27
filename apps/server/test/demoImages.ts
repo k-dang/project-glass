@@ -1,3 +1,4 @@
+import type { Image } from "@glass/contracts"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
@@ -13,3 +14,8 @@ export const demoImagePath = (file: string) =>
 
 export const readDemoImage = (name: keyof typeof demoImages) =>
   readFileSync(demoImagePath(demoImages[name]))
+
+export const demoSketch = (): Image => ({
+  mediaType: "image/png",
+  data: readDemoImage("sketch").toString("base64"),
+})

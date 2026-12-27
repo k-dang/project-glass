@@ -674,9 +674,7 @@ function ChapterCard(props: {
       ) : (
         <>
           <aside
-            className={cn(
-              "max-h-(--tour-card-height) min-w-0 overflow-y-auto px-5 py-5.5 [scrollbar-width:thin] @max-[850px]/tour:p-4 @max-[700px]/tour:max-h-75",
-            )}
+            className="max-h-(--tour-card-height) min-w-0 overflow-y-auto px-5 py-5.5 @max-[850px]/tour:p-4 @max-[700px]/tour:max-h-75"
             aria-label={`Chapter explanation: ${title}`}
           >
             <div className="flex items-start gap-2">
@@ -847,7 +845,7 @@ function ChapterFiles(props: {
   return (
     <nav
       ref={strip}
-      className="relative mb-3 flex shrink-0 gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]"
+      className="relative mb-3 flex shrink-0 gap-1 overflow-x-auto pb-1"
       aria-label={`Files in ${props.title}`}
     >
       {props.files.map(({ file }) => (

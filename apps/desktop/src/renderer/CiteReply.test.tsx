@@ -1,9 +1,17 @@
 // @vitest-environment happy-dom
-import { mentionLink, mentionsIn, TextPart, Thread, TurnDone } from "@glass/contracts"
+import {
+  fileMention,
+  mentionLink,
+  mentionsIn,
+  TextPart,
+  Thread,
+  toDoMention,
+  TurnDone,
+} from "@glass/contracts"
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect } from "effect"
 import { beforeEach, expect, it, vi } from "vite-plus/test"
-import { thread, threadFields, turnEvents } from "../../test/thread"
+import { otherThread, thread, threadFields, turnEvents } from "../../test/thread"
 import { seedThreads, seedTranscript } from "../../test/testBackend"
 import { mount } from "../../test/threadApp"
 
@@ -16,6 +24,8 @@ beforeEach(() => {
 
   return () => shown.mockRestore()
 })
+
+const messageBox = () => screen.getByRole("textbox", { name: "Message" })
 
 const selectTextOf = (element: Element) => {
   document.getSelection()?.selectAllChildren(element)
@@ -46,7 +56,7 @@ const openThread = async () => {
     user,
     sent,
     reply: await screen.findByText("Retries wait 2 s."),
-    box: screen.getByRole("textbox", { name: "Message" }),
+    box: messageBox(),
   }
 }
 
@@ -116,6 +126,44 @@ it("edits a quote's comment from its chip", async () => {
   expect(mentionsIn(sent[0]!)).toEqual([cited("Too long")])
 })
 
+it("copies chips as readable text, and pastes them into another Thread's message with a quote's comment and source", async () => {
+  const sent: Array<{ threadId: string; message: string }> = []
+
+  const { user } = mount({
+    seed: seedThreads([otherThread]),
+    handlers: {
+      SendMessage: ({ threadId, message }) =>
+        Effect.sync(() => void sent.push({ threadId, message })),
+    },
+  })
+
+  const toDo = toDoMention({ id: 3, title: "Ship docs" })
+  const message = `Is ${mentionLink(cited("Why 2 s?"))} in ${fileMention("src/a.ts")} for ${toDo}?`
+
+  const box = await screen.findByRole("textbox", { name: "Message" })
+  await user.click(box)
+  await user.paste(message)
+  await within(box).findByRole("link", { name: "Quote: Why 2 s?" })
+  await user.keyboard("{Control>}a{/Control}")
+
+  const clipboardData = new DataTransfer()
+  fireEvent.copy(box, { clipboardData })
+
+  expect(clipboardData.getData("text/plain")).toBe(
+    "Is “Retries wait 2 s.” (comment: Why 2 s?) in src/a.ts for Ship docs?",
+  )
+
+  await user.click(await screen.findByRole("link", { name: new RegExp(otherThread.name) }))
+  await waitFor(() => expect(messageBox().textContent).toBe(""))
+  const other = messageBox()
+  await user.click(other)
+  fireEvent.paste(other, { clipboardData })
+  await within(other).findByRole("link", { name: "Quote: Why 2 s?" })
+  await user.keyboard("{Enter}")
+
+  await waitFor(() => expect(sent).toEqual([{ threadId: otherThread.id, message }]))
+})
+
 it("says so when a quote's source is no longer in the Thread, and still shows the quote", async () => {
   const link = mentionLink({ ...cited(""), turnId: "gone" })
 
@@ -160,14 +208,13 @@ it("keeps a comment being written when the user presses outside, and drops it on
   expect(within(box).queryByRole("link")).toBeNull()
 })
 
-const sideChat = (used: boolean) =>
-  new Thread({
-    ...threadFields,
-    id: "side-1",
-    name: "Why wait?",
-    branch: null,
-    sideChat: { of: thread.id, used },
-  })
+const sideChat = new Thread({
+  ...threadFields,
+  id: "side-1",
+  name: "Why wait?",
+  branch: null,
+  sideChat: { of: thread.id, used: true },
+})
 
 it("asks about selected text in the open unused side chat, after what is typed there", async () => {
   const sent: Array<{ threadId: string; message: string }> = []
@@ -175,7 +222,7 @@ it("asks about selected text in the open unused side chat, after what is typed t
   const { user } = mount(
     {
       seed: Effect.all([
-        seedThreads([sideChat(false)]),
+        seedThreads([new Thread({ ...sideChat, sideChat: { of: thread.id, used: false } })]),
         seedTranscript(thread.id, turn("Build it", "Retries wait 2 s.")),
       ]),
       handlers: {
@@ -184,7 +231,7 @@ it("asks about selected text in the open unused side chat, after what is typed t
           Effect.sync(() => void sent.push({ threadId, message })),
       },
     },
-    "/threads/side-1",
+    `/threads/${sideChat.id}`,
   )
 
   const side = await screen.findByRole("textbox", { name: "Message the side chat" })
@@ -194,35 +241,42 @@ it("asks about selected text in the open unused side chat, after what is typed t
 
   await within(side).findByRole("link", { name: "Quote: Retries wait 2 s." })
   await waitFor(() => expect(document.activeElement).toBe(side))
-  expect(within(screen.getByRole("textbox", { name: "Message" })).queryByRole("link")).toBeNull()
+  expect(within(messageBox()).queryByRole("link")).toBeNull()
   expect(sent).toEqual([])
 
   await user.keyboard("why?{Enter}")
   await waitFor(() => expect(sent).toHaveLength(1))
-  expect(sent[0]?.threadId).toBe("side-1")
+  expect(sent[0]?.threadId).toBe(sideChat.id)
   expect(sent[0]?.message).toMatch(/^Explain \[Quote\]\S+ why\?$/)
   expect(mentionsIn(sent[0]!.message)).toEqual([cited("")])
 })
 
-it("cites a side chat's reply only in that side chat, and offers no side chat of its own", async () => {
+it("cites a side chat's reply only in that side chat, and its Thread's reply only in the Thread", async () => {
+  const sent: Array<{ threadId: string; message: string }> = []
+
   const { user } = mount(
     {
       seed: Effect.all([
-        seedThreads([sideChat(true)]),
+        seedThreads([sideChat]),
         seedTranscript(thread.id, turn("Build it", "Retries wait 2 s.")),
-        seedTranscript("side-1", turn("Why?", "Servers need a pause.", "side-turn")),
+        seedTranscript(sideChat.id, turn("Why?", "Servers need a pause.", "side-turn")),
       ]),
+      handlers: {
+        SendMessage: ({ threadId, message }) =>
+          Effect.sync(() => void sent.push({ threadId, message })),
+      },
     },
-    "/threads/side-1",
+    `/threads/${sideChat.id}`,
   )
 
-  const box = await screen.findByRole("textbox", { name: "Message" })
-  const side = await screen.findByRole("textbox", { name: "Message the side chat" })
+  const sideReply = await screen.findByText("Servers need a pause.")
+  const threadReply = await screen.findByText("Retries wait 2 s.")
+  const side = screen.getByRole("textbox", { name: "Message the side chat" })
+  const box = messageBox()
 
-  const reply = await screen.findByText("Servers need a pause.")
   await waitFor(() => expect(document.activeElement).toBe(side))
-  await user.click(reply)
-  selectTextOf(reply)
+  await user.click(sideReply)
+  selectTextOf(sideReply)
   const cite = await screen.findByRole("button", { name: "Cite" })
   expect(screen.queryByRole("button", { name: "Ask in side chat" })).toBeNull()
   await user.keyboard("{Tab}")
@@ -230,30 +284,41 @@ it("cites a side chat's reply only in that side chat, and offers no side chat of
   await user.keyboard("{Enter}")
   await user.type(await screen.findByRole("textbox", COMMENT), "{Enter}")
   await within(side).findByRole("link", { name: "Quote: Servers need a pause." })
+  await waitFor(() => expect(document.activeElement).toBe(side))
+  expect(within(box).queryByRole("link")).toBeNull()
 
-  selectTextOf(await screen.findByText("Retries wait 2 s."))
+  await user.click(threadReply)
+  selectTextOf(threadReply)
   await screen.findByRole("button", { name: "Ask in side chat" })
   await user.keyboard("{Control>}{Shift>}c{/Shift}{/Control}")
   await user.type(await screen.findByRole("textbox", COMMENT), "{Enter}")
   await within(box).findByRole("link", { name: "Quote: Retries wait 2 s." })
   expect(within(side).getAllByRole("link")).toHaveLength(1)
+
+  await user.click(side)
+  await user.keyboard("{Enter}")
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.threadId).toBe(sideChat.id)
+
+  expect(mentionsIn(sent[0]!.message)).toEqual([
+    { ...cited(""), threadId: sideChat.id, turnId: "side-turn", text: "Servers need a pause." },
+  ])
 })
 
-it("opens a side chat beside its Thread each time a quote of its reply is clicked", async () => {
+it("opens a side chat beside its Thread each time a quote from it is clicked, even one whose source is gone", async () => {
   const link = mentionLink({
     ...cited(""),
-    threadId: "side-1",
-    turnId: "side-turn",
+    threadId: sideChat.id,
+    turnId: "gone",
     text: "Servers need a pause.",
   })
 
   const { user } = mount({
     seed: Effect.all([
-      seedThreads([sideChat(true)]),
+      seedThreads([sideChat]),
       seedTranscript(thread.id, turn(`See ${link}`, "Retries wait 2 s.")),
-      seedTranscript("side-1", []),
+      seedTranscript(sideChat.id, turn("Why?", "Servers need a pause.", "side-turn")),
     ]),
-    handlers: { CloseSideChat: () => Effect.void },
   })
 
   const quote = await screen.findByRole("link", { name: "Quote: Servers need a pause." })

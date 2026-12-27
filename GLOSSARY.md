@@ -222,9 +222,10 @@ _Avoid_: Conversation, chat, bot, box
 **Side chat**:
 A second conversation with a Thread's agent, in a tab of that Thread's Side panel, for asking about the
 work without interrupting it. It starts from a copy of the Thread's conversation up to its last finished
-Turn, is told what a Turn still running has done so far, works in the same folder, and adds nothing to the Thread's own conversation. It isn't listed among Threads,
-has no Side chat, Report, Subscriptions or PRs of its own, and is removed with its Thread. While one
-waits on the user, its Thread shows as Waiting. Closing its tab keeps it, unless nothing was sent.
+Turn, is told what a Turn still running has done so far, works in the same folder, and adds nothing to
+the Thread's own conversation. It isn't listed among Threads, has no Side chat, Report, Subscriptions
+or PRs of its own, and is removed with its Thread. While one waits on the user, its Thread shows as
+Waiting. Closing its tab keeps it, unless nothing was sent.
 _Avoid_: Fork, subthread, branch, side Thread
 
 **Thread's PR**:
@@ -370,10 +371,10 @@ that reply is part of the message's Turn, set apart from the answer to the messa
 _Avoid_: Run, execution, exchange
 
 **Report**:
-A Thread's agent's own short statement of the work in its folder: what changed, the checks that
-matter and how it made them, with pictures it saved in its folder, and the gaps you might act on. It
-can end with a learning for the Lead that started the Thread. A Thread has at most one, replaced by
-the next and outdated once its branch moves on. The Thread shows it in a chip in its header.
+A Thread's agent's own short statement of the work in its folder: a headline of what changed with up
+to three details, the checks that matter and how it made them, with pictures it saved in its folder,
+and the gaps you might act on. Its last detail can be a learning for the Lead that started the Thread. A
+Thread has at most one, replaced by the next and outdated once its branch moves on. The Thread shows it in a chip in its header.
 The Lead's chat shows it as a result card when the Thread finishes, its Issue's page lays the latest one out as steps for you to
 decide on, and the Lead's Home lists results you haven't said look good. It is kept on this device
 and never published. A
@@ -430,7 +431,8 @@ and `localhost` in its Browser pane is its Sandbox, never this device.
 _Avoid_: Preview, webview, browser tab
 
 **Queued message**:
-A message sent while a Turn runs, waiting to start the next Turn.
+A message sent while a Turn runs, waiting to start the next Turn. The user can Steer it into the
+running Turn instead.
 
 **Mention**:
 A To-do or file the user points at from a message to a Thread by typing `@` and picking it.
