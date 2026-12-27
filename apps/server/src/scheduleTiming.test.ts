@@ -118,7 +118,7 @@ const schedulesFrom = Effect.fnUntraced(function* (now: string) {
     open,
     schedule,
     setTime: (iso: string) => timers.setTime(epoch(iso)),
-    pass: timers.adjust,
+    pass: (duration: Duration.Input) => timers.adjust(duration),
     sleepDevice: (input: Duration.Input) =>
       Effect.sync(() => {
         slept += Duration.toMillis(Duration.fromInputUnsafe(input))

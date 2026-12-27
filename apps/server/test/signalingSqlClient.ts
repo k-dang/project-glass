@@ -79,6 +79,7 @@ export const signaled = Effect.fnUntraced(function* (
   return Layer.effect(
     SqlClient.SqlClient,
     SqlClient.make({
+      driver: inner.driver,
       acquirer: Effect.map(inner.reserve, (connection) => watchWrites(connection, target, reached)),
       spanAttributes: [],
       compiler: Statement.makeCompilerSqlite(),

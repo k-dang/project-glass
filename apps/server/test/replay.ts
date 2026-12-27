@@ -1,4 +1,4 @@
-import { Effect, Option, Predicate, Schema, Sink, Stream } from "effect"
+import { Effect, Option, Predicate, Redacted, Schema, Sink, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { readFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
@@ -93,8 +93,15 @@ export const singleCommand = (command: ChildProcess.Command) =>
     ? Effect.succeed(command)
     : Effect.die(new Error("Recordings cover single commands only"))
 
-export const programArgs = (command: ChildProcess.StandardCommand) =>
-  command.command === process.execPath ? command.args.slice(1) : command.args
+export const programArgs = (command: ChildProcess.StandardCommand) => {
+  const args = command.args.map((arg) => {
+    if (Redacted.isRedacted(arg)) throw new Error("Recordings cover plain arguments only")
+
+    return arg
+  })
+
+  return command.command === process.execPath ? args.slice(1) : args
+}
 
 export const utf8 = () => {
   const decoder = new TextDecoder()
@@ -178,6 +185,7 @@ export const playedHandle = (played: {
     stderr: played.stderr ?? Stream.empty,
     all: Stream.die(new Error("Replays keep stdout and stderr apart")),
     exitCode: played.exitCode,
+    exitStatus: Effect.die(new Error("Replays give only an exit code")),
     isRunning: played.isRunning,
     kill: played.kill ?? (() => Effect.void),
     stdin: played.stdin ?? Sink.drain,

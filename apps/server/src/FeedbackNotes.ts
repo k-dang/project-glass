@@ -1,5 +1,5 @@
 import { ThreadError, FeedbackNote } from "@glass/contracts"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Array as Arr, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { warn } from "./diagnosticLog"
 
@@ -115,12 +115,12 @@ export class FeedbackNotes extends Context.Service<
           ),
         ),
         restore: Effect.fn("FeedbackNotes.restore")((owner, notes) =>
-          notes.length === 0
-            ? Effect.void
-            : sql`
-                INSERT INTO feedback_note ${sql.insert(notes.map((note) => row(owner, note)))}
+          Arr.isReadonlyArrayNonEmpty(notes)
+            ? sql`
+                INSERT INTO feedback_note ${sql.insert(Arr.map(notes, (note) => row(owner, note)))}
                 ON CONFLICT (owner, id) DO NOTHING
-              `.pipe(Effect.asVoid, guarded("restore")),
+              `.pipe(Effect.asVoid, guarded("restore"))
+            : Effect.void,
         ),
       })
     }),
