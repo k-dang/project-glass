@@ -20,7 +20,6 @@ export const fixedSettings = (harnesses: HarnessSettings) => {
     reviewPrompt: defaultReviewPrompt,
     harnesses,
     worktreesFolder: null,
-    pastWorktreesFolders: [],
   }
 
   return Layer.succeed(

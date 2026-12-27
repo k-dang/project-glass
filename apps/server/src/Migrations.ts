@@ -5,6 +5,7 @@ import subscriptionReplyAfter from "./migrations/0068_subscription_reply_after"
 import sideChats from "./migrations/0069_side_chats"
 import replyNotesToQuotes from "./migrations/0070_reply_notes_to_quotes"
 import threadsAloneSubscribe from "./migrations/0071_threads_alone_subscribe"
+import removedFolder from "./migrations/0072_removed_folder"
 
 const migrations = {
   "0066_baseline": baseline,
@@ -13,6 +14,7 @@ const migrations = {
   "0069_side_chats": sideChats,
   "0070_reply_notes_to_quotes": replyNotesToQuotes,
   "0071_threads_alone_subscribe": threadsAloneSubscribe,
+  "0072_removed_folder": removedFolder,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

@@ -1,13 +1,13 @@
 import { assert, it } from "@effect/vitest"
 import { FollowedRepository, localPlace, Thread } from "@glass/contracts"
 import { DateTime, Effect, FileSystem, Layer, Stream } from "effect"
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
-import { eventually } from "../test/eventually"
 import { isolatedHome } from "../test/harness"
 import { testConfig } from "../test/testConfig"
 import { wrappedFileSystem } from "../test/wrappedFileSystem"
+import { DatabaseLive } from "./Database"
 import { Git } from "./git"
 import { LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
@@ -42,6 +42,7 @@ const services = (home: string, moves: Array<readonly [string, string]>) =>
     Layer.provide(
       Layer.mock(LocalAgentHost)({ unhost: () => Effect.void, harnesses: Stream.never }),
     ),
+    Layer.provide(DatabaseLive),
     Layer.provide(testConfig({ GLASS_TOKEN: "unused", GLASS_HOME: home })),
     Layer.provideMerge(
       wrappedFileSystem((fs: FileSystem.FileSystem) => ({
@@ -78,7 +79,7 @@ const remove = Effect.fnUntraced(function* (id: string, folder: string) {
   yield* (yield* LocalPlacement).remove({ thread, folder, forReview: false })
 })
 
-it.live("makes each worktree in the folder chosen then, and removes it within that folder", () =>
+it.live("makes each worktree in the folder chosen then, and removes it beside where it was", () =>
   Effect.gen(function* () {
     const home = yield* isolatedHome
     const [first, second] = [join(home, "first"), join(home, "second")]
@@ -110,20 +111,12 @@ it.live("makes each worktree in the folder chosen then, and removes it within th
       yield* remove("b", inFirst)
       yield* remove("c", inSecond)
 
-      assert.deepStrictEqual(moves, [
-        [byDefault, join(dataDirectory, "removed", "a")],
-        [inFirst, join(first, ".glass-removed", "b")],
-        [inSecond, join(second, ".glass-removed", "c")],
-      ])
+      assert.deepStrictEqual(
+        moves.map(([from, to]) => [from, to.replace(/[0-9a-f]{8}$/, "")]),
+        [byDefault, inFirst, inSecond].map((folder) => [folder, `${folder}.removed-`]),
+      )
       assert.isTrue(existsSync(byDefaultAgain))
     }).pipe(Effect.provide(services(home, moves)))
-
-    const leftover = join(first, ".glass-removed", "b", "node_modules")
-    mkdirSync(leftover, { recursive: true })
-
-    yield* eventually(
-      Effect.sync(() => assert.deepStrictEqual(readdirSync(join(first, ".glass-removed")), [])),
-    ).pipe(Effect.provide(services(home, moves)))
   }),
 )
 

@@ -1,12 +1,10 @@
 import { InvalidWorktreesFolder } from "@glass/contracts"
 import { Effect } from "effect"
-import { mkdir, realpath } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
+import { mkdir, realpath, rmdir } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
 import { warn } from "./diagnosticLog"
-import { type SettingsStore, withWorktreesFolder } from "./SettingsStore"
-
-// WARNING: Glass deletes everything in this folder, so its name must never match a folder of the user's.
-export const removedIn = (worktreesFolder: string) => join(worktreesFolder, ".glass-removed")
+import { type SettingsStore } from "./SettingsStore"
 
 // WARNING: Node calls \folder absolute on Windows, though it lands on whichever drive Glass runs from.
 const isFullPath = (path: string) =>
@@ -19,7 +17,9 @@ export const usableWorktreesFolder = Effect.fnUntraced(function* (path: string) 
     })
 
   return yield* Effect.tryPromise(async () => {
-    await mkdir(removedIn(path), { recursive: true })
+    const probe = join(path, `.glass-${randomUUID()}`)
+    await mkdir(probe, { recursive: true })
+    await rmdir(probe)
 
     return await realpath(path)
   }).pipe(
@@ -38,7 +38,7 @@ export const chooseWorktreesFolder = Effect.fnUntraced(function* (
   folder: string | null,
 ) {
   const usable = folder === null ? null : yield* usableWorktreesFolder(folder)
-  const updated = yield* settings.update((current) => withWorktreesFolder(current, usable))
+  const updated = yield* settings.update((current) => ({ ...current, worktreesFolder: usable }))
 
   return updated.worktreesFolder
 })

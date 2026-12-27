@@ -8,8 +8,10 @@ import {
   Schedule,
   Scope,
 } from "effect"
+import { SqlClient } from "effect/sql"
+import { randomUUID } from "node:crypto"
 import { lstat, readdir } from "node:fs/promises"
-import { join } from "node:path"
+import { join, parse } from "node:path"
 import { warn } from "./diagnosticLog"
 import { removeFolder as removeWithRetries } from "./removeFolder"
 import { WriteLock } from "./writeLock"
@@ -47,33 +49,41 @@ const deleteFolder = Effect.fnUntraced(function* (folder: string) {
   yield* isFolder ? deleteTree(folder) : remove(folder)
 })
 
-const deleteRemoved = (path: string) =>
-  deleteFolder(path).pipe(Effect.catch((cause) => warn("Couldn't delete a removed folder", cause)))
+// WARNING: A folder on a disconnected drive looks deleted, so check for its drive before trusting that.
+const requireDrive = (fs: FileSystem.FileSystem, path: string) => fs.access(parse(path).root)
 
-export const folderRemover = Effect.fnUntraced(function* (leftovers: ReadonlyArray<string>) {
+export const folderRemover = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
+  const sql = yield* SqlClient.SqlClient
   const scope = yield* Scope.Scope
 
-  const deleteInBackground = (directory: string) =>
-    fs.readDirectory(directory).pipe(
-      Effect.orElseSucceed(Arr.empty<string>),
-      Effect.flatMap(
-        Effect.forEach((name) => deleteRemoved(join(directory, name)), {
-          concurrency: 1,
-          discard: true,
-        }),
-      ),
+  const deleteSaved = (path: string) =>
+    requireDrive(fs, path).pipe(
+      Effect.andThen(deleteFolder(path)),
+      Effect.andThen(sql`DELETE FROM removed_folder WHERE path = ${path}`),
+      Effect.catch((cause) => warn("Couldn't delete a removed folder", cause)),
+    )
+
+  const deleteInBackground = (paths: ReadonlyArray<string>) =>
+    Effect.forEach(paths, deleteSaved, { concurrency: 1, discard: true }).pipe(
       (deleting) => deletingLock.exclusive(deletingKey, deleting),
       Effect.forkIn(scope),
     )
 
-  yield* Effect.forEach(leftovers, deleteInBackground, { concurrency: 1, discard: true })
+  yield* sql<{ path: string }>`SELECT path FROM removed_folder`.pipe(
+    Effect.flatMap((saved) => deleteInBackground(saved.map(({ path }) => path))),
+    Effect.catch((cause) => warn("Couldn't read the removed folders", cause)),
+  )
 
-  return Effect.fnUntraced(function* (folder: string, directory: string, name: string) {
-    yield* fs.makeDirectory(directory, { recursive: true })
+  return Effect.fnUntraced(function* (folder: string) {
+    // WARNING: Each try needs its own path, or finishing an earlier try could drop the row this one relies on.
+    const removed = `${folder}.removed-${randomUUID().slice(0, 8)}`
+
+    yield* requireDrive(fs, folder)
+    yield* sql`INSERT INTO removed_folder (path) VALUES (${removed})`
 
     // WARNING: Windows refuses to move a folder a program is using, though it may still delete it.
-    yield* fs.rename(folder, join(directory, name)).pipe(
+    yield* fs.rename(folder, removed).pipe(
       Effect.retry({
         while: ({ reason }) => !Predicate.isTagged(reason, "NotFound"),
         schedule: Schedule.spaced("100 millis"),
@@ -82,6 +92,6 @@ export const folderRemover = Effect.fnUntraced(function* (leftovers: ReadonlyArr
       Effect.catch(() => deleteFolder(folder)),
     )
 
-    yield* deleteInBackground(directory)
+    yield* deleteInBackground([removed])
   })
 })

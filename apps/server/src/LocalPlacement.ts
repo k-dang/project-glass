@@ -14,7 +14,6 @@ import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { removeFolder } from "./removeFolder"
 import { folderRemover } from "./removedFolders"
 import { join } from "node:path"
-import { isInside } from "./agentHost/FolderFiles"
 import { addWorktree, baseRefOf, discardWorktree, gitFailure, pruneWorktrees } from "./checkoutGit"
 import { filesIn } from "./fileSearch"
 import { Git } from "./git"
@@ -22,10 +21,10 @@ import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts, workTreeOf } from "./LocalCheckouts"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
 import { ServerConfig } from "./ServerConfig"
-import { chosenWorktreesFolders, SettingsStore } from "./SettingsStore"
+import { SettingsStore } from "./SettingsStore"
 import { warn } from "./diagnosticLog"
 import { storedOr } from "./storedOr"
-import { removedIn, usableWorktreesFolder } from "./worktreesFolder"
+import { usableWorktreesFolder } from "./worktreesFolder"
 
 const worktreesOf = (repository: GitRepository) =>
   isOnGitHub(repository)
@@ -52,24 +51,7 @@ export class LocalPlacement extends Context.Service<
       const checkouts = yield* LocalCheckouts
       const host = yield* LocalAgentHost
       const settings = yield* SettingsStore
-      const removedByDefault = join(config.dataDirectory, "removed")
-
-      const chosenFolders = settings.read().pipe(
-        Effect.map(chosenWorktreesFolders),
-        Effect.orElseSucceed((): ReadonlyArray<string> => []),
-      )
-
-      const removeInBackground = yield* folderRemover([
-        removedByDefault,
-        ...(yield* chosenFolders).map(removedIn),
-      ])
-
-      // WARNING: Windows can't move a folder to another drive, so a removed one stays in the worktrees folder it was made in.
-      const removedFolderFor = (folder: string) =>
-        chosenFolders.pipe(
-          Effect.map((chosen) => chosen.find((root) => isInside(root, folder))),
-          Effect.map((root) => (root === undefined ? removedByDefault : removedIn(root))),
-        )
+      const removeInBackground = yield* folderRemover
 
       const newWorktreesFolder = Effect.gen(function* () {
         const { worktreesFolder } = yield* settings.read()
@@ -180,9 +162,7 @@ export class LocalPlacement extends Context.Service<
 
         const message = `Couldn't remove ${placed.thread.name}'s folder. Try again.`
 
-        const removedFolder = yield* removedFolderFor(placed.folder)
-
-        yield* removeInBackground(placed.folder, removedFolder, placed.thread.id).pipe(
+        yield* removeInBackground(placed.folder).pipe(
           Effect.tapError((cause) => warn("Couldn't remove the Thread's folder", cause)),
           Effect.mapError(() => new ThreadError({ message })),
         )
