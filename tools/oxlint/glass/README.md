@@ -1,7 +1,7 @@
 # Glass boundary and wait checks
 
 `pnpm check` runs `glass/architecture`, `glass/backend-restarts`, `glass/effect-concurrency`, `glass/effect-runners`,
-`glass/module-casing`, `glass/shared-buttons`, `glass/test-waits`, `glass/text-sizes`, and `glass/theme-colors` through the root
+`glass/group-has`, `glass/module-casing`, `glass/shared-buttons`, `glass/test-waits`, `glass/text-sizes`, and `glass/theme-colors` through the root
 Vite+/Oxlint configuration.
 
 ## Imports
@@ -153,6 +153,12 @@ so tests in the Node environment use `eventually`.
 `text-[0.8rem]`, with or without a variant prefix, in any string or template literal under
 `apps/desktop/src/renderer/`. Sizes come from the theme scale; a size the scale lacks becomes a
 `--text-*` token in `@theme inline` in `apps/desktop/src/renderer/styles.css`.
+
+## Group has
+
+[group-has.ts](group-has.ts) rejects Tailwind's `group-has-*` variants in any string or template literal
+under `apps/desktop/src/renderer/`. They compile to `:is(:where(.group):has(…) *)`, which makes
+Chromium restyle the whole page each time any element is inserted.
 
 ## Theme colors
 

@@ -9,7 +9,16 @@ import {
 import { cn } from "cn"
 import { Array as Arr, DateTime, Equivalence, Match, Predicate } from "effect"
 import { CircleCheck, CirclePause, CircleStop, CircleX, LoaderCircle, Unplug } from "lucide-react"
-import { memo, type ReactNode, use, useCallback, useLayoutEffect, useRef } from "react"
+import {
+  memo,
+  type ReactNode,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { Message, MessageContent, MessageGroup } from "@/components/ui/message"
 import {
@@ -66,6 +75,30 @@ import { SetupLine } from "./SetupLine"
 import { backendReachableAtom } from "./backend"
 import { type JustSent, placeJustSent } from "./sentMessages"
 
+const FIRST_ROWS = 3
+
+const FEW_ROWS = 10
+
+const useHasPainted = (ready: boolean) => {
+  const [painted, setPainted] = useState(false)
+
+  useEffect(() => {
+    if (!ready) return undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setPainted(true))
+    })
+
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
+  }, [ready])
+
+  return painted
+}
+
 export function Transcript(props: {
   turns: ReadonlyArray<Turn>
   earlierTurns: number
@@ -90,6 +123,9 @@ export function Transcript(props: {
   const chains = chainsOf(sentTurn === undefined ? props.turns : [...props.turns, sentTurn])
   const rows = transcriptRows(chains, props.lead, backgroundCalls, isShown)
   const sought = useAtomValue(soughtQuoteAtom(useThreadAtoms().composerKey))
+
+  const hasPainted = useHasPainted(rows.length > 0)
+  const showsAll = hasPainted || rows.length <= FEW_ROWS || sought !== null
 
   const soughtRow =
     sought && rows.find((row) => turnsOf(row).some(({ id }) => id === sought.turnId))
@@ -137,16 +173,18 @@ export function Transcript(props: {
               props.narrow ? "px-3.5" : "px-9",
             )}
           >
-            <MessageScrollerContent className={cn(threadColumn, "w-full min-w-0")}>
-              {props.above}
-              {props.earlierTurns > 0 && (
+            <MessageScrollerContent
+              className={cn(threadColumn, "w-full min-w-0", !showsAll && "justify-end")}
+            >
+              {showsAll && props.above}
+              {showsAll && props.earlierTurns > 0 && (
                 <div className="text-center">
                   <Button ref={showEarlierWhenSeen} variant="ghost" size="sm" onClick={showEarlier}>
                     Show earlier Turns
                   </Button>
                 </div>
               )}
-              {rows.map((row) => {
+              {(showsAll ? rows : rows.slice(-FIRST_ROWS)).map((row) => {
                 const latest = row === rows.at(-1)
                 const { id } = turnsOf(row)[0]
 

@@ -58,6 +58,10 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
   }),
 )
 
+export const hasLeadRequestsAtom = Atom.family((leadId: string) =>
+  Atom.map(leadRequestsAtom(leadId), ({ asks }) => asks.length > 0),
+)
+
 export type IssueGroup = "Needs you" | "Stalled" | "In progress" | "Done"
 
 export interface GroupedIssue {
