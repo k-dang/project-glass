@@ -72,25 +72,15 @@ describe("A Lead redirecting the Threads it started", () => {
     }),
   )
 
-  it.live("can't bring back a Settled Thread, which the user still can", () =>
+  it.live("sees which of its Threads are Settled", () =>
     Effect.gen(function* () {
-      const { f, fromLead, thread } = yield* leadWithAThread()
+      const { fromLead } = yield* leadWithAThread()
+      const before = yield* fromLead(glassCall("list_started_work", {}))
       yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
+      const after = yield* fromLead(glassCall("list_started_work", {}))
 
-      const sent = yield* fromLead(messaging(thread.id, "Greet in Spanish"))
-      const steered = yield* fromLead(steering(thread.id, "Greet in Spanish"))
-      const listed = yield* fromLead(glassCall("list_started_work", {}))
-
-      assert.include(sent.text, "This Thread is Settled")
-      assert.include(steered.text, "This Thread is Settled")
-      assert.include(listed.text, '"settled":true')
-      assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
-
-      yield* f.send(thread.id, "Greet in German")
-      yield* f.transcript(thread.id, settled(2))
-      const again = yield* fromLead(messaging(thread.id, "Greet in Spanish"))
-
-      assert.deepStrictEqual(again, done({ delivery: "started" }))
+      assert.include(before.text, '"settled":false')
+      assert.include(after.text, '"settled":true')
     }),
   )
 

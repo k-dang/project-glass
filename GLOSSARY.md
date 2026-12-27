@@ -254,7 +254,7 @@ which stops its Turn and background tasks and ends its Subscriptions, dropping a
 tell. A Thread that settles on its own hears only that a PR it follows merged or closed: each
 Subscription ends at its next Event, telling the Thread only that news. A Lead is never Settled.
 Glass lists it apart from the Threads still going, and it stops being Settled when the user writes
-to it again or brings it back. A Lead can't message a Settled Thread.
+to it again or brings it back.
 _Avoid_: Archived, done, finished, closed
 
 **Global chat**:
