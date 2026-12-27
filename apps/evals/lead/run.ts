@@ -104,6 +104,7 @@ const evalHash = hash(
     "cases.ts",
     "filingCases.ts",
     "learningCases.ts",
+    "bugCases.ts",
     "evidence.ts",
     "judge.ts",
     "runCase.ts",
