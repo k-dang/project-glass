@@ -43,6 +43,7 @@ import {
   RequestNotWaiting,
   RequestWaiting,
   SandboxProviderInfo,
+  AnswerIssueInput,
   SendThreadMessage,
   SentMessage,
   StartFreshRefused,
@@ -610,6 +611,10 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("SendMessage", {
     payload: SendThreadMessage,
+    error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),
+  }),
+  Rpc.make("AnswerIssue", {
+    payload: AnswerIssueInput,
     error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),
   }),
   Rpc.make("Steer", {
