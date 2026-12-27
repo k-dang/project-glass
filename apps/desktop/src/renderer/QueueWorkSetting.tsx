@@ -50,6 +50,7 @@ export function QueueWorkSetting(props: { feature: EngineFeature }) {
   return (
     <div className="flex flex-col gap-3">
       <SwitchSetting
+        key={enabled === null ? "loading" : "loaded"}
         label={label}
         description={description}
         checked={enabled ?? false}

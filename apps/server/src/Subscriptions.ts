@@ -54,6 +54,7 @@ const storedFields = {
   deliveredThrough: Schema.Int,
   updatesInARow: Schema.Int,
   afterMessage: Schema.NullOr(Schema.String),
+  replyAfter: Schema.NullOr(Schema.DateTimeUtcFromString),
   createdAt: Schema.DateTimeUtcFromString,
 }
 
@@ -105,6 +106,7 @@ interface Following {
   readonly note: string
   readonly since: DateTime.Utc
   readonly deliveredThrough?: number
+  readonly untilReply?: boolean
 }
 
 export const subscriptionOf = (state: SubscriptionState) => {
@@ -164,7 +166,8 @@ export class Subscriptions extends Context.Service<
       const columns = sql`
         id, subscriber, source, subject, subject_key AS subjectKey, kinds,
         note, delivered_through AS deliveredThrough, updates_in_a_row AS updatesInARow,
-        after_message AS afterMessage, due_after AS dueAfter, created_at AS createdAt
+        after_message AS afterMessage, due_after AS dueAfter, reply_after AS replyAfter,
+        created_at AS createdAt
       `
 
       const matching = (condition: Statement.Fragment) =>
@@ -219,7 +222,7 @@ export class Subscriptions extends Context.Service<
 
       const follow = Effect.fn("Subscriptions.follow")(function* (
         subscriber: string,
-        { subject, kinds, note, since, deliveredThrough }: Following,
+        { subject, kinds, note, since, deliveredThrough, untilReply = false }: Following,
       ) {
         const cursor =
           deliveredThrough ?? (yield* eventLog.latestIdAt(since).pipe(Effect.mapError(noEvents)))
@@ -234,9 +237,11 @@ export class Subscriptions extends Context.Service<
             kinds: encodeKinds(kinds),
             note,
             delivered_through: cursor,
+            reply_after: untilReply ? DateTime.formatIso(since) : null,
             created_at: DateTime.formatIso(since),
           })}
-          ON CONFLICT (subscriber, source, subject_key) DO NOTHING
+          ON CONFLICT (subscriber, source, subject_key)
+          DO UPDATE SET reply_after = excluded.reply_after WHERE excluded.reply_after IS NOT NULL
         `.pipe(stored("save a Subscription"))
 
         yield* wrote

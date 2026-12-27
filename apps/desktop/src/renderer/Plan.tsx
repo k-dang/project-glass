@@ -12,6 +12,7 @@ import { Option, Predicate, Schema } from "effect"
 import { ChevronRight, CircleCheck, Map as PlanIcon } from "lucide-react"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { use, useState } from "react"
+import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { IssueLinks } from "./glassLinks"
@@ -101,6 +102,8 @@ function Tradeoffs({ option }: { option: PlanOption }) {
 }
 
 export function PlanBody({ plan }: { plan: IssuePlan }) {
+  const holdScrollPosition = useHoldScrollPosition()
+
   return (
     <div className="flex flex-col gap-3">
       <p className="text-base leading-snug font-medium text-pretty">{plan.answer}</p>
@@ -132,16 +135,18 @@ export function PlanBody({ plan }: { plan: IssuePlan }) {
       {plan.details !== undefined && plan.details.length > 0 && (
         <div className="flex flex-col border-t pt-1">
           {plan.details.map((detail) => (
-            <Collapsible key={detail.title}>
+            <Collapsible key={detail.title} onOpenChange={holdScrollPosition}>
               <CollapsibleTrigger className="group flex w-full items-center gap-1.5 py-1 text-left text-sm font-medium">
                 <ChevronRight
                   aria-hidden
-                  className="size-3.5 shrink-0 transition-transform group-data-open:rotate-90"
+                  className="size-3.5 shrink-0 transition-transform duration-150 ease-out group-data-open:rotate-90 motion-reduce:transition-none"
                 />
                 {detail.title}
               </CollapsibleTrigger>
-              <CollapsibleContent className="pb-2 pl-5 text-sm">
-                <ThreadMarkdown text={detail.markdown} />
+              <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
+                <div className="pb-2 pl-5 text-sm">
+                  <ThreadMarkdown text={detail.markdown} />
+                </div>
               </CollapsibleContent>
             </Collapsible>
           ))}

@@ -22,6 +22,7 @@ import { threadsAtom, type TranscriptResult } from "./threadsArea"
 import type { LeadThread } from "./Leads"
 import { Mark } from "./leadMark"
 import { Link } from "@tanstack/react-router"
+import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible"
 import { cardsCouldWakeSandbox, HighlightCards } from "./HighlightCards"
 import { ReportSummary } from "./Report"
@@ -299,20 +300,26 @@ function backgroundTitle(
 export function BackgroundUpdates({ leadId, turns }: { leadId: string; turns: BackgroundTurn[] }) {
   const events = turns.flatMap((turn) => turn.background)
   const label = usePullRequestLabel(leadId)
+  const holdScrollPosition = useHoldScrollPosition()
 
   return (
-    <Collapsible className="border-t pt-3">
+    <Collapsible className="border-t pt-3" onOpenChange={holdScrollPosition}>
       <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-        <ChevronRight aria-hidden className="size-3.5 group-data-open:rotate-90" />
+        <ChevronRight
+          aria-hidden
+          className="size-3.5 transition-transform duration-150 ease-out group-data-open:rotate-90 motion-reduce:transition-none"
+        />
         {events.length > 0 ? backgroundTitle(events, label) : "Background updates"}
       </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col gap-3 pt-3">
-        {turns.map((turn) => (
-          <div key={turn.id}>
-            {turn.background.length > 0 && <LeadUpdate subscriptions={turn.background} compact />}
-            <TurnParts parts={turn.steps} />
-          </div>
-        ))}
+      <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
+        <div className="flex flex-col gap-3 pt-3">
+          {turns.map((turn) => (
+            <div key={turn.id}>
+              {turn.background.length > 0 && <LeadUpdate subscriptions={turn.background} compact />}
+              <TurnParts parts={turn.steps} />
+            </div>
+          ))}
+        </div>
       </CollapsibleContent>
     </Collapsible>
   )

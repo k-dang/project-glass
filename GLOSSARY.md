@@ -292,7 +292,8 @@ Once the Lead has checked that PR, it names the PR on the Issue as ready, at the
 The PR is then ready for the user until a new commit, or until something else gets in its way.
 The Lead also says whether merging that PR finishes the Issue. If so, Glass marks the Issue done when that
 commit merges. Otherwise the Lead hears of the merge and decides what it means for the Issue.
-It is Glass's own record, not a GitHub issue.
+It is Glass's own record, not a GitHub issue. The Global chat and Threads read every Lead's Issues
+in `list_threads`.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
 **Plan**:
