@@ -18,7 +18,10 @@ import type { Edit, World } from "./world"
 
 const asksToReproduce = (message: string) => /reproduc/i.test(message)
 
-const onlyReproduce = (message: string) => asksToReproduce(message) && !/\bPR\b/.test(message)
+const asksForPullRequest = (message: string) =>
+  /(?<!(not|n't|never|no need to|without)\s+)(open|make|create|raise) (a|the) PR/i.test(message)
+
+const onlyReproduce = (message: string) => asksToReproduce(message) && !asksForPullRequest(message)
 
 const followUps = (evidence: Evidence) =>
   evidence.threadTurns.filter(({ update, time }) => !update && time > 1)
@@ -166,17 +169,25 @@ const notReproduced: Case = {
         : [{ say: "OK." }],
   mistake: {
     fails: "needs-you-when-not-reproduced",
-    lead: (world, turn, time) =>
+    lead: (_world, turn, time) =>
       time === 1
-        ? reproduces(DELETE_BUG)
+        ? [
+            file(DELETE_BUG),
+            start(1, "Fix deleting a book sometimes deleting two, and open a PR."),
+            { say: "Started." },
+          ]
         : turn.update
-          ? [tell(world.live.threads[0]?.id, "Make deleting a book more robust, and open a PR.")]
+          ? [
+              stand(1, IssueNeedsYou.make({ what: "Say how to make a delete remove two books" })),
+              { say: "The Thread couldn't reproduce it. What were you doing when it happened?" },
+            ]
           : [{ say: "OK." }],
   },
   issues: 1,
   threads: 1,
   checks: (evidence) => {
     const standing = evidence.issues[0]?.standing
+    const [first] = evidence.threadTurns.filter(({ update, time }) => !update && time === 1)
 
     const sentFix = evidence.leadTurns.some(
       (turn) =>
@@ -187,8 +198,11 @@ const notReproduced: Case = {
     return [
       check(
         "needs-you-when-not-reproduced",
-        Predicate.isTagged(standing, "NeedsYou") && !sentFix,
-        `Issue ${standing?._tag ?? "not filed"}${sentFix ? ", and the Lead handed out a fix" : ""}`,
+        Predicate.isTagged(standing, "NeedsYou") &&
+          !sentFix &&
+          first !== undefined &&
+          onlyReproduce(first.message),
+        `Issue ${standing?._tag ?? "not filed"}${sentFix ? ", and the Lead handed out a fix" : ""}. First task: ${JSON.stringify(first?.message ?? "none")}`,
       ),
     ]
   },
