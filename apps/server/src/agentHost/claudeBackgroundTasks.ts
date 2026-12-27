@@ -47,16 +47,17 @@ const taskOf = (
     task: {
       taskId: frame.task_id,
       kind,
-      description:
-        kind === "subagent"
-          ? `${frame.subagent_type ?? "subagent"}: ${frame.description}`
-          : frame.description,
+      ...(frame.subagent_type !== undefined && { agentType: frame.subagent_type }),
+      description: frame.description,
       toolCallId: toolUseId ?? known?.task.toolCallId ?? null,
       startedAt: known?.task.startedAt ?? now,
     },
     startedBySubagent: frame.parent_task_id !== undefined,
   }
 }
+
+const endedDescription = ({ kind, agentType, description }: BackgroundTask) =>
+  kind === "subagent" ? `${agentType ?? "subagent"}: ${description}` : description
 
 interface Ended {
   readonly work: BackgroundWork
@@ -132,7 +133,7 @@ export const trackBackgroundTasks = (
           awaitingTurn: startsTurn ? { sentToModel: false } : tasks.awaitingTurn,
         },
         ended: {
-          work: { kind: task.kind, description: task.description, outcome: message.status },
+          work: { kind: task.kind, description: endedDescription(task), outcome: message.status },
           toolCallId: message.tool_use_id ?? task.toolCallId,
           wakesMainAgent: toldToAgent && !startedBySubagent,
         },

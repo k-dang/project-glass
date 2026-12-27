@@ -383,7 +383,8 @@ _Avoid_: Evidence, handover, summary
 
 **Agent status**:
 A short line about what a Thread's agent has going besides its Turn, such as a background
-subagent or command, which the user can stop from that line.
+subagent or command, which the user can stop from that line. Two or more of those fold into one line
+that counts and names them, and opens to show each.
 _Avoid_: Extension status, widget, banner
 
 **Artifact**:

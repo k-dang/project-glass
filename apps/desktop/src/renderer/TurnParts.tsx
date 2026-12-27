@@ -38,7 +38,7 @@ import {
   TraceTitle,
 } from "@/components/ui/trace"
 import { useWhenVisible } from "./useWhenVisible"
-import { plural } from "./plural"
+import { counted } from "./plural"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { PullRequestLink } from "./ThreadPullRequest"
 import { isLoopback } from "./browserAddress"
@@ -167,9 +167,6 @@ const groupParts = (
 
     return runs
   }, [])
-
-const counted = (count: number, noun: string, nouns?: string) =>
-  count === 0 ? null : plural(count, noun, nouns)
 
 const toolStatus = {
   running: { label: "Running", line: "running", standing: "running" },
