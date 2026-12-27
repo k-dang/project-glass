@@ -11,6 +11,7 @@ import {
   QueueError,
   referenceKey,
   Revision,
+  sameReference,
   type SettingsError,
 } from "@glass/contracts"
 import {
@@ -80,8 +81,6 @@ const missingProblem = new GitHubUnavailable({
   message: "GitHub no longer gives Glass this PR. It may be gone, or this Connection can't see it.",
 })
 
-const keyOf = (queued: QueuedPullRequest) => referenceKey(queued.pullRequest.ref)
-
 type Saved = Pick<LookedUpPullRequest, "id" | "summary" | "state"> & {
   readonly revision: Revision | null
 }
@@ -141,7 +140,7 @@ export class Queue extends Context.Service<
             base,
             head
           FROM queued_pull_request
-          ORDER BY queued_at, reference_key
+          ORDER BY queued_at, node_id
         `
 
         return (yield* decodeRows(rows)).map(
@@ -218,7 +217,6 @@ export class Queue extends Context.Service<
       ) {
         return yield* sql`
           INSERT INTO queued_pull_request ${sql.insert({
-            reference_key: referenceKey(summary.ref),
             node_id: id,
             queued_at: DateTime.formatIso(queuedAt),
             summary: yield* encodeSummary(summary),
@@ -228,7 +226,7 @@ export class Queue extends Context.Service<
             base: revision?.base ?? null,
             head: revision?.head ?? null,
           })}
-          ON CONFLICT DO NOTHING RETURNING reference_key
+          ON CONFLICT DO NOTHING RETURNING node_id
         `
       })
 
@@ -244,18 +242,17 @@ export class Queue extends Context.Service<
           : DateTime.max(current, DateTime.add(DateTime.makeUnsafe(row.last), { milliseconds: 1 }))
       })
 
-      const update = Effect.fnUntraced(function* (key: string, next: QueuedPullRequest) {
+      const update = Effect.fnUntraced(function* (next: QueuedPullRequest) {
         yield* sql`
           UPDATE queued_pull_request
           SET ${sql.update({
-            node_id: next.id,
             summary: yield* encodeSummary(next.pullRequest),
             state: next.state,
             missing: next.problem === null ? 0 : 1,
             base: next.revision?.base ?? null,
             head: next.revision?.head ?? null,
           })}
-          WHERE reference_key = ${key}
+          WHERE node_id = ${next.id}
         `
       })
 
@@ -266,7 +263,9 @@ export class Queue extends Context.Service<
               ...new Map(references.map((ref) => [referenceKey(ref), ref])).values(),
             ]
 
-            const queued = new Set((yield* read).map(keyOf))
+            const rows = yield* read
+            const queued = new Set(rows.map(({ pullRequest }) => referenceKey(pullRequest.ref)))
+            const queuedIds = new Set(rows.map(({ id }) => id))
             const alreadyQueued = requested.filter((ref) => queued.has(referenceKey(ref)))
             const unqueued = requested.filter((ref) => !queued.has(referenceKey(ref)))
             const found = unqueued.length === 0 ? [] : yield* github.queuedPullRequests(unqueued)
@@ -277,9 +276,9 @@ export class Queue extends Context.Service<
               const pullRequest = found[index] ?? null
 
               if (pullRequest === null) notFound.push(ref)
-              else if (queued.has(referenceKey(pullRequest.summary.ref))) alreadyQueued.push(ref)
+              else if (queuedIds.has(pullRequest.id)) alreadyQueued.push(ref)
               else {
-                queued.add(referenceKey(pullRequest.summary.ref))
+                queuedIds.add(pullRequest.id)
                 added.push(pullRequest)
               }
             }
@@ -345,12 +344,13 @@ export class Queue extends Context.Service<
           const updates: Array<ReturnType<typeof update>> = []
 
           const rows = before.map((queued, index) => {
-            const pr = found[index] ?? null
+            const underThisName = found[index] ?? null
+            const pr = underThisName?.id === queued.id ? underThisName : null
 
             const next = new QueuedPullRequest({
               queuedAt: queued.queuedAt,
               openedSinceQueued: queued.openedSinceQueued,
-              id: pr?.id ?? queued.id,
+              id: queued.id,
               pullRequest: pr?.summary ?? queued.pullRequest,
               state: pr?.state ?? queued.state,
               revision: pr?.revision ?? queued.revision,
@@ -358,7 +358,7 @@ export class Queue extends Context.Service<
             })
 
             if (sameRow(queued, next)) return queued
-            updates.push(update(keyOf(queued), next))
+            updates.push(update(next))
 
             return next
           })
@@ -438,6 +438,13 @@ export class Queue extends Context.Service<
           ),
         )
 
+      const queuedAs = (reference: PullRequestRef) =>
+        Effect.map(
+          read,
+          (rows): QueuedPullRequest | null =>
+            rows.find(({ pullRequest }) => sameReference(pullRequest.ref, reference)) ?? null,
+        )
+
       const remove = Effect.fn("Queue.remove")((reference: PullRequestRef) =>
         queueLock.step<
           QueuedPullRequest | null,
@@ -447,16 +454,12 @@ export class Queue extends Context.Service<
           never,
           QueueError
         >(queueKey, {
-          check: Effect.map(
-            read,
-            (rows): QueuedPullRequest | null =>
-              rows.find((queued) => keyOf(queued) === referenceKey(reference)) ?? null,
-          ),
+          check: queuedAs(reference),
           save: (removed) =>
             holdingQueue(
               removed === null
                 ? Effect.succeed(null)
-                : sql`DELETE FROM queued_pull_request WHERE reference_key = ${referenceKey(reference)}`.pipe(
+                : sql`DELETE FROM queued_pull_request WHERE node_id = ${removed.id}`.pipe(
                     saved("save the Queue"),
                     Effect.as(removed),
                   ),
@@ -503,13 +506,17 @@ export class Queue extends Context.Service<
       const opened = Effect.fn("Queue.opened")((reference: PullRequestRef) =>
         queueLock
           .step(queueKey, {
-            check: now,
-            save: (openedAt) =>
-              holdingQueue(sql`
-            UPDATE queued_pull_request SET opened_at = ${openedAt}
-            WHERE reference_key = ${referenceKey(reference)} AND opened_at IS NULL
-            RETURNING reference_key
-          `),
+            check: Effect.all({ queued: queuedAs(reference), openedAt: now }, { concurrency: 1 }),
+            save: ({ queued, openedAt }) =>
+              holdingQueue(
+                queued === null
+                  ? Effect.succeed([])
+                  : sql`
+                      UPDATE queued_pull_request SET opened_at = ${openedAt}
+                      WHERE node_id = ${queued.id} AND opened_at IS NULL
+                      RETURNING node_id
+                    `,
+              ),
             apply: (_, rows) => holdingQueue(rows.length === 0 ? Effect.void : changed),
           })
           .pipe(Effect.catch((cause) => warn("Couldn't mark a queued PR opened", cause))),
