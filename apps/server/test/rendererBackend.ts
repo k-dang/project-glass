@@ -315,7 +315,7 @@ export const seedSettledThreads = (threadIds: ReadonlyArray<string>, settledAt: 
 export const seedFailedRemoval = (threadId: string) =>
   Effect.flatMap(
     SqlClient.SqlClient,
-    (sql) => sql`UPDATE thread SET removing = 1, folder = ${"\0"} WHERE id = ${threadId}`,
+    (sql) => sql`UPDATE thread SET removing = 1, folder = ${"/\0"} WHERE id = ${threadId}`,
   )
 
 const encodeSandboxRecord = Schema.encodeSync(RecordJson)
