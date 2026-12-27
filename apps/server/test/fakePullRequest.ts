@@ -71,6 +71,7 @@ export interface FakeReview {
   readonly authorAssociation?: FakeAuthorAssociation
   readonly isBot?: boolean
   readonly state: FakeReviewState
+  readonly commit: string
   readonly bodyHtml: string
   readonly submittedAt: string
 }
@@ -446,10 +447,12 @@ export class FakePullRequest {
     readonly authorAssociation?: FakeAuthorAssociation
     readonly isBot?: boolean
     readonly state: FakeReviewState
+    readonly commit?: string
     readonly bodyHtml?: string
     readonly submittedAt?: string
   }): FakeReview {
     const added: FakeReview = {
+      commit: this.head.sha,
       bodyHtml: "",
       submittedAt: this.now(),
       ...review,

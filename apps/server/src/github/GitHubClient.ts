@@ -1222,7 +1222,7 @@ export class GitHubClient extends Context.Service<
             ? {
                 name: "AddPullRequestReview",
                 query: ADD_REVIEW_MUTATION,
-                variables: { pullRequestId, event, body },
+                variables: { pullRequestId, commitOID: revision.head, event, body },
               }
             : {
                 name: "SubmitPullRequestReview",

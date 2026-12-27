@@ -120,6 +120,34 @@ describe("Submitting a Review", () => {
     }),
   )
 
+  it.live("records an approval on the commit the user read when the author pushes meanwhile", () =>
+    Effect.gen(function* () {
+      const { github, client } = yield* startSignedInBackend
+      const pr = github.seedPullRequest({ base, head, changedFiles })
+
+      const { pullRequest, revision } = yield* client.LoadPullRequest({
+        pullRequest: new PullRequestRef(pr),
+      })
+
+      github.beforeNext("/graphql", () =>
+        github.beforeNext("/graphql", () => pr.push({ head: { sha: "h2", files: head.files } })),
+      )
+
+      yield* client.SubmitReview({
+        pullRequestId: pullRequest.id,
+        revision,
+        decision: "approve",
+        summary: "",
+      })
+
+      assert.strictEqual(pr.head.sha, "h2")
+      assert.deepStrictEqual(
+        pr.reviews.map(({ state, commit }) => ({ state, commit })),
+        [{ state: "APPROVED", commit: "h1" }],
+      )
+    }),
+  )
+
   it.live("keeps every Draft when GitHub refuses the Review, as on the user's own PR", () =>
     Effect.gen(function* () {
       const { github, client } = yield* startSignedInBackend
