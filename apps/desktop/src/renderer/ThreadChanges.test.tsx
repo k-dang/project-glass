@@ -12,7 +12,7 @@ import {
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event"
 import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
-import { afterEach, expect, it, vi } from "vite-plus/test"
+import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
 import { FeedbackNotes, threadNotes } from "../../../server/test/desktopTests"
 import { thread } from "../../test/thread"
 import { mount } from "../../test/threadApp"
@@ -444,6 +444,25 @@ it("does not read Changes while pinned Details are hidden, then shows them when 
   await user.click(screen.getByRole("button", { name: "Changes 1 line added, 1 line removed" }))
   const region = await screen.findByRole("tabpanel", { name: "Changes" })
   expect(await within(region).findByText("1 file changed")).toBeTruthy()
+})
+
+it("shows and hides the Details card without asking a popover to open", async () => {
+  fitDetailsCard()
+  mountThread()
+  const button = await screen.findByRole("button", { name: "Details", pressed: true })
+
+  const warn = vi.spyOn(console, "warn")
+  onTestFinished(() => warn.mockRestore())
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  onTestFinished(() => void vi.useRealTimers())
+
+  for (const pressed of ["false", "true"]) {
+    fireEvent.click(button)
+    expect(button.getAttribute("aria-pressed")).toBe(pressed)
+    act(() => void vi.advanceTimersByTime(1000))
+  }
+
+  expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/popover.*asked to open/))
 })
 
 it("moves focus from the Details card to its button when the card stops fitting", async () => {
