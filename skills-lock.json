@@ -28,10 +28,10 @@
     },
     "idiomatic-code": {
       "source": "k-dang/skills",
-      "commit": "8ab4076a0061b15990ae0e1ef542d0a1907990c1",
+      "commit": "43f7f6a002b53df61030d6e4aacb6224ac56b7a5",
       "sourceType": "github",
       "skillPath": "skills/eng/idiomatic-code/SKILL.md",
-      "computedHash": "3401de820b3b66b828117548d2a834125f40521e20497ea99c1eeaa5fe5f5a79"
+      "computedHash": "980321d3e1a5c09a42db1b4c67ae68baba96aaf2cf4be5d7f8365351fb2fbe35"
     },
     "improve-animations": {
       "source": "emilkowalski/skill",
