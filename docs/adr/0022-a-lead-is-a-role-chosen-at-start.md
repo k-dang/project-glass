@@ -26,9 +26,12 @@ for one piece of work. Glass reads the
 PRs of every repository a Thread works in, Followed or not, so their Issues move when those PRs do; the
 PR lists still show only Followed repositories.
 
-A Lead says where each Issue stands, and Glass derives nothing: no list of conditions for done, and
-no recorded ruling on a Thread's work. The one standing Glass sets is one the Lead decided ahead, described
-below. What "done" means is the Lead's judgement, stated in its own
+A Lead says where each Issue stands, and Glass derives nothing: no list of conditions for done, and no
+recorded ruling on a Thread's work. Glass sets a standing itself in only two cases: a merge the Lead said
+finishes the Issue, described below, and an answer. When the user answers an Issue from its card, Glass
+puts it back in progress once the Lead has the message, since waiting for the Lead's Turn to say so left
+the answered request on screen. The Lead asks again if it needs more, and an answer it drops leaves the
+Issue Stalled. What "done" means is the Lead's judgement, stated in its own
 words when it tells the user an Issue needs them. An Issue needs the user only for a decision or an
 answer. A PR that is ready to merge is neither, since it may still wait for other people's reviews: its
 Issue stays in progress, the Lead says in its reply that the PR is ready, and the user merges it from its
