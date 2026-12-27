@@ -5,6 +5,7 @@ import {
   isSettledHarness,
   listValues,
   localPlace,
+  plainMessage,
   repositoryKey,
   threadLists,
   workplaceOf,
@@ -77,7 +78,7 @@ const turnText = (turn: Turn) => {
     Match.valueTags(part, {
       Text: ({ text }) => text,
       Thinking: () => "",
-      Steer: ({ message }) => `Steered: ${message}`,
+      Steer: ({ message }) => `Steered: ${plainMessage(message)}`,
       ToolCall: ({ name, status }) => `[${name} · ${status}]`,
       Question: ({ questions, status }) =>
         `Question (${status}): ${questions.map((q) => q.question).join(" / ")}`,
@@ -92,7 +93,7 @@ const turnText = (turn: Turn) => {
   if (ending)
     lines.push(Predicate.isTagged(ending, "Failed") ? `Failed: ${ending.reason}` : ending._tag)
 
-  return [`> ${turn.message}`, ...lines].filter(Boolean).join("\n")
+  return [`> ${plainMessage(turn.message)}`, ...lines].filter(Boolean).join("\n")
 }
 
 const transcriptText = ({ turns, queued, earlierTurns }: Transcript) =>
@@ -100,7 +101,7 @@ const transcriptText = ({ turns, queued, earlierTurns }: Transcript) =>
     [
       ...(earlierTurns ? [`${earlierTurns} earlier Turns omitted.`] : []),
       ...turns.map(turnText),
-      ...queued.map(({ message }) => `Queued: ${message}`),
+      ...queued.map(({ message }) => `Queued: ${plainMessage(message)}`),
     ],
     "No messages yet.",
   )

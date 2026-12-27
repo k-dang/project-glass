@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { type FeedbackNote, TextPart, TurnDone } from "@glass/contracts"
+import { mentionLink, mentionsIn, TextPart, TurnDone } from "@glass/contracts"
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect } from "effect"
 import { beforeEach, expect, it, vi } from "vite-plus/test"
 import { thread, turnEvents } from "../../test/thread"
-import { recording, seedTranscript } from "../../test/testBackend"
+import { seedTranscript } from "../../test/testBackend"
 import { mount } from "../../test/threadApp"
 
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
@@ -22,54 +22,111 @@ const selectTextOf = (element: Element) => {
   fireEvent(document, new Event("selectionchange"))
 }
 
+const turn = (message: string, text: string) =>
+  turnEvents({
+    id: "turn-1",
+    message,
+    context: null,
+    sentAt,
+    parts: [TextPart.make({ text })],
+    ended: { at: sentAt, ending: TurnDone.make({}) },
+  })
+
 const openThread = async () => {
-  const saved: Array<{ note: FeedbackNote }> = []
-  const sent: Array<{ message: string; feedback: ReadonlyArray<string> }> = []
+  const sent: Array<string> = []
 
   const { user } = mount({
-    seed: seedTranscript(
-      thread.id,
-      turnEvents({
-        id: "turn-1",
-        message: "Build it",
-        images: [],
-        context: null,
-        feedback: [],
-        sentAt,
-        parts: [TextPart.make({ text: "Retries wait 2 s." })],
-        ended: { at: sentAt, ending: TurnDone.make({}) },
-      }),
-    ),
+    seed: seedTranscript(thread.id, turn("Build it", "Retries wait 2 s.")),
     handlers: {
-      SaveFeedbackNote: recording(saved),
-      SendMessage: ({ message, feedback }) =>
-        Effect.sync(() => void sent.push({ message, feedback })),
+      SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)),
     },
   })
 
-  return { user, saved, sent, reply: await screen.findByText("Retries wait 2 s.") }
+  return {
+    user,
+    sent,
+    reply: await screen.findByText("Retries wait 2 s."),
+    box: screen.getByRole("textbox", { name: "Message" }),
+  }
 }
 
-it("cites a reply's selected text by keyboard without a comment, and sends it with the next message", async () => {
-  const { user, saved, sent, reply } = await openThread()
+const cited = (comment: string) => ({
+  kind: "quote" as const,
+  threadId: thread.id,
+  turnId: "turn-1",
+  before: "",
+  text: "Retries wait 2 s.",
+  after: "",
+  comment,
+})
 
+const COMMENT = { name: "Comment on the quote" }
+
+it("puts a cited reply in the message by keyboard, and sends it with the text around it", async () => {
+  const { user, sent, reply, box } = await openThread()
+
+  await user.type(box, "Look at")
   selectTextOf(reply)
   const cite = await screen.findByRole("button", { name: "Cite" })
   await user.keyboard("{Tab}")
   expect(document.activeElement).toBe(cite)
   await user.keyboard("{Enter}")
 
-  await screen.findByRole("textbox", { name: "Comment on the cited text" })
-  await user.keyboard("{Control>}{Enter}{/Control}")
+  await user.type(
+    await screen.findByRole("textbox", COMMENT),
+    "Why{Shift>}{Enter}{/Shift}2 s?{Enter}",
+  )
 
-  const attached = await screen.findByRole("region", { name: "Feedback attached to this message" })
-  expect(within(attached).getByText("Retries wait 2 s.")).toBeTruthy()
-  expect(saved.map(({ note }) => note)).toMatchObject([{ excerpt: "Retries wait 2 s.", text: "" }])
+  await within(box).findByRole("link", { name: "Quote: Why 2 s?" })
+  await waitFor(() => expect(document.activeElement).toBe(box))
+  expect(sent).toEqual([])
 
-  const box = screen.getByRole("textbox", { name: "Message" })
+  await user.keyboard("{Enter}")
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatch(/^Look at \[Quote\]/)
+  expect(mentionsIn(sent[0]!)).toEqual([cited("Why\n2 s?")])
+  expect(within(box).queryByRole("link")).toBeNull()
+})
+
+it("saves the quote and sends the message with Ctrl+Enter", async () => {
+  const { user, sent, reply, box } = await openThread()
+
+  selectTextOf(reply)
+  await user.click(await screen.findByRole("button", { name: "Cite" }))
+  await user.type(await screen.findByRole("textbox", COMMENT), "{Control>}{Enter}{/Control}")
+
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(mentionsIn(sent[0]!)).toEqual([cited("")])
+  expect(within(box).queryByRole("link")).toBeNull()
+})
+
+it("edits a quote's comment from its chip", async () => {
+  const { user, sent, reply, box } = await openThread()
+
+  selectTextOf(reply)
+  await user.click(await screen.findByRole("button", { name: "Cite" }))
+  await user.type(await screen.findByRole("textbox", COMMENT), "{Enter}")
+  await user.click(await within(box).findByRole("button", { name: "Add a comment to this quote" }))
+  await user.type(await screen.findByRole("textbox", COMMENT), "Too long{Enter}")
+
+  await within(box).findByRole("link", { name: "Quote: Too long" })
   await waitFor(() => expect(document.activeElement).toBe(box))
   await user.keyboard("{Enter}")
-  await waitFor(() => expect(sent).toEqual([{ message: "", feedback: [saved[0]!.note.id] }]))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(mentionsIn(sent[0]!)).toEqual([cited("Too long")])
+})
+
+it("says so when a quote's source is no longer in the Thread, and still shows the quote", async () => {
+  const link = mentionLink({ ...cited(""), turnId: "gone" })
+
+  const { user } = mount({
+    seed: seedTranscript(thread.id, turn(`See ${link}`, "Got it.")),
+  })
+
+  const quote = await screen.findByRole("link", { name: "Quote: Retries wait 2 s." })
+  await user.click(quote)
+  await screen.findByText("The reply this quote came from is no longer in this Thread")
+  expect(quote.isConnected).toBe(true)
 })
 
 it("still hides the toolbar when the text scrolls out of view after it was copied", async () => {
@@ -86,19 +143,19 @@ it("still hides the toolbar when the text scrolls out of view after it was copie
 })
 
 it("keeps a comment being written when the user presses outside, and drops it on Escape", async () => {
-  const { user, saved, reply } = await openThread()
+  const { user, box, reply } = await openThread()
 
   selectTextOf(reply)
   await user.click(await screen.findByRole("button", { name: "Cite" }))
-  await user.type(screen.getByRole("textbox", { name: "Comment on the cited text" }), "Why 2 s?")
+  await user.type(screen.getByRole("textbox", { name: "Comment on the quote" }), "Why 2 s?")
   await user.click(document.body)
 
-  const comment = screen.getByRole("textbox", { name: "Comment on the cited text" })
+  const comment = screen.getByRole("textbox", { name: "Comment on the quote" })
   expect(comment).toHaveProperty("value", "Why 2 s?")
 
   await user.type(comment, "{Escape}")
   await waitFor(() =>
-    expect(screen.queryByRole("textbox", { name: "Comment on the cited text" })).toBeNull(),
+    expect(screen.queryByRole("textbox", { name: "Comment on the quote" })).toBeNull(),
   )
-  expect(saved).toEqual([])
+  expect(within(box).queryByRole("link")).toBeNull()
 })

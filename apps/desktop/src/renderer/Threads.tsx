@@ -75,6 +75,7 @@ import {
   workingOpenAtom,
 } from "./threadsArea"
 import { watchedNeedsYouAtom } from "./needsYou"
+import { readableText } from "./Mentions"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { ThreadPullRequestBadge, useThreadPullRequests } from "./ThreadPullRequest"
@@ -980,7 +981,9 @@ function StartingRow(props: { starting: StartingThread }) {
           Starting
         </span>
       </span>
-      <span className="truncate text-sm font-semibold text-muted-foreground">{input.message}</span>
+      <span className="truncate text-sm font-semibold text-muted-foreground">
+        {readableText(input.message)}
+      </span>
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <Origin baseBranch={isLocalFolder(input.checkout) ? null : input.checkout.baseBranch} />
         <AgentHarnessIcon harness={input.harness} className="size-3 shrink-0" />
