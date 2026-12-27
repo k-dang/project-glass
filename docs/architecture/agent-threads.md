@@ -32,9 +32,9 @@ The local host keeps unacknowledged events in `agent-host.json.db` beside its re
 host dies, Glass reads that outbox before cutting off unfinished Turns. Only events newer than
 each Thread's saved position for that host are applied. The transcript stays in `glass.db`.
 
-A host, local or in a Sandbox, keeps at most 64 Mi characters of events Glass hasn't acknowledged
-(`JournalBudget`). The Turn whose event passes that is stopped as failed, and everything it wrote up
-to there is kept.
+A host, local or in a Sandbox, has a budget of 64 Mi characters of events Glass hasn't acknowledged
+(`JournalBudget`). When an event takes the journal past it, the host stops that event's Turn as
+failed. The budget is not a cap: the host keeps that event and the Turn's ending too.
 
 When a Sandbox's host speaks another protocol, Glass saves that a replacement is under way before
 it ends the old host, so one that fails part-way is tried again, even after a relaunch. Calls to a
