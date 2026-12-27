@@ -549,7 +549,11 @@ export const PartView = memo(
   }) {
     return Match.value(props.part).pipe(
       Match.tagsExhaustive({
-        Text: ({ text }) => <ThreadMarkdown text={text} streaming={props.streaming === true} />,
+        Text: ({ text }) => (
+          <div data-agent-reply>
+            <ThreadMarkdown text={text} streaming={props.streaming === true} />
+          </div>
+        ),
         Steer: ({ message, images, context }) => (
           <UserMessage
             label={["Steered", sentFrom(context)].filter(Predicate.isString).join(" · ")}

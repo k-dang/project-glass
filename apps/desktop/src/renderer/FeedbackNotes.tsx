@@ -1,4 +1,4 @@
-import { type FeedbackNote, LineNote, PageNote, type PagePart } from "@glass/contracts"
+import { type FeedbackNote, LineNote, PageNote, type PagePart, ReplyNote } from "@glass/contracts"
 import { cn } from "cn"
 import { Match, Predicate } from "effect"
 import { History, MessageSquarePlus, PenLine, Trash2, X } from "lucide-react"
@@ -31,15 +31,18 @@ function Snippet(props: { code: string }) {
   )
 }
 
+type About = "code" | "page" | "reply"
+
 interface NoteView {
   readonly place: string
   readonly location: string
-  readonly about: "code" | "page"
+  readonly about: About
   readonly code: string | null
   readonly quote: string | null
 }
 
-const quoted = (text: string) => `“${text.length > 48 ? `${text.slice(0, 47).trimEnd()}…` : text}”`
+export const quoted = (text: string) =>
+  `“${text.length > 48 ? `${text.slice(0, 47).trimEnd()}…` : text}”`
 
 export const pagePartLabel = (part: PagePart) =>
   Match.valueTags(part, {
@@ -65,7 +68,26 @@ const viewOf = (note: FeedbackNote): NoteView =>
         quote: part.excerpt,
       }
     },
+    ReplyNote: ({ excerpt }): NoteView => ({
+      place: quoted(excerpt),
+      location: "Agent's reply",
+      about: "reply",
+      code: null,
+      quote: excerpt,
+    }),
   })
+
+function Quote(props: { text: string }) {
+  return (
+    <p className="line-clamp-3 border-l-2 pl-2 text-xs text-muted-foreground wrap-anywhere">
+      {props.text}
+    </p>
+  )
+}
+
+function NoteText(props: { text: string }) {
+  return props.text !== "" && <p className="whitespace-pre-wrap wrap-anywhere">{props.text}</p>
+}
 
 export function FeedbackNoteCard(props: {
   note: FeedbackNote
@@ -91,7 +113,9 @@ export function FeedbackNoteCard(props: {
 
   return (
     <article
-      aria-label={`Feedback on ${view.location}`}
+      aria-label={
+        view.about === "reply" ? `Citation of ${view.place}` : `Feedback on ${view.location}`
+      }
       className="flex flex-col gap-2 rounded-lg border bg-background p-3 font-sans text-sm"
     >
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -109,7 +133,8 @@ export function FeedbackNoteCard(props: {
         {props.snippet === "older" && <OlderVersion />}
       </div>
       {snippet !== null && <Snippet code={snippet} />}
-      <p className="whitespace-pre-wrap wrap-anywhere">{note.text}</p>
+      {view.about === "reply" && view.quote !== null && <Quote text={view.quote} />}
+      <NoteText text={note.text} />
       {problem !== null && (
         <ProblemAlert problem={problem} action={{ label: "Retry", run: () => void remove() }} />
       )}
@@ -138,6 +163,8 @@ export const withText = (note: FeedbackNote, text: string) =>
     LineNote: (line) => new LineNote({ ...line, text }),
     // oxlint-disable-next-line typescript/no-misused-spread -- The fields go straight back into PageNote.
     PageNote: (page) => new PageNote({ ...page, text }),
+    // oxlint-disable-next-line typescript/no-misused-spread -- The fields go straight back into ReplyNote.
+    ReplyNote: (reply) => new ReplyNote({ ...reply, text }),
   })
 
 export interface AttachedEdit {
@@ -224,19 +251,34 @@ function SentNote(props: { note: FeedbackNote }) {
     <li className="flex flex-col gap-1">
       <span className="text-xs text-muted-foreground">{location}</span>
       {code !== null && <Snippet code={code} />}
-      {quote !== null && (
-        <p className="line-clamp-3 border-l-2 pl-2 text-xs text-muted-foreground wrap-anywhere">
-          {quote}
-        </p>
-      )}
-      <p className="whitespace-pre-wrap wrap-anywhere">{props.note.text}</p>
+      {quote !== null && <Quote text={quote} />}
+      <NoteText text={props.note.text} />
     </li>
   )
 }
 
+const changeRequest = {
+  adding: "Add feedback",
+  editing: "Edit feedback",
+  placeholder: "What should the agent change here?",
+  add: "Add note",
+}
+
+const editorWords = {
+  code: { ...changeRequest, field: "Feedback on selected code" },
+  page: { ...changeRequest, field: "Feedback on the selected part of the page" },
+  reply: {
+    adding: "Cite reply",
+    editing: "Edit citation",
+    field: "Comment on the cited text",
+    placeholder: "Add an optional comment…",
+    add: "Cite",
+  },
+}
+
 export function FeedbackEditor(props: {
   place: string
-  about: "code" | "page"
+  about: About
   olderCode: string | null
   saved: boolean
   draft: string
@@ -247,10 +289,11 @@ export function FeedbackEditor(props: {
   const { olderCode, saved, draft } = props
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
-  const empty = draft.trim() === ""
+  const words = editorWords[props.about]
+  const incomplete = props.about !== "reply" && draft.trim() === ""
 
   const save = async () => {
-    if (empty || saving) return
+    if (incomplete || saving) return
 
     setSaving(true)
     const failed = await props.onSave(draft.trim())
@@ -268,9 +311,7 @@ export function FeedbackEditor(props: {
       }}
     >
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">
-          {saved ? "Edit feedback" : "Add feedback"}
-        </span>
+        <span className="font-medium text-foreground">{saved ? words.editing : words.adding}</span>
         <span className="min-w-0 truncate">{props.place}</span>
         {olderCode !== null && <OlderVersion />}
       </div>
@@ -278,12 +319,8 @@ export function FeedbackEditor(props: {
       <Textarea
         value={draft}
         ref={focusOnMount}
-        aria-label={
-          props.about === "code"
-            ? "Feedback on selected code"
-            : "Feedback on the selected part of the page"
-        }
-        placeholder="What should the agent change here?"
+        aria-label={words.field}
+        placeholder={words.placeholder}
         className="bg-background"
         onChange={(event) => props.onDraftChange(event.target.value)}
         onKeyDown={(event) => {
@@ -304,8 +341,8 @@ export function FeedbackEditor(props: {
         <Button type="button" variant="ghost" size="sm" onClick={props.onCancel}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={empty || saving}>
-          {saved ? "Save changes" : "Add note"}
+        <Button type="submit" size="sm" disabled={incomplete || saving}>
+          {saved ? "Save changes" : words.add}
         </Button>
       </div>
     </form>

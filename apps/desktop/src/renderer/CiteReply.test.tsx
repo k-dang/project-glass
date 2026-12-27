@@ -1,0 +1,91 @@
+// @vitest-environment happy-dom
+import { type FeedbackNote, TextPart, TurnDone } from "@glass/contracts"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { DateTime, Effect } from "effect"
+import { beforeEach, expect, it, vi } from "vite-plus/test"
+import { thread, turnEvents } from "../../test/thread"
+import { recording, seedTranscript } from "../../test/testBackend"
+import { mount } from "../../test/threadApp"
+
+const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
+
+beforeEach(() => {
+  const shown = vi
+    .spyOn(Range.prototype, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, -1, 10, 2))
+
+  return () => shown.mockRestore()
+})
+
+const selectTextOf = (element: Element) => {
+  document.getSelection()?.selectAllChildren(element)
+  fireEvent(document, new Event("selectionchange"))
+}
+
+const openThread = async () => {
+  const saved: Array<{ note: FeedbackNote }> = []
+  const sent: Array<{ message: string; feedback: ReadonlyArray<string> }> = []
+
+  const { user } = mount({
+    seed: seedTranscript(
+      thread.id,
+      turnEvents({
+        id: "turn-1",
+        message: "Build it",
+        images: [],
+        context: null,
+        feedback: [],
+        sentAt,
+        parts: [TextPart.make({ text: "Retries wait 2 s." })],
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+      }),
+    ),
+    handlers: {
+      SaveFeedbackNote: recording(saved),
+      SendMessage: ({ message, feedback }) =>
+        Effect.sync(() => void sent.push({ message, feedback })),
+    },
+  })
+
+  return { user, saved, sent, reply: await screen.findByText("Retries wait 2 s.") }
+}
+
+it("cites a reply's selected text by keyboard without a comment, and sends it with the next message", async () => {
+  const { user, saved, sent, reply } = await openThread()
+
+  selectTextOf(reply)
+  const cite = await screen.findByRole("button", { name: "Cite" })
+  await user.keyboard("{Tab}")
+  expect(document.activeElement).toBe(cite)
+  await user.keyboard("{Enter}")
+
+  await screen.findByRole("textbox", { name: "Comment on the cited text" })
+  await user.keyboard("{Control>}{Enter}{/Control}")
+
+  const attached = await screen.findByRole("region", { name: "Feedback attached to this message" })
+  expect(within(attached).getByText("Retries wait 2 s.")).toBeTruthy()
+  expect(saved.map(({ note }) => note)).toMatchObject([{ excerpt: "Retries wait 2 s.", text: "" }])
+
+  const box = screen.getByRole("textbox", { name: "Message" })
+  await waitFor(() => expect(document.activeElement).toBe(box))
+  await user.keyboard("{Enter}")
+  await waitFor(() => expect(sent).toEqual([{ message: "", feedback: [saved[0]!.note.id] }]))
+})
+
+it("keeps a comment being written when the user presses outside, and drops it on Escape", async () => {
+  const { user, saved, reply } = await openThread()
+
+  selectTextOf(reply)
+  await user.click(await screen.findByRole("button", { name: "Cite" }))
+  await user.type(screen.getByRole("textbox", { name: "Comment on the cited text" }), "Why 2 s?")
+  await user.click(document.body)
+
+  const comment = screen.getByRole("textbox", { name: "Comment on the cited text" })
+  expect(comment).toHaveProperty("value", "Why 2 s?")
+
+  await user.type(comment, "{Escape}")
+  await waitFor(() =>
+    expect(screen.queryByRole("textbox", { name: "Comment on the cited text" })).toBeNull(),
+  )
+  expect(saved).toEqual([])
+})

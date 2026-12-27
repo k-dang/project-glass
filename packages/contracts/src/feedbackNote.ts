@@ -49,10 +49,18 @@ export class PageNote extends Schema.TaggedClass<PageNote>()("PageNote", {
   text: NoteText,
 }) {}
 
-export const FeedbackNote = Schema.Union([LineNote, PageNote])
+export class ReplyNote extends Schema.TaggedClass<ReplyNote>()("ReplyNote", {
+  id: Schema.String,
+  excerpt: Schema.String,
+  text: Schema.Trimmed,
+}) {}
+
+export const FeedbackNote = Schema.Union([LineNote, PageNote, ReplyNote])
 
 export type FeedbackNote = typeof FeedbackNote.Type
 
 export const isLineNote = Schema.is(LineNote)
 
 export const isPageNote = Schema.is(PageNote)
+
+export const isReplyNote = Schema.is(ReplyNote)
