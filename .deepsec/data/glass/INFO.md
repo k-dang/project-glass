@@ -32,11 +32,13 @@ or agent-written HTML trying to reach the backend secret, the user's GitHub toke
 on this device. Next is a compromised or hostile Sandbox host trying to act as another Thread or
 reach this device. Last is another local process trying to use the loopback ports without the secret.
 Agent reviews intentionally get an unconfined shell (accepted risk), so don't report that by itself.
+A Visualization can reach this device through DNS rebinding (accepted risk): main refuses names that
+resolve to this device or a private network, but Chromium resolves the name again to connect.
 
 ## Project-specific patterns to flag
 
 - A loopback HTTP/WS route, MCP route, or the Sandbox Browser pane tunnel (`sandboxTunnelHttp.ts`,
-  ADR 0023) that skips `OwnerAccess`, `RequireToken` or bearer authentication, or that trusts a
+  `tunnel.ts`) that skips `OwnerAccess`, `RequireToken` or bearer authentication, or that trusts a
   thread/session id from the request body.
 - A Glass tool letting a Sandbox Thread act on a local Thread or the Global chat, or a tool
   offered to a wider audience than it names (`mcp/toolAudience.ts`).

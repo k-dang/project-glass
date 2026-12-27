@@ -61,6 +61,21 @@ Only `writeLock.ts` can allocate arbitrary semaphores in server code. The rule a
 bindings for GitHub requests, PR prefetch, Local skill reads, background job slots and HostLink
 connections. Each binding name is allowed once per module.
 
+A write needs a `WriteLock` when it must stay in step with memory, or with a check made just before it. A single
+statement or transaction that depends on neither needs no lock, since SQLite already makes it atomic.
+
+`WriteLock.exclusive` is for reads and external work. The rule rejects an `INSERT`, `UPDATE`, `REPLACE` or `DELETE`
+written directly inside it. It can't see a write inside a helper, so a helper that writes guarded state should require
+`Held`, which only `save` and `apply` provide.
+
+`WriteLock.step` runs a write in phases, all under the lock:
+
+- `check` reads, refuses and calls hosts. Nothing is written yet, so it can be interrupted. If it couldn't, a host
+  that never answers would hang a shutdown.
+- `save` makes the one durable write, and `apply` updates memory and tells watchers. The two can't be interrupted,
+  so memory never lags what was saved.
+- `after` does slow follow-up work. If it fails, the save stays, because undoing it could fail too.
+
 ## Backend restarts
 
 [backend-restarts.ts](backend-restarts.ts) rejects a `startBackend` call from `apps/server/test/harness.ts`
@@ -78,7 +93,8 @@ stays valid; `startBackend` then makes its own.
 `effect/Effect`, local aliases and destructuring declarations are all caught. These run with an empty
 context, so their logs go to Effect's console logger instead of the JSON `lineLogger` in
 `apps/server/src/wideEvents.ts` and lose the unit's trace ID. The server's stdout is piped into
-`backend.log`, so they write the plain-text lines that ADR 0014 forbids. Use
+`backend.log`, so they write the plain-text lines that
+[the backend log](../../../docs/adr/0011-the-backend-log-is-one-line-per-unit-of-work.md) doesn't allow. Use
 `FiberSet.makeRuntime()` or `makeRuntimePromise()` inside a scope, or `Effect.runForkWith(context)`
 with a captured context; the `*With` runners are allowed.
 

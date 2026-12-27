@@ -1,0 +1,36 @@
+# Sources report Events, and Subscriptions deliver them
+
+**Decision.** A Source reports what happened as Events into one SQLite log. A Subscription keeps a cursor into
+that log and tells a Thread or the Global chat about its subject in an Update, sent once the subscriber is
+idle.
+
+**Why.** Each reaction used to have its own stream and its own delivery bookkeeping, and nothing said why a
+Thread had woken. With one log, delivery doesn't care where Events come from.
+
+## Rules
+
+- **An Event is told once, with two exceptions.** The cursor moves in the transaction that starts the Update's Turn.
+  Events are told again when the agent never got them, and when a Lead lost the Turn that told it, even if it had
+  started on them.
+- **Glass doesn't judge whether an Event still holds.** The agent reads what happened and decides.
+- **Updates give up after a few in a row** until the user writes, so agents can't wake each other forever.
+- **Glass doesn't follow every PR a Thread opens**, since each Update costs a Turn. The user or the agent asks.
+- **Only people with write access, and bots, count as review feedback**, since anyone can comment on a public
+  PR and an Update puts their words before an agent.
+- **A comment is the user's if none of the PR's agents had a Turn running when it was posted.** Agents post
+  through the user's account, so GitHub can't say.
+
+## Accepted costs
+
+- An Update can tell of something already undone, and something undone between two reads is never told.
+- A comment the user posts while one of the PR's agents works is never an Event.
+- An agent that isn't on the PR reads as the user when it comments there.
+
+## Rejected
+
+- **Delivering only what is still true**: a set time or a webhook can't say what holds now.
+- **A Turn or a Steer per Event**: a burst of Events becomes a burst of Turns, or cuts into the user's work.
+- **Waking everyone when checks pass**: a Turn only to say a PR is green. An agent can ask for it.
+- **Webhooks**: need a public address.
+- **A mark agents put in their comments**: one forgotten mark and an agent answers itself without end.
+- **Ignoring comments posted during any Turn**: drops much of what the user writes.
