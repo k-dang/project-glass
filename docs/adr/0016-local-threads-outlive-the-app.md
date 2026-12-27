@@ -11,10 +11,10 @@ waits for the user, except that an Update no host had yet is told again. A Lead 
 
 The host stops itself, rather than on a timer, once no backend follows its journal, no Turn is
 running, and a backend has acknowledged everything in the journal. A finished Turn awaiting
-delivery or a pending Permission request keeps its host until Glass opens again. Claude Code and
-pi can pick up a Thread from their own saved sessions on a new host. A host whose record is gone or names another
-host also stops once no backend follows its journal, so a host Glass forgot, or whose data
-directory was deleted, doesn't run until the device restarts.
+delivery or a pending Permission request keeps its host until Glass opens again. Claude Code, pi
+and Codex can pick up a Thread from their own saved sessions on a new host. A host whose record is
+gone or names another host also stops once no backend follows its journal, so a host Glass forgot,
+or whose data directory was deleted, doesn't run until the device restarts.
 
 The local host commits each numbered event to a private SQLite outbox before publishing it.
 Glass commits the transcript and each Thread's cursor together before acknowledging a batch.
