@@ -373,9 +373,7 @@ Owned(t) ==
     \/ t \in delivering \cup handing \cup replying
     \/ Carried(t)
 
-OrdinaryTurnsEnd == \A t \in Unfinished : Owned(t)
-
-StoppedTurnsEnd == \A t \in Turns : phase[t] = "stopping" => Owned(t)
+RunningTurnsEnd == \A t \in Unfinished : Owned(t)
 
 InterruptedNeverHandedOver == ~interruptedHanded
 

@@ -1,9 +1,9 @@
 {
   "SendIgnoresRunningTurn": "OneRunningTurn",
   "PartsWrittenAfterFailure": "NoPartsAfterFailure",
-  "RestartKeepsLostTurns": "OrdinaryTurnsEnd",
-  "IdleHostRefusalIgnored": "OrdinaryTurnsEnd",
-  "StoppedEndIgnored": "StoppedTurnsEnd",
+  "RestartKeepsLostTurns": "RunningTurnsEnd",
+  "IdleHostRefusalIgnored": "RunningTurnsEnd",
+  "StoppedEndIgnored": "RunningTurnsEnd",
   "RestartInterruptsHandedTurns": "InterruptedNeverHandedOver",
   "RestartKeepsSentTurns": "SentTurnsGetDelivered",
   "TurnedAwayLooksFailed": "TurnedAwaySaysSo",

@@ -248,15 +248,9 @@ export class ThreadTurns extends Context.Service<
         }
       })
 
-      const failTurn = (threadId: string, turnId: string, reason: string) =>
-        transcripts.advance(threadId, turnId, { type: "refused", reason }).pipe(
-          Effect.catch((cause) => warn("Couldn't fail an undelivered Turn", cause)),
-          Effect.as("failed" as const satisfies Delivery),
-        )
-
-      const settleUndelivered = (thread: ClaimedThread, turnId: string, event: TurnEvent) =>
+      const settleUndelivered = (threadId: string, turnId: string, event: TurnEvent) =>
         Effect.gen(function* () {
-          const change = yield* transcripts.advance(thread.id, turnId, event)
+          const change = yield* transcripts.advance(threadId, turnId, event)
 
           return change === null || change.before.phase === "ended"
             ? ("superseded" as const satisfies Delivery)
@@ -291,7 +285,7 @@ export class ThreadTurns extends Context.Service<
             threadId,
             Effect.gen(function* () {
               if (started !== "accepted")
-                return yield* settleUndelivered(thread, turnId, startFailure(started)).pipe(
+                return yield* settleUndelivered(threadId, turnId, startFailure(started)).pipe(
                   Effect.tap(() => stopOn(client, threadId, turnId)),
                 )
 
@@ -307,7 +301,7 @@ export class ThreadTurns extends Context.Service<
 
       const deliver = (thread: ClaimedThread, turnId: string, sent: StartedMessage) => {
         const failed = (error: HostCallError) =>
-          Effect.yieldNow.pipe(Effect.andThen(settleUndelivered(thread, turnId, refused(error))))
+          Effect.yieldNow.pipe(Effect.andThen(settleUndelivered(thread.id, turnId, refused(error))))
 
         const start = (client: ThreadHost, failedSetup: FailedSetup | null) =>
           // WARNING: Read this before ensureStarted copies the session. A Turn that ends between the two would otherwise be in neither.
@@ -367,7 +361,9 @@ export class ThreadTurns extends Context.Service<
                   ),
               }),
             ),
-            Effect.catch((error) => failTurn(threadId, turnId, error.message)),
+            Effect.catch((error) =>
+              settleUndelivered(threadId, turnId, { type: "refused", reason: error.message }),
+            ),
           )
 
         const started = yield* transcripts.subscribeStarted.pipe(Scope.provide(scope))

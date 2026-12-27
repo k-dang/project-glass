@@ -13,8 +13,7 @@ A running Turn has one phase, saved in `thread_turn.phase`: `sent` (Glass saved 
 | --- | --- | --- |
 | `OneRunningTurn` | A Thread has at most one running Turn. | `runningTurn` reads only the first row, so a second running Turn is never stopped or ended. |
 | `NoPartsAfterFailure` | A Turn that failed gets no more parts. | A Turn shown as failed keeps growing with output from an agent Glass told to stop. |
-| `OrdinaryTurnsEnd` | A running Turn is always on the host, being delivered, or has its end waiting in the journal. | The Thread shows "running" forever and every message you send only queues. |
-| `StoppedTurnsEnd` | A Turn you are stopping is always on the host, being delivered, or has its end waiting in the journal. | The Turn you stopped stays running, or runs again after a restart. |
+| `RunningTurnsEnd` | A running Turn, also one you are stopping, is always on the host, being delivered, or has its end waiting in the journal. | The Thread shows "running" forever and every message you send only queues. |
 | `SentTurnsGetDelivered` | A sent Turn is always being delivered. | A Turn Glass quit before handing over stays sent, and the Thread shows "running" forever. |
 | `TurnedAwaySaysSo` | A Turn the busy agent refused, or its own Turn displaced, ends marked `undelivered`, unless you were stopping it. | An Update the agent never got looks like any other failure, so its Events are never told again. |
 | `InterruptedNeverHandedOver` | Only a Turn Glass never handed to an agent host ends Interrupted. | A Turn an agent worked on says "Interrupted when Glass quit", as if it had never started. |

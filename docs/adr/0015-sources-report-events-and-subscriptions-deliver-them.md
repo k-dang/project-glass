@@ -28,8 +28,8 @@ Thread had woken. With one log, delivery doesn't care where Events come from.
 ## Rejected
 
 - **Subscriptions for the Global chat**: the user reads it in passing, so its Updates mostly repeated what
-  Threads and the Queue show, and marked failed Threads seen. Its agent dies with the backend, so each Update also
-  had to be delivered again. A Lead is the place for work that carries on without the user.
+  Threads and the Queue show, and marked failed Threads seen. Its Turn ends when Glass quits, so an
+  Update it was on had to be delivered again. A Lead is the place for work that carries on without the user.
 - **Delivering only what is still true**: a set time or a webhook can't say what holds now.
 - **A Turn or a Steer per Event**: a burst of Events becomes a burst of Turns, or cuts into the user's work.
 - **Waking everyone when checks pass**: a Turn only to say a PR is green. An agent can ask for it.
