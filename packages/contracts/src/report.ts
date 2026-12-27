@@ -61,19 +61,7 @@ const reportFields = <Claim extends Schema.Top>(claim: Claim) => ({
   details: Schema.optionalKey(
     Schema.Array(Prose).check(Schema.isMaxLength(3)).annotate({
       description:
-        "Up to three other changes the user would notice, each in one sentence of about 12 words. Leave out edge cases, what stayed the same and how you got there. Omit it when the headline says enough.",
-    }),
-  ),
-  missing: Schema.optionalKey(
-    Prose.annotate({
-      description:
-        "What the task asked for that isn't done or still fails, in one short sentence. Omit it when nothing is missing. What you only didn't check goes in unchecked.",
-    }),
-  ),
-  learning: Schema.optionalKey(
-    Prose.annotate({
-      description:
-        "Only when a Lead started you: a learning for it, in one short sentence. The Lead gets it, and the user's view of the Report leaves it out. Usually there is none, so omit it.",
+        "Up to three more things the user should know, each in one sentence of about 12 words: first anything the task asked for that is missing or still failing, then other changes they would notice. If a Lead started you, the last may be a learning for it. Leave out edge cases, what stayed the same and how you got there. Omit it when the headline says enough.",
     }),
   ),
   checked: Schema.Array(claim).annotate({

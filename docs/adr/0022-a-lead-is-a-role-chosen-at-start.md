@@ -112,7 +112,7 @@ into the lost Turn: only the message that started it comes back.
 A Lead's Notes are text files Glass stores and serves through its tools, not a folder on this
 device, because a Thread in a Sandbox can't see this device's disk.
 
-The Lead chooses which learnings its Notes keep. A Thread offers one in its Report, which
+The Lead chooses which learnings its Notes keep. A Thread offers one at the end of its Report, which
 reaches the Lead when the Thread finishes, and doesn't write it to a Note itself. A Thread sees only its
 own work, so Notes that every Thread adds to fill up with what the code already says.
 

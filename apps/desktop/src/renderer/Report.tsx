@@ -30,25 +30,13 @@ const pictureAtom = Atom.family((id: string) =>
 
 const SIDES = { before: "Before", after: "After" } as const
 
-export const hasGaps = ({ missing, unchecked }: WrittenReport) =>
-  missing !== undefined || unchecked.length > 0
-
 export const verdictOf = (report: ThreadReport) =>
   Match.valueTags(report, {
     NoReport: () => ({ text: "No Report", warns: true, icon: FileQuestion }),
-    Written: ({ report: written }) =>
-      hasGaps(written)
-        ? {
-            text: [
-              ...(written.missing === undefined ? [] : ["Part missing"]),
-              ...(written.unchecked.length === 0
-                ? []
-                : [`${written.unchecked.length} not checked`]),
-            ].join(" · "),
-            warns: true,
-            icon: CircleDashed,
-          }
-        : { text: "No gaps flagged", warns: false, icon: CircleCheck },
+    Written: ({ report: { unchecked } }) =>
+      unchecked.length === 0
+        ? { text: "No gaps flagged", warns: false, icon: CircleCheck }
+        : { text: `${unchecked.length} not checked`, warns: true, icon: CircleDashed },
   })
 
 export function Details(props: { report: WrittenReport }) {
@@ -63,18 +51,6 @@ export function Details(props: { report: WrittenReport }) {
           </li>
         ))}
       </ul>
-    )
-  )
-}
-
-export function Missing(props: { report: WrittenReport }) {
-  const { missing } = props.report
-
-  return (
-    missing !== undefined && (
-      <p className="text-sm text-pretty break-words">
-        <span className="font-medium text-modified">Missing:</span> {missing}
-      </p>
     )
   )
 }
@@ -231,7 +207,6 @@ export function ReportSummary(props: { report: ThreadReport }) {
           )}
           <p className="whitespace-pre-wrap text-pretty break-words">{report.report.changed}</p>
           <Details report={report.report} />
-          <Missing report={report.report} />
           <Verdict report={report}>
             <span className="text-xs text-muted-foreground">
               Report at <ShortSha sha={report.report.commit} /> ·{" "}

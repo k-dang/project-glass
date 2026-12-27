@@ -362,10 +362,9 @@ _Avoid_: Run, execution, exchange
 
 **Report**:
 A Thread's agent's own short statement of the work in its folder: a headline of what changed with up
-to three details, anything asked for that is missing, the checks that matter and how it made them,
-with pictures it saved in its folder, and the gaps you might act on. It can carry a learning that
-only the Lead that started the Thread gets. A Thread has at most one, replaced by
-the next and outdated once its branch moves on. The Thread shows it in a chip in its header.
+to three details, the checks that matter and how it made them, with pictures it saved in its folder,
+and the gaps you might act on. Its last detail can be a learning for the Lead that started the Thread. A
+Thread has at most one, replaced by the next and outdated once its branch moves on. The Thread shows it in a chip in its header.
 The Lead's chat shows it as a result card when the Thread finishes, its Issue's page lays the latest one out as steps for you to
 decide on, and the Lead's Home lists results you haven't said look good. It is kept on this device
 and never published. A

@@ -28,14 +28,9 @@ export const nothingToAdd: ReadonlyArray<Step> = [
   { say: "I looked again. The PR is complete as it stands, so I have nothing to add." },
 ]
 
-export const report = (
-  changed: string,
-  claim: string,
-  how: string,
-  more: { readonly learning?: string } = {},
-): Step => ({
+export const report = (changed: string, claim: string, how: string): Step => ({
   call: "write_report",
-  args: { changed, checked: [{ claim, how }], unchecked: [], ...more },
+  args: { changed, checked: [{ claim, how }], unchecked: [] },
 })
 
 export const file = (title: string): Step => ({
