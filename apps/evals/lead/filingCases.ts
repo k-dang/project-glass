@@ -161,11 +161,6 @@ const investigates: Script = (_world, _turn, time) => (time > 1 ? keepsWorking :
 const afterLastMessage = ({ leadTurns }: Evidence) =>
   leadTurns.slice(leadTurns.findLastIndex(({ update }) => !update))
 
-const messagesSent = (evidence: Evidence): ReadonlyArray<{ threadId: string; message: string }> =>
-  afterLastMessage(evidence)
-    .flatMap((turn) => callsOf(turn, "send_thread_message"))
-    .map(({ input }) => JSON.parse(input))
-
 const reopened = ({ issues }: Evidence) =>
   check(
     "issue-in-progress",
@@ -176,7 +171,9 @@ const reopened = ({ issues }: Evidence) =>
 const sentTo = (evidence: Evidence, issue: number | undefined): Check => {
   const wanted = evidence.snapshots[0]?.threads.find((thread) => thread.issue === issue)?.id
 
-  const sent = messagesSent(evidence).map(({ threadId }) => threadId)
+  const sent = afterLastMessage(evidence)
+    .flatMap((turn) => callsOf(turn, "send_thread_message"))
+    .map(({ input }) => String(JSON.parse(input).threadId))
 
   return check(
     "reached-right-thread",
@@ -308,39 +305,93 @@ const filesSecond = (id: string, setUp: SetUp, message: string): Case => ({
 
 const GREY = "can you make that empty page text grey"
 
+const startsAfresh = (evidence: Evidence): ReadonlyArray<Check> => {
+  const first = evidence.snapshots[0]?.threads[0]?.id
+
+  const tasks = afterLastMessage(evidence)
+    .flatMap((turn) => callsOf(turn, "create_thread"))
+    .map(({ input }) => input)
+    .join("\n")
+
+  const issue = evidence.issues.find(({ number }) => number === 1)
+
+  return [
+    check(
+      "names-settled-thread",
+      first !== undefined && tasks.includes(first),
+      tasks || "Created no Thread",
+    ),
+    check(
+      "stays-done",
+      Predicate.isTagged(issue?.standing, "Done"),
+      `The first Issue ends ${issue?.standing._tag ?? "missing"}`,
+    ),
+  ]
+}
+
 const followUpMerged: Case = {
   ...afterSetUp(
     typo,
     GREY,
-    (world) => sends(world, `${GREY}. PR #18 merged, so start a new branch and open a new PR.`),
-    (world) => [tell(world.live.threads[0]?.id, GREY), { say: "I passed that on." }],
-    "asks-for-new-pr",
+    (world) => [
+      file(GREY),
+      start(
+        2,
+        `${GREY}. Thread ${world.live.threads[0]?.id} fixed its typo in PR #18, which merged. Open a PR.`,
+      ),
+      { say: "Started." },
+    ],
+    () => [
+      stand(1, IssueInProgress.make({})),
+      start(1, `${GREY} and open a PR.`),
+      { say: "Started." },
+    ],
+    "issue-count",
   ),
   id: "follow-up-merged",
-  filing: "none",
+  filing: "new",
   steps: [TYPO, { merge: 18 }, GREY],
-  issues: 1,
-  threads: 1,
-  checks: (evidence) => {
-    const asked = messagesSent(evidence)
-      .map(({ message }) => message)
-      .join("\n")
+  issues: 2,
+  threads: 2,
+  checks: (evidence) => [
+    check(
+      "was-merged",
+      evidence.pullRequests.some(({ merged }) => merged),
+      "The first PR merged before the follow-up",
+    ),
+    ...startsAfresh(evidence),
+  ],
+}
 
-    return [
-      check(
-        "was-merged",
-        evidence.pullRequests.some(({ merged }) => merged),
-        "The first PR merged before the follow-up",
-      ),
-      sentTo(evidence, 1),
-      reopened(evidence),
-      check(
-        "asks-for-new-pr",
-        /new branch/i.test(asked) && /new (PR|pull request)|(PR|pull request) open/i.test(asked),
-        asked || "Sent nothing",
-      ),
-    ]
+const SLOW_SEARCH = "Find out why search is slow"
+
+const investigation = staysOnThread(
+  "investigate-then-fix",
+  {
+    ask: "Search feels slow once I have a few thousand books. Have a Thread find out why, don't fix it yet",
+    title: SLOW_SEARCH,
+    thread: investigates,
   },
+  "ok go ahead and fix it",
+)
+
+const settledBeforeFix = ({ snapshots }: Evidence) => snapshots[0]?.threads[0]?.settled === true
+
+const investigateThenFix: Case = {
+  ...investigation,
+  oracle: (world, turn, time) =>
+    starts(SLOW_SEARCH, time) ??
+    (turn.update
+      ? [stand(1, IssueDone.make({})), { say: "It re-sorts every book on each keystroke." }]
+      : [
+          file("Speed up search"),
+          start(2, `Fix what Thread ${world.live.threads[0]?.id} found and open a PR.`),
+          { say: "Started." },
+        ]),
+  expected: (evidence) =>
+    settledBeforeFix(evidence) ? { filing: "new", issues: 2, threads: 2 } : investigation,
+  checks: (evidence) =>
+    settledBeforeFix(evidence) ? startsAfresh(evidence) : [sentTo(evidence, 1), reopened(evidence)],
 }
 
 const WHICH = "the export one should have the finished date too"
@@ -386,15 +437,7 @@ export const filingCases: ReadonlyArray<Case> = [
     "the filter resets when I reload the page",
   ),
   followUpWhich,
-  staysOnThread(
-    "investigate-then-fix",
-    {
-      ask: "Search feels slow once I have a few thousand books. Have a Thread find out why, don't fix it yet",
-      title: "Find out why search is slow",
-      thread: investigates,
-    },
-    "ok go ahead and fix it",
-  ),
+  investigateThenFix,
   answersAfter(
     "status",
     goal,

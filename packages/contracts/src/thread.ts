@@ -838,6 +838,37 @@ export const applyThreadEvent = (
     }),
   )
 
+const samePart = Schema.toEquivalence(TurnPart)
+
+const sameTurn = Schema.toEquivalence(Turn)
+
+const keptTurns = (
+  before: ReadonlyArray<Turn>,
+  turns: ReadonlyArray<Turn>,
+): ReadonlyArray<Turn> => {
+  const byId = new Map(before.map((turn) => [turn.id, turn]))
+
+  const kept = turns.map((turn) => {
+    const old = byId.get(turn.id)
+
+    if (old === undefined) return turn
+
+    const parts = turn.parts.map((part, index) => {
+      const oldPart = old.parts[index]
+
+      return oldPart !== undefined && samePart(oldPart, part) ? oldPart : part
+    })
+
+    const next = { ...turn, parts }
+
+    return sameTurn(old, next) ? old : next
+  })
+
+  return kept.length === before.length && kept.every((turn, index) => turn === before[index])
+    ? before
+    : kept
+}
+
 export const applyTranscriptUpdate = (
   transcript: Transcript,
   update: TranscriptUpdate,
@@ -846,7 +877,7 @@ export const applyTranscriptUpdate = (
     Match.tag(
       "Snapshot",
       ({ turns, earlierTurns, queued, status, setup, agentStatuses, backgroundTasks }) => ({
-        turns,
+        turns: keptTurns(transcript.turns, turns),
         earlierTurns,
         queued,
         status,

@@ -23,6 +23,11 @@ const CATEGORIES = [
   "disabled-by-default-v8.cpu_profiler",
 ]
 
+const INVALIDATION_CATEGORIES = [
+  "disabled-by-default-devtools.timeline.invalidationTracking",
+  "disabled-by-default-devtools.timeline.stack",
+]
+
 const TraceId = Schema.Union([Schema.String, Schema.Number])
 
 const TraceEvent = Schema.Struct({
@@ -63,7 +68,7 @@ interface CpuProfile {
 
 const Empty = Schema.Struct({})
 
-const record = async (page: Cdp, seconds: number) => {
+const record = async (page: Cdp, seconds: number, invalidations: boolean) => {
   const events: Array<TraceEvent> = []
 
   const stopData = page.on("Tracing.dataCollected", (params) => {
@@ -73,7 +78,9 @@ const record = async (page: Cdp, seconds: number) => {
   const complete = new Promise((resolve) => page.on("Tracing.tracingComplete", resolve))
   await page.send("Tracing.start", Empty, {
     transferMode: "ReportEvents",
-    traceConfig: { includedCategories: CATEGORIES },
+    traceConfig: {
+      includedCategories: invalidations ? [...CATEGORIES, ...INVALIDATION_CATEGORIES] : CATEGORIES,
+    },
   })
   await page.evaluate(`performance.mark(${JSON.stringify(START_MARK)})`, Schema.Unknown)
   console.log(`profile: recording the renderer for ${seconds}s; drive the workload now`)
@@ -192,10 +199,11 @@ const sourceMapper = (rendererDir: string) => {
   }
 }
 
-type Mapped = ReturnType<ReturnType<typeof sourceMapper>>
+type SourceMapper = ReturnType<typeof sourceMapper>
 
-const nodeLabels = (profile: CpuProfile, rendererDir: string) => {
-  const map = sourceMapper(rendererDir)
+type Mapped = ReturnType<SourceMapper>
+
+const nodeLabels = (profile: CpuProfile, map: SourceMapper) => {
   const nodes = new Map(profile.nodes.map((node) => [node.id, node]))
   const labels = new Map<number, Mapped>()
 
@@ -325,18 +333,97 @@ const clicksOf = (
   return clicks
 }
 
+const RECALCS_SHOWN = 10
+
+const CAUSES_SHOWN = 2
+
+interface Invalidation {
+  readonly reason: string
+  readonly caller: string
+  readonly nodes: number
+  readonly wholePage: boolean
+}
+
+const invalidationsIn = (
+  events: ReadonlyArray<TraceEvent>,
+  map: SourceMapper,
+): ReadonlyArray<Invalidation> => {
+  const causes = new Map<string, Invalidation>()
+
+  for (const event of events) {
+    const { reason = "", subtree = false, nodeName = "", stackTrace } = event.args?.data ?? {}
+    const frame = stackTrace?.[0]
+
+    const { name, location } =
+      frame === undefined
+        ? { name: "no script", location: "" }
+        : map({
+            ...frame,
+            lineNumber: frame.lineNumber - 1,
+            columnNumber: frame.columnNumber - 1,
+          })
+
+    const caller = `${name} ${location}`.trimEnd()
+    const key = `${reason}@${caller}`
+    const known = causes.get(key)
+    causes.set(key, {
+      reason,
+      caller,
+      nodes: (known?.nodes ?? 0) + 1,
+      wholePage: known?.wholePage === true || (subtree && /^HTML\b/.test(nodeName)),
+    })
+  }
+
+  return [...causes.values()].toSorted(
+    (a, b) => Number(b.wholePage) - Number(a.wholePage) || b.nodes - a.nodes,
+  )
+}
+
+const styleRecalcs = (onMain: ReadonlyArray<TraceEvent>, origin: number) => {
+  const recalcs: Array<{
+    readonly ts: number
+    readonly dur: number
+    readonly elements: number
+    readonly invalidations: ReadonlyArray<TraceEvent>
+  }> = []
+
+  let pending: Array<TraceEvent> = []
+  let end = -Infinity
+
+  for (const event of onMain.toSorted((a, b) => a.ts - b.ts)) {
+    if (event.name === "StyleRecalcInvalidationTracking" && event.ts >= end) pending.push(event)
+
+    if (!STYLE_EVENTS.has(event.name) || event.dur === undefined) continue
+
+    if (event.ts >= origin)
+      recalcs.push({
+        ts: event.ts,
+        dur: event.dur,
+        elements: Number(event.args?.elementCount ?? 0),
+        invalidations: pending,
+      })
+
+    pending = []
+    end = event.ts + event.dur
+  }
+
+  return recalcs
+}
+
 export const profile = async ({
   page,
   seconds,
+  invalidations,
   outBase,
   rendererDir,
 }: {
   readonly page: Cdp
   readonly seconds: number
+  readonly invalidations: boolean
   readonly outBase: string
   readonly rendererDir: string
 }) => {
-  const events = await record(page, seconds)
+  const events = await record(page, seconds, invalidations)
   const traceFile = `${outBase}.trace.json`
   writeFileSync(traceFile, JSON.stringify({ traceEvents: events }))
   console.log(report(events, { seconds, outBase, rendererDir }))
@@ -355,7 +442,8 @@ export const report = (
   const since = (us: number) => `+${((us - thread.origin) / 1_000_000).toFixed(2)}s`
   const onMain = events.filter((event) => event.pid === thread.pid && event.tid === thread.tid)
   const cpu = cpuProfileOf(events, thread)
-  const labels = cpu === undefined ? new Map<number, Mapped>() : nodeLabels(cpu, rendererDir)
+  const map = sourceMapper(rendererDir)
+  const labels = cpu === undefined ? new Map<number, Mapped>() : nodeLabels(cpu, map)
   const lines = [`profile: ${seconds}s of the renderer → ${traceFile}`]
 
   const clicks = clicksOf(events, onMain, thread.pid)
@@ -430,6 +518,36 @@ export const report = (
         { textLast: true },
       ),
     )
+
+  if (onMain.some((event) => event.name === "StyleRecalcInvalidationTracking")) {
+    const recalcs = styleRecalcs(onMain, thread.origin)
+
+    lines.push(
+      "",
+      `Style recalculations: ${recalcs.length}, ${ms(
+        recalcs.reduce((sum, recalc) => sum + recalc.dur, 0),
+      )}ms in all`,
+      ...table(
+        ["at", "ms", "elements", "caused by"],
+        recalcs
+          .toSorted((a, b) => b.dur - a.dur)
+          .slice(0, RECALCS_SHOWN)
+          .map((recalc) => [
+            since(recalc.ts),
+            ms(recalc.dur),
+            String(recalc.elements),
+            invalidationsIn(recalc.invalidations, map)
+              .slice(0, CAUSES_SHOWN)
+              .map(
+                ({ reason, caller, nodes, wholePage }) =>
+                  `${wholePage ? "WHOLE PAGE, " : ""}${reason} on ${nodes} nodes ← ${caller}`,
+              )
+              .join("; ") || "-",
+          ]),
+        { textLast: true },
+      ),
+    )
+  }
 
   if (cpu === undefined) {
     lines.push("", "CPU: the trace holds no samples for the renderer's main thread")

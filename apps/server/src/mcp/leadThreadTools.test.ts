@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { AgentMessage, SandboxPlace, type Turn } from "@glass/contracts"
+import { AgentMessage, IssueDone, SandboxPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -14,6 +14,7 @@ import {
   glassCall,
   holding,
   leadWithAThread,
+  sayingWhereIssueStands,
   settled,
 } from "../../test/threadsFixture"
 
@@ -68,6 +69,18 @@ describe("A Lead redirecting the Threads it started", () => {
 
       assert.deepStrictEqual(started, done({ delivery: "started" }))
       assert.deepStrictEqual(summaryOf(turns[1]!), ["Greet in Spanish", "Done"])
+    }),
+  )
+
+  it.live("sees which of its Threads are Settled", () =>
+    Effect.gen(function* () {
+      const { fromLead } = yield* leadWithAThread()
+      const before = yield* fromLead(glassCall("list_started_work", {}))
+      yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
+      const after = yield* fromLead(glassCall("list_started_work", {}))
+
+      assert.include(before.text, '"settled":false')
+      assert.include(after.text, '"settled":true')
     }),
   )
 

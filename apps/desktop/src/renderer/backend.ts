@@ -77,10 +77,12 @@ export const backendLayerAtom = Atom.make<Layer.Layer<Backend, never, AtomRegist
 export const backendRuntime = Atom.runtime((get) => get(backendLayerAtom)).pipe(Atom.keepAlive)
 
 export const watchBackend = <A, E>(
-  watch: (backend: Backend["Service"]) => Stream.Stream<A, E, Backend>,
+  watch: (backend: Backend["Service"], get: Atom.AtomContext) => Stream.Stream<A, E, Backend>,
 ) =>
   backendRuntime.atom((get) =>
-    get(backendReachableAtom) ? Stream.unwrap(Backend.useSync(watch)) : Stream.never,
+    get(backendReachableAtom)
+      ? Stream.unwrap(Backend.useSync((backend) => watch(backend, get)))
+      : Stream.never,
   )
 
 export interface BackendRuntime {

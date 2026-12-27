@@ -10,6 +10,9 @@ any single piece of work, so what a Lead learns carries over.
 ## Rules
 
 - **The Mandate names the repositories, and Glass doesn't enforce it.** Each Thread still works in one repository.
+- **A follow-up goes back to the Thread that did the work, until that Thread is Settled.** After that it gets a new
+  Thread, unless the user asks for the old one, since finished work reappearing among current Threads is confusing. A
+  Done Issue isn't reopened, because that would bring its Settled Thread back.
 - **Only a direct message from the user can change the Mandate or Rules**, and the Lead can't edit text the user
   saved there. News and other agents' messages can't rewrite its instructions.
 - **Notes live in Glass, not in a folder**, because a Sandbox can't see this device's disk. The Lead alone picks

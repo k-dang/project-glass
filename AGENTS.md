@@ -20,6 +20,7 @@ Before using ui-sdk (`@ui-sdk/react`, `@ui-sdk/core` in `apps/desktop`), read `a
 
 - Renderer font sizes come from the theme scale (`text-2xs`, `text-xs`, `text-sm`, …); when none fits, add a `--text-*` token to `@theme inline` in `apps/desktop/src/renderer/styles.css` instead of an arbitrary `text-[Npx]` (`glass/text-sizes` rejects those).
 - Build renderer controls from the `components/ui` parts, not raw elements: a pressed control is `Toggle`, a fold is `CollapsibleTrigger`, and a clickable row, card or inline link is `<Button variant="bare">` with its own classes (`glass/shared-buttons` rejects a raw `<button>`).
+- Don't put `:has()` on the parent of a `*` or `:not()` selector: Chromium then restyles the whole page each time any element is inserted. Tailwind's `group-has-*` compiles to that (`glass/group-has` rejects it). Style from a prop or an `in-*` variant, or add a flat `@custom-variant` like `row-action-focused` in `styles.css`.
 
 ## Gotchas
 

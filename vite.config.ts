@@ -60,6 +60,7 @@ export default defineConfig({
       "glass/backend-restarts": "error",
       "glass/effect-concurrency": "error",
       "glass/effect-runners": "error",
+      "glass/group-has": "error",
       "glass/module-casing": "error",
       "glass/shared-buttons": "error",
       "glass/test-waits": "error",
