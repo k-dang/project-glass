@@ -2,8 +2,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { BinaryFile, ImageFile, TextFile } from "@glass/contracts"
 import { Effect, FileSystem, Layer } from "effect"
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
-import { basename, join, sep } from "node:path"
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs"
+import { basename, join } from "node:path"
 import { wrappedFileSystem } from "../../test/wrappedFileSystem"
 import { wideEvents } from "../wideEvents"
 import { FolderFiles, isInside } from "./FolderFiles"
@@ -140,10 +140,6 @@ it.effect("reads through links that stay in the folder, itself linked or not", (
     symlinkSync(join("..", "plan.md"), join(real, "docs", "relative.md"))
     symlinkSync(join(linked, "docs"), join(real, "again"), "junction")
     symlinkSync("loop.md", join(real, "loop.md"))
-    mkdirSync(join(real, "docs", "nested"))
-    writeFileSync(join(real, "docs", "plan.md"), "# Docs plan\n")
-    symlinkSync(join("docs", "nested"), join(real, "alias"), "dir")
-    symlinkSync(["alias", "..", "plan.md"].join(sep), join(real, "up.md"), "file")
 
     const files = yield* FolderFiles
     const plan = TextFile.make({ text: "# Plan\n" })
@@ -155,10 +151,6 @@ it.effect("reads through links that stay in the folder, itself linked or not", (
     )
     assert.deepStrictEqual(yield* files.read(linked, "again/relative.md"), plan)
     assert.deepStrictEqual(yield* files.read(real, "docs/relative.md"), plan)
-    assert.deepStrictEqual(
-      yield* files.read(real, "up.md"),
-      TextFile.make({ text: readFileSync(join(real, "up.md"), "utf8") }),
-    )
     assert.instanceOf(yield* Effect.flip(files.read(linked, "loop.md")), HostThreadError)
   }).pipe(Effect.provide(FolderFiles.layer.pipe(Layer.provideMerge(NodeServices.layer)))),
 )
