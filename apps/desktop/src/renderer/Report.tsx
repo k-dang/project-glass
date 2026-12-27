@@ -11,6 +11,7 @@ import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { ChevronRight, CircleCheck, CircleDashed, FileQuestion } from "lucide-react"
 import { type ReactNode, useState } from "react"
+import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Age } from "./age"
@@ -108,6 +109,7 @@ export function Pictures(props: {
 function Claims(props: { report: WrittenReport }) {
   const { checked, unchecked } = props.report
   const [viewer] = useState(createImageViewer)
+  const holdScrollPosition = useHoldScrollPosition()
   const pictured = checked.filter((claim) => picturesOf(claim).length > 0)
 
   return (
@@ -131,16 +133,16 @@ function Claims(props: { report: WrittenReport }) {
         </figure>
       ))}
       {checked.length > 0 && (
-        <Collapsible>
+        <Collapsible onOpenChange={holdScrollPosition}>
           <CollapsibleTrigger className="group/trigger flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
             <ChevronRight
               aria-hidden
-              className="size-3.5 transition-transform duration-200 ease-out group-data-open/trigger:rotate-90 motion-reduce:transition-none"
+              className="size-3.5 transition-transform duration-150 ease-out group-data-open/trigger:rotate-90 motion-reduce:transition-none"
             />
             What the agent checked ({checked.length})
           </CollapsibleTrigger>
-          <CollapsibleContent className="pt-2 pl-5.5">
-            <ul aria-label="Checked" className="flex flex-col gap-2">
+          <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
+            <ul aria-label="Checked" className="flex flex-col gap-2 pt-2 pl-5.5">
               {checked.map(({ claim, how }, index) => (
                 <li key={index} className="flex gap-2">
                   <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-added" />
