@@ -65,6 +65,7 @@ import { NeedsYou } from "../NeedsYou"
 import { ThreadPullRequests } from "../ThreadPullRequests"
 import { issueKey } from "../stalledIssues"
 import { Threads } from "../Threads"
+import { ThreadStandings } from "../ThreadStandings"
 import type { DocError } from "../GlassDocs"
 import { GitHubClient } from "../github/GitHubClient"
 import { BackgroundGitHubRequest } from "../github/GitHubRequestPolicy"
@@ -344,7 +345,7 @@ const CreateThread = Tool.make("create_thread", {
 }).annotateMerge(acting)
 
 const SendThreadMessage = Tool.make("send_thread_message", {
-  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
+  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. A Lead can't message a Settled Thread. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",
@@ -512,6 +513,11 @@ const cannotSteer = new GlassToolFailure({
     "Only a Lead steers the Threads it started, and you aren't one. Send the message without steer.",
 })
 
+const leadCannotRevive = new GlassToolFailure({
+  message:
+    "This Thread is Settled, and a Lead can't bring it back. Create a new Thread for the work, naming this one's id and its PRs in the task. To answer a question about it, read its transcript.",
+})
+
 const cannotStop = new GlassToolFailure({
   message: "Only a Lead stops the Threads it started, and you aren't one. Ask the user to stop it.",
 })
@@ -573,6 +579,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
     const agentReviews = yield* AgentReviews
 
     const startedWork = yield* StartedWork
+    const standings = yield* ThreadStandings
     const issues = yield* Issues
     const needsYou = yield* NeedsYou
     const pullRequestsOfThreads = yield* ThreadPullRequests
@@ -781,6 +788,12 @@ export const GlassToolHandlers = GlassTools.toLayer(
       send_thread_message: ({ threadId, message, images, steer }) =>
         Effect.gen(function* () {
           const caller = yield* McpCaller.current
+
+          const fromLead =
+            Predicate.isTagged(caller, "Thread") &&
+            (yield* threads.findLead(caller.threadId).pipe(Effect.isSuccess))
+
+          if (fromLead && (yield* standings.isSettled(threadId))) return yield* leadCannotRevive
 
           const input = {
             message,

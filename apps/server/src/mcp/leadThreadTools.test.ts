@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { AgentMessage, SandboxPlace, type Turn } from "@glass/contracts"
+import { AgentMessage, IssueDone, SandboxPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -14,6 +14,7 @@ import {
   glassCall,
   holding,
   leadWithAThread,
+  sayingWhereIssueStands,
   settled,
 } from "../../test/threadsFixture"
 
@@ -68,6 +69,28 @@ describe("A Lead redirecting the Threads it started", () => {
 
       assert.deepStrictEqual(started, done({ delivery: "started" }))
       assert.deepStrictEqual(summaryOf(turns[1]!), ["Greet in Spanish", "Done"])
+    }),
+  )
+
+  it.live("can't bring back a Settled Thread, which the user still can", () =>
+    Effect.gen(function* () {
+      const { f, fromLead, thread } = yield* leadWithAThread()
+      yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
+
+      const sent = yield* fromLead(messaging(thread.id, "Greet in Spanish"))
+      const steered = yield* fromLead(steering(thread.id, "Greet in Spanish"))
+      const listed = yield* fromLead(glassCall("list_started_work", {}))
+
+      assert.include(sent.text, "This Thread is Settled")
+      assert.include(steered.text, "This Thread is Settled")
+      assert.include(listed.text, '"settled":true')
+      assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
+
+      yield* f.send(thread.id, "Greet in German")
+      yield* f.transcript(thread.id, settled(2))
+      const again = yield* fromLead(messaging(thread.id, "Greet in Spanish"))
+
+      assert.deepStrictEqual(again, done({ delivery: "started" }))
     }),
   )
 

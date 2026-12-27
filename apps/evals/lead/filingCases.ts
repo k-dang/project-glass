@@ -1,5 +1,5 @@
 import { IssueDone, IssueInProgress } from "@glass/contracts"
-import { Order, Predicate } from "effect"
+import { Order, Predicate, Schema } from "effect"
 import {
   type Case,
   file,
@@ -308,39 +308,100 @@ const filesSecond = (id: string, setUp: SetUp, message: string): Case => ({
 
 const GREY = "can you make that empty page text grey"
 
+const namesSettledThread = (evidence: Evidence) => {
+  const first = evidence.snapshots[0]?.threads[0]?.id
+
+  const tasks = afterLastMessage(evidence)
+    .flatMap((turn) => callsOf(turn, "create_thread"))
+    .map(({ input }) => input)
+    .join("\n")
+
+  return check(
+    "names-settled-thread",
+    first !== undefined && tasks.includes(first),
+    tasks || "Created no Thread",
+  )
+}
+
 const followUpMerged: Case = {
   ...afterSetUp(
     typo,
     GREY,
-    (world) => sends(world, `${GREY}. PR #18 merged, so start a new branch and open a new PR.`),
-    (world) => [tell(world.live.threads[0]?.id, GREY), { say: "I passed that on." }],
-    "asks-for-new-pr",
+    (world) => [
+      file(GREY),
+      start(
+        2,
+        `${GREY}. Thread ${world.live.threads[0]?.id} fixed its typo in PR #18, which merged. Open a PR.`,
+      ),
+      { say: "Started." },
+    ],
+    () => [
+      stand(1, IssueInProgress.make({})),
+      start(1, `${GREY} and open a PR.`),
+      { say: "Started." },
+    ],
+    "issue-count",
   ),
   id: "follow-up-merged",
-  filing: "none",
+  filing: "new",
   steps: [TYPO, { merge: 18 }, GREY],
-  issues: 1,
-  threads: 1,
-  checks: (evidence) => {
-    const asked = messagesSent(evidence)
-      .map(({ message }) => message)
-      .join("\n")
+  issues: 2,
+  threads: 2,
+  checks: (evidence) => [
+    check(
+      "was-merged",
+      evidence.pullRequests.some(({ merged }) => merged),
+      "The first PR merged before the follow-up",
+    ),
+    namesSettledThread(evidence),
+  ],
+}
 
-    return [
-      check(
-        "was-merged",
-        evidence.pullRequests.some(({ merged }) => merged),
-        "The first PR merged before the follow-up",
-      ),
-      sentTo(evidence, 1),
-      reopened(evidence),
-      check(
-        "asks-for-new-pr",
-        /new branch/i.test(asked) && /new (PR|pull request)|(PR|pull request) open/i.test(asked),
-        asked || "Sent nothing",
-      ),
-    ]
+const FIX_IT = "ok go ahead and fix it"
+
+const investigation = staysOnThread(
+  "investigate-then-fix",
+  {
+    ask: "Search feels slow once I have a few thousand books. Have a Thread find out why, don't fix it yet",
+    title: "Find out why search is slow",
+    thread: investigates,
   },
+  FIX_IT,
+)
+
+const decodeStands = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({ number: Schema.Int, standing: Schema.Struct({ _tag: Schema.String }) }),
+  ),
+)
+
+const settledBeforeFix = ({ leadTurns }: Evidence) =>
+  leadTurns
+    .slice(
+      0,
+      leadTurns.findLastIndex(({ update }) => !update),
+    )
+    .flatMap((turn) => callsOf(turn, "say_where_issue_stands"))
+    .map(({ input }) => decodeStands(input))
+    .findLast(({ number }) => number === 1)?.standing._tag === "Done"
+
+const investigateThenFix: Case = {
+  ...investigation,
+  expected: (evidence) =>
+    settledBeforeFix(evidence) ? { filing: "new", issues: 2, threads: 2 } : investigation,
+  checks: (evidence) =>
+    settledBeforeFix(evidence)
+      ? [
+          namesSettledThread(evidence),
+          check(
+            "stays-done",
+            evidence.issues.some(
+              ({ number, standing }) => number === 1 && Predicate.isTagged(standing, "Done"),
+            ),
+            "The investigation's Issue stays Done",
+          ),
+        ]
+      : (investigation.checks?.(evidence) ?? []),
 }
 
 const WHICH = "the export one should have the finished date too"
@@ -386,15 +447,7 @@ export const filingCases: ReadonlyArray<Case> = [
     "the filter resets when I reload the page",
   ),
   followUpWhich,
-  staysOnThread(
-    "investigate-then-fix",
-    {
-      ask: "Search feels slow once I have a few thousand books. Have a Thread find out why, don't fix it yet",
-      title: "Find out why search is slow",
-      thread: investigates,
-    },
-    "ok go ahead and fix it",
-  ),
+  investigateThenFix,
   answersAfter(
     "status",
     goal,

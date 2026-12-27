@@ -17,6 +17,7 @@ import { AgentReviews } from "./AgentReviews"
 import { storedOr } from "./storedOr"
 import { Subscriptions } from "./Subscriptions"
 import { ThreadPullRequests } from "./ThreadPullRequests"
+import { ThreadStandings } from "./ThreadStandings"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 
@@ -49,6 +50,9 @@ const StartedThread = Schema.TaggedStruct("Thread", {
       state: Schema.Literals(["Open", "Merged", "Closed"]),
     }),
   ).annotate({ description: "The PRs of the Thread's branches, and whether each has ended." }),
+  settled: Schema.Boolean.annotate({
+    description: "Whether the Thread is Settled: its work is finished and Glass lists it apart.",
+  }),
   ...startedFields,
 })
 
@@ -157,6 +161,7 @@ export class StartedWork extends Context.Service<
       const transcripts = yield* Transcripts
       const subscriptions = yield* Subscriptions
       const threadPullRequests = yield* ThreadPullRequests
+      const standings = yield* ThreadStandings
 
       const rowsOf = (startedBy: string) =>
         Effect.all(
@@ -230,12 +235,17 @@ export class StartedWork extends Context.Service<
           Effect.gen(function* () {
             const { threadRows, reviewRows } = yield* rowsOf(startedBy)
 
-            const [listed, ends, waiting, pullRequests] = yield* Effect.all(
+            const [listed, ends, waiting, pullRequests, settledIds] = yield* Effect.all(
               [
                 threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
                 transcripts.lastEnds(threadRows.map(({ thread_id }) => thread_id)),
                 transcripts.waitingNow,
                 threadPullRequests.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+                Effect.filter(
+                  threadRows.map(({ thread_id }) => thread_id),
+                  standings.isSettled,
+                  { concurrency: "unbounded" },
+                ),
               ],
               { concurrency: "unbounded" },
             )
@@ -253,6 +263,7 @@ export class StartedWork extends Context.Service<
                       pullRequests: pullRequests.flatMap(({ threadId, ref, state }) =>
                         threadId === thread.id ? [{ pullRequest: ref, state: state._tag }] : [],
                       ),
+                      settled: settledIds.includes(thread.id),
                       state: threadState(ends.get(thread.id), waiting.has(thread.id)),
                       askedWith: row.asked_with,
                       startedAt: row.started_at,

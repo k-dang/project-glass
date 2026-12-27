@@ -253,7 +253,7 @@ which stops its Turn and background tasks and ends its Subscriptions, dropping a
 tell. A Thread that settles on its own hears only that a PR it follows merged or closed: each
 Subscription ends at its next Event, telling the Thread only that news. A Lead is never Settled.
 Glass lists it apart from the Threads still going, and it stops being Settled when the user writes
-to it again or brings it back.
+to it again or brings it back. A Lead can't message a Settled Thread.
 _Avoid_: Archived, done, finished, closed
 
 **Global chat**:
@@ -293,7 +293,7 @@ _Avoid_: Scope, role, system prompt, instructions
 
 **Issue**:
 A piece of work a Lead has taken on, with a number, a title and a description in plain words. A
-follow-up to that work stays on the same Issue, and a request that needs no Thread gets no Issue.
+follow-up to that work stays on the same Issue until it is done, and a request that needs no Thread gets no Issue.
 Every Thread the Lead starts works on one of its Issues. An Issue keeps every PR those Threads have
 had, even after the Threads are removed. The Lead says where each Issue stands: in
 progress, needs the user with what for, or done. An Issue needs the user only for a decision or an answer,
