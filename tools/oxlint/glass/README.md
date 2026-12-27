@@ -61,6 +61,13 @@ Only `writeLock.ts` can allocate arbitrary semaphores in server code. The rule a
 bindings for GitHub requests, PR prefetch, Local skill reads, background job slots and HostLink
 connections. Each binding name is allowed once per module.
 
+A write needs a `WriteLock` when it must stay in step with memory, or with a check made just before it. A single
+statement or transaction that depends on neither needs no lock, since SQLite already makes it atomic.
+
+`WriteLock.exclusive` is for reads and external work. The rule rejects an `INSERT`, `UPDATE`, `REPLACE` or `DELETE`
+written directly inside it. It can't see a write inside a helper, so a helper that writes guarded state should require
+`Held`, which only `save` and `apply` provide.
+
 `WriteLock.step` runs a write in phases, all under the lock:
 
 - `check` reads, refuses and calls hosts. Nothing is written yet, so it can be interrupted. If it couldn't, a host

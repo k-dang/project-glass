@@ -2,7 +2,7 @@ import { defineRule, type ESTree } from "vite-plus/lint/plugins"
 import { isBuiltin } from "node:module"
 import { ResolverFactory } from "oxc-resolver"
 import { isTest, projectPath } from "./paths.ts"
-import { importedPath, literalString } from "./imports.ts"
+import { importedPath, literalString, propertyName } from "./imports.ts"
 
 const resolver = new ResolverFactory({
   tsconfig: "auto",
@@ -217,6 +217,26 @@ function contractImport(node: ESTree.Node, allowed: ReadonlySet<string>): boolea
   return names !== null && names.every((name) => allowed.has(name))
 }
 
+function writesToDatabase({ tag, quasi }: ESTree.TaggedTemplateExpression): boolean {
+  if (tag.type !== "Identifier" || tag.name !== "sql") return false
+  const statement = quasi.quasis.map(({ value }) => value.cooked ?? value.raw).join(" ")
+
+  return /^\s*UPDATE\b|\bUPDATE\s+\w+\s+SET\b|\bINSERT\s+(?:OR\s+\w+\s+)?INTO\b|\bREPLACE\s+INTO\b|\bDELETE\s+FROM\b/i.test(
+    statement,
+  )
+}
+
+function closestLockCall(node: ESTree.Node): "step" | "exclusive" | null {
+  for (let current = node.parent; current; current = current.parent) {
+    if (current.type !== "CallExpression" || current.callee.type !== "MemberExpression") continue
+    const name = propertyName(current.callee)
+
+    if (name === "step" || name === "exclusive") return name
+  }
+
+  return null
+}
+
 export const architecture = defineRule({
   meta: {
     type: "problem",
@@ -234,7 +254,9 @@ export const architecture = defineRule({
       checkoutGit:
         "Run git {{command}} through apps/server/src/checkoutGit.ts: git fails a worktree change that overlaps a fetch or another worktree change on the same checkout.",
       semaphore:
-        "A write to state that outlives the call goes through WriteLock.step. WriteLock.exclusive is for reads and external work and provides no Held. Do not import Semaphore from effect here ({{target}}).",
+        "Use a WriteLock from apps/server/src/writeLock.ts instead of a Semaphore ({{target}}): step for writes, exclusive for reads and external work. See Write locks in tools/oxlint/glass/README.md.",
+      exclusiveWrite:
+        "Write to the database in the save phase of WriteLock.step, not in exclusive, which can be interrupted between the write and what follows it. See Write locks in tools/oxlint/glass/README.md.",
     },
   },
   create(context) {
@@ -381,6 +403,10 @@ export const architecture = defineRule({
 
     return {
       ArrayExpression: reportCheckoutGit,
+      TaggedTemplateExpression(node) {
+        if (server && writesToDatabase(node) && closestLockCall(node) === "exclusive")
+          context.report({ node, messageId: "exclusiveWrite" })
+      },
       ImportDeclaration(node) {
         declaration(node)
         reportSemaphoreImport(node)

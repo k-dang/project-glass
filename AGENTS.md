@@ -12,7 +12,6 @@ A desktop work hub for reviewing GitHub pull requests and working with coding ag
 The repo uses Effect 4, whose APIs differ from the Effect 3 most examples show (`effect/rpc`, `effect/http`, `effect/process` subpaths; `Context.Service`). Read the installed source and its `AGENTS.md` and `ai-docs/` under `node_modules/.pnpm/effect@*/node_modules/effect/` as the truth.
 
 - Expected failures are tagged errors in the error channel; services stay transport-agnostic and RPC handlers stay thin (`apps/server/src/handlers.ts`).
-- A write to state that outlives the call goes through `WriteLock.step`. `WriteLock.exclusive` is for reads and external work and provides no `Held`. [Write locks](tools/oxlint/glass/README.md#write-locks) explains the phases.
 
 ## ui-sdk
 
