@@ -166,9 +166,7 @@ export function CiteReply(props: {
                     size="sm"
                     onClick={() => {
                       const { passage } = citing
-                      onAskInSideChat(
-                        quoteOf(props.threadId, passage, surroundingsOf(passage), ""),
-                      )
+                      onAskInSideChat(quoteOf(props.threadId, passage, surroundingsOf(passage), ""))
                       close()
                     }}
                   >
