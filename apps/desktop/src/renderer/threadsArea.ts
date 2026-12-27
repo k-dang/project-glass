@@ -65,6 +65,7 @@ import {
 import { changeOrToast } from "./changeOrToast"
 import { problemOf } from "./problems"
 import { newThreadComposer, updateComposed } from "./composer"
+import { showWhileSending } from "./sentMessages"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
@@ -637,8 +638,13 @@ export const createLead = (registry: AtomRegistry.AtomRegistry, input: NewLead) 
   )
 
 export const steerAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn((sent: MessageInput) =>
-    Backend.use((backend) => backend.Steer({ threadId, ...sent })),
+  backendRuntime.fn((sent: MessageInput, get) =>
+    showWhileSending(
+      get.registry,
+      { composerKey: threadId, transcript: transcriptAtom(threadId) },
+      { ...sent, steer: true },
+      Backend.use((backend) => backend.Steer({ threadId, ...sent })),
+    ),
   ),
 )
 

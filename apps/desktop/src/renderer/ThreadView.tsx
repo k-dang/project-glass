@@ -98,6 +98,7 @@ import { QueuedMessages } from "./QueuedMessages"
 import { type Problem, problemText, settledProblem, streamProblem } from "./problems"
 import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
+import { justSentAtom, placeJustSent } from "./sentMessages"
 import { useComposerFeedback } from "./useComposerFeedback"
 import { BrowserLinks, BrowserPane } from "./BrowserPane"
 import { endedTurnsStateAtom, fileIcon, FileLinks, FilePane, useFileLinks } from "./ThreadFiles"
@@ -631,6 +632,7 @@ function ThreadTranscript(props: { thread: Thread; inArtifactView: boolean }) {
     transcriptViewAtom(activeTranscript),
   )
 
+  const justSent = useAtomValue(justSentAtom(atoms.composerKey))
   const lead = isLead(thread) ? thread : null
 
   return (
@@ -643,6 +645,7 @@ function ThreadTranscript(props: { thread: Thread; inArtifactView: boolean }) {
       above={lead !== null && atStart && <LeadIntro lead={lead} />}
       lead={lead}
       narrow={props.inArtifactView}
+      justSent={justSent}
     />
   )
 }
@@ -846,6 +849,26 @@ export function ThreadComposer(props: {
   )
 }
 
+const SLOW_SEND_MS = 1000
+
+function DeliveryNotice(props: { online: boolean }) {
+  const [slow, setSlow] = useState(false)
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_SEND_MS)
+
+    return () => clearTimeout(timer)
+  }, [])
+
+  return (
+    (slow || !props.online) && (
+      <output className="block px-6 text-sm">
+        {props.online ? "Sending…" : "Waiting for connection"}
+      </output>
+    )
+  )
+}
+
 function ThreadComposerView(props: {
   running: boolean
   waiting: RequestPart | undefined
@@ -868,6 +891,7 @@ function ThreadComposerView(props: {
   const registry = useContext(RegistryContext)
   const online = useAtomValue(backendReachableAtom)
   const pending = useAtomValue(pendingReply(atoms.composerKey))
+  const sending = placeJustSent(useAtomValue(justSentAtom(atoms.composerKey)), running).queued
   const recoverable = useAtomValue(refusedReplies(atoms.composerKey))
   const refused = useAtomValue(replyProblem(atoms.composerKey))
   const sent = useAtomValue(atoms.send)
@@ -902,15 +926,10 @@ function ThreadComposerView(props: {
           </Button>
         </div>
       ))}
-      {pending !== null && (
-        <div className="flex items-center gap-2 px-6 text-sm">
-          <output className="shrink-0">{online ? "Sending…" : "Waiting for connection"}</output>
-          <span className="truncate">{pending.input.message || "Feedback notes"}</span>
-        </div>
-      )}
-      {props.queued.length > 0 && (
+      {pending !== null && <DeliveryNotice key={pending.input.messageId} online={online} />}
+      {props.queued.length + sending.length > 0 && (
         <div className="px-6">
-          <QueuedMessages queued={props.queued} running={running} />
+          <QueuedMessages queued={props.queued} sending={sending} running={running} />
         </div>
       )}
       <MessageBox
@@ -919,7 +938,6 @@ function ThreadComposerView(props: {
         label={props.label ?? "Message"}
         textOnly={props.textOnly ?? false}
         placeholder={composerPlaceholder(running, waiting, props.idlePlaceholder)}
-        holdUntilAccepted={atoms.durableSend || feedback.holdUntilAccepted === true}
         blocked={
           pending !== null || sent.waiting || steered.waiting || waiting !== undefined || editing
         }

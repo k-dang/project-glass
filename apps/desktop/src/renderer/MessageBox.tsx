@@ -154,7 +154,6 @@ type MessageBoxProps = {
   label: string
   placeholder: string
   textOnly?: boolean
-  holdUntilAccepted?: boolean
   allowEmpty?: boolean
   attachment?: ReactNode
   dock?: ReactNode
@@ -187,14 +186,22 @@ export function MessageBox(props: MessageBoxProps) {
   return editor !== null && <ComposerBox {...props} editor={editor} />
 }
 
-type SentBox = "cleared" | "held" | "untouched"
+type SentBox = "cleared" | "untouched"
+
+const putBack = (sent: SentMessage, current: SentMessage): SentMessage =>
+  isNothingUnsent(current)
+    ? sent
+    : {
+        message: [sent.message, current.message].filter((text) => text !== "").join("\n"),
+        images: [...sent.images, ...current.images],
+      }
 
 function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const { composed, setComposed, editor } = props
   const fileInput = useRef<HTMLInputElement>(null)
   const [viewer] = useState(createImageViewer)
   const [sending, setSending] = useState<SentBox | null>(null)
-  const awaiting = sending === "held" || sending === "untouched"
+  const awaiting = sending === "untouched"
   const blocked = props.blocked || sending !== null
 
   const mentions = useMentionSource(!props.textOnly, props.fileSource)
@@ -235,10 +242,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
     } finally {
       setSending(null)
 
-      if (accepted && box === "held") setComposed(() => nothingUnsent)
-
-      if (!accepted && box === "cleared")
-        setComposed((current) => (isNothingUnsent(current) ? sent : current))
+      if (!accepted && box === "cleared") setComposed((current) => putBack(sent, current))
     }
   }
 
@@ -250,7 +254,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
 
     if (sent.message.trim() === "" && !props.allowEmpty) return Promise.resolve()
 
-    return deliver(props.holdUntilAccepted && to === props.send ? "held" : "cleared", sent, to)
+    return deliver("cleared", sent, to)
   }
 
   const addImages = (files: Iterable<File>) =>

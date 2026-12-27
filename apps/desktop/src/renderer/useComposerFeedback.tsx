@@ -32,7 +32,6 @@ export function useComposerFeedback(
       return accepted
     },
     steer: null,
-    holdUntilAccepted: true,
     allowEmpty: true,
     attachment: (
       <AttachedFeedback

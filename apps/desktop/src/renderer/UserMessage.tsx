@@ -5,6 +5,7 @@ import {
   shortSha,
   referenceText,
 } from "@glass/contracts"
+import { cn } from "cn"
 import { Match } from "effect"
 import { useState } from "react"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
@@ -54,6 +55,7 @@ export function UserMessage(props: {
   images: ReadonlyArray<Image>
   feedback?: ReadonlyArray<FeedbackNote>
   label?: string | undefined
+  waiting?: boolean
 }) {
   const feedback = props.feedback ?? []
 
@@ -65,8 +67,10 @@ export function UserMessage(props: {
         )}
         <AttachedImages images={props.images} />
         {props.message !== "" && (
-          <Bubble align="end" variant="muted">
-            <BubbleContent className="whitespace-pre-wrap">
+          <Bubble align="end" variant={props.waiting === true ? "outline" : "muted"}>
+            <BubbleContent
+              className={cn("whitespace-pre-wrap", props.waiting === true && "border-dashed")}
+            >
               <MessageText text={props.message} />
             </BubbleContent>
           </Bubble>
