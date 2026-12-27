@@ -37,6 +37,7 @@ import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { Queue } from "./Queue"
 import { reportRendererEvents } from "./diagnosticLog"
 import { engineSettingsOf, SettingsStore, withEngineSettings } from "./SettingsStore"
+import { chooseWorktreesFolder } from "./worktreesFolder"
 import { Sandboxes } from "./Sandboxes"
 import { SavedPlaces } from "./SavedPlaces"
 import { ThreadStandings } from "./ThreadStandings"
@@ -247,6 +248,9 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         settings
           .update((current) => ({ ...current, harnesses }))
           .pipe(Effect.map((updated) => updated.harnesses)),
+      GetWorktreesFolder: () =>
+        settings.read().pipe(Effect.map(({ worktreesFolder }) => worktreesFolder)),
+      SetWorktreesFolder: ({ folder }) => chooseWorktreesFolder(settings, folder),
       ListNewThreadCommands: ({ harness, place, repository, localSkills }) =>
         threads.newThreadCommands(harness, place, repository, localSkills),
       ListThreadCommands: ({ threadId }) => threads.commands(threadId),

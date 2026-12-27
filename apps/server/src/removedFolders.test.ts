@@ -33,9 +33,9 @@ it.live("deletes a removed folder without following its links", () =>
     const linked = join(root, "linked")
     symlinkSync(outside, linked, "junction")
 
-    const remove = yield* folderRemover(removed)
-    yield* remove(worktree, "thread")
-    yield* remove(linked, "linked")
+    const remove = yield* folderRemover([removed])
+    yield* remove(worktree, removed, "thread")
+    yield* remove(linked, removed, "linked")
 
     assert.isFalse(existsSync(worktree))
     yield* emptied(removed)
@@ -45,18 +45,21 @@ it.live("deletes a removed folder without following its links", () =>
       join("nested", "kept.txt"),
     ])
 
-    yield* remove(worktree, "thread")
+    yield* remove(worktree, removed, "thread")
   }).pipe(Effect.provide(NodeServices.layer)),
 )
 
 it.live("deletes at launch what an earlier run left", () =>
   Effect.gen(function* () {
-    const { removed } = yield* folders
+    const { root, removed } = yield* folders
+    const elsewhere = join(root, "elsewhere")
     mkdirSync(join(removed, "thread", "node_modules"), { recursive: true })
+    mkdirSync(join(elsewhere, "thread", "node_modules"), { recursive: true })
 
-    yield* folderRemover(removed)
+    yield* folderRemover([removed, join(root, "missing"), elsewhere])
 
     yield* emptied(removed)
+    yield* emptied(elsewhere)
   }).pipe(Effect.provide(NodeServices.layer)),
 )
 
@@ -85,9 +88,9 @@ it.live("moves a folder once the program using it lets go", () => {
 
   return Effect.gen(function* () {
     const { removed, worktree } = yield* folders
-    const remove = yield* folderRemover(removed)
+    const remove = yield* folderRemover([removed])
 
-    yield* remove(worktree, "thread")
+    yield* remove(worktree, removed, "thread")
 
     assert.deepStrictEqual(moved, [worktree])
   }).pipe(Effect.provide(refusingMoves(1, moved)))
@@ -96,9 +99,9 @@ it.live("moves a folder once the program using it lets go", () => {
 it.live("deletes a folder in place when it can't be moved", () =>
   Effect.gen(function* () {
     const { removed, worktree } = yield* folders
-    const remove = yield* folderRemover(removed)
+    const remove = yield* folderRemover([removed])
 
-    yield* remove(worktree, "thread")
+    yield* remove(worktree, removed, "thread")
 
     assert.isFalse(existsSync(worktree))
   }).pipe(Effect.provide(refusingMoves(Infinity))),

@@ -16,6 +16,8 @@ import { WriteLock } from "./writeLock"
 
 const deletingLock = WriteLock.keyed("removedFolders.deleting")
 
+const deletingKey = "removed"
+
 const DELETES_AT_ONCE = 2
 
 const remove = (path: string) => Effect.tryPromise(() => removeWithRetries(path, 10))
@@ -45,27 +47,29 @@ const deleteFolder = Effect.fnUntraced(function* (folder: string) {
   yield* isFolder ? deleteTree(folder) : remove(folder)
 })
 
-export const folderRemover = Effect.fnUntraced(function* (directory: string) {
+const deleteRemoved = (path: string) =>
+  deleteFolder(path).pipe(Effect.catch((cause) => warn("Couldn't delete a removed folder", cause)))
+
+export const folderRemover = Effect.fnUntraced(function* (leftovers: ReadonlyArray<string>) {
   const fs = yield* FileSystem.FileSystem
   const scope = yield* Scope.Scope
 
-  const deleteRemoved = (name: string) =>
-    deleteFolder(join(directory, name)).pipe(
-      Effect.catch((cause) => warn("Couldn't delete a removed folder", cause)),
-    )
-
-  const deleteInBackground = fs
-    .readDirectory(directory)
-    .pipe(
+  const deleteInBackground = (directory: string) =>
+    fs.readDirectory(directory).pipe(
       Effect.orElseSucceed(Arr.empty<string>),
-      Effect.flatMap(Effect.forEach(deleteRemoved, { concurrency: 1, discard: true })),
-      (deleting) => deletingLock.exclusive(directory, deleting),
+      Effect.flatMap(
+        Effect.forEach((name) => deleteRemoved(join(directory, name)), {
+          concurrency: 1,
+          discard: true,
+        }),
+      ),
+      (deleting) => deletingLock.exclusive(deletingKey, deleting),
       Effect.forkIn(scope),
     )
 
-  yield* deleteInBackground
+  yield* Effect.forEach(leftovers, deleteInBackground, { concurrency: 1, discard: true })
 
-  return Effect.fnUntraced(function* (folder: string, name: string) {
+  return Effect.fnUntraced(function* (folder: string, directory: string, name: string) {
     yield* fs.makeDirectory(directory, { recursive: true })
 
     // WARNING: Windows refuses to move a folder a program is using, though it may still delete it.
@@ -78,6 +82,6 @@ export const folderRemover = Effect.fnUntraced(function* (directory: string) {
       Effect.catch(() => deleteFolder(folder)),
     )
 
-    yield* deleteInBackground
+    yield* deleteInBackground(directory)
   })
 })

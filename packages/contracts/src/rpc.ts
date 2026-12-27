@@ -97,7 +97,7 @@ import { FileContents, GetFileContentsError, RepositoryFiles } from "./repositor
 import { ReviewDecision, SubmitReviewError } from "./review"
 import { Revision, RevisionSide, StaleRevision } from "./revision"
 import { ResumableDestination, SavedPlaceError } from "./savedPlace"
-import { SettingsError } from "./settings"
+import { InvalidWorktreesFolder, SettingsError } from "./settings"
 import { ThreadReport } from "./report"
 import { Highlights } from "./highlight"
 import { StorageError, StorageItem } from "./storage"
@@ -558,6 +558,12 @@ export class GlassRpcs extends RpcGroup.make(
     payload: { harnesses: HarnessSettings },
     success: HarnessSettings,
     error: SettingsError,
+  }),
+  Rpc.make("GetWorktreesFolder", { success: Schema.NullOr(Schema.String), error: SettingsError }),
+  Rpc.make("SetWorktreesFolder", {
+    payload: { folder: Schema.NullOr(Schema.String) },
+    success: Schema.NullOr(Schema.String),
+    error: Schema.Union([InvalidWorktreesFolder, SettingsError]),
   }),
   Rpc.make("ListNewThreadCommands", {
     payload: {

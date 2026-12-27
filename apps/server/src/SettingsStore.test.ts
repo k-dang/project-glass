@@ -35,6 +35,8 @@ describe("settings file", () => {
           pi: { enabled: true, command: "pi" },
           codex: { enabled: true, command: "codex" },
         },
+        worktreesFolder: null,
+        pastWorktreesFolders: [],
       })
     }),
   )

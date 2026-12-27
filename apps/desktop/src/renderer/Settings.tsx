@@ -11,6 +11,7 @@ import { SettingsSection } from "./SettingsSection"
 import { OutsideAgentsSettings } from "./OutsideAgentsSettings"
 import { SchedulesSettings } from "./SchedulesSettings"
 import { StorageSettings } from "./StorageSettings"
+import { WorktreesSettings } from "./WorktreesSettings"
 
 function ConnectionDetails() {
   const { result, retry } = useConnection()
@@ -53,6 +54,7 @@ export function Settings() {
       </SettingsSection>
       <FollowedRepositoriesSettings />
       <LocalCheckoutsSettings />
+      <WorktreesSettings />
       <OutsideAgentsSettings />
       <SchedulesSettings />
       <AppearanceSettings />

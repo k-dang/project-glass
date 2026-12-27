@@ -62,6 +62,12 @@ const Settings = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed(defaultReviewPrompt)),
   ),
   harnesses: SavedHarnesses.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
+  worktreesFolder: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
+  pastWorktreesFolders: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
 })
 
 export type Settings = typeof Settings.Type
@@ -88,6 +94,21 @@ export const withEngineSettings = (
   feature: EngineFeature,
   engine: EngineSettings,
 ): Settings => ({ ...settings, [featureKeys[feature].engine]: engine })
+
+export const chosenWorktreesFolders = ({
+  worktreesFolder,
+  pastWorktreesFolders,
+}: Settings): ReadonlyArray<string> =>
+  worktreesFolder === null ? pastWorktreesFolders : [worktreesFolder, ...pastWorktreesFolders]
+
+export const withWorktreesFolder = (
+  settings: Settings,
+  worktreesFolder: string | null,
+): Settings => ({
+  ...settings,
+  worktreesFolder,
+  pastWorktreesFolders: chosenWorktreesFolders(settings).filter((past) => past !== worktreesFolder),
+})
 
 const EngineBeforeOneModel = Schema.Struct({
   harness: Schema.Literals(["claude-code", "pi"]),
