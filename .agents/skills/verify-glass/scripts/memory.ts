@@ -14,7 +14,7 @@ type HeapUsage = typeof HeapUsage.Type
 
 const Metric = Schema.Struct({ name: Schema.String, value: Schema.Number })
 
-const Metrics = Schema.Struct({ metrics: Schema.Array(Metric) })
+export const Metrics = Schema.Struct({ metrics: Schema.Array(Metric) })
 
 const DomCounters = Schema.Struct({
   documents: Schema.Number,

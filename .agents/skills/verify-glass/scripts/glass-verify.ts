@@ -132,9 +132,13 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   trace [--seconds <n>] [--out <name>]   record the spans that end in the next <n> seconds
                                          (default 30) to evidence/<name>.jsonl, then report
                                          SQL, slowest RPCs, stalls, and streams
-  profile [--seconds <n>] [--out <name>] record the renderer for <n> seconds (default 30) to
+  profile [--seconds <n>] [--out <name>] [--invalidations]
+                                         record the renderer for <n> seconds (default 30) to
                                          evidence/<name>.trace.json and .cpuprofile, then report
                                          js-click to frame times, long tasks, and CPU self time
+                                         --invalidations also names what caused the slowest style
+                                         recalculations; its bookkeeping slows the page, so leave
+                                         it off when timing
   choose-folder <folder> | --cancel      answer the next "Choose folder…" pick with <folder>, or
                                          cancel it; a pick with nothing set is cancelled
   fake-github <ok|401|500|down|busy-500|lose-draft-replies> change what the run's fake GitHub answers (demo: ok or down)
@@ -1312,6 +1316,7 @@ const main = async (args: Array<string>): Promise<void> => {
       dwell: { type: "string", default: "4" },
       gc: { type: "boolean", default: false },
       seconds: { type: "string", default: "30" },
+      invalidations: { type: "boolean", default: false },
       scale: { type: "string" },
       launches: { type: "string", default: "8" },
       repeats: { type: "string", default: "2" },
@@ -1674,6 +1679,7 @@ const main = async (args: Array<string>): Promise<void> => {
         return await profile({
           page,
           seconds,
+          invalidations: values.invalidations,
           outBase: join(evidenceDir(run), values.out ?? stamped("profile")),
           rendererDir: join(runPaths(run.id).state, "apps/desktop/dist/renderer"),
         })
