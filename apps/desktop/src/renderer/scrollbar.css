@@ -5,22 +5,13 @@
   height: var(--scrollbar-size, 12px);
 }
 
-::-webkit-scrollbar-button {
-  display: none;
+/* Keeps the thumb out of rounded corners. */
+::-webkit-scrollbar-track {
+  margin: 8px;
 }
 
-::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner {
   background: transparent;
-}
-
-/* Keeps the thumb out of rounded corners. */
-::-webkit-scrollbar-track:vertical {
-  margin-block: 8px;
-}
-
-::-webkit-scrollbar-track:horizontal {
-  margin-inline: 8px;
 }
 
 ::-webkit-scrollbar-thumb {
