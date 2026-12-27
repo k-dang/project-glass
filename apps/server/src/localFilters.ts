@@ -46,7 +46,6 @@ export const localFilterOf = Effect.fnUntraced(function* (git: Git["Service"], r
 
     if (nested.length === 0) continue
 
-    // WARNING: The index's paths start at the working tree, which core.worktree can put outside this folder.
     const top = yield* inFolder("rev-parse", "--show-toplevel")
 
     for (const path of nested) {

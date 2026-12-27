@@ -106,6 +106,13 @@ const nestedIn = (project: string) => {
   return nested
 }
 
+const filterChangedNotes = (repository: string, command: string) => {
+  writeFileSync(join(repository, ".git", "info", "attributes"), "*.md filter=mark\n")
+  writeFileSync(join(repository, "notes.md"), "START\n")
+  utimesSync(join(repository, "notes.md"), 1, 1)
+  gitIn(repository, "config", "filter.mark.clean", command)
+}
+
 const filterPlaces = {
   "the local config": ({ project, command }) =>
     gitIn(project, "config", "filter.mark.clean", command),
@@ -128,12 +135,20 @@ const filterPlaces = {
     gitIn(project, "config", "extensions.worktreeConfig", "true")
     gitIn(project, "config", "--worktree", "filter.mark.clean", command)
   },
-  "a nested repository's config": ({ project, command }) => {
+  "a nested repository's config": ({ project, command }) =>
+    filterChangedNotes(nestedIn(project), command),
+  "a repository in the working tree that a nested one keeps elsewhere": ({
+    project,
+    home,
+    command,
+  }) => {
     const nested = nestedIn(project)
-    writeFileSync(join(nested, ".git", "info", "attributes"), "*.md filter=mark\n")
-    writeFileSync(join(nested, "notes.md"), "START\n")
-    utimesSync(join(nested, "notes.md"), 1, 1)
-    gitIn(nested, "config", "filter.mark.clean", command)
+    const elsewhere = join(home, "elsewhere")
+    const inner = join(elsewhere, "inner")
+    repositoryIn(inner)
+    gitIn(nested, "config", "core.worktree", elsewhere)
+    gitIn(elsewhere, "--git-dir", join(nested, ".git"), "add", "inner")
+    filterChangedNotes(inner, command)
   },
 } satisfies Record<string, (repository: Effect.Success<typeof changedRepository>) => void>
 

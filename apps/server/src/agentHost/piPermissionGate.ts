@@ -102,7 +102,7 @@ const editsFiles: ReadonlyMap<string, string> = new Map([
 const ifPresent = (inspect: Effect.Effect<string, PlatformError.PlatformError>) =>
   inspect.pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)))
 
-// WARNING: Git and pi run commands that files in .git and .pi name, so writing there needs the same permission as a command. Windows also opens .git as ".git.", ".git::$INDEX_ALLOCATION" or a short name such as GIT~1.
+// WARNING: Git and pi run commands that files in .git and .pi name, so writing there needs the same permission as a command.
 const isOrdinaryPathIn = (root: string, path: string) =>
   isInside(root, path) &&
   !relative(root, path)
