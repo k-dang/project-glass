@@ -61,6 +61,7 @@ const startThread = (
   claudeAdapter("claude-test", {
     query: ({ options }) => query(options),
     getSessionInfo: async () => undefined,
+    getSessionMessages: async () => [],
   }).start({
     folder: "checkout",
     thread: "new",
@@ -73,6 +74,94 @@ const startThread = (
   })
 
 const delivered = (text: string) => ({ message: text, images: [], context: null, prompt: text })
+
+const promptEntry = (uuid: string) => ({ type: "user" as const, uuid, content: "Question" })
+
+const replyEntry = (uuid: string) => ({ type: "assistant" as const, uuid, content: [] })
+
+for (const { when, saved, startsMeanwhile, resumeSessionAt } of [
+  {
+    when: "to its end while the Thread rests",
+    saved: [promptEntry("asked-1"), replyEntry("replied-1"), promptEntry("interrupted-1")],
+    startsMeanwhile: null,
+    resumeSessionAt: "interrupted-1",
+  },
+  {
+    when: "without a Turn that starts during the copy",
+    saved: [
+      promptEntry("asked-1"),
+      replyEntry("replied-1"),
+      promptEntry("asked-2"),
+      replyEntry("replied-2"),
+    ],
+    startsMeanwhile: "asked-2",
+    resumeSessionAt: "replied-1",
+  },
+  {
+    when: "without a Turn that a background task just started",
+    saved: [
+      promptEntry("asked-1"),
+      replyEntry("replied-1"),
+      { ...promptEntry("woken"), content: "<task-notification>\nDone\n</task-notification>" },
+    ],
+    startsMeanwhile: null,
+    resumeSessionAt: "replied-1",
+  },
+])
+  it.live(`starts a side chat from a copy of its Thread's session, ${when}`, () =>
+    Effect.gen(function* () {
+      const launched: Array<Options | undefined> = []
+      let prompts: AsyncIterator<SDKUserMessage> | undefined
+      let runningTurnMark: string | null = null
+
+      const session = yield* claudeAdapter("claude-test", {
+        query: ({ prompt, options }) => {
+          launched.push(options)
+
+          if (!Predicate.isString(prompt)) prompts = prompt[Symbol.asyncIterator]()
+
+          return idleQuery()
+        },
+        getSessionInfo: async () => undefined,
+        getSessionMessages: async () => {
+          runningTurnMark = startsMeanwhile
+
+          return saved.map(({ type, uuid, content }) => ({
+            type,
+            uuid,
+            session_id: "original",
+            message: { content },
+            parent_tool_use_id: null,
+            parent_agent_id: null,
+          }))
+        },
+      }).start({
+        folder: "checkout",
+        thread: "new",
+        tools,
+        instructions: "instructions",
+        copy: {
+          thread: "original",
+          runningTurnMark: Effect.sync(() => runningTurnMark),
+          instructions: "You are a side chat.",
+        },
+        skills: [],
+        report: () => Effect.succeed(false),
+        turnChanged: () => Effect.void,
+        workingChanged: () => Effect.void,
+      })
+
+      const sentText = Effect.promise(async () =>
+        JSON.stringify((await prompts?.next())?.value?.message.content),
+      )
+
+      yield* session.startTurn("turn-1", delivered("What did we decide?"))
+
+      assert.deepInclude(launched[0], { sessionId: "new", resume: "original", forkSession: true })
+      assert.equal(launched[0]?.resumeSessionAt, resumeSessionAt)
+      assert.match(yield* sentText, /What did we decide\?.*You are a side chat\./)
+    }).pipe(Effect.scoped),
+  )
 
 it.live("says Claude Code isn't installed when the SDK can't find it, and closes the query", () =>
   Effect.gen(function* () {
@@ -313,6 +402,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
       return query
     },
     getSessionInfo: async () => undefined,
+    getSessionMessages: async () => [],
   }).start({
     folder: "checkout",
     thread: "new",
@@ -528,6 +618,7 @@ it.live("adds a model's version to its name only when the name lacks one and its
           }),
         }),
       getSessionInfo: async () => undefined,
+      getSessionMessages: async () => [],
     }).models
 
     assert.deepStrictEqual(

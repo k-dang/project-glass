@@ -82,6 +82,12 @@ export interface RequestParams {
   readonly "thread/start": ThreadStartParams
   readonly "thread/resume": ThreadResumeParams
   readonly "thread/unarchive": { readonly threadId: string }
+  readonly "thread/fork": ThreadResumeParams & { readonly lastTurnId?: string }
+  readonly "thread/turns/list": { readonly threadId: string; readonly limit?: number }
+  readonly "thread/inject_items": {
+    readonly threadId: string
+    readonly items: ReadonlyArray<Schema.Json>
+  }
   readonly "turn/start": TurnStartParams
   readonly "turn/steer": {
     readonly threadId: string
@@ -149,6 +155,9 @@ export const requestResults = {
   "thread/start": ThreadOpened,
   "thread/resume": ThreadOpened,
   "thread/unarchive": ThreadOpened,
+  "thread/fork": ThreadOpened,
+  "thread/turns/list": Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Schema.String })) }),
+  "thread/inject_items": Schema.Struct({}),
   "turn/start": Schema.Struct({ turn: Turn }),
   "turn/steer": Schema.Struct({ turnId: Schema.String }),
   "turn/interrupt": Schema.Struct({}),

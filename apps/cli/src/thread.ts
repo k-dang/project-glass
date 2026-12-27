@@ -11,6 +11,7 @@ import {
   isWaiting,
   type Transcript,
   type Turn,
+  isListed,
 } from "@glass/contracts"
 import { Console, Effect, Match, Option, Predicate, Stdio, Stream } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
@@ -50,7 +51,7 @@ const list = Command.make(
     const byId = new Map(standings.map(({ threadId, standing }) => [threadId, standing._tag]))
 
     const items = threads.flatMap((thread) => {
-      if (thread.forReview) return []
+      if (!isListed(thread)) return []
       const status = byId.get(thread.id) ?? "Unknown"
       const { id, name, branch, harness, place } = thread
       const repository = workplaceOf(thread)

@@ -43,6 +43,7 @@ import {
   TurnEnding,
   ThreadPlace,
   localPlace,
+  isListed,
 } from "@glass/contracts"
 import {
   Context,
@@ -700,13 +701,11 @@ export const GlassToolHandlers = GlassTools.toLayer(
               .map((issue) => leadIssueOf(issue, stalled.has(issueKey(issue)), openHead))
 
           return {
-            threads: listed
-              .filter(({ forReview }) => !forReview)
-              .map((thread) => ({
-                thread,
-                waiting: waiting.some((found) => found.thread.id === thread.id),
-                ...(thread.lead !== null && { issues: issuesOf(thread.id) }),
-              })),
+            threads: listed.filter(isListed).map((thread) => ({
+              thread,
+              waiting: waiting.some((found) => found.thread.id === thread.id),
+              ...(thread.lead !== null && { issues: issuesOf(thread.id) }),
+            })),
           }
         }).pipe(Effect.mapError(explained)),
       list_started_work: () =>

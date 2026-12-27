@@ -134,8 +134,8 @@ export class LocalPlacement extends Context.Service<
       const remove = Effect.fn("LocalPlacement.remove")(function* (placed: PlacedThread) {
         yield* host.unhost(placed.thread.id)
 
-        // WARNING: The folder is the user's own, so removing the Thread must leave it alone.
-        if (placed.thread.usersFolder !== null) return
+        // WARNING: The folder is the user's own or belongs to the side chat's Thread, so removing this one must leave it alone.
+        if (placed.thread.usersFolder !== null || placed.thread.sideChat !== null) return
 
         const message = `Couldn't remove ${placed.thread.name}'s folder. Try again.`
 

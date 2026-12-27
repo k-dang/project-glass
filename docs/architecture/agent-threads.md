@@ -75,6 +75,20 @@ Agent review's Thread and checkout no saved review keeps. The Thread's checkout 
 dropped when that Turn ends, and the Thread's review hosting checks the Revision out again at the
 same path before its next Turn starts, since both harnesses find a session by its folder.
 
+## Side chats
+
+A side chat is a Thread row whose `side_chat_of` names the Thread it sits beside, so it reuses Turns,
+transcripts, Questions and restarts as they are (ADR 0027). Opening one only adds the row. Its first message sends
+`StartThread` with `sideChatOf`, and the host starts the harness from a copy of that Thread's session,
+cut before the Turn the Thread is running:
+
+- **Claude Code** resumes the Thread's session with `forkSession`, up to the last message before that Turn.
+- **Codex** calls `thread/fork` with the last finished Turn.
+- **pi** starts with `--fork` on a copy of the session file, trimmed while a Turn runs.
+
+A copied Claude Code or Codex session keeps the instructions it was recorded with. So the host tells
+those agents that they are in a side chat in the conversation itself, and pi in its system prompt.
+
 ## Removing a Thread
 
 Removing a Thread first waits for messages already being delivered to its host, so none can start a
@@ -85,3 +99,6 @@ transaction. Each step can run again, so the saved flag is the whole
 state: a removal that fails is listed under "Couldn't remove" until you retry it, and one Glass
 quit in the middle of runs again at the next launch, once the local agent host is reattached. A
 Thread is never listed again half removed.
+
+A Thread's side chats are removed before it. Removing a side chat stops it on the host and deletes its
+rows, but never touches the folder, which is its Thread's.

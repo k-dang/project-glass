@@ -19,7 +19,15 @@ import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { createTriggerMenuController } from "@ui-sdk/react/trigger-menu"
 import { Predicate } from "effect"
 import { ArrowUp, Paperclip, Square, X } from "lucide-react"
-import { memo, type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
+import {
+  memo,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { BorderBeam } from "@/components/border-beam/BorderBeam"
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group"
 import { Suggestion, Suggestions } from "@/components/ui/suggestion"
@@ -157,6 +165,7 @@ type MessageBoxProps = {
   allowEmpty?: boolean
   attachment?: ReactNode
   dock?: ReactNode
+  focusOnOpen?: boolean
   blocked: boolean
   problem: Problem | null
   notice?: ReactNode
@@ -206,6 +215,12 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const commands = useCommandSource(editor, props.commands ?? noCommands)
   const [picker] = useState(createTriggerMenuController)
   const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)
+
+  const { focusOnOpen = false } = props
+
+  useEffect(() => {
+    if (focusOnOpen) editor.commands.focus()
+  }, [editor, focusOnOpen])
 
   useLayoutEffect(() => {
     if (composed.message === toMessage(editor.state.doc.content)) return

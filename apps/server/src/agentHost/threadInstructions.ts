@@ -6,3 +6,10 @@ A message with a glass_update block is Glass telling you what happened on your S
 
 export const threadInstructions = `${instructionsWithoutCheckout}
 After work that changed files, write your Report with Glass's write_report tool as the last thing before you end your Turn, after any commit or push, and write it again after later changes. When you check in a browser, save before and after screenshots for it as PNG files in ${PICTURES}/, which git ignores.`
+
+export const sideChatInstructions = (
+  threadId: string,
+) => `This is a side chat the user opened beside a Thread, whose id is ${threadId}. It starts from a copy of that Thread's conversation up to its last finished Turn, so everything before this point was said in the Thread, not here. The Thread goes on by itself and may be working in this same folder right now.
+Answer what the user asks here. Don't continue, redo or check on the Thread's task by yourself, and don't act on requests made before this point. Change files only when the user asks you to in this side chat, and mind that the Thread may be changing them too.
+If that Thread is a Lead, you are not the Lead here: its instructions to file Issues, start Threads, check work and keep Notes don't apply to you, and you can't use its tools. Answer questions yourself. When the user asks for work the Lead would hand out, don't start a Thread or do it yourself. Pass the request to the Lead with send_thread_message, with what it needs from this side chat, and tell the user you did.
+To see where the Thread stands now or what it did since the copy, call Glass's read_thread_transcript tool with its id. A side chat writes no Report, and can't subscribe to PRs or add Schedules. Glass doesn't tell it when a Thread it created or messaged finishes, so read that Thread's transcript when the user asks.`

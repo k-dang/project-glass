@@ -219,6 +219,14 @@ its Agent harness offers that asks no less. The one exception is a Lead on auto,
 messages pi Threads on bypass. A Thread is not a Session, which is one stretch of the Global chat.
 _Avoid_: Conversation, chat, bot, box
 
+**Side chat**:
+A second conversation with a Thread's agent, in a tab of that Thread's Side panel, for asking about the
+work without interrupting it. It starts from a copy of the Thread's conversation up to its last finished
+Turn, works in the same folder, and adds nothing to the Thread's own conversation. It isn't listed among Threads,
+has no Side chat, Report, Subscriptions or PRs of its own, and is removed with its Thread. While one
+waits on the user, its Thread shows as Waiting. Closing its tab keeps it, unless nothing was sent.
+_Avoid_: Fork, subthread, branch, side Thread
+
 **Thread's PR**:
 A PR the user's account opened since the Thread began, from any branch the Thread's folder has had
 checked out. A Thread can have several, and keeps each once Glass finds it. The open PR of the
@@ -228,7 +236,8 @@ _Avoid_: Linked PR, agent PR
 **Standing**:
 What a Thread is doing now, one of five: Waiting on the user, Working on a Turn, Backgrounded (its
 Turn ended, and a background task still runs or has ended and is about to start a Turn), Idle, or
-Settled. All but Waiting and Working also say how its last Turn ended and whether that is unseen. A
+Settled. A Thread also counts as Waiting while a Side chat of its waits, and as Backgrounded while one
+works. All but Waiting and Working also say how its last Turn ended and whether that is unseen. A
 Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
 Threads list folds Working Threads, those still starting, and Backgrounded ones into a Working
 section, but not a Backgrounded one with an unseen Failed, Cut off or Interrupted ending; Leads and
@@ -403,7 +412,8 @@ _Avoid_: Pop-out, lightbox, modal, preview
 
 **Side panel**:
 The tabs beside a Thread, each holding one pane: its Changes, Highlights, a File pane, the Browser
-pane, a PR, or a Lead's work. Hiding it keeps its tabs. A New tab lists the panes to open.
+pane, a Side chat, a PR, or a Lead's work. Hiding it keeps its tabs. A New tab lists the panes to open,
+and the Side chats to open again.
 _Avoid_: Right panel, drawer, dock
 
 **File pane**:

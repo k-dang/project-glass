@@ -1,4 +1,4 @@
-import { getSessionInfo, query } from "@anthropic-ai/claude-agent-sdk"
+import { getSessionInfo, getSessionMessages, query } from "@anthropic-ai/claude-agent-sdk"
 import { threadInstructions } from "../src/agentHost/threadInstructions"
 import { GlobalChatCaller } from "../src/mcp/McpCredentials"
 import {
@@ -433,6 +433,7 @@ const replayClaude = (tape: ReturnType<typeof sessionTape>) => {
       query({ ...input, options: { ...input.options, spawnClaudeCodeProcess: tape.claude } }),
     getSessionInfo: (id, options) =>
       tape.sessionInfo(id, options?.dir, () => getSessionInfo(id, options)),
+    getSessionMessages,
   }
 
   return claudeAdapter(pinnedClaude(), sdk)

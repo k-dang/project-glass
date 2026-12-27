@@ -72,7 +72,7 @@ function ThreadChanges(props: {
             <FileDiff aria-hidden />
             <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="min-w-0 flex-1 basis-48">
-                The Thread has changed files since you opened these changes.
+                Files have changed since you opened these changes.
               </span>
               <Button variant="outline" size="sm" onClick={() => setOpened(latest)}>
                 Show latest
