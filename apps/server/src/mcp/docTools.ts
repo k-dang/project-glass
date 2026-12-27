@@ -35,7 +35,7 @@ const SaveDoc = Tool.make("save_glass_doc", {
         "Lowercase words joined by hyphens that say what it's about, without .md, such as sandbox-reconnect-causes.",
     }),
     text: Schema.String.annotate({ description: "The whole Doc, in markdown." }),
-    replace: Schema.optional(
+    replace: Schema.optionalKey(
       Schema.Boolean.annotate({
         description:
           "True to replace the Doc that has this name with a new version of it. Leave it out for a new Doc.",

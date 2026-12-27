@@ -149,21 +149,21 @@ export const McpRoutes = Layer.merge(
   glassMcpHttp().pipe(Layer.provide(McpAccess.layer), Layer.orDie),
 )
 
-export const GlassMcpTools = registerGlassTools(
-  Toolkit.merge(
-    ReportTools,
-    HighlightTools,
-    QuestionTools,
-    IssueTools,
-    GlassTools,
-    InputTools,
-    EventTools,
-    DocTools,
-    NoteTools,
-    VisualizationTools,
-    SubscriptionTools,
-  ),
-).pipe(
+export const GlassToolkit = Toolkit.merge(
+  ReportTools,
+  HighlightTools,
+  QuestionTools,
+  IssueTools,
+  GlassTools,
+  InputTools,
+  EventTools,
+  DocTools,
+  NoteTools,
+  VisualizationTools,
+  SubscriptionTools,
+)
+
+export const GlassMcpTools = registerGlassTools(GlassToolkit).pipe(
   Layer.provide(
     Layer.mergeAll(
       ReportToolHandlers,

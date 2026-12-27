@@ -12,10 +12,10 @@ const ListRecentEvents = Tool.make("list_recent_events", {
     limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_EVENTS })).annotate({
       description: `How many Events to list, at most ${MAX_EVENTS}.`,
     }),
-    pullRequest: Schema.optional(
+    pullRequest: Schema.optionalKey(
       PullRequestRef.annotate({ description: "List only this PR's Events." }),
     ),
-    since: Schema.optional(
+    since: Schema.optionalKey(
       Schema.DateTimeUtcFromString.annotate({
         description: "List only Events from this time on, as an ISO 8601 time.",
       }),

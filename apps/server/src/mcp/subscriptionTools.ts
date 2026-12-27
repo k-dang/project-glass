@@ -40,7 +40,7 @@ const Subscribe = Tool.make("subscribe", {
       description:
         'What to subscribe to, such as {"_tag":"PullRequest","pullRequest":{"owner":"octo-org","repo":"hello-world","number":6}}.',
     }),
-    kinds: Schema.optional(
+    kinds: Schema.optionalKey(
       Schema.Array(PullRequestEventKind)
         .check(Schema.isMinLength(1), Schema.isUnique())
         .annotate({
@@ -111,9 +111,7 @@ const Schedule = Tool.make("schedule", {
   }),
   success: Schema.Struct({ subscription: AgentSubscription }),
   failure: GlassToolFailure,
-})
-  .annotate(Tool.Strict, true)
-  .annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
+}).annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
 
 const ListSubscriptions = Tool.make("list_subscriptions", {
   description:

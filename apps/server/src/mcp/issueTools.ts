@@ -48,8 +48,8 @@ const ChangeIssue = Tool.make("change_issue", {
     "For a Lead: changes the title or description of one of your Issues, leaving where it stands as it is. Pass only what changes.",
   parameters: Schema.Struct({
     number: IssueNumber,
-    title: Schema.optional(ShortTitle),
-    description: Schema.optional(OneSentence),
+    title: Schema.optionalKey(ShortTitle),
+    description: Schema.optionalKey(OneSentence),
   }),
   success: Schema.Struct({ issue: Issue }),
   failure: GlassToolFailure,

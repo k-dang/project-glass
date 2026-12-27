@@ -97,6 +97,7 @@ const MAX_DIFF_CHARS = 60_000
 export const readOnly = Context.make(Tool.Readonly, true).pipe(
   Context.add(Tool.Destructive, false),
   Context.add(Tool.OpenWorld, false),
+  Context.add(Tool.Strict, true),
 )
 
 export const readsNotForThreads = readOnly.pipe(Context.merge(forEveryoneButThreads))
@@ -251,7 +252,7 @@ const ReadPullRequest = Tool.make("read_pull_request", {
     "Reads a PR's title, description, changed files with their diffs, and published comments at one Revision. Pass the Revision the user means, such as the one in a message's glass_context; leave it out to read the PR as it is now.",
   parameters: Schema.Struct({
     pullRequest: PullRequestRef,
-    revision: Schema.optional(Revision),
+    revision: Schema.optionalKey(Revision),
   }),
   success: Schema.Struct({
     revision: Revision,
@@ -301,9 +302,10 @@ export const acting = Context.make(Tool.Readonly, false).pipe(
   Context.add(Tool.Destructive, false),
   Context.add(Tool.Idempotent, false),
   Context.add(Tool.OpenWorld, false),
+  Context.add(Tool.Strict, true),
 )
 
-const ImagePaths = Schema.optional(
+const ImagePaths = Schema.optionalKey(
   Schema.Array(Schema.String).check(Schema.isMaxLength(4)).annotate({
     description:
       "Absolute paths of up to four PNG, JPEG, GIF or WebP files on this device, 8 MiB in all, attached to the message so the Thread's agent sees them, even in a Sandbox. Attach an image rather than writing its path in the message. Only for a Thread on this device whose Permission mode is auto or bypass. If one can't be attached, nothing is sent.",
@@ -332,7 +334,7 @@ const CreateThread = Tool.make("create_thread", {
     }),
     message: MessageText.annotate({ description: "The Thread's first message: its task." }),
     images: ImagePaths,
-    issue: Schema.optional(
+    issue: Schema.optionalKey(
       Schema.Int.annotate({
         description:
           "For a Lead: the number of the Issue the Thread works on, which a Lead names for every Thread it creates. Leave it out otherwise.",
@@ -351,7 +353,7 @@ const SendThreadMessage = Tool.make("send_thread_message", {
     }),
     message: MessageText,
     images: ImagePaths,
-    steer: Schema.optional(
+    steer: Schema.optionalKey(
       Schema.Boolean.annotate({
         description:
           "For a Lead, on a Thread it started: true puts the message into the running Turn, for the agent to take in before it finishes, instead of behind it. Leave it out otherwise.",
