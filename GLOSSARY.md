@@ -436,6 +436,11 @@ A message sent while a Turn runs, waiting to start the next Turn.
 A To-do or file the user points at from a message to a Thread by typing `@` and picking it.
 _Avoid_: Reference, attachment, tag, chip
 
+**Quote**:
+A passage of an agent's reply that the user cites from a message to a Thread, with an optional comment
+of their own.
+_Avoid_: Citation, Feedback note, reference
+
 **Command**:
 A skill, prompt template, or command the Agent harness runs when a message starts with `/` and its
 name.
@@ -453,8 +458,7 @@ _Avoid_: Draft (a Draft is a GitHub comment)
 
 **Feedback note**:
 An instruction the user leaves on a line or range of a Thread's or Check-in's changes, or on
-part of a page in a Browser pane, or text they cite from an agent's reply in a Thread, with an
-optional comment. It is sent to the agent and never published.
+part of a page in a Browser pane, sent to the agent and never published.
 _Avoid_: Draft, review comment
 
 **Permission mode**:

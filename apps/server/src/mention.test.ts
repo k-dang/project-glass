@@ -1,5 +1,12 @@
 import { assert, it } from "@effect/vitest"
-import { fileMention, mentionedToDoIds, mentionsIn, toDoMention } from "@glass/contracts"
+import {
+  fileMention,
+  mentionedToDoIds,
+  mentionLink,
+  mentionsIn,
+  plainMessage,
+  toDoMention,
+} from "@glass/contracts"
 
 it("lists each mentioned To-do once, in the order the message first mentions it", () => {
   const ship = toDoMention({ id: 7, title: "Ship docs" })
@@ -17,6 +24,32 @@ it("reads back a mentioned file's path, whatever characters it holds", () => {
   assert.deepStrictEqual(mentionsIn(`See ${fileMention(path)}`), [{ kind: "file", path }])
 })
 
+const quote = {
+  kind: "quote" as const,
+  threadId: "thread-1",
+  turnId: "turn-1",
+  before: "In `a/b`, ",
+  text: "Retries wait (at most) 2 s.\n\n- [x] 100% & done",
+  after: "",
+  comment: "Why?\nIt's slow",
+}
+
+it("reads back a quote, whatever characters its text and comment hold", () => {
+  assert.deepStrictEqual(mentionsIn(`Look: ${mentionLink(quote)}.`), [quote])
+})
+
+it("writes a message without links where only plain text can be shown", () => {
+  const cited = mentionLink({ ...quote, text: "Retries wait 2 s." })
+
+  assert.equal(
+    plainMessage(`${cited} in ${fileMention("a.ts")}`),
+    "“Retries wait 2 s.” (comment: Why?\nIt's slow) in the file `a.ts`",
+  )
+})
+
 it("leaves a link Glass didn't write as text", () => {
-  assert.deepStrictEqual(mentionsIn("[a](glass://file/%E0%A4%A) [b](glass://to-do/abc)"), [])
+  assert.deepStrictEqual(
+    mentionsIn("[a](glass://file/%E0%A4%A) [b](glass://to-do/abc) [c](glass://quote/thread-1)"),
+    [],
+  )
 })

@@ -584,6 +584,20 @@
   initial-value: 0px;
 }
 
+@property --quote-source {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+
+::highlight(quote-source) {
+  background-color: color-mix(
+    in oklab,
+    var(--modified) calc(var(--quote-source) * 0.4),
+    transparent
+  );
+}
+
 @utility clear-of-details {
   --details-room: calc(var(--details-beside) * clamp(0rem, 85rem - 100cqw, 17rem));
 

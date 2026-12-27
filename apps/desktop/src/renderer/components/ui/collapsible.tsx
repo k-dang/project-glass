@@ -1,5 +1,10 @@
-export {
-  Collapsible,
-  CollapsiblePanel as CollapsibleContent,
-  CollapsibleTrigger,
-} from "@ui-sdk/react/collapsible"
+import { CollapsiblePanel } from "@ui-sdk/react/collapsible"
+import { type ComponentProps, createContext, use } from "react"
+
+export { Collapsible, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
+
+export const RevealsHidden = createContext(false)
+
+export function CollapsibleContent(props: ComponentProps<typeof CollapsiblePanel>) {
+  return <CollapsiblePanel hiddenUntilFound={use(RevealsHidden)} {...props} />
+}

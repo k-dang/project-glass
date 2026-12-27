@@ -53,6 +53,7 @@ import {
   PullRequestRef,
   Revision,
   localPlace,
+  plainMessage,
   mentionedToDoIds,
   type Transcript,
   type TranscriptUpdate,
@@ -1177,7 +1178,7 @@ export class Threads extends Context.Service<
             lead: null,
             startedBy: null,
             issue: null,
-            about: input.message,
+            about: plainMessage(input.message),
           },
         )
       })

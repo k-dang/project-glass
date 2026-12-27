@@ -56,6 +56,10 @@ import { InBackground } from "./inBackground"
 import { type RailTurn, TurnRail } from "./TurnRail"
 import { FailedLine } from "./FailedLine"
 import { firstLine } from "./firstLine"
+import { readableText } from "./Mentions"
+import { QuoteReveal, soughtQuoteAtom } from "./quoteSource"
+import { RevealsHidden } from "@/components/ui/collapsible"
+import { useThreadAtoms } from "./thread"
 import { BackgroundWorkEndedLines, backgroundWorkText } from "./BackgroundWorkEnded"
 import { SetupLine } from "./SetupLine"
 import { backendReachableAtom } from "./backend"
@@ -84,6 +88,8 @@ export function Transcript(props: {
   const sentTurn = sent.turn
   const chains = chainsOf(sentTurn === undefined ? props.turns : [...props.turns, sentTurn])
   const rows = transcriptRows(chains, props.lead, backgroundCalls, isShown)
+  const sought = useAtomValue(soughtQuoteAtom(useThreadAtoms().composerKey))
+  const soughtRow = sought && rows.find((row) => turnIdsOf(row).includes(sought.turnId))
   const before = props.turns[0]?.id
   const { onShowEarlier } = props
 
@@ -109,6 +115,14 @@ export function Transcript(props: {
   return (
     <MessageScrollerProvider autoScroll scrollEdgeThreshold={24} scrollMargin={16}>
       <ScrollToSent sent={sent.steers.at(-1) ?? sentTurn} />
+      {sought !== null && props.turns.length > 0 && !background && (
+        <QuoteReveal
+          quote={sought}
+          rowId={soughtRow ? rowIdOf(soughtRow) : null}
+          earlierTurns={props.earlierTurns}
+          onShowEarlier={showEarlier}
+        />
+      )}
       <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport
@@ -128,41 +142,34 @@ export function Transcript(props: {
               )}
               {rows.map((row) => {
                 const latest = row === rows.at(-1)
-
-                if ("chain" in row)
-                  return (
-                    <TurnChain
-                      key={row.chain[0].id}
-                      lead={props.lead ?? null}
-                      turns={row.chain}
-                      latest={latest}
-                      justSent={row.chain[0] === sentTurn}
-                      status={latest ? props.status : null}
-                      setup={
-                        row.chain.some(({ id }) => id === props.setup?.turnId)
-                          ? (props.setup ?? null)
-                          : null
-                      }
-                    />
-                  )
-                const id = "reply" in row ? row.reply.id : row.background[0].id
+                const id = rowIdOf(row)
 
                 return (
-                  <MessageScrollerItem
-                    key={id}
-                    messageId={id}
-                    scrollAnchor={false}
-                    exactHeight={latest}
-                  >
-                    {"reply" in row ? (
-                      <LeadReply turn={row.reply} lead={row.lead} />
+                  <RevealsHidden key={id} value={row === soughtRow}>
+                    {"chain" in row ? (
+                      <TurnChain
+                        lead={props.lead ?? null}
+                        turns={row.chain}
+                        latest={latest}
+                        justSent={row.chain[0] === sentTurn}
+                        status={latest ? props.status : null}
+                        setup={
+                          row.chain.some((turn) => turn.id === props.setup?.turnId)
+                            ? (props.setup ?? null)
+                            : null
+                        }
+                      />
                     ) : (
-                      <BackgroundUpdates leadId={row.lead.id} turns={row.background} />
+                      <MessageScrollerItem messageId={id} scrollAnchor={false} exactHeight={latest}>
+                        {"reply" in row ? (
+                          <LeadReply turn={row.reply} lead={row.lead} />
+                        ) : (
+                          <BackgroundUpdates leadId={row.lead.id} turns={row.background} />
+                        )}
+                        <TurnHighlights turnIds={turnIdsOf(row)} />
+                      </MessageScrollerItem>
                     )}
-                    <TurnHighlights
-                      turnIds={"reply" in row ? [id] : row.background.map((turn) => turn.id)}
-                    />
-                  </MessageScrollerItem>
+                  </RevealsHidden>
                 )
               })}
               {sent.steers.map((steer) => (
@@ -192,6 +199,18 @@ export function Transcript(props: {
       </section>
     </MessageScrollerProvider>
   )
+}
+
+const turnIdsOf = (row: ReturnType<typeof transcriptRows>[number]) => {
+  if ("chain" in row) return row.chain.map(({ id }) => id)
+
+  return "reply" in row ? [row.reply.id] : row.background.map(({ id }) => id)
+}
+
+const rowIdOf = (row: ReturnType<typeof transcriptRows>[number]) => {
+  if ("chain" in row) return row.chain[0].id
+
+  return "reply" in row ? row.reply.id : row.background[0].id
 }
 
 function ScrollToSent(props: { sent: Turn | undefined }) {
@@ -287,7 +306,7 @@ const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
 }
 
 const messageLabel = (turn: Turn) => {
-  const line = firstLine(turn.message)
+  const line = firstLine(readableText(turn.message))
 
   if (line !== "") return line
 

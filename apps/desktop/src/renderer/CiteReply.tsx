@@ -1,11 +1,13 @@
-import { ReplyNote } from "@glass/contracts"
+import { RegistryContext } from "@effect/atom-react"
+import { mentionLink, type Quote } from "@glass/contracts"
 import { TextQuote } from "lucide-react"
 import { type ReactNode, use, useEffect, useEffectEvent, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent } from "@/components/ui/popover"
-import { FeedbackEditor, quoted } from "./FeedbackNotes"
+import { mountedComposersAtom } from "./composer"
 import { InBackground } from "./inBackground"
-import { useFeedbackNotes } from "./useFeedbackNotes"
+import { QuoteComment } from "./QuoteComment"
+import type { Passage } from "./replySelection"
 import { type OfferedPassage, useReplySelection } from "./useReplySelection"
 import { useShortcuts } from "./useShortcuts"
 
@@ -23,8 +25,14 @@ const offering = (offered: OfferedPassage, current: Citing | null): Citing =>
     ? current
     : { ...offered, open: true, step: { tag: "offered" } }
 
+const quoteOf = (
+  threadId: string,
+  { turnId, before, text, after }: Passage,
+  comment: string,
+): Quote => ({ threadId, turnId, before, text, after, comment })
+
 export function CiteReply(props: { threadId: string; enabled: boolean; children: ReactNode }) {
-  const store = useFeedbackNotes(props.threadId)
+  const registry = use(RegistryContext)
   const background = use(InBackground)
   const root = useRef<HTMLDivElement>(null)
   const popup = useRef<HTMLDivElement>(null)
@@ -83,12 +91,12 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
     return () => document.removeEventListener("keydown", onKeyDown, true)
   }, [offered, background])
 
-  const cite = async (excerpt: string, text: string) => {
-    const problem = await store.save(new ReplyNote({ id: crypto.randomUUID(), excerpt, text }))
+  const cite = (quote: Quote) => {
+    const composer = registry.get(mountedComposersAtom(props.threadId)).at(-1)
+    composer?.insert(mentionLink({ kind: "quote", ...quote }))
+    close()
 
-    if (problem === null) close()
-
-    return problem
+    return composer
   }
 
   return (
@@ -116,7 +124,7 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
                 ?.closest("[data-thread-chat]")
                 ?.querySelector<HTMLElement>("[data-slot=message-box] [role=textbox]")
             }
-            className={citing.step.tag === "offered" ? "w-auto p-1 select-none" : "w-80 p-0"}
+            className={citing.step.tag === "offered" ? "w-auto p-1 select-none" : "w-80 p-3"}
           >
             {citing.step.tag === "offered" ? (
               <Button
@@ -129,15 +137,13 @@ export function CiteReply(props: { threadId: string; enabled: boolean; children:
                 Cite
               </Button>
             ) : (
-              <FeedbackEditor
-                className="border-0 bg-transparent shadow-none"
-                place={quoted(citing.passage.excerpt)}
-                about="reply"
-                olderCode={null}
-                saved={false}
+              <QuoteComment
+                text={citing.passage.text}
                 draft={citing.step.draft}
                 onDraftChange={comment}
-                onSave={(text) => cite(citing.passage.excerpt, text)}
+                saveLabel="Add quote"
+                onSave={(text) => cite(quoteOf(props.threadId, citing.passage, text))}
+                onSend={(text) => cite(quoteOf(props.threadId, citing.passage, text))?.send()}
                 onCancel={close}
               />
             )}

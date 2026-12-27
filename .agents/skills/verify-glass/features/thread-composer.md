@@ -9,7 +9,7 @@ A Thread's composer keeps working while its Turn runs. Sending then Queues the m
 - `composer-stop` ends the Turn stopped, keeps the Queued messages waiting, and puts back an unsent Steer.
 - `composer-background` keeps a Thread in the Working section while a background task runs between Turns.
 - `composer-send-now` and `composer-cancel` start or drop a waiting Queued message.
-- `composer-cite` attaches text selected in an agent's reply to the next message as a Feedback note, with an optional comment.
+- `composer-cite` puts text selected in an agent's reply into the message as a quote chip, with an optional comment, and a click on the chip shows where it came from.
 
 ## How to get to it (user POV)
 
@@ -29,7 +29,7 @@ Preconditions:
 - **Stop (`composer-stop`).** On `Inspect the repository layout`, Queue one message, Steer another, `click --role button --name "Stop"`, `wait --text "Queued · Waiting until you send"`, and capture `stopped`: the Turn reads "Stopped after …" and the Steer is the first Queued message.
 - **Send now and Cancel.** `click --role button --name "Send now: <message>"` (only after Stop) or `"Cancel: <message>"`; Send now starts a Turn with that message, which ends with `button "Worked for <n>s"` above its reply.
 - **Background work (`composer-background`).** With the Working section open, open `Check for outdated dependencies`, a Claude Code Thread, send "Run `sleep 20` in the background", then open `Look around the repository`. The first Thread stays in `region "Working"`, marked Working, after its Turn ends. About 20 seconds later the command ends and starts a Turn; once that Turn ends, the Thread is back in `region "Local"`, marked Finished.
-- **Cite (`composer-cite`).** On `Look around the repository`, `click --role StaticText --name "It ran " --times 3` selects that paragraph and shows `button "Cite"` beside it. Click it, `type --role textbox --name "Comment on the cited text"` or leave it empty, `press --key Enter --meta`, and `wait --text "1 Feedback note attached to this message"`. Then `press --key Enter`: the reply quotes the `<glass_feedback>` block with `on="your earlier reply"`. Selecting a user message, tool output, thinking, or text across two replies shows no Cite.
+- **Cite (`composer-cite`).** On `Look around the repository`, `click --role StaticText --name "It ran " --times 3` selects that paragraph and shows `button "Cite"` beside it. Click it, `type --role textbox --name "Comment on the quote"` or leave it empty, and `press --key Enter`: the Message box holds `link "Quote: <comment, or the quote's start>"` and `button "Edit this quote's comment"` (or "Add a comment to this quote"). Then `press --key Enter`: the reply repeats the message as the agent got it, with `[quote 1]` in place and a `<glass_quotes>` block after it. Click the link in the sent message: the transcript scrolls to the passage and highlights it for about 2.5 seconds. Selecting a user message, tool output, thinking, or text across two replies shows no Cite.
 - **Proof.** A snapshot and screenshot of each state; `region "Queued messages"` in the snapshot lists the Send now and Cancel buttons that the screenshot shows only on hover.
 
 ## Gotchas

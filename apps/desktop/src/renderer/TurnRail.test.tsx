@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { DateTime } from "effect"
 import { afterEach, expect, it, vi } from "vite-plus/test"
+import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { Transcript } from "./Transcript"
 
 afterEach(cleanup)
@@ -36,14 +37,16 @@ const renderTranscript = (props: Partial<Parameters<typeof Transcript>[0]> = {})
   const onShowEarlier = vi.fn<(before: string) => void>()
 
   const transcript = (more: Partial<Parameters<typeof Transcript>[0]>) => (
-    <Transcript
-      turns={turns}
-      earlierTurns={0}
-      onShowEarlier={onShowEarlier}
-      status="Reading files"
-      {...props}
-      {...more}
-    />
+    <ThreadAtomsContext value={threadAtoms("agent-1")}>
+      <Transcript
+        turns={turns}
+        earlierTurns={0}
+        onShowEarlier={onShowEarlier}
+        status="Reading files"
+        {...props}
+        {...more}
+      />
+    </ThreadAtomsContext>
   )
 
   const { rerender } = render(transcript({}))

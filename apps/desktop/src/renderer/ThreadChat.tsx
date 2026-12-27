@@ -42,6 +42,7 @@ import { outbox, pendingReply, replyProblem, refusedReplies } from "./outbox"
 import { usePersistedComposer } from "./composer"
 import { useActiveTranscriptAtom, useThreadCommands, useThreadAtoms } from "./thread"
 import { type ComposerSuggestion, MessageBox } from "./MessageBox"
+import { readableText } from "./Mentions"
 import { SideChatIntro } from "./SideChatIntro"
 import { ModelPicker } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
@@ -518,7 +519,7 @@ function ThreadComposerView(props: {
     <>
       {recoverable.map((reply) => (
         <div key={reply.input.messageId} className="flex items-center gap-2 px-6 text-sm">
-          <span className="truncate">{reply.input.message || "Feedback notes"}</span>
+          <span className="truncate">{readableText(reply.input.message) || "Feedback notes"}</span>
           <Button
             variant="link"
             size="sm"
@@ -538,6 +539,7 @@ function ThreadComposerView(props: {
         </div>
       )}
       <MessageBox
+        composerKey={atoms.composerKey}
         composed={composed}
         setComposed={setComposed}
         label={props.label ?? "Message"}
