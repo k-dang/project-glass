@@ -322,6 +322,7 @@ export class Threads extends Context.Service<
     readonly readTranscript: (
       threadId: string,
       turns: number,
+      before?: string,
     ) => Effect.Effect<Transcript, ThreadNotFound | ThreadError>
     readonly loadEarlierTurns: (
       threadId: string,
@@ -1999,8 +2000,8 @@ export class Threads extends Context.Service<
           ),
         transcript: (threadId) =>
           Stream.unwrap(find(threadId).pipe(Effect.as(transcripts.watch(threadId)))),
-        readTranscript: (threadId, latest) =>
-          find(threadId).pipe(Effect.andThen(transcripts.read(threadId, latest))),
+        readTranscript: (threadId, latest, before) =>
+          find(threadId).pipe(Effect.andThen(transcripts.read(threadId, latest, before))),
         loadEarlierTurns: (threadId, before) =>
           find(threadId).pipe(Effect.andThen(transcripts.loadEarlier(threadId, before))),
         harnesses: (place) => placementFor(place).harnesses,

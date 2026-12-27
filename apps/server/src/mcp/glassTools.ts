@@ -218,6 +218,7 @@ const ListStartedWork = Tool.make("list_started_work", {
 }).annotateMerge(readOnly.pipe(Context.merge(forThreadsAndTheGlobalChat)))
 
 const TurnSummary = Schema.Struct({
+  id: Schema.String,
   message: Schema.String,
   sentAt: Schema.DateTimeUtcFromString,
   ending: Schema.NullOr(TurnEnding).annotate({
@@ -230,18 +231,24 @@ const TurnSummary = Schema.Struct({
 
 const ReadThreadTranscript = Tool.make("read_thread_transcript", {
   description:
-    "Reads a Thread's most recent Turns: each message the user sent, what its agent wrote and which tools it used, and how the Turn ended. Includes Queued messages not yet delivered.",
+    "Reads a Thread's most recent Turns, or those before one you name: each message the user sent, what its agent wrote and which tools it used, and how the Turn ended. Includes Queued messages not yet delivered.",
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",
     }),
     turns: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_TURNS })).annotate({
-      description: `How many of the latest Turns to read, at most ${MAX_TURNS}.`,
+      description: `How many Turns to read, at most ${MAX_TURNS}.`,
+    }),
+    before: Schema.optionalKey(Schema.String).annotate({
+      description:
+        "A Turn's id, to read the Turns just before it: the first one you got, while earlierTurns is above 0. Leave it out for the latest Turns.",
     }),
   }),
   success: Schema.Struct({
     turns: Schema.Array(TurnSummary),
-    earlierTurns: Schema.Int,
+    earlierTurns: Schema.Int.annotate({
+      description: "How many Turns come before the first one here.",
+    }),
     queued: Schema.Array(Schema.String),
   }),
   failure: GlassToolFailure,
@@ -701,10 +708,19 @@ export const GlassToolHandlers = GlassTools.toLayer(
             })),
           }
         }),
-      read_thread_transcript: ({ threadId, turns }) =>
-        threads.readTranscript(threadId, turns).pipe(
+      read_thread_transcript: ({ threadId, turns, before }) =>
+        threads.readTranscript(threadId, turns, before).pipe(
+          Effect.filterOrFail(
+            (transcript) => before === undefined || transcript.turns.length > 0,
+            () =>
+              new ThreadError({
+                message:
+                  "That Thread has no Turns before that one. Pass the id of a Turn you read from it, while earlierTurns is above 0.",
+              }),
+          ),
           Effect.map((transcript) => ({
             turns: transcript.turns.map((turn) => ({
+              id: turn.id,
               message: withoutLongMiddle(plainMessage(turn.message)),
               sentAt: turn.sentAt,
               ending: turn.ended?.ending ?? null,
