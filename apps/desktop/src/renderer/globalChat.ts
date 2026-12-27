@@ -21,7 +21,7 @@ import {
 } from "./threadsArea"
 import { Backend, backendRuntime, backendRuntimeOf, watchBackend } from "./backend"
 import type { ThreadAtoms } from "./thread"
-import { showWhileSending } from "./sentMessages"
+import { showWhileSending, showWhileSendingQueued } from "./sentMessages"
 import { openWorkspaceAtom } from "./reviewsArea"
 
 export const globalChatOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
@@ -148,8 +148,13 @@ export const globalChat: ThreadAtoms = {
   cancelQueued: backendRuntime.fn((queuedMessageId: string) =>
     Backend.use((backend) => backend.CancelGlobalQueuedMessage({ queuedMessageId })),
   ),
-  sendQueued: backendRuntime.fn((queuedMessageId: string) =>
-    Backend.use((backend) => backend.SendGlobalQueuedMessage({ queuedMessageId })),
+  sendQueued: backendRuntime.fn((queuedMessageId: string, get) =>
+    showWhileSendingQueued(
+      get.registry,
+      sentToGlobalChat,
+      queuedMessageId,
+      Backend.use((backend) => backend.SendGlobalQueuedMessage({ queuedMessageId })),
+    ),
   ),
   answer: Atom.family((requestId: string) =>
     backendRuntime.fn((answer: RequestAnswer) =>

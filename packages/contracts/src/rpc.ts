@@ -629,7 +629,7 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("SendQueuedMessage", {
     payload: { threadId: Schema.String, queuedMessageId: Schema.String },
-    error: Schema.Union([ThreadNotFound, ThreadBusy, ThreadError]),
+    error: Schema.Union([ThreadNotFound, ThreadBusy, RequestWaiting, ThreadError]),
   }),
   Rpc.make("StopTurn", {
     payload: { threadId: Schema.String },
@@ -748,7 +748,7 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("SendGlobalQueuedMessage", {
     payload: { queuedMessageId: Schema.String },
-    error: Schema.Union([ThreadBusy, ThreadError]),
+    error: Schema.Union([ThreadBusy, RequestWaiting, ThreadError]),
   }),
   Rpc.make("StopGlobalTurn", { error: ThreadError }),
   Rpc.make("AnswerGlobalRequest", {

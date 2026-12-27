@@ -442,7 +442,7 @@ export class Threads extends Context.Service<
     readonly sendQueued: (
       threadId: string,
       queuedId: string,
-    ) => Effect.Effect<void, ThreadNotFound | ThreadBusy | ThreadError>
+    ) => Effect.Effect<void, ThreadNotFound | ThreadBusy | RequestWaiting | ThreadError>
     readonly changes: (
       threadId: string,
     ) => Effect.Effect<ThreadChanges, ThreadNotFound | ThreadError>
@@ -1395,7 +1395,9 @@ export class Threads extends Context.Service<
         threadId: string,
         queuedId: string,
       ) {
-        yield* writeTo(threadId, findWritable(threadId), () => turns.sendQueued(threadId, queuedId))
+        yield* writeTo(threadId, findWritable(threadId), (row) =>
+          turns.sendQueued(threadOf(row), queuedId),
+        )
       })
 
       const stop = Effect.fn("Threads.stop")(function* (threadId: string) {

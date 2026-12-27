@@ -84,7 +84,9 @@ export class GlobalChat extends Context.Service<
     readonly cancelQueued: (
       queuedId: string,
     ) => Effect.Effect<void, QueuedMessageStarted | ThreadError>
-    readonly sendQueued: (queuedId: string) => Effect.Effect<void, ThreadBusy | ThreadError>
+    readonly sendQueued: (
+      queuedId: string,
+    ) => Effect.Effect<void, ThreadBusy | RequestWaiting | ThreadError>
     readonly stop: Effect.Effect<void, ThreadError>
     readonly answer: (
       requestId: string,
@@ -324,7 +326,7 @@ export class GlobalChat extends Context.Service<
         steer: (input) => inThread((current) => turns.steer(current, input)).pipe(Effect.asVoid),
         cancelQueued: (queuedId) =>
           inSession((sessionId) => transcripts.cancelQueued(sessionId, queuedId)),
-        sendQueued: (queuedId) => inSession((sessionId) => turns.sendQueued(sessionId, queuedId)),
+        sendQueued: (queuedId) => inThread((current) => turns.sendQueued(current, queuedId)),
         stop: inThread(turns.stop),
         answer: (requestId, answer) =>
           inThread((current) => turns.answer(current, requestId, answer)),
