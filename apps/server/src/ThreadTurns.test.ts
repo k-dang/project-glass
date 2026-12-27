@@ -1188,6 +1188,48 @@ for (const [outcome, error] of [
   )
 }
 
+it.effect("leaves a Queued message waiting when the Turn stops while it's being Steered", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+
+    const desk = yield* scripted({
+      "agent-a": {
+        running: true,
+        steer: () =>
+          Effect.gen(function* () {
+            const turnId = yield* transcripts.runningTurn("agent-a")
+            assert.isNotNull(turnId)
+
+            yield* transcripts.save("agent-a", [
+              TurnEnded.make({
+                turnId,
+                ended: { at: yield* DateTime.now, ending: TurnStopped.make({}) },
+              }),
+            ])
+
+            return yield* notRunning
+          }).pipe(Effect.catchTag("ThreadError", Effect.die)),
+      },
+    })
+
+    const thread = desk.threads.get("agent-a")
+    assert.isDefined(thread)
+
+    yield* desk.turns.send("agent-a", sent("Build it"))
+    yield* desk.turns.send("agent-a", sent("Use tabs"))
+
+    const before = yield* desk.transcripts.read("agent-a")
+    yield* desk.turns.sendQueued(thread, before.queued[0]?.id ?? "")
+
+    const { turns, queued } = yield* desk.transcripts.read("agent-a")
+    assert.lengthOf(turns, 1)
+    assert.deepStrictEqual(
+      queued.map(({ message }) => message),
+      ["Use tabs"],
+    )
+  }).pipe(Effect.provide(layer)),
+)
+
 for (const [source, error] of [
   [
     "connection",

@@ -162,7 +162,7 @@ type MessageBoxProps = {
   notice?: ReactNode
   send: (message: MessageInput) => Promise<boolean>
   steer: ((message: MessageInput) => Promise<boolean>) | null
-  sendNextQueued?: (() => void) | null
+  sendNextQueued?: (() => void) | undefined
   recall: SentMessage | null
   onStop: (() => void) | null
   beam?: boolean

@@ -1820,13 +1820,7 @@ export class Transcripts extends Context.Service<
           stored("queue a Steer again")(
             change(
               threadId,
-              Effect.map(
-                step(threadId, {
-                  type: "steerReturned",
-                  message: { ...steer, feedback: [], id: randomUUID() },
-                }),
-                ({ updates }) => updates,
-              ),
+              execute(threadId, [{ type: "prepend", messages: queuedAgain([steer]) }]),
             ),
           ),
         subscribeStarted: Effect.all([PubSub.subscribe(published), PubSub.subscribe(redelivered)], {

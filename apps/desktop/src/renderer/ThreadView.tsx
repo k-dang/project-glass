@@ -920,7 +920,8 @@ function ThreadComposerView(props: {
     async (message) => Exit.isSuccess(await steer(message)),
   )
 
-  const next = feedback.allowEmpty ? undefined : queued.find(canSendNow)
+  const hasFeedback = (props.feedback?.notes.length ?? 0) > 0
+  const next = hasFeedback ? undefined : queued.find(canSendNow)
 
   return (
     <>
@@ -968,7 +969,9 @@ function ThreadComposerView(props: {
         }
         {...feedback}
         dock={props.dock}
-        sendNextQueued={next === undefined || sentNow.waiting ? null : () => sendQueued(next.id)}
+        sendNextQueued={
+          next === undefined || sentNow.waiting ? undefined : () => sendQueued(next.id)
+        }
         recall={props.recall}
         onStop={running ? () => stop() : null}
         beam={props.beam ?? false}
