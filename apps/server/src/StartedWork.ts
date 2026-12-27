@@ -17,6 +17,7 @@ import { AgentReviews } from "./AgentReviews"
 import { storedOr } from "./storedOr"
 import { Subscriptions } from "./Subscriptions"
 import { ThreadPullRequests } from "./ThreadPullRequests"
+import { ThreadStandings } from "./ThreadStandings"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 
@@ -49,6 +50,9 @@ const StartedThread = Schema.TaggedStruct("Thread", {
       state: Schema.Literals(["Open", "Merged", "Closed"]),
     }),
   ).annotate({ description: "The PRs of the Thread's branches, and whether each has ended." }),
+  settled: Schema.Boolean.annotate({
+    description: "Whether the Thread is Settled: its work is finished and Glass lists it apart.",
+  }),
   ...startedFields,
 })
 
@@ -157,6 +161,7 @@ export class StartedWork extends Context.Service<
       const transcripts = yield* Transcripts
       const subscriptions = yield* Subscriptions
       const threadPullRequests = yield* ThreadPullRequests
+      const standings = yield* ThreadStandings
 
       const rowsOf = (startedBy: string) =>
         Effect.all(
@@ -242,23 +247,28 @@ export class StartedWork extends Context.Service<
 
             const byId = new Map(listed.map((thread) => [thread.id, thread]))
 
-            const threadItems = threadRows.flatMap((row) => {
-              const thread = byId.get(row.thread_id)
+            const threadItems = yield* Effect.forEach(
+              threadRows,
+              Effect.fnUntraced(function* (row) {
+                const thread = byId.get(row.thread_id)
 
-              return thread === undefined
-                ? []
-                : [
-                    StartedThread.make({
-                      thread,
-                      pullRequests: pullRequests.flatMap(({ threadId, ref, state }) =>
-                        threadId === thread.id ? [{ pullRequest: ref, state: state._tag }] : [],
-                      ),
-                      state: threadState(ends.get(thread.id), waiting.has(thread.id)),
-                      askedWith: row.asked_with,
-                      startedAt: row.started_at,
-                    }),
-                  ]
-            })
+                return thread === undefined
+                  ? []
+                  : [
+                      StartedThread.make({
+                        thread,
+                        pullRequests: pullRequests.flatMap(({ threadId, ref, state }) =>
+                          threadId === thread.id ? [{ pullRequest: ref, state: state._tag }] : [],
+                        ),
+                        settled: yield* standings.isSettled(thread.id),
+                        state: threadState(ends.get(thread.id), waiting.has(thread.id)),
+                        askedWith: row.asked_with,
+                        startedAt: row.started_at,
+                      }),
+                    ]
+              }),
+              { concurrency: "unbounded" },
+            )
 
             const reviews = yield* Effect.forEach(
               reviewRows,
@@ -276,7 +286,7 @@ export class StartedWork extends Context.Service<
               { concurrency: "unbounded" },
             )
 
-            return [...threadItems, ...reviews].toSorted((a, b) =>
+            return [...threadItems.flat(), ...reviews].toSorted((a, b) =>
               DateTime.Order(a.startedAt, b.startedAt),
             )
           }),
