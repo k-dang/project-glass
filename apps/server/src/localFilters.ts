@@ -2,13 +2,19 @@ import { Array as Arr, Effect, FileSystem, Option } from "effect"
 import { join } from "node:path"
 import { type Git, withoutFetching } from "./git"
 
-const filterIn = (config: string) =>
-  Arr.findFirst(
-    Arr.chunksOf(config.split("\0"), 2),
-    ([scope, name = ""]) =>
-      (scope === "local" || scope === "worktree") &&
-      /^(?:filter|lfs\.extension)\..*\.(?:clean|smudge|process)$/s.test(name),
-  ).pipe(Option.map(([, name = ""]) => name))
+// WARNING: git-lfs splits the config into lines without regard to quoting, so any name or value that contains "lfs.extension." can define a command for the user's global LFS filter to run.
+const filterIn = (config: string) => {
+  for (const [scope, entry = ""] of Arr.chunksOf(config.split("\0"), 2)) {
+    if (scope !== "local" && scope !== "worktree") continue
+
+    const [name = ""] = entry.split("\n")
+
+    if (/^filter\..*\.(?:clean|smudge|process)$/s.test(name) || /lfs\.extension\./i.test(entry))
+      return Option.some(name)
+  }
+
+  return Option.none()
+}
 
 const nestedIn = (index: string) =>
   index
@@ -26,7 +32,7 @@ export const localFilterOf = Effect.fnUntraced(function* (git: Git["Service"], r
 
     const [config, index] = yield* Effect.all(
       [
-        inFolder("config", "--list", "--includes", "--show-scope", "--name-only", "-z"),
+        inFolder("config", "--list", "--includes", "--show-scope", "-z"),
         inFolder("ls-files", "--stage", "--full-name", "-z", "--", ":/"),
       ],
       { concurrency: "unbounded" },

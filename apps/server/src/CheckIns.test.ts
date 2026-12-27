@@ -115,6 +115,10 @@ const filterPlaces = {
   },
   "a Git LFS extension, which the global LFS filter runs,": ({ project, command }) =>
     gitIn(project, "config", "lfs.extension.mark.clean", command),
+  "a Git LFS extension hidden in another setting's value": ({ project, command }) =>
+    gitIn(project, "config", "notes.mark", `x\nlfs.extension.mark.clean=${command}`),
+  "a Git LFS extension hidden in a section's name": ({ project, command }) =>
+    gitIn(project, "config", `lfs.extension.mark.clean=${command} .text`, "x"),
   "a file the local config includes": ({ project, home, command }) => {
     const included = join(home, "included")
     gitIn(home, "config", "--file", included, "filter.mark.process", command)
@@ -145,10 +149,7 @@ for (const [place, define] of Object.entries(filterPlaces))
       )
 
       assert.isFalse(existsSync(marker), "the filter ran")
-      assert.match(
-        refusal,
-        /(filter|lfs\.extension)\.mark\u2028?\.(clean|process) names in the git config/,
-      )
+      assert.match(refusal, /the command that .*mark.* names in the git config/s)
     }).pipe(Effect.provide(CheckInsLive)),
   )
 
