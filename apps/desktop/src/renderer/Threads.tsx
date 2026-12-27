@@ -15,6 +15,7 @@ import {
   type SandboxStatus,
   isLocalFolder,
   workplaceOf,
+  isListed,
 } from "@glass/contracts"
 import { Link, Outlet, useParams } from "@tanstack/react-router"
 import { DateTime, Option } from "effect"
@@ -372,7 +373,7 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
   const standingIds = useAtomValue(threadsWithStandingAtom)
 
   const shown = useMemo(
-    () => props.list.filter((thread) => !thread.forReview && standingIds.has(thread.id)),
+    () => props.list.filter((thread) => isListed(thread) && standingIds.has(thread.id)),
     [props.list, standingIds],
   )
 

@@ -19,6 +19,7 @@ import {
   Schema,
   Stream,
 } from "effect"
+import { activityWithSideChats } from "./threadStanding"
 import { Issues } from "./Issues"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
@@ -121,14 +122,18 @@ export class ThreadStandings extends Context.Service<
             const next = new Map<string, StandingRow>()
             const settled: Thread[] = []
 
+            const sideChats = Arr.groupBy(
+              all.filter(({ sideChat }) => sideChat !== null),
+              ({ sideChat }) => sideChat?.of ?? "",
+            )
+
             const listed = all.map((thread) => {
               const { id, startedBy, issue } = thread
+              const beside = (sideChats[id] ?? []).map((sideChat) => sideChat.id)
 
               const facts: StandingFacts = {
                 thread,
-                waiting: waiting.has(id),
-                running: running.has(id),
-                backgrounded: backgrounded.has(id),
+                ...activityWithSideChats(id, beside, { waiting, running, backgrounded }),
                 lastEnd: unseen.get(id) ?? ended.get(id),
                 lastEndUnseen: unseen.has(id),
                 pullRequests: (states[id] ?? []).map(({ state }) => state),
@@ -174,7 +179,7 @@ export class ThreadStandings extends Context.Service<
 
         if (history === undefined) return false
 
-        const { thread, keptGoing, settledByHand } = history
+        const { thread, keptGoing, settledByHand, sideChats } = history
         const opened = yield* pullRequests.ofThread(threadId)
 
         const linked =
@@ -182,11 +187,13 @@ export class ThreadStandings extends Context.Service<
             ? yield* issues.lookup(thread.startedBy, thread.issue)
             : undefined
 
+        const waiting = yield* transcripts.waitingNow
+        const running = yield* transcripts.runningNow
+        const backgrounded = yield* transcripts.backgroundedNow
+
         return isSettledBy({
           thread,
-          waiting: (yield* transcripts.waitingNow).has(threadId),
-          running: (yield* transcripts.runningNow).has(threadId),
-          backgrounded: (yield* transcripts.backgroundedNow).has(threadId),
+          ...activityWithSideChats(threadId, sideChats, { waiting, running, backgrounded }),
           pullRequests: opened.map(({ state }) => state),
           issueDoneAt: linked === undefined ? undefined : doneAt(linked),
           keptGoing,

@@ -15,7 +15,7 @@ import {
 import { ChildProcessSpawner } from "effect/process"
 import { randomUUID } from "node:crypto"
 import { join } from "node:path"
-import type { HarnessAdapter, HarnessSession, SessionStart } from "../adapter"
+import type { HarnessAdapter, HarnessSession, SessionCopy, SessionStart } from "../adapter"
 import { agentImages, type DeliveredMessage, type DeliveredTurn } from "../deliveredMessage"
 import {
   couldNotSwitch,
@@ -182,6 +182,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       { folder, thread, skills, report, turnChanged }: SessionStart,
       tools: GlassToolsAccess,
       instructions: string,
+      copy: SessionCopy | undefined,
     ) {
       const scope = yield* Scope.Scope
       const inbox = yield* Queue.unbounded<Input, Cause.Done>()
@@ -254,11 +255,18 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
         { concurrency: "unbounded" },
       )
 
-      const threadId = yield* openCodexThread(fs, server, codexHome, thread, {
-        cwd: folder,
-        config: { ...glassToolsConfig(tools), ...askUserConfig },
-        developerInstructions: `${instructions}\n\n${askUserInstructions}`,
-      })
+      const threadId = yield* openCodexThread(
+        fs,
+        server,
+        codexHome,
+        thread,
+        {
+          cwd: folder,
+          config: { ...glassToolsConfig(tools), ...askUserConfig },
+          developerInstructions: `${instructions}\n\n${askUserInstructions}`,
+        },
+        copy,
+      )
 
       codexThread = threadId
 
@@ -324,6 +332,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       return {
         closed: turns.closed,
         stopped: turns.stopped,
+        runningTurnMark: Effect.sync(() => live?.id ?? null),
         configure,
         startTurn: Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
           const previous = starting
@@ -434,7 +443,9 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
         }).pipe(withStartDeadline, Effect.scoped),
 
       start: (options) =>
-        startSession(options, options.tools, options.instructions).pipe(withStartDeadline),
+        startSession(options, options.tools, options.instructions, options.copy).pipe(
+          withStartDeadline,
+        ),
 
       startReview: () =>
         Effect.fail(

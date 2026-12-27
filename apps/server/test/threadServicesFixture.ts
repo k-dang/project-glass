@@ -253,6 +253,7 @@ export const threadServicesFixture = Effect.gen(function* () {
         commands: Effect.succeed([{ name: "greet", description: thread }]),
         closed: Deferred.await(exited),
         stopped: Deferred.isDone(exited),
+        runningTurnMark: Effect.succeed(null),
       } satisfies HarnessSession
     })
 

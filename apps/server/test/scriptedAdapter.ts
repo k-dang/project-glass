@@ -24,7 +24,12 @@ import { DateTime, Deferred, Effect, Fiber, Predicate, Schema, Scope } from "eff
 import { randomUUID } from "node:crypto"
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
-import type { HarnessSession, PiHarnessAdapter, SessionStart } from "../src/agentHost/adapter"
+import type {
+  HarnessSession,
+  PiHarnessAdapter,
+  SessionCopy,
+  SessionStart,
+} from "../src/agentHost/adapter"
 import type { DeliveredTurn } from "../src/agentHost/deliveredMessage"
 import { PI_CLIENT_NAME } from "../src/agentHost/piGlassTools"
 import {
@@ -127,6 +132,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
     { folder, thread, skills, report, turnChanged }: SessionStart,
     review: ReviewBrief | null,
     glass: GlassToolsAccess | null,
+    copy?: SessionCopy,
   ) =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope
@@ -315,6 +321,15 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
 
           if (message === "show the session") yield* part(turnId, TextPart.make({ text: thread }))
 
+          if (message === "show the copy" && copy !== undefined) {
+            const midTurn = (yield* copy.runningTurnMark) !== null
+
+            yield* part(
+              turnId,
+              TextPart.make({ text: `${copy.thread} ${midTurn ? "mid-Turn" : "at rest"}` }),
+            )
+          }
+
           if (message === "show the review" && review !== null) {
             yield* part(turnId, TextPart.make({ text: review.instructions }))
             yield* part(turnId, TextPart.make({ text: readdirSync(folder).toSorted().join(",") }))
@@ -458,6 +473,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         commands: Effect.succeed(skillCommands(skills)),
         closed: Effect.never,
         stopped: Effect.succeed(false),
+        runningTurnMark: Effect.sync(() => turn?.id ?? null),
       } satisfies HarnessSession
     })
 
@@ -469,7 +485,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
       }),
     ),
     commands: (_folder, skills) => Effect.succeed(skillCommands(skills)),
-    start: (options) => open(options, null, options.tools),
+    start: (options) => open(options, null, options.tools, options.copy),
     startReview: (options) => open(options, options.review, null),
     startGlobalChat: (options) =>
       Effect.suspend(() => {

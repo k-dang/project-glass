@@ -21,7 +21,16 @@ import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { createTriggerMenuController } from "@ui-sdk/react/trigger-menu"
 import { Predicate } from "effect"
 import { ArrowUp, Paperclip, Square, X } from "lucide-react"
-import { memo, type ReactNode, use, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
+import {
+  memo,
+  type ReactNode,
+  use,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { BorderBeam } from "@/components/border-beam/BorderBeam"
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group"
 import { Suggestion, Suggestions } from "@/components/ui/suggestion"
@@ -182,11 +191,13 @@ type MessageBoxProps = {
   allowEmpty?: boolean
   attachment?: ReactNode
   dock?: ReactNode
+  focusOnOpen?: boolean
   blocked: boolean
   problem: Problem | null
   notice?: ReactNode
   send: (message: MessageInput) => Promise<boolean>
   steer: ((message: MessageInput) => Promise<boolean>) | null
+  sendNextQueued?: (() => void) | undefined
   recall: SentMessage | null
   onStop: (() => void) | null
   beam?: boolean
@@ -230,6 +241,12 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const commands = useCommandSource(editor, props.commands ?? noCommands)
   const [picker] = useState(createTriggerMenuController)
   const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)
+
+  const { focusOnOpen = false } = props
+
+  useEffect(() => {
+    if (focusOnOpen) editor.commands.focus()
+  }, [editor, focusOnOpen])
 
   useLayoutEffect(() => showMessage(editor, composed.message), [editor, composed.message])
 
@@ -298,8 +315,11 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
       editor.commands.splitBlock()
     } else if (event.key === "Enter") {
       event.preventDefault()
-      const steer = event.metaKey || event.ctrlKey ? props.steer : null
-      void submit(steer ?? props.send)
+      const modified = event.metaKey || event.ctrlKey
+
+      if (modified && props.sendNextQueued && isNothingUnsent(written())) {
+        if (!blocked) props.sendNextQueued()
+      } else void submit((modified ? props.steer : null) ?? props.send)
     } else if (event.key === "ArrowUp" && isNothingUnsent(written()) && props.recall !== null) {
       event.preventDefault()
       const { recall } = props

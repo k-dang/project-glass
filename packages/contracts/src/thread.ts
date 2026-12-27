@@ -190,6 +190,11 @@ export const ThreadCheckout = Schema.Struct({
 
 export type ThreadCheckout = typeof ThreadCheckout.Type
 
+export const SideChat = Schema.Struct({
+  of: Schema.String,
+  used: Schema.Boolean,
+})
+
 export class Thread extends Schema.Class<Thread>("Thread")({
   id: Schema.String,
   name: Schema.String,
@@ -208,7 +213,11 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   lead: Schema.NullOr(Lead).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   startedBy: Schema.NullOr(Schema.String).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   issue: Schema.NullOr(Schema.Int).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
+  sideChat: Schema.NullOr(SideChat).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
 }) {}
+
+export const isListed = ({ forReview, sideChat }: Pick<Thread, "forReview" | "sideChat">) =>
+  !forReview && sideChat === null
 
 export const ThreadsListed = Schema.TaggedStruct("Listed", { threads: Schema.Array(Thread) })
 

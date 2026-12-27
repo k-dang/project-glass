@@ -15,7 +15,7 @@ import { createImageViewer, ImageViewer } from "./ImageViewer"
 import { Attachment } from "./MessageBox"
 import { SentFeedback } from "./FeedbackNotes"
 
-function AttachedImages(props: { images: ReadonlyArray<Image> }) {
+function AttachedImages(props: { images: ReadonlyArray<Image>; compact: boolean }) {
   const [viewer] = useState(createImageViewer)
 
   return (
@@ -27,7 +27,11 @@ function AttachedImages(props: { images: ReadonlyArray<Image> }) {
             images={props.images}
             index={index}
             viewer={viewer}
-            className="max-h-40 max-w-60 rounded-lg border object-contain"
+            className={
+              props.compact
+                ? "size-8 rounded border object-cover"
+                : "max-h-40 max-w-60 rounded-lg border object-contain"
+            }
           />
         ))}
         <ImageViewer controller={viewer} />
@@ -56,7 +60,9 @@ export function UserMessage(props: {
   feedback?: ReadonlyArray<FeedbackNote>
   label?: string | undefined
   waiting?: boolean
+  compact?: boolean
 }) {
+  const compact = props.compact ?? false
   const feedback = props.feedback ?? []
 
   return (
@@ -65,13 +71,15 @@ export function UserMessage(props: {
         {props.label !== undefined && (
           <span className="self-end text-xs text-muted-foreground">{props.label}</span>
         )}
-        <AttachedImages images={props.images} />
+        <AttachedImages images={props.images} compact={compact} />
         {props.message !== "" && (
           <Bubble align="end" variant={props.waiting === true ? "outline" : "muted"}>
             <BubbleContent
               className={cn("whitespace-pre-wrap", props.waiting === true && "border-dashed")}
             >
-              <MessageText text={props.message} />
+              <div className={cn(compact && "line-clamp-3")}>
+                <MessageText text={props.message} />
+              </div>
             </BubbleContent>
           </Bubble>
         )}

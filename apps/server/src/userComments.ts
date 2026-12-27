@@ -44,7 +44,10 @@ export const withoutAgentComments = Effect.map(SqlClient.SqlClient, (sql) => {
       SELECT EXISTS (SELECT 1 FROM following WHERE created_at <= ${posted})
         AND NOT EXISTS (
           SELECT 1 FROM thread_turn
-          WHERE thread_id IN (SELECT id FROM agent)
+          WHERE thread_id IN (
+              SELECT id FROM agent
+              UNION SELECT id FROM thread WHERE side_chat_of IN (SELECT id FROM agent)
+            )
             AND sent_at < ${startedBefore}
             AND (ended IS NULL OR json_extract(ended, '$.at') >= ${endedBy})
         ) AS found

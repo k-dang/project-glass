@@ -82,7 +82,8 @@ export const changelogThread = scriptedThread({
         {
           tools: [
             report({
-              changed: "Added CHANGELOG.md with one entry, for the README fix.",
+              changed: "The repository has a CHANGELOG.md, with the README fix in it.",
+              details: ["New entries go at the end of the list.", "Each entry is one line."],
               checked: [
                 {
                   claim: "CHANGELOG.md lists the README fix.",

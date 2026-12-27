@@ -1,4 +1,4 @@
-import { FailedRemoval, ThreadNotFound, type ThreadError } from "@glass/contracts"
+import { FailedRemoval, ThreadError, ThreadNotFound } from "@glass/contracts"
 import {
   Cause,
   Data,
@@ -193,8 +193,43 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
         }),
     })
 
+  const heldSideChats = (threadId: string, all: ReadonlyMap<string, Held>) =>
+    Array.from(all.values()).filter(({ row }) => row.thread.sideChat?.of === threadId)
+
+  const removeSideChats = Effect.fnUntraced(function* (
+    threadId: string,
+    remove: (sideChatId: string) => Effect.Effect<unknown, ThreadError | ThreadNotFound>,
+  ) {
+    const active = (yield* SubscriptionRef.get(rows)).filter(
+      ({ thread }) => thread.sideChat?.of === threadId,
+    )
+
+    const retried = heldSideChats(threadId, yield* SubscriptionRef.get(held))
+
+    const ids = new Set(
+      [...active, ...retried.map(({ row }) => row)].map(({ thread }) => thread.id),
+    )
+
+    yield* Effect.forEach(
+      ids,
+      (id) => remove(id).pipe(Effect.catchTag("ThreadNotFound", () => Effect.void)),
+      { concurrency: "unbounded", discard: true },
+    )
+
+    const failed = yield* SubscriptionRef.changes(held).pipe(
+      Stream.map((all) => heldSideChats(threadId, all).map(({ removal }) => removal)),
+      Stream.filter((left) => !left.some(Removal.$is("Removing"))),
+      Stream.map((left) => left.find(Removal.$is("Failed"))),
+      Stream.runHead,
+      Effect.map(Option.getOrUndefined),
+    )
+
+    if (failed !== undefined) yield* new ThreadError({ message: failed.reason })
+  })
+
   return {
     begin,
+    removeSideChats,
     watchCleanup: () =>
       Stream.unwrap(
         Effect.gen(function* () {

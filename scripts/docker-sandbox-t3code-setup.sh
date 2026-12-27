@@ -25,6 +25,12 @@ for tool in node npm pnpm; do
 done
 sudo npm install --global --prefix /usr/local t3
 
+# T3 Code's server reaches GitHub with Node's fetch, which skips the sandbox's proxy without this. The
+# sandbox sets it, but its SSH server doesn't pass it on, so login shells load it from here.
+proxy_line='export NODE_USE_ENV_PROXY=1'
+grep -qxF "$proxy_line" /etc/sandbox-persistent.sh 2>/dev/null ||
+  echo "$proxy_line" | sudo tee -a /etc/sandbox-persistent.sh >/dev/null
+
 # Chromium's pages crash when they fill the default 64 MB.
 sudo mount -o remount,size=2g /dev/shm
 

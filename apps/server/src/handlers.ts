@@ -262,6 +262,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ConfirmThreadCleanup: ({ threadId }) => threads.confirmThreadCleanup(threadId),
       WatchFailedRemovals: tracingValues(() => threads.watchFailedRemovals()),
       CreateLead: (input) => threads.createLead(input),
+      OpenSideChat: ({ threadId }) => threads.openSideChat(threadId),
+      CloseSideChat: ({ threadId }) => threads.closeSideChat(threadId),
       WatchIssues: tracingValues(() => issues.watch().pipe(issueChanges)),
       WatchThreadPullRequests: tracingValues(() =>
         threadPullRequests.watch().pipe(associationChanges),

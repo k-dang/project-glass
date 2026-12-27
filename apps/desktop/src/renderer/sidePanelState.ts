@@ -9,6 +9,7 @@ export type Pane =
   | { readonly kind: "browser" }
   | { readonly kind: "pullRequest"; readonly pullRequest: PullRequestRef }
   | { readonly kind: "lead" }
+  | { readonly kind: "sideChat"; readonly threadId: string }
 
 export interface SidePanelState {
   readonly open: boolean
@@ -20,6 +21,8 @@ export const paneId = (pane: Pane) => {
   if (pane.kind === "file") return `file:${pane.path}`
 
   if (pane.kind === "pullRequest") return `pullRequest:${referenceKey(pane.pullRequest)}`
+
+  if (pane.kind === "sideChat") return `sideChat:${pane.threadId}`
 
   return pane.kind
 }

@@ -1,5 +1,6 @@
 import {
   getSessionInfo,
+  getSessionMessages,
   type Options,
   query,
   type SDKMessage,
@@ -33,6 +34,7 @@ const recordingSdk = (file: string): ClaudeSdk => {
 
   return {
     getSessionInfo,
+    getSessionMessages,
     query: ({ prompt, options }) => {
       record({ type: "options", systemPrompt: options?.systemPrompt })
 

@@ -21,6 +21,7 @@ import {
   type PageState,
   PageText,
   PartSet,
+  QueuedMessagesChanged,
   PullRequestClosed,
   PullRequestMerged,
   PullRequestRef,
@@ -1091,6 +1092,86 @@ it("puts a Steer the agent refused back above what was typed since", async () =>
       Array.from(composer.querySelectorAll("p"), (line) => line.textContent).slice(-2),
     ).toEqual(["Use tabs", "Then"]),
   )
+  expect(screen.queryByText("Waiting for the agent")).toBeNull()
+})
+
+it("Steers the next Queued message with ⌘Enter in an empty composer, showing it once until the agent takes it", async () => {
+  const updates = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
+  const sends: Array<HeldCall<"SendQueuedMessage">> = []
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.concat(
+          running([
+            { id: "queued-1", message: "Use tabs" },
+            { id: "queued-2", message: "Then docs" },
+          ]),
+          Stream.fromQueue(updates),
+        ),
+      SendQueuedMessage: hold(sends),
+    },
+  })
+
+  const queue = await screen.findByRole("region", { name: "Queued messages" })
+  expect(within(queue).getByRole("button", { name: "Steer: Then docs" })).toBeTruthy()
+  await user.click(screen.getByRole("textbox", { name: "Message" }))
+  await user.keyboard("{Meta>}{Enter}{/Meta}")
+  const send = await next(sends)
+
+  expect(await screen.findByText("Waiting for the agent")).toBeTruthy()
+  expect(screen.getAllByText("Use tabs")).toHaveLength(1)
+  expect(within(queue).queryByText("Use tabs")).toBeNull()
+
+  send.answer(Effect.void)
+  Queue.offerUnsafe(
+    updates,
+    PartSet.make({
+      turnId: runningTurn.id,
+      index: runningTurn.parts.length,
+      part: SteerPart.make({ message: "Use tabs", images: [], context: null }),
+    }),
+  )
+
+  await screen.findByText("Steered")
+  expect(screen.queryByText("Waiting for the agent")).toBeNull()
+})
+
+it("clears a Steered Queued message once it arrives, though another with its text was canceled meanwhile", async () => {
+  const updates = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.concat(
+          running([
+            { id: "queued-1", message: "Use tabs" },
+            { id: "queued-2", message: "Use tabs" },
+          ]),
+          Stream.fromQueue(updates),
+        ),
+      SendQueuedMessage: () => Effect.void,
+    },
+  })
+
+  const [first] = await screen.findAllByRole("button", { name: "Steer: Use tabs" })
+  await user.click(first!)
+  await screen.findByText("Waiting for the agent")
+
+  Queue.offerUnsafe(updates, QueuedMessagesChanged.make({ queued: [] }))
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull())
+  expect(screen.getByText("Waiting for the agent")).toBeTruthy()
+
+  Queue.offerUnsafe(
+    updates,
+    PartSet.make({
+      turnId: runningTurn.id,
+      index: runningTurn.parts.length,
+      part: SteerPart.make({ message: "Use tabs", images: [], context: null }),
+    }),
+  )
+
+  await screen.findByText("Steered")
   expect(screen.queryByText("Waiting for the agent")).toBeNull()
 })
 
@@ -2509,7 +2590,7 @@ it("answers a Question with an option for one and the user's own words for anoth
     },
   })
 
-  const card = await screen.findByRole("region", { name: "The Thread asks you a few things" })
+  const card = await screen.findByRole("region", { name: "The agent asks you a few things" })
   const answer = within(card).getByRole("button", { name: "Answer" })
   expect(answer).toHaveProperty("disabled", true)
 
@@ -2605,7 +2686,7 @@ it("queues a message sent with Enter while a Turn runs, and Steers one sent with
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
-  await waitFor(() => expect(composer.getAttribute("aria-placeholder")).toContain("⌘Enter"))
+  await waitFor(() => expect(composer.getAttribute("aria-placeholder")).toMatch(/(⌘|Ctrl\+)Enter/))
   await user.type(composer, "Then add docs{Enter}")
   await user.type(composer, "Use tabs")
   await waitFor(() =>
@@ -2640,7 +2721,6 @@ it("lists Queued messages, cancels one, and sends one now once no Turn runs", as
   const { user } = mount({ handlers: { WatchTranscript: () => running(queued), ...handlers } })
 
   const list = await screen.findByRole("region", { name: "Queued messages" })
-  expect(within(list).queryByRole("button", { name: "Send now: Then add docs" })).toBeNull()
   await user.click(within(list).getByRole("button", { name: "Cancel: Then add docs" }))
   await waitFor(() => expect(cancelled).toEqual(["queued-1"]))
 
@@ -4148,4 +4228,116 @@ it("pauses a kept background Thread's WatchTranscript stream and resumes seamles
 
   Deferred.doneUnsafe(resumed, Exit.void)
   await within(activeTranscript).findByText("First streaming chunk and caught up")
+})
+
+const sideChat = new Thread({
+  ...threadFields,
+  id: "side-1",
+  name: "Why greet twice?",
+  branch: null,
+  sideChat: { of: thread.id, used: true },
+})
+
+const finishedTurn = (id: string, message: string, reply: string) =>
+  turnEvents({
+    id,
+    message,
+    context: null,
+    sentAt,
+    parts: [TextPart.make({ text: reply })],
+    ended: { at: sentAt, ending: TurnDone.make({}) },
+  })
+
+const openNewTab = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(
+    screen.queryByRole("button", { name: "New tab" }) ??
+      (await screen.findByRole("button", { name: "Show side panel" })),
+  )
+
+  return screen.findByRole("tabpanel", { name: "New tab" })
+}
+
+it("offers a side chat only once the Thread has a finished Turn", async () => {
+  const { user } = mount()
+  const picker = await openNewTab(user)
+  const entry = within(picker).getByRole("button", { name: /^Side chat/ })
+
+  expect(entry).toHaveProperty("disabled", true)
+  expect(entry.textContent).toContain("Available once the Thread's first Turn ends.")
+})
+
+it("opens a side chat beside the Thread, and tells Glass when its tab closes", async () => {
+  const closed: Array<{ readonly threadId: string }> = []
+
+  const { user } = mount({
+    handlers: { CloseSideChat: recording(closed) },
+    seed: seedTranscript(thread.id, finishedTurn("turn-1", "Greet the world", "Greeted.")),
+  })
+
+  await screen.findByText("Greeted.")
+  await user.click(within(await openNewTab(user)).getByRole("button", { name: /^Side chat/ }))
+
+  const pane = await screen.findByRole("tabpanel", { name: "Side chat" })
+  expect(within(pane).getByRole("region", { name: "About this side chat" })).toBeTruthy()
+  expect(within(pane).queryByText("Greeted.")).toBeNull()
+  const message = within(pane).getByRole("textbox", { name: "Message the side chat" })
+  await waitFor(() => expect(document.activeElement).toBe(message))
+
+  await user.click(screen.getByRole("button", { name: "Close Side chat" }))
+  await waitFor(() => expect(closed).toHaveLength(1))
+  expect(screen.queryByRole("tab", { name: "Side chat" })).toBeNull()
+})
+
+it("reopens a closed side chat from the New tab list, and keeps it out of the Threads list", async () => {
+  const { user } = mount({
+    seed: Effect.andThen(
+      seedThreads([sideChat]),
+      Effect.andThen(
+        seedTranscript(thread.id, finishedTurn("turn-1", "Greet the world", "Greeted.")),
+        seedTranscript(sideChat.id, finishedTurn("side-turn", "Why twice?", "Once per name.")),
+      ),
+    ),
+  })
+
+  await screen.findByText("Greeted.")
+
+  const reopen = async () =>
+    user.click(
+      await within(await openNewTab(user)).findByRole("button", { name: /Why greet twice\?/ }),
+    )
+
+  await reopen()
+  const pane = await screen.findByRole("tabpanel", { name: sideChat.name })
+  expect(await within(pane).findByText("Once per name.")).toBeTruthy()
+  expect(
+    within(screen.getByRole("navigation", { name: "Threads list" })).queryByText(sideChat.name),
+  ).toBeNull()
+
+  await user.click(screen.getByRole("button", { name: `Close ${sideChat.name}` }))
+  await reopen()
+  expect(await screen.findByRole("tabpanel", { name: sideChat.name })).toBeTruthy()
+})
+
+it("opens a side chat's tab beside its Thread from a link to the side chat", async () => {
+  mount({ seed: seedThreads([sideChat]) }, `/threads/${sideChat.id}`)
+
+  expect(await screen.findByRole("heading", { name: thread.name })).toBeTruthy()
+  expect(await screen.findByRole("tabpanel", { name: sideChat.name })).toBeTruthy()
+})
+
+it("tells the user in the Thread when a side chat waits on them out of sight", async () => {
+  const { user } = mount({
+    seed: seedThreads([sideChat]),
+    handlers: {
+      WatchThreadStandings: () =>
+        Stream.make([
+          standingOf(thread, StandingWaiting.make({})),
+          standingOf(sideChat, StandingWaiting.make({})),
+        ]).pipe(Stream.concat(Stream.never)),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Open side chat" }))
+  await screen.findByRole("tabpanel", { name: sideChat.name })
+  expect(screen.queryByRole("button", { name: "Open side chat" })).toBeNull()
 })

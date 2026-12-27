@@ -16,11 +16,12 @@ import {
 } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { isolatedHome } from "../../../test/harness"
 import { playedHandle } from "../../../test/replay"
 import { HOST_CONTROL_DEADLINE } from "../../hostControl"
+import type { SessionCopy } from "../adapter"
 import { lineFramer } from "../lineFramer"
 import { refuseAll, startCodexAppServer, type ServerRequestHandlers } from "./appServer"
 import { codexAdapter } from "./codexAdapter"
@@ -236,7 +237,7 @@ describe("startCodexAppServer", () => {
   )
 })
 
-const openSession = Effect.fnUntraced(function* (saved?: string) {
+const openSession = Effect.fnUntraced(function* (saved?: string, copy?: SessionCopy) {
   const codex = yield* fakeCodex
   const home = yield* isolatedHome
   const location = join(home, "glass", "threads")
@@ -245,6 +246,11 @@ const openSession = Effect.fnUntraced(function* (saved?: string) {
   if (saved !== undefined) {
     mkdirSync(location, { recursive: true })
     writeFileSync(mapping, saved)
+  }
+
+  if (copy !== undefined) {
+    mkdirSync(location, { recursive: true })
+    writeFileSync(join(location, copy.thread), "original-session")
   }
 
   const adapter = yield* codexAdapter("codex").pipe(
@@ -261,6 +267,7 @@ const openSession = Effect.fnUntraced(function* (saved?: string) {
       thread: "glass-thread",
       skills: [],
       instructions: "",
+      ...(copy !== undefined && { copy }),
       tools: { url: "http://127.0.0.1:9", bearer: Redacted.make("fake") },
       turnChanged: () => Effect.void,
       workingChanged: () => Effect.void,
@@ -297,6 +304,44 @@ const openSession = Effect.fnUntraced(function* (saved?: string) {
 
   return { ...codex, home, mapping, opening, request, recorded, ended: Deferred.await(ended) }
 })
+
+const JsonRequest = Schema.Struct({ id: Schema.Int, method: Schema.String, params: Schema.Unknown })
+
+it.effect(
+  "starts a side chat from a copy of its Thread's session up to its last finished Turn",
+  () =>
+    Effect.gen(function* () {
+      let running: string | null = null
+
+      const f = yield* openSession(undefined, {
+        thread: "original",
+        runningTurnMark: Effect.sync(() => running),
+        instructions: "You are a side chat.",
+      })
+
+      const hear = f.hear.pipe(Effect.map(Schema.decodeUnknownSync(JsonRequest)))
+
+      const listing = yield* hear
+      assert.equal(listing.method, "thread/turns/list")
+      running = "running"
+      yield* f.say({ id: listing.id, result: { data: [{ id: "running" }, { id: "finished" }] } })
+
+      const fork = yield* hear
+      assert.equal(fork.method, "thread/fork")
+      assert.deepInclude(fork.params, { threadId: "original-session", lastTurnId: "finished" })
+      yield* f.say({ id: fork.id, result: { thread: { id: "copy" } } })
+
+      const told = yield* hear
+      assert.equal(told.method, "thread/inject_items")
+      assert.deepInclude(told.params, { threadId: "copy" })
+      assert.include(JSON.stringify(told.params), "You are a side chat.")
+      assert.isFalse(existsSync(f.mapping))
+      yield* f.say({ id: told.id, result: {} })
+
+      yield* Fiber.join(f.opening)
+      assert.equal(readFileSync(f.mapping, "utf8"), "copy")
+    }),
+)
 
 const message = (text: string) => ({ message: text, prompt: text, images: [], context: null })
 
