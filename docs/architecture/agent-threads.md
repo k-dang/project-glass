@@ -17,6 +17,9 @@ host runs (ADR 0007).
 The backend and the host each take the `GLASS_` variables they start with out of their environment before
 they run, so nothing either one starts, an agent included, inherits their tokens.
 
+The host closes a Thread's harness session once it has gone 10 minutes with no Turn and no background
+work (`releaseIdleAfter`), and opens it again for the Thread's next message.
+
 ## When a host is gone or outdated
 
 A local host rereads its record every `RECORD_CHECK_INTERVAL` and stops if the record is gone or
@@ -28,6 +31,10 @@ quits.
 The local host keeps unacknowledged events in `agent-host.json.db` beside its record. If the
 host dies, Glass reads that outbox before cutting off unfinished Turns. Only events newer than
 each Thread's saved position for that host are applied. The transcript stays in `glass.db`.
+
+A host, local or in a Sandbox, has a budget of 64 Mi characters of events Glass hasn't acknowledged
+(`JournalBudget`). When an event takes the journal past it, the host stops that event's Turn as
+failed. The budget is not a cap: the host keeps that event and the Turn's ending too.
 
 When a Sandbox's host speaks another protocol, Glass saves that a replacement is under way before
 it ends the old host, so one that fails part-way is tried again, even after a relaunch. Calls to a
