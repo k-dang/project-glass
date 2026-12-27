@@ -808,6 +808,7 @@
 }
 
 .file-tree {
+  --trees-scrollbar-gutter-override: 12px;
   --trees-theme-sidebar-bg: var(--background);
   --trees-theme-sidebar-fg: var(--foreground);
   --trees-theme-sidebar-border: var(--border);

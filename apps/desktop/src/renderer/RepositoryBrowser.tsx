@@ -18,7 +18,7 @@ import { itemVersion } from "./changesView"
 import { CodeCardHeader, codeCardClassName, codeCardOptions } from "./codeCard"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf } from "./problems"
-import { treeScrollbarCSS } from "./shadowScrollbar"
+import scrollbarCSS from "./scrollbar.css?raw"
 
 const repositoryFilesAtom = Atom.family(
   (key: { readonly pullRequest: PullRequestRef; readonly revision: Revision }) =>
@@ -135,7 +135,7 @@ function RepositoryTree(props: {
     flattenEmptyDirectories: true,
     density: "compact",
     search: true,
-    unsafeCSS: treeScrollbarCSS,
+    unsafeCSS: scrollbarCSS,
     onSelectionChange: ([path]) => {
       if (path !== undefined && files.has(path)) onSelect(path)
     },

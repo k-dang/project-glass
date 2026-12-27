@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { ChangesLayout } from "./changesView"
 import { plural } from "./plural"
-import { treeScrollbarCSS } from "./shadowScrollbar"
+import scrollbarCSS from "./scrollbar.css?raw"
 import type { ViewedFilesState, ViewedFilesStore } from "./useViewedFiles"
 
 const fileDecoration =
@@ -102,7 +102,7 @@ export function ChangedFilesTree(props: {
     search: true,
     renderRowDecoration: fileDecoration(filesByPath, props.viewedFiles, viewed),
     unsafeCSS: `
-      ${treeScrollbarCSS}
+      ${scrollbarCSS}
       ${filterable ? "[data-file-tree-search-container] { padding-right: 40px; }" : ""}
       [data-file-tree-virtualized-sticky] { will-change: auto; }
       [data-item-section="content"] { flex: 1 1 auto; }
