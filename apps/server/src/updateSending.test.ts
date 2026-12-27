@@ -106,7 +106,6 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
     const [first] = yield* turns(threadId)
 
     return yield* subscriptions.subscribe(
-      threadId,
       { threadId, turnId: first!.id },
       {
         subject: Effect.succeed(PullRequestSubject.make({ pullRequest: greeter(number) })),

@@ -231,7 +231,7 @@ export const SubscriptionToolHandlers = SubscriptionTools.toLayer(
           const when = yield* scheduleWhen(given)
 
           const subscription = yield* subscriptions
-            .subscribe(asking.threadId, asking, {
+            .subscribe(asking, {
               subject: Effect.succeed(ScheduleSubject.make({ id: randomUUID(), when })),
               kinds: scheduleEventKinds,
               note,
@@ -244,7 +244,7 @@ export const SubscriptionToolHandlers = SubscriptionTools.toLayer(
         calling.pipe(
           Effect.flatMap((asking) =>
             subscriptions
-              .subscribe(asking.threadId, asking, {
+              .subscribe(asking, {
                 subject: gitHub.subject(subject.pullRequest),
                 kinds: kinds ?? defaultSubscriptionKinds,
                 note,

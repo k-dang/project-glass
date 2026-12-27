@@ -129,7 +129,6 @@ export class Subscriptions extends Context.Service<
   Subscriptions,
   {
     readonly subscribe: <E>(
-      subscriber: string,
       askedIn: AskedIn,
       input: NewSubscription<E>,
     ) => Effect.Effect<Subscription, ThreadError | E>
@@ -187,7 +186,6 @@ export class Subscriptions extends Context.Service<
         )
 
       const subscribe = Effect.fn("Subscriptions.subscribe")(function* <E>(
-        subscriber: string,
         { threadId, turnId }: AskedIn,
         input: NewSubscription<E>,
       ) {
@@ -197,7 +195,7 @@ export class Subscriptions extends Context.Service<
               "Only a Turn a message started can subscribe. Glass started this one, or it began by itself.",
           })
 
-        if (yield* isSideChat(subscriber))
+        if (yield* isSideChat(threadId))
           return yield* new ThreadError({
             message: "A side chat can't have Subscriptions. Its Thread can.",
           })
@@ -210,7 +208,7 @@ export class Subscriptions extends Context.Service<
         const [saved] = yield* sql`
           INSERT INTO subscription ${sql.insert({
             id: randomUUID(),
-            subscriber,
+            subscriber: threadId,
             source,
             subject: encodeSubject(subject),
             subject_key: subjectKey(subject),

@@ -192,17 +192,13 @@ export const threadEventKinds = [
   "ThreadPullRequestClosed",
 ] as const satisfies ReadonlyArray<EventKind>
 
-export const agentReviewEventKinds = [
-  "AgentReviewFinished",
-  "AgentReviewFailed",
-] as const satisfies ReadonlyArray<EventKind>
-
 export const scheduleEventKinds = ["ScheduleDue"] as const satisfies ReadonlyArray<EventKind>
 
 export const EventKind = Schema.Literals([
   ...PullRequestEventKind.literals,
   ...threadEventKinds,
-  ...agentReviewEventKinds,
+  "AgentReviewFinished",
+  "AgentReviewFailed",
   ...scheduleEventKinds,
 ] satisfies ReadonlyArray<EventKind>)
 
@@ -230,7 +226,6 @@ export const eventKindWords: Record<EventKind, string> = {
 export const finalEventKinds: ReadonlySet<EventKind> = new Set([
   "PullRequestMerged",
   "PullRequestClosed",
-  ...agentReviewEventKinds,
 ])
 
 export const userEventKinds: ReadonlySet<EventKind> = new Set(["UserComment"])

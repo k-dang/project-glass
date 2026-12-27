@@ -48,14 +48,12 @@ export interface ThreadStep {
 
 const unchanged: ThreadStep = { outcome: { type: "unchanged" }, writes: [] }
 
-const startSent = (message: QueuedMessage): ThreadWrite => ({
-  type: "startTurn",
-  message,
-})
-
 const startQueued = (queued: QueuedMessage): ThreadStep => ({
   outcome: { type: "started" },
-  writes: [{ type: "dequeue", queuedId: queued.id }, startSent(queued)],
+  writes: [
+    { type: "dequeue", queuedId: queued.id },
+    { type: "startTurn", message: queued },
+  ],
 })
 
 export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =>
@@ -68,7 +66,7 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
           : { outcome: { type: "busy" }, writes: [] },
       send: ({ message }) =>
         state.running === null
-          ? { outcome: { type: "started" }, writes: [startSent(message)] }
+          ? { outcome: { type: "started" }, writes: [{ type: "startTurn", message }] }
           : { outcome: { type: "queued" }, writes: [{ type: "enqueue", message }] },
       sendQueued: ({ queuedId }) => {
         const chosen = state.queued.find(({ id }) => id === queuedId)

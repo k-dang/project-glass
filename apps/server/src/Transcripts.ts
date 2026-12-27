@@ -1034,8 +1034,8 @@ export class Transcripts extends Context.Service<
 
       const undeliveredTo = idsIn(sql`
         SELECT DISTINCT t.thread_id AS id FROM thread_turn t
-        WHERE t.thread_id NOT IN (SELECT id FROM global_chat_session)
-          AND ${neverReachedAgent} AND ${isUpdate} AND ${stillGoing}
+        JOIN thread subscriber ON subscriber.id = t.thread_id
+        WHERE ${neverReachedAgent} AND ${isUpdate} AND ${stillGoing}
           AND NOT EXISTS (
             SELECT 1 FROM thread_turn later
             WHERE later.thread_id = t.thread_id
@@ -1262,14 +1262,7 @@ export class Transcripts extends Context.Service<
         settle(
           threadId,
           writeStep(threadId, turnId, event).pipe(
-            Effect.map((written) =>
-              written === null
-                ? { decided: written, written: [] }
-                : {
-                    decided: written,
-                    written: written.events,
-                  },
-            ),
+            Effect.map((written) => ({ decided: written, written: written?.events ?? [] })),
           ),
         ).pipe(Effect.map((written) => written?.change ?? null))
 

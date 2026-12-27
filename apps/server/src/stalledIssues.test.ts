@@ -168,7 +168,6 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
     startLeadsUpdate,
     schedule: (id: string, when: ScheduleSubject["when"]) =>
       subscriptions.subscribe(
-        LEAD,
         { threadId: LEAD, turnId: leadsTurn },
         {
           subject: Effect.succeed(ScheduleSubject.make({ id, when })),

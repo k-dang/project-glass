@@ -9,7 +9,7 @@ The Global chat opens over any Area from the rail or with ⌘J (Ctrl+J elsewhere
 - `global-send` sends a message, with the PR in view when there is one.
 - `global-fresh` starts a new Session.
 - `global-earlier` reads an ended Session.
-- `global-start-thread` has it start a Thread and hears when that ends.
+- `global-start-thread` has it start a Thread, and hears nothing when that ends.
 
 ## How to get to it (user POV)
 

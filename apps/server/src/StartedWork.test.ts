@@ -1,5 +1,4 @@
 import { assert, it } from "@effect/vitest"
-import { listValues } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import {
   calledBy,
@@ -15,6 +14,7 @@ import {
   thisDevice,
   threadsFixture,
 } from "../test/threadsFixture"
+import { watchUnseenTurns } from "../test/standings"
 import { until } from "../test/until"
 import { connectMcp, decodeStructured } from "../test/mcpClient"
 import { PI_CLIENT_NAME } from "./agentHost/piGlassTools"
@@ -106,11 +106,8 @@ it.live(
       const created = createdIn((yield* globalTurns(f.client, settled(1)))[0])
 
       yield* f.release("reply")
-      yield* until(f.client.WatchThreadStandings().pipe(listValues), (standings) =>
-        standings.some(
-          ({ threadId, standing }) =>
-            threadId === created.id && Predicate.isTagged(standing, "Idle") && standing.unseen,
-        ),
+      yield* until(watchUnseenTurns(f.client), (unseen) =>
+        unseen.some(({ threadId }) => threadId === created.id),
       )
 
       yield* sendGlobal(f.client, "What now?")

@@ -70,8 +70,8 @@ const neverReached = TurnFailed.make({ reason: displacedReason, undelivered: tru
 
 const kept = (state: TurnState): TurnStep => ({ state, effect: "none" })
 
-const moved = (state: UnfinishedTurn, phase: TurnPhase): TurnStep => ({
-  state: { ...state, phase },
+const moved = (phase: TurnPhase): TurnStep => ({
+  state: { phase },
   effect: "none",
 })
 
@@ -103,7 +103,7 @@ const stepSent = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc): Tu
   return Match.value(event).pipe(
     Match.withReturnType<TurnStep>(),
     Match.discriminatorsExhaustive("type")({
-      handOver: () => moved(state, "delivered"),
+      handOver: () => moved("delivered"),
       refused: ({ reason }) => ends(TurnFailed.make({ reason })),
       deliveryLost: () => kept(state),
       stop: () => ends(TurnStopped.make({})),
@@ -125,7 +125,7 @@ const stepDelivered = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc
       handOver: () => kept(state),
       refused: ({ reason }) => ends(TurnFailed.make({ reason })),
       deliveryLost: () => ends(TurnCutOff.make({})),
-      stop: () => moved(state, "stopping"),
+      stop: () => moved("stopping"),
       notOnHost: () => ends(TurnCutOff.make({})),
       glassRestarted: () => kept(state),
       hostEnded: ({ ended }) => hostEnded(ended),
