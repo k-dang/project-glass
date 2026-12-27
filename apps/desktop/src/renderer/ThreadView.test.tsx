@@ -1035,6 +1035,47 @@ it("keeps a message Steered into an idle Thread in the chat until its Turn start
   expect(screen.getAllByText("Use tabs")).toHaveLength(1)
 })
 
+it("keeps a Steer on screen when its Turn ends before the reply, until the Turn it starts instead", async () => {
+  const steers: Array<HeldCall<"Steer">> = []
+  const updates = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
+
+  const { user, registry } = mount({
+    handlers: {
+      WatchTranscript: () => Stream.concat(running(), Stream.fromQueue(updates)),
+      Steer: hold(steers),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await screen.findByRole("button", { name: "Stop" })
+  await user.type(composer, "Use tabs{Meta>}{Enter}{/Meta}")
+  const steer = await next(steers)
+
+  Queue.offerUnsafe(
+    updates,
+    TurnEnded.make({ turnId: runningTurn.id, ended: { at: sentAt, ending: TurnDone.make({}) } }),
+  )
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull())
+  steer.answer(Effect.void)
+  await waitFor(() => expect(registry.get(steerAtom(thread.id)).waiting).toBe(false))
+  expect(screen.getAllByText("Use tabs")).toHaveLength(1)
+
+  Queue.offerUnsafe(
+    updates,
+    TurnStarted.make({
+      turnId: "steered-turn",
+      message: "Use tabs",
+      images: [],
+      context: null,
+      feedback: [],
+      sentAt,
+    }),
+  )
+
+  await screen.findByRole("button", { name: "Stop" })
+  expect(screen.getAllByText("Use tabs")).toHaveLength(1)
+})
+
 it("puts a Steer the agent refused back above what was typed since", async () => {
   const steers: Array<HeldCall<"Steer">> = []
   const { user } = mount({ handlers: { WatchTranscript: () => running(), Steer: hold(steers) } })

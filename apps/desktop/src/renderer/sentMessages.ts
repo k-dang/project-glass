@@ -113,7 +113,6 @@ export const showSent = (
     drop,
     accept: () => {
       accepted = true
-      check()
     },
   }
 }
