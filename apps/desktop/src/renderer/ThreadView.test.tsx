@@ -74,7 +74,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import userEvent, { type UserEvent } from "@testing-library/user-event"
 import {
   DateTime,
   Deferred,
@@ -3260,17 +3260,14 @@ it("lets an agent read the open commands picker and choose a command by insertin
   await screen.findByRole("listbox", { name: "Commands" })
   const agent = createAgent()
 
-  const entry = agent.snapshot().find(({ label }) => label === "Commands")
-  expect(entry).toMatchObject({
-    component: "trigger-menu",
-    open: true,
-  })
-  expect(await agent.query({ within: "Commands" })).toMatchObject([
+  const entry = agent.snapshot().find(({ component }) => component === "trigger-menu")
+  expect(entry).toMatchObject({ open: true })
+  expect(await agent.query({ within: entry!.ref })).toMatchObject([
     { items: [{ value: "greet" }, { value: "review" }] },
   ])
 
   const result = await agent.act({
-    steps: [{ ref: "Commands", action: "insert", args: ["review"] }],
+    steps: [{ ref: entry!.ref, action: "insert", args: ["review"] }],
   })
 
   expect(result.error).toBeUndefined()
@@ -3427,6 +3424,31 @@ it("lists a Thread's Highlights, opens each where it belongs, and returns to its
   await screen.findByRole("dialog")
   const { loaded } = attachPage()
   await waitFor(() => expect(loaded).toEqual(["http://localhost:4321/pricing"]))
+})
+
+it("leaves focus in the Browser pane that the Details card opened", async () => {
+  const { user } = mount()
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  await user.click(await screen.findByRole("button", { name: "Browser" }))
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull())
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Address" }))
+})
+
+it.each([
+  { how: "Escape", close: (user: UserEvent) => user.keyboard("{Escape}") },
+  {
+    how: "opening Changes",
+    close: (user: UserEvent) => user.click(screen.getByRole("button", { name: "Changes" })),
+  },
+])("returns focus to the Details button after $how closes its card", async ({ close }) => {
+  const { user } = mount()
+  const details = await screen.findByRole("button", { name: "Details" })
+  await user.click(details)
+  const card = await screen.findByRole("dialog", { name: "Details" })
+  await waitFor(() => expect(card.contains(document.activeElement)).toBe(true))
+  await close(user)
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull())
+  expect(document.activeElement).toBe(details)
 })
 
 it("leaves the message box focused when a pin arrives while Highlights is open", async () => {

@@ -328,6 +328,9 @@ function DetailsButton(props: {
         anchor={`#${props.corner}`}
         align="end"
         sideOffset={0}
+        finalFocus={() =>
+          document.activeElement instanceof HTMLElement ? document.activeElement : null
+        }
         className={cn("w-64 gap-0 p-1", instant && "data-ending-style:transition-none")}
       >
         <ClosePopover
