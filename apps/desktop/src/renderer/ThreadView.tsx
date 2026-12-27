@@ -35,6 +35,7 @@ import { memo, type MouseEvent, type ReactNode, use, useContext, useEffect, useS
 import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
+import { CiteReply } from "./CiteReply"
 import { Transcript } from "./Transcript"
 import { BackgroundToolCalls, emptyBackgroundCalls } from "./toolCalls"
 import { threadColumn } from "./threadColumn"
@@ -692,7 +693,9 @@ export function ThreadChat(props: { thread: Thread; inArtifactView?: boolean }) 
     <div data-thread-chat className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <BackgroundToolCalls value={backgroundCalls}>
         <TranscriptThread value={thread}>
-          <ThreadTranscript thread={thread} inArtifactView={inArtifactView} />
+          <CiteReply threadId={thread.id} enabled={readOnly === null}>
+            <ThreadTranscript thread={thread} inArtifactView={inArtifactView} />
+          </CiteReply>
         </TranscriptThread>
       </BackgroundToolCalls>
       <div

@@ -443,7 +443,8 @@ _Avoid_: Draft (a Draft is a GitHub comment)
 
 **Feedback note**:
 An instruction the user leaves on a line or range of a Thread's or Check-in's changes, or on
-part of a page in a Browser pane, sent to the agent and never published.
+part of a page in a Browser pane, or text they cite from an agent's reply in a Thread, with an
+optional comment. It is sent to the agent and never published.
 _Avoid_: Draft, review comment
 
 **Permission mode**:

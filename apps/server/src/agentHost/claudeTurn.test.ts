@@ -21,7 +21,13 @@ const now = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
 const steer = { message: "Use tabs", images: [], context: null, prompt: "Use tabs", id: "steer-1" }
 
-const fresh = beginTurn("turn-1", { message: "Build it", images: [], context: null }, now, [])
+const fresh = beginTurn(
+  "turn-1",
+  { message: "Build it", images: [], context: null },
+  now,
+  [],
+  false,
+)
 
 const holding: TurnState = { ...fresh, steers: [steer] }
 
