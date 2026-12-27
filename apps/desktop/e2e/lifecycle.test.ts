@@ -1,5 +1,9 @@
+import { VISUALIZATION_SCHEME } from "@glass/contracts/desktop"
+import { createServer } from "node:net"
+import { PAGE_CONTENT_SECURITY_POLICY } from "../../server/src/visualizationPage"
 import { dashboardPainted } from "../../server/test/demoHome"
 import { VIEWER } from "../../server/test/fakePullRequest"
+import { portOf } from "../../server/test/ports"
 import type { ElectronApplication } from "@playwright/test"
 import { expect, openPullRequest, test } from "./glass"
 
@@ -66,4 +70,52 @@ test("keeps its backend while its window is closed, and opens the window again",
 
   expect(windows).toBe(1)
   expect(await backendPid(app)).toBe(backend)
+})
+
+test("keeps a frame nested in a Visualization off this device", async ({ app, window }) => {
+  let connections = 0
+
+  const server = createServer((socket) => {
+    connections++
+    socket.destroy()
+  })
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+
+  try {
+    const image = `<img src='https://127.0.0.1:${portOf(server)}/' onerror='top.postMessage(&quot;image failed&quot;, &quot;*&quot;)'>`
+
+    await app.evaluate(
+      ({ protocol }, { scheme, html, policy }) => {
+        protocol.unhandle(scheme)
+        protocol.handle(
+          scheme,
+          () =>
+            new Response(html, {
+              headers: { "content-type": "text/html", "content-security-policy": policy },
+            }),
+        )
+      },
+      {
+        scheme: VISUALIZATION_SCHEME,
+        html: `<!doctype html><iframe srcdoc="${image}"></iframe>`,
+        policy: PAGE_CONTENT_SECURITY_POLICY,
+      },
+    )
+
+    await window.evaluate(`new Promise((resolve) => {
+      window.addEventListener("message", ({ data }) => {
+        if (data === "image failed") resolve()
+      })
+
+      const frame = document.createElement("iframe")
+      frame.setAttribute("sandbox", "allow-scripts")
+      frame.src = "${VISUALIZATION_SCHEME}://nested-frame/"
+      document.body.append(frame)
+    })`)
+
+    expect(connections).toBe(0)
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
 })
