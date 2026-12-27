@@ -302,6 +302,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       AnswerRequest: ({ threadId, requestId, answer }) =>
         threads.answer(threadId, requestId, answer),
       SendMessage: (input) => threads.reply(input),
+      AnswerIssue: (input) => threads.answerIssue(input),
       Steer: ({ threadId, message, images }) => threads.steer(threadId, { message, images }),
       CancelQueuedMessage: ({ threadId, queuedMessageId }) =>
         threads.cancelQueued(threadId, queuedMessageId),

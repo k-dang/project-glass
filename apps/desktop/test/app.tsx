@@ -24,6 +24,7 @@ export const renderWithBackend = (element: ReactElement, backend: TestBackend = 
   render(<RegistryContext.Provider value={registry}>{element}</RegistryContext.Provider>)
 
   return {
+    registry,
     user: userEvent.setup(),
     call: <A,>(use: (client: Client) => Effect.Effect<A, unknown, BackendServices>) =>
       callBackend(registry, use),

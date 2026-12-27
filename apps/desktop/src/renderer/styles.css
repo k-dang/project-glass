@@ -604,6 +604,23 @@
   }
 }
 
+/* The chat shows beside the inset Lead dock, so what surrounds the dock carries the background instead. */
+@utility clear-beside-dock {
+  &:has([data-slot="lead-dock"]) {
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  &:has([data-slot="lead-dock"]) > :not([data-slot="lead-dock"], :has([data-slot="lead-dock"])),
+  & :has([data-slot="lead-dock"]) > :not([data-slot="lead-dock"], :has([data-slot="lead-dock"])) {
+    border-radius: var(--radius-lg);
+    background-color: var(--background);
+    /* Fills the gap below each part, so no line of chat shows between it and the dock. */
+    box-shadow: 0 0.5rem var(--background);
+  }
+}
+
 @utility backdrop-motion {
   transition: opacity 150ms var(--ease-out);
 

@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { AgentReviewMarkdown } from "./AgentReviewMarkdown"
 import { ThreadComposer } from "./ThreadChat"
+import { justSentAtom } from "./sentMessages"
 import { Transcript } from "./Transcript"
 import { ToolCallView } from "./toolCalls"
 import type { ShowNote } from "./changesView"
@@ -175,6 +176,7 @@ function ReviewThread(props: {
 
   const followUps = turns.filter(({ context }) => !Predicate.isTagged(context, "AgentReview"))
 
+  const justSent = useAtomValue(justSentAtom(atoms.composerKey))
   const loadEarlier = useAtomSet(atoms.loadEarlier)
 
   const suggestedDraftView = (call: typeof ToolCallPart.Type) => {
@@ -198,6 +200,7 @@ function ReviewThread(props: {
         )}
         <Transcript
           turns={followUps}
+          justSent={justSent}
           earlierTurns={earlierTurns}
           onShowEarlier={loadEarlier}
           status={status}

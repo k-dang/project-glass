@@ -52,7 +52,6 @@ export interface ThreadAtoms extends PersistedComposer {
   readonly transcript: Atom.Atom<TranscriptResult>
   readonly cachedTranscript: Atom.Atom<TranscriptResult>
   readonly loadEarlier: Atom.AtomResultFn<string, void, BackendError>
-  readonly durableSend: boolean
   readonly send: Atom.AtomResultFn<ThreadMessageInput, void, BackendError>
   readonly steer: Atom.AtomResultFn<MessageInput, void, BackendError>
   readonly stop: Atom.AtomResultFn<void, void, BackendError>
@@ -68,7 +67,6 @@ export const threadAtoms = (threadId: string): ThreadAtoms => ({
   transcript: transcriptAtom(threadId),
   cachedTranscript: cachedTranscriptAtom(threadId),
   loadEarlier: loadEarlierTurnsAtom(threadId),
-  durableSend: true,
   send: sendMessageAtom(threadId),
   steer: steerAtom(threadId),
   stop: stopTurnAtom(threadId),

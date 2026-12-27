@@ -93,9 +93,9 @@ it("shows a Lead's plan as a card in its chat, answered with the option the user
         seedTranscript(lead.id, transcript),
       ]),
       handlers: {
-        SendMessage: ({ threadId, message }) =>
+        AnswerIssue: ({ leadId, message }) =>
           Effect.sync(() => {
-            messages.push(`${threadId} ${message}`)
+            messages.push(`${leadId} ${message}`)
           }),
       },
     },
@@ -125,9 +125,6 @@ it("shows a Lead's plan as a card in its chat, answered with the option the user
 
   await user.click(card.getByRole("button", { name: "Retry from a queue" }))
   await waitFor(() => expect(messages).toEqual(["lead-1 For Issue 5, go with Retry from a queue."]))
-
-  expect((await dock.findByRole("status")).textContent).toBe("Sent Retry from a queue to Server")
-  expect(dock.queryByRole("button", { name: "Retry inline" })).toBeNull()
 })
 
 it("folds a plan once its Issue moved on, and unfolds it on request", async () => {

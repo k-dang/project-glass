@@ -87,6 +87,11 @@ export class Issues extends Context.Service<
       number: number,
       standing: IssueStanding,
     ) => Effect.Effect<Issue, ThreadError>
+    readonly answered: (
+      leadId: string,
+      number: number,
+      askedAt: DateTime.Utc,
+    ) => Effect.Effect<void, ThreadError>
     readonly followPullRequests: (
       found: ReadonlyArray<IssuePullRequest>,
     ) => Effect.Effect<void, ThreadError>
@@ -244,6 +249,25 @@ export class Issues extends Context.Service<
             }),
             save: persist,
             apply: publish,
+          })
+        }),
+        answered: Effect.fn("Issues.answered")(function* (leadId, number, askedAt) {
+          yield* issuesLock.step({
+            check: Effect.gen(function* () {
+              const found = yield* find(leadId, number)
+
+              return Predicate.isTagged(found.standing, "NeedsYou") &&
+                DateTime.Equivalence(found.changedAt, askedAt)
+                ? [
+                    issueWith(found, {
+                      standing: IssueInProgress.make({}),
+                      changedAt: yield* DateTime.now,
+                    }),
+                  ]
+                : []
+            }),
+            save: persistAll,
+            apply: publishAll,
           })
         }),
         followPullRequests: Effect.fn("Issues.followPullRequests")(function* (found) {

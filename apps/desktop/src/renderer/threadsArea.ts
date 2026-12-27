@@ -65,6 +65,7 @@ import {
 import { changeOrToast } from "./changeOrToast"
 import { problemOf } from "./problems"
 import { newThreadComposer, updateComposed } from "./composer"
+import { showWhileSending } from "./sentMessages"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
@@ -273,6 +274,14 @@ export const feedbackNotesAtom = Atom.family((threadId: string) =>
 
 export const writtenFeedbackAtom = Atom.family((_threadId: string) =>
   Atom.make<ReadonlyArray<FeedbackNote> | null>(null),
+)
+
+export const currentFeedbackAtom = Atom.family((threadId: string) =>
+  Atom.make((get): ReadonlyArray<FeedbackNote> => {
+    const listed = get(feedbackNotesAtom(threadId))
+
+    return get(writtenFeedbackAtom(threadId)) ?? (AsyncResult.isSuccess(listed) ? listed.value : [])
+  }),
 )
 
 export const noteEditorsAtom = Atom.family((_threadId: string) =>
@@ -637,8 +646,13 @@ export const createLead = (registry: AtomRegistry.AtomRegistry, input: NewLead) 
   )
 
 export const steerAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn((sent: MessageInput) =>
-    Backend.use((backend) => backend.Steer({ threadId, ...sent })),
+  backendRuntime.fn((sent: MessageInput, get) =>
+    showWhileSending(
+      get.registry,
+      { composerKey: threadId, transcript: transcriptAtom(threadId) },
+      sent,
+      Backend.use((backend) => backend.Steer({ threadId, ...sent })),
+    ),
   ),
 )
 

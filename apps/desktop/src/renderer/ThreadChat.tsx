@@ -18,7 +18,7 @@ import {
 import { cn } from "cn"
 import { Exit, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { type MouseEvent, type ReactNode, use, useContext, useEffect } from "react"
+import { type MouseEvent, type ReactNode, use, useContext, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
@@ -47,6 +47,7 @@ import { PermissionModePicker } from "./PermissionModePicker"
 import { ProblemAlert } from "./ProblemAlert"
 import { QueuedMessages } from "./QueuedMessages"
 import { type Problem, problemText, settledProblem, streamProblem } from "./problems"
+import { justSentAtom, placeJustSent } from "./sentMessages"
 import { useComposerFeedback } from "./useComposerFeedback"
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./needsYou"
@@ -220,6 +221,7 @@ function ThreadTranscript(props: { thread: Thread; narrow: boolean }) {
     transcriptViewAtom(activeTranscript),
   )
 
+  const justSent = useAtomValue(justSentAtom(atoms.composerKey))
   const lead = isLead(thread) ? thread : null
 
   return (
@@ -236,6 +238,7 @@ function ThreadTranscript(props: { thread: Thread; narrow: boolean }) {
       }
       lead={lead}
       narrow={props.narrow}
+      justSent={justSent}
     />
   )
 }
@@ -287,7 +290,7 @@ export function ThreadChat(props: { thread: Thread; narrow?: boolean; notices?: 
       </BackgroundToolCalls>
       <div
         ref={measureComposer}
-        className="clear-of-details absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0"
+        className="clear-of-details clear-beside-dock absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0"
       >
         <ThreadAgentStatuses threadId={thread.id} />
         {props.notices}
@@ -446,6 +449,26 @@ export function ThreadComposer(props: {
   )
 }
 
+const SLOW_SEND_MS = 1000
+
+function DeliveryNotice(props: { online: boolean }) {
+  const [slow, setSlow] = useState(false)
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_SEND_MS)
+
+    return () => clearTimeout(timer)
+  }, [])
+
+  return (
+    (slow || !props.online) && (
+      <output className="block px-6 text-sm">
+        {props.online ? "Sending…" : "Waiting for connection"}
+      </output>
+    )
+  )
+}
+
 function ThreadComposerView(props: {
   running: boolean
   waiting: RequestPart | undefined
@@ -469,11 +492,13 @@ function ThreadComposerView(props: {
   const registry = useContext(RegistryContext)
   const online = useAtomValue(backendReachableAtom)
   const pending = useAtomValue(pendingReply(atoms.composerKey))
+  const sending = placeJustSent(useAtomValue(justSentAtom(atoms.composerKey)), running).queued
   const recoverable = useAtomValue(refusedReplies(atoms.composerKey))
   const refused = useAtomValue(replyProblem(atoms.composerKey))
   const sent = useAtomValue(atoms.send)
   const send = useAtomSet(atoms.send, { mode: "promiseExit" })
   const steered = useAtomValue(atoms.steer)
+  const inFlight = pending !== null || sent.waiting || steered.waiting
   const steer = useAtomSet(atoms.steer, { mode: "promiseExit" })
   const stopped = useAtomValue(atoms.stop)
   const stop = useAtomSet(atoms.stop)
@@ -503,15 +528,10 @@ function ThreadComposerView(props: {
           </Button>
         </div>
       ))}
-      {pending !== null && (
-        <div className="flex items-center gap-2 px-6 text-sm">
-          <output className="shrink-0">{online ? "Sending…" : "Waiting for connection"}</output>
-          <span className="truncate">{pending.input.message || "Feedback notes"}</span>
-        </div>
-      )}
-      {props.queued.length > 0 && (
+      {inFlight && <DeliveryNotice online={online} />}
+      {props.queued.length + sending.length > 0 && (
         <div className="px-6">
-          <QueuedMessages queued={props.queued} running={running} />
+          <QueuedMessages queued={props.queued} sending={sending} running={running} />
         </div>
       )}
       <MessageBox
@@ -520,10 +540,7 @@ function ThreadComposerView(props: {
         label={props.label ?? "Message"}
         textOnly={props.textOnly ?? false}
         placeholder={composerPlaceholder(running, waiting, props.idlePlaceholder)}
-        holdUntilAccepted={atoms.durableSend || feedback.holdUntilAccepted === true}
-        blocked={
-          pending !== null || sent.waiting || steered.waiting || waiting !== undefined || editing
-        }
+        blocked={inFlight || waiting !== undefined || editing}
         problem={
           settledProblem(sent) ??
           refused ??

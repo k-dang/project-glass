@@ -22,6 +22,7 @@ import { Transcript } from "./Transcript"
 import { contextLabel } from "./UserMessage"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ThreadAtomsContext } from "./thread"
+import { justSentAtom } from "./sentMessages"
 import {
   capturedContextAtom,
   changeGlobalModelAtom,
@@ -199,6 +200,7 @@ function GlobalChat(props: { onShowEnded: () => void }) {
     () => emptyTranscript,
   )
 
+  const justSent = useAtomValue(justSentAtom(globalChat.composerKey))
   const loadEarlier = useAtomSet(globalChat.loadEarlier)
   const endedAt = turns.at(-1)?.ended?.at
 
@@ -237,6 +239,7 @@ function GlobalChat(props: { onShowEnded: () => void }) {
         earlierTurns={earlierTurns}
         onShowEarlier={loadEarlier}
         status={status}
+        justSent={justSent}
       />
       <p className="truncate px-6 pb-1 text-xs text-muted-foreground">
         {context === null ? "No PR or Thread in view" : `Sends with ${contextLabel(context)}`}

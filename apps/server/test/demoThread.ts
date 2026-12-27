@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import {
   GlassRpcs,
   FollowedRepository,
@@ -1402,6 +1403,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
 
         yield* holdGlobalChat
         yield* client.SendGlobalMessage({
+          messageId: randomUUID(),
           message: "Ask me which PR to start with.",
           images: [],
           context: null,

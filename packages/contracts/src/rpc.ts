@@ -32,6 +32,7 @@ import {
   LocalCheckout,
   MessageInput,
   MessageInputWithContext,
+  SendGlobalMessage,
   Lead,
   ModelChoice,
   MessageText,
@@ -43,6 +44,7 @@ import {
   RequestNotWaiting,
   RequestWaiting,
   SandboxProviderInfo,
+  AnswerIssueInput,
   SendThreadMessage,
   SentMessage,
   StartFreshRefused,
@@ -621,6 +623,10 @@ export class GlassRpcs extends RpcGroup.make(
     payload: SendThreadMessage,
     error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),
   }),
+  Rpc.make("AnswerIssue", {
+    payload: AnswerIssueInput,
+    error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),
+  }),
   Rpc.make("Steer", {
     payload: { threadId: Schema.String, ...MessageInput.fields },
     error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),
@@ -738,7 +744,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("SendGlobalMessage", {
-    payload: MessageInputWithContext,
+    payload: SendGlobalMessage,
     error: Schema.Union([RequestWaiting, ThreadError]),
   }),
   Rpc.make("SteerGlobal", {

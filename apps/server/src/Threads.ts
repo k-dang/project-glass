@@ -39,6 +39,7 @@ import {
   MANDATE_NOTE,
   RULES_NOTE,
   type MessageDelivery,
+  type AnswerIssueInput,
   type SendThreadMessage,
   type MessageInput,
   type ModelChoice,
@@ -412,6 +413,9 @@ export class Threads extends Context.Service<
     ) => Effect.Effect<void, ThreadNotFound | ThreadBusy | ThreadError>
     readonly reply: (
       input: typeof SendThreadMessage.Type,
+    ) => Effect.Effect<void, ThreadNotFound | RequestWaiting | ThreadError>
+    readonly answerIssue: (
+      input: typeof AnswerIssueInput.Type,
     ) => Effect.Effect<void, ThreadNotFound | RequestWaiting | ThreadError>
     readonly send: (
       threadId: string,
@@ -1343,6 +1347,20 @@ export class Threads extends Context.Service<
         ).pipe(Effect.catchTag("AlreadyAccepted", () => Effect.void))
       })
 
+      const answerIssue = Effect.fn("Threads.answerIssue")(function* ({
+        leadId,
+        number,
+        askedAt,
+        messageId,
+        message,
+      }: typeof AnswerIssueInput.Type) {
+        yield* reply({ threadId: leadId, messageId, message, images: [], feedback: [] })
+
+        yield* issues
+          .answered(leadId, number, askedAt)
+          .pipe(Effect.catch((cause) => warn("Couldn't mark an Issue answered", cause)))
+      })
+
       const send = Effect.fn("Threads.send")(function* (
         threadId: string,
         { message, images }: SentMessage,
@@ -2000,6 +2018,7 @@ export class Threads extends Context.Service<
         ),
         dropReviewCheckout,
         reply,
+        answerIssue,
         send,
         sendFrom,
         answerFrom,

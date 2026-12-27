@@ -124,6 +124,8 @@ import {
 import { Gone } from "../../../server/test/desktopTests"
 import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
 import { loadHighlighter } from "./lib/highlighter"
+import { backendConnectedAtom } from "./backend"
+import { steerAtom } from "./threadsArea"
 import { useThreadCommands } from "./thread"
 import { InBackground } from "./inBackground"
 import { threadFileAddress } from "./browserAddress"
@@ -909,6 +911,204 @@ it("keeps what you typed while a refused message was sending, and puts the messa
   second.answer(Effect.fail(new ThreadError({ message: "Still busy." })))
 
   await waitFor(() => expect(composer).toHaveProperty("textContent", "Second"))
+})
+
+it("shows a message in the chat as soon as it is sent, keeping the composer focused, and once the transcript has it, only once", async () => {
+  const sends: Array<HeldCall<"SendMessage">> = []
+  const updates = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.concat(
+          Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+          Stream.fromQueue(updates),
+        ),
+      SendMessage: hold(sends),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "Fix the tests{Enter}Also")
+  const send = await next(sends)
+
+  const transcript = screen.getByRole("region", { name: "Transcript" })
+  expect(within(transcript).getByText("Fix the tests")).toBeTruthy()
+  expect(composer).toHaveProperty("textContent", "Also")
+  expect(screen.queryByText("Sending…")).toBeNull()
+
+  Queue.offerUnsafe(
+    updates,
+    TurnStarted.make({
+      turnId: send.payload.messageId,
+      message: "Fix the tests",
+      images: [],
+      context: null,
+      feedback: [],
+      sentAt,
+    }),
+  )
+  send.answer(Effect.void)
+
+  await screen.findByRole("button", { name: "Stop" })
+  expect(within(transcript).getAllByText("Fix the tests")).toHaveLength(1)
+})
+
+it("shows a message sent offline in the chat, waiting for the connection instead of Working", async () => {
+  const { user, registry } = mount()
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  act(() => registry.set(backendConnectedAtom, false))
+  await user.type(composer, "Fix the tests{Enter}")
+
+  await screen.findByText("Waiting for connection")
+  const transcript = screen.getByRole("region", { name: "Transcript" })
+  expect(within(transcript).getByText("Fix the tests")).toBeTruthy()
+  expect(within(transcript).queryByText("Working…")).toBeNull()
+})
+
+it("shows a Steer waiting for the agent until its Turn takes it in", async () => {
+  const updates = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () => Stream.concat(running(), Stream.fromQueue(updates)),
+      Steer: () => Effect.void,
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await screen.findByRole("button", { name: "Stop" })
+  await user.type(composer, "Use tabs{Meta>}{Enter}{/Meta}")
+  expect(await screen.findByText("Waiting for the agent")).toBeTruthy()
+
+  Queue.offerUnsafe(
+    updates,
+    PartSet.make({
+      turnId: runningTurn.id,
+      index: runningTurn.parts.length,
+      part: SteerPart.make({ message: "Use tabs", images: [], context: null }),
+    }),
+  )
+
+  await screen.findByText("Steered")
+  expect(screen.queryByText("Waiting for the agent")).toBeNull()
+  expect(screen.getAllByText("Use tabs")).toHaveLength(1)
+})
+
+it("keeps a message Steered into an idle Thread in the chat until its Turn starts", async () => {
+  const steers: Array<HeldCall<"Steer">> = []
+  const updates = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
+  const ended = { ...runningTurn, ended: { at: sentAt, ending: TurnDone.make({}) } }
+
+  const { user, registry } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.concat(
+          Stream.make(TranscriptSnapshot.make({ turns: [ended], queued: [], status: null })),
+          Stream.fromQueue(updates),
+        ),
+      Steer: hold(steers),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "Use tabs{Meta>}{Enter}{/Meta}")
+  const steer = await next(steers)
+  steer.answer(Effect.void)
+  await waitFor(() => expect(registry.get(steerAtom(thread.id)).waiting).toBe(false))
+  expect(screen.getAllByText("Use tabs")).toHaveLength(1)
+
+  Queue.offerUnsafe(
+    updates,
+    TurnStarted.make({
+      turnId: "steered-turn",
+      message: "Use tabs",
+      images: [],
+      context: null,
+      feedback: [],
+      sentAt,
+    }),
+  )
+
+  await screen.findByRole("button", { name: "Stop" })
+  expect(screen.getAllByText("Use tabs")).toHaveLength(1)
+})
+
+it("keeps a Steer on screen when its Turn ends before the reply, until the Turn it starts instead", async () => {
+  const steers: Array<HeldCall<"Steer">> = []
+  const updates = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
+
+  const { user, registry } = mount({
+    handlers: {
+      WatchTranscript: () => Stream.concat(running(), Stream.fromQueue(updates)),
+      Steer: hold(steers),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await screen.findByRole("button", { name: "Stop" })
+  await user.type(composer, "Use tabs{Meta>}{Enter}{/Meta}")
+  const steer = await next(steers)
+
+  Queue.offerUnsafe(
+    updates,
+    TurnEnded.make({ turnId: runningTurn.id, ended: { at: sentAt, ending: TurnDone.make({}) } }),
+  )
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull())
+  steer.answer(Effect.void)
+  await waitFor(() => expect(registry.get(steerAtom(thread.id)).waiting).toBe(false))
+  expect(screen.getAllByText("Use tabs")).toHaveLength(1)
+
+  Queue.offerUnsafe(
+    updates,
+    TurnStarted.make({
+      turnId: "steered-turn",
+      message: "Use tabs",
+      images: [],
+      context: null,
+      feedback: [],
+      sentAt,
+    }),
+  )
+
+  await screen.findByRole("button", { name: "Stop" })
+  expect(screen.getAllByText("Use tabs")).toHaveLength(1)
+})
+
+it("puts a Steer the agent refused back above what was typed since", async () => {
+  const steers: Array<HeldCall<"Steer">> = []
+  const { user } = mount({ handlers: { WatchTranscript: () => running(), Steer: hold(steers) } })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await screen.findByRole("button", { name: "Stop" })
+  await user.type(composer, "Use tabs{Meta>}{Enter}{/Meta}Then")
+  const steer = await next(steers)
+  steer.answer(Effect.fail(new ThreadError({ message: "Glass is busy." })))
+
+  await waitFor(() =>
+    expect(
+      Array.from(composer.querySelectorAll("p"), (line) => line.textContent).slice(-2),
+    ).toEqual(["Use tabs", "Then"]),
+  )
+  expect(screen.queryByText("Waiting for the agent")).toBeNull()
+})
+
+it("lists a message sent during a Turn as Queued before the backend has it", async () => {
+  const sends: Array<HeldCall<"SendMessage">> = []
+
+  const { user } = mount({
+    handlers: { WatchTranscript: () => running(), SendMessage: hold(sends) },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await screen.findByRole("button", { name: "Stop" })
+  await user.type(composer, "Then add docs{Enter}")
+  await next(sends)
+
+  const queue = screen.getByRole("region", { name: "Queued messages" })
+  expect(within(queue).getByText("Then add docs")).toBeTruthy()
+  expect(within(queue).queryByRole("button")).toBeNull()
 })
 
 it("opens a Follow-up Thread and keeps it out of the Threads list", async () => {
