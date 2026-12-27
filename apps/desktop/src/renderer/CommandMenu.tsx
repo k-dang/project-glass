@@ -6,6 +6,7 @@ import {
   referenceText,
   sameReference,
   workplaceOf,
+  isListed,
 } from "@glass/contracts"
 import { fuzzyScore } from "@ui-sdk/core/text-match"
 import {
@@ -385,9 +386,9 @@ function useJumps(onOpen: Destinations["onOpen"], onOpenThread: Destinations["on
   const threadRows: Array<Row> = []
 
   for (const thread of threads) {
-    const { id, name, branch, forReview, sideChat } = thread
+    const { id, name, branch } = thread
 
-    if (forReview || sideChat !== null) continue
+    if (!isListed(thread)) continue
 
     const repoKey = repositoryName(workplaceOf(thread))
 

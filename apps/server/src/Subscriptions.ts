@@ -180,6 +180,12 @@ export class Subscriptions extends Context.Service<
           Effect.map((found) => found.map(subscriptionOf)),
         )
 
+      const isSideChat = (subscriber: string) =>
+        sql`SELECT 1 FROM thread WHERE id = ${subscriber} AND side_chat_of IS NOT NULL`.pipe(
+          Effect.map((found) => found.length > 0),
+          stored("read who subscribes"),
+        )
+
       const subscribe = Effect.fn("Subscriptions.subscribe")(function* <E>(
         subscriber: string,
         { threadId, turnId }: AskedIn,
@@ -191,11 +197,7 @@ export class Subscriptions extends Context.Service<
               "Only a Turn a message started can subscribe. Glass started this one, or it began by itself.",
           })
 
-        const sideChats = yield* sql`
-          SELECT 1 FROM thread WHERE id = ${subscriber} AND side_chat_of IS NOT NULL
-        `.pipe(stored("read who subscribes"))
-
-        if (sideChats.length > 0)
+        if (yield* isSideChat(subscriber))
           return yield* new ThreadError({
             message: "A side chat can't have Subscriptions. Its Thread can.",
           })
@@ -233,6 +235,8 @@ export class Subscriptions extends Context.Service<
         subscriber: string,
         { subject, kinds, note, since, deliveredThrough, untilReply = false }: Following,
       ) {
+        if (yield* isSideChat(subscriber)) return
+
         const cursor =
           deliveredThrough ?? (yield* eventLog.latestIdAt(since).pipe(Effect.mapError(noEvents)))
 

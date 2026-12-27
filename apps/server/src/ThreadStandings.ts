@@ -19,6 +19,7 @@ import {
   Schema,
   Stream,
 } from "effect"
+import { activityWithSideChats } from "./threadStanding"
 import { Issues } from "./Issues"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
@@ -132,11 +133,7 @@ export class ThreadStandings extends Context.Service<
 
               const facts: StandingFacts = {
                 thread,
-                waiting: [id, ...beside].some((asking) => waiting.has(asking)),
-                running: running.has(id),
-                backgrounded:
-                  backgrounded.has(id) ||
-                  beside.some((other) => running.has(other) || backgrounded.has(other)),
+                ...activityWithSideChats(id, beside, { waiting, running, backgrounded }),
                 lastEnd: unseen.get(id) ?? ended.get(id),
                 lastEndUnseen: unseen.has(id),
                 pullRequests: (states[id] ?? []).map(({ state }) => state),
@@ -196,9 +193,7 @@ export class ThreadStandings extends Context.Service<
 
         return isSettledBy({
           thread,
-          waiting: [threadId, ...sideChats].some((id) => waiting.has(id)),
-          running: [threadId, ...sideChats].some((id) => running.has(id)),
-          backgrounded: [threadId, ...sideChats].some((id) => backgrounded.has(id)),
+          ...activityWithSideChats(threadId, sideChats, { waiting, running, backgrounded }),
           pullRequests: opened.map(({ state }) => state),
           issueDoneAt: linked === undefined ? undefined : doneAt(linked),
           keptGoing,

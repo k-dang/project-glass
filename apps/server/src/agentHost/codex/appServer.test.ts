@@ -313,7 +313,7 @@ it.effect(
     Effect.gen(function* () {
       const f = yield* openSession(undefined, {
         thread: "original",
-        turnStart: Effect.succeed("running"),
+        runningTurnMark: Effect.succeed("running"),
         instructions: "You are a side chat.",
       })
 

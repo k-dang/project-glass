@@ -37,7 +37,7 @@ import { threadsAtom, type TranscriptResult } from "./threadsArea"
 import { ThreadName } from "./ThreadName"
 import { ThreadVideo } from "./ThreadVideo"
 import { toolCallsOf } from "./toolCalls"
-import { MarkTurnSeen, ThreadChat, TranscriptProblem } from "./ThreadView"
+import { MarkTurnSeen, ThreadChat, TranscriptProblem } from "./ThreadChat"
 import { VisualizationFrame } from "./Visualization"
 
 const chatWidthAtom = Atom.make(440).pipe(Atom.keepAlive)
@@ -232,7 +232,7 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
                 />
                 <MarkTurnSeen threadId={thread.id} hidden={false} />
                 <TranscriptProblem />
-                <ThreadChat thread={thread} inArtifactView />
+                <ThreadChat thread={thread} narrow />
               </SidePanel>
             )}
           </SidePanelLayout>

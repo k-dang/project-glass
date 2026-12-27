@@ -26,12 +26,12 @@ export interface HarnessSession {
   ) => Effect.Effect<void, RequestNotWaiting | HostThreadError>
   readonly closed: Effect.Effect<void>
   readonly stopped: Effect.Effect<boolean>
-  readonly turnStart: Effect.Effect<string | null>
+  readonly runningTurnMark: Effect.Effect<string | null>
 }
 
 export interface SessionCopy {
   readonly thread: string
-  readonly turnStart: Effect.Effect<string | null>
+  readonly runningTurnMark: Effect.Effect<string | null>
   readonly instructions: string
 }
 

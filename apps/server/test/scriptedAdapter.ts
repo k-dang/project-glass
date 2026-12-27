@@ -322,7 +322,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           if (message === "show the session") yield* part(turnId, TextPart.make({ text: thread }))
 
           if (message === "show the copy" && copy !== undefined) {
-            const midTurn = (yield* copy.turnStart) !== null
+            const midTurn = (yield* copy.runningTurnMark) !== null
 
             yield* part(
               turnId,
@@ -473,7 +473,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         commands: Effect.succeed(skillCommands(skills)),
         closed: Effect.never,
         stopped: Effect.succeed(false),
-        turnStart: Effect.sync(() => turn?.id ?? null),
+        runningTurnMark: Effect.sync(() => turn?.id ?? null),
       } satisfies HarnessSession
     })
 

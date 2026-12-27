@@ -581,7 +581,7 @@ export const piAdapter = (command: string) =>
       return {
         closed: turns.closed,
         stopped: turns.stopped,
-        turnStart: Effect.sync(() => {
+        runningTurnMark: Effect.sync(() => {
           const running = turns.current()
 
           return running === null ? null : DateTime.formatIso(running.turn.sentAt)

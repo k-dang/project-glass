@@ -101,7 +101,7 @@ const session = (
   commands,
   closed: Deferred.await(exit),
   stopped: Deferred.isDone(exit),
-  turnStart: Effect.succeed(null),
+  runningTurnMark: Effect.succeed(null),
 })
 
 const hosted = Effect.gen(function* () {

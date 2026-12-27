@@ -1,28 +1,16 @@
-import { SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent"
-import { Effect, FileSystem, Option, Schema } from "effect"
+import {
+  type FileEntry,
+  parseSessionEntries,
+  SessionManager,
+  SettingsManager,
+} from "@earendil-works/pi-coding-agent"
+import { Array as Arr, Effect, FileSystem } from "effect"
 import { warn } from "../diagnosticLog"
 import { nothingToCopy, type SessionCopy } from "./adapter"
 import { HostThreadError } from "./protocol"
 
-const decodeEntry = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ type: Schema.String, timestamp: Schema.String })),
-)
-
-const entriesBefore = (session: string, turnStart: string) => {
-  const lines = session.split("\n")
-
-  const first = lines.findIndex((line) =>
-    Option.exists(
-      decodeEntry(line),
-      ({ type, timestamp }) => type !== "session" && timestamp >= turnStart,
-    ),
-  )
-
-  return first === -1 ? lines : lines.slice(0, first)
-}
-
-const hasMessages = (lines: ReadonlyArray<string>) =>
-  lines.some((line) => Option.exists(decodeEntry(line), ({ type }) => type === "message"))
+const entriesBefore = (entries: ReadonlyArray<FileEntry>, runningTurnMark: string) =>
+  Arr.takeWhile(entries, ({ type, timestamp }) => type === "session" || timestamp < runningTurnMark)
 
 export const copyFlags = Effect.fnUntraced(
   function* (folder: string, thread: string, copy: SessionCopy) {
@@ -37,16 +25,19 @@ export const copyFlags = Effect.fnUntraced(
 
     if (original === undefined) return yield* nothingToCopy
 
-    const turnStart = yield* copy.turnStart
+    const runningTurnMark = yield* copy.runningTurnMark
 
-    if (turnStart === null) return ["--fork", original]
+    if (runningTurnMark === null) return ["--fork", original]
 
-    const finished = entriesBefore(yield* fs.readFileString(original), turnStart)
+    const finished = entriesBefore(
+      parseSessionEntries(yield* fs.readFileString(original)),
+      runningTurnMark,
+    )
 
-    if (!hasMessages(finished)) return yield* nothingToCopy
+    if (!finished.some(({ type }) => type === "message")) return yield* nothingToCopy
 
     const file = yield* fs.makeTempFileScoped({ prefix: "glass-pi-copy-", suffix: ".jsonl" })
-    yield* fs.writeFileString(file, `${finished.join("\n")}\n`)
+    yield* fs.writeFileString(file, finished.map((entry) => `${JSON.stringify(entry)}\n`).join(""))
 
     return ["--fork", file]
   },

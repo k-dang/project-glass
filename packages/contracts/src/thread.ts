@@ -216,6 +216,9 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   sideChat: Schema.NullOr(SideChat).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
 }) {}
 
+export const isListed = ({ forReview, sideChat }: Pick<Thread, "forReview" | "sideChat">) =>
+  !forReview && sideChat === null
+
 export const ThreadsListed = Schema.TaggedStruct("Listed", { threads: Schema.Array(Thread) })
 
 export const ThreadsChanged = Schema.TaggedStruct("Changed", {

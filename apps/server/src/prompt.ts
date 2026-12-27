@@ -42,6 +42,7 @@ const blockTags = [
   "glass_notes",
   "glass_setup",
   "report",
+  "glass_side_chat",
 ] as const
 
 type BlockTag = (typeof blockTags)[number]
@@ -359,7 +360,7 @@ const withMentions = (message: string) =>
       : `the file \`${mentioned.path}\``,
   )
 
-const block = (tag: BlockTag, lines: ReadonlyArray<string>) =>
+export const block = (tag: BlockTag, lines: ReadonlyArray<string>) =>
   [opening(tag), ...lines, closing(tag)].join("\n")
 
 export interface LeadMandate {

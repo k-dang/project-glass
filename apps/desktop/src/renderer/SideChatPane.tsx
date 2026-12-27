@@ -3,26 +3,11 @@ import type { Thread } from "@glass/contracts"
 import { MessagesSquare } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "cn"
-import { waitingSideChatsAtom } from "./sideChats"
+import { sideChatsAtom, waitsOnUser } from "./sideChats"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { endedTurnsStateAtom, FileLinks, useFileLinks } from "./ThreadFiles"
-import { MarkTurnSeen, ThreadChat, TranscriptProblem } from "./ThreadView"
-
-export function SideChatIntro() {
-  return (
-    <section
-      aria-label="About this side chat"
-      className="flex flex-col items-center gap-2 px-4 pt-6 pb-4 text-center text-sm text-muted-foreground"
-    >
-      <MessagesSquare aria-hidden className="size-5" />
-      <p className="max-w-sm text-pretty">
-        The agent here starts from a copy of the Thread's conversation, up to its last finished
-        Turn. Ask it about the work without interrupting the Thread. It works in the same folder.
-      </p>
-    </section>
-  )
-}
+import { MarkTurnSeen, ThreadChat, TranscriptProblem } from "./ThreadChat"
 
 export function SideChatPane(props: { sideChat: Thread; openFile: (path: string) => void }) {
   const { sideChat } = props
@@ -35,7 +20,7 @@ export function SideChatPane(props: { sideChat: Thread; openFile: (path: string)
       <MarkTurnSeen threadId={sideChat.id} hidden={false} />
       <TranscriptProblem />
       <FileLinks value={fileLinks}>
-        <ThreadChat thread={sideChat} inArtifactView />
+        <ThreadChat thread={sideChat} narrow />
       </FileLinks>
     </ThreadAtomsContext>
   )
@@ -46,11 +31,11 @@ export function WaitingSideChats(props: {
   shown: string | null
   onOpen: (sideChatId: string) => void
 }) {
-  const waiting = useAtomValue(waitingSideChatsAtom(props.threadId))
+  const sideChats = useAtomValue(sideChatsAtom(props.threadId))
 
-  return waiting
-    .filter(({ id }) => id !== props.shown)
-    .map(({ id, name }) => (
+  return sideChats
+    .filter((listed) => waitsOnUser(listed) && listed.thread.id !== props.shown)
+    .map(({ thread: { id, name } }) => (
       <output
         key={id}
         className={cn(threadColumn, "flex w-full items-center gap-2 px-6 pt-2 text-sm")}

@@ -4,6 +4,14 @@ import { toast } from "@/components/ui/toast"
 import { Backend, type BackendError, backendRuntimeOf } from "./backend"
 import { problemOf, problemText } from "./problems"
 
+export const valueOrToast = <A>(exit: Exit.Exit<A, BackendError>, failed: string) => {
+  if (Exit.isSuccess(exit)) return exit.value
+
+  toast({ type: "error", title: failed, description: problemText(problemOf(exit.cause)) })
+
+  return null
+}
+
 export const changeOrToast = async <A>(
   registry: AtomRegistry.AtomRegistry,
   call: (backend: Backend["Service"]) => Effect.Effect<A, BackendError>,
@@ -11,9 +19,5 @@ export const changeOrToast = async <A>(
 ) => {
   const exit = await backendRuntimeOf(registry).runPromiseExit(Backend.use(call))
 
-  if (Exit.isSuccess(exit)) return exit.value
-
-  toast({ type: "error", title: failed, description: problemText(problemOf(exit.cause)) })
-
-  return null
+  return valueOrToast(exit, failed)
 }

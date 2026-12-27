@@ -75,9 +75,13 @@ const startThread = (
 
 const delivered = (text: string) => ({ message: text, images: [], context: null, prompt: text })
 
-for (const { when, turnStart, resumeSessionAt } of [
-  { when: "whole while the Thread rests", turnStart: null, resumeSessionAt: undefined },
-  { when: "up to the last finished Turn", turnStart: "asked-2", resumeSessionAt: "replied-1" },
+for (const { when, runningTurnMark, resumeSessionAt } of [
+  { when: "whole while the Thread rests", runningTurnMark: null, resumeSessionAt: undefined },
+  {
+    when: "up to the last finished Turn",
+    runningTurnMark: "asked-2",
+    resumeSessionAt: "replied-1",
+  },
 ])
   it.live(`starts a side chat from a copy of its Thread's session, ${when}`, () =>
     Effect.gen(function* () {
@@ -110,7 +114,7 @@ for (const { when, turnStart, resumeSessionAt } of [
         instructions: "instructions",
         copy: {
           thread: "original",
-          turnStart: Effect.succeed(turnStart),
+          runningTurnMark: Effect.succeed(runningTurnMark),
           instructions: "You are a side chat.",
         },
         skills: [],

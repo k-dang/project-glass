@@ -37,9 +37,9 @@ const stubDate = Effect.acquireRelease(
   () => Effect.sync(() => vi.useRealTimers()),
 )
 
-const copyFrom = (thread: string, turnStart: string | null): SessionCopy => ({
+const copyFrom = (thread: string, runningTurnMark: string | null): SessionCopy => ({
   thread,
-  turnStart: Effect.succeed(turnStart),
+  runningTurnMark: Effect.succeed(runningTurnMark),
   instructions: "",
 })
 

@@ -2,6 +2,8 @@
 import {
   type FeedbackNote,
   LineNote,
+  StandingWorking,
+  Thread,
   ThreadChanges,
   ThreadError,
   TranscriptSnapshot,
@@ -14,9 +16,9 @@ import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event"
 import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
 import { FeedbackNotes, threadNotes } from "../../../server/test/desktopTests"
-import { thread } from "../../test/thread"
+import { idle, standingOf, thread, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
-import { type Handlers, hold, next, type HeldCall } from "../../test/testBackend"
+import { type Handlers, hold, next, seedThreads, type HeldCall } from "../../test/testBackend"
 import { changedFile } from "../../test/workspace"
 
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
@@ -405,6 +407,45 @@ it("selects lines with Shift+Arrow keys and starts a Feedback note on them with 
   await user.click(within(region).getByRole("button", { name: "Add note" }))
 
   expect(await within(region).findByText("Rename A")).toBeTruthy()
+})
+
+it("reads Changes again when a side chat's Turn ends", async () => {
+  const ended = Deferred.makeUnsafe<void>()
+  const host = { changes: oneFile }
+
+  const sideChat = new Thread({
+    ...threadFields,
+    id: "side-1",
+    branch: null,
+    sideChat: { of: threadId, used: true },
+  })
+
+  mount({
+    seed: seedThreads([sideChat]),
+    handlers: {
+      GetThreadChanges: () => Effect.sync(() => host.changes),
+      WatchThreadStandings: () =>
+        Stream.make([standingOf(sideChat, StandingWorking.make({}))]).pipe(
+          Stream.concat(
+            Stream.fromEffect(Deferred.await(ended).pipe(Effect.as([standingOf(sideChat, idle)]))),
+          ),
+          Stream.concat(Stream.never),
+        ),
+    },
+  })
+
+  const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
+  await user.click(await screen.findByRole("textbox", { name: "Message" }))
+  await user.keyboard("{Control>}d{/Control}")
+  await screen.findByRole("tabpanel", { name: "New tab" })
+  await user.keyboard("d")
+  const region = await screen.findByRole("tabpanel", { name: "Changes" })
+  await within(region).findByRole("button", { name: "Show greet.ts" })
+
+  host.changes = twoFiles
+  Deferred.doneUnsafe(ended, Exit.void)
+  await user.click(await within(region).findByRole("button", { name: "Show latest" }))
+  expect(await within(region).findByRole("button", { name: "Show farewell.ts" })).toBeTruthy()
 })
 
 it("does not read Changes while pinned Details are hidden, then shows them when Details open", async () => {

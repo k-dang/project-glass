@@ -226,7 +226,7 @@ const open = (
       commands: Effect.succeed([]),
       closed: Effect.never,
       stopped: Effect.succeed(false),
-      turnStart: Effect.sync(() => running?.id ?? null),
+      runningTurnMark: Effect.sync(() => running?.id ?? null),
     } satisfies HarnessSession
   })
 

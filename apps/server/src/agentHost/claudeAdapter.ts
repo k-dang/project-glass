@@ -70,6 +70,7 @@ import {
 } from "./protocol"
 import { denialReason, waitingRequests } from "./requests"
 import type { WrittenSkills } from "./sentSkills"
+import { block } from "../prompt"
 import type { HostTool } from "./hostTool"
 import { reviewTools } from "./reviewTools"
 import { GLASS_MCP_SERVER, GLASS_TOOLS_MCP_SERVER, permissionRequest, ToolInput } from "./toolCalls"
@@ -445,13 +446,13 @@ const lookedUp = <A>(look: () => Promise<A>) =>
 const copyOptions = Effect.fnUntraced(function* (
   sdk: ClaudeSdk,
   dir: string,
-  { thread, turnStart }: SessionCopy,
+  { thread, runningTurnMark }: SessionCopy,
 ) {
   if ((yield* lookedUp(() => sdk.getSessionInfo(thread, { dir }))) === undefined)
     return yield* nothingToCopy
 
   const whole = { resume: thread, forkSession: true }
-  const start = yield* turnStart
+  const start = yield* runningTurnMark
 
   if (start === null) return whole
 
@@ -546,7 +547,7 @@ const startSession = Effect.fnUntraced(function* (
   let background = noBackgroundTasks
   let shown = backgroundActivity(background)
   let stampsAnswers = false
-  let turnStart: string | null = null
+  let runningTurnMark: string | null = null
 
   const show = (activity: AgentStatusesChanged) =>
     Effect.suspend(() => {
@@ -564,7 +565,7 @@ const startSession = Effect.fnUntraced(function* (
       stampsAnswers ||= isStamped(message)
 
       if (message.type === "assistant" && message.parent_tool_use_id === null)
-        turnStart ??= message.uuid
+        runningTurnMark ??= message.uuid
 
       const inputs = [
         stampsAnswers && isWakeResult(message)
@@ -595,7 +596,7 @@ const startSession = Effect.fnUntraced(function* (
     ),
     report,
     turnChanged: (turnId) => {
-      if (turnId === null) turnStart = null
+      if (turnId === null) runningTurnMark = null
 
       return turnChanged(turnId)
     },
@@ -612,7 +613,7 @@ const startSession = Effect.fnUntraced(function* (
   return {
     closed: turns.closed,
     stopped: turns.stopped,
-    turnStart: Effect.sync(() => (turns.current() === null ? null : turnStart)),
+    runningTurnMark: Effect.sync(() => (turns.current() === null ? null : runningTurnMark)),
     configure: Effect.fnUntraced(function* ({ model, effort, permissionMode }) {
       const effortLevel = yield* Schema.decodeUnknownEffect(EffortLevel)(effort).pipe(
         Effect.mapError(() => couldNotSwitch("Claude Code", "effort")),
@@ -627,7 +628,7 @@ const startSession = Effect.fnUntraced(function* (
     startTurn: Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
       const uuid = randomUUID()
       yield* turns.begin(turnId, withContextOf(sent))
-      turnStart = uuid
+      runningTurnMark = uuid
       yield* turns.offer(Input.MessageSent({ uuid }))
 
       const told =
@@ -635,7 +636,7 @@ const startSession = Effect.fnUntraced(function* (
           ? sent
           : {
               ...sent,
-              prompt: `${sent.prompt}\n\n<glass_side_chat>\n${untold}\n</glass_side_chat>`,
+              prompt: `${sent.prompt}\n\n${block("glass_side_chat", [untold])}`,
             }
 
       untold = null

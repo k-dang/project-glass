@@ -332,7 +332,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       return {
         closed: turns.closed,
         stopped: turns.stopped,
-        turnStart: Effect.sync(() => live?.id ?? null),
+        runningTurnMark: Effect.sync(() => live?.id ?? null),
         configure,
         startTurn: Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
           const previous = starting

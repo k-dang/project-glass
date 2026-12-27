@@ -326,8 +326,8 @@ export class HostThreads extends Context.Service<
                 instructions: `${instructionsWithoutCheckout}\n${sideChat}`,
                 copy: {
                   thread: sideChatOf,
-                  turnStart: Effect.suspend(
-                    () => running.get(sideChatOf)?.session.turnStart ?? Effect.succeed(null),
+                  runningTurnMark: Effect.suspend(
+                    () => running.get(sideChatOf)?.session.runningTurnMark ?? Effect.succeed(null),
                   ),
                   instructions: sideChat,
                 },

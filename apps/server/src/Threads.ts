@@ -1250,7 +1250,11 @@ export class Threads extends Context.Service<
               (row) => row.thread.sideChat?.used === false,
             )
 
-            if (unused !== undefined) return unused.thread
+            if (unused !== undefined) {
+              const { model, effort, permissionMode } = thread
+
+              return yield* update(unused.thread.id, { model, effort, permissionMode })
+            }
 
             const finished = yield* sql`
               SELECT 1 FROM thread_turn WHERE thread_id = ${threadId} AND ended IS NOT NULL LIMIT 1
@@ -1283,31 +1287,28 @@ export class Threads extends Context.Service<
         ),
       )
 
-      const markSideChatUsed = Effect.fnUntraced(function* (threadId: string, message: string) {
-        const { sideChat } = (yield* find(threadId)).thread
+      const markSideChatUsed = Effect.fnUntraced(
+        function* (threadId: string, message: string) {
+          const { sideChat } = (yield* find(threadId)).thread
 
-        if (sideChat === null || sideChat.used) return
+          if (sideChat === null || sideChat.used) return
 
-        const naming =
-          message.trim() === ""
-            ? Named.make({})
-            : Naming.make({ placeholder: null, request: message })
+          const naming =
+            message.trim() === ""
+              ? Named.make({})
+              : Naming.make({ placeholder: null, request: message })
 
-        yield* threadRowsLock.step({
-          check: find(threadId),
-          save: () =>
-            sql`UPDATE thread SET branch_naming = ${encodeBranchNaming(naming)} WHERE id = ${threadId}`.pipe(
-              stored("save a side chat"),
-            ),
-          apply: (found) =>
-            replaceRow({
-              ...found,
-              thread: threadWith(found.thread, { sideChat: { ...sideChat, used: true } }),
-              branchNaming: naming,
-            }),
-        })
-        yield* branchNaming.name(threadId)
-      })
+          yield* threadRowsLock.step({
+            check: find(threadId),
+            save: () => Effect.void,
+            apply: ({ thread }) =>
+              replace(threadWith(thread, { sideChat: { ...sideChat, used: true } })),
+          })
+          yield* saveNaming(threadId, () => ({ naming, change: {} }))
+          yield* branchNaming.name(threadId)
+        },
+        Effect.catch((cause) => warn("Couldn't name a side chat", cause)),
+      )
 
       const findWritable = (threadId: string) =>
         find(threadId).pipe(Effect.tap(() => sandboxes.refuseIfGone(threadId)))
@@ -1421,6 +1422,25 @@ export class Threads extends Context.Service<
         yield* writeTo(threadId, find(threadId), () => Effect.void)
       })
 
+      const stopWork = Effect.fnUntraced(function* (row: PlacedThread) {
+        const thread = threadOf(row)
+
+        yield* turns.stop(thread)
+
+        yield* Effect.forEach(
+          yield* transcripts.backgroundTasks(thread.id),
+          ({ taskId }) =>
+            turns
+              .stopBackgroundTask(thread, taskId)
+              .pipe(
+                Effect.catch((cause) =>
+                  warn("Couldn't stop a background task while settling", cause),
+                ),
+              ),
+          { concurrency: STOPS_AT_ONCE, discard: true },
+        )
+      })
+
       const settle = Effect.fn("Threads.settle")(function* (threadId: string) {
         yield* threadWriteLock.step(threadId, {
           check: Effect.gen(function* () {
@@ -1449,26 +1469,14 @@ export class Threads extends Context.Service<
             }),
           apply: (found, now) => recordSettled(threadId, now).pipe(Effect.as(found)),
           after: (found) =>
-            Effect.gen(function* () {
-              for (const row of [found, ...(yield* sideChatsOf(threadId))]) {
-                const thread = threadOf(row)
-
-                yield* turns.stop(thread)
-
-                yield* Effect.forEach(
-                  yield* transcripts.backgroundTasks(thread.id),
-                  ({ taskId }) =>
-                    turns
-                      .stopBackgroundTask(thread, taskId)
-                      .pipe(
-                        Effect.catch((cause) =>
-                          warn("Couldn't stop a background task while settling", cause),
-                        ),
-                      ),
-                  { concurrency: STOPS_AT_ONCE, discard: true },
-                )
-              }
-            }),
+            sideChatsOf(threadId).pipe(
+              Effect.flatMap((sideChats) =>
+                Effect.forEach([found, ...sideChats], stopWork, {
+                  concurrency: STOPS_AT_ONCE,
+                  discard: true,
+                }),
+              ),
+            ),
         })
       })
 
@@ -1856,8 +1864,15 @@ export class Threads extends Context.Service<
       })
 
       const closeSideChat = Effect.fn("Threads.closeSideChat")(function* (threadId: string) {
-        const unused = rowFor(threadId).pipe(
-          Effect.map((row) => row?.thread.sideChat?.used === false),
+        const { sideChat } = (yield* find(threadId)).thread
+
+        if (sideChat === null) yield* new ThreadError({ message: "This isn't a side chat." })
+
+        const unused = sql`SELECT 1 FROM thread_turn WHERE thread_id = ${threadId} LIMIT 1`.pipe(
+          Effect.map((found) => found.length === 0),
+          Effect.catch((cause) =>
+            warn("Couldn't check a side chat for messages", cause).pipe(Effect.as(false)),
+          ),
         )
 
         yield* removeIf(threadId, unused, true)

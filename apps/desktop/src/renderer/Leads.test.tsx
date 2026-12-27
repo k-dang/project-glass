@@ -1486,3 +1486,26 @@ it("shows when a Note changed under the user's draft, and saves the draft only o
 
   expect(await within(rules).findByText("Use the glossary's words. Keep PRs small.")).toBeTruthy()
 })
+
+it("counts a side chat that waits on you with the Lead that started its Thread", async () => {
+  const sideChat = new Thread({
+    ...threadFields,
+    id: "side-1",
+    name: "Why move it?",
+    branch: null,
+    sideChat: { of: working.id, used: true },
+  })
+
+  mount(
+    {
+      seed: seedThreads([lead, asking, working, sideChat]),
+      handlers: { ...agentHost, WatchNeedsYou: () => waitingOn(asking, sideChat) },
+    },
+    "/threads",
+  )
+
+  const leads = await screen.findByRole("region", { name: "Leads" })
+  expect(
+    await within(leads).findByRole("link", { name: "Desktop", description: /^2 waiting on you/ }),
+  ).toBeTruthy()
+})

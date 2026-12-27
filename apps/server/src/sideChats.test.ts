@@ -155,3 +155,19 @@ it.live("refuses side chats beside a Thread in a Sandbox", () =>
     assert.include(refused.message, "Sandbox")
   }),
 )
+
+it.live("an unused side chat opens again with its Thread's current settings", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id: threadId } = yield* f.start()
+    yield* f.transcript(threadId, settled(1))
+
+    const opened = yield* f.client.OpenSideChat({ threadId })
+    const permissionMode = opened.permissionMode === "default" ? "acceptEdits" : "default"
+    yield* f.client.ChangePermissionMode({ threadId, permissionMode })
+    const again = yield* f.client.OpenSideChat({ threadId })
+
+    assert.equal(again.id, opened.id)
+    assert.equal(again.permissionMode, permissionMode)
+  }),
+)

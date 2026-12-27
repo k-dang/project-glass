@@ -1,49 +1,42 @@
-import type { Thread } from "@glass/contracts"
-import { Exit, Option, Predicate } from "effect"
+import type { Thread, ThreadStanding } from "@glass/contracts"
+import { Array as Arr, Equivalence, Option, Predicate } from "effect"
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity"
-import { toast } from "@/components/ui/toast"
 import { Backend } from "./backend"
-import { changeOrToast } from "./changeOrToast"
-import { problemOf, problemText } from "./problems"
+import { changeOrToast, valueOrToast } from "./changeOrToast"
 import { listedOnceCreated, threadsAtom, threadStandingsAtom } from "./threadsArea"
 
-const sameThreads = (a: ReadonlyArray<Thread>, b: ReadonlyArray<Thread>) =>
-  a.length === b.length && a.every((thread, index) => thread === b[index])
+interface ListedSideChat {
+  readonly thread: Thread
+  readonly standing: ThreadStanding | undefined
+}
+
+const sameSideChats = Arr.makeEquivalence(
+  Equivalence.Struct({
+    thread: Equivalence.strictEqual<Thread>(),
+    standing: Equivalence.strictEqual<ThreadStanding | undefined>(),
+  }),
+)
 
 export const sideChatsAtom = Atom.family((threadId: string) =>
-  Atom.make((get) =>
-    Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => []).filter(
-      ({ sideChat }) => sideChat?.of === threadId,
-    ),
-  ).pipe(Atom.withEquality(sameThreads)),
-)
-
-export const waitingSideChatsAtom = Atom.family((threadId: string) =>
-  Atom.make((get) => {
+  Atom.make((get): ReadonlyArray<ListedSideChat> => {
     const standings = Option.getOrUndefined(AsyncResult.value(get(threadStandingsAtom)))
 
-    return get(sideChatsAtom(threadId)).filter(({ id }) =>
-      Predicate.isTagged(standings?.get(id), "Waiting"),
-    )
-  }).pipe(Atom.withEquality(sameThreads)),
+    return Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => [])
+      .filter(({ sideChat }) => sideChat?.of === threadId)
+      .map((thread) => ({ thread, standing: standings?.get(thread.id) }))
+  }).pipe(Atom.withEquality(sameSideChats)),
 )
 
-export const openSideChat = async (registry: AtomRegistry.AtomRegistry, threadId: string) => {
-  const exit = await listedOnceCreated(
-    registry,
-    Backend.use((backend) => backend.OpenSideChat({ threadId })),
+export const waitsOnUser = ({ standing }: ListedSideChat) => Predicate.isTagged(standing, "Waiting")
+
+export const openSideChat = async (registry: AtomRegistry.AtomRegistry, threadId: string) =>
+  valueOrToast(
+    await listedOnceCreated(
+      registry,
+      Backend.use((backend) => backend.OpenSideChat({ threadId })),
+    ),
+    "Couldn't open a side chat",
   )
-
-  if (Exit.isSuccess(exit)) return exit.value
-
-  toast({
-    type: "error",
-    title: "Couldn't open a side chat",
-    description: problemText(problemOf(exit.cause)),
-  })
-
-  return null
-}
 
 export const closeSideChat = (registry: AtomRegistry.AtomRegistry, threadId: string) =>
   changeOrToast(

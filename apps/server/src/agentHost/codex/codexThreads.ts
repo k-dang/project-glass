@@ -11,57 +11,62 @@ import { warn } from "../../diagnosticLog"
 
 const mappings = WriteLock.keyed("CodexThreads.mapping")
 
+const couldntOpen = failure("Codex couldn't open this Thread. Try again.")
+
+const savedId = (fs: FileSystem.FileSystem, file: string) =>
+  fs.readFileString(file).pipe(
+    Effect.map((id) => id.trim() || null),
+    Effect.catchTag("PlatformError", (error) =>
+      Predicate.isTagged(error.reason, "NotFound") ? Effect.succeed(null) : Effect.fail(error),
+    ),
+    failure("Glass couldn't look up this Thread's Codex thread. Try again."),
+  )
+
 const forked = Effect.fnUntraced(function* (
   server: CodexAppServer,
   opening: ThreadStartParams,
   threadId: string,
-  { turnStart, instructions }: SessionCopy,
+  { runningTurnMark, instructions }: SessionCopy,
 ) {
-  const running = yield* turnStart
+  const running = yield* runningTurnMark
   const lately = { threadId, limit: 2 }
 
   const [last, before] =
-    running === null ? [] : (yield* server.request("thread/turns/list", lately)).data
+    running === null
+      ? []
+      : (yield* server.request("thread/turns/list", lately).pipe(couldntOpen)).data
 
   const started = running !== null && last?.id === running
 
   if (started && before === undefined) return yield* nothingToCopy
 
-  const opened = yield* server.request("thread/fork", {
-    ...opening,
-    threadId,
-    excludeTurns: true,
-    ...(started && before !== undefined && { lastTurnId: before.id }),
-  })
+  const opened = yield* server
+    .request("thread/fork", {
+      ...opening,
+      threadId,
+      excludeTurns: true,
+      ...(started && before !== undefined && { lastTurnId: before.id }),
+    })
+    .pipe(couldntOpen)
 
   // WARNING: A fork keeps the original's developer instructions and ignores new ones, so its own go in as an item.
-  yield* server.request("thread/inject_items", {
-    threadId: opened.thread.id,
-    items: [
-      {
-        type: "message",
-        role: "developer",
-        content: [{ type: "input_text", text: instructions }],
-      },
-    ],
-  })
+  yield* server
+    .request("thread/inject_items", {
+      threadId: opened.thread.id,
+      items: [
+        {
+          type: "message",
+          role: "developer",
+          content: [{ type: "input_text", text: instructions }],
+        },
+      ],
+    })
+    .pipe(couldntOpen)
 
   return opened
 })
 
-const resumeOrStart = (
-  server: CodexAppServer,
-  opening: ThreadStartParams,
-  saved: string | null,
-  copied: { readonly from: string; readonly copy: SessionCopy } | null,
-) => {
-  const fresh =
-    copied === null
-      ? server.request("thread/start", opening)
-      : forked(server, opening, copied.from, copied.copy)
-
-  if (saved === null) return fresh
-
+const resumed = (server: CodexAppServer, opening: ThreadStartParams, saved: string) => {
   const resume = server
     .request("thread/resume", {
       ...opening,
@@ -84,21 +89,13 @@ const resumeOrStart = (
         return server.request("thread/unarchive", { threadId: saved }).pipe(Effect.andThen(resume))
 
       if (error.message === `no rollout found for thread id ${saved}`)
-        return warn("The saved Codex thread is missing", error).pipe(Effect.andThen(fresh))
+        return warn("The saved Codex thread is missing", error).pipe(Effect.as(null))
 
       return Effect.fail(error)
     }),
+    couldntOpen,
   )
 }
-
-const savedId = (fs: FileSystem.FileSystem, file: string) =>
-  fs.readFileString(file).pipe(
-    Effect.map((id) => id.trim() || null),
-    Effect.catchTag("PlatformError", (error) =>
-      Predicate.isTagged(error.reason, "NotFound") ? Effect.succeed(null) : Effect.fail(error),
-    ),
-    failure("Glass couldn't look up this Thread's Codex thread. Try again."),
-  )
 
 export const openCodexThread = Effect.fnUntraced(function* (
   fs: FileSystem.FileSystem,
@@ -110,30 +107,28 @@ export const openCodexThread = Effect.fnUntraced(function* (
 ) {
   const threads = join(codexHome, "glass", "threads")
   const file = pathInside(threads, thread)
-  const original = copy === undefined ? null : pathInside(threads, copy.thread)
 
   if (file === null)
     return yield* new HostThreadError({ message: "Glass couldn't open this Thread on Codex." })
 
+  const copied = Effect.fnUntraced(function* (from: SessionCopy) {
+    const original = pathInside(threads, from.thread)
+    const originalId = original === null ? null : yield* savedId(fs, original)
+
+    return originalId === null
+      ? yield* nothingToCopy
+      : yield* forked(server, opening, originalId, from)
+  })
+
   return yield* mappings.step(file, {
     check: Effect.gen(function* () {
       const saved = yield* savedId(fs, file)
-      const from = original === null ? null : yield* savedId(fs, original)
 
-      if (copy !== undefined && saved === null && from === null) return yield* nothingToCopy
-
-      const opened = yield* resumeOrStart(
-        server,
-        opening,
-        saved,
-        copy === undefined || from === null ? null : { from, copy },
-      ).pipe(
-        Effect.catch((error) =>
-          error === nothingToCopy
-            ? Effect.fail(nothingToCopy)
-            : Effect.fail(error).pipe(failure("Codex couldn't open this Thread. Try again.")),
-        ),
-      )
+      const opened =
+        (saved === null ? null : yield* resumed(server, opening, saved)) ??
+        (yield* copy === undefined
+          ? server.request("thread/start", opening).pipe(couldntOpen)
+          : copied(copy))
 
       return { saved, id: opened.thread.id }
     }),
