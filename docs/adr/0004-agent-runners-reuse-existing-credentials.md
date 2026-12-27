@@ -1,39 +1,28 @@
 # Agent runners reuse existing credentials through the Claude Code and pi CLIs
 
-The user chooses Claude Code or the pi CLI for each agent task (Tours, Ask, and Agent reviews, which
-run as a Thread's first Turn, ADR 0010). Both
-reuse the user's existing credentials through their installed CLI, so Glass adds no API-key store or
-authentication setup, and tasks can use any model the user's own pi lists, including providers only
-a fork of pi adds, such as a company LiteLLM gateway.
+**Decision.** Agent tasks run through the user's installed Claude Code or pi CLI, whichever they chose.
+Glass keeps no API keys, checks each answer against the task's schema itself, and never falls back to
+the other CLI.
 
-Glass validates each answer against the task's schema itself. It checks only the requested runner
-and reports its failure rather than falling back to the other, so an answer never quietly comes from
-a model the user didn't choose.
+**Why.** There is no authentication to set up, and any model the user's own pi lists works, including
+one behind a company gateway. An answer never quietly comes from a model the user didn't choose.
 
-Four constraints of these CLIs shape the runners and aren't obvious from their documentation:
+## Rules
 
-- Some endpoint security tools kill processes with arguments over about 1,000 characters, so
-  instructions and PR material stay out of argv. Claude Code gets a schema through `--json-schema`,
-  which makes it return a matching answer, only when the schema fits under that limit once quoted
-  for the command line, where a `.cmd` launcher's escaping can double it; a longer one goes in the
-  prompt, as it always does for pi.
-- pi exits 0 even when the provider rejects the request, so success comes from its final message,
-  not its exit code. An unknown model ID also only warns, so Glass checks the model against pi's
-  list first.
-- Claude Code refuses a flag it doesn't know, or a missing login, with a non-zero exit before it calls
-  the model, so a version without the restrictions can't run a task unrestricted and Glass checks
-  neither first.
-- Claude Code's `--bare` can't reuse the CLI's OAuth or keychain credentials, so Glass doesn't use
-  it.
+- Some endpoint security tools kill processes with arguments over about 1,000 characters, so prompts and
+  long schemas stay out of argv.
+- pi exits 0 when the provider rejects a request and only warns about an unknown model, so success comes
+  from its final message and Glass checks the model first.
+- Claude Code refuses an unknown flag before calling the model, so an old version can't run a task
+  unrestricted.
+- Claude Code's `--bare` can't use the CLI's saved login, so Glass doesn't pass it.
 
-## Considered options
+## Rejected
 
-- **Pi's SDK in a disposable worker process**: needs no installed `pi` and controls the model
-  request directly, but it knows only upstream pi's providers, can't read a checkout without tools
-  of Glass's own, and needs its own build entry and process protocol. pi Threads already need
-  the installed `pi` (ADR 0007), so Glass dropped it for the pi CLI.
+- **pi's SDK in a worker process**: knows only upstream pi's providers, and pi Threads need the installed
+  `pi` anyway.
 
 ## Revisit when
 
-- Glass needs to work for users without either CLI installed.
-- A CLI stops exposing what the runners need, such as restricted tools or a machine-readable result.
+- Glass must work without either CLI installed.
+- A CLI drops restricted tools or its machine-readable result.

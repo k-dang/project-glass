@@ -1,25 +1,20 @@
 # An outdated Sandbox host is replaced through its provider
 
-A Sandbox outlives Glass, so its Turns keep running while Glass is closed, and it keeps its agent
-host across Glass upgrades. Glass reconnects to that host at launch from the last journal position
-it saved, which belongs to one host instance, so each connection starts with a handshake naming the
-host's instance and protocol version. A replaced host's journal is followed from its start, and its
-Thread's running Turn is cut off. A host that speaks another protocol is ended, and the provider
-starts Glass's own in its place.
+**Decision.** Each connection to a Sandbox's agent host starts with a handshake naming the host's instance
+and protocol version. Glass ends a host that speaks another protocol, and the provider starts Glass's own
+with `startHost`, the call every new Sandbox goes through too.
 
-Starting the host is therefore a provider call of its own, `startHost`, which every new Sandbox
-goes through too, so an upgrade runs the same code as creation. The Agent harness keeps its session
-on the Sandbox's disk, so the Thread's agent remembers its work; only the Turn the old host was
-running, and what it hadn't yet delivered, are lost.
+**Why.** A Sandbox outlives Glass upgrades, so its host can be older than Glass. Upgrading runs the same
+code as creating. The harness keeps its session on the Sandbox's disk, so the agent remembers its work and
+only the running Turn is lost.
 
-Glass keeps the token header, health and shutdown routes, and `Hello` handshake stable so it can
-identify and stop an older host. Change `HOST_PROTOCOL` when an incompatible RPC change or a required
-host replacement justifies interrupting running Turns. Compatible changes keep the current version.
+## Rules
 
-## Considered options
+- The token header, health and shutdown routes and the `Hello` handshake never change, so Glass can
+  always identify and stop an older host.
+- Raise `HOST_PROTOCOL` only when a change is worth interrupting running Turns.
 
-- **The host replaces itself**: Glass would send the new bundle to the running host, with no
-  provider call. But how a process outlives the command that started it differs by platform,
-  which is what a provider knows, and the hosts already running couldn't do it.
-- **A Thread stays read-only while its host speaks another protocol**: how Glass first handled
-  upgrades. Nothing to add to the seam, but every protocol change stranded every Sandbox Thread.
+## Rejected
+
+- **The host replaces itself**: how a process outlives the command that started it differs by platform.
+- **The Thread stays read-only**: every protocol change stranded every Sandbox Thread.

@@ -1,40 +1,28 @@
 # Agent tasks work in a checkout of the PR from Glass's own cached clones
 
-Every agent task (Tours, Agent reviews, Ask) gets a checkout of the Revision's head. A task that
-sees only the diff misses callers, surrounding code, and untouched tests: a review can't check what
-a change breaks, and a Tour can't show a Before / after, because what the system did before a change
-usually sits outside its hunks. Each task takes longer and needs a fetch, which is worth it for a
-reader who wants to know what changed in the system and not only in the files.
+**Decision.** Every Tour, Ask and Agent review gets a checkout of the Revision's head, made from a
+blobless clone Glass keeps per repository and fetched with the Connection's token. Tours and Ask get
+read-only file tools; Agent reviews get a shell (ADR 0006).
 
-Glass keeps one blobless partial clone per repository of its own and checks each run's head out of
-it. Git authenticates with the Connection's token, so checkouts work exactly when the rest of Glass
-does, without the user's git config or credentials. Glass fetches the base commit and every blob
-the PR's diff reads beforehand, so `git diff <base>...HEAD` in the checkout needs no token or
-network. Older history is commits and trees only.
+**Why.** With only the diff, an agent misses callers, surrounding code and untouched tests, and can't show
+what the system did before. Glass's own clones work whenever Glass does, whatever the user's git setup.
 
-Tours and Ask get read-only file tools (read, search, list) and the diff in their prompt, since a
-Tour places its links on hunks and Ask is about a single file. Agent reviews get a shell instead
-(ADR 0006). Read-only tasks stay confined where the runner allows: Claude Code's restricted mode
-confines its read tools to the checkout, and a Claude Code without that mode runs no task rather
-than one with weaker limits. The pi CLI's read tools aren't confined: a hostile PR could steer a
-Tour to read a file like `~/.ssh/config`, which would then reach the model provider and the user's
-screen. With no shell or network the agent has no other way out, so Glass accepts this.
+## Accepted costs
 
-## Considered options
+- **pi's read tools aren't confined to the checkout.** A hostile PR could steer a Tour to read a file such
+  as `~/.ssh/config`, which would reach the model provider and the screen. With no shell or network the
+  agent has no other way out. Claude Code is confined, and a version that can't be runs no task.
+- Each task takes longer and needs a fetch, and the clones have no size limit.
 
-- **Diff-only Tours**: how Tours first ran. Faster and with no fetch, but unchanged context in a
-  Before / after was guesswork or missing.
-- **Sending the changed files' full contents in the prompt**: needs no tools, but it can't reach
-  callers in other files, and that's most of the missing context.
-- **The user's own clones**: fastest, but Glass would add refs and worktrees to repositories the
-  user works in, and every repository would need a configured path.
-- **A commit tarball per run**: no git needed, but it downloads the whole repository each time,
-  hundreds of megabytes for the largest repositories reviewed.
-- **Running diff-only when a runner can't confine its read tools**: works, but quietly gives a
-  weaker answer depending on the user's install.
+## Rejected
+
+- **Diff only**: how Tours first ran; unchanged context was guesswork.
+- **Changed files' full contents in the prompt**: still can't reach callers in other files.
+- **The user's own clones**: adds refs and worktrees where the user works.
+- **A commit tarball per run**: hundreds of megabytes for the largest repositories.
+- **Falling back to diff only when a runner can't be confined**: quietly gives a weaker answer.
 
 ## Revisit when
 
-- pi can confine its read tools to a directory.
-- Tours on the Queue become too slow or too costly to leave on.
-- The clones grow large enough to need a limit, which they don't have.
+- pi can confine its read tools.
+- Tours on the Queue get too slow or costly, or the clones too large.

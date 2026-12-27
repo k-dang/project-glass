@@ -2,6 +2,8 @@
 
 A desktop work hub for reviewing GitHub pull requests and working with coding agents.
 
+[`docs/`](docs/README.md) draws how the parts fit together and records why they were built this way.
+
 ## Layout
 
 | Path                 | What it is                                                                     |

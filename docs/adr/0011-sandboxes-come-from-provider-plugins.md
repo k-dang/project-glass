@@ -1,48 +1,30 @@
 # Sandboxes come from Sandbox provider plugins
 
-Glass ships no knowledge of any Sandbox platform: no internal packages, hosts, images, or login
-details. A Sandbox provider is a plugin the user installs, and it creates, reaches, and deletes
-Sandboxes. A company's own Sandbox platform is one such plugin, kept outside this repository, so it
-can use internal packages and name internal hosts without Glass depending on them. The agent host,
-its journal, and the backend as the transcript of record (ADR 0007) are the same for every
-provider. A Sandbox's Thread reaches Glass's tools over the connection Glass already holds to
-its host (ADR 0015), so a provider opens no other way into this device.
+**Decision.** Glass knows no Sandbox platform. A provider is a plugin the user installs as files in a
+folder; it creates, reaches and deletes Sandboxes. The contract is `@glass/plugin`, and `packages/plugin`
+documents it.
 
-The seam is coarse: Glass hands a provider what the agent host needs, and the provider does
-everything specific to its platform, including logins, cloning, and starting the host (ADR 0012).
-`@glass/plugin` is the contract. It uses Promises and `AbortSignal`, so a plugin needs no Effect.
+**Why.** A company's platform needs internal packages, hosts and logins that can't live in this
+repository.
 
-Plugins install as files in a folder and run in the backend process, as pi extensions do. Glass
-keeps each provider's state as opaque JSON on the Thread's row, so that row stays the one
-record of the Thread and providers need no storage of their own. Because Glass holds that
-state, it can delete a half-built Sandbox even after a crash mid-provisioning.
+- **The seam is coarse.** Glass hands over what the agent host needs, and the provider does everything
+  specific to its platform. Platforms differ most in how files get in, how credentials leave and how a
+  stopped machine restarts.
+- **Provider state is opaque JSON on the Thread's row**, so Glass can delete a half-built Sandbox after a
+  crash.
+- **This device is the same seam's built-in placement**, so the Threads service has one path.
 
-This device is the same seam's built-in placement, so the Threads service only calls
-placements and local and Sandbox Threads differ only in where their host runs.
+## Rejected
 
-## Considered options
-
-- **Depend on the platform's internal SDK**: how Glass first provisioned Sandboxes. Least code, but
-  it lives on an internal registry Glass's CI can't reach, and it puts internal hosts, images, and
-  login details in this repository.
-- **The platform's public client, with internal values in local config**: no internal package,
-  but Glass would still carry one platform's provisioning, credentials, and signing.
-- **Fine-grained primitives, like pi's tool `Operations`**: providers would offer exec, upload,
-  and endpoints, and Glass would clone, upload, and start the host itself. Every provider would be
-  small and Sandboxes would set up alike, but the seam would assume a Linux machine with git and
-  Node, and logins would still need a provider hook. The Vercel and Upstash providers share their
-  GitHub login and clone, but each platform differs where the seam matters: how files get in, how
-  credentials leave, and how a stopped machine restarts its host.
-- **Plugins in a child process**: a crashing or blocking plugin couldn't stall the backend, as ADR
-  0001 isolates the backend from the windows, at the cost of an IPC protocol for the seam. Providers
-  do their work through async calls, so the backend process is enough.
-- **Plugins listed in Glass's settings, with options, as opencode does**: explicit, but a folder
-  is how pi extensions install, and a provider that keeps its own values needs no options.
-- **Providers keep their own state**: Glass would need a storage API for plugins, and removing a
-  Thread would span two stores.
+- **The platform's internal SDK**: on a registry Glass's CI can't reach.
+- **Its public client, with internal values in config**: Glass still carries one platform's provisioning.
+- **Fine-grained primitives (exec, upload, endpoints)**: assumes a Linux machine with git and Node.
+- **Plugins in a child process**: an IPC protocol to guard against crashes that haven't happened.
+- **Plugins listed in settings**: a folder is enough, as it is for pi extensions.
+- **Providers keeping their own state**: removing a Thread would span two stores.
 
 ## Revisit when
 
-- Several providers duplicate the same setup, which would favour fine-grained primitives.
-- A plugin stalls or crashes the backend in practice, which would favour a child process.
-- A provider needs options from the user or storage beyond its Sandbox state.
+- Several providers duplicate the same setup.
+- A plugin stalls or crashes the backend.
+- A provider needs options from the user, or storage beyond its Sandbox state.

@@ -1,0 +1,119 @@
+# How Glass works
+
+- [The parts](#the-parts)
+- [Threads](#threads)
+- [Glass's tools](#glasss-tools)
+- [Events and Updates](#events-and-updates)
+- [Leads and Issues](#leads-and-issues)
+- [Agent reviews and Tours](#agent-reviews-and-tours)
+
+## The parts
+
+![The renderer, the glass command and Outside agents call the backend, which runs agent hosts, agent runners and GitHub access](overview.svg)
+
+| When                | Backend          | Local Threads             | Sandbox Threads           |
+| ------------------- | ---------------- | ------------------------- | ------------------------- |
+| The window closes   | Keeps running    | Keep running              | Keep running              |
+| The backend crashes | Main restarts it | Keep running              | Keep running              |
+| Glass quits         | Stops            | Keep running              | Keep running              |
+| The agent host dies | Keeps running    | Running Turns are cut off | Running Turns are cut off |
+| The device restarts | Stops            | Running Turns are cut off | Keep running              |
+
+The Global chat is the exception: its Turn ends when Glass quits.
+
+Everything Glass must remember is in `glass.db` in the data directory. Beside it, `settings.json` holds settings,
+`agent-host.json` says where the local agent host listens, and `agent-host.json.db` keeps the events that host has
+written and Glass hasn't saved.
+
+Code: [`main/backend.ts`](../../apps/desktop/src/main/backend.ts), [`rpc.ts`](../../packages/contracts/src/rpc.ts)
+
+## Threads
+
+An agent host drives the Agent harness and writes numbered events to a journal. The backend saves them as the
+transcript of record. Local and Sandbox Threads differ only in where the host runs.
+
+![How Glass runs Threads locally and in Sandboxes made by provider plugins](../../packages/plugin/agent-host.svg)
+
+The backend saves an event together with its position, then acknowledges it, and only then does the host drop it. After
+a lost connection the backend asks for everything after its saved position. The local host's journal is on disk, so
+Glass can read it even after that host dies; a Sandbox's is in memory.
+
+![A Turn is sent, delivered and ended; when Glass starts again it reattaches to the local host or ends the Turns it had](threads.svg)
+
+**Interrupted** means no host had the Turn yet. **Cut off** means one did and was lost. An Update that never reached its
+agent is told again. A Sandbox's host is matched by protocol version instead of by bundle, and its provider replaces it
+when the version differs.
+
+**A side chat** copies its Thread's session up to the last finished Turn, when its first message is sent. If a Turn is
+running, that message carries a summary of it. The side chat works in its Thread's folder and is removed with it.
+
+**Removing a Thread** first saves that it is being removed, which hides it. Glass then stops it on the host, deletes its
+files, and deletes its rows. Every step is safe to repeat, so a removal that Glass quit in the middle of runs again at the
+next launch. The user's own folder is never deleted.
+
+Code: [`turnState.ts`](../../apps/server/src/turnState.ts), [`LocalAgentHost.ts`](../../apps/server/src/LocalAgentHost.ts),
+[`Sandboxes.ts`](../../apps/server/src/Sandboxes.ts), [`protocol.ts`](../../apps/server/src/agentHost/protocol.ts),
+[`threadRemoval.ts`](../../apps/server/src/threadRemoval.ts)
+
+## Glass's tools
+
+The backend defines each tool once and answers every call, whichever path it arrives on.
+
+![Outside agents and the Global chat call the backend's MCP endpoint; Threads call their host's, which relays to the backend](glass-tools.svg)
+
+![One Glass tool call from the agent harness through the agent host to the backend and back](tool-call-sequence.svg)
+
+What an agent gets depends on what it is for. Some tools are for Leads only.
+
+![Harness, tools, skills and instructions for Threads, Agent reviews' Threads and the Global chat](thread-capabilities.svg)
+
+Code: [`glassTools.ts`](../../apps/server/src/mcp/glassTools.ts), [`toolAudience.ts`](../../apps/server/src/mcp/toolAudience.ts),
+[`GlassToolRelay.ts`](../../apps/server/src/mcp/GlassToolRelay.ts),
+[`HostGlassTools.ts`](../../apps/server/src/agentHost/HostGlassTools.ts)
+
+## Events and Updates
+
+![Sources write Events to one log, and Subscriptions tell Threads, Leads and the Global chat about them in Updates](events.svg)
+
+| Subject          | Subscribed by                                           | Ends when                             |
+| ---------------- | ------------------------------------------------------- | ------------------------------------- |
+| A PR             | The agent, or the user with the toggle on a Thread's PR | The PR merges or closes               |
+| A started Thread | Glass, for whoever started or messaged it               | The Thread is removed                 |
+| A messaged Lead  | Glass, for whoever messaged it                          | The Lead replies                      |
+| An Agent review  | Glass, for whoever started it                           | It finishes or fails                  |
+| A set time       | The agent, in a Turn that a message started             | It comes due once, or someone ends it |
+
+An agent or the user can end any of them early. A Schedule is never held for too many Updates in a row. A Settled Thread
+hears only that a PR it follows merged or closed.
+
+Code: [`event.ts`](../../packages/contracts/src/event.ts), [`updateDelivery.ts`](../../apps/server/src/updateDelivery.ts),
+[`GitHubSource.ts`](../../apps/server/src/GitHubSource.ts), [`GlassSource.ts`](../../apps/server/src/GlassSource.ts),
+[`ClockSource.ts`](../../apps/server/src/ClockSource.ts)
+
+## Leads and Issues
+
+![You ask a Lead, which files Issues and starts Threads; the Threads open PRs that you merge](leads.svg)
+
+The Lead says where an Issue stands. Glass moves one itself in only two cases:
+
+- **You answer it.** It goes back in progress.
+- **You merge a PR the Lead named as finishing it**, at the commit the Lead checked. It becomes done, and the Lead isn't
+  woken. A new commit needs a new check, and any other merge goes to the Lead as an Update.
+
+Code: [`Issues.ts`](../../apps/server/src/Issues.ts), [`issue.ts`](../../packages/contracts/src/issue.ts),
+[`cutOffTurns.ts`](../../apps/server/src/cutOffTurns.ts),
+[`leadInstructions.ts`](../../apps/server/src/agentHost/leadInstructions.ts)
+
+## Agent reviews and Tours
+
+![A checkout feeds a Tour and an Agent review, whose Follow-ups suggest drafts you can add](reviews.svg)
+
+The host checks a review as the agent hands it in and says what doesn't fit, so the agent can fix it within its Turn. A
+Turn that ends without an accepted review fails it.
+
+Each PR has one Tour job and one Agent review job. A job waits for a slot when the Queue asks for it and runs at once when
+you do. It ends finished, failed or cancelled, or interrupted if Glass quit first, and you can start it again.
+
+Code: [`pullRequestJobs.ts`](../../apps/server/src/pullRequestJobs.ts), [`AgentReviews.ts`](../../apps/server/src/AgentReviews.ts),
+[`Tours.ts`](../../apps/server/src/Tours.ts), [`agentRunners.ts`](../../apps/server/src/agentRunners.ts),
+[`Checkouts.ts`](../../apps/server/src/Checkouts.ts)

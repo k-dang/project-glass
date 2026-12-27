@@ -61,6 +61,14 @@ Only `writeLock.ts` can allocate arbitrary semaphores in server code. The rule a
 bindings for GitHub requests, PR prefetch, Local skill reads, background job slots and HostLink
 connections. Each binding name is allowed once per module.
 
+`WriteLock.step` runs a write in phases, all under the lock:
+
+- `check` reads, refuses and calls hosts. Nothing is written yet, so it can be interrupted. If it couldn't, a host
+  that never answers would hang a shutdown.
+- `save` makes the one durable write, and `apply` updates memory and tells watchers. The two can't be interrupted,
+  so memory never lags what was saved.
+- `after` does slow follow-up work. If it fails, the save stays, because undoing it could fail too.
+
 ## Backend restarts
 
 [backend-restarts.ts](backend-restarts.ts) rejects a `startBackend` call from `apps/server/test/harness.ts`
