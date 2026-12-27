@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from "vite-plus/test"
-import { findQuote, passageIn, reselect } from "./replySelection"
+import { findQuote, passageIn, reselect, surroundingsOf } from "./replySelection"
 
 afterEach(() => {
   document.getSelection()?.removeAllRanges()
@@ -8,7 +8,7 @@ afterEach(() => {
 })
 
 const show = (html: string) => {
-  document.body.innerHTML = html
+  document.body.innerHTML = `<div data-message-id="turn-1">${html}</div>`
 
   return document.body
 }
@@ -68,7 +68,8 @@ it("selects a passage again after a streaming reply rewrites its text, unless th
 
 it("finds the quoted one of two equal passages by the text around it, after the reply is shown anew", () => {
   const reply = `<div data-agent-reply><p>Before: <b>wait</b> 2 s.</p><p id="b">After: <b id="c">wait</b> 2 s.</p></div>`
-  const quote = passageIn(show(reply), select(text("#c"), 0, text("#c"), 4))!
+  const passage = passageIn(show(reply), select(text("#c"), 0, text("#c"), 4))!
+  const quote = { text: passage.text, ...surroundingsOf(passage) }
 
   const found = findQuote(show(reply), quote)
 

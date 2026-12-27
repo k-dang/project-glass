@@ -7,7 +7,8 @@ interface Place {
   readonly offset: number
 }
 
-export interface Passage extends Pick<Quote, "turnId" | "before" | "text" | "after"> {
+export interface Passage extends Pick<Quote, "turnId" | "text"> {
+  readonly reply: Element
   readonly start: Place
   readonly end: Place
   readonly backward: boolean
@@ -68,7 +69,7 @@ const writtenIn = (range: Range) => {
   return written.replaceAll(/\s+/g, " ")
 }
 
-const surroundingsOf = (reply: Element, start: Place, end: Place) => {
+export const surroundingsOf = ({ reply, start, end }: Passage) => {
   const before = document.createRange()
   before.selectNodeContents(reply)
   before.setEnd(start.text, start.offset)
@@ -107,12 +108,14 @@ export const passageIn = (root: Element, selection: Selection): Passage | null =
     end = { text, offset: from + written.trimEnd().length }
   }
 
-  if (reply === null || start === null || end === null) return null
+  const turnId = reply?.closest<HTMLElement>("[data-message-id]")?.dataset.messageId
+
+  if (reply === null || start === null || end === null || turnId === undefined) return null
 
   return {
-    turnId: reply.closest<HTMLElement>("[data-message-id]")?.dataset.messageId ?? "",
+    turnId,
+    reply,
     text: selection.toString().trim(),
-    ...surroundingsOf(reply, start, end),
     start,
     end,
     backward: selection.direction === "backward",
@@ -216,6 +219,8 @@ const findIn = (
 
   const written = places.map(({ text: node, offset }) => node.data.charAt(offset)).join("")
   const quoted = withoutSpace(text)
+  const leading = withoutSpace(before)
+  const trailing = withoutSpace(after)
   const found: Array<{ readonly range: Range; readonly inContext: boolean }> = []
 
   for (let at = written.indexOf(quoted); at >= 0; at = written.indexOf(quoted, at + 1)) {
@@ -231,8 +236,8 @@ const findIn = (
     found.push({
       range,
       inContext:
-        written.slice(0, at).endsWith(withoutSpace(before)) &&
-        written.slice(at + quoted.length).startsWith(withoutSpace(after)),
+        written.slice(0, at).endsWith(leading) &&
+        written.slice(at + quoted.length).startsWith(trailing),
     })
   }
 

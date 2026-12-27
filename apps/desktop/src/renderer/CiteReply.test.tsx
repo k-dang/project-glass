@@ -219,7 +219,10 @@ it("cites a side chat's reply only in that side chat, and offers no side chat of
   const box = await screen.findByRole("textbox", { name: "Message" })
   const side = await screen.findByRole("textbox", { name: "Message the side chat" })
 
-  selectTextOf(await screen.findByText("Servers need a pause."))
+  const reply = await screen.findByText("Servers need a pause.")
+  await waitFor(() => expect(document.activeElement).toBe(side))
+  await user.click(reply)
+  selectTextOf(reply)
   const cite = await screen.findByRole("button", { name: "Cite" })
   expect(screen.queryByRole("button", { name: "Ask in side chat" })).toBeNull()
   await user.keyboard("{Tab}")

@@ -1,7 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import {
   mapMentions,
-  type Mentioned,
+  type Mention,
   mentionLink,
   quoteInWords,
   replaceMentions,
@@ -39,9 +39,7 @@ export function MessageText(props: { text: string }) {
   })
 }
 
-type Picked = Exclude<Mentioned, { readonly kind: "quote" }>
-
-const mentionContent = (mentioned: Picked) =>
+const mentionContent = (mentioned: Mention) =>
   mentioned.kind === "toDo" ? (
     <>
       <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -84,7 +82,7 @@ export function useMentionSource(
         choices: (typed) => {
           const mentioned = openToDos
             .filter(({ title }) => title.toLowerCase().includes(typed))
-            .map(({ id, title }): Picked => ({ kind: "toDo", id, title }))
+            .map(({ id, title }): Mention => ({ kind: "toDo", id, title }))
 
           for (const path of filesFor(typed) ?? []) mentioned.push({ kind: "file", path })
 

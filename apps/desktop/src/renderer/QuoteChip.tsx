@@ -1,18 +1,16 @@
 import { useAtomSet } from "@effect/atom-react"
 import type { Quote } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/react/hover-card"
 import { cn } from "cn"
 import { MessageSquarePlus, PenLine, TextQuote } from "lucide-react"
-import { createContext, type ReactNode, use, useState } from "react"
+import { type ReactNode, use, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { quoteLabel } from "./MentionChip"
 import { QuoteComment } from "./QuoteComment"
 import { soughtQuoteAtom } from "./quoteSource"
 import { ThreadAtomsContext } from "./thread"
-
-export const SendMessage = createContext<() => void>(() => {})
 
 export function QuoteChip(props: { quote: Quote; className?: string; children?: ReactNode }) {
   const { quote } = props
@@ -46,10 +44,7 @@ export function QuoteChip(props: { quote: Quote; className?: string; children?: 
           <TextQuote aria-hidden className="size-3.5 shrink-0 self-center" />
           <span className="max-w-64 truncate">{quoteLabel(quote)}</span>
         </HoverCardTrigger>
-        <HoverCardContent
-          side="top"
-          className="z-50 flex max-h-72 w-80 origin-(--transform-origin) flex-col gap-2 overflow-y-auto rounded-lg bg-popover p-3 text-sm font-normal text-popover-foreground shadow-md ring-1 ring-foreground/10 popup-motion"
-        >
+        <HoverCardContent side="top" className="max-h-72 overflow-y-auto">
           <blockquote className="border-l-2 pl-2 whitespace-pre-wrap text-muted-foreground wrap-anywhere">
             {quote.text}
           </blockquote>
@@ -69,7 +64,6 @@ export function WrittenQuote(props: {
   messageBox: () => HTMLElement
 }) {
   const { quote } = props
-  const send = use(SendMessage)
   const [draft, setDraft] = useState<string | null>(null)
   const label = quote.comment === "" ? "Add a comment to this quote" : "Edit this quote's comment"
   const Icon = quote.comment === "" ? MessageSquarePlus : PenLine
@@ -116,7 +110,7 @@ export function WrittenQuote(props: {
             onSend={(comment) => {
               save(comment)
               props.messageBox().focus()
-              send()
+              props.messageBox().closest("form")?.requestSubmit()
             }}
             onCancel={() => setDraft(null)}
           />

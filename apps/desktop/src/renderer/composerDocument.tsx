@@ -2,6 +2,7 @@ import { mapMentions, mentionLink, mentionsIn } from "@glass/contracts"
 import { type Editor, type JSONContent, Node } from "@tiptap/core"
 import { type Fragment, type Node as ProseMirrorNode, type Schema, Slice } from "@tiptap/pm/model"
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react"
+import type { Range } from "./composerPicker"
 import { MentionChip, mentionLabel } from "./MentionChip"
 import { WrittenQuote } from "./QuoteChip"
 
@@ -89,11 +90,7 @@ export const pastedSlice = (schema: Schema, text: string) =>
 export const holdsChips = (data: DataTransfer | null) =>
   data?.getData("text/html").includes(`${LINK_ATTRIBUTE}=`) === true
 
-export const insertChip = (
-  editor: Editor,
-  { from, to }: { readonly from: number; readonly to: number },
-  link: string,
-) => {
+export const insertChip = (editor: Editor, { from, to }: Range, link: string) => {
   const before = editor.state.doc.resolve(from).nodeBefore
   const after = editor.state.doc.resolve(to).nodeAfter
   const spaceBefore = before !== null && !/\s$/.test(before.text ?? "")

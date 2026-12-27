@@ -89,6 +89,13 @@ cut before the Turn the Thread is running:
 A copied Claude Code or Codex session keeps the instructions it was recorded with. So the host tells
 those agents that they are in a side chat in the conversation itself, and pi in its system prompt.
 
+When the first message is sent during the Thread's Turn, the copy lacks that Turn. The prompt then carries
+a `<glass_running_turn>` block with its message and what the agent has said and done so far, cut to the
+newest 6,000 characters (`runningTurnBlock` in `prompt.ts`).
+
+"Ask in side chat" on text selected in a reply opens the side chat, or the unused one already open, and
+adds the text to its unsent message as a quote. The quote names the Thread, so its chip leads back there.
+
 ## Removing a Thread
 
 Removing a Thread first waits for messages already being delivered to its host, so none can start a

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { Textarea } from "@/components/ui/textarea"
+import { shortened } from "./firstLine"
 import { isOlder, rangeLabel } from "./feedbackLines"
 import { plural } from "./plural"
 import { ProblemAlert } from "./ProblemAlert"
@@ -39,7 +40,7 @@ interface NoteView {
   readonly quote: string | null
 }
 
-const quoted = (text: string) => `“${text.length > 48 ? `${text.slice(0, 47).trimEnd()}…` : text}”`
+const quoted = (text: string) => `“${shortened(text, 48)}”`
 
 export const pagePartLabel = (part: PagePart) =>
   Match.valueTags(part, {
