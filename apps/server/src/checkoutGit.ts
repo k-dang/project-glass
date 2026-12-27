@@ -66,12 +66,20 @@ export const discardWorktree = (
       .pipe(Effect.andThen(git.run(path, ["update-ref", "-d", `refs/heads/${branch}`]))),
   )
 
+// WARNING: Once the folders above a worktree are gone too, git on Windows finds it only by the path it saved, which has forward slashes.
+const withForwardSlashes = (folder: string) =>
+  process.platform === "win32" ? folder.replaceAll("\\", "/") : folder
+
 // WARNING: Not `git worktree prune`: that also unregisters every worktree on a drive that isn't there.
 export const unregisterWorktree = (git: Git["Service"], path: string, folder: string) =>
   checkoutLock.exclusive(
     path,
     git
-      .run(path, ["worktree", "remove", "--force", "--force", folder], englishErrors)
+      .run(
+        path,
+        ["worktree", "remove", "--force", "--force", withForwardSlashes(folder)],
+        englishErrors,
+      )
       .pipe(Effect.catchIf(isUnregistered, () => Effect.void)),
   )
 

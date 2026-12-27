@@ -1,6 +1,7 @@
 import {
   Array as Arr,
   type Cause,
+  Data,
   Effect,
   FileSystem,
   Predicate,
@@ -49,8 +50,17 @@ const deleteFolder = Effect.fnUntraced(function* (folder: string) {
   yield* isFolder ? deleteTree(folder) : remove(folder)
 })
 
+export class DriveUnreachable extends Data.TaggedError("DriveUnreachable")<{
+  readonly root: string
+  readonly cause: unknown
+}> {}
+
 // WARNING: A folder on a disconnected drive looks deleted, so check for its drive before trusting that.
-export const requireDrive = (fs: FileSystem.FileSystem, path: string) => fs.access(parse(path).root)
+export const requireDrive = (fs: FileSystem.FileSystem, path: string) => {
+  const { root } = parse(path)
+
+  return fs.access(root).pipe(Effect.mapError((cause) => new DriveUnreachable({ root, cause })))
+}
 
 export const folderRemover = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem

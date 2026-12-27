@@ -10,7 +10,7 @@ import {
   type GitRepository,
   type ThreadStart,
 } from "@glass/contracts"
-import { Context, Effect, FileSystem, Layer, Option } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Predicate } from "effect"
 import { removeFolder } from "./removeFolder"
 import { folderRemover, requireDrive } from "./removedFolders"
 import { join } from "node:path"
@@ -170,7 +170,14 @@ export class LocalPlacement extends Context.Service<
 
         yield* removeInBackground(placed.folder).pipe(
           Effect.tapError((cause) => warn("Couldn't remove the Thread's folder", cause)),
-          Effect.mapError(() => new ThreadError({ message })),
+          Effect.mapError(
+            (cause) =>
+              new ThreadError({
+                message: Predicate.isTagged(cause, "DriveUnreachable")
+                  ? `Glass can't reach ${cause.root}, where ${placed.thread.name}'s folder is. Connect its drive, then try again.`
+                  : message,
+              }),
+          ),
         )
 
         if (placed.thread.checkout === null) return

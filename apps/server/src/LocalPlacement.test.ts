@@ -88,6 +88,8 @@ it.live("makes each worktree in the folder chosen then, and removes it beside wh
   Effect.gen(function* () {
     const home = yield* isolatedHome
     const [first, second] = [join(home, "first"), join(home, "second")]
+    mkdirSync(first)
+    mkdirSync(second)
     const moves: Array<readonly [string, string]> = []
 
     yield* Effect.gen(function* () {
@@ -129,16 +131,16 @@ it.live("refuses a folder it can't use, both when it's chosen and when a Thread 
   Effect.gen(function* () {
     const home = yield* isolatedHome
     const chosen = join(home, "chosen")
-    const file = join(home, "file")
-    writeFileSync(file, "")
 
     yield* Effect.gen(function* () {
       const relativePath = yield* choose("worktrees").pipe(Effect.flip)
       assert.include(relativePath.message, "isn't a full path")
 
-      const insideFile = yield* choose(join(file, "worktrees")).pipe(Effect.flip)
-      assert.include(insideFile.message, "Glass can't make folders in")
+      const missing = yield* choose(chosen).pipe(Effect.flip)
+      assert.include(missing.message, "Glass can't make folders in")
+      assert.isFalse(existsSync(chosen))
 
+      mkdirSync(chosen)
       yield* choose(chosen)
       yield* Effect.promise(() => rm(chosen, { recursive: true }))
       writeFileSync(chosen, "")
@@ -150,7 +152,7 @@ it.live("refuses a folder it can't use, both when it's chosen and when a Thread 
   }),
 )
 
-it.live("can't say a worktree is gone while its drive isn't there", () =>
+it.live("neither checks nor removes a worktree while its drive isn't there", () =>
   Effect.gen(function* () {
     const placement = yield* LocalPlacement
 
@@ -159,6 +161,9 @@ it.live("can't say a worktree is gone while its drive isn't there", () =>
       .pipe(Effect.flip)
 
     assert.include(refused.message, "Couldn't check the Thread's worktree")
+
+    const kept = yield* remove("a", "/worktree").pipe(Effect.flip)
+    assert.include(kept.message, "Connect its drive")
   }).pipe(
     Effect.provide(Layer.unwrap(Effect.map(isolatedHome, (home) => services(home, [], true)))),
   ),

@@ -18,7 +18,7 @@ export const usableWorktreesFolder = Effect.fnUntraced(function* (path: string) 
 
   return yield* Effect.tryPromise(async () => {
     const probe = join(path, `.glass-${randomUUID()}`)
-    await mkdir(probe, { recursive: true })
+    await mkdir(probe)
     await rmdir(probe)
 
     return await realpath(path)
@@ -27,7 +27,7 @@ export const usableWorktreesFolder = Effect.fnUntraced(function* (path: string) 
     Effect.mapError(
       () =>
         new InvalidWorktreesFolder({
-          message: `Glass can't make folders in ${path}. Check that its drive is connected and that you can write there.`,
+          message: `Glass can't make folders in ${path}. Check that it exists and that you can write there.`,
         }),
     ),
   )
