@@ -1,4 +1,5 @@
 import {
+  type Image,
   AgentMessage,
   AgentReviewTurn,
   LeadAnswer,
@@ -82,6 +83,7 @@ import {
 import { SqlClient, type SqlError } from "effect/sql"
 import { resolve } from "node:path"
 import { cachedFileSearch } from "./fileSearch"
+import { readImageFiles } from "./imageFiles"
 import { changesId } from "./Changes"
 import { boundHostCall, HOST_START_DEADLINE } from "./hostControl"
 import type { CanceledFrom } from "./threadState"
@@ -393,6 +395,10 @@ export class Threads extends Context.Service<
       issue: number | null,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
+    readonly readImages: (
+      threadId: string,
+      paths: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyArray<Image>, ThreadNotFound | ThreadError>
     readonly startedBy: (threadId: string) => Effect.Effect<string | null>
     readonly workThreadOf: (threadId: string) => Effect.Effect<string>
     readonly leadOf: (threadId: string) => Effect.Effect<Option.Option<string>>
@@ -1680,6 +1686,26 @@ export class Threads extends Context.Service<
         return yield* withSandbox(saved)
       })
 
+      const readImages = Effect.fn("Threads.readImages")(function* (
+        threadId: string,
+        paths: ReadonlyArray<string>,
+      ) {
+        const { thread } = yield* find(threadId)
+
+        yield* refuseReach(
+          thread,
+          { place: localPlace, permissionMode: "auto" },
+          {
+            leavesSandbox:
+              "A Thread in a Sandbox can't attach images: their paths would name files on the user's device. Send the message without images.",
+            asksLess:
+              "Only a Thread on auto or bypass can attach images, since Glass reads the files without asking the user. Send the message without images.",
+          },
+        )
+
+        return yield* readImageFiles(paths).pipe(Effect.provideService(FileSystem.FileSystem, fs))
+      })
+
       const findLead = Effect.fnUntraced(function* (threadId: string) {
         const row = yield* find(threadId)
 
@@ -2000,6 +2026,7 @@ export class Threads extends Context.Service<
         closeSideChat,
         createFrom,
         findLead,
+        readImages,
         startedBy: (threadId) =>
           rowFor(threadId).pipe(Effect.map((row) => row?.thread.startedBy ?? null)),
         workThreadOf: (threadId) =>
