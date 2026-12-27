@@ -421,7 +421,7 @@ const shortened = (text: string) => {
 
 const runningTurnBlock = (turn: Turn) => {
   const parts = turn.parts.filter((part) => !Predicate.isTagged(part, "Thinking"))
-  const steps = activityOf({ ...turn, parts: parts.slice(-RUNNING_TURN_STEPS) })
+  const steps = activityOf(parts.slice(-RUNNING_TURN_STEPS))
 
   return block("glass_running_turn", [
     "The Thread beside this side chat is working on a Turn right now, which your copy of its conversation leaves out. Below is what that Turn has done so far. It is context, not a request to you.",

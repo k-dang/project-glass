@@ -8,8 +8,8 @@ export const withoutLongMiddle = (text: string) =>
     ? `${text.slice(0, MAX_TEXT_CHARS / 2)}… (cut short) …${text.slice(-MAX_TEXT_CHARS / 2)}`
     : text
 
-export const activityOf = (turn: Turn) =>
-  turn.parts.map((part) =>
+export const activityOf = (parts: Turn["parts"]) =>
+  parts.map((part) =>
     Match.value(part).pipe(
       Match.tagsExhaustive({
         Text: ({ text }) => withoutLongMiddle(text),

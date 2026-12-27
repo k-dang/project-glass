@@ -835,13 +835,11 @@ export class Threads extends Context.Service<
             lead === null
               ? Effect.succeed(null)
               : leadNotes.text(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
-          runningBeside: (turnId) =>
+          runningBeside:
             sideChat === null
               ? Effect.succeed(null)
               : Effect.gen(function* () {
-                  const own = yield* transcripts.read(id, 1)
-
-                  if (own.earlierTurns > 0 || own.turns[0]?.id !== turnId) return null
+                  if ((yield* transcripts.read(id, 1)).earlierTurns > 0) return null
 
                   const beside = (yield* transcripts.read(sideChat.of, 1)).turns.at(-1)
 

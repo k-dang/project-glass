@@ -72,7 +72,7 @@ export interface ClaimedThread {
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError>
   readonly settings: TurnSettings
   readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
-  readonly runningBeside: (turnId: string) => Effect.Effect<Turn | null, ThreadError>
+  readonly runningBeside: Effect.Effect<Turn | null, ThreadError>
   readonly setUp: (turnId: string) => Effect.Effect<FailedSetup | null, ThreadError>
   readonly prepareHost: Effect.Effect<ThreadHost, ThreadError>
   readonly connectedHost: Effect.Effect<Option.Option<ThreadHost>>
@@ -349,7 +349,7 @@ export class ThreadTurns extends Context.Service<
 
         const start = (client: ThreadHost, failedSetup: FailedSetup | null) =>
           // WARNING: Read this before ensureStarted copies the session. A Turn that ends between the two would otherwise be in neither.
-          thread.runningBeside(turnId).pipe(
+          thread.runningBeside.pipe(
             Effect.flatMap((runningBeside) =>
               Effect.all(
                 [

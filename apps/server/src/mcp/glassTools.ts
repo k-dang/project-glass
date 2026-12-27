@@ -706,7 +706,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
               message: withoutLongMiddle(plainMessage(turn.message)),
               sentAt: turn.sentAt,
               ending: turn.ended?.ending ?? null,
-              activity: activityOf(turn),
+              activity: activityOf(turn.parts),
             })),
             earlierTurns: transcript.earlierTurns,
             queued: transcript.queued.map(({ message }) =>

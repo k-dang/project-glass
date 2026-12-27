@@ -26,8 +26,7 @@ export function SideChatIntro(props: { threadId: string }) {
         </Link>
       </p>
       <p className="max-w-sm text-pretty">
-        The agent here starts from a copy of the Thread's conversation, up to its last finished
-        Turn. Ask it about the work without interrupting the Thread. It works in the same folder.
+        The agent here starts from a copy of the Thread's conversation, up to its last finished Turn, and is told what a running Turn has done so far. Ask it about the work without interrupting the Thread. It works in the same folder.
       </p>
     </section>
   )
