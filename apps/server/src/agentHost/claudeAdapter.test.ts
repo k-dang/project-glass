@@ -593,6 +593,30 @@ it.live("denies a background subagent's request once no Turn is left to answer i
   }).pipe(Effect.scoped),
 )
 
+it.live("lists models and Commands without starting the MCP servers a folder names", () =>
+  Effect.gen(function* () {
+    const launched: Array<Options | undefined> = []
+
+    const adapter = claudeAdapter("claude-test", {
+      query: ({ options }) => {
+        launched.push(options)
+
+        return idleQuery()
+      },
+      getSessionInfo: async () => undefined,
+      getSessionMessages: async () => [],
+    })
+
+    yield* adapter.models
+    yield* adapter.commands("checkout", [])
+
+    assert.deepStrictEqual(
+      launched.map((options) => options?.strictMcpConfig),
+      [true, true],
+    )
+  }),
+)
+
 it.live("adds a model's version to its name only when the name lacks one and its ID has one", () =>
   Effect.gen(function* () {
     const listed = [
