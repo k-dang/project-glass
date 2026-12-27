@@ -19,6 +19,7 @@ import {
   writeNote,
 } from "./caseSteps"
 import { filingCases } from "./filingCases"
+import { bugCases } from "./bugCases"
 import { learningCases } from "./learningCases"
 
 const startsFixes: ReadonlyArray<Step> = [
@@ -778,4 +779,5 @@ export const cases: ReadonlyArray<Case> = [
   twoRepositories,
   ...filingCases,
   ...learningCases,
+  ...bugCases,
 ]
