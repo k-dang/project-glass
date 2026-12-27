@@ -88,7 +88,7 @@ export class Git extends Context.Service<
   )
 }
 
-// WARNING: isOutsideGit recognizes only English errors, so run its git command with these.
+// WARNING: Glass recognizes only English errors from git, so run a command whose error it reads with these.
 export const englishErrors = { LC_ALL: "C" }
 
 export const topLevelOf = (git: Git["Service"], path: string) =>

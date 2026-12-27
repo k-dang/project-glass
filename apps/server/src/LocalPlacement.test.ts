@@ -30,7 +30,7 @@ const git = Layer.mock(Git)({
     }),
 })
 
-const services = (home: string, moves: Array<readonly [string, string]>) =>
+const services = (home: string, moves: Array<readonly [string, string]>, disconnected = false) =>
   LocalPlacement.layer.pipe(
     Layer.provideMerge(SettingsStore.layer),
     Layer.provide(git),
@@ -46,6 +46,7 @@ const services = (home: string, moves: Array<readonly [string, string]>) =>
     Layer.provide(testConfig({ GLASS_TOKEN: "unused", GLASS_HOME: home })),
     Layer.provideMerge(
       wrappedFileSystem((fs: FileSystem.FileSystem) => ({
+        access: (path) => (disconnected ? fs.access(join(home, "no-drive")) : fs.access(path)),
         rename: (from, to) =>
           fs.rename(from, to).pipe(Effect.tap(() => Effect.sync(() => moves.push([from, to])))),
       })),
@@ -60,7 +61,7 @@ const place = (id: string) =>
     Effect.map(({ folder }) => folder),
   )
 
-const remove = Effect.fnUntraced(function* (id: string, folder: string) {
+const placed = Effect.fnUntraced(function* (id: string, folder: string) {
   const thread = new Thread({
     id,
     name: id,
@@ -76,7 +77,11 @@ const remove = Effect.fnUntraced(function* (id: string, folder: string) {
     sandbox: null,
   })
 
-  yield* (yield* LocalPlacement).remove({ thread, folder, forReview: false })
+  return { thread, folder, forReview: false }
+})
+
+const remove = Effect.fnUntraced(function* (id: string, folder: string) {
+  yield* (yield* LocalPlacement).remove(yield* placed(id, folder))
 })
 
 it.live("makes each worktree in the folder chosen then, and removes it beside where it was", () =>
@@ -143,4 +148,18 @@ it.live("refuses a folder it can't use, both when it's chosen and when a Thread 
       assert.isFalse(existsSync(join(home, ".project-glass", "worktrees")))
     }).pipe(Effect.provide(services(home, [])))
   }),
+)
+
+it.live("can't say a worktree is gone while its drive isn't there", () =>
+  Effect.gen(function* () {
+    const placement = yield* LocalPlacement
+
+    const refused = yield* placement
+      .hostIfPrepared(yield* placed("a", "/worktree"))
+      .pipe(Effect.flip)
+
+    assert.include(refused.message, "Couldn't check the Thread's worktree")
+  }).pipe(
+    Effect.provide(Layer.unwrap(Effect.map(isolatedHome, (home) => services(home, [], true)))),
+  ),
 )

@@ -3,7 +3,7 @@ import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, it } from "@effect/vitest"
 import { FollowedRepository } from "@glass/contracts"
 import { Deferred, Effect, Fiber, FileSystem, Layer } from "effect"
-import { addWorktree, pruneWorktrees } from "./checkoutGit"
+import { addWorktree, unregisterWorktree } from "./checkoutGit"
 import { Git } from "./git"
 import { gitIn, seedClone } from "../test/gitRepositories"
 import { overlappingGit } from "../test/overlappingGit"
@@ -71,17 +71,21 @@ it.effect(
       )
 
       yield* Deferred.await(fetched)
-      const prune = yield* Effect.forkChild(pruneWorktrees(git, "one"), { startImmediately: true })
-      yield* pruneWorktrees(git, "two")
+
+      const unregister = yield* Effect.forkChild(unregisterWorktree(git, "one", "gone"), {
+        startImmediately: true,
+      })
+
+      yield* unregisterWorktree(git, "two", "gone")
       yield* Deferred.succeed(resume, undefined)
       yield* Fiber.join(add)
-      yield* Fiber.join(prune)
+      yield* Fiber.join(unregister)
 
       assert.deepStrictEqual(log, [
         "one fetch",
-        "two worktree prune",
+        "two worktree remove",
         "one worktree add",
-        "one worktree prune",
+        "one worktree remove",
       ])
     }),
 )

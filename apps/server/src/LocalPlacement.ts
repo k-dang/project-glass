@@ -12,9 +12,15 @@ import {
 } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { removeFolder } from "./removeFolder"
-import { folderRemover } from "./removedFolders"
+import { folderRemover, requireDrive } from "./removedFolders"
 import { join } from "node:path"
-import { addWorktree, baseRefOf, discardWorktree, gitFailure, pruneWorktrees } from "./checkoutGit"
+import {
+  addWorktree,
+  baseRefOf,
+  discardWorktree,
+  gitFailure,
+  unregisterWorktree,
+} from "./checkoutGit"
 import { filesIn } from "./fileSearch"
 import { Git } from "./git"
 import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
@@ -172,7 +178,9 @@ export class LocalPlacement extends Context.Service<
         const checkout = yield* checkouts.get(placed.thread.checkout.repository).pipe(Effect.option)
 
         if (Option.isSome(checkout))
-          yield* pruneWorktrees(git, checkout.value.path).pipe(gitFailure(message))
+          yield* unregisterWorktree(git, checkout.value.path, placed.folder).pipe(
+            gitFailure(message),
+          )
       })
 
       return LocalPlacement.of({
@@ -215,7 +223,8 @@ export class LocalPlacement extends Context.Service<
         prepareHost: ({ thread }) => host.clientFor(thread.id),
         connectedHost: () => host.running,
         hostIfPrepared: ({ folder }) =>
-          fs.exists(folder).pipe(
+          requireDrive(fs, folder).pipe(
+            Effect.andThen(fs.exists(folder)),
             Effect.tapError((cause) => warn("Couldn't check the Thread's worktree", cause)),
             Effect.mapError(
               () =>

@@ -50,7 +50,7 @@ const deleteFolder = Effect.fnUntraced(function* (folder: string) {
 })
 
 // WARNING: A folder on a disconnected drive looks deleted, so check for its drive before trusting that.
-const requireDrive = (fs: FileSystem.FileSystem, path: string) => fs.access(parse(path).root)
+export const requireDrive = (fs: FileSystem.FileSystem, path: string) => fs.access(parse(path).root)
 
 export const folderRemover = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem

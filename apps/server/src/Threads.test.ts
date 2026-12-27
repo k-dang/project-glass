@@ -399,6 +399,25 @@ it.live("removes a Thread whose worktree an earlier removal left half deleted", 
   }),
 )
 
+it.live("removes a Thread without unregistering a worktree that's missing for now", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsWithGit
+    const kept = yield* f.start()
+    const gone = yield* f.start()
+    yield* f.transcript(kept.id, settled(1))
+    yield* f.transcript(gone.id, settled(1))
+    const worktree = f.worktree(kept.id)
+    const away = `${worktree}-away`
+    yield* Effect.promise(() => rename(worktree, away))
+
+    yield* f.client.RemoveThread({ threadId: gone.id })
+
+    yield* Effect.promise(() => rename(away, worktree))
+    assert.equal(gitIn(worktree, "branch", "--show-current"), kept.branch)
+    assert.notInclude(gitIn(f.clone.checkout, "worktree", "list"), gone.branch!)
+  }),
+)
+
 it.live(
   "diffs a Thread's files against its base, uncommitted work included, leaving git alone",
   () =>
