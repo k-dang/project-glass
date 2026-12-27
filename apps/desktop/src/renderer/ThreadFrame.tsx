@@ -266,19 +266,21 @@ function DetailsButton(props: {
 
   const shown = fits ? pinned : popped
 
-  const toggle = () => {
-    if (fits) {
-      setPinned(!pinned)
-
-      return
-    }
-
-    setPopped(!popped)
-    setInstant(false)
-  }
-
   return (
-    <Popover open={popped} onOpenChange={toggle}>
+    <Popover
+      open={popped}
+      onOpenChange={(open, change) => {
+        if (fits) {
+          change.cancel()
+          setPinned(!pinned)
+
+          return
+        }
+
+        setPopped(open)
+        setInstant(false)
+      }}
+    >
       <PopoverTrigger
         ref={props.ref}
         aria-label="Details"
