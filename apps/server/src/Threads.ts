@@ -1396,7 +1396,9 @@ export class Threads extends Context.Service<
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {
         yield* writeTo(threadId, findWritable(threadId), (row) =>
-          turns.steer(threadOf(row), { ...input, context: null }),
+          turns
+            .steer(threadOf(row), { ...input, context: null })
+            .pipe(Effect.tap(() => markSideChatUsed(threadId, input.message))),
         )
       })
 

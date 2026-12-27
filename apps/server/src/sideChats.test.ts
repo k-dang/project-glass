@@ -171,3 +171,17 @@ it.live("an unused side chat opens again with its Thread's current settings", ()
     assert.equal(again.permissionMode, permissionMode)
   }),
 )
+
+it.live("a side chat whose first message was a Steer counts as used", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id: threadId } = yield* f.start()
+    yield* f.transcript(threadId, settled(1))
+
+    const steered = yield* f.client.OpenSideChat({ threadId })
+    yield* f.client.Steer({ threadId: steered.id, message: "Why greet?", images: [] })
+
+    yield* threadsWhen(f, (threads) => threads.some(({ sideChat }) => sideChat?.used === true))
+    assert.notEqual((yield* f.client.OpenSideChat({ threadId })).id, steered.id)
+  }),
+)

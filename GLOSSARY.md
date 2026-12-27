@@ -222,7 +222,7 @@ _Avoid_: Conversation, chat, bot, box
 **Side chat**:
 A second conversation with a Thread's agent, in a tab of that Thread's Side panel, for asking about the
 work without interrupting it. It starts from a copy of the Thread's conversation up to its last finished
-Turn, works in the same folder, and never reaches back into the Thread. It isn't listed among Threads,
+Turn, works in the same folder, and adds nothing to the Thread's own conversation. It isn't listed among Threads,
 has no Side chat, Report, Subscriptions or PRs of its own, and is removed with its Thread. While one
 waits on the user, its Thread shows as Waiting. Closing its tab keeps it, unless nothing was sent.
 _Avoid_: Fork, subthread, branch, side Thread
