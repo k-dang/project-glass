@@ -35,13 +35,13 @@ export function WaitingSideChats(props: {
 
   return sideChats
     .filter((listed) => waitsOnUser(listed) && listed.thread.id !== props.shown)
-    .map(({ thread: { id, name } }) => (
+    .map(({ thread: { id } }) => (
       <output
         key={id}
         className={cn(threadColumn, "flex w-full items-center gap-2 px-6 pt-2 text-sm")}
       >
         <MessagesSquare aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate">{name} waits on your answer.</span>
+        <span className="min-w-0 truncate">A side chat waits on you.</span>
         <Button
           variant="link"
           size="sm"
