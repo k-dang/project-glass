@@ -79,10 +79,10 @@ it("answers Issues in the user's own words, with or without choices, keeping a d
         ]),
       ]),
       handlers: {
-        SendMessage: ({ threadId, message }) =>
+        AnswerIssue: ({ leadId, message }) =>
           Effect.suspend(() => {
             if (offline) return Effect.fail(new ThreadError({ message: "The disk is full." }))
-            messages.push(`${threadId} ${message}`)
+            messages.push(`${leadId} ${message}`)
 
             return Deferred.await(arrived)
           }),
@@ -110,7 +110,7 @@ it("answers Issues in the user's own words, with or without choices, keeping a d
   await user.type(open, " Hallo")
   expect(open).toHaveProperty("value", " Hoi")
   Effect.runSync(Deferred.succeed(arrived, undefined))
-  expect((await dock.findByRole("status")).textContent).toBe("Sent Hoi to Desktop")
+  await waitFor(() => expect(open).toHaveProperty("value", ""))
 
   await user.click(dock.getByRole("button", { name: "Previous request" }))
   await user.click(screen.getByRole("link", { name: "Dashboard" }))

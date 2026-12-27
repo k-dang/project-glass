@@ -20,6 +20,7 @@ import { contextBridge, ipcRenderer } from "electron"
 
 const bridge: DesktopBridge = {
   testCopy: process.argv.includes(TEST_COPY_ARGUMENT),
+  outboxScope: process.argv.find((arg) => arg.startsWith("--glass-outbox=")) ?? "",
   backendEndpoint: () => ipcRenderer.invoke(BACKEND_ENDPOINT_CHANNEL),
   backendFailure: () => ipcRenderer.invoke(BACKEND_FAILURE_CHANNEL),
   relaunch: () => ipcRenderer.invoke(RELAUNCH_CHANNEL),

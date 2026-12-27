@@ -62,7 +62,9 @@ const unfinishedItems = (
   return threads.flatMap((thread) => {
     const since = unfinished.get(thread.id)
 
-    return since === undefined || (thread.startedBy !== null && leads.has(thread.startedBy))
+    return since === undefined ||
+      thread.sideChat !== null ||
+      (thread.startedBy !== null && leads.has(thread.startedBy))
       ? []
       : [NeedsYouThread.make({ thread, requests: [], since })]
   })

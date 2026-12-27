@@ -1,10 +1,14 @@
-import { mapMentions, mentionsIn } from "@glass/contracts"
-import { type JSONContent, Node } from "@tiptap/core"
+import { mapMentions, mentionLink, mentionsIn } from "@glass/contracts"
+import { type Editor, type JSONContent, Node } from "@tiptap/core"
 import { type Fragment, type Node as ProseMirrorNode, type Schema, Slice } from "@tiptap/pm/model"
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react"
+import type { Range } from "./composerPicker"
 import { MentionChip, mentionLabel } from "./MentionChip"
+import { WrittenQuote } from "./QuoteChip"
 
 export const CHIP = "￼"
+
+const LINK_ATTRIBUTE = "data-message-link"
 
 export const Mention = Node.create({
   name: "mention",
@@ -14,8 +18,20 @@ export const Mention = Node.create({
   selectable: false,
 
   addAttributes: () => ({
-    link: { default: "" },
+    link: {
+      default: "",
+      parseHTML: (element) => element.getAttribute(LINK_ATTRIBUTE),
+      renderHTML: ({ link }) => ({ [LINK_ATTRIBUTE]: link }),
+    },
   }),
+
+  parseHTML: () => [
+    {
+      tag: `span[${LINK_ATTRIBUTE}]`,
+      getAttrs: (element) =>
+        mentionsIn(element.getAttribute(LINK_ATTRIBUTE) ?? "").length === 1 ? null : false,
+    },
+  ],
 
   renderHTML: ({ node, HTMLAttributes }) => {
     const mentioned = mentionsIn(node.attrs.link)[0]
@@ -26,8 +42,21 @@ export const Mention = Node.create({
   addNodeView: () => ReactNodeViewRenderer(MentionView, { as: "span" }),
 })
 
-function MentionView({ node }: ReactNodeViewProps) {
+function MentionView({ node, editor, updateAttributes }: ReactNodeViewProps) {
   const mentioned = mentionsIn(node.attrs.link)[0]
+
+  if (mentioned?.kind === "quote")
+    return (
+      <NodeViewWrapper as="span">
+        <WrittenQuote
+          quote={mentioned}
+          onComment={(comment) =>
+            updateAttributes({ link: mentionLink({ ...mentioned, comment }) })
+          }
+          messageBox={() => editor.view.dom}
+        />
+      </NodeViewWrapper>
+    )
 
   return (
     <NodeViewWrapper as="span">
@@ -57,3 +86,24 @@ export const chipText = (doc: ProseMirrorNode) => doc.textBetween(0, doc.content
 
 export const pastedSlice = (schema: Schema, text: string) =>
   new Slice(schema.nodeFromJSON(toContent(text.replaceAll(/\r\n?/g, "\n"))).content, 1, 1)
+
+export const holdsChips = (data: DataTransfer | null) =>
+  data?.getData("text/html").includes(`${LINK_ATTRIBUTE}=`) === true
+
+export const insertChip = (editor: Editor, { from, to }: Range, link: string) => {
+  const before = editor.state.doc.resolve(from).nodeBefore
+  const after = editor.state.doc.resolve(to).nodeAfter
+  const spaceBefore = before !== null && !/\s$/.test(before.text ?? "")
+  const spaceAfter = !/^\s/.test(after?.text ?? "")
+
+  editor
+    .chain()
+    .focus()
+    .insertContentAt({ from, to }, [
+      ...(spaceBefore ? [{ type: "text", text: " " }] : []),
+      { type: Mention.name, attrs: { link } },
+      ...(spaceAfter ? [{ type: "text", text: " " }] : []),
+    ])
+    .setTextSelection(from + (spaceBefore ? 3 : 2))
+    .run()
+}

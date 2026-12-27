@@ -43,13 +43,42 @@ sbx --cloud exec glass-box git clone https://github.com/k-dang/project-glass.git
 sbx --cloud exec glass-box project-glass/scripts/docker-sandbox-t3code-setup.sh
 ```
 
-[`scripts/docker-sandbox-t3code-setup.sh`](scripts/docker-sandbox-t3code-setup.sh) installs Node, pnpm, Electron's
-libraries and the T3 Code server. Your cloud network policy has to allow `deb.debian.org:80`, `dhi.io:80`, and on
-port 443 `registry.npmjs.org`, `github.com`, `api.github.com`, `release-assets.githubusercontent.com` and Claude's
-hosts.
+[`scripts/docker-sandbox-t3code-setup.sh`](scripts/docker-sandbox-t3code-setup.sh) installs mise, Node, pnpm,
+Electron's libraries and the T3 Code server. Your cloud network policy has to allow `deb.debian.org:80`, `dhi.io:80`,
+and on port 443 `registry.npmjs.org`, `nodejs.org`, `github.com`, `api.github.com`,
+`release-assets.githubusercontent.com` and Claude's hosts.
 
 Then run `sbx --cloud setup ssh` and add `<sandbox-id>@sbx_cloud` to T3 Code as an SSH environment, with
 `/home/agent/workspace/project-glass` as the project. `sbx --cloud ls` shows the ID.
+
+## instabox machine for T3 Code
+
+To run T3 Code threads on Glass in an [instabox](https://instabox.sh) machine, install its CLI and sign in with
+`npx instabox@latest`. Save a GitHub token limited to this repository and the token `claude setup-token` prints, then
+create the machine and set it up:
+
+```sh
+instabox secrets set GH_TOKEN --host api.github.com --host github.com
+instabox secrets set CLAUDE_CODE_OAUTH_TOKEN --host api.anthropic.com
+instabox create --name glass-box --no-vault --secrets GH_TOKEN,CLAUDE_CODE_OAUTH_TOKEN
+instabox exec glass-box -- "git clone https://github.com/k-dang/project-glass.git /data/workspace/project-glass"
+instabox exec --timeout 600 glass-box -- "cd /data/workspace/project-glass && scripts/instabox-t3code-setup.sh"
+```
+
+[`scripts/instabox-t3code-setup.sh`](scripts/instabox-t3code-setup.sh) installs mise, Node, pnpm, Electron's libraries
+and the T3 Code server. The machine holds only placeholders for the two tokens; instabox's proxy adds the real ones to
+requests to those hosts.
+
+Then add the output of `instabox ssh-config glass-box` to `~/.ssh/config`, below this line, which renews its one-hour
+certificate on each connection:
+
+```
+Match originalhost instabox-glass-box exec "instabox ssh-cert glass-box"
+```
+
+Add `instabox-glass-box` to T3 Code as an SSH environment, leaving the user and port empty, with
+`/data/workspace/project-glass` as the project. The raw `ssh.instabox.sh` address skips the certificate, so T3 Code
+asks for a password that doesn't exist.
 
 ## Commands
 

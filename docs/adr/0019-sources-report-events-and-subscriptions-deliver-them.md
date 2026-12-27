@@ -29,6 +29,13 @@ Glass already reads hears what stands in the reply to its subscribing instead, s
 reported it before the Subscription began. The mirror is already polled, and a desktop app has no
 public address for webhooks.
 
+Review feedback counts from people with write access and from bots. A bot has no write access of its
+own, but someone who does installed it. Glass leaves out everyone else, since anyone can comment on a
+public PR and an Update would put their words before an agent.
+
+Failing checks are told again when another one fails on the same head, since a slow job often fails
+after a quick one has been told, and when one fails again after a rerun.
+
 The user's own comments on a subscribed PR are Events too: a comment on the PR, one in a Review
 thread, or a review's summary. Agents post through the same GitHub account, so GitHub can't say who
 wrote one. The GitHub Source decides by time. A comment is the user's when it was posted after a
@@ -44,19 +51,21 @@ A user's comment counts as the user having written to the subscriber, so it lets
 gave up try again. Delivery knows this from the kind of Event, as it knows which kinds end a
 Subscription.
 
-A Thread follows its own PR only when the user says so, with the toggle on the PR in the Thread's
-details or by asking its agent, so the user decides which PRs start Turns. The toggle subscribes the
+A Thread follows its own PR when the user turns on the toggle on the PR in the Thread's details,
+when they ask its agent to look after it, or when the agent finds that the work it was asked to do
+still waits on the PR's checks or review feedback. Glass doesn't subscribe a Thread to every PR it
+opens, since many need nothing more from it and each Update costs a Turn. The toggle subscribes the
 Thread without its agent, as Claude Code's Auto mode can refuse the tool call. If Glass already
 reads the PR, no reply can carry what stands, so the cursor starts before the logged Events that
-last told it, and the first Update can also tell what happened since. Glass logs first what
-stands but isn't in the log. Otherwise the first read reports it.
+last told it, and the first Update can also tell what happened since. Glass logs first what stands
+but isn't in the log. Otherwise the first read reports it.
 
 Glass finds a Thread's PRs from the branches its folder has had checked out. Git's reflog for the
 folder's `HEAD` names those branches, so Glass finds every PR of a Turn that opened several, without
 reading the agent's commands and their output for them. It misses a PR from a branch the folder never
 had checked out, such as one from a subagent's own worktree.
 
-When the user wants action once checks pass, the agent includes ChecksPassed in the kinds it
+When the work goes on once checks pass, the agent includes ChecksPassed in the kinds it
 asks for. Glass tells it which head passed. A new head or a change back to passing can be news
 again. The Subscription follows the PR until it ends, so the agent can fix failures across pushes
 and end the Subscription when the requested work is done.
@@ -86,6 +95,8 @@ and end the Subscription when the requested work is done.
   user's next comment on the PR, lets them through.
 - A comment the user posts while one of the PR's agents works is never an Event. A Thread's
   instructions have it read the PR for new ones before it ends its Turn.
+- A bot that answers the agent's reply in a Review thread wakes it again, as do checks that fail one
+  after another. Each counts towards the three Updates in a row.
 - A comment an agent outside Glass posts through the user's account reads as the user's.
 - Something that happens and is undone between two reads of the mirror is never an Event.
 - Glass reports nothing after it quits, and the first read once it opens again reports what changed.

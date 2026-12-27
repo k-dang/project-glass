@@ -1,5 +1,8 @@
 import {
   type ActivityLogError,
+  type Issue,
+  readyAt,
+  sameReference,
   ACTIVITY_PAGE_SIZE,
   LoggedActivity,
   Thread,
@@ -20,6 +23,7 @@ import {
   repositoryKey,
   ThreadRepository,
   MessageText,
+  plainMessage,
   type PullRequestAccessDenied,
   type PullRequestNotFound,
   type QueueError,
@@ -35,18 +39,31 @@ import {
   QueuedPullRequest,
   Revision,
   ToDo,
-  type Turn,
   TurnEnding,
   ThreadPlace,
   localPlace,
+  isListed,
 } from "@glass/contracts"
-import { Context, DateTime, Effect, Match, Option, Predicate, Schema, Stream } from "effect"
+import {
+  Context,
+  DateTime,
+  Duration,
+  Effect,
+  Match,
+  Option,
+  Predicate,
+  Schema,
+  Stream,
+} from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { ActivityLog } from "../ActivityLog"
 import { AgentReviews } from "../AgentReviews"
 import { PullRequestMaterial, pullRequestMaterial } from "../agentReviewPrompt"
 import type { FileMaterial } from "../tourPrompt"
 import { Issues } from "../Issues"
+import { NeedsYou } from "../NeedsYou"
+import { ThreadPullRequests } from "../ThreadPullRequests"
+import { issueKey } from "../stalledIssues"
 import { Threads } from "../Threads"
 import type { DocError } from "../GlassDocs"
 import { GitHubClient } from "../github/GitHubClient"
@@ -64,23 +81,23 @@ import { Queue } from "../Queue"
 import type { ReportRefused } from "../Reports"
 import type { HighlightRefused } from "../Highlights"
 import { ToDos } from "../ToDos"
+import { activityOf, withoutLongMiddle } from "../turnActivity"
 
 export class GlassToolFailure extends Schema.TaggedError<GlassToolFailure>()("GlassToolFailure", {
   message: Schema.String,
 }) {}
 
 const toldOfThreads =
-  "When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress."
+  "When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. When the Thread is a Lead, Glass tells you only until it replies: after its next finish or failure, you hear nothing more unless you message it again."
 
 const MAX_TURNS = 20
-
-const MAX_TEXT_CHARS = 4_000
 
 const MAX_DIFF_CHARS = 60_000
 
 export const readOnly = Context.make(Tool.Readonly, true).pipe(
   Context.add(Tool.Destructive, false),
   Context.add(Tool.OpenWorld, false),
+  Context.add(Tool.Strict, true),
 )
 
 export const readsNotForThreads = readOnly.pipe(Context.merge(forEveryoneButThreads))
@@ -120,17 +137,75 @@ const ListRecentActivity = Tool.make("list_recent_activity", {
   failure: GlassToolFailure,
 }).annotateMerge(readsNotForThreads)
 
+const DONE_ISSUES_LISTED_FOR = Duration.days(7)
+
+const LeadIssue = Schema.Struct({
+  number: Schema.Int,
+  title: Schema.String,
+  standing: Schema.Literals(["InProgress", "NeedsYou", "Done"]),
+  needsYou: Schema.optionalKey(Schema.String).annotate({
+    description: "When it needs the user: what they must decide or answer, in the Lead's words.",
+  }),
+  choices: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
+    description: "The replies the Lead offered the user for that decision.",
+  }),
+  plan: Schema.optionalKey(
+    Schema.Struct({ answer: Schema.String, options: Schema.Array(Schema.String) }),
+  ).annotate({
+    description:
+      "The plan waiting for the user's choice: the one the Lead recommends, and the options' labels.",
+  }),
+  readyPullRequest: Schema.optionalKey(PullRequestRef).annotate({
+    description:
+      "The open PR the Lead checked and named ready for the user, at the head commit it has now. Left out once a new commit lands or the PR ends. Its checks may still be running: read_pull_request says.",
+  }),
+  stalled: Schema.Boolean.annotate({
+    description:
+      "Whether the Issue is in progress but nothing works on it: no Thread or Lead Turn runs, no PR is open, and no news is on its way to the Lead.",
+  }),
+  pullRequests: Schema.Array(PullRequestRef),
+  changedAt: Schema.DateTimeUtcFromString,
+})
+
 const ListedThread = Schema.Struct({
   thread: Thread,
   waiting: Schema.Boolean.annotate({
     description:
       "Whether the Thread's agent is waiting for the user to answer a Question or Permission request.",
   }),
+  issues: Schema.optionalKey(Schema.Array(LeadIssue)).annotate({
+    description: `For a Lead: its Issues, oldest first, leaving out those Done more than ${Duration.toDays(DONE_ISSUES_LISTED_FOR)} days ago. A Thread's issue names the Issue of the Lead that started it.`,
+  }),
 })
+
+const leadIssueOf = (
+  issue: Issue,
+  stalled: boolean,
+  openHead: (pullRequest: PullRequestRef) => string | null | undefined,
+): typeof LeadIssue.Type => {
+  const { number, title, standing, pullRequests, changedAt } = issue
+  const fields = { number, title, standing: standing._tag, stalled, pullRequests, changedAt }
+
+  return Match.valueTags(standing, {
+    InProgress: ({ ready }) =>
+      ready !== undefined && readyAt(standing, ready.pullRequest, openHead(ready.pullRequest))
+        ? { ...fields, readyPullRequest: ready.pullRequest }
+        : fields,
+    NeedsYou: ({ what, choices, plan }) => ({
+      ...fields,
+      needsYou: what,
+      ...(choices !== undefined && { choices }),
+      ...(plan !== undefined && {
+        plan: { answer: plan.answer, options: plan.options.map(({ label }) => label) },
+      }),
+    }),
+    Done: () => fields,
+  })
+}
 
 const ListThreads = Tool.make("list_threads", {
   description:
-    "Lists the user's Threads, each with its repository, base branch, harness, and whether it waits for the user's answer.",
+    "Lists the user's Threads, each with its repository, base branch, harness, and whether it waits for the user's answer. Each Lead comes with its Issues and where each stands, so one call answers where all the user's Leads stand; read a Lead's transcript for more on one.",
   success: Schema.Struct({ threads: Schema.Array(ListedThread) }),
   failure: GlassToolFailure,
 }).annotateMerge(readOnly)
@@ -177,7 +252,7 @@ const ReadPullRequest = Tool.make("read_pull_request", {
     "Reads a PR's title, description, changed files with their diffs, and published comments at one Revision. Pass the Revision the user means, such as the one in a message's glass_context; leave it out to read the PR as it is now.",
   parameters: Schema.Struct({
     pullRequest: PullRequestRef,
-    revision: Schema.optional(Revision),
+    revision: Schema.optionalKey(Revision),
   }),
   success: Schema.Struct({
     revision: Revision,
@@ -227,10 +302,18 @@ export const acting = Context.make(Tool.Readonly, false).pipe(
   Context.add(Tool.Destructive, false),
   Context.add(Tool.Idempotent, false),
   Context.add(Tool.OpenWorld, false),
+  Context.add(Tool.Strict, true),
+)
+
+const ImagePaths = Schema.optionalKey(
+  Schema.Array(Schema.String).check(Schema.isMaxLength(4)).annotate({
+    description:
+      "Absolute paths of up to four PNG, JPEG, GIF or WebP files on this device, 8 MiB in all, attached to the message so the Thread's agent sees them, even in a Sandbox. Attach an image rather than writing its path in the message. Only for a Thread on this device whose Permission mode is auto or bypass. If one can't be attached, nothing is sent.",
+  }),
 )
 
 const CreateThread = Tool.make("create_thread", {
-  description: `Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository, or directly in a plain folder. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. ${toldOfThreads} A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.`,
+  description: `Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository, or directly in a plain folder. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. ${toldOfThreads} A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, with two exceptions on auto: any Thread can create one in a Sandbox, where agents never ask, and a Lead's pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.`,
   parameters: Schema.Struct({
     repository: ThreadRepository,
     baseBranch: Schema.NullOr(Schema.String).annotate({
@@ -250,7 +333,8 @@ const CreateThread = Tool.make("create_thread", {
       description: "One of the model's Efforts, or null for its default.",
     }),
     message: MessageText.annotate({ description: "The Thread's first message: its task." }),
-    issue: Schema.optional(
+    images: ImagePaths,
+    issue: Schema.optionalKey(
       Schema.Int.annotate({
         description:
           "For a Lead: the number of the Issue the Thread works on, which a Lead names for every Thread it creates. Leave it out otherwise.",
@@ -262,13 +346,14 @@ const CreateThread = Tool.make("create_thread", {
 }).annotateMerge(acting)
 
 const SendThreadMessage = Tool.make("send_thread_message", {
-  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, unless it is a Lead on auto and the other runs pi, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
+  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, with two exceptions on auto: any Thread can message one in a Sandbox, and a Lead can message any pi Thread. One in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",
     }),
     message: MessageText,
-    steer: Schema.optional(
+    images: ImagePaths,
+    steer: Schema.optionalKey(
       Schema.Boolean.annotate({
         description:
           "For a Lead, on a Thread it started: true puts the message into the running Turn, for the agent to take in before it finishes, instead of behind it. Leave it out otherwise.",
@@ -378,7 +463,7 @@ type ServiceFailure =
   | StaleRevision
   | ToDoError
 
-export const callingThread = (notAThread: GlassToolFailure) =>
+export const callingThread = <E>(notAThread: E) =>
   callingThreadId.pipe(
     Effect.flatMap(Option.match({ onNone: () => Effect.fail(notAThread), onSome: Effect.succeed })),
   )
@@ -432,29 +517,6 @@ const cannotSteer = new GlassToolFailure({
 const cannotStop = new GlassToolFailure({
   message: "Only a Lead stops the Threads it started, and you aren't one. Ask the user to stop it.",
 })
-
-const withoutLongMiddle = (text: string) =>
-  text.length > MAX_TEXT_CHARS
-    ? `${text.slice(0, MAX_TEXT_CHARS / 2)}… (cut short) …${text.slice(-MAX_TEXT_CHARS / 2)}`
-    : text
-
-const activityOf = (turn: Turn) =>
-  turn.parts.map((part) =>
-    Match.value(part).pipe(
-      Match.tagsExhaustive({
-        Text: ({ text }) => withoutLongMiddle(text),
-        Thinking: () => "(thought)",
-        ToolCall: ({ name, inputSummary, status }) =>
-          `Tool ${name} ${status}${inputSummary === "" ? "" : `: ${inputSummary}`}`,
-        Steer: ({ message, context }) =>
-          `${Predicate.isTagged(context, "AgentMessage") ? `Agent ${context.sender}` : "User"} steered: ${withoutLongMiddle(message)}`,
-        PermissionRequest: ({ toolName, inputSummary, status }) =>
-          `Permission request for ${toolName} (${inputSummary}): ${status}`,
-        Question: ({ questions, status, answeredBy }) =>
-          `Question (${status}${answeredBy === undefined ? "" : ` by the Lead ${answeredBy}`}): ${questions.map(({ question }) => question).join(" / ")}`,
-      }),
-    ),
-  )
 
 const dropLargestDiffsToFit = (files: ReadonlyArray<FileMaterial>) => {
   const leftOut = new Set<FileMaterial>()
@@ -514,6 +576,20 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
     const startedWork = yield* StartedWork
     const issues = yield* Issues
+    const needsYou = yield* NeedsYou
+    const pullRequestsOfThreads = yield* ThreadPullRequests
+
+    const attached = Effect.fnUntraced(function* (paths: ReadonlyArray<string> = []) {
+      if (paths.length === 0) return []
+
+      const sender = yield* callingThread(
+        new ThreadError({
+          message: "Only a Thread can attach images. Send the message without images.",
+        }),
+      )
+
+      return yield* threads.readImages(sender, paths)
+    })
 
     const offeredModel = Effect.fnUntraced(function* ({
       harness,
@@ -565,19 +641,49 @@ export const GlassToolHandlers = GlassTools.toLayer(
           Effect.mapError(explained),
         ),
       list_threads: () =>
-        Effect.all([first(threads.watch()), first(threads.watchWaiting())], {
-          concurrency: 1,
-        }).pipe(
-          Effect.map(([listed, waiting]) => ({
-            threads: listed
-              .filter(({ forReview }) => !forReview)
-              .map((thread) => ({
-                thread,
-                waiting: waiting.some((found) => found.thread.id === thread.id),
-              })),
-          })),
-          Effect.mapError(explained),
-        ),
+        Effect.gen(function* () {
+          const listed = yield* first(threads.watch())
+          const waiting = yield* first(threads.watchWaiting())
+          const filed = yield* first(issues.watch())
+          const needs = yield* first(needsYou.watch())
+          const threadPullRequests = yield* first(pullRequestsOfThreads.watch())
+          const doneSince = DateTime.subtractDuration(yield* DateTime.now, DONE_ISSUES_LISTED_FOR)
+
+          const stalled = new Set(
+            needs.flatMap((item) =>
+              Predicate.isTagged(item, "Issue") && Predicate.isTagged(item.reason, "Stalled")
+                ? [issueKey({ leadId: item.lead.id, number: item.number })]
+                : [],
+            ),
+          )
+
+          const openHead = (pullRequest: PullRequestRef) => {
+            const found = threadPullRequests.find(({ ref }) => sameReference(ref, pullRequest))
+
+            return found && Predicate.isTagged(found.state, "Open") ? found.state.head : undefined
+          }
+
+          const issuesOf = (leadId: string) =>
+            filed
+              .filter(
+                (issue) =>
+                  issue.leadId === leadId &&
+                  !(
+                    Predicate.isTagged(issue.standing, "Done") &&
+                    DateTime.isLessThan(issue.changedAt, doneSince)
+                  ),
+              )
+              .toSorted((a, b) => a.number - b.number)
+              .map((issue) => leadIssueOf(issue, stalled.has(issueKey(issue)), openHead))
+
+          return {
+            threads: listed.filter(isListed).map((thread) => ({
+              thread,
+              waiting: waiting.some((found) => found.thread.id === thread.id),
+              ...(thread.lead !== null && { issues: issuesOf(thread.id) }),
+            })),
+          }
+        }).pipe(Effect.mapError(explained)),
       list_started_work: () =>
         Effect.gen(function* () {
           const starter = starterOf(yield* McpCaller.current)
@@ -599,13 +705,15 @@ export const GlassToolHandlers = GlassTools.toLayer(
         threads.readTranscript(threadId, turns).pipe(
           Effect.map((transcript) => ({
             turns: transcript.turns.map((turn) => ({
-              message: withoutLongMiddle(turn.message),
+              message: withoutLongMiddle(plainMessage(turn.message)),
               sentAt: turn.sentAt,
               ending: turn.ended?.ending ?? null,
-              activity: activityOf(turn),
+              activity: activityOf(turn.parts),
             })),
             earlierTurns: transcript.earlierTurns,
-            queued: transcript.queued.map(({ message }) => withoutLongMiddle(message)),
+            queued: transcript.queued.map(({ message }) =>
+              withoutLongMiddle(plainMessage(message)),
+            ),
           })),
           Effect.mapError(explained),
         ),
@@ -646,7 +754,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           },
           { concurrency: "unbounded" },
         ).pipe(Effect.mapError(explained)),
-      create_thread: ({ issue, repository, baseBranch, ...input }) =>
+      create_thread: ({ issue, repository, baseBranch, images, ...input }) =>
         Effect.gen(function* () {
           const checkout = yield* startIn(repository, baseBranch)
           const model = yield* offeredModel(input)
@@ -656,7 +764,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
             checkout,
             model,
             localSkills: false,
-            images: [],
+            images: yield* attached(images),
           }
 
           const parent = yield* callingThreadId
@@ -672,10 +780,14 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
           return { thread }
         }).pipe(Effect.mapError(explained)),
-      send_thread_message: ({ threadId, message, steer }) =>
+      send_thread_message: ({ threadId, message, images, steer }) =>
         Effect.gen(function* () {
           const caller = yield* McpCaller.current
-          const input = { message, images: [] }
+
+          const input = {
+            message,
+            images: yield* attached(images).pipe(Effect.mapError(explained)),
+          }
 
           const sending =
             steer === true

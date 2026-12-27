@@ -1,3 +1,4 @@
+import { RegistryContext } from "@effect/atom-react"
 import { cn } from "cn"
 import {
   type AgentCommand,
@@ -12,25 +13,44 @@ import { Document } from "@tiptap/extension-document"
 import { Paragraph } from "@tiptap/extension-paragraph"
 import { Text } from "@tiptap/extension-text"
 import { Placeholder, UndoRedo } from "@tiptap/extensions"
+import { Slice } from "@tiptap/pm/model"
 import { Selection, TextSelection } from "@tiptap/pm/state"
 import { type EditorView } from "@tiptap/pm/view"
 import { type Content, Editor, EditorContent, type EditorEvents } from "@tiptap/react"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { createTriggerMenuController } from "@ui-sdk/react/trigger-menu"
 import { Predicate } from "effect"
-import { ArrowUp, LoaderCircle, Paperclip, Square, X } from "lucide-react"
-import { memo, type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
+import { ArrowUp, Paperclip, Square, X } from "lucide-react"
+import {
+  memo,
+  type ReactNode,
+  use,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { BorderBeam } from "@/components/border-beam/BorderBeam"
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group"
 import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { threadColumn } from "./threadColumn"
 import { noCommands, type FileSource } from "./threadsArea"
 import { CommandHighlight, useCommandSource } from "./Commands"
-import { CHIP, pastedSlice, toContent, Mention, toMessage } from "./composerDocument"
+import { mountedComposersAtom } from "./composer"
+import {
+  CHIP,
+  holdsChips,
+  insertChip,
+  pastedSlice,
+  toContent,
+  Mention,
+  toMessage,
+} from "./composerDocument"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { imageFiles, imageSrc, readImages } from "./pastedImages"
 import { MarkdownStyling } from "./markdownStyling"
-import { useMentionSource } from "./Mentions"
+import { copiedText, useMentionSource } from "./Mentions"
 import { ComposerPicker } from "./composerPicker"
 import { type Problem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
@@ -148,21 +168,36 @@ function useComposerEditor(
   return editor
 }
 
+const showMessage = (editor: Editor, message: string) => {
+  if (message === toMessage(editor.state.doc.content)) return
+  editor
+    .chain()
+    .setContent(toContent(message), { emitUpdate: false })
+    .command(({ tr }) => {
+      tr.setSelection(Selection.atEnd(tr.doc)).setMeta("addToHistory", false)
+
+      return true
+    })
+    .run()
+}
+
 type MessageBoxProps = {
+  composerKey?: string
   composed: SentMessage
   setComposed: (update: (current: SentMessage) => SentMessage) => void
   label: string
   placeholder: string
   textOnly?: boolean
-  holdUntilAccepted?: boolean
   allowEmpty?: boolean
   attachment?: ReactNode
   dock?: ReactNode
+  focusOnOpen?: boolean
   blocked: boolean
   problem: Problem | null
   notice?: ReactNode
   send: (message: MessageInput) => Promise<boolean>
   steer: ((message: MessageInput) => Promise<boolean>) | null
+  sendNextQueued?: (() => void) | undefined
   recall: SentMessage | null
   onStop: (() => void) | null
   beam?: boolean
@@ -187,71 +222,84 @@ export function MessageBox(props: MessageBoxProps) {
   return editor !== null && <ComposerBox {...props} editor={editor} />
 }
 
-type SentBox = "cleared" | "held" | "untouched"
+const putBack = (sent: SentMessage, current: SentMessage): SentMessage =>
+  isNothingUnsent(current)
+    ? sent
+    : {
+        message: [sent.message, current.message].filter((text) => text !== "").join("\n"),
+        images: [...sent.images, ...current.images],
+      }
 
 function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const { composed, setComposed, editor } = props
   const fileInput = useRef<HTMLInputElement>(null)
   const [viewer] = useState(createImageViewer)
-  const [sending, setSending] = useState<SentBox | null>(null)
-  const awaiting = sending === "held" || sending === "untouched"
-  const blocked = props.blocked || sending !== null
+  const [sending, setSending] = useState(false)
+  const blocked = props.blocked || sending
 
   const mentions = useMentionSource(!props.textOnly, props.fileSource)
   const commands = useCommandSource(editor, props.commands ?? noCommands)
   const [picker] = useState(createTriggerMenuController)
   const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)
 
-  useLayoutEffect(() => {
-    if (composed.message === toMessage(editor.state.doc.content)) return
-    editor
-      .chain()
-      .setContent(toContent(composed.message), { emitUpdate: false })
-      .command(({ tr }) => {
-        tr.setSelection(Selection.atEnd(tr.doc)).setMeta("addToHistory", false)
+  const { focusOnOpen = false } = props
 
-        return true
-      })
-      .run()
-  }, [editor, composed.message])
+  useEffect(() => {
+    if (focusOnOpen) editor.commands.focus()
+  }, [editor, focusOnOpen])
+
+  useLayoutEffect(() => showMessage(editor, composed.message), [editor, composed.message])
 
   const written = (): SentMessage => ({ ...composed, message: toMessage(editor.state.doc.content) })
 
   const deliver = async (
-    box: SentBox,
     sent: SentMessage,
     to: (message: MessageInput) => Promise<boolean>,
-  ) => {
-    if (blocked) return
-
-    setSending(box)
-
-    if (box === "cleared") setComposed(() => nothingUnsent)
-
-    let accepted = false
+  ): Promise<boolean> => {
+    setSending(true)
 
     try {
-      accepted = await to({ message: sent.message.trim(), images: sent.images })
+      return await to({ message: sent.message.trim(), images: sent.images })
     } finally {
-      setSending(null)
-
-      if (accepted && box === "held") setComposed(() => nothingUnsent)
-
-      if (!accepted && box === "cleared")
-        setComposed((current) => (isNothingUnsent(current) ? sent : current))
+      setSending(false)
     }
   }
 
-  const suggest = (prompt: string) =>
-    deliver("untouched", { message: prompt, images: [] }, props.send)
-
-  const submit = (to: (message: MessageInput) => Promise<boolean>) => {
+  const submit = async (to: (message: MessageInput) => Promise<boolean>) => {
     const sent = written()
 
-    if (sent.message.trim() === "" && !props.allowEmpty) return Promise.resolve()
+    if (blocked || (sent.message.trim() === "" && !props.allowEmpty)) return
 
-    return deliver(props.holdUntilAccepted ? "held" : "cleared", sent, to)
+    setComposed(() => nothingUnsent)
+    // WARNING: Clear the editor here too. A quote inserted and sent in one step leaves composed.message at "", so the effect that syncs the editor never runs.
+    showMessage(editor, nothingUnsent.message)
+
+    if (!(await deliver(sent, to))) setComposed((current) => putBack(sent, current))
   }
+
+  const { composerKey } = props
+  const registry = use(RegistryContext)
+  const send = () => void submit(props.send)
+  const sendWritten = useEffectEvent(send)
+
+  useLayoutEffect(() => {
+    if (composerKey === undefined) return undefined
+
+    const mounted = {
+      element: editor.view.dom,
+      insert: (link: string) => {
+        const { to } = editor.state.selection
+        insertChip(editor, { from: to, to }, link)
+      },
+      send: () => sendWritten(),
+      focus: () => editor.view.focus(),
+    }
+
+    const all = mountedComposersAtom(composerKey)
+    registry.update(all, (others) => [...others, mounted])
+
+    return () => registry.update(all, (others) => others.filter((other) => other !== mounted))
+  }, [editor, registry, composerKey])
 
   const addImages = (files: Iterable<File>) =>
     void readImages(files).then((images) => {
@@ -268,8 +316,11 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
       editor.commands.splitBlock()
     } else if (event.key === "Enter") {
       event.preventDefault()
-      const steer = event.metaKey || event.ctrlKey ? props.steer : null
-      void submit(steer ?? props.send)
+      const modified = event.metaKey || event.ctrlKey
+
+      if (modified && props.sendNextQueued && isNothingUnsent(written())) {
+        if (!blocked) props.sendNextQueued()
+      } else void submit((modified ? props.steer : null) ?? props.send)
     } else if (event.key === "ArrowUp" && isNothingUnsent(written()) && props.recall !== null) {
       event.preventDefault()
       const { recall } = props
@@ -300,7 +351,10 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const onPaste = (view: EditorView, { clipboardData }: ClipboardEvent) => {
     const { from, to } = view.state.selection
 
-    return takeImages(clipboardData) || takeText(view, clipboardData, from, to)
+    return (
+      takeImages(clipboardData) ||
+      (!holdsChips(clipboardData) && takeText(view, clipboardData, from, to))
+    )
   }
 
   const onDrop = (view: EditorView, event: DragEvent, moved: boolean) => {
@@ -308,7 +362,10 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
 
     const taken =
       takeImages(event.dataTransfer) ||
-      (!moved && at !== undefined && takeText(view, event.dataTransfer, at))
+      (!moved &&
+        !holdsChips(event.dataTransfer) &&
+        at !== undefined &&
+        takeText(view, event.dataTransfer, at))
 
     if (taken) {
       event.preventDefault()
@@ -328,14 +385,12 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
 
   useLayoutEffect(() => {
     editor.setOptions({
-      editable: !awaiting,
       editorProps: {
         attributes: {
           role: "textbox",
           "aria-multiline": "true",
           "aria-label": label,
           "aria-placeholder": placeholder,
-          "aria-readonly": String(awaiting),
           "data-slot": "input-group-control",
           class: "max-h-60 w-full flex-1 overflow-y-auto p-3 text-base outline-none md:text-sm",
         },
@@ -345,10 +400,11 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
         handleKeyDown: (_view, event) => handlers.current.onKeyDown(event),
         handlePaste: (view, event) => handlers.current.onPaste(view, event),
         handleDrop: (view, event, _slice, moved) => handlers.current.onDrop(view, event, moved),
-        clipboardTextSerializer: (slice) => toMessage(slice.content),
+        transformPasted: (slice) => Slice.maxOpen(slice.content),
+        clipboardTextSerializer: (slice) => copiedText(toMessage(slice.content)),
       },
     })
-  }, [editor, label, placeholder, awaiting, picker])
+  }, [editor, label, placeholder, picker])
 
   return (
     <>
@@ -369,7 +425,9 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                 <Suggestion
                   key={suggestion.label}
                   disabled={blocked}
-                  onClick={() => void suggest(suggestion.prompt)}
+                  onClick={() =>
+                    void deliver({ message: suggestion.prompt, images: [] }, props.send)
+                  }
                 >
                   {suggestion.label}
                 </Suggestion>
@@ -382,7 +440,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
               ref={setPickerAnchor}
               onSubmit={(event) => {
                 event.preventDefault()
-                void submit(props.send)
+                send()
               }}
             >
               <ComposerPicker
@@ -441,7 +499,6 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                         size="icon-sm"
                         className="text-muted-foreground"
                         aria-label="Attach images"
-                        disabled={awaiting}
                         onClick={() => fileInput.current?.click()}
                       >
                         <Paperclip />
@@ -470,9 +527,8 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                       className="rounded-full"
                       disabled={blocked || (composed.message.trim() === "" && !props.allowEmpty)}
                       aria-label="Send"
-                      aria-busy={awaiting}
                     >
-                      {awaiting ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
+                      <ArrowUp />
                     </InputGroupButton>
                   </div>
                 </InputGroupAddon>

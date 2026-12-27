@@ -1,6 +1,6 @@
 import { PIN_HIGHLIGHT_TOOL, type Pin } from "@glass/contracts"
 import { MAX_FILE_BYTES } from "../src/agentHost/FolderFiles"
-import { demoImagePath, demoImages, readDemoImage } from "./demoImages"
+import { demoImagePath, demoImages, demoSketch } from "./demoImages"
 import { bash, glassTool, lines, scriptedThread, write } from "./demoScript"
 
 const pin = (input: Pin) => glassTool(PIN_HIGHLIGHT_TOOL, input)
@@ -61,7 +61,7 @@ const messageFlow = [
 
 export const artifactsThread = scriptedThread({
   name: "Write up the rate limit plan",
-  images: () => [{ mediaType: "image/png", data: readDemoImage("sketch").toString("base64") }],
+  images: () => [demoSketch()],
   turns: [
     [
       "Here's a sketch of the poller's requests per Connection. Write the rate-limit plan up as a page, notes and a chart, and diagram the message flow.",

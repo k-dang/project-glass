@@ -147,8 +147,8 @@ const openPage = async (
   pane: HTMLElement,
   name: "Issues" | "Pull requests" | "Threads" | "Notes",
 ) => {
-  await user.click(await within(pane).findByRole("button", { name: new RegExp(`^${name} \\d`) }))
-  await within(pane).findByRole("heading", { name })
+  await user.click(await within(pane).findByRole("tab", { name: new RegExp(`^${name}`) }))
+  await within(pane).findByRole("tabpanel", { name: new RegExp(`^${name}`) })
 
   return pane
 }
@@ -491,7 +491,7 @@ it("opens a Lead beside its pane, answering its Thread's Question above the comp
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
 
   const needsYou = await screen.findByRole("region", { name: "Lead requests" })
-  const card = within(needsYou).getByRole("region", { name: "The Thread asks" })
+  const card = within(needsYou).getByRole("region", { name: "The agent asks" })
   await user.click(within(card).getByRole("radio", { name: "Keep it" }))
   await user.click(within(card).getByRole("button", { name: "Answer" }))
 
@@ -873,8 +873,8 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
               }),
             ),
           ]),
-        SendMessage: ({ threadId, message }) =>
-          Effect.sync(() => void messages.push(threadId + " " + message)),
+        AnswerIssue: ({ leadId, message }) =>
+          Effect.sync(() => void messages.push(leadId + " " + message)),
         AnswerRequest: ({ threadId }) => Effect.sync(() => void replies.push(threadId)),
       },
     },
@@ -921,7 +921,11 @@ it("shows only live work on the Lead pane's Home, bringing up a request in the c
       .map((link) => link.textContent),
   ).toEqual([`${working.name}${listing.title}`])
   expect(within(pane).queryByText(restarting.title)).toBeNull()
-  expect(within(pane).getByRole("button", { name: "Issues 2 open" })).toBeTruthy()
+  expect(
+    within(pane)
+      .getAllByRole("tab")
+      .map((tab) => tab.getAttribute("aria-label") ?? tab.textContent.trim()),
+  ).toEqual(["Home", "Issues 2", "Pull requests", "Threads 1", "Notes"])
 
   const card = await screen.findByRole("region", { name: "Lead requests" })
   await user.click(within(card).getByRole("button", { name: /^Needs you/ }))
@@ -945,8 +949,8 @@ it("lists a Stalled Issue on its Lead after what needs an answer, and asks the L
             needsYouIssue(lead, editing, IssueStalled.make({})),
             ...items,
           ]),
-        SendMessage: ({ threadId, message }) =>
-          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
+        AnswerIssue: ({ leadId, message }) =>
+          Effect.sync(() => void messages.push(`${leadId} ${message}`)),
       },
     },
     `/threads/${lead.id}`,
@@ -1053,7 +1057,7 @@ it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", a
   expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull()
   expect(screen.queryByText(/waiting on you/)).toBeNull()
 
-  await user.click(within(group).getByRole("button", { name: "All pull requests" }))
+  await openPage(user, pane, "Pull requests")
   const page = await within(pane).findByRole("list", { name: "Pull requests" })
   expect(
     within(page)
@@ -1139,9 +1143,33 @@ it("groups every Issue on the Issues page, counting one whose Thread asks as nee
   ).toBeTruthy()
   expect(await issue.findByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
 
-  await user.click(within(pane).getByRole("button", { name: "Back to Issues" }))
-  await user.click(within(pane).getByRole("button", { name: "Back to Home" }))
-  expect(within(pane).getByRole("region", { name: "More" })).toBeTruthy()
+  await user.click(within(pane).getByRole("button", { name: "All Issues" }))
+  await user.click(within(pane).getByRole("button", { name: /Issue 1/ }))
+  expect(within(pane).getByText(/Issue 1 · 1d/)).toBeTruthy()
+})
+
+it("returns to the Issues list from the Issues tab, and keeps focus on a tab pressed with the keyboard", async () => {
+  const { user } = mount(
+    { seed: Effect.all([leadThreads, seedIssues([listing, restarting])]), handlers: agentHost },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
+  await openPage(user, pane, "Issues")
+  await user.click(await within(pane).findByRole("button", { name: /Issue 1/ }))
+  expect(within(pane).getByRole("article", { name: /^Issue 1/ })).toBeTruthy()
+
+  within(pane)
+    .getByRole("tab", { name: /^Issues/, selected: true })
+    .focus()
+  await user.keyboard("{Enter}")
+  expect(within(pane).queryByRole("article")).toBeNull()
+  expect(within(pane).getByRole("region", { name: "Done" })).toBeTruthy()
+
+  await user.keyboard("{ArrowRight}{Enter}")
+  expect(within(pane).getByRole("tab", { name: /^Pull requests/, selected: true })).toBe(
+    document.activeElement,
+  )
 })
 
 it("links the Issues and Threads a Lead's message mentions", async () => {
@@ -1184,9 +1212,10 @@ it("links the Issues and Threads a Lead's message mentions", async () => {
 
   const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
   await user.click(screen.getByRole("button", { name: "Issue 2" }))
-  expect(scrolled.mock.contexts).toContain(
-    within(linked).getByRole("heading", { name: editing.title }),
-  )
+  const title = within(linked).getByRole("heading", { name: editing.title })
+  expect(
+    scrolled.mock.contexts.some((element) => element instanceof Element && element.contains(title)),
+  ).toBe(true)
 
   await user.click(screen.getByRole("link", { name: "the list Thread" }))
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
@@ -1221,7 +1250,6 @@ it("keeps the PRs of an Issue whose Threads are gone, on its page and among the 
   await openPage(user, pane, "Pull requests")
   expect(links()).toEqual(kept)
 
-  await user.click(within(pane).getByRole("button", { name: "Back to Home" }))
   await openPage(user, pane, "Issues")
   await user.click(await within(pane).findByRole("button", { name: /Issue 1/ }))
   expect(links()).toEqual(kept)
@@ -1232,7 +1260,7 @@ const noteOf = (name: string, text: string, changedBy: string | null) =>
 
 const notesPage = async (user: ReturnType<typeof mount>["user"], count: number) => {
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  await within(pane).findByRole("button", { name: `Notes ${count}` })
+  await within(pane).findByRole("tab", { name: `Notes ${count}` })
 
   return openPage(user, pane, "Notes")
 }
@@ -1457,4 +1485,27 @@ it("shows when a Note changed under the user's draft, and saves the draft only o
   await user.click(within(rules).getByRole("button", { name: "Save" }))
 
   expect(await within(rules).findByText("Use the glossary's words. Keep PRs small.")).toBeTruthy()
+})
+
+it("counts a side chat that waits on you with the Lead that started its Thread", async () => {
+  const sideChat = new Thread({
+    ...threadFields,
+    id: "side-1",
+    name: "Why move it?",
+    branch: null,
+    sideChat: { of: working.id, used: true },
+  })
+
+  mount(
+    {
+      seed: seedThreads([lead, asking, working, sideChat]),
+      handlers: { ...agentHost, WatchNeedsYou: () => waitingOn(asking, sideChat) },
+    },
+    "/threads",
+  )
+
+  const leads = await screen.findByRole("region", { name: "Leads" })
+  expect(
+    await within(leads).findByRole("link", { name: "Desktop", description: /^2 waiting on you/ }),
+  ).toBeTruthy()
 })

@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { Effect, Predicate, Schema } from "effect"
 import {
+  calledBy,
   callsIn,
   callsSettled,
   createdIn,
@@ -8,6 +9,7 @@ import {
   globalTurns,
   sendGlobal,
   settled,
+  startedWorkTold,
   thisDevice,
   threadsFixture,
 } from "../test/threadsFixture"
@@ -65,4 +67,27 @@ it.live(
         ],
       )
     }),
+)
+
+it.live("follows a Lead the Global chat messaged only until the Lead replies", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const lead = yield* f.startLead("The greeting.")
+
+    yield* sendGlobal(
+      f.client,
+      glassCall("send_thread_message", { threadId: lead.id, message: "Where do you stand?" }),
+    )
+    yield* f.transcript(lead.id, settled(1))
+    const [, update] = yield* globalTurns(f.client, settled(2))
+
+    yield* sendGlobal(f.client, glassCall("list_subscriptions", {}))
+    const [, , listed] = yield* globalTurns(f.client, callsSettled(2))
+
+    assert.deepStrictEqual(
+      startedWorkTold([update!]).map(({ event }) => event._tag),
+      ["ThreadFinished"],
+    )
+    assert.deepStrictEqual(JSON.parse(calledBy(listed).text), { subscriptions: [] })
+  }),
 )

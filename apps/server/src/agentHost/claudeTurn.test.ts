@@ -21,7 +21,13 @@ const now = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
 const steer = { message: "Use tabs", images: [], context: null, prompt: "Use tabs", id: "steer-1" }
 
-const fresh = beginTurn("turn-1", { message: "Build it", images: [], context: null }, now)
+const fresh = beginTurn(
+  "turn-1",
+  { message: "Build it", images: [], context: null },
+  now,
+  [],
+  false,
+)
 
 const holding: TurnState = { ...fresh, steers: [steer] }
 
@@ -316,6 +322,7 @@ const ended = (outcome: "completed" | "failed") =>
   Input.BackgroundWorkEnded({
     work: { kind: "subagent", description: "Explore: Trace it", outcome },
     toolCallId: "toolu_1",
+    wakesMainAgent: false,
   })
 
 it("marks the tool call that started background work as failed or stopped, whether a Turn runs or not", () => {

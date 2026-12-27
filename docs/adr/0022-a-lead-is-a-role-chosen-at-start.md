@@ -21,14 +21,20 @@ asks the user when the Mandate doesn't settle it. Glass doesn't check a Thread's
 Mandate; a Thread on this device is refused only where the user linked no Local checkout. Each Thread
 still works in one repository, so a change across several is an Issue and a Thread for each, with what
 they must agree on in a Note. A follow-up to work already handed out goes back to the Thread that did it,
-under the same Issue, even after its PR merged: that Thread has the context, and the user sees one Issue
-for one piece of work. Glass reads the
+under the same Issue, until that Thread is Settled: it has the context, and the user sees one Issue for
+one piece of work. A Settled Thread stays finished, since finding old work back among the Threads still
+going is confusing, unless the user asks the Lead to bring it back. Otherwise the follow-up gets a new
+Thread, whose task names the old one to read. It stays on the same Issue unless that is Done, and then gets a new Issue:
+reopening a Done Issue would bring back a Thread that Settled with it. Glass reads the
 PRs of every repository a Thread works in, Followed or not, so their Issues move when those PRs do; the
 PR lists still show only Followed repositories.
 
-A Lead says where each Issue stands, and Glass derives nothing: no list of conditions for done, and
-no recorded ruling on a Thread's work. The one standing Glass sets is one the Lead decided ahead, described
-below. What "done" means is the Lead's judgement, stated in its own
+A Lead says where each Issue stands, and Glass derives nothing: no list of conditions for done, and no
+recorded ruling on a Thread's work. Glass sets a standing itself in only two cases: a merge the Lead said
+finishes the Issue, described below, and an answer. When the user answers an Issue from its card, Glass
+puts it back in progress once the Lead has the message, since waiting for the Lead's Turn to say so left
+the answered request on screen. The Lead asks again if it needs more, and an answer it drops leaves the
+Issue Stalled. What "done" means is the Lead's judgement, stated in its own
 words when it tells the user an Issue needs them. An Issue needs the user only for a decision or an
 answer. A PR that is ready to merge is neither, since it may still wait for other people's reviews: its
 Issue stays in progress, the Lead says in its reply that the PR is ready, and the user merges it from its
@@ -73,10 +79,10 @@ The answer reaches the Thread's agent the way the user's does, and Glass records
 that the Lead answered, so the user sees it. Permission requests stay the user's alone, and Glass
 doesn't tell a Lead of them: an agent allowing another agent's tool call would bypass the
 Permission mode the user chose. Otherwise a Lead starts Threads under the rule every
-Thread follows, never work that asks the user less than it does, and nothing stops it from changing
-code itself.
+Thread follows, never work that asks the user less than it does except in a Sandbox (ADR 0015), and
+nothing stops it from changing code itself.
 
-The one exception is pi. A Lead on auto starts and messages pi Threads on bypass, since pi has no
+A Lead's own exception is pi: on auto, it starts and messages pi Threads on bypass, since pi has no
 auto and would otherwise ask the user about every command, so the Lead's work would stop until they
 answered. Those Threads ask nothing, and what they start can ask nothing either, so a user who wants
 to be asked puts the Lead on accept edits or default. Other Threads on auto still start pi on accept

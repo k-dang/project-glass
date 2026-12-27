@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import {
   applyTranscriptUpdate,
   type CapturedContext,
@@ -189,7 +190,13 @@ export const threadsFixtureWith = ({
       )
 
     const send = (threadId: string, message: string, images: ReadonlyArray<Image> = []) =>
-      client.SendMessage({ threadId, message, images, feedback: [] })
+      client.SendMessage({
+        messageId: crypto.randomUUID(),
+        threadId,
+        message,
+        images,
+        feedback: [],
+      })
 
     const start = (
       message = "Say hello",
@@ -374,7 +381,7 @@ export const sendGlobal = (
   client: Client,
   message: string,
   context: CapturedContext | null = null,
-) => client.SendGlobalMessage({ message, images: [], context })
+) => client.SendGlobalMessage({ messageId: randomUUID(), message, images: [], context })
 
 export const cutOffIn = (turn: Turn | undefined) =>
   Predicate.isTagged(turn?.context, "Update") ? turn.context.cutOff : undefined

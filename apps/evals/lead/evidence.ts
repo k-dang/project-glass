@@ -20,6 +20,7 @@ interface StartedThread {
   readonly id: string
   readonly issue: number | null
   readonly repo: string | null
+  readonly settled: boolean
 }
 
 export interface Evidence {

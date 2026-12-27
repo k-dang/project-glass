@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { mergeProps } from "@ui-sdk/react/primitive"
 import { cn } from "cn"
 import { Array as Arr, Equal, Match, Predicate } from "effect"
+import { GitPullRequest } from "lucide-react"
 import { type ComponentProps, createContext, use } from "react"
 import { Atom } from "effect/reactivity"
 import { buttonVariants } from "@/components/ui/button"
@@ -102,12 +103,19 @@ function PullRequestNumber(props: { name: string; others: number }) {
   )
 }
 
-export function ThreadPullRequestLink(props: { pullRequests: ReadonlyArray<ThreadPullRequest> }) {
+export function ThreadPullRequestLink(props: {
+  pullRequests: ReadonlyArray<ThreadPullRequest>
+  onResult?: boolean
+}) {
   const current = currentPullRequest(props.pullRequests)
 
   if (current === undefined) return null
 
   const others = props.pullRequests.length - 1
+  const status = pullRequestStatus(current.state)
+
+  const icon =
+    props.onResult && Predicate.isTagged(current.state, "Open") ? GitPullRequest : status.icon
 
   return (
     <PullRequestLink
@@ -115,11 +123,13 @@ export function ThreadPullRequestLink(props: { pullRequests: ReadonlyArray<Threa
       pullRequest={current.ref}
       aria-label={`Open ${pullRequestLabel(current, others)}`}
       className={cn(
-        buttonVariants({ variant: "ghost", size: "sm" }),
+        buttonVariants(
+          props.onResult ? { variant: "outline", size: "xs" } : { variant: "ghost", size: "sm" },
+        ),
         "shrink-0 gap-1.5 tabular-nums",
       )}
     >
-      <PullRequestStatusIcon state={current.state} className="size-3.5" />
+      <StatusIcon status={{ ...status, icon }} className="size-3.5" />
       <PullRequestNumber name={`#${current.ref.number}`} others={others} />
     </PullRequestLink>
   )

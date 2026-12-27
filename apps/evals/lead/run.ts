@@ -104,6 +104,7 @@ const evalHash = hash(
     "cases.ts",
     "filingCases.ts",
     "learningCases.ts",
+    "bugCases.ts",
     "evidence.ts",
     "judge.ts",
     "runCase.ts",
@@ -225,7 +226,9 @@ const attempt = async (picked: Case, rep: number) => {
 
     if (wrongModel.length > 0) throw new Error(`The Lead ran on ${wrongModel.join(", ")}`)
 
-    const code = [...commonChecks(evidence, picked), ...(picked.checks?.(evidence) ?? [])]
+    const expected = picked.expected?.(evidence) ?? picked
+
+    const code = [...commonChecks(evidence, expected), ...(picked.checks?.(evidence) ?? [])]
 
     const judged =
       (real || lead === "mistakes") && picked.questions !== undefined
@@ -248,9 +251,9 @@ const attempt = async (picked: Case, rep: number) => {
         rep,
         grade: { pass: pass ? 1 : 0 },
         filing:
-          picked.filing === undefined
+          expected.filing === undefined
             ? undefined
-            : { expected: picked.filing, right: filedRight(evidence, picked) },
+            : { expected: expected.filing, right: filedRight(evidence, expected) },
         checks,
         model: trace?.models[0] ?? lead,
         usage: trace?.usage,

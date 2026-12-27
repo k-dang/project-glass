@@ -193,7 +193,15 @@ const fixture = Effect.fnUntraced(function* ({
     transcript: (threadId: string, arrived: (turns: ReadonlyArray<Turn>) => boolean) =>
       Effect.suspend(() => transcript(client, threadId, arrived)),
     send: (threadId: string, message: string) =>
-      Effect.suspend(() => client.SendMessage({ threadId, message, images: [], feedback: [] })),
+      Effect.suspend(() =>
+        client.SendMessage({
+          messageId: crypto.randomUUID(),
+          threadId,
+          message,
+          images: [],
+          feedback: [],
+        }),
+      ),
     restart: Effect.gen(function* () {
       client = (yield* server.restart).client
 

@@ -136,7 +136,7 @@ it.live("delivers open reviews and skips a resolved conflict after checks pass",
   }),
 )
 
-it.live("tells a Thread every check failing on its PR, though Glass logged only the first", () =>
+it.live("tells a Thread every check failing on its PR", () =>
   Effect.gen(function* () {
     const f = yield* watchedPullRequest
     fail(f.pullRequest, failed("lint"))
@@ -390,4 +390,42 @@ it.effect("follows from the moment asked, though an Event arrives before Glass s
 
     assert.strictEqual(followed?.deliveredThrough, before)
   }),
+)
+
+it.effect(
+  "following a Lead again waits for the reply to the newer message, keeping its cursor",
+  () =>
+    Effect.gen(function* () {
+      const { subscriptions } = yield* storeInAUsersTurn
+      const lead = ThreadSubject.make({ threadId: "lead" })
+
+      const followAt = (since: DateTime.Utc) =>
+        subscriptions.follow("global-chat", {
+          subject: lead,
+          kinds: ["ThreadFinished"],
+          note: "",
+          since,
+          untilReply: true,
+        })
+
+      const first = yield* DateTime.now
+      yield* followAt(first)
+      const [once] = yield* subscriptions.states("global-chat")
+      yield* TestClock.adjust("1 minute")
+      const second = yield* DateTime.now
+      yield* followAt(second)
+      yield* subscriptions.follow("global-chat", {
+        subject: ThreadSubject.make({ threadId: "worker" }),
+        kinds: ["ThreadFinished"],
+        note: "",
+        since: second,
+      })
+
+      const [again, worker] = yield* subscriptions.states("global-chat")
+
+      assert.deepStrictEqual(once?.replyAfter, first)
+      assert.deepStrictEqual(again?.replyAfter, second)
+      assert.strictEqual(again?.deliveredThrough, once?.deliveredThrough)
+      assert.strictEqual(worker?.replyAfter, null)
+    }),
 )

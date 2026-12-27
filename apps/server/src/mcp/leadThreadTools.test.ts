@@ -1,6 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
-import { AgentMessage, type Turn } from "@glass/contracts"
+import { AgentMessage, IssueDone, SandboxPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
+import { rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { demoSketch, readDemoImage } from "../../test/demoImages"
 import {
   calledBy,
   callsIn,
@@ -11,14 +14,15 @@ import {
   glassCall,
   holding,
   leadWithAThread,
+  sayingWhereIssueStands,
   settled,
 } from "../../test/threadsFixture"
 
-const steering = (threadId: string, message: string) =>
-  glassCall("send_thread_message", { threadId, message, steer: true })
+const steering = (threadId: string, message: string, images: ReadonlyArray<string> = []) =>
+  glassCall("send_thread_message", { threadId, message, images, steer: true })
 
-const messaging = (threadId: string, message: string) =>
-  glassCall("send_thread_message", { threadId, message })
+const messaging = (threadId: string, message: string, images: ReadonlyArray<string> = []) =>
+  glassCall("send_thread_message", { threadId, message, images })
 
 const stopping = (threadId: string) => glassCall("stop_thread", { threadId })
 
@@ -65,6 +69,18 @@ describe("A Lead redirecting the Threads it started", () => {
 
       assert.deepStrictEqual(started, done({ delivery: "started" }))
       assert.deepStrictEqual(summaryOf(turns[1]!), ["Greet in Spanish", "Done"])
+    }),
+  )
+
+  it.live("sees which of its Threads are Settled", () =>
+    Effect.gen(function* () {
+      const { fromLead } = yield* leadWithAThread()
+      const before = yield* fromLead(glassCall("list_started_work", {}))
+      yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
+      const after = yield* fromLead(glassCall("list_started_work", {}))
+
+      assert.include(before.text, '"settled":false')
+      assert.include(after.text, '"settled":true')
     }),
   )
 
@@ -198,4 +214,100 @@ describe("A Lead's pi Threads", () => {
         assert.equal(unasked.status, leadMode === "auto" ? "done" : "failed", unasked.text)
       }),
     )
+})
+
+const savedSketch = (f: Fixture) => {
+  const path = join(f.home, "sketch.png")
+  writeFileSync(path, readDemoImage("sketch"))
+
+  return path
+}
+
+const bypassing = { harness: "pi", permissionMode: "bypassPermissions" } as const
+
+describe("A Lead attaching images", () => {
+  it.live(
+    "puts them on a Sandbox Thread's task, a message and a Steer, and they outlive the file",
+    () =>
+      Effect.gen(function* () {
+        const { f, fromLead } = yield* leadWithAThread(bypassing)
+        const images = [savedSketch(f)]
+
+        const thread = createdBy(
+          yield* fromLead(
+            glassCall("create_thread", {
+              ...forIssue("Match this", 1),
+              place: SandboxPlace.make({ providerId: "fake" }),
+              images,
+            }),
+          ),
+        )
+
+        yield* f.transcript(thread.id, settled(1))
+
+        yield* fromLead(messaging(thread.id, "Look again", images))
+        yield* f.transcript(thread.id, settled(2))
+
+        yield* hold(f, thread.id, "work")
+
+        const steered = yield* fromLead(steering(thread.id, "Closer", images))
+
+        rmSync(images[0]!)
+        yield* f.release("work")
+        const turns = yield* f.transcript(thread.id, settled(3))
+
+        assert.deepStrictEqual(steered, done({ delivery: "steered" }))
+        assert.deepStrictEqual(
+          turns.map((turn) => turn.images),
+          [[demoSketch()], [demoSketch()], []],
+        )
+        assert.deepStrictEqual(
+          turns[2]!.parts.flatMap((part) =>
+            Predicate.isTagged(part, "Steer") ? [part.images] : [],
+          ),
+          [[demoSketch()]],
+        )
+      }),
+  )
+
+  it.live("sends nothing when an image can't be attached", () =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, thread } = yield* leadWithAThread(bypassing)
+      const images = [savedSketch(f), join(f.home, "missing.png")]
+
+      const sent = yield* fromLead(messaging(thread.id, "Look", images))
+
+      const created = yield* fromLead(
+        glassCall("create_thread", { ...forIssue("Match this", 1), images }),
+      )
+
+      const unread = refused(`Glass couldn't read ${images[1]}. Nothing was sent.`)
+
+      assert.deepStrictEqual([sent, created], [unread, unread])
+      assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
+      assert.sameMembers(
+        (yield* f.threads).map(({ id }) => id),
+        [lead.id, thread.id],
+      )
+    }),
+  )
+
+  it.live("is refused while it asks the user first, as is a Thread in a Sandbox", () =>
+    Effect.gen(function* () {
+      const { f, lead, thread } = yield* leadWithAThread({
+        harness: "pi",
+        permissionMode: "acceptEdits",
+      })
+
+      const call = { threadId: thread.id, message: "Look", images: [savedSketch(f)] }
+
+      const asking = yield* f.pastTheHost(lead.id, "send_thread_message", call)
+      const sandboxed = yield* f.startSandbox(glassCall("send_thread_message", call))
+      const [inSandbox] = callsIn(yield* f.transcript(sandboxed.id, callsSettled(1)))
+
+      assert.include(asking.text, "Only a Thread on auto or bypass can attach images")
+      assert.include(calledBy(inSandbox).text, "A Thread in a Sandbox can't attach images")
+      assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
+    }),
+  )
 })

@@ -3,6 +3,7 @@ import {
   type QueuedMessageStarted,
   ThreadError,
   type MessageInputWithContext,
+  type SendGlobalMessage,
   EndedGlobalChatSession,
   GlobalChatSessionNotFound,
   ModelChoice,
@@ -76,16 +77,16 @@ export class GlobalChat extends Context.Service<
     readonly model: Effect.Effect<ModelChoice>
     readonly changeModel: (choice: ModelChoice) => Effect.Effect<void, ThreadError>
     readonly transcript: Stream.Stream<TranscriptUpdate, ThreadError>
-    readonly send: (
-      input: MessageInputWithContext,
-    ) => Effect.Effect<void, RequestWaiting | ThreadError>
+    readonly send: (input: SendGlobalMessage) => Effect.Effect<void, RequestWaiting | ThreadError>
     readonly steer: (
       input: MessageInputWithContext,
     ) => Effect.Effect<void, RequestWaiting | ThreadError>
     readonly cancelQueued: (
       queuedId: string,
     ) => Effect.Effect<void, QueuedMessageStarted | ThreadError>
-    readonly sendQueued: (queuedId: string) => Effect.Effect<void, ThreadBusy | ThreadError>
+    readonly sendQueued: (
+      queuedId: string,
+    ) => Effect.Effect<void, ThreadBusy | RequestWaiting | ThreadError>
     readonly stop: Effect.Effect<void, ThreadError>
     readonly answer: (
       requestId: string,
@@ -193,6 +194,7 @@ export class GlobalChat extends Context.Service<
             ensureStarted: start(sessionId),
             settings: { ...choice, permissionMode: null },
             mandate: Effect.succeed(null),
+            runningBeside: Effect.succeed(null),
             setUp: () => Effect.succeed(null),
             prepareHost: host.client,
             connectedHost: host.running,
@@ -318,11 +320,14 @@ export class GlobalChat extends Context.Service<
         transcript: followSession(transcripts.watch),
         loadEarlier: (before) =>
           inSession((sessionId) => transcripts.loadEarlier(sessionId, before)),
-        send: (input) => inSession((sessionId) => turns.send(sessionId, input)).pipe(Effect.asVoid),
+        send: ({ messageId, ...sent }) =>
+          inSession((sessionId) => turns.send(sessionId, sent, undefined, messageId)).pipe(
+            Effect.asVoid,
+          ),
         steer: (input) => inThread((current) => turns.steer(current, input)).pipe(Effect.asVoid),
         cancelQueued: (queuedId) =>
           inSession((sessionId) => transcripts.cancelQueued(sessionId, queuedId)),
-        sendQueued: (queuedId) => inSession((sessionId) => turns.sendQueued(sessionId, queuedId)),
+        sendQueued: (queuedId) => inThread((current) => turns.sendQueued(current, queuedId)),
         stop: inThread(turns.stop),
         answer: (requestId, answer) =>
           inThread((current) => turns.answer(current, requestId, answer)),

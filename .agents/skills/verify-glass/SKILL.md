@@ -44,7 +44,7 @@ STEPS
 `run` stops at the first failed step and saves what the window showed. Prefer it to chaining commands with `;`, where later steps run against the wrong screen. In PowerShell, write the steps to a file and pass its path. Any step also works alone, as `node $V <step>`.
 
 - Target controls by accessible role and name from the snapshot. Avoid coordinates. `click`, `hover` and `type` act at once, so wait for a control that is still loading. After an RPC, wait for the resulting visible text, matching rendered capitalization, or for a control with `wait --role <role> --name <name>`.
-- For a [Browser pane](features/browser-pane.md), add `--pane` to `snapshot`, `click` or `type`. For a folder picker, follow [Linking a Local checkout](references/local-checkout.md).
+- For a [Browser pane](features/browser-pane.md), add `--pane` to `snapshot`, `click`, `type` or `wait`. For a folder picker, follow [Linking a Local checkout](references/local-checkout.md).
 - Capture each relevant state and inspect every screenshot. Check layout, copy and selected controls. Snapshots can omit radio and switch state.
 - Confirm side effects in the logs. Use `fake-github.log` for ordinary fake GitHub requests and `services.log` for demo services. Report synthetic results as such. They cannot establish live authentication or model quality.
 

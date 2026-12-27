@@ -22,7 +22,7 @@ In the everyday demo, the seeded pi Thread `Write up the rate limit plan` covers
 
 1. `node $V launch --demo`, doctor. Open Threads, then `click --role link --name "Write up the rate limit plan"`. `wait --text "Worked for"`, so the Turn has ended and its file paths are buttons, then `wait --text "Message box"`. Screenshot the Mermaid block and check it is drawn as a diagram: an undrawn block falls back to its source, which holds the same text.
 2. Click each file button and wait for what only it shows, then screenshot. The first three open the Artifact view, which `press --key Escape` closes; the rest open a File pane:
-   - `the plan`: `wait --text "pick an element"`.
+   - `the plan`: `wait --pane --text "Rate-limit the poller"`.
    - `chart.svg`: the chart, large.
    - `recording.webm`: a number counting down in a player reading `0:00 / 0:08`.
    - `notes.md`: `wait --text "Give each Connection a token bucket."`.
@@ -31,7 +31,7 @@ In the everyday demo, the seeded pi Thread `Write up the rate limit plan` covers
    - `poller.log`: `wait --text "File too large to show"`.
    - The inline image `Requests per minute`: screenshot the chart in the image viewer, then `press --key Escape`.
 3. Click `Open attachment 1`, which scrolls it into view. Screenshot: the image viewer.
-4. Click `Details`, or use the pinned details, and click `Highlights 5`. Check `Pinned` lists `The rate limit plan`, `The poller, limited` and `Secondary rate limits`, and `Files it wrote` lists `chart.svg` and `notes.md` without `plan.html` or `bucket.ts`. Click `notes.md`, then `Close notes.md`: the list is back with `notes.md` focused.
+4. Click `Details`, unless its card already shows, and click `Highlights 5`. Check `Pinned` lists `The rate limit plan`, `The poller, limited` and `Secondary rate limits`, and `Files it wrote` lists `chart.svg` and `notes.md` without `plan.html` or `bucket.ts`. Click `notes.md`, then `Close notes.md`: the list is back with `notes.md` focused.
 5. In the list named `Highlights` under the reply, click the card `The rate limit plan`. Check the Artifact view shows the page beside the chat, reads `1 of 3`, and steps to the video and `chart.svg` with `Next`. The other two cards aren't in it: `notes.md`, behind `1 more`, opens a File pane and `Secondary rate limits` your browser.
 
 ## Gotchas

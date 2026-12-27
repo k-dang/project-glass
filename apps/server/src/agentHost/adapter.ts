@@ -1,12 +1,12 @@
 import type { AgentCommand, AgentModels, HostAnswer, RequestNotWaiting } from "@glass/contracts"
 import type { Effect, Scope } from "effect"
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
-import type {
-  GlassToolsAccess,
+import {
+  type GlassToolsAccess,
   HostThreadError,
-  HostEvent,
-  ReviewBrief,
-  TurnSettings,
+  type HostEvent,
+  type ReviewBrief,
+  type TurnSettings,
 } from "./protocol"
 import type { WrittenSkills } from "./sentSkills"
 
@@ -26,7 +26,18 @@ export interface HarnessSession {
   ) => Effect.Effect<void, RequestNotWaiting | HostThreadError>
   readonly closed: Effect.Effect<void>
   readonly stopped: Effect.Effect<boolean>
+  readonly runningTurnMark: Effect.Effect<string | null>
 }
+
+export interface SessionCopy {
+  readonly thread: string
+  readonly runningTurnMark: Effect.Effect<string | null>
+  readonly instructions: string
+}
+
+export const nothingToCopy = new HostThreadError({
+  message: "The Thread has no agent session to copy yet, so its side chat can't start.",
+})
 
 export interface SessionStart {
   readonly folder: string
@@ -46,7 +57,11 @@ export interface HarnessAdapter {
     skills: ReadonlyArray<WrittenSkills>,
   ) => Effect.Effect<ReadonlyArray<AgentCommand>, HostThreadError>
   readonly start: (
-    options: SessionStart & { readonly tools: GlassToolsAccess; readonly instructions: string },
+    options: SessionStart & {
+      readonly tools: GlassToolsAccess
+      readonly instructions: string
+      readonly copy?: SessionCopy
+    },
   ) => StartedSession
   readonly startReview: (options: SessionStart & { readonly review: ReviewBrief }) => StartedSession
 }

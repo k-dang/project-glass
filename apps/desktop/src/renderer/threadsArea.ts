@@ -7,7 +7,6 @@ import {
   type AgentHarness,
   type AgentModels,
   type HarnessStatus,
-  type ThreadMessageInput,
   type ThreadPlace,
   type ThreadStart,
   workplaceOf,
@@ -65,7 +64,8 @@ import {
 } from "./backend"
 import { changeOrToast } from "./changeOrToast"
 import { problemOf } from "./problems"
-import { newThreadComposer, updateComposed } from "./composer"
+import { newThreadComposer, updateComposed, withAdded } from "./composer"
+import { showWhileSending, showWhileSendingQueued } from "./sentMessages"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
@@ -183,17 +183,17 @@ export const pullRequestsOfThreadAtom = Atom.make((get) => {
   return (threadId: string) => all?.get(threadId) ?? noPullRequests
 })
 
-export const transcriptOf = <E, R>(updates: Stream.Stream<TranscriptUpdate, E, R>) =>
+export const transcriptOf = <E, R>(
+  updates: Stream.Stream<TranscriptUpdate, E, R>,
+  shown: () => Transcript = () => emptyTranscript,
+) =>
   updates.pipe(
     Stream.groupedWithin(Number.POSITIVE_INFINITY, FRAME),
-    Stream.mapAccum(
-      (): Transcript => emptyTranscript,
-      (transcript, batch) => {
-        const next = batch.reduce(applyTranscriptUpdate, transcript)
+    Stream.mapAccum(shown, (transcript, batch) => {
+      const next = batch.reduce(applyTranscriptUpdate, transcript)
 
-        return [next, [next]] as const
-      },
-    ),
+      return [next, [next]] as const
+    }),
   )
 
 export type TranscriptResult = AsyncResult.AsyncResult<
@@ -220,7 +220,11 @@ export const cachedTranscriptStream = (
   cached: Atom.Writable<TranscriptResult, TranscriptResult>,
   watch: (backend: Backend["Service"]) => Stream.Stream<TranscriptUpdate, BackendError, Backend>,
 ): Atom.Atom<TranscriptResult> => {
-  const live = watchBackend((backend) => transcriptOf(watch(backend)))
+  const live = watchBackend((backend, get) =>
+    transcriptOf(watch(backend), () =>
+      Option.getOrElse(AsyncResult.value(get.once(cached)), () => emptyTranscript),
+    ),
+  )
 
   return Atom.transform(live, (get) => {
     get.mount(cached)
@@ -274,6 +278,14 @@ export const feedbackNotesAtom = Atom.family((threadId: string) =>
 
 export const writtenFeedbackAtom = Atom.family((_threadId: string) =>
   Atom.make<ReadonlyArray<FeedbackNote> | null>(null),
+)
+
+export const currentFeedbackAtom = Atom.family((threadId: string) =>
+  Atom.make((get): ReadonlyArray<FeedbackNote> => {
+    const listed = get(feedbackNotesAtom(threadId))
+
+    return get(writtenFeedbackAtom(threadId)) ?? (AsyncResult.isSuccess(listed) ? listed.value : [])
+  }),
 )
 
 export const noteEditorsAtom = Atom.family((_threadId: string) =>
@@ -571,7 +583,7 @@ export const answerRequestAtom = Atom.family((request: ThreadRequest) =>
   ),
 )
 
-const listedOnceCreated = <E>(
+export const listedOnceCreated = <E>(
   registry: AtomRegistry.AtomRegistry,
   create: Effect.Effect<Thread, E, Backend>,
 ) =>
@@ -637,15 +649,14 @@ export const createLead = (registry: AtomRegistry.AtomRegistry, input: NewLead) 
     Backend.use((backend) => backend.CreateLead(input)),
   )
 
-export const sendMessageAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn((sent: ThreadMessageInput) =>
-    Backend.use((backend) => backend.SendMessage({ threadId, ...sent })),
-  ),
-)
-
 export const steerAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn((sent: MessageInput) =>
-    Backend.use((backend) => backend.Steer({ threadId, ...sent })),
+  backendRuntime.fn((sent: MessageInput, get) =>
+    showWhileSending(
+      get.registry,
+      { composerKey: threadId, transcript: transcriptAtom(threadId) },
+      sent,
+      Backend.use((backend) => backend.Steer({ threadId, ...sent })),
+    ),
   ),
 )
 
@@ -680,8 +691,13 @@ export const cancelQueuedAtom = Atom.family((threadId: string) =>
 )
 
 export const sendQueuedAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn((queuedMessageId: string) =>
-    Backend.use((backend) => backend.SendQueuedMessage({ threadId, queuedMessageId })),
+  backendRuntime.fn((queuedMessageId: string, get) =>
+    showWhileSendingQueued(
+      get.registry,
+      { composerKey: threadId, transcript: transcriptAtom(threadId) },
+      queuedMessageId,
+      Backend.use((backend) => backend.SendQueuedMessage({ threadId, queuedMessageId })),
+    ),
   ),
 )
 
@@ -692,11 +708,10 @@ export function useStartThread() {
   return (add: string | ((written: string) => string | undefined), repository?: string) => {
     void updateComposed(registry, newThreadComposer, (composed) => {
       const text = Predicate.isString(add) ? add : add(composed.message)
-      const before = composed.message.trimEnd()
 
       return text === undefined
         ? composed
-        : { ...composed, message: before === "" ? `${text} ` : `${before} ${text} ` }
+        : { ...composed, message: withAdded(composed.message, text) }
     })
 
     void navigate({

@@ -215,9 +215,19 @@ Agent review's Revision, the user's own folder when it isn't a git repository, o
 Thread's agent does for them. Any Thread can create and message other Threads through Glass's
 tools, but never one that asks the user less than it does, and never itself; one in a Sandbox can
 reach only Threads in a Sandbox. A Thread it creates gets its own Permission mode, or the broadest
-its Agent harness offers that asks no less. The one exception is a Lead on auto, which starts and
-messages pi Threads on bypass. A Thread is not a Session, which is one stretch of the Global chat.
+its Agent harness offers that asks no less. There are two exceptions on auto: any Thread can start
+and message Threads in a Sandbox, which never ask, and a Lead can start and message pi Threads that
+are on bypass. A Thread is not a Session, which is one stretch of the Global chat.
 _Avoid_: Conversation, chat, bot, box
+
+**Side chat**:
+A second conversation with a Thread's agent, in a tab of that Thread's Side panel, for asking about the
+work without interrupting it. It starts from a copy of the Thread's conversation up to its last finished
+Turn, is told what a Turn still running has done so far, works in the same folder, and adds nothing to
+the Thread's own conversation. It isn't listed among Threads, has no Side chat, Report, Subscriptions
+or PRs of its own, and is removed with its Thread. While one waits on the user, its Thread shows as
+Waiting. Closing its tab keeps it, unless nothing was sent.
+_Avoid_: Fork, subthread, branch, side Thread
 
 **Thread's PR**:
 A PR the user's account opened since the Thread began, from any branch the Thread's folder has had
@@ -228,7 +238,8 @@ _Avoid_: Linked PR, agent PR
 **Standing**:
 What a Thread is doing now, one of five: Waiting on the user, Working on a Turn, Backgrounded (its
 Turn ended, and a background task still runs or has ended and is about to start a Turn), Idle, or
-Settled. All but Waiting and Working also say how its last Turn ended and whether that is unseen. A
+Settled. A Thread also counts as Waiting while a Side chat of its waits, and as Backgrounded while one
+works. All but Waiting and Working also say how its last Turn ended and whether that is unseen. A
 Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
 Threads list folds Working Threads, those still starting, and Backgrounded ones into a Working
 section, but not a Backgrounded one with an unseen Failed, Cut off or Interrupted ending; Leads and
@@ -283,16 +294,18 @@ _Avoid_: Scope, role, system prompt, instructions
 
 **Issue**:
 A piece of work a Lead has taken on, with a number, a title and a description in plain words. A
-follow-up to that work stays on the same Issue, and a request that needs no Thread gets no Issue.
+follow-up to that work stays on the same Issue until it is done, and a request that needs no Thread gets no Issue.
 Every Thread the Lead starts works on one of its Issues. An Issue keeps every PR those Threads have
 had, even after the Threads are removed. The Lead says where each Issue stands: in
-progress, needs the user with what for, or done. An Issue needs the user only for a decision or an answer.
+progress, needs the user with what for, or done. An Issue needs the user only for a decision or an answer,
+and goes back in progress as soon as the user answers it in Needs you or on its plan.
 One whose PR waits for reviews or a merge stays in progress.
 Once the Lead has checked that PR, it names the PR on the Issue as ready, at the head commit it checked.
 The PR is then ready for the user until a new commit, or until something else gets in its way.
 The Lead also says whether merging that PR finishes the Issue. If so, Glass marks the Issue done when that
 commit merges. Otherwise the Lead hears of the merge and decides what it means for the Issue.
-It is Glass's own record, not a GitHub issue.
+It is Glass's own record, not a GitHub issue. The Global chat and Threads read every Lead's Issues
+in `list_threads`.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
 **Plan**:
@@ -354,14 +367,15 @@ _Avoid_: My skills, user skills
 
 **Turn**:
 One message to a Thread and its agent's whole response, or work the agent starts on its own
-when background work reports back.
+when background work reports back. When the agent takes in a message while it answers background work,
+that reply is part of the message's Turn, set apart from the answer to the message.
 _Avoid_: Run, execution, exchange
 
 **Report**:
-A Thread's agent's own short statement of the work in its folder: what changed, the checks that
-matter and how it made them, with pictures it saved in its folder, and the gaps you might act on. It
-can end with a learning for the Lead that started the Thread. A Thread has at most one, replaced by
-the next and outdated once its branch moves on. The Thread shows it in a chip above its chat.
+A Thread's agent's own short statement of the work in its folder: a headline of what changed with up
+to three details, the checks that matter and how it made them, with pictures it saved in its folder,
+and the gaps you might act on. Its last detail can be a learning for the Lead that started the Thread. A
+Thread has at most one, replaced by the next and outdated once its branch moves on. The Thread shows it in a chip in its header.
 The Lead's chat shows it as a result card when the Thread finishes, its Issue's page lays the latest one out as steps for you to
 decide on, and the Lead's Home lists results you haven't said look good. It is kept on this device
 and never published. A
@@ -370,7 +384,8 @@ _Avoid_: Evidence, handover, summary
 
 **Agent status**:
 A short line about what a Thread's agent has going besides its Turn, such as a background
-subagent or command, which the user can stop from that line.
+subagent or command, which the user can stop from that line. Two or more of those fold into one line
+that counts and names them, and opens to show each.
 _Avoid_: Extension status, widget, banner
 
 **Artifact**:
@@ -400,7 +415,8 @@ _Avoid_: Pop-out, lightbox, modal, preview
 
 **Side panel**:
 The tabs beside a Thread, each holding one pane: its Changes, Highlights, a File pane, the Browser
-pane, a PR, or a Lead's work. Hiding it keeps its tabs. A New tab lists the panes to open.
+pane, a Side chat, a PR, or a Lead's work. Hiding it keeps its tabs. A New tab lists the panes to open,
+and the Side chats to open again.
 _Avoid_: Right panel, drawer, dock
 
 **File pane**:
@@ -417,11 +433,17 @@ and `localhost` in its Browser pane is its Sandbox, never this device.
 _Avoid_: Preview, webview, browser tab
 
 **Queued message**:
-A message sent while a Turn runs, waiting to start the next Turn.
+A message sent while a Turn runs, waiting to start the next Turn. The user can Steer it into the
+running Turn instead.
 
 **Mention**:
 A To-do or file the user points at from a message to a Thread by typing `@` and picking it.
 _Avoid_: Reference, attachment, tag, chip
+
+**Quote**:
+A passage of an agent's reply that the user cites from a message to a Thread, with an optional comment
+of their own.
+_Avoid_: Citation, Feedback note, reference
 
 **Command**:
 A skill, prompt template, or command the Agent harness runs when a message starts with `/` and its

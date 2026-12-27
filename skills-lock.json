@@ -1,24 +1,6 @@
 {
   "version": 2,
   "skills": {
-    "animate": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
-      "skillPath": "skills/animate/SKILL.md",
-      "computedHash": ""
-    },
-    "animation-performance": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
-      "skillPath": "skills/animation-performance/SKILL.md",
-      "computedHash": ""
-    },
-    "animation-vocabulary": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
-      "skillPath": "skills/animation-vocabulary/SKILL.md",
-      "computedHash": ""
-    },
     "break-ui": {
       "source": "emilkowalski/skill",
       "sourceType": "github",

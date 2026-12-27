@@ -1,9 +1,9 @@
 import { type Issue, NeedsYouIssue, NeedsYouThread } from "@glass/contracts"
-import { Match, Predicate, Schema } from "effect"
-import { Atom } from "effect/reactivity"
+import { Match, Option, Predicate, Schema } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
 import { needsYouItemsAtom } from "./needsYou"
-import { leadIssuesAtom } from "./threadsArea"
+import { leadIssuesAtom, threadsAtom } from "./threadsArea"
 
 export const pickedRequestAtom = Atom.family((_leadId: string) =>
   Atom.make<string | null>(null).pipe(Atom.keepAlive),
@@ -21,12 +21,23 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
   Atom.make((get) => {
     const items = get(needsYouItemsAtom)
 
+    const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => [])
+
     const requests = items
       .filter(Schema.is(NeedsYouThread))
-      .filter((item) => item.thread.startedBy === leadId)
-      .flatMap(({ thread, requests: parts }) =>
-        parts.map((part) => ({ key: `request-${thread.id}-${part.requestId}`, thread, part })),
-      )
+      .flatMap(({ thread, requests: parts }) => {
+        const { sideChat } = thread
+        const started = sideChat === null ? thread : threads.find(({ id }) => id === sideChat.of)
+
+        if (started?.startedBy !== leadId) return []
+
+        return parts.map((part) => ({
+          key: `request-${thread.id}-${part.requestId}`,
+          thread,
+          started,
+          part,
+        }))
+      })
 
     const asked = items
       .filter(Schema.is(NeedsYouIssue))
@@ -47,6 +58,10 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
   }),
 )
 
+export const hasLeadRequestsAtom = Atom.family((leadId: string) =>
+  Atom.map(leadRequestsAtom(leadId), ({ asks }) => asks.length > 0),
+)
+
 export type IssueGroup = "Needs you" | "Stalled" | "In progress" | "Done"
 
 export interface GroupedIssue {
@@ -61,7 +76,7 @@ export const groupedIssuesAtom = Atom.family((leadId: string) =>
 
     const progressAsk = (number: number) => {
       const asking = new Set(
-        requests.flatMap(({ thread }) => (thread.issue === number ? [thread.id] : [])),
+        requests.flatMap(({ started }) => (started.issue === number ? [started.id] : [])),
       ).size
 
       if (asking === 0) return null

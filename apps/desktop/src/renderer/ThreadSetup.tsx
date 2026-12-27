@@ -20,6 +20,7 @@ import {
   type SandboxProviderInfo,
   localPlace,
   workplaceOf,
+  isListed,
 } from "@glass/contracts"
 import { Exit, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -173,7 +174,7 @@ export function ThreadSetup(props: SetupProps & { resetKey?: number }) {
         providers={providers}
         followed={followed}
         newest={Option.getOrElse(AsyncResult.value(threads), () => []).find(
-          (thread) => !thread.forReview && workplaceOf(thread) !== null,
+          (thread) => isListed(thread) && workplaceOf(thread) !== null,
         )}
       />
     ))

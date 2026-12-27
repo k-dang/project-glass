@@ -2,7 +2,7 @@
 
 The Global chat's tools read and act on state owned by backend services (ADR 0001), while
 its Agent harness runs in the agent host (ADR 0007). So the backend serves the tools itself, over an
-MCP endpoint that Claude Code and pi both reach, with a credential of its own rather than the
+MCP endpoint that the Global chat's pi reaches with a credential of its own rather than the
 renderer's.
 
 Every other Thread working on a branch reaches Glass's tools through its agent host, on this
@@ -35,11 +35,23 @@ isn't a Lead.
 Glass decides which Thread a call comes from per connection, never from the host's word alone: a
 Sandbox's host can call only as its own Thread, and a Thread in a Sandbox can create and message
 only Threads in a Sandbox. It can still read local Threads' transcripts: the limit is on acting on
-this device, not on what a Sandbox may see. A call is delivered at most once, so one that loses its
-connection midway says it may or may not have happened rather than running twice.
+this device, not on what a Sandbox may see. That limit is why a Thread on auto can create and message
+Threads in a Sandbox, though agents there never ask: what they run stays off this device. They can
+still push with the user's GitHub login and cost money, so a Thread on default or accept edits,
+whose user wants to be asked before commands, can't. A call is delivered at most once, so one that
+loses its connection midway says it may or may not have happened rather than running twice.
+
+A Thread attaches images to a message it sends another Thread by naming files. The backend reads them
+and sends their bytes with the message, as it does the user's, so they reach a Sandbox and outlive the
+file. Since the backend reads without asking the user, only a Thread on this device on auto or bypass
+can name files. Glass refuses a network path, which would make Windows sign in to another machine as the
+user, and a file that is a link or has a second hard link, whose name doesn't say what it really is. It
+follows a linked folder on the way to a file, since an agent on auto or bypass could open that itself.
 
 ## Considered options
 
+- **Uploading an image, then sending its id**, as T3 Code does: it takes three calls, and pending
+  uploads that need an owner and a cleanup, to carry files Glass can already read.
 - **One Inbox for Glass's own requests too**: every request had a second copy beside the Thread, Lead
   or Global chat that asked, with its own reply box and its own way to clear it. The user answered
   where the work was, and the copies only had to be kept in step.

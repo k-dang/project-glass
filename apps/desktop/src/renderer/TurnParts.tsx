@@ -38,7 +38,7 @@ import {
   TraceTitle,
 } from "@/components/ui/trace"
 import { useWhenVisible } from "./useWhenVisible"
-import { plural } from "./plural"
+import { counted } from "./plural"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { PullRequestLink } from "./ThreadPullRequest"
 import { isLoopback } from "./browserAddress"
@@ -55,6 +55,7 @@ import {
 } from "./ThreadFiles"
 import { Visualization } from "./Visualization"
 import { PlanInChat, plannedIssueOf } from "./Plan"
+import { BackgroundReply } from "./BackgroundWorkEnded"
 import {
   BackgroundToolCalls,
   callStatus,
@@ -127,7 +128,22 @@ const nestParts = (parts: ReadonlyArray<TurnPart>): ReadonlyArray<NestedPart> =>
       return [{ part, index, nested: id !== null && byParent.has(id) ? under(id) : NOTHING_NESTED }]
     })
 
-  return under(null)
+  const items: Array<NestedPart> = []
+
+  for (const item of under(null)) {
+    const { part, index } = item
+
+    if (!Predicate.isTagged(part, "BackgroundReply")) {
+      items.push(item)
+      continue
+    }
+
+    const before = items.filter((other) => other.index < index - part.partCount).length
+
+    items.push({ ...item, nested: items.splice(before) })
+  }
+
+  return items
 }
 
 type GroupKind = "steps" | "subagents"
@@ -151,9 +167,6 @@ const groupParts = (
 
     return runs
   }, [])
-
-const counted = (count: number, noun: string, nouns?: string) =>
-  count === 0 ? null : plural(count, noun, nouns)
 
 const toolStatus = {
   running: { label: "Running", line: "running", standing: "running" },
@@ -251,28 +264,54 @@ export function TurnParts(props: {
 }) {
   const [streamingAtMount] = useState(props.streaming ?? false)
   const eagerMarkdown = props.eagerMarkdown === true || streamingAtMount
+
+  return (
+    <GroupedParts
+      items={nestParts(props.parts)}
+      streaming={streamingAtMount}
+      eagerMarkdown={eagerMarkdown}
+    />
+  )
+}
+
+function GroupedParts(props: {
+  items: ReadonlyArray<NestedPart>
+  streaming: boolean
+  eagerMarkdown: boolean
+}) {
   const kindOf = usePartKind()
 
-  return groupParts(nestParts(props.parts), kindOf).map((run) => {
+  return groupParts(props.items, kindOf).map((run) => {
     const [first, ...rest] = run.kind === null ? [run.item] : run.items
 
     if (run.kind === null || rest.length === 0)
       return (
         <PartView
           key={first.index}
-          streaming={streamingAtMount}
-          eagerMarkdown={eagerMarkdown}
+          streaming={props.streaming}
+          eagerMarkdown={props.eagerMarkdown}
           part={first.part}
           nested={first.nested}
         />
       )
 
-    return <PartGroup key={first.index} kind={run.kind} items={run.items} />
+    return (
+      <PartGroup
+        key={first.index}
+        kind={run.kind}
+        items={run.items}
+        eagerMarkdown={props.eagerMarkdown}
+      />
+    )
   })
 }
 
 const PartGroup = memo(
-  function PartGroup(props: { kind: GroupKind; items: ReadonlyArray<NestedPart> }) {
+  function PartGroup(props: {
+    kind: GroupKind
+    items: ReadonlyArray<NestedPart>
+    eagerMarkdown: boolean
+  }) {
     const group = partGroups[props.kind]
     const parts = props.items.map(({ part }) => part)
     const calls = use(BackgroundToolCalls)
@@ -294,14 +333,22 @@ const PartGroup = memo(
           </TraceCollapsibleTrigger>
           <TraceCollapsibleContent className="flex flex-col gap-2">
             {props.items.map(({ part, index, nested }) => (
-              <PartView key={index} part={part} nested={nested} />
+              <PartView
+                key={index}
+                part={part}
+                nested={nested}
+                eagerMarkdown={props.eagerMarkdown}
+              />
             ))}
           </TraceCollapsibleContent>
         </TraceCollapsible>
       </Trace>
     )
   },
-  (before, after) => before.kind === after.kind && sameNestedParts(before.items, after.items),
+  (before, after) =>
+    before.kind === after.kind &&
+    before.eagerMarkdown === after.eagerMarkdown &&
+    sameNestedParts(before.items, after.items),
 )
 
 function FencedCode(props: { code: string; language: string }) {
@@ -488,6 +535,7 @@ export function ThreadMarkdown(props: {
 function ToolCallPartView(props: {
   call: typeof ToolCallPart.Type
   nested: ReadonlyArray<NestedPart>
+  eagerMarkdown?: boolean
 }) {
   const { call } = props
   const toolCallView = useToolCallView()
@@ -528,7 +576,12 @@ function ToolCallPartView(props: {
           {props.nested.length > 0 && (
             <div className="flex flex-col gap-1 border-l pl-3">
               {props.nested.map(({ part, index, nested }) => (
-                <PartView key={index} part={part} nested={nested} />
+                <PartView
+                  key={index}
+                  part={part}
+                  nested={nested}
+                  eagerMarkdown={props.eagerMarkdown === true}
+                />
               ))}
             </div>
           )}
@@ -558,11 +611,13 @@ export const PartView = memo(
     return Match.value(props.part).pipe(
       Match.tagsExhaustive({
         Text: ({ text }) => (
-          <ThreadMarkdown
-            text={text}
-            streaming={props.streaming === true}
-            defer={props.eagerMarkdown !== true}
-          />
+          <div data-agent-reply>
+            <ThreadMarkdown
+              text={text}
+              streaming={props.streaming === true}
+              defer={props.eagerMarkdown !== true}
+            />
+          </div>
         ),
         Steer: ({ message, images, context }) => (
           <UserMessage
@@ -588,9 +643,24 @@ export const PartView = memo(
             </TraceCollapsible>
           </Trace>
         ),
-        ToolCall: (call) => <ToolCallPartView call={call} nested={props.nested} />,
+        ToolCall: (call) => (
+          <ToolCallPartView
+            call={call}
+            nested={props.nested}
+            eagerMarkdown={props.eagerMarkdown === true}
+          />
+        ),
         PermissionRequest: (request) => <RequestCard part={request} />,
         Question: (question) => <RequestCard part={question} />,
+        BackgroundReply: ({ work, failure }) => (
+          <BackgroundReply work={work} failure={failure}>
+            <GroupedParts
+              items={props.nested}
+              streaming={false}
+              eagerMarkdown={props.eagerMarkdown === true}
+            />
+          </BackgroundReply>
+        ),
       }),
     )
   },

@@ -284,6 +284,7 @@ const run = Effect.gen(function* () {
       id: started.id,
       issue: started.issue,
       repo: githubCheckoutOf(started)?.repository.repo ?? null,
+      settled: threadStandings.get(started.id) === "Settled",
     }))
 
   const snapshots: Array<Evidence["snapshots"][number]> = []
@@ -293,6 +294,7 @@ const run = Effect.gen(function* () {
 
     if (Predicate.isString(step)) {
       yield* client.SendMessage({
+        messageId: crypto.randomUUID(),
         threadId: thread.id,
         message: step,
         images: [],

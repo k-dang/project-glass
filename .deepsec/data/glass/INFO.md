@@ -51,7 +51,7 @@ Agent reviews intentionally get an unconfined shell (accepted risk), so don't re
 ## Known false-positives
 
 - `sql\`...${x}\`` from `effect/sql` is parameterised, including `sql.update`/`sql.in`; only
-  `sql.unsafe` (migrations only) interpolates raw text.
+  `sql.unsafe` (tests only) interpolates raw text.
 - `insecure-crypto` "weak cipher" hits on `DESC` in SQL `ORDER BY` clauses.
 - `missing-await` inside `Effect.gen`: effects are sequenced with `yield*`, not `await`.
 - `examples/fake-sandboxes`, `apps/server/test`, `*.test.ts`, recordings, and the

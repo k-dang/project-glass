@@ -51,11 +51,15 @@ export interface PickerSource {
 const textOf = (doc: ProseMirrorNode, from: number, to: number) =>
   doc.textBetween(from, to, "\n", CHIP).padEnd(to - from, "\n")
 
-const tiptapAdapter = (editor: Editor, menu: TriggerMenuController, clearMatch: () => void) => {
+const tiptapAdapter = (
+  editor: Editor,
+  menu: TriggerMenuController,
+  clearMatch: (match: TriggerMatch) => void,
+) => {
   let listed: { match: TriggerMatch; choices: ReadonlyArray<Choice> } | null = null
 
   const clearPending = () => {
-    if (listed && !menu.isOpen()) clearMatch()
+    if (listed && !menu.isOpen()) clearMatch(listed.match)
   }
 
   const adapter: TextEditorAdapter = {
@@ -205,14 +209,26 @@ function MountedPicker(props: PickerProps) {
   const resumeCommand = useRef(false)
 
   const { adapter, setChoices } = useMemo(
-    () => tiptapAdapter(editor, menu, () => setMatch(null)),
+    () =>
+      tiptapAdapter(editor, menu, (stale) =>
+        setMatch((current) => (current === stale ? null : current)),
+      ),
     [editor, menu, setMatch],
   )
 
-  const source = sources.find(({ trigger }) => trigger.char === match?.trigger)
-  const typed = match?.query.toLowerCase() ?? ""
-  const choices = source?.choices(typed).slice(0, MAX_COMPOSER_CHOICES) ?? []
-  const pending = source?.pending?.(typed)
+  const sourceFor = (candidate: TriggerMatch | null) =>
+    sources.find(({ trigger }) => trigger.char === candidate?.trigger)
+
+  const menuFor = (candidate: TriggerMatch | null) => {
+    const source = sourceFor(candidate)
+    const typed = candidate?.query.toLowerCase() ?? ""
+    const choices = source?.choices(typed).slice(0, MAX_COMPOSER_CHOICES) ?? []
+    const pending = source?.pending?.(typed)
+
+    return { source, typed, choices, pending, open: pending !== undefined || choices.length > 0 }
+  }
+
+  const { source, typed, choices, pending, open } = menuFor(match)
   const onQuery = source?.onQuery
 
   useLayoutEffect(() => setChoices(match, choices))
@@ -237,11 +253,13 @@ function MountedPicker(props: PickerProps) {
 
   const updateMatch = () => {
     const next = menu.getMatch()
-    const active = sources.find(({ trigger }) => trigger.char === next?.trigger)
+    const active = sourceFor(next)
 
     const valid = next && active?.opensAt(editor.state.doc, next.start) ? next : null
     resumeCommand.current = valid?.trigger === "/"
     setMatch(valid)
+
+    return valid
   }
 
   const triggers = sources.map(({ trigger }): TriggerDefinition => ({
@@ -256,9 +274,15 @@ function MountedPicker(props: PickerProps) {
       controller={menu}
       editor={adapter}
       triggers={triggers}
-      open={pending !== undefined || choices.length > 0}
-      onOpenChange={(open, { reason }) => {
-        if (open) return updateMatch()
+      open={open}
+      onOpenChange={(nextOpen, details) => {
+        if (nextOpen) {
+          if (!menuFor(updateMatch()).open) details.cancel()
+
+          return
+        }
+
+        const { reason } = details
 
         if (reason !== "outside-press" && reason !== "focus-out" && reason !== "window-blur") {
           resumeCommand.current = false

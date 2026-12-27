@@ -3,11 +3,13 @@ import {
   Issue,
   IssueInProgress,
   LoggedEvent,
+  PullRequestRef,
   Report,
   ReportWritten,
   TextPart,
   Thread,
   ThreadFinishedEvent,
+  ThreadPullRequest,
   ThreadSubject,
   TurnDone,
   Update,
@@ -15,6 +17,7 @@ import {
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
 import { beforeEach, expect, it } from "vite-plus/test"
+import { openWith } from "../../../server/test/openWith"
 import { threadFields, turnEvents } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {
@@ -55,6 +58,7 @@ const issue = new Issue({
 
 const report = new Report({
   changed: "Settings lists every Schedule with its next run.",
+  details: ["Paused Schedules show last."],
   checked: [{ claim: "The list shows three Schedules", how: "Opened Settings in the browser" }],
   unchecked: [{ claim: "Daylight saving time", why: "The fixture uses UTC." }],
   commit: "abc1234",
@@ -109,13 +113,13 @@ it("shows a finished Thread's result as a card in the Lead's chat, opening its I
   const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
 
   expect(card.getByText(report.changed)).toBeTruthy()
+  expect(card.getByText("Paused Schedules show last.")).toBeTruthy()
   expect(card.getByRole("link", { name: writer.name })).toBeTruthy()
   expect(card.getByRole("list", { name: "What the agent did" }).textContent).toBe(
-    "The list shows three Schedules · Opened Settings in the browserNot checked: Daylight saving time · The fixture uses UTC.Cover the gap",
+    "The list shows three Schedules · Opened Settings in the browserNot checked: Daylight saving time · The fixture uses UTC.",
   )
   expect(card.getAllByRole("button").map(({ textContent }) => textContent)).toEqual([
     "Issue 1",
-    "Cover the gap",
     "Looks good",
   ])
 
@@ -131,8 +135,33 @@ it("shows a finished Thread's result as a card in the Lead's chat, opening its I
   ).toEqual(["You asked", `${writer.name} changed`, "Checked", "Gap", "You decide"])
   expect(steps.getByText(issue.description)).toBeTruthy()
   expect(steps.getByText(report.changed)).toBeTruthy()
+  expect(steps.getByText("Paused Schedules show last.")).toBeTruthy()
   expect(steps.getByText("The fixture uses UTC.")).toBeTruthy()
   expect(page.getByRole("region", { name: "Threads" })).toBeTruthy()
+})
+
+it("names the PR on a result's card, and opens it beside the chat", async () => {
+  const pullRequest = new ThreadPullRequest({
+    threadId: writer.id,
+    ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 264 }),
+    url: "https://github.com/glass-demo/greeter/pull/264",
+    title: "List every Schedule",
+    state: openWith("passing"),
+  })
+
+  const { user } = mount(
+    { seed, handlers: { WatchThreadPullRequests: () => Stream.succeed([pullRequest]) } },
+    `/threads/${lead.id}`,
+  )
+
+  const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
+  const link = await card.findByRole("link", { name: "Open PR #264, checks passing" })
+  expect(link.textContent).toBe("#264")
+  expect(link.querySelector(".lucide-git-pull-request")).not.toBeNull()
+
+  await user.click(link)
+  expect(await screen.findByRole("tabpanel", { name: "#264" })).toBeTruthy()
+  expect(window.location.hash).toBe(`#/threads/${lead.id}`)
 })
 
 it("lists results to look at on the Lead's Home until the user says one looks good", async () => {
@@ -142,7 +171,9 @@ it("lists results to look at on the Lead's Home until the user says one looks go
   const results = within(await pane.findByRole("region", { name: "Results to look at" }))
 
   await user.click(
-    results.getByRole("button", { name: /agent\/schedule-list.*1 thing not checked · Issue 1/ }),
+    results.getByRole("button", {
+      name: /agent\/schedule-list.*1 not checked · Issue 1/,
+    }),
   )
 
   const steps = within(await pane.findByRole("list", { name: "Steps" }))
@@ -153,36 +184,16 @@ it("lists results to look at on the Lead's Home until the user says one looks go
   await waitFor(() => expect(chat.queryByRole("article")).toBeNull())
   expect(chat.getByText("Looked at")).toBeTruthy()
 
-  await user.click(pane.getByRole("button", { name: "Back to Issues" }))
-  await user.click(pane.getByRole("button", { name: "Back to Home" }))
+  await user.click(pane.getByRole("tab", { name: "Home" }))
   expect(pane.queryByRole("region", { name: "Results to look at" })).toBeNull()
 
   await user.click(chat.getByRole("button", { name: "Show result" }))
   expect(chat.getByRole("article", { name: `Result of ${writer.name}` })).toBeTruthy()
-})
 
-it("asks the Lead to cover the gaps a Report left", async () => {
-  const messages: string[] = []
-
-  const { user } = mount(
-    {
-      seed,
-      handlers: {
-        SendMessage: ({ threadId, message }) =>
-          Effect.sync(() => {
-            messages.push(`${threadId}: ${message}`)
-          }),
-      },
-    },
-    `/threads/${lead.id}`,
-  )
-
-  const card = within(await screen.findByRole("article", { name: `Result of ${writer.name}` }))
-  await user.click(card.getByRole("button", { name: "Cover the gap" }))
-  expect(await card.findByText("Asked the Lead to cover it")).toBeTruthy()
-  expect(messages).toEqual([
-    `${lead.id}: Cover the gaps ${writer.name} (Issue 1) left in its Report:\n- Daylight saving time: The fixture uses UTC.`,
-  ])
+  await user.click(chat.getByRole("button", { name: "Collapse result" }))
+  expect(chat.queryByRole("article")).toBeNull()
+  expect(chat.getByText("Looked at")).toBeTruthy()
+  expect(document.activeElement).toBe(chat.getByRole("button", { name: "Show result" }))
 })
 
 it("opens the Thread behind an Issue's result with its Highlights showing", async () => {
@@ -262,7 +273,7 @@ it("still shows the Report of a Thread that was removed", async () => {
   expect(update.getByText(`${writer.name} · finished`)).toBeTruthy()
 })
 
-it("keeps each of a Thread's results folded and asked about on its own", async () => {
+it("keeps each of a Thread's results folded on its own", async () => {
   const earlier = new Report({
     checked: report.checked,
     unchecked: report.unchecked,
@@ -284,16 +295,8 @@ it("keeps each of a Thread's results folded and asked about on its own", async (
       }),
     })
 
-  const sent: string[] = []
-
   const { user } = mount(
     {
-      handlers: {
-        SendMessage: ({ message }) =>
-          Effect.sync(() => {
-            sent.push(message)
-          }),
-      },
       seed: Effect.all([
         seedThreads([lead, writer]),
         seedIssues([issue]),
@@ -325,11 +328,6 @@ it("keeps each of a Thread's results folded and asked about on its own", async (
 
   const chat = within(await screen.findByRole("list", { name: "Update from Glass" }))
   const [first, second] = await chat.findAllByRole("article")
-  await user.click(within(first!).getByRole("button", { name: "Cover the gap" }))
-  await user.click(within(second!).getByRole("button", { name: "Cover the gap" }))
-  expect(chat.getAllByText("Asked the Lead to cover it")).toHaveLength(2)
-  expect(sent).toHaveLength(2)
-
   await user.click(within(second!).getByRole("button", { name: "Looks good" }))
   expect(chat.getAllByRole("article")).toEqual([first])
   await user.click(within(first!).getByRole("button", { name: "Looks good" }))

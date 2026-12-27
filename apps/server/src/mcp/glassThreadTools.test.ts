@@ -75,24 +75,37 @@ const decodeActivity = decodeStructured(
 )
 
 describe("Glass's Thread tools over MCP", () => {
-  it.live(
-    "uses the harness default for its listed model id and ignores a request to make a Lead",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* startGlass()
+  it.live("uses the harness default for its listed model id", () =>
+    Effect.gen(function* () {
+      const f = yield* startGlass()
 
-        const result = yield* f.call("create_thread", {
-          ...onThisDevice("Investigate"),
-          place: SandboxPlace.make({ providerId: "fake" }),
-          harness: "claude-code",
-          model: "default",
-          lead: { name: "Greeter" },
-        })
+      const result = yield* f.call("create_thread", {
+        ...onThisDevice("Investigate"),
+        place: SandboxPlace.make({ providerId: "fake" }),
+        harness: "claude-code",
+        model: "default",
+      })
 
-        const { thread } = decodeCreated(result)
-        assert.isNull(thread.model)
-        assert.isNull(thread.lead)
-      }),
+      const { thread } = decodeCreated(result)
+      assert.isNull(thread.model)
+    }),
+  )
+
+  it.live("refuses a call with an unknown argument, naming it, and does nothing", () =>
+    Effect.gen(function* () {
+      const f = yield* startGlass()
+
+      const result = yield* f.call("create_thread", {
+        ...onThisDevice("Investigate"),
+        place: SandboxPlace.make({ providerId: "fake" }),
+        harness: "claude-code",
+        lead: { name: "Greeter" },
+      })
+
+      assert.isTrue(result.isError)
+      assert.include(toolText(result), 'at ["lead"]')
+      assert.deepStrictEqual(yield* f.threads, [])
+    }),
   )
 
   it.live(
@@ -427,7 +440,7 @@ describe("Glass's Thread tools called by a Thread", () => {
       assert.equal(createdIn(local).permissionMode, "default")
       assert.deepStrictEqual(calledBy(inSandbox), {
         status: "failed",
-        text: "A Thread in a Sandbox would ask the user less than you do, so you can't create one there. Create it on this device instead, or ask the user to.",
+        text: "Only a Thread on auto or bypass can create one in a Sandbox, since agents there never ask the user. Create it on this device instead, or ask the user to.",
       })
       assert.equal(createdIn(pi).permissionMode, "default")
       assert.equal((yield* f.threads).length, 3)
@@ -466,6 +479,32 @@ describe("Glass's Thread tools called by a Thread", () => {
       }),
   )
 
+  it.live("lets an auto Thread create and message a Thread in a Sandbox", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+
+      const parent = yield* f.start(
+        glassCall("create_thread", {
+          ...onThisDevice("Investigate"),
+          harness: "claude-code",
+          place: SandboxPlace.make({ providerId: "fake" }),
+        }),
+        { harness: "claude-code", model: null, effort: null, permissionMode: "auto" },
+      )
+
+      const [created] = callsIn(yield* f.transcript(parent.id, callsSettled(1)))
+      const sandboxed = createdIn(created)
+      yield* f.send(
+        parent.id,
+        glassCall("send_thread_message", { threadId: sandboxed.id, message: "Go on" }),
+      )
+      const [, sent] = callsIn(yield* f.transcript(parent.id, callsSettled(2)))
+
+      assert.equal(sandboxed.permissionMode, "bypassPermissions")
+      assert.equal(calledBy(sent).status, "done", calledBy(sent).text)
+    }),
+  )
+
   it.live("refuses a message to itself", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
@@ -497,6 +536,7 @@ describe("Glass's Thread tools called by a Thread", () => {
       yield* f.transcript(thread.id, settled(1), relaunched)
 
       yield* relaunched.SendMessage({
+        messageId: crypto.randomUUID(),
         threadId: thread.id,
         message: glassCall("list_started_work", {}),
         images: [],

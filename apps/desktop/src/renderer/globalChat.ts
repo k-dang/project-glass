@@ -21,6 +21,7 @@ import {
 } from "./threadsArea"
 import { Backend, backendRuntime, backendRuntimeOf, watchBackend } from "./backend"
 import type { ThreadAtoms } from "./thread"
+import { showWhileSending, showWhileSendingQueued } from "./sentMessages"
 import { openWorkspaceAtom } from "./reviewsArea"
 
 export const globalChatOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
@@ -110,27 +111,50 @@ const globalCachedTranscriptAtom = Atom.make<TranscriptResult>(AsyncResult.initi
   Atom.setIdleTTL(TRANSCRIPT_IDLE_TTL),
 )
 
-export const globalChat: ThreadAtoms = {
+const sentToGlobalChat = {
   composerKey: "global-chat",
   transcript: cachedTranscriptStream(globalCachedTranscriptAtom, (backend) =>
     backend.WatchGlobalTranscript(),
   ),
+}
+
+export const globalChat: ThreadAtoms = {
+  ...sentToGlobalChat,
   cachedTranscript: globalCachedTranscriptAtom,
   loadEarlier: backendRuntime.fn((before: string) =>
     Backend.use((backend) => backend.LoadEarlierGlobalTurns({ before })),
   ),
-  send: backendRuntime.fn((sent: ThreadMessageInput, get) =>
-    Backend.use((backend) => backend.SendGlobalMessage(sending(sent, get))),
-  ),
-  steer: backendRuntime.fn((sent: MessageInput, get) =>
-    Backend.use((backend) => backend.SteerGlobal(sending(sent, get))),
-  ),
+  send: backendRuntime.fn((sent: ThreadMessageInput, get) => {
+    const input = { messageId: crypto.randomUUID(), ...sending(sent, get) }
+
+    return showWhileSending(
+      get.registry,
+      sentToGlobalChat,
+      input,
+      Backend.use((backend) => backend.SendGlobalMessage(input)),
+    )
+  }),
+  steer: backendRuntime.fn((sent: MessageInput, get) => {
+    const input = sending(sent, get)
+
+    return showWhileSending(
+      get.registry,
+      sentToGlobalChat,
+      input,
+      Backend.use((backend) => backend.SteerGlobal(input)),
+    )
+  }),
   stop: backendRuntime.fn(() => Backend.use((backend) => backend.StopGlobalTurn())),
   cancelQueued: backendRuntime.fn((queuedMessageId: string) =>
     Backend.use((backend) => backend.CancelGlobalQueuedMessage({ queuedMessageId })),
   ),
-  sendQueued: backendRuntime.fn((queuedMessageId: string) =>
-    Backend.use((backend) => backend.SendGlobalQueuedMessage({ queuedMessageId })),
+  sendQueued: backendRuntime.fn((queuedMessageId: string, get) =>
+    showWhileSendingQueued(
+      get.registry,
+      sentToGlobalChat,
+      queuedMessageId,
+      Backend.use((backend) => backend.SendGlobalQueuedMessage({ queuedMessageId })),
+    ),
   ),
   answer: Atom.family((requestId: string) =>
     backendRuntime.fn((answer: RequestAnswer) =>

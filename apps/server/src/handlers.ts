@@ -201,6 +201,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
           Effect.tap(() => status.merged(pullRequestId)),
           Effect.ensuring(lists.refreshSoon),
         ),
+      UpdatePullRequestDescription: ({ pullRequestId, previous, description }) =>
+        github.updateDescription(pullRequestId, previous, description),
       SetReviewThreadResolved: ({ reviewThreadId, resolved }) =>
         github.setReviewThreadResolved(reviewThreadId, resolved),
       SetReaction: ({ subjectId, reaction, reacted }) =>
@@ -260,6 +262,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ConfirmThreadCleanup: ({ threadId }) => threads.confirmThreadCleanup(threadId),
       WatchFailedRemovals: tracingValues(() => threads.watchFailedRemovals()),
       CreateLead: (input) => threads.createLead(input),
+      OpenSideChat: ({ threadId }) => threads.openSideChat(threadId),
+      CloseSideChat: ({ threadId }) => threads.closeSideChat(threadId),
       WatchIssues: tracingValues(() => issues.watch().pipe(issueChanges)),
       WatchThreadPullRequests: tracingValues(() =>
         threadPullRequests.watch().pipe(associationChanges),
@@ -297,8 +301,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         threads.changePermissionMode(threadId, permissionMode),
       AnswerRequest: ({ threadId, requestId, answer }) =>
         threads.answer(threadId, requestId, answer),
-      SendMessage: ({ threadId, message, images, feedback }) =>
-        threads.send(threadId, { message, images }, feedback).pipe(Effect.asVoid),
+      SendMessage: (input) => threads.reply(input),
+      AnswerIssue: (input) => threads.answerIssue(input),
       Steer: ({ threadId, message, images }) => threads.steer(threadId, { message, images }),
       CancelQueuedMessage: ({ threadId, queuedMessageId }) =>
         threads.cancelQueued(threadId, queuedMessageId),

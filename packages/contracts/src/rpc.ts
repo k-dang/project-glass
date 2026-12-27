@@ -32,6 +32,7 @@ import {
   LocalCheckout,
   MessageInput,
   MessageInputWithContext,
+  SendGlobalMessage,
   Lead,
   ModelChoice,
   MessageText,
@@ -43,6 +44,7 @@ import {
   RequestNotWaiting,
   RequestWaiting,
   SandboxProviderInfo,
+  AnswerIssueInput,
   SendThreadMessage,
   SentMessage,
   StartFreshRefused,
@@ -62,6 +64,7 @@ import {
   ReplyError,
 } from "./comment"
 import { CreateDraftError, Draft, UpdateDraftError } from "./draft"
+import { SavedDescription, UpdateDescriptionError } from "./description"
 import { EngineFeature, EngineSettings } from "./engine"
 import { FeedbackNote, LineNote } from "./feedbackNote"
 import { Note, NoteChanged, NoteRefused } from "./leadNote"
@@ -336,6 +339,15 @@ export class GlassRpcs extends RpcGroup.make(
     payload: { pullRequestId: Schema.String, revision: Revision, action: MergeAction },
     error: MergePullRequestError,
   }),
+  Rpc.make("UpdatePullRequestDescription", {
+    payload: {
+      pullRequestId: Schema.String,
+      previous: Schema.String,
+      description: Schema.String,
+    },
+    success: SavedDescription,
+    error: UpdateDescriptionError,
+  }),
   Rpc.make("ReplyToReviewThread", {
     payload: { reviewThreadId: Schema.String, body: Schema.NonEmptyString },
     success: PublishedComment,
@@ -598,8 +610,21 @@ export class GlassRpcs extends RpcGroup.make(
     success: Thread,
     error: Schema.Union([InvalidLocalCheckout, ThreadError]),
   }),
+  Rpc.make("OpenSideChat", {
+    payload: { threadId: Schema.String },
+    success: Thread,
+    error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
+  Rpc.make("CloseSideChat", {
+    payload: { threadId: Schema.String },
+    error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
   Rpc.make("SendMessage", {
     payload: SendThreadMessage,
+    error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),
+  }),
+  Rpc.make("AnswerIssue", {
+    payload: AnswerIssueInput,
     error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),
   }),
   Rpc.make("Steer", {
@@ -613,7 +638,7 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("SendQueuedMessage", {
     payload: { threadId: Schema.String, queuedMessageId: Schema.String },
-    error: Schema.Union([ThreadNotFound, ThreadBusy, ThreadError]),
+    error: Schema.Union([ThreadNotFound, ThreadBusy, RequestWaiting, ThreadError]),
   }),
   Rpc.make("StopTurn", {
     payload: { threadId: Schema.String },
@@ -719,7 +744,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("SendGlobalMessage", {
-    payload: MessageInputWithContext,
+    payload: SendGlobalMessage,
     error: Schema.Union([RequestWaiting, ThreadError]),
   }),
   Rpc.make("SteerGlobal", {
@@ -732,7 +757,7 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("SendGlobalQueuedMessage", {
     payload: { queuedMessageId: Schema.String },
-    error: Schema.Union([ThreadBusy, ThreadError]),
+    error: Schema.Union([ThreadBusy, RequestWaiting, ThreadError]),
   }),
   Rpc.make("StopGlobalTurn", { error: ThreadError }),
   Rpc.make("AnswerGlobalRequest", {

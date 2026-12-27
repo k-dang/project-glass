@@ -16,8 +16,9 @@ The backend stays in its `utilityProcess` (ADR 0001): Threads run off-machine, a
 
 Building Claude Code Threads confirmed the SDK over driving `claude` stream-json directly: the
 SDK is the stream-json control protocol, already written and kept in step with the CLI. Glass pins
-its version and asks for Claude Code's own system prompt and the user, project, and local settings
-sources, since the SDK otherwise starts `claude` without them.
+its version and asks for Claude Code's own system prompt. A Thread names no settings sources, so the
+SDK loads the user, project, and local settings as the CLI does; an Agent review's Thread asks for
+none.
 
 pi has no Permission requests of its own. The host gives pi an extension that holds every tool call
 until the host answers, so the host applies the Permission mode, a change takes effect without

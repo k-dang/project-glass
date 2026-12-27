@@ -38,6 +38,7 @@ export interface CanceledFrom {
 
 type StepOutcome =
   | { readonly type: "started" | "queued" | "busy" | "unchanged" }
+  | { readonly type: "steering"; readonly message: QueuedMessage }
   | { readonly type: "canceled"; readonly feedback: ReadonlyArray<FeedbackNote> }
   | ({ readonly type: "canceledFrom" } & CanceledFrom)
 
@@ -71,11 +72,18 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
           ? { outcome: { type: "started" }, writes: [startSent(message)] }
           : { outcome: { type: "queued" }, writes: [{ type: "enqueue", message }] },
       sendQueued: ({ queuedId }) => {
-        if (state.running !== null) return { outcome: { type: "busy" }, writes: [] }
-
         const chosen = state.queued.find(({ id }) => id === queuedId)
 
-        return chosen === undefined ? unchanged : startQueued(chosen)
+        if (chosen === undefined) return unchanged
+
+        if (state.running === null) return startQueued(chosen)
+
+        return chosen.feedback.length > 0
+          ? { outcome: { type: "busy" }, writes: [] }
+          : {
+              outcome: { type: "steering", message: chosen },
+              writes: [{ type: "dequeue", queuedId }],
+            }
       },
       cancelQueued: ({ queuedId }) => {
         const canceled = state.queued.find(({ id }) => id === queuedId)

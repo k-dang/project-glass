@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { ConnectionError } from "./connection"
 import { LineReviewThread, OutdatedReviewThread, ReactionGroup, TimelineItem } from "./comment"
+import type { SavedDescription } from "./description"
 import { Draft } from "./draft"
 import { MergeAction, MergeUnderWay } from "./merge"
 import { repositoryKey } from "./followedRepository"
@@ -74,15 +75,24 @@ export class PullRequest extends Schema.Class<PullRequest>("PullRequest")({
   author: Schema.String,
   baseBranch: Schema.String,
   headBranch: Schema.String,
+  description: Schema.String,
   descriptionHtml: Schema.String,
   descriptionReactions: Schema.Array(ReactionGroup),
   viewerIsAuthor: Schema.Boolean,
+  viewerCanUpdate: Schema.Boolean,
   ...PullRequestStatus.fields,
 }) {}
 
 export const withStatus = (pullRequest: PullRequest, status: PullRequestStatus) =>
   // oxlint-disable-next-line typescript/no-misused-spread -- PullRequest is its own fields plus PullRequestStatus's.
   new PullRequest({ ...pullRequest, ...status })
+
+export const withDescription = (
+  pullRequest: PullRequest,
+  { description, descriptionHtml }: SavedDescription,
+) =>
+  // oxlint-disable-next-line typescript/no-misused-spread -- PullRequest's own fields, two of them replaced.
+  new PullRequest({ ...pullRequest, description, descriptionHtml })
 
 export const ChangeType = Schema.Literals(["added", "modified", "deleted", "renamed"])
 

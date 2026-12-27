@@ -1,10 +1,22 @@
 import type { ToDo } from "./toDo"
 
-export type Mentioned =
+export interface Quote {
+  readonly threadId: string
+  // WARNING: This is the id of any Turn in the transcript row that holds the reply, not always of the Turn that wrote it.
+  readonly turnId: string
+  readonly before: string
+  readonly text: string
+  readonly after: string
+  readonly comment: string
+}
+
+export type Mention =
   | ({ readonly kind: "toDo" } & Pick<ToDo, "id" | "title">)
   | { readonly kind: "file"; readonly path: string }
 
-const MENTION = /\[([^[\]\n]+)\]\(glass:\/\/(to-do|file)\/([^\s()]+)\)/g
+export type Mentioned = Mention | ({ readonly kind: "quote" } & Quote)
+
+const MENTION = /\[([^[\]\n]+)\]\(glass:\/\/(to-do|file|quote)\/([^\s()]+)\)/g
 
 const linkSafe = (text: string, fallback: string) =>
   text.replaceAll(/[[\]\s]+/g, " ").trim() || fallback
@@ -18,7 +30,10 @@ const encodedSegment = (segment: string) =>
 export const fileMention = (path: string) =>
   `[${linkSafe(path, "File")}](glass://file/${path.split("/").map(encodedSegment).join("/")})`
 
-const decodedPath = (ref: string) => {
+const quoteMention = ({ threadId, turnId, before, text, after, comment }: Quote) =>
+  `[Quote](glass://quote/${[threadId, turnId, before, text, after, comment].map(encodedSegment).join("/")})`
+
+const decoded = (ref: string) => {
   try {
     return decodeURIComponent(ref)
   } catch {
@@ -26,12 +41,27 @@ const decodedPath = (ref: string) => {
   }
 }
 
+const quoteOf = (ref: string): Mentioned | undefined => {
+  const [threadId, turnId, before, text, after, comment] = ref.split("/").map(decoded)
+
+  return threadId === undefined ||
+    turnId === undefined ||
+    before === undefined ||
+    !text ||
+    after === undefined ||
+    comment === undefined
+    ? undefined
+    : { kind: "quote", threadId, turnId, before, text, after, comment }
+}
+
 const parsed = (kind: string, label: string, ref: string): Mentioned | undefined => {
   if (kind === "file") {
-    const path = decodedPath(ref)
+    const path = decoded(ref)
 
     return path === undefined ? undefined : { kind: "file", path }
   }
+
+  if (kind === "quote") return quoteOf(ref)
 
   return /^\d+$/.test(ref) ? { kind: "toDo", id: Number(ref), title: label } : undefined
 }
@@ -63,11 +93,27 @@ export const mapMentions = <A>(
   return pieces
 }
 
-export const mentionLink = (mentioned: Mentioned) =>
-  mentioned.kind === "toDo" ? toDoMention(mentioned) : fileMention(mentioned.path)
+export const mentionLink = (mentioned: Mentioned) => {
+  if (mentioned.kind === "quote") return quoteMention(mentioned)
+
+  return mentioned.kind === "toDo" ? toDoMention(mentioned) : fileMention(mentioned.path)
+}
 
 export const replaceMentions = (text: string, write: (mentioned: Mentioned) => string) =>
   mapMentions(text, { text: (piece) => piece, mention: write }).join("")
+
+export const pointedAt = (mentioned: Mention) =>
+  mentioned.kind === "toDo"
+    ? `To-do ${mentioned.id} ("${mentioned.title}")`
+    : `the file \`${mentioned.path}\``
+
+export const quoteInWords = ({ text, comment }: Quote) =>
+  comment === "" ? `“${text}”` : `“${text}” (comment: ${comment})`
+
+export const plainMessage = (message: string) =>
+  replaceMentions(message, (mentioned) =>
+    mentioned.kind === "quote" ? quoteInWords(mentioned) : pointedAt(mentioned),
+  )
 
 export const mentionsIn = (text: string): ReadonlyArray<Mentioned> =>
   mapMentions<Mentioned | null>(text, {

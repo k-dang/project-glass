@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "no
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { Cdp, cdpJson } from "./cdp.ts"
-import { rendererMemory, startSampler } from "./memory.ts"
+import { Metrics, rendererMemory, startSampler } from "./memory.ts"
 import { listenerPid } from "./processes.ts"
 import { percent, shown, table } from "./table.ts"
 import { readWindow, spansSize } from "./trace.ts"
@@ -14,7 +14,7 @@ const root = join(import.meta.dirname, "..", "..", "..", "..")
 const helper = join(import.meta.dirname, "glass-verify.ts")
 const RENDERER_URL = "glass://app/index.html"
 
-export const DEFAULT_SCALE = "threads=500,turns=40,files=150"
+export const DEFAULT_SCALE = "threads=500,turns=40,files=150,heavy=2"
 const SETTLE_MS = 2000
 const QUIET_MS = 2000
 const READY_TIMEOUT_MS = 60_000
@@ -60,6 +60,12 @@ const memory: Measurement = () => async ({ page, cdpPort }) => {
   }
 }
 
+const mainThreadMs = async (page: Cdp) => {
+  await page.send("Performance.enable", Schema.Struct({}))
+  const { metrics } = await page.send("Performance.getMetrics", Metrics)
+  return metrics.find(({ name }) => name === "TaskDuration")!.value * 1000
+}
+
 const MEASUREMENTS: ReadonlyArray<Measurement> = [spans, memory]
 
 // Startup's spans depend on which background refreshes land in its window, so it measures memory only.
@@ -86,6 +92,15 @@ const rail = (area: string) => `nav a[aria-label="${area}"]`
 const THREAD_LINK = 'nav[aria-label="Threads list"] a[href*="#/threads/"]'
 const WIDE_PR = "Wide change across"
 
+// Threads stay mounted when hidden, so only the shown one's transcript counts.
+const openHeavy = (thread: number): Step => ({
+  selector: `a[aria-label="heavy/transcript-${thread}"]`,
+  ready: someWith(
+    'section[aria-label="Transcript"]:not([inert] *)',
+    `heavy/transcript-${thread}, step`,
+  ),
+})
+
 const STARTUP_READY = `(document.body?.textContent ?? "").includes("Reply to the review thread")`
 
 const toThreads: Step = {
@@ -106,6 +121,8 @@ const WORKLOADS: ReadonlyArray<Workload> = [
       },
     ],
   },
+  { name: "open-heavy-thread", steps: [toThreads, openHeavy(1)] },
+  { name: "switch-thread", steps: [toThreads, openHeavy(1), openHeavy(2), openHeavy(1)] },
   {
     name: "pr-changes",
     steps: [
@@ -133,15 +150,19 @@ const WORKLOADS: ReadonlyArray<Workload> = [
   },
 ]
 
-// Resolves once the renderer has gone QUIET_MS without a long task.
-const quietScript = `new Promise((resolve) => {
+// Resolves once the renderer has gone `quietMs` without a long task.
+const quietScript = (quietMs: number) => `new Promise((resolve) => {
   const started = performance.now()
   let last = started
-  new PerformanceObserver(() => {
+  const observer = new PerformanceObserver(() => {
     last = performance.now()
-  }).observe({ type: "longtask" })
-  const check = () =>
-    performance.now() - last >= ${QUIET_MS} ? resolve(performance.now() - started) : setTimeout(check, 100)
+  })
+  observer.observe({ type: "longtask" })
+  const check = () => {
+    if (performance.now() - last < ${quietMs}) return setTimeout(check, 100)
+    observer.disconnect()
+    resolve(performance.now() - started)
+  }
   check()
 })`
 
@@ -209,7 +230,15 @@ const runWorkload = async (
   const last = steps.at(-1)!
   try {
     for (const step of setup) await runStep(window.page, step, false)
-    const { numbers } = await measure(spansFile, measurements, async () => ({
+    // A view can keep rendering after its marker shows, and that work must not count toward the next click.
+    if (setup.length > 0)
+      await window.page.evaluate(quietScript(500), Schema.Number, READY_TIMEOUT_MS)
+    // Read before the click and after the settle, so work that follows the first frame counts too.
+    const before = await mainThreadMs(window.page)
+    const busy: Measurement = () => async ({ page }) => ({
+      mainThreadMs: (await mainThreadMs(page)) - before,
+    })
+    const { numbers } = await measure(spansFile, [busy, ...measurements], async () => ({
       window,
       timing: { readyMs: await runStep(window.page, last, true) },
     }))
@@ -375,8 +404,8 @@ const scaleEntries = (spec: string) =>
 
 const withDefaults = (given: string | undefined) => {
   const merged = new Map([...scaleEntries(DEFAULT_SCALE), ...scaleEntries(given ?? "")])
-  for (const key of ["threads", "files"]) {
-    if (/=\s*0*$/.test(merged.get(key) ?? "")) throw new Error(`--scale needs ${key} above 0 for the workloads`)
+  for (const [key, least] of [["threads", 1], ["files", 1], ["heavy", 2]] as const) {
+    if (Number(merged.get(key)?.split("=")[1]) < least) throw new Error(`--scale needs ${key} of at least ${least} for the workloads`)
   }
   return [...merged.values()].join(",")
 }
@@ -404,7 +433,7 @@ export const openBaseline = async (options: {
   }
 
   const settleAndWarmUp = async (window: GlassWindow) => {
-    await window.page.evaluate(quietScript, Schema.Number, READY_TIMEOUT_MS)
+    await window.page.evaluate(quietScript(QUIET_MS), Schema.Number, READY_TIMEOUT_MS)
     // A view's first visits in a renderer load its code and data and run slower, so unmeasured rounds go first.
     for (const workload of WORKLOADS) await warmUp(window, workload)
     // The last one measures and drops its numbers, so every kept round follows the same settles and garbage collections.

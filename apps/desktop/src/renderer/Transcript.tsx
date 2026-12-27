@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
-  type BackgroundWork,
   type SetupRun,
   startedOnItsOwn,
   type Turn,
@@ -9,17 +8,17 @@ import {
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, DateTime, Equivalence, Match, Predicate } from "effect"
+import { CircleCheck, CirclePause, CircleStop, CircleX, LoaderCircle, Unplug } from "lucide-react"
 import {
-  Bot,
-  CircleCheck,
-  CirclePause,
-  CircleStop,
-  CircleX,
-  LoaderCircle,
-  SquareTerminal,
-  Unplug,
-} from "lucide-react"
-import { memo, type ReactNode, use, useCallback, useMemo } from "react"
+  memo,
+  type ReactNode,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { Message, MessageContent, MessageGroup } from "@/components/ui/message"
 import {
@@ -29,6 +28,7 @@ import {
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
+  useMessageScroller,
 } from "@/components/ui/message-scroller"
 import {
   Trace,
@@ -56,6 +56,7 @@ import {
   LeadName,
   LeadReply,
   BackgroundUpdates,
+  type Row,
   transcriptRows,
 } from "./LeadUpdates"
 import { TurnHighlights } from "./HighlightCards"
@@ -63,8 +64,40 @@ import { UpdateMessage, subjectText } from "./UpdateMessage"
 import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
 import { type RailTurn, TurnRail } from "./TurnRail"
+import { FailedLine } from "./FailedLine"
 import { firstLine } from "./firstLine"
+import { readableText } from "./Mentions"
+import { QuoteReveal, soughtQuoteAtom } from "./quoteSource"
+import { RevealsHidden } from "@/components/ui/collapsible"
+import { useThreadAtoms } from "./thread"
+import { BackgroundWorkEndedLines, backgroundWorkText } from "./BackgroundWorkEnded"
 import { SetupLine } from "./SetupLine"
+import { backendReachableAtom } from "./backend"
+import { type JustSent, placeJustSent } from "./sentMessages"
+
+const FIRST_ROWS = 3
+
+const FEW_ROWS = 10
+
+const useHasPainted = (ready: boolean) => {
+  const [painted, setPainted] = useState(false)
+
+  useEffect(() => {
+    if (!ready) return undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setPainted(true))
+    })
+
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
+  }, [ready])
+
+  return painted
+}
 
 export function Transcript(props: {
   turns: ReadonlyArray<Turn>
@@ -75,8 +108,8 @@ export function Transcript(props: {
   above?: ReactNode
   lead?: LeadThread | null
   narrow?: boolean
+  justSent?: ReadonlyArray<JustSent>
 }) {
-  const chains = useMemo(() => chainsOf(props.turns), [props.turns])
   const background = use(InBackground)
   const backgroundCallsAtom = use(BackgroundToolCalls)
 
@@ -85,7 +118,19 @@ export function Transcript(props: {
   )
 
   const isShown = useIsShown()
+  const sent = placeJustSent(props.justSent ?? [], props.turns.at(-1)?.ended === null)
+  const sentTurn = sent.turn
+  const chains = chainsOf(sentTurn === undefined ? props.turns : [...props.turns, sentTurn])
   const rows = transcriptRows(chains, props.lead, backgroundCalls, isShown)
+  const sought = useAtomValue(soughtQuoteAtom(useThreadAtoms().composerKey))
+
+  const hasPainted = useHasPainted(rows.length > 0)
+  const showsAll = hasPainted || rows.length <= FEW_ROWS || sought !== null
+
+  const soughtRow =
+    sought && rows.find((row) => turnsOf(row).some(({ id }) => id === sought.turnId))
+
+  const section = useRef<HTMLElement>(null)
   const before = props.turns[0]?.id
   const { onShowEarlier } = props
 
@@ -110,64 +155,82 @@ export function Transcript(props: {
 
   return (
     <MessageScrollerProvider autoScroll scrollEdgeThreshold={24} scrollMargin={16}>
-      <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
+      <ScrollToSent sent={sent.steers.at(-1) ?? sentTurn} />
+      {sought !== null && props.turns.length > 0 && !background && (
+        <QuoteReveal
+          quote={sought}
+          transcript={section}
+          rowId={soughtRow ? turnsOf(soughtRow)[0].id : null}
+          canLoadMore={props.earlierTurns > 0}
+          onShowEarlier={showEarlier}
+        />
+      )}
+      <section ref={section} aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport
             className={cn(
-              "scroll-pb-[var(--composer-inset,0px)] pt-4 pb-[calc(1rem+var(--composer-inset,0px))]",
+              "flex scroll-pb-[var(--composer-inset,0px)] pt-4 pb-[calc(1rem+var(--composer-inset,0px))]",
               props.narrow ? "px-3.5" : "px-9",
             )}
           >
-            <MessageScrollerContent className={cn(threadColumn, "w-full")}>
-              {props.above}
-              {props.earlierTurns > 0 && (
+            <MessageScrollerContent
+              className={cn(threadColumn, "w-full min-w-0", !showsAll && "justify-end")}
+            >
+              {showsAll && props.above}
+              {showsAll && props.earlierTurns > 0 && (
                 <div className="text-center">
                   <Button ref={showEarlierWhenSeen} variant="ghost" size="sm" onClick={showEarlier}>
                     Show earlier Turns
                   </Button>
                 </div>
               )}
-              {rows.map((row) => {
+              {(showsAll ? rows : rows.slice(-FIRST_ROWS)).map((row) => {
                 const latest = row === rows.at(-1)
-
-                if ("chain" in row)
-                  return (
-                    <TurnChain
-                      key={row.chain[0].id}
-                      lead={props.lead ?? null}
-                      turns={row.chain}
-                      latest={latest}
-                      status={latest ? props.status : null}
-                      setup={
-                        row.chain.some(({ id }) => id === props.setup?.turnId)
-                          ? (props.setup ?? null)
-                          : null
-                      }
-                    />
-                  )
-                const id = "reply" in row ? row.reply.id : row.background[0].id
+                const { id } = turnsOf(row)[0]
 
                 return (
-                  <MessageScrollerItem
-                    key={id}
-                    messageId={id}
-                    scrollAnchor={false}
-                    exactHeight={latest}
-                  >
-                    {"reply" in row ? (
-                      <LeadReply turn={row.reply} lead={row.lead} />
+                  <RevealsHidden key={id} value={row === soughtRow}>
+                    {"chain" in row ? (
+                      <TurnChain
+                        lead={props.lead ?? null}
+                        turns={row.chain}
+                        latest={latest}
+                        justSent={row.chain[0] === sentTurn}
+                        status={latest ? props.status : null}
+                        setup={
+                          row.chain.some((turn) => turn.id === props.setup?.turnId)
+                            ? (props.setup ?? null)
+                            : null
+                        }
+                      />
                     ) : (
-                      <BackgroundUpdates leadId={row.lead.id} turns={row.background} />
+                      <MessageScrollerItem messageId={id} scrollAnchor={false} exactHeight={latest}>
+                        {"reply" in row ? (
+                          <LeadReply turn={row.reply} lead={row.lead} />
+                        ) : (
+                          <BackgroundUpdates leadId={row.lead.id} turns={row.background} />
+                        )}
+                        <TurnHighlights turnIds={turnsOf(row).map((turn) => turn.id)} />
+                      </MessageScrollerItem>
                     )}
-                    <TurnHighlights
-                      turnIds={"reply" in row ? [id] : row.background.map((turn) => turn.id)}
-                    />
-                  </MessageScrollerItem>
+                  </RevealsHidden>
                 )
               })}
+              {sent.steers.map((steer) => (
+                <UserMessage
+                  key={steer.id}
+                  label="Waiting for the agent"
+                  message={steer.message}
+                  images={steer.images}
+                  waiting
+                />
+              ))}
             </MessageScrollerContent>
+            <div className="clear-of-details w-(--details-room) shrink-0" />
           </MessageScrollerViewport>
-          <MessageScrollerButton className="mb-[var(--composer-inset,0px)]" />
+          <div className="clear-of-details pointer-events-none absolute inset-y-0 right-(--details-room) left-0 *:data-[active=true]:pointer-events-auto">
+            <MessageScrollerButton className="mb-[var(--composer-inset,0px)]" />
+          </div>
           {!props.narrow && (rows.length > 1 || props.earlierTurns > 0) && !background && (
             <TranscriptRail
               rows={rows}
@@ -182,30 +245,36 @@ export function Transcript(props: {
   )
 }
 
-const backgroundKindText: Record<BackgroundWork["kind"], string> = {
-  subagent: "Subagent",
-  command: "Command",
+const turnsOf = (row: Row) => {
+  if ("chain" in row) return row.chain
+
+  return "reply" in row ? ([row.reply] as const) : row.background
 }
 
-const backgroundOutcomeText: Record<BackgroundWork["outcome"], string> = {
-  completed: "finished",
-  failed: "failed",
-  stopped: "was stopped",
+function ScrollToSent(props: { sent: Turn | undefined }) {
+  const { scrollToEnd } = useMessageScroller()
+  const newest = useRef(0)
+  const sentAt = props.sent === undefined ? 0 : DateTime.toEpochMillis(props.sent.sentAt)
+
+  useLayoutEffect(() => {
+    if (sentAt <= newest.current) return
+
+    newest.current = sentAt
+    scrollToEnd()
+  }, [sentAt, scrollToEnd])
+
+  return null
 }
 
-const backgroundWorkText = ({ kind, description, outcome }: BackgroundWork) =>
-  `${backgroundKindText[kind]} ${description} ${backgroundOutcomeText[outcome]}`
+function LatestEnding(props: { ending: Ending; justSent: boolean }) {
+  const online = useAtomValue(backendReachableAtom)
 
-function BackgroundWorkEndedLines(props: { work: ReadonlyArray<BackgroundWork> }) {
   return (
-    <Trace>
-      {props.work.map((work, index) => (
-        <TraceLine key={index} status={work.outcome === "failed" ? "error" : undefined}>
-          <TraceIcon>{work.kind === "subagent" ? <Bot /> : <SquareTerminal />}</TraceIcon>
-          <TraceTitle className="whitespace-normal">{backgroundWorkText(work)}</TraceTitle>
-        </TraceLine>
-      ))}
-    </Trace>
+    (online || !props.justSent) && (
+      <Trace>
+        <TurnEnding ending={props.ending} />
+      </Trace>
+    )
   )
 }
 
@@ -237,15 +306,25 @@ const chainsOf = (turns: ReadonlyArray<Turn>) =>
   turns.reduce<Array<Chain>>((chains, turn) => {
     const last = chains.at(-1)
 
-    if (last !== undefined && startedOnItsOwn(turn)) chains[chains.length - 1] = [...last, turn]
+    if (last !== undefined && turn.feedback.length === 0 && startedOnItsOwn(turn))
+      chains[chains.length - 1] = [...last, turn]
     else chains.push([turn])
 
     return chains
   }, [])
 
+const backgroundReplyParts = ({ parts }: Turn) =>
+  parts.flatMap((part, end) =>
+    Predicate.isTagged(part, "BackgroundReply") ? parts.slice(end - part.partCount, end + 1) : [],
+  )
+
 const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
+  const inBackgroundReply = new Set(turns.flatMap(backgroundReplyParts))
+
   const isStep = (part: TurnPart) =>
-    Predicate.isTagged(part, "Thinking") || (Predicate.isTagged(part, "ToolCall") && !isShown(part))
+    !inBackgroundReply.has(part) &&
+    (Predicate.isTagged(part, "Thinking") ||
+      (Predicate.isTagged(part, "ToolCall") && !isShown(part)))
 
   if (!turns.some(({ parts }) => parts.some(isStep))) return null
 
@@ -253,7 +332,7 @@ const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
   const lastStep = last.parts.findLastIndex(isStep)
 
   const inReply = (turn: Turn, part: TurnPart, index: number) =>
-    isShown(part) || (turn === last && index > lastStep)
+    isShown(part) || inBackgroundReply.has(part) || (turn === last && index > lastStep)
 
   return {
     work: turns.map((turn) => ({
@@ -265,9 +344,13 @@ const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
 }
 
 const messageLabel = (turn: Turn) => {
-  const line = firstLine(turn.message)
+  const line = firstLine(readableText(turn.message))
 
-  return line !== "" ? line : turn.images.length > 0 ? "Image" : "Continued on its own"
+  if (line !== "") return line
+
+  if (turn.images.length > 0) return "Image"
+
+  return turn.feedback.length > 0 ? "Feedback notes" : "Continued on its own"
 }
 
 const turnLabel = (turn: Turn) =>
@@ -299,7 +382,7 @@ const replyOf = (parts: ReadonlyArray<TurnPart>) => {
 }
 
 const railTurnsOf = (
-  rows: ReturnType<typeof transcriptRows>,
+  rows: ReadonlyArray<Row>,
   status: string | null,
   backgroundCalls: ReadonlySet<string>,
 ) =>
@@ -342,7 +425,7 @@ const railTurnsOf = (
   })
 
 function TranscriptRail(props: {
-  rows: ReturnType<typeof transcriptRows>
+  rows: ReadonlyArray<Row>
   status: string | null
   earlierTurns: number
   onShowEarlier: () => void
@@ -394,6 +477,7 @@ const TurnChain = memo(
     turns: Chain
     lead: LeadThread | null
     latest: boolean
+    justSent: boolean
     status: string | null
     setup: SetupRun | null
   }) {
@@ -438,11 +522,7 @@ const TurnChain = memo(
                       latest={props.latest}
                     />
                   ))}
-                  {!settingUp && (
-                    <Trace>
-                      <TurnEnding ending={ending} />
-                    </Trace>
-                  )}
+                  {!settingUp && <LatestEnding ending={ending} justSent={props.justSent} />}
                 </>
               ) : (
                 <>
@@ -484,6 +564,7 @@ const TurnChain = memo(
   (before, after) =>
     before.lead === after.lead &&
     before.latest === after.latest &&
+    before.justSent === after.justSent &&
     before.status === after.status &&
     before.setup === after.setup &&
     sameTurns(before.turns, after.turns),
@@ -544,10 +625,7 @@ function TurnEnding(props: { ending: Ending }) {
   const { icon, status } = endingLooks[ending.look]
 
   return ending.look === "Failed" ? (
-    <TraceLine status="error" role="alert" className="items-start">
-      <TraceIcon className="mt-0.5">{icon}</TraceIcon>
-      <span className="min-w-0 whitespace-normal">{ending.title}</span>
-    </TraceLine>
+    <FailedLine>{ending.title}</FailedLine>
   ) : (
     <TraceLine status={status}>
       <TraceIcon>{icon}</TraceIcon>

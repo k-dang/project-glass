@@ -18,7 +18,6 @@ import {
   cachedTranscriptAtom,
   cancelQueuedAtom,
   saveUnsent,
-  sendMessageAtom,
   sendQueuedAtom,
   steerAtom,
   loadEarlierTurnsAtom,
@@ -26,6 +25,7 @@ import {
   transcriptAtom,
   unsentMessageAtom,
 } from "./threadsArea"
+import { sendMessageAtom } from "./outbox"
 import type { BackendError } from "./backend"
 import type { PersistedComposer } from "./composer"
 

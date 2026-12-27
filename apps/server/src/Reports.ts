@@ -155,6 +155,11 @@ export class Reports extends Context.Service<
             message: "A review Thread writes no Report: it reviews a PR and changes no files.",
           })
 
+        if (thread != null && thread.sideChat !== null)
+          return yield* new ReportRefused({
+            message: "A side chat writes no Report. Its Thread writes one about the work.",
+          })
+
         if (thread?.checkout === null)
           return yield* new ReportRefused({
             message: "You work in no repository, so you have no changes to report.",

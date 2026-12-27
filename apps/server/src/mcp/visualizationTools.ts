@@ -12,12 +12,12 @@ const ShowVisualization = Tool.make(SHOW_VISUALIZATION_TOOL, {
   description: `Shows a finished HTML page, such as a chart, table, or mockup, inline in your Thread above your reply. Pass exactly one of html or path. Use it when a picture answers better than text, such as data with a trend or comparison, or when the user asks to see something. For a diagram, write a Mermaid code block in your reply instead; Glass draws it. Don't describe or restate the page in your reply. ${PAGE_GUIDE}`,
   parameters: Schema.Struct({
     title: VisualizationTitle.annotate({ description: "A short name for the page." }),
-    html: Schema.optional(
+    html: Schema.optionalKey(
       Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_INLINE_CHARS)).annotate({
         description: "The page's HTML, starting with <!doctype html>.",
       }),
     ),
-    path: Schema.optional(
+    path: Schema.optionalKey(
       Schema.String.check(Schema.isMinLength(1)).annotate({
         description:
           "An .html file in your Thread's folder. Glass shows the file as it is now; call again after you change it.",

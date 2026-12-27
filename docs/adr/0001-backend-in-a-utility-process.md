@@ -12,6 +12,12 @@ window rather than hiding it, which frees the renderer's memory. Unsent messages
 types, but a half-written answer to a Question is lost, as it is on quit. Quitting still stops the
 backend, and `pnpm dev` quits with its window.
 
+One exception to backend storage is an ordinary Thread reply awaiting acceptance. The renderer
+commits it to IndexedDB scoped to the Glass home before clearing the composer, so closing a window
+during a disconnect preserves the intent to send. The next window retries with the same message ID.
+The backend records that ID alongside the Turn or Queued message and remembers it even after a
+cancellation. Steer stays live because replay could redirect a different Turn.
+
 The `glass` command is a second owner client. It connects to the running backend over the same
 typed RPCs as the renderer. Commands use the current Glass session, including its GitHub login,
 linked checkouts and live Threads. Starting a second backend would give the same saved work two
@@ -32,7 +38,9 @@ owners. The CLI therefore asks the user to open Glass when it cannot connect.
 The windows outlive a backend crash, but `main` now supervises a second process and restarts it with
 a new secret, on the same port while that port is free, and the renderer holds one RPC socket that
 can die under it, so every call runs through a runtime that retries and asks `main` for the current
-secret each time it reconnects. `main` appends structured backend diagnostics to the log file (ADR 0014).
+secret each time it reconnects. `main` restarts a backend that stops after half a second, then one
+second, then two, and gives up when the run after those stops too; a run that lasted a minute starts the count
+over. `main` appends structured backend diagnostics to the log file (ADR 0014).
 
 `main` and the backend talk over the `utilityProcess` message channel, which no other process can
 reach. The backend sends diagnostics and its readiness signal over that channel. `main` never probes

@@ -36,6 +36,7 @@ import {
   MessageContext,
   EarlierTurns,
   type MessageWithContext,
+  plainMessage,
   TurnPart,
   TurnStarted,
   type Update,
@@ -425,6 +426,7 @@ export class Transcripts extends Context.Service<
       threadId: string,
       input: MessageWithContext,
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
+      messageId?: string,
     ) => Effect.Effect<MessageDelivery, ThreadError>
     readonly cancelQueued: (
       threadId: string,
@@ -435,10 +437,14 @@ export class Transcripts extends Context.Service<
       threadId: string,
       sender: string,
     ) => Effect.Effect<CanceledFrom, ThreadError>
-    readonly startQueued: (
+    readonly sendQueued: (
       threadId: string,
       queuedId: string,
-    ) => Effect.Effect<void, ThreadBusy | ThreadError>
+    ) => Effect.Effect<QueuedMessage | null, ThreadBusy | ThreadError>
+    readonly returnSteer: (
+      threadId: string,
+      steer: MessageWithContext,
+    ) => Effect.Effect<void, ThreadError>
     readonly subscribeStarted: Effect.Effect<Stream.Stream<StartedTurn>, never, Scope.Scope>
     readonly subscribeEnded: Effect.Effect<Stream.Stream<string>, never, Scope.Scope>
     readonly subscribeMaybeIdle: Effect.Effect<Stream.Stream<string>, never, Scope.Scope>
@@ -1610,7 +1616,7 @@ export class Transcripts extends Context.Service<
           stored("read a running Turn")(
             sql`SELECT message FROM thread_turn WHERE thread_id = ${threadId} AND ended IS NULL`.pipe(
               Effect.flatMap(decodeMessages),
-              Effect.map(([turn]) => turn?.message ?? null),
+              Effect.map(([turn]) => (turn === undefined ? null : plainMessage(turn.message))),
             ),
           ),
         startedByMessage: (threadId, turnId) =>
@@ -1723,12 +1729,32 @@ export class Transcripts extends Context.Service<
               }),
             ),
           ),
-        startOrQueue: (threadId, sent, feedback = Effect.succeed([])) =>
+        startOrQueue: (threadId, sent, feedback = Effect.succeed([]), messageId) =>
           stored("send a message")(
             changeWith(
               threadId,
               Effect.gen(function* () {
-                const message = { ...sent, feedback: yield* feedback, id: randomUUID() }
+                if (messageId !== undefined) {
+                  yield* writing(
+                    sql`INSERT INTO thread_receipt (thread_id,message_id) VALUES (${threadId},${messageId})`,
+                  )
+
+                  const [unsent] = yield* sql<{
+                    readonly message: string
+                  }>`SELECT message FROM thread_unsent_message WHERE thread_id = ${threadId}`
+
+                  if (unsent?.message.trim() === sent.message)
+                    yield* writing(
+                      sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId} AND images = ${encodeImages(sent.images)}`,
+                    )
+                }
+
+                const message = {
+                  ...sent,
+                  feedback: yield* feedback,
+                  id: messageId ?? randomUUID(),
+                }
+
                 const { outcome, updates } = yield* step(threadId, { type: "send", message })
 
                 return [outcome.type === "started" ? "started" : "queued", updates] as const
@@ -1775,15 +1801,27 @@ export class Transcripts extends Context.Service<
               ),
             ),
           ),
-        startQueued: (threadId, queuedId) =>
-          stored("start a Queued message")(
-            change(
+        sendQueued: (threadId, queuedId) =>
+          stored("send a Queued message")(
+            changeWith(
               threadId,
               Effect.flatMap(
                 step(threadId, { type: "sendQueued", queuedId }),
                 ({ outcome, updates }) =>
-                  outcome.type === "busy" ? Effect.fail(new ThreadBusy()) : Effect.succeed(updates),
+                  outcome.type === "busy"
+                    ? Effect.fail(new ThreadBusy())
+                    : Effect.succeed([
+                        outcome.type === "steering" ? outcome.message : null,
+                        updates,
+                      ] as const),
               ),
+            ),
+          ),
+        returnSteer: (threadId, steer) =>
+          stored("queue a Steer again")(
+            change(
+              threadId,
+              execute(threadId, [{ type: "prepend", messages: queuedAgain([steer]) }]),
             ),
           ),
         subscribeStarted: Effect.all([PubSub.subscribe(published), PubSub.subscribe(redelivered)], {
@@ -1916,6 +1954,7 @@ export class Transcripts extends Context.Service<
                   WHERE turn_id IN (SELECT id FROM thread_turn WHERE thread_id = ${threadId})
                 `
                 yield* sql`DELETE FROM thread_turn WHERE thread_id = ${threadId}`
+                yield* sql`DELETE FROM thread_receipt WHERE thread_id = ${threadId}`
                 yield* sql`DELETE FROM thread_queued_message WHERE thread_id = ${threadId}`
                 yield* sql`DELETE FROM visualization WHERE thread_id = ${threadId}`
                 yield* sql`DELETE FROM worktree_setup WHERE thread_id = ${threadId}`

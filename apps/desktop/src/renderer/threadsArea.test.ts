@@ -4,6 +4,7 @@ import {
   LocalFolder,
   LocalRepository,
   StatusChanged,
+  TextPart,
   TranscriptSnapshot,
   StandingSettled,
   StandingWorking,
@@ -13,11 +14,11 @@ import {
   threadChanges,
   threadLists,
 } from "@glass/contracts"
-import { Deferred, Effect, Exit, Option, Predicate, Stream } from "effect"
+import { DateTime, Deferred, Effect, Exit, Option, Predicate, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { eventually } from "../../test/eventually"
 import { backendReachableAtom } from "./backend"
-import { expect, it, vi } from "vite-plus/test"
+import { expect, it, onTestFinished, vi } from "vite-plus/test"
 import { standingOf, threadFields } from "../../test/thread"
 import { testRegistry } from "../../test/testBackend"
 import { toast } from "@/components/ui/toast"
@@ -165,6 +166,63 @@ it("counts a Thread as starting until its standing is known", async () => {
   Deferred.doneUnsafe(slowStanding, Exit.void)
   await starting
   expect(startingIds()).toEqual([])
+})
+
+it("keeps the objects of Turns and parts that didn't change when a transcript is watched again", async () => {
+  const sentAt = DateTime.makeUnsafe("2026-12-26T12:00:00Z")
+
+  const turn = (id: string, ...texts: ReadonlyArray<string>) => ({
+    id,
+    message: "Go on",
+    images: [],
+    context: null,
+    feedback: [],
+    sentAt: DateTime.makeUnsafe(DateTime.toEpochMillis(sentAt)),
+    ended: null,
+    parts: texts.map((text) => TextPart.make({ text })),
+  })
+
+  const snapshot = (...turns: ReadonlyArray<ReturnType<typeof turn>>) =>
+    TranscriptSnapshot.make({ turns, queued: [], status: null })
+
+  let closed = 0
+
+  const snapshots = [
+    snapshot(turn("a", "Done"), turn("b", "First", "Sec")),
+    snapshot(turn("a", "Done"), turn("b", "First", "Second")),
+  ]
+
+  const registry = testRegistry({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(snapshots.shift()!).pipe(
+          Stream.concat(Stream.never),
+          Stream.ensuring(
+            Effect.sync(() => {
+              closed++
+            }),
+          ),
+        ),
+    },
+  })
+
+  const turns = () =>
+    Option.getOrUndefined(AsyncResult.value(registry.get(cachedTranscriptAtom("task"))))?.turns
+
+  onTestFinished(registry.mount(cachedTranscriptAtom("task")))
+  const leave = registry.mount(transcriptAtom("task"))
+  await eventually(() => expect(turns()).toHaveLength(2))
+  const before = turns()!
+
+  leave()
+  await eventually(() => expect(closed).toBe(1))
+  onTestFinished(registry.mount(transcriptAtom("task")))
+  await eventually(() => expect(turns()?.[1]?.parts[1]).toEqual(TextPart.make({ text: "Second" })))
+
+  const after = turns()!
+  expect(after[0]).toBe(before[0])
+  expect(after[1]).not.toBe(before[1])
+  expect(after[1]?.parts[0]).toBe(before[1]?.parts[0])
 })
 
 it("keeps the open Thread visible until its subscriptions reconnect with fresh data", async () => {

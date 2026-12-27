@@ -22,6 +22,13 @@ const SCENARIOS: ReadonlyArray<Scenario> = [
   { name: "open-thread.readyMs", from: "built", metric: "open-thread.readyMs", judged: true },
   // WARNING: This lasts one or two display frames, so a single frame moves it past any threshold.
   { name: "pr-changes.readyMs", from: "built", metric: "pr-changes.readyMs", judged: false },
+  {
+    name: "open-heavy-thread.readyMs",
+    from: "built",
+    metric: "open-heavy-thread.readyMs",
+    judged: false,
+  },
+  { name: "switch-thread.readyMs", from: "built", metric: "switch-thread.readyMs", judged: false },
   { name: "dev warm.readyMs", from: "dev", metric: "warm.readyMs", judged: true },
 ]
 

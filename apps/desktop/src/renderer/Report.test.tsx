@@ -42,11 +42,15 @@ const reported = (
   ),
 })
 
-const greetingReport = (unchecked: Report["unchecked"]) =>
+const greetingReport = (
+  unchecked: Report["unchecked"],
+  details: NonNullable<Report["details"]> = [],
+) =>
   new Report({
     changed: "The greeting names the user.",
     checked: [{ claim: "It greets Ada by name.", how: "Ran the greeter." }],
     unchecked,
+    details,
     commit: "a1b2c3d4e5",
     writtenAt: ago({ minutes: 3 }),
   })
@@ -65,8 +69,10 @@ it("leads a failed Thread's Report with what changed, then what it did not check
     greetingReport([{ claim: "Names with accents.", why: "No test data has one." }]),
   )
 
+  expect(screen.getByRole("button", { name: "Report: 1 not checked · Outdated" })).toBeTruthy()
+
   const heading = report.getByRole("heading")
-  expect(heading.textContent).toBe("1 thing not checked")
+  expect(heading.textContent).toBe("1 not checked")
   expect(
     report.getByText("The greeting names the user.").compareDocumentPosition(heading) &
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -76,6 +82,12 @@ it("leads a failed Thread's Report with what changed, then what it did not check
     "Names with accents.No test data has one.",
   )
   expect(report.getByText(/^Report at/).textContent).toBe("Report at a1b2c3d · 3m")
+})
+
+it("lists a Report's details under what changed", async () => {
+  const report = await reportOf("a1b2c3d4e5", greetingReport([], ["The page title does too."]))
+
+  expect(report.getByRole("list", { name: "Details" }).textContent).toBe("The page title does too.")
 })
 
 it("folds away what the agent checked until you open it", async () => {

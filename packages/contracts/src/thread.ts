@@ -190,6 +190,11 @@ export const ThreadCheckout = Schema.Struct({
 
 export type ThreadCheckout = typeof ThreadCheckout.Type
 
+export const SideChat = Schema.Struct({
+  of: Schema.String,
+  used: Schema.Boolean,
+})
+
 export class Thread extends Schema.Class<Thread>("Thread")({
   id: Schema.String,
   name: Schema.String,
@@ -208,7 +213,11 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   lead: Schema.NullOr(Lead).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   startedBy: Schema.NullOr(Schema.String).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   issue: Schema.NullOr(Schema.Int).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
+  sideChat: Schema.NullOr(SideChat).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
 }) {}
+
+export const isListed = ({ forReview, sideChat }: Pick<Thread, "forReview" | "sideChat">) =>
+  !forReview && sideChat === null
 
 export const ThreadsListed = Schema.TaggedStruct("Listed", { threads: Schema.Array(Thread) })
 
@@ -355,6 +364,9 @@ export type BackgroundWork = typeof BackgroundWork.Type
 export const BackgroundTask = Schema.Struct({
   taskId: Schema.String,
   kind: BackgroundWork.fields.kind,
+  agentType: Schema.optionalKey(
+    Schema.String.annotate({ description: "A subagent's type, such as Explore." }),
+  ),
   description: Schema.String,
   toolCallId: Schema.NullOr(Schema.String),
   startedAt: Schema.DateTimeUtcFromString,
@@ -401,11 +413,6 @@ export const TurnMessage = Schema.Struct({
 
 export type TurnMessage = typeof TurnMessage.Type
 
-export const startedOnItsOwn = ({ message, images, context }: TurnMessage) =>
-  context === null
-    ? message === "" && images.length === 0
-    : Predicate.isTagged(context, "BackgroundWorkEnded")
-
 export const withContextOf = <Context extends TurnContext>({
   message,
   images,
@@ -418,6 +425,16 @@ const AcceptedMessage = Schema.Struct({
 })
 
 type AcceptedMessage = typeof AcceptedMessage.Type
+
+export const startedOnItsOwn = ({
+  message,
+  images,
+  feedback,
+  context,
+}: TurnMessage & Pick<AcceptedMessage, "feedback">) =>
+  context === null
+    ? message === "" && images.length === 0 && feedback.length === 0
+    : Predicate.isTagged(context, "BackgroundWorkEnded")
 
 export const TextPart = Schema.TaggedStruct("Text", { text: Schema.String })
 
@@ -467,6 +484,18 @@ export const QuestionPart = Schema.TaggedStruct("Question", {
 
 export const SteerPart = Schema.TaggedStruct("Steer", MessageWithContext.fields)
 
+export const BackgroundReplyPart = Schema.TaggedStruct("BackgroundReply", {
+  partCount: Schema.Int,
+  work: Schema.Array(BackgroundWork),
+  failure: Schema.NullOr(Schema.String),
+}).annotate({
+  description:
+    "Ends what the agent wrote about finished background work before it took in this Turn's message: the partCount parts right before this one are that reply.",
+})
+
+export const backgroundReplyText = ({ failure }: typeof BackgroundReplyPart.Type) =>
+  `(Above: the reply to finished background work${failure === null ? "" : `, which failed: ${failure}`}. Below: the answer to the message.)`
+
 export const TurnPart = Schema.Union([
   TextPart,
   ThinkingPart,
@@ -474,6 +503,7 @@ export const TurnPart = Schema.Union([
   SteerPart,
   PermissionRequestPart,
   QuestionPart,
+  BackgroundReplyPart,
 ])
 
 export type TurnPart = typeof TurnPart.Type
@@ -808,6 +838,37 @@ export const applyThreadEvent = (
     }),
   )
 
+const samePart = Schema.toEquivalence(TurnPart)
+
+const sameTurn = Schema.toEquivalence(Turn)
+
+const keptTurns = (
+  before: ReadonlyArray<Turn>,
+  turns: ReadonlyArray<Turn>,
+): ReadonlyArray<Turn> => {
+  const byId = new Map(before.map((turn) => [turn.id, turn]))
+
+  const kept = turns.map((turn) => {
+    const old = byId.get(turn.id)
+
+    if (old === undefined) return turn
+
+    const parts = turn.parts.map((part, index) => {
+      const oldPart = old.parts[index]
+
+      return oldPart !== undefined && samePart(oldPart, part) ? oldPart : part
+    })
+
+    const next = { ...turn, parts }
+
+    return sameTurn(old, next) ? old : next
+  })
+
+  return kept.length === before.length && kept.every((turn, index) => turn === before[index])
+    ? before
+    : kept
+}
+
 export const applyTranscriptUpdate = (
   transcript: Transcript,
   update: TranscriptUpdate,
@@ -816,7 +877,7 @@ export const applyTranscriptUpdate = (
     Match.tag(
       "Snapshot",
       ({ turns, earlierTurns, queued, status, setup, agentStatuses, backgroundTasks }) => ({
-        turns,
+        turns: keptTurns(transcript.turns, turns),
         earlierTurns,
         queued,
         status,
@@ -857,6 +918,15 @@ export const MessageInputWithContext = Schema.Struct({
 
 export type MessageInputWithContext = typeof MessageInputWithContext.Type
 
+const MessageId = Schema.String.check(Schema.isUUID())
+
+export const SendGlobalMessage = Schema.Struct({
+  messageId: MessageId,
+  ...MessageInputWithContext.fields,
+})
+
+export type SendGlobalMessage = typeof SendGlobalMessage.Type
+
 const hasContent = Schema.makeFilter(
   ({ message, feedback }: { readonly message: string; readonly feedback: ReadonlyArray<string> }) =>
     message !== "" || feedback.length > 0 || "Write a message or attach Feedback notes",
@@ -869,11 +939,20 @@ const threadMessageFields = {
 }
 
 export const SendThreadMessage = Schema.Struct({
+  messageId: MessageId,
   threadId: Schema.String,
   ...threadMessageFields,
 }).check(hasContent)
 
-export type ThreadMessageInput = Omit<typeof SendThreadMessage.Type, "threadId">
+export const AnswerIssueInput = Schema.Struct({
+  leadId: Schema.String,
+  number: Schema.Int,
+  askedAt: Schema.DateTimeUtcFromString,
+  messageId: Schema.String.check(Schema.isUUID()),
+  message: MessageText,
+})
+
+export type ThreadMessageInput = Omit<typeof SendThreadMessage.Type, "threadId" | "messageId">
 
 export const nothingUnsent: SentMessage = { message: "", images: [] }
 

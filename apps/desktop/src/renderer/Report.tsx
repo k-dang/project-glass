@@ -11,15 +11,14 @@ import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { ChevronRight, CircleCheck, CircleDashed, FileQuestion } from "lucide-react"
 import { type ReactNode, useState } from "react"
+import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Age } from "./age"
 import { Backend, backendRuntime, watchBackend } from "./backend"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { imageSrc } from "./pastedImages"
-import { plural } from "./plural"
 import { ShortSha } from "./shortSha"
-import { threadColumn } from "./threadColumn"
 
 export const threadReportAtom = Atom.family((threadId: string) =>
   watchBackend((backend) => backend.WatchThreadReport({ threadId })),
@@ -37,12 +36,24 @@ export const verdictOf = (report: ThreadReport) =>
     Written: ({ report: { unchecked } }) =>
       unchecked.length === 0
         ? { text: "No gaps flagged", warns: false, icon: CircleCheck }
-        : {
-            text: `${plural(unchecked.length, "thing")} not checked`,
-            warns: true,
-            icon: CircleDashed,
-          },
+        : { text: `${unchecked.length} not checked`, warns: true, icon: CircleDashed },
   })
+
+export function Details(props: { report: WrittenReport }) {
+  const { details = [] } = props.report
+
+  return (
+    details.length > 0 && (
+      <ul aria-label="Details" className="flex list-disc flex-col gap-1 pl-5 text-sm">
+        {details.map((detail, index) => (
+          <li key={index} className="text-pretty break-words">
+            {detail}
+          </li>
+        ))}
+      </ul>
+    )
+  )
+}
 
 function Picture(props: {
   id: string
@@ -109,6 +120,7 @@ export function Pictures(props: {
 function Claims(props: { report: WrittenReport }) {
   const { checked, unchecked } = props.report
   const [viewer] = useState(createImageViewer)
+  const holdScrollPosition = useHoldScrollPosition()
   const pictured = checked.filter((claim) => picturesOf(claim).length > 0)
 
   return (
@@ -132,16 +144,16 @@ function Claims(props: { report: WrittenReport }) {
         </figure>
       ))}
       {checked.length > 0 && (
-        <Collapsible>
+        <Collapsible onOpenChange={holdScrollPosition}>
           <CollapsibleTrigger className="group/trigger flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
             <ChevronRight
               aria-hidden
-              className="size-3.5 transition-transform duration-200 ease-out group-data-open/trigger:rotate-90 motion-reduce:transition-none"
+              className="size-3.5 transition-transform duration-150 ease-out group-data-open/trigger:rotate-90 motion-reduce:transition-none"
             />
             What the agent checked ({checked.length})
           </CollapsibleTrigger>
-          <CollapsibleContent className="pt-2 pl-5.5">
-            <ul aria-label="Checked" className="flex flex-col gap-2">
+          <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
+            <ul aria-label="Checked" className="flex flex-col gap-2 pt-2 pl-5.5">
               {checked.map(({ claim, how }, index) => (
                 <li key={index} className="flex gap-2">
                   <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-added" />
@@ -194,6 +206,7 @@ export function ReportSummary(props: { report: ThreadReport }) {
             </p>
           )}
           <p className="whitespace-pre-wrap text-pretty break-words">{report.report.changed}</p>
+          <Details report={report.report} />
           <Verdict report={report}>
             <span className="text-xs text-muted-foreground">
               Report at <ShortSha sha={report.report.commit} /> ·{" "}
@@ -214,36 +227,38 @@ export function ReportSummary(props: { report: ThreadReport }) {
   )
 }
 
-export const useThreadReport = (threadId: string) =>
+const useThreadReport = (threadId: string) =>
   Option.getOrNull(AsyncResult.value(useAtomValue(threadReportAtom(threadId))))
 
 export function ThreadReportChip(props: { threadId: string }) {
   const report = useThreadReport(props.threadId)
-  const [column, setColumn] = useState<HTMLDivElement | null>(null)
 
   if (report === null) return null
 
   const verdict = verdictOf(report)
+  const written = Predicate.isTagged(report, "Written")
+  const label = written && report.outdated ? `${verdict.text} · Outdated` : verdict.text
 
   return (
-    <div className="pb-1.5">
-      <div ref={setColumn} className={cn(threadColumn, "flex justify-end")}>
-        <Popover>
-          <PopoverTrigger className="flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground">
-            <verdict.icon aria-hidden className="size-3.5" />
-            {Predicate.isTagged(report, "Written")
-              ? `Report · ${verdict.text}${report.outdated ? " · Outdated" : ""}`
-              : verdict.text}
-          </PopoverTrigger>
-          <PopoverContent
-            side="top"
-            anchor={column}
-            className="max-h-[70vh] w-(--anchor-width) overflow-y-auto p-4"
-          >
-            <ReportSummary report={report} />
-          </PopoverContent>
-        </Popover>
-      </div>
-    </div>
+    <Popover>
+      <PopoverTrigger
+        aria-label={written ? `Report: ${label}` : label}
+        className={cn(
+          "flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs hover:bg-muted/60 @max-sm/title:px-1.5 @max-sm/title:py-1",
+          verdict.warns || (written && report.outdated)
+            ? "text-modified"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        <verdict.icon aria-hidden className="size-3.5" />
+        <span className="whitespace-nowrap @max-sm/title:hidden">{label}</span>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="max-h-[70vh] w-xl max-w-[calc(100vw-2rem)] overflow-y-auto p-4"
+      >
+        <ReportSummary report={report} />
+      </PopoverContent>
+    </Popover>
   )
 }

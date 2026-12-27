@@ -2,7 +2,7 @@ import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { NeedsYouIssue } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { DateTime, Exit, Match, Predicate } from "effect"
+import { Exit, Match, Predicate } from "effect"
 import { Atom } from "effect/reactivity"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { use } from "react"
@@ -25,29 +25,29 @@ import { useSelectedKey } from "./useSelectedKey"
 
 const draftEditsAtom = Atom.family((_askKey: string) => Atom.make(0).pipe(Atom.keepAlive))
 
-const sentIssueAnswerAtom = Atom.family((_askKey: string) =>
-  Atom.make<{ shown: string; since: number } | null>(null).pipe(Atom.keepAlive),
-)
-
 const answerIssueAtom = Atom.family((_askKey: string) =>
-  backendRuntime.fn(({ leadId, message }: { leadId: string; message: string }) =>
+  backendRuntime.fn(({ issue, message }: { issue: NeedsYouIssue; message: string }) =>
     Backend.use((backend) =>
-      backend.SendMessage({ threadId: leadId, message, images: [], feedback: [] }),
+      backend.AnswerIssue({
+        leadId: issue.lead.id,
+        number: issue.number,
+        askedAt: issue.since,
+        messageId: crypto.randomUUID(),
+        message,
+      }),
     ),
   ),
 )
 
 export function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
-  const { lead, number, reason } = issue
+  const { number, reason } = issue
   const askKey = issueAskKey(issue)
-  const since = DateTime.toEpochMillis(issue.since)
   const atom = answerIssueAtom(askKey)
   const result = useAtomValue(atom)
   const problem = settledProblem(result)
   const send = useAtomSet(atom, { mode: "promiseExit" })
   const drafts = useAtomValue(needsYouDraftsAtom)
   const [, bump] = useAtom(draftEditsAtom(askKey))
-  const [sent, setSent] = useAtom(sentIssueAnswerAtom(askKey))
   const typed = drafts.get(askKey)?.text[0] ?? ""
 
   const type = (text: string) => {
@@ -57,22 +57,11 @@ export function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
 
   const answer = typed.trim()
 
-  const reply = async (shown: string, message: string) => {
-    const exit = await send({ leadId: lead.id, message })
+  const reply = async (message: string) => {
+    const exit = await send({ issue, message })
 
-    if (Exit.isFailure(exit)) return
-
-    type("")
-    setSent({ shown, since })
+    if (Exit.isSuccess(exit)) type("")
   }
-
-  if (sent?.since === since)
-    return (
-      <output className="mt-2 block text-xs break-words text-muted-foreground">
-        Sent <span className="inline-block max-w-3/5 truncate align-bottom">{sent.shown}</span> to{" "}
-        {lead.name}
-      </output>
-    )
 
   const replies = Match.valueTags(reason, {
     NeedsYou: ({ choices, plan }) =>
@@ -103,7 +92,7 @@ export function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
               variant={recommended ? "default" : "outline"}
               className="h-auto min-h-7 whitespace-normal break-words"
               disabled={result.waiting}
-              onClick={() => reply(label, message)}
+              onClick={() => reply(message)}
             >
               {label}
             </Button>
@@ -114,7 +103,7 @@ export function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            void reply(answer, `For Issue ${number}: ${answer}`)
+            void reply(`For Issue ${number}: ${answer}`)
           }}
         >
           <ConfirmationActions>
@@ -190,7 +179,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
   if (!current) return null
 
   return (
-    <div className="-mb-px px-6">
+    <div data-slot="lead-dock" className="-mb-px px-6">
       <Collapsible
         open={!minimised}
         onOpenChange={(open) => setMinimised(!open)}

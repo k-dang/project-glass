@@ -86,7 +86,7 @@ export const serveAgentHost = <E, R>(
       hostServer({ token, shutDown }).pipe(
         Layer.provideMerge(
           NodeHttpServer.layer(createServer, {
-            disablePreemptiveShutdown: outbox !== undefined,
+            gracefulShutdownTimeout: "1 second",
             port: Option.getOrElse(port, () => 0),
             host: address,
           }),

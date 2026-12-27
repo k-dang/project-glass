@@ -643,9 +643,9 @@ interface Replay {
 
 const openReplayed = async (window: Page, { harness, scenario }: Replay) => {
   await thread(window, `${REPLAYED_PREFIX}${harness}/${scenario}`)
-  const hideDetails = window.getByRole("button", { name: "Hide details", exact: true })
+  const openDetails = window.getByRole("button", { name: "Details", exact: true, pressed: true })
 
-  if (await hideDetails.isVisible()) await hideDetails.click()
+  if (await openDetails.isVisible()) await openDetails.click()
 }
 
 const expandAll = async (window: Page) => {

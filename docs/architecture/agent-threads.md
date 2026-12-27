@@ -17,6 +17,9 @@ host runs (ADR 0007).
 The backend and the host each take the `GLASS_` variables they start with out of their environment before
 they run, so nothing either one starts, an agent included, inherits their tokens.
 
+The host closes a Thread's harness session once it has gone 10 minutes with no Turn and no background
+work (`releaseIdleAfter`), and opens it again for the Thread's next message.
+
 ## When a host is gone or outdated
 
 A local host rereads its record every `RECORD_CHECK_INTERVAL` and stops if the record is gone or
@@ -28,6 +31,10 @@ quits.
 The local host keeps unacknowledged events in `agent-host.json.db` beside its record. If the
 host dies, Glass reads that outbox before cutting off unfinished Turns. Only events newer than
 each Thread's saved position for that host are applied. The transcript stays in `glass.db`.
+
+A host, local or in a Sandbox, has a budget of 64 Mi characters of events Glass hasn't acknowledged
+(`JournalBudget`). When an event takes the journal past it, the host stops that event's Turn as
+failed. The budget is not a cap: the host keeps that event and the Turn's ending too.
 
 When a Sandbox's host speaks another protocol, Glass saves that a replacement is under way before
 it ends the old host, so one that fails part-way is tried again, even after a relaunch. Calls to a
@@ -75,6 +82,27 @@ Agent review's Thread and checkout no saved review keeps. The Thread's checkout 
 dropped when that Turn ends, and the Thread's review hosting checks the Revision out again at the
 same path before its next Turn starts, since both harnesses find a session by its folder.
 
+## Side chats
+
+A side chat is a Thread row whose `side_chat_of` names the Thread it sits beside, so it reuses Turns,
+transcripts, Questions and restarts as they are (ADR 0027). Opening one only adds the row. Its first message sends
+`StartThread` with `sideChatOf`, and the host starts the harness from a copy of that Thread's session,
+cut before the Turn the Thread is running:
+
+- **Claude Code** resumes the Thread's session with `forkSession`, up to the last message before that Turn.
+- **Codex** calls `thread/fork` with the last finished Turn.
+- **pi** starts with `--fork` on a copy of the session file, trimmed while a Turn runs.
+
+A copied Claude Code or Codex session keeps the instructions it was recorded with. So the host tells
+those agents that they are in a side chat in the conversation itself, and pi in its system prompt.
+
+When the first message is sent during the Thread's Turn, the copy lacks that Turn. The prompt then carries
+a `<glass_running_turn>` block with its message and what the agent has said and done so far, cut to the
+newest 20 steps (`runningTurnBlock` in `prompt.ts`).
+
+"Ask in side chat" on text selected in a reply opens the side chat, or the unused one already open, and
+adds the text to its unsent message as a quote. The quote names the Thread, so its chip leads back there.
+
 ## Removing a Thread
 
 Removing a Thread first waits for messages already being delivered to its host, so none can start a
@@ -85,3 +113,6 @@ transaction. Each step can run again, so the saved flag is the whole
 state: a removal that fails is listed under "Couldn't remove" until you retry it, and one Glass
 quit in the middle of runs again at the next launch, once the local agent host is reattached. A
 Thread is never listed again half removed.
+
+A Thread's side chats are removed before it. Removing a side chat stops it on the host and deletes its
+rows, but never touches the folder, which is its Thread's.

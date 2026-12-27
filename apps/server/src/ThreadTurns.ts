@@ -17,7 +17,18 @@ import {
   type TurnContext,
   withContextOf,
 } from "@glass/contracts"
-import { Context, Effect, Layer, Option, Predicate, Schema, Scope, Stream } from "effect"
+import {
+  Context,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+  Scope,
+  Stream,
+} from "effect"
 import { SqlClient } from "effect/sql"
 import type { DeliveredTurn } from "./agentHost/deliveredMessage"
 import type { TurnSettings } from "./agentHost/protocol"
@@ -61,6 +72,7 @@ export interface ClaimedThread {
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError>
   readonly settings: TurnSettings
   readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
+  readonly runningBeside: Effect.Effect<Turn | null, ThreadError>
   readonly setUp: (turnId: string) => Effect.Effect<FailedSetup | null, ThreadError>
   readonly prepareHost: Effect.Effect<ThreadHost, ThreadError>
   readonly connectedHost: Effect.Effect<Option.Option<ThreadHost>>
@@ -147,6 +159,7 @@ export class ThreadTurns extends Context.Service<
       threadId: string,
       message: MessageWithContext,
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
+      messageId?: string,
     ) => Effect.Effect<MessageDelivery, RequestWaiting | ThreadError>
     readonly steer: (
       thread: ClaimedThread,
@@ -157,9 +170,9 @@ export class ThreadTurns extends Context.Service<
       effect: IdleWork<E>,
     ) => Effect.Effect<void, E | ThreadError>
     readonly sendQueued: (
-      threadId: string,
+      thread: ClaimedThread,
       queuedId: string,
-    ) => Effect.Effect<void, ThreadBusy | ThreadError>
+    ) => Effect.Effect<void, ThreadBusy | RequestWaiting | ThreadError>
     readonly stop: (thread: ClaimedThread) => Effect.Effect<void, ThreadError>
     readonly stopAndWait: (thread: ClaimedThread) => Effect.Effect<boolean, ThreadError>
     readonly stopBackgroundTask: (
@@ -186,12 +199,14 @@ export class ThreadTurns extends Context.Service<
       const handOvers = new Map<string, object>()
 
       const delivered = Effect.fnUntraced(function* <Context extends TurnContext>(
+        threadId: string,
         sent: SentMessage & { readonly context: Context | null },
         told: {
           readonly feedback: ReadonlyArray<FeedbackNote>
           readonly mandate: LeadMandate | null
+          readonly runningBeside: Turn | null
           readonly failedSetup: FailedSetup | null
-        } = { feedback: [], mandate: null, failedSetup: null },
+        } = { feedback: [], mandate: null, runningBeside: null, failedSetup: null },
       ) {
         if (Predicate.isTagged(sent.context, "AgentReview"))
           return { ...withContextOf(sent), mentionedImages: [], prompt: sent.message }
@@ -233,7 +248,7 @@ export class ThreadTurns extends Context.Service<
           prompt: prompt(
             sent.message,
             mentioned.map(({ toDo }) => toDo),
-            { context: sent.context, ...told },
+            { threadId, context: sent.context, ...told },
           ),
         }
       })
@@ -333,17 +348,26 @@ export class ThreadTurns extends Context.Service<
           )
 
         const start = (client: ThreadHost, failedSetup: FailedSetup | null) =>
-          Effect.all(
-            [
-              thread.ensureStarted(client),
-              thread.mandate.pipe(
-                Effect.flatMap((mandate) =>
-                  delivered(sent, { feedback: sent.feedback, mandate, failedSetup }),
-                ),
+          // WARNING: Read this before ensureStarted copies the session. A Turn that ends between the two would otherwise be in neither.
+          thread.runningBeside.pipe(
+            Effect.flatMap((runningBeside) =>
+              Effect.all(
+                [
+                  thread.ensureStarted(client),
+                  thread.mandate.pipe(
+                    Effect.flatMap((mandate) =>
+                      delivered(thread.id, sent, {
+                        feedback: sent.feedback,
+                        mandate,
+                        runningBeside,
+                        failedSetup,
+                      }),
+                    ),
+                  ),
+                ],
+                { concurrency: "unbounded" },
               ),
-            ],
-            { concurrency: "unbounded" },
-          ).pipe(
+            ),
             Effect.flatMap(([, message]) => dispatch(thread, turnId, { client, message })),
             Effect.catch(failed),
             thread.withDelivery,
@@ -429,7 +453,7 @@ export class ThreadTurns extends Context.Service<
 
           if (Option.isNone(running)) return false
 
-          const message = yield* delivered(sent)
+          const message = yield* delivered(threadId, sent)
 
           return yield* boundHostCall(running.value.Steer({ threadId, ...message })).pipe(
             Effect.as(true),
@@ -551,7 +575,32 @@ export class ThreadTurns extends Context.Service<
         threadId: string,
         sent: MessageWithContext,
         feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
-      ) => withThread(threadId, transcripts.startOrQueue(threadId, sent, feedback))
+        messageId?: string,
+      ) => withThread(threadId, transcripts.startOrQueue(threadId, sent, feedback, messageId))
+
+      const sendQueued = Effect.fn("ThreadTurns.sendQueued")(function* (
+        thread: ClaimedThread,
+        queuedId: string,
+      ) {
+        yield* refuseWhileWaiting(thread.id)
+
+        const queued = yield* withThread(thread.id, transcripts.sendQueued(thread.id, queuedId))
+
+        if (queued === null) return
+
+        const sent = withContextOf(queued)
+        const steered = yield* Effect.result(trySteer(thread, sent))
+
+        if (Result.isSuccess(steered) && steered.success) return
+
+        yield* withThread(thread.id, transcripts.returnSteer(thread.id, sent))
+
+        if (Result.isFailure(steered))
+          yield* new ThreadError({
+            message:
+              "Glass couldn't confirm that the agent took your message, so it's Queued again. If it also shows in the Turn, cancel the Queued one.",
+          })
+      })
 
       const turns = ThreadTurns.of({
         serve,
@@ -565,10 +614,10 @@ export class ThreadTurns extends Context.Service<
               return yield* effect
             }),
           ),
-        send: Effect.fn("ThreadTurns.send")(function* (threadId, sent, feedback) {
+        send: Effect.fn("ThreadTurns.send")(function* (threadId, sent, feedback, messageId) {
           yield* refuseWhileWaiting(threadId)
 
-          return yield* startOrQueue(threadId, sent, feedback)
+          return yield* startOrQueue(threadId, sent, feedback, messageId)
         }),
         steer: Effect.fn("ThreadTurns.steer")(function* (thread, sent) {
           yield* refuseWhileWaiting(thread.id)
@@ -594,8 +643,8 @@ export class ThreadTurns extends Context.Service<
               )
             }),
           ),
-        sendQueued: (threadId, queuedId) =>
-          withThread(threadId, transcripts.startQueued(threadId, queuedId)),
+        sendQueued: (thread, queuedId) =>
+          sendQueued(thread, queuedId).pipe(Effect.forkIn(scope), Effect.flatMap(Fiber.join)),
         stop: (thread) => Effect.asVoid(stop(thread)),
         stopAndWait,
         stopBackgroundTask,

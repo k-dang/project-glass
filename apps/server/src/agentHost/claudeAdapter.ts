@@ -3,6 +3,7 @@ import {
   createSdkMcpServer,
   type EffortLevel as SdkEffortLevel,
   getSessionInfo,
+  getSessionMessages,
   type McpServerProvenance,
   type Options,
   type ModelInfo,
@@ -45,13 +46,19 @@ import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { sdkExecutable } from "../processes"
 import { claudeTools } from "../agentTools"
-import type { HarnessAdapter, HarnessSession, SessionStart } from "./adapter"
+import {
+  type HarnessAdapter,
+  type HarnessSession,
+  nothingToCopy,
+  type SessionCopy,
+  type SessionStart,
+} from "./adapter"
 import {
   backgroundActivity,
   noBackgroundTasks,
   trackBackgroundTasks,
 } from "./claudeBackgroundTasks"
-import { Input, isFailure, machine } from "./claudeTurn"
+import { Input, isFailure, isStamped, isWakeResult, machine } from "./claudeTurn"
 import { agentImages, type DeliveredMessage, type DeliveredTurn } from "./deliveredMessage"
 import {
   couldNotSwitch,
@@ -63,6 +70,7 @@ import {
 } from "./protocol"
 import { denialReason, waitingRequests } from "./requests"
 import type { WrittenSkills } from "./sentSkills"
+import { block } from "../prompt"
 import type { HostTool } from "./hostTool"
 import { reviewTools } from "./reviewTools"
 import { GLASS_MCP_SERVER, GLASS_TOOLS_MCP_SERVER, permissionRequest, ToolInput } from "./toolCalls"
@@ -100,9 +108,10 @@ export interface ClaudeQuery extends AsyncIterable<SDKMessage> {
 export interface ClaudeSdk {
   readonly query: (input: Parameters<typeof query>[0]) => ClaudeQuery
   readonly getSessionInfo: typeof getSessionInfo
+  readonly getSessionMessages: typeof getSessionMessages
 }
 
-const liveSdk: ClaudeSdk = { query, getSessionInfo }
+const liveSdk: ClaudeSdk = { query, getSessionInfo, getSessionMessages }
 
 const startFailure = (cause: unknown) =>
   new HostThreadError({
@@ -134,6 +143,8 @@ interface ClaudeLaunch {
     | "mcpServers"
     | "sessionId"
     | "resume"
+    | "resumeSessionAt"
+    | "forkSession"
     | "plugins"
     | "settings"
     | "persistSession"
@@ -273,6 +284,8 @@ const modelName = ({ displayName, resolvedModel }: ModelInfo): string => {
 
   return displayName.replace(new RegExp(`^${family}\\b(?! \\d)`, "i"), `$& ${version}`)
 }
+
+const isOlder = (model: ModelInfo & { readonly overflow?: boolean }) => model.overflow === true
 
 const toModel = (info: ModelInfo): AgentModel => ({
   id: info.value,
@@ -421,11 +434,47 @@ const startClaudeForDiscovery = (
     Effect.scoped,
   )
 
+const lookedUp = <A>(look: () => Promise<A>) =>
+  Effect.tryPromise(look).pipe(
+    Effect.tapError((cause) => warn("Couldn't look up a Claude Code session", cause)),
+    Effect.mapError(
+      () =>
+        new HostThreadError({
+          message: "Glass couldn't look up this Thread's Claude Code session. Try again.",
+        }),
+    ),
+  )
+
+const isTaskNotification = Schema.is(
+  Schema.Struct({ content: Schema.String.check(Schema.isStartingWith("<task-notification>")) }),
+)
+
+const copyOptions = Effect.fnUntraced(function* (
+  sdk: ClaudeSdk,
+  dir: string,
+  { thread, runningTurnMark }: SessionCopy,
+) {
+  const messages = yield* lookedUp(() => sdk.getSessionMessages(thread, { dir }))
+
+  // WARNING: Read the mark after the messages, or a Turn that starts in between is copied as if it had finished.
+  const start = yield* runningTurnMark
+  const at = messages.findIndex(({ uuid }) => uuid === start)
+  const finished = at === -1 ? messages : messages.slice(0, at)
+
+  // WARNING: A task notification at the end has started a Turn that has no mark until its first reply.
+  const last = finished.findLast(({ message }) => !isTaskNotification(message))
+
+  if (last === undefined) return yield* nothingToCopy
+
+  return { resume: thread, forkSession: true, resumeSessionAt: last.uuid }
+})
+
 const startSession = Effect.fnUntraced(function* (
   sdk: ClaudeSdk,
   command: string,
   { folder, thread, skills, report, turnChanged, workingChanged }: SessionStart,
   makePolicy: () => SessionPolicy,
+  copy?: SessionCopy,
 ) {
   const policy = makePolicy()
   const prompts = yield* Queue.unbounded<SDKUserMessage>()
@@ -455,15 +504,17 @@ const startSession = Effect.fnUntraced(function* (
     )
   }
 
-  const saved = yield* Effect.tryPromise(() => sdk.getSessionInfo(thread, { dir: folder })).pipe(
-    Effect.tapError((cause) => warn("Couldn't look up a Claude Code session", cause)),
-    Effect.mapError(
-      () =>
-        new HostThreadError({
-          message: "Glass couldn't look up this Thread's Claude Code session. Try again.",
-        }),
-    ),
-  )
+  const saved = yield* lookedUp(() => sdk.getSessionInfo(thread, { dir: folder }))
+  const copies = saved === undefined && copy !== undefined
+
+  // WARNING: A copy keeps the system prompt recorded in the original, so its own instructions go with its first message.
+  let untold = copies ? copy.instructions : null
+
+  const opened = copies
+    ? { sessionId: thread, ...(yield* copyOptions(sdk, folder, copy)) }
+    : saved === undefined
+      ? { sessionId: thread }
+      : { resume: thread }
 
   const canUseTool: CanUseTool = (toolName, input, { toolUseID, signal, mcpServer }) =>
     policy.approves(toolName, mcpServer)
@@ -486,7 +537,7 @@ const startSession = Effect.fnUntraced(function* (
     {
       ...policy,
       options: {
-        ...(saved === undefined ? { sessionId: thread } : { resume: thread }),
+        ...opened,
         ...policy.options,
         includePartialMessages: true,
         env: { ...process.env, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1" },
@@ -498,6 +549,8 @@ const startSession = Effect.fnUntraced(function* (
 
   let background = noBackgroundTasks
   let shown = backgroundActivity(background)
+  let stampsAnswers = false
+  let runningTurnMark: string | null = null
 
   const show = (activity: AgentStatusesChanged) =>
     Effect.suspend(() => {
@@ -512,9 +565,15 @@ const startSession = Effect.fnUntraced(function* (
     Effect.flatMap(DateTime.now, (now) => {
       const tracked = trackBackgroundTasks(background, message, now)
       background = tracked.tasks
+      stampsAnswers ||= isStamped(message)
+
+      if (message.type === "assistant" && message.parent_tool_use_id === null)
+        runningTurnMark ??= message.uuid
 
       const inputs = [
-        Input.Message({ message }),
+        stampsAnswers && isWakeResult(message)
+          ? Input.WakeEnded({ result: message })
+          : Input.Message({ message }),
         ...(tracked.ended === null ? [] : [Input.BackgroundWorkEnded(tracked.ended)]),
       ]
 
@@ -539,7 +598,11 @@ const startSession = Effect.fnUntraced(function* (
       Stream.merge(Stream.fromQueue(requests), { haltStrategy: "left" }),
     ),
     report,
-    turnChanged,
+    turnChanged: (turnId) => {
+      if (turnId === null) runningTurnMark = null
+
+      return turnChanged(turnId)
+    },
     cancel: () => Effect.map(interruptAll(session), (steers) => ({ steers, others: [] })),
     withdraw: waiting.withdraw,
   })
@@ -553,6 +616,7 @@ const startSession = Effect.fnUntraced(function* (
   return {
     closed: turns.closed,
     stopped: turns.stopped,
+    runningTurnMark: Effect.sync(() => (turns.current() === null ? null : runningTurnMark)),
     configure: Effect.fnUntraced(function* ({ model, effort, permissionMode }) {
       const effortLevel = yield* Schema.decodeUnknownEffect(EffortLevel)(effort).pipe(
         Effect.mapError(() => couldNotSwitch("Claude Code", "effort")),
@@ -565,11 +629,22 @@ const startSession = Effect.fnUntraced(function* (
         yield* control("Permission mode", () => session.setPermissionMode(permissionMode))
     }),
     startTurn: Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
+      const uuid = randomUUID()
       yield* turns.begin(turnId, withContextOf(sent))
+      runningTurnMark = uuid
+      yield* turns.offer(Input.MessageSent({ uuid }))
 
-      return yield* Queue.offer(prompts, { ...userMessage(sent), uuid: randomUUID() }).pipe(
-        Effect.asVoid,
-      )
+      const told =
+        untold === null
+          ? sent
+          : {
+              ...sent,
+              prompt: `${sent.prompt}\n\n${block("glass_side_chat", [untold])}`,
+            }
+
+      untold = null
+
+      return yield* Queue.offer(prompts, { ...userMessage(told), uuid }).pipe(Effect.asVoid)
     }),
     steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
       const uuid = randomUUID()
@@ -620,7 +695,7 @@ export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): Harnes
               ...toModel(defaultModelEntry),
               name: modelName(resolved ?? defaultModelEntry),
             },
-      models: others.map(toModel),
+      models: others.filter((model) => !isOlder(model)).map(toModel),
     })
   }),
 
@@ -630,7 +705,13 @@ export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): Harnes
     ),
 
   start: (options) =>
-    startSession(sdk, command, options, () => threadPolicy(options.tools, options.instructions)),
+    startSession(
+      sdk,
+      command,
+      options,
+      () => threadPolicy(options.tools, options.instructions),
+      options.copy,
+    ),
 
   startReview: (options) => startSession(sdk, command, options, () => reviewPolicy(options.review)),
 })

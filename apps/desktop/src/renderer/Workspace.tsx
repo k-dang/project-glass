@@ -62,7 +62,7 @@ import { ProblemAlert } from "./ProblemAlert"
 import type { Problem } from "./problems"
 import { RepositoryBrowser } from "./RepositoryBrowser"
 import { FinishReview } from "./FinishReview"
-import { useLiveStatus } from "./liveStatus"
+import { useLivePullRequest } from "./liveStatus"
 import { MergePullRequest } from "./MergePullRequest"
 import { OpenPullRequestButton } from "./CommandMenu"
 import { closedAs, PullRequestStateIcon, StatusChips } from "./PullRequestStatus"
@@ -104,7 +104,7 @@ export function Workspace(props: {
   onOpen: (pullRequest: PullRequestRef) => void
 }) {
   const { revision, files, lineReviewThreads, outdatedReviewThreads, timeline } = props.workspace
-  const live = useLiveStatus(props.workspace)
+  const live = useLivePullRequest(props.workspace)
   const pullRequest = live.pullRequest ?? props.workspace.pullRequest
 
   const tour = useTour(pullRequest.ref, revision)

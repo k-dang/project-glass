@@ -22,17 +22,19 @@ import {
 import {
   createContext,
   type ReactNode,
+  type RefObject,
   use,
   useId,
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react"
-import { createPortal } from "react-dom"
+import { createPortal, flushSync } from "react-dom"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Toggle } from "@/components/ui/toggle"
+import { ChatArea } from "./ChatArea"
 import { InBackground } from "./inBackground"
 import {
   currentPullRequest,
@@ -51,69 +53,104 @@ const fact =
 
 export const actionRow = "text-left outline-none hover:bg-accent focus-visible:bg-accent"
 
-const wideWindow = window.matchMedia("(min-width: 1200px)")
-
-const subscribeToWidth = (onChange: () => void) => {
-  wideWindow.addEventListener("change", onChange)
-
-  return () => wideWindow.removeEventListener("change", onChange)
-}
-
-const isWide = () => wideWindow.matches
-
 const ClosePopover = createContext<() => void>(() => {})
 
-interface Island {
+interface DetailsCard {
   id: string
-  rows: HTMLElement | null
-  claim: () => () => void
+  details: Details | null
+  onFits: (fits: boolean) => void
+  button: RefObject<HTMLButtonElement | null>
 }
 
-const DetailsIsland = createContext<Island | null>(null)
+const DetailsCorner = (props: { id: string }) => (
+  <span id={props.id} aria-hidden className="absolute top-3 right-3" />
+)
 
-export function ThreadDetailsIsland(props: { children: ReactNode }) {
+const chatCorner = (cardId: string) => `${cardId}-chat-corner`
+
+const frameCorner = (cardId: string) => `${cardId}-frame-corner`
+
+const DetailsCard = createContext<DetailsCard | null>(null)
+
+const cardFits = (card: HTMLElement) =>
+  getComputedStyle(card).getPropertyValue("--details-fits") !== ""
+
+export function ChatBesideDetails(props: { children: ReactNode }) {
+  const card = use(DetailsCard)
+
+  if (card === null) throw new Error("The Details card must be inside a ThreadFrame")
+
   const pinned = useAtomValue(threadDetailsPinnedAtom)
-  const [claims, setClaims] = useState(0)
-  const [rows, setRows] = useState<HTMLElement | null>(null)
-  const id = useId()
-
-  const claim = () => {
-    setClaims((count) => count + 1)
-
-    return () => setClaims((count) => count - 1)
-  }
-
-  const island = { id, rows, claim }
+  const background = use(InBackground)
+  const chat = useRef<HTMLDivElement>(null)
+  const aside = useRef<HTMLElement>(null)
+  const rows = useRef<HTMLDivElement>(null)
+  const { onFits, button } = card
 
   useLayoutEffect(() => {
-    const aside = rows?.parentElement
+    const area = chat.current
+    const element = aside.current
+    const content = rows.current
 
-    if (rows === null || aside == null) return undefined
+    if (background || area === null || element === null || content === null) return undefined
+
+    let fits = cardFits(element)
+    onFits(fits)
 
     const observer = new ResizeObserver(() => {
-      aside.style.height = rows.offsetHeight > 0 ? `${rows.offsetHeight}px` : ""
+      const fitted = fits
+      fits = cardFits(element)
+
+      if (!fits && element.contains(document.activeElement)) button.current?.focus()
+
+      if (fits !== fitted) flushSync(() => onFits(fits))
+
+      element.style.height = `${content.offsetHeight}px`
+
+      if (!fits) delete area.dataset.slides
+      else if (area.dataset.slides === undefined) {
+        area.getBoundingClientRect()
+        area.dataset.slides = ""
+      }
     })
 
-    observer.observe(rows)
+    const keepFocus = (event: FocusEvent) => {
+      if (event.relatedTarget === null && !cardFits(element)) button.current?.focus()
+    }
 
-    return () => observer.disconnect()
-  }, [rows])
+    element.addEventListener("focusout", keepFocus)
+    observer.observe(area)
+    observer.observe(content)
+
+    return () => {
+      observer.disconnect()
+      element.removeEventListener("focusout", keepFocus)
+      delete area.dataset.slides
+    }
+  }, [background, onFits, button])
 
   return (
-    <DetailsIsland value={island}>
+    <ChatArea ref={chat} detailsOpen={pinned}>
       {props.children}
+      <DetailsCorner id={chatCorner(card.id)} />
       <aside
-        id={id}
+        ref={aside}
+        id={card.id}
         aria-label="Details"
-        hidden={claims === 0}
         data-open={pinned}
         aria-hidden={!pinned}
         inert={!pinned}
-        className="pinned-details-motion no-scrollbar [:active-view-transition-type(start-thread)_&]:data-[open=true]:[view-transition-name:thread-details] absolute top-2 right-4 z-10 max-h-[calc(100%-1rem)] w-64 overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
+        className={cn(
+          "pinned-details-motion no-scrollbar absolute top-3 right-3 z-10 max-h-[calc(100%-1.5rem)] w-64 overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10",
+          !background &&
+            "[:active-view-transition-type(start-thread)_&]:data-[open=true]:[view-transition-name:thread-details]",
+        )}
       >
-        <div ref={setRows} className="p-1" />
+        <div ref={rows} className="p-1">
+          {pinned && card.details !== null && <ThreadDetails {...card.details} />}
+        </div>
       </aside>
-    </DetailsIsland>
+    </ChatArea>
   )
 }
 
@@ -132,43 +169,41 @@ export function ThreadFrame(props: {
   label: string
   className?: string
   heading: ReactNode
+  report?: ReactNode
   details: Details | null
-  sidePanel?: { open: boolean; onToggle: () => void; beside: HTMLElement | null }
+  sidePanel?: {
+    open: boolean
+    onToggle: () => void
+    element: HTMLElement | null
+    chatHidden: boolean
+  }
   children: ReactNode
 }) {
-  const wide = useSyncExternalStore(subscribeToWidth, isWide)
-  const [pinned, setPinned] = useAtom(threadDetailsPinnedAtom)
-  const island = use(DetailsIsland)
+  const [fits, setFits] = useState(false)
+  const id = useId()
+  const button = useRef<HTMLButtonElement>(null)
   const background = use(InBackground)
   const { details, sidePanel } = props
-  const rows = island?.rows ?? null
-  const pins = !background && rows !== null && details !== null && wide && sidePanel?.open === false
-  const pinnedLabel = pinned ? "Hide details" : "Show details"
   const titleSlot = useShellSlotHost(ShellTitleSlot)
-
-  useLayoutEffect(() => (pins ? island?.claim() : undefined), [pins, island])
 
   const header = (
     <header className="flex min-w-0 flex-auto items-center gap-2 pr-3 pl-2 text-sm">
-      <div className="flex min-w-0 flex-1 items-center gap-2">{props.heading}</div>
+      <div className="@container/title flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">{props.heading}</div>
+        {props.report}
+      </div>
       {details !== null && <ThreadPullRequestLink pullRequests={details.pullRequests} />}
-      {details !== null &&
-        (pins ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={pinnedLabel}
-            aria-expanded={pinned}
-            aria-controls={island?.id}
-            onClick={() => setPinned((open) => !open)}
-          >
-            <PanelTop aria-hidden />
-          </Button>
-        ) : (
-          <DetailsPopover details={details} />
-        ))}
+      {details !== null && (
+        <DetailsButton
+          ref={button}
+          details={details}
+          cardId={id}
+          fits={fits}
+          corner={sidePanel?.chatHidden ? frameCorner(id) : chatCorner(id)}
+        />
+      )}
       {sidePanel !== undefined && (
-        <AbovePanel panel={sidePanel.beside}>
+        <AbovePanel panel={sidePanel.chatHidden ? null : sidePanel.element}>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -189,11 +224,25 @@ export function ThreadFrame(props: {
       className={cn("flex min-h-0 flex-1 flex-col", props.className)}
     >
       {!background && createPortal(header, titleSlot)}
-      {pins && pinned && createPortal(<ThreadDetails {...details} />, rows)}
-      <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</div>
+      <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
+        <DetailsCard
+          value={{ id, details: fits && !background ? details : null, onFits: setFits, button }}
+        >
+          {props.children}
+        </DetailsCard>
+        <DetailsCorner id={frameCorner(id)} />
+      </div>
     </section>
   )
 }
+
+const CARD_MARGIN = 12
+
+const PANEL_BORDER = 1
+
+const HEADER_GAP = 8
+
+const DETAILS_BUTTON_INSET = CARD_MARGIN + PANEL_BORDER - HEADER_GAP
 
 function AbovePanel(props: { panel: HTMLElement | null; children: ReactNode }) {
   const { panel } = props
@@ -207,7 +256,7 @@ function AbovePanel(props: { panel: HTMLElement | null; children: ReactNode }) {
     const observer = new ResizeObserver(() => {
       element.style.width = ""
       const width = element.getBoundingClientRect().right - panel.getBoundingClientRect().left
-      element.style.width = `${width}px`
+      element.style.width = `${width + DETAILS_BUTTON_INSET}px`
     })
 
     observer.observe(panel)
@@ -225,33 +274,69 @@ function AbovePanel(props: { panel: HTMLElement | null; children: ReactNode }) {
   )
 }
 
-function DetailsPopover(props: { details: Details }) {
-  const [open, setOpen] = useState(false)
+function DetailsButton(props: {
+  ref: RefObject<HTMLButtonElement | null>
+  details: Details
+  cardId: string
+  fits: boolean
+  corner: string
+}) {
+  const { details, cardId, fits } = props
+  const [pinned, setPinned] = useAtom(threadDetailsPinnedAtom)
+  const [popped, setPopped] = useState(false)
   const [instant, setInstant] = useState(false)
+
+  if (fits && popped) setPopped(false)
+
+  const shown = fits ? pinned : popped
 
   return (
     <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
+      open={popped}
+      onOpenChange={(open, change) => {
+        if (fits) {
+          change.cancel()
+          setPinned(!pinned)
 
-        if (next) setInstant(false)
+          return
+        }
+
+        setPopped(open)
+        setInstant(false)
       }}
     >
-      <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Details" />}>
+      <PopoverTrigger
+        ref={props.ref}
+        aria-label="Details"
+        render={(trigger) => (
+          <Toggle
+            {...trigger}
+            {...(fits && {
+              "aria-haspopup": undefined,
+              "aria-expanded": undefined,
+              "aria-controls": cardId,
+            })}
+            size="sm"
+            pressed={shown}
+            className="w-7 px-0 hover:bg-black/5 aria-pressed:bg-black/[0.07] dark:hover:bg-white/5 dark:aria-pressed:bg-white/10 [&_svg:not([class*='size-'])]:size-4"
+          />
+        )}
+      >
         <PanelTop aria-hidden />
       </PopoverTrigger>
       <PopoverContent
+        anchor={`#${props.corner}`}
         align="end"
+        sideOffset={0}
         className={cn("w-64 gap-0 p-1", instant && "data-ending-style:transition-none")}
       >
         <ClosePopover
           value={() => {
             setInstant(true)
-            setOpen(false)
+            setPopped(false)
           }}
         >
-          <ThreadDetails {...props.details} />
+          <ThreadDetails {...details} />
         </ClosePopover>
       </PopoverContent>
     </Popover>

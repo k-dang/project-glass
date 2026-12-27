@@ -20,7 +20,7 @@ const at = (time: string) => DateTime.makeUnsafe(`2026-12-01T${time}:00Z`)
 const done = { at: at("10:00"), ending: TurnDone.make({}) }
 
 const resting: StandingFacts = {
-  thread: { lead: null, forReview: false },
+  thread: { lead: null, forReview: false, sideChat: null },
   waiting: false,
   running: false,
   backgrounded: false,
@@ -92,7 +92,7 @@ it("settles a Thread once all its PRs ended and at least one merged", () => {
 })
 
 it("never settles a Lead", () => {
-  const lead = { lead: { mark: "compass" as const }, forReview: false }
+  const lead = { lead: { mark: "compass" as const }, forReview: false, sideChat: null }
 
   assert.deepStrictEqual(standingOf({ ...resting, thread: lead, settledByHand: at("12:00") }), idle)
 })
@@ -100,7 +100,7 @@ it("never settles a Lead", () => {
 it("keeps how the last Turn ended once seen, but hides a Turn the user stopped and every Turn of an Agent review Thread", () => {
   const failed = { at: at("10:00"), ending: TurnFailed.make({ reason: "It broke." }) }
   const stopped = { at: at("10:00"), ending: TurnStopped.make({}) }
-  const forReview = { lead: null, forReview: true }
+  const forReview = { lead: null, forReview: true, sideChat: null }
 
   assert.deepStrictEqual(
     standingOf({ ...resting, lastEnd: failed, lastEndUnseen: true }),

@@ -44,14 +44,16 @@ it("lists running background subagents and commands with the tool calls that sta
     {
       taskId: "1",
       kind: "subagent",
-      description: "Explore: Trace it",
+      agentType: "Explore",
+      description: "Trace it",
       toolCallId: "toolu_1",
       startedAt: minute(0),
     },
     {
       taskId: "2",
       kind: "subagent",
-      description: "Plan: Plan it",
+      agentType: "Plan",
+      description: "Plan it",
       toolCallId: null,
       startedAt: minute(0),
     },
@@ -75,6 +77,7 @@ it("reports the work a notification ends and stops showing it", () => {
   assert.deepStrictEqual(tracked.ended, {
     work: { kind: "subagent", description: "Explore: Trace it", outcome: "stopped" },
     toolCallId: "toolu_1",
+    wakesMainAgent: true,
   })
   assert.deepStrictEqual(
     backgroundActivity(tracked.tasks).backgroundTasks.map(({ taskId }) => taskId),

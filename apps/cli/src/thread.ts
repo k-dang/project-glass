@@ -1,15 +1,18 @@
 import {
   AgentHarness,
+  backgroundReplyText,
   harnessProblem,
   isSettledHarness,
   listValues,
   localPlace,
+  plainMessage,
   repositoryKey,
   threadLists,
   workplaceOf,
   isWaiting,
   type Transcript,
   type Turn,
+  isListed,
 } from "@glass/contracts"
 import { Console, Effect, Match, Option, Predicate, Stdio, Stream } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
@@ -49,7 +52,7 @@ const list = Command.make(
     const byId = new Map(standings.map(({ threadId, standing }) => [threadId, standing._tag]))
 
     const items = threads.flatMap((thread) => {
-      if (thread.forReview) return []
+      if (!isListed(thread)) return []
       const status = byId.get(thread.id) ?? "Unknown"
       const { id, name, branch, harness, place } = thread
       const repository = workplaceOf(thread)
@@ -76,12 +79,13 @@ const turnText = (turn: Turn) => {
     Match.valueTags(part, {
       Text: ({ text }) => text,
       Thinking: () => "",
-      Steer: ({ message }) => `Steered: ${message}`,
+      Steer: ({ message }) => `Steered: ${plainMessage(message)}`,
       ToolCall: ({ name, status }) => `[${name} · ${status}]`,
       Question: ({ questions, status }) =>
         `Question (${status}): ${questions.map((q) => q.question).join(" / ")}`,
       PermissionRequest: ({ toolName, status, inputSummary }) =>
         `Permission (${status}): ${toolName} ${inputSummary}`,
+      BackgroundReply: backgroundReplyText,
     }),
   )
 
@@ -90,7 +94,7 @@ const turnText = (turn: Turn) => {
   if (ending)
     lines.push(Predicate.isTagged(ending, "Failed") ? `Failed: ${ending.reason}` : ending._tag)
 
-  return [`> ${turn.message}`, ...lines].filter(Boolean).join("\n")
+  return [`> ${plainMessage(turn.message)}`, ...lines].filter(Boolean).join("\n")
 }
 
 const transcriptText = ({ turns, queued, earlierTurns }: Transcript) =>
@@ -98,7 +102,7 @@ const transcriptText = ({ turns, queued, earlierTurns }: Transcript) =>
     [
       ...(earlierTurns ? [`${earlierTurns} earlier Turns omitted.`] : []),
       ...turns.map(turnText),
-      ...queued.map(({ message }) => `Queued: ${message}`),
+      ...queued.map(({ message }) => `Queued: ${plainMessage(message)}`),
     ],
     "No messages yet.",
   )
@@ -226,7 +230,13 @@ const send = Command.make(
     const message = yield* readMessage(flags.message)
     const client = yield* connect
     const threadId = flags.threadId
-    yield* client.SendMessage({ threadId, message, images: [], feedback: [] })
+    yield* client.SendMessage({
+      messageId: crypto.randomUUID(),
+      threadId,
+      message,
+      images: [],
+      feedback: [],
+    })
 
     if (flags.wait) return yield* waitForThread(client, threadId)
 

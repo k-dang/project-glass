@@ -12,7 +12,7 @@ import {
 import { Array as Arr, DateTime, Predicate } from "effect"
 
 export interface SettlementFacts {
-  readonly thread: Pick<Thread, "lead" | "forReview">
+  readonly thread: Pick<Thread, "lead" | "forReview" | "sideChat">
   readonly waiting: boolean
   readonly running: boolean
   readonly backgrounded: boolean
@@ -37,6 +37,22 @@ export const pullRequestsFinishedAt = (pullRequests: ReadonlyArray<ThreadPullReq
   return Arr.isReadonlyArrayNonEmpty(merged) ? Arr.max(merged, DateTime.Order) : undefined
 }
 
+interface Holding {
+  readonly has: (threadId: string) => boolean
+}
+
+export const activityWithSideChats = (
+  threadId: string,
+  sideChats: ReadonlyArray<string>,
+  now: { readonly waiting: Holding; readonly running: Holding; readonly backgrounded: Holding },
+) => ({
+  waiting: [threadId, ...sideChats].some((id) => now.waiting.has(id)),
+  running: now.running.has(threadId),
+  backgrounded:
+    now.backgrounded.has(threadId) ||
+    sideChats.some((id) => now.running.has(id) || now.backgrounded.has(id)),
+})
+
 const finishedOnItsOwnAt = ({ pullRequests, issueDoneAt }: SettlementFacts) =>
   pullRequests.length === 0 ? issueDoneAt : pullRequestsFinishedAt(pullRequests)
 
@@ -50,7 +66,9 @@ const finishedAt = (facts: SettlementFacts) => {
 }
 
 export const isSettledBy = (facts: SettlementFacts) => {
-  if (facts.waiting || facts.running || facts.backgrounded || facts.thread.lead !== null)
+  const { lead, sideChat } = facts.thread
+
+  if (facts.waiting || facts.running || facts.backgrounded || lead !== null || sideChat !== null)
     return false
 
   const at = finishedAt(facts)

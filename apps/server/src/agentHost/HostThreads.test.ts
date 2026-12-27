@@ -84,6 +84,7 @@ const request = (threadId: string): ThreadStart => ({
   review: null,
   lead: false,
   hasCheckout: true,
+  sideChatOf: null,
   skills: [],
 })
 
@@ -100,6 +101,7 @@ const session = (
   commands,
   closed: Deferred.await(exit),
   stopped: Deferred.isDone(exit),
+  runningTurnMark: Effect.succeed(null),
 })
 
 const hosted = Effect.gen(function* () {

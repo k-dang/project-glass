@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import {
   GlassRpcs,
   FollowedRepository,
@@ -795,7 +796,14 @@ export const seedDemoHistory = Effect.fnUntraced(function* (
       Effect.tap(({ id }) =>
         Effect.forEach(
           followUps,
-          (message) => client.SendMessage({ threadId: id, message, images: [], feedback: [] }),
+          (message) =>
+            client.SendMessage({
+              messageId: crypto.randomUUID(),
+              threadId: id,
+              message,
+              images: [],
+              feedback: [],
+            }),
           { discard: true },
         ),
       ),
@@ -1038,6 +1046,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       }),
     )
     yield* client.SendMessage({
+      messageId: crypto.randomUUID(),
       threadId: lead.id,
       message: brief,
       images: [],
@@ -1122,6 +1131,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
   )
 
   yield* client.SendMessage({
+    messageId: crypto.randomUUID(),
     threadId: greeter.id,
     message: rememberGreeter,
     images: [],
@@ -1310,7 +1320,13 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   }
 
   const resume = (threadId: string, message: string) =>
-    client.SendMessage({ threadId, message, images: [], feedback: [] })
+    client.SendMessage({
+      messageId: crypto.randomUUID(),
+      threadId,
+      message,
+      images: [],
+      feedback: [],
+    })
 
   const greeter = find("Greeter")
   yield* client.ChangePermissionMode({
@@ -1387,6 +1403,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
 
         yield* holdGlobalChat
         yield* client.SendGlobalMessage({
+          messageId: randomUUID(),
           message: "Ask me which PR to start with.",
           images: [],
           context: null,

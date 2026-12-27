@@ -11,12 +11,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { defaultDisplay, DiffView, useOpenedFiles, type ViewHandle } from "./ChangedFilesView"
 import { layOut, noneCollapsedWhenSuggested, pullRequestCacheScope } from "./changesView"
 import { useRetainDiffCache } from "./diffCache"
-import { PullRequestDescription } from "./PullRequestDescription"
+import { EditableDescription } from "./EditableDescription"
 import { MergePullRequest } from "./MergePullRequest"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
 import { LineCounts, lineCountsOf } from "./LineCounts"
-import { useLiveStatus } from "./liveStatus"
+import { useLivePullRequest } from "./liveStatus"
 import { plural } from "./plural"
 import { InlineStatusChips, PullRequestStateIcon } from "./PullRequestStatus"
 import { preloadAtom, reloadPreloaded } from "./reviewsArea"
@@ -33,7 +33,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
   const navigate = useNavigate()
   const problem = settledProblem(result)
   const loaded = Option.getOrNull(AsyncResult.value(result))
-  const { pullRequest } = useLiveStatus(loaded?.workspace ?? null)
+  const { pullRequest } = useLivePullRequest(loaded?.workspace ?? null)
 
   return (
     <>
@@ -93,6 +93,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
           workspace={loaded.workspace}
           reactions={loaded.reactions}
           pullRequest={pullRequest}
+          onReload={reload}
         />
       ) : problem !== null ? (
         <div className="px-5 py-4">
@@ -117,6 +118,7 @@ function LoadedPullRequest(props: {
   workspace: PullRequestWorkspace
   reactions: Reactions
   pullRequest: PullRequest
+  onReload: () => void
 }) {
   const { pullRequest } = props
   const { files, timeline } = props.workspace
@@ -155,7 +157,13 @@ function LoadedPullRequest(props: {
           value="summary"
           className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4"
         >
-          <PullRequestDescription pullRequest={pullRequest} reactions={props.reactions} />
+          <EditableDescription
+            key={pullRequest.id}
+            workspace={props.workspace}
+            pullRequest={pullRequest}
+            reactions={props.reactions}
+            onReload={props.onReload}
+          />
           <Timeline items={timeline} reactions={props.reactions} />
         </TabsContent>
         <TabsContent value="code" className="flex min-h-0 min-w-0 flex-col">
