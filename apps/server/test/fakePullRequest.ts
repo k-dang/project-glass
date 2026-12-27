@@ -172,6 +172,7 @@ export interface FakePullRequestSeed {
   readonly isDraft?: boolean
   readonly bodyHtml?: string
   readonly body?: string
+  readonly viewerCanUpdate?: boolean
   readonly requestedReviewers?: ReadonlyArray<string>
   readonly requestedTeams?: ReadonlyArray<string>
   readonly checks?: FakeChecks | null
@@ -223,8 +224,9 @@ export class FakePullRequest {
   readonly baseBranch: string
   readonly headBranch: string
   readonly isCrossRepository: boolean
-  readonly bodyHtml: string
-  readonly body: string
+  bodyHtml: string
+  body: string
+  readonly viewerCanUpdate: boolean
   readonly requestedReviewers: Set<string>
   readonly requestedTeams: Set<string>
   checks: FakeChecks | null
@@ -282,6 +284,7 @@ export class FakePullRequest {
     this.#isDraft = seed.isDraft ?? false
     this.bodyHtml = seed.bodyHtml ?? ""
     this.body = seed.body ?? ""
+    this.viewerCanUpdate = seed.viewerCanUpdate ?? true
     this.requestedReviewers = new Set(seed.requestedReviewers)
     this.requestedTeams = new Set(seed.requestedTeams)
     this.checks = seed.checks ?? null
@@ -425,6 +428,12 @@ export class FakePullRequest {
 
     this.#state = changes.state ?? this.#state
     this.#isDraft = changes.isDraft ?? this.#isDraft
+  }
+
+  describe(body: string): void {
+    this.body = body
+    this.bodyHtml = `<p>${body}</p>`
+    this.edit({})
   }
 
   requestReview(login: string): void {

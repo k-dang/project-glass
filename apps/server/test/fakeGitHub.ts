@@ -119,6 +119,7 @@ const prNode = (pr: FakePullRequest) => ({
   reactionGroups: reactionGroups(pr, pr.id),
   body: pr.body,
   viewerDidAuthor: pr.author === VIEWER.login,
+  viewerCanUpdate: pr.viewerCanUpdate,
   reviewDecision: pr.reviewDecision,
   mergeable: pr.mergeable,
   latestOpinionatedReviews: { nodes: latestOpinionatedReviews(pr) },
@@ -217,8 +218,12 @@ const GraphQLRequest = Schema.Union([
     variables: Schema.Struct({ id: Schema.String }),
   }),
   Schema.Struct({
-    operationName: Schema.Literal("PullRequestStatus"),
+    operationName: Schema.Literals(["PullRequestStatus", "PullRequestDescription"]),
     variables: Schema.Struct({ id: Schema.String }),
+  }),
+  Schema.Struct({
+    operationName: Schema.Literal("UpdatePullRequest"),
+    variables: Schema.Struct({ pullRequestId: Schema.String, body: Schema.String }),
   }),
   Schema.Struct({
     operationName: Schema.Literals(["MarkFileAsViewed", "UnmarkFileAsViewed"]),
@@ -409,6 +414,8 @@ const TreeParams = Schema.Struct({
   sha: Schema.String,
   recursive: Schema.Literal("1"),
 })
+
+const BODY_LIMIT = 65_536
 
 const BLOB_TEXT_LIMIT = 512_000
 
@@ -935,12 +942,29 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
           unindexedPullRequests,
         })
 
-      case "PullRequestStatus": {
+      case "PullRequestStatus":
+      case "PullRequestDescription": {
         const pr = pullRequestById(request.variables.id)
 
         if (pr === undefined) return unresolvedNode(request.variables.id)
 
         return { data: { node: prNode(pr) } }
+      }
+
+      case "UpdatePullRequest": {
+        const field = "updatePullRequest"
+        const { pullRequestId, body } = request.variables
+        const pr = pullRequestById(pullRequestId)
+
+        if (pr === undefined) return unresolvedMutationNode(field, pullRequestId)
+
+        if (body.length > BODY_LIMIT) {
+          return unprocessable(field, `Body is too long (maximum is ${BODY_LIMIT} characters)`)
+        }
+
+        pr.describe(body)
+
+        return { data: { [field]: { pullRequest: prNode(pr) } } }
       }
 
       case "PullRequestRevision": {

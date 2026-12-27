@@ -62,6 +62,7 @@ import {
   ReplyError,
 } from "./comment"
 import { CreateDraftError, Draft, UpdateDraftError } from "./draft"
+import { SavedDescription, UpdateDescriptionError } from "./description"
 import { EngineFeature, EngineSettings } from "./engine"
 import { FeedbackNote, LineNote } from "./feedbackNote"
 import { Note, NoteChanged, NoteRefused } from "./leadNote"
@@ -335,6 +336,15 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("MergePullRequest", {
     payload: { pullRequestId: Schema.String, revision: Revision, action: MergeAction },
     error: MergePullRequestError,
+  }),
+  Rpc.make("UpdatePullRequestDescription", {
+    payload: {
+      pullRequestId: Schema.String,
+      previous: Schema.String,
+      description: Schema.String,
+    },
+    success: SavedDescription,
+    error: UpdateDescriptionError,
   }),
   Rpc.make("ReplyToReviewThread", {
     payload: { reviewThreadId: Schema.String, body: Schema.NonEmptyString },

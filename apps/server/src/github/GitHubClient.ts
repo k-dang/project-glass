@@ -3,6 +3,8 @@ import {
   type ChangedFile,
   ReactionSubjectNotFound,
   type ConnectionError,
+  DescriptionChanged,
+  DescriptionRejected,
   ReviewThreadNotFound,
   Draft,
   DraftNotFound,
@@ -33,6 +35,7 @@ import {
   ReviewRejected,
   Revision,
   type RevisionSide,
+  SavedDescription,
   StaleRevision,
   TextFile,
   TokenRejected,
@@ -119,6 +122,7 @@ import {
   aliasedQuery,
   aliasedVariables,
 } from "./aliasedLookups"
+import { DESCRIPTION_QUERY, UPDATE_DESCRIPTION_MUTATION } from "./description"
 import { REPLY_MUTATION } from "./replies"
 import { ADD_REVIEW_MUTATION, reviewEvents, SUBMIT_REVIEW_MUTATION } from "./reviews"
 import { login } from "./author"
@@ -151,6 +155,8 @@ import {
   AddDraftResponse,
   DraftStateResponse,
   AddReplyResponse,
+  DescriptionResponse,
+  UpdateDescriptionResponse,
   MutationResponse,
   ReviewThreadResolutionResponse,
   ReactionMutationResponse,
@@ -380,6 +386,11 @@ export class GitHubClient extends Context.Service<
       revision: Revision,
       action: MergeAction,
     ) => Effect.Effect<void, StaleRevision | MergeRejected | ConnectionError>
+    readonly updateDescription: (
+      pullRequestId: string,
+      previous: string,
+      description: string,
+    ) => Effect.Effect<SavedDescription, DescriptionChanged | DescriptionRejected | ConnectionError>
     readonly replyToReviewThread: (
       reviewThreadId: string,
       body: string,
@@ -579,9 +590,11 @@ export class GitHubClient extends Context.Service<
             author: login(pr.author),
             baseBranch: pr.baseRefName,
             headBranch: pr.headRefName,
+            description: pr.body,
             descriptionHtml: pr.bodyHTML,
             descriptionReactions: toReactionGroups(pr.reactionGroups ?? []),
             viewerIsAuthor: pr.viewerDidAuthor,
+            viewerCanUpdate: pr.viewerCanUpdate,
             ...toPullRequestStatus(pr),
           }),
           ...contents,
@@ -1240,6 +1253,44 @@ export class GitHubClient extends Context.Service<
         })
       })
 
+      const updateDescription = Effect.fn("GitHubClient.updateDescription")(function* (
+        pullRequestId: string,
+        previous: string,
+        description: string,
+      ) {
+        const { node } = yield* graphql({
+          name: "PullRequestDescription",
+          query: DESCRIPTION_QUERY,
+          variables: { id: pullRequestId },
+          response: DescriptionResponse,
+          domainError: () => undefined,
+        })
+
+        if (node === null) return yield* incomplete(`Returned no pull request ${pullRequestId}`)
+
+        if (node.body !== previous && node.body !== description)
+          return yield* new DescriptionChanged({ current: node.body })
+
+        const { updatePullRequest } = yield* graphql({
+          name: "UpdatePullRequest",
+          query: UPDATE_DESCRIPTION_MUTATION,
+          variables: { pullRequestId, body: description },
+          response: UpdateDescriptionResponse,
+          domainError: ({ message }) => new DescriptionRejected({ message }),
+        })
+
+        const updated = updatePullRequest?.pullRequest
+
+        if (updated == null)
+          return yield* incomplete(`Returned no updated pull request ${pullRequestId}`)
+
+        return new SavedDescription({
+          description: updated.body,
+          descriptionHtml: updated.bodyHTML,
+          updatedAt: updated.updatedAt,
+        })
+      })
+
       const replyToReviewThread = Effect.fn("GitHubClient.replyToReviewThread")(
         function* (reviewThreadId: string, body: string) {
           const { addPullRequestReviewThreadReply } = yield* graphql({
@@ -1353,6 +1404,7 @@ export class GitHubClient extends Context.Service<
         deleteDraft,
         submitReview,
         mergePullRequest,
+        updateDescription,
         replyToReviewThread,
         setReviewThreadResolved,
         setReaction,

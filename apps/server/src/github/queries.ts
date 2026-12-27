@@ -4,6 +4,7 @@ import { AddedDraft, DraftState } from "./drafts"
 import { ReviewThreadResolution } from "./comments"
 import { GitHubReactionGroups, REACTION_GROUPS, ReactionMutationPayload } from "./reactions"
 import { AddedReply } from "./replies"
+import { DescriptionData, UpdatedDescription } from "./description"
 import { MergingRepositoryFields } from "./merging"
 import { PULL_REQUEST_STATUS_FIELDS, PullRequestStatusFields } from "./pullRequestStatus"
 import {
@@ -49,9 +50,11 @@ export const PULL_REQUEST_QUERY = `query PullRequest($owner: String!, $name: Str
       headRefName
       baseRefOid
       headRefOid
+      body
       bodyHTML
       ${REACTION_GROUPS}
       viewerDidAuthor
+      viewerCanUpdate
       ${PULL_REQUEST_STATUS_FIELDS}
     }
   }
@@ -144,9 +147,11 @@ const PullRequestData = Schema.Struct({
           headRefName: Schema.String,
           baseRefOid: Schema.String,
           headRefOid: Schema.String,
+          body: Schema.String,
           bodyHTML: Schema.String,
           reactionGroups: Schema.NullOr(GitHubReactionGroups),
           viewerDidAuthor: Schema.Boolean,
+          viewerCanUpdate: Schema.Boolean,
         }),
       ),
     }),
@@ -218,6 +223,10 @@ export const ReviewRequestsResponse = GraphQLResponse(
 export const AddDraftResponse = GraphQLResponse(AddedDraft)
 
 export const DraftStateResponse = GraphQLResponse(DraftState)
+
+export const DescriptionResponse = GraphQLResponse(DescriptionData)
+
+export const UpdateDescriptionResponse = GraphQLResponse(UpdatedDescription)
 
 export const AddReplyResponse = GraphQLResponse(AddedReply)
 

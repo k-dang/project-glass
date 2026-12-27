@@ -61,6 +61,7 @@ import {
   GitHubUnavailable,
   type FeedbackNote,
   threadChanges,
+  SavedDescription,
 } from "@glass/contracts"
 import {
   act,
@@ -1047,6 +1048,117 @@ it("shows the PR as merged after merging it from the pane", async () => {
 
   await waitFor(() => expect(within(pane).queryByText("No conflicts")).toBeNull())
   expect(within(pane).getByText("Greet the world")).toBeTruthy()
+})
+
+it("edits the PR's description from the pane, keeping the text while you look at the code", async () => {
+  const { user, call } = mount({
+    seed: Effect.andThen(
+      seedGreeting({ body: "Says hello.", bodyHtml: "<p>Says hello.</p>" }),
+      filedPullRequest,
+    ),
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = within(await screen.findByRole("tabpanel", { name: /^#\d+$/ }))
+  await user.click(await pane.findByRole("button", { name: "Edit description" }))
+  const field = pane.getByRole<HTMLTextAreaElement>("textbox", { name: "Description" })
+  expect(field.value).toBe("Says hello.")
+  await user.clear(field)
+  await user.type(field, "Mine")
+
+  await user.click(pane.getByRole("tab", { name: "Code" }))
+  await user.click(pane.getByRole("tab", { name: "Summary" }))
+  expect(pane.getByRole("textbox", { name: "Description" })).toHaveProperty("value", "Mine")
+
+  const pullRequest = await call(() => fakePullRequest())
+  pullRequest.describe("Theirs")
+  await user.click(pane.getByRole("button", { name: /^Save/ }))
+  await pane.findByText(/^The description changed on GitHub/)
+  expect(pane.getByText("Theirs")).toBeTruthy()
+  expect(pullRequest.body).toBe("Theirs")
+
+  await user.click(pane.getByRole("button", { name: "Replace it" }))
+  await waitFor(() => expect(pane.queryByRole("textbox", { name: "Description" })).toBeNull())
+  expect(pane.getByText("Mine")).toBeTruthy()
+  expect(pullRequest.body).toBe("Mine")
+})
+
+it("shows a saved description until the reload brings GitHub's, even one changed in the same second", async () => {
+  const loads: Array<HeldCall<"LoadPullRequest">> = []
+
+  const { user, call } = mount({
+    seed: Effect.andThen(seedGreeting({ body: "Old", bodyHtml: "<p>Old</p>" }), filedPullRequest),
+    handlers: { LoadPullRequest: hold(loads) },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = within(await screen.findByRole("tabpanel", { name: /^#\d+$/ }))
+  const firstLoad = await next(loads)
+  firstLoad.proceed()
+  await user.click(await pane.findByRole("button", { name: "Edit description" }))
+  const field = pane.getByRole("textbox", { name: "Description" })
+  await user.clear(field)
+  await user.type(field, "New")
+  await user.click(pane.getByRole("button", { name: /^Save/ }))
+
+  const reload = await next(loads)
+  expect(await pane.findByText("New")).toBeTruthy()
+  expect(pane.queryByText("Old")).toBeNull()
+
+  const pullRequest = await call(() => fakePullRequest())
+  pullRequest.body = "Theirs"
+  pullRequest.bodyHtml = "<p>Theirs</p>"
+  reload.proceed()
+
+  expect(await pane.findByText("Theirs")).toBeTruthy()
+})
+
+it("shows a description saved in the same second the PR last changed", async () => {
+  const loads: Array<HeldCall<"LoadPullRequest">> = []
+  const updatedAt = "2026-12-26T12:00:00Z"
+
+  const { user } = mount({
+    seed: Effect.andThen(
+      seedGreeting({ body: "Old", bodyHtml: "<p>Old</p>", updatedAt }),
+      filedPullRequest,
+    ),
+    handlers: {
+      LoadPullRequest: hold(loads),
+      UpdatePullRequestDescription: ({ description }) =>
+        Effect.succeed(
+          new SavedDescription({
+            description,
+            descriptionHtml: `<p>${description}</p>`,
+            updatedAt: DateTime.makeUnsafe(updatedAt),
+          }),
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = within(await screen.findByRole("tabpanel", { name: /^#\d+$/ }))
+  const firstLoad = await next(loads)
+  firstLoad.proceed()
+  await user.click(await pane.findByRole("button", { name: "Edit description" }))
+  const field = pane.getByRole("textbox", { name: "Description" })
+  await user.clear(field)
+  await user.type(field, "New")
+  await user.click(pane.getByRole("button", { name: /^Save/ }))
+
+  await next(loads)
+  expect(await pane.findByText("New")).toBeTruthy()
+  expect(pane.queryByText("Old")).toBeNull()
+})
+
+it("offers no description edit when GitHub wouldn't let you", async () => {
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting({ viewerCanUpdate: false }), filedPullRequest),
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = within(await screen.findByRole("tabpanel", { name: /^#\d+$/ }))
+  await pane.findByText("No description provided.")
+  expect(pane.queryByRole("button", { name: "Edit description" })).toBeNull()
 })
 
 it("reloads the pane's PR after a stale merge while Reviews still has the PR open", async () => {
