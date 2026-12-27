@@ -1,7 +1,7 @@
 import type { PermissionMode } from "@glass/contracts"
 import { Data, Effect, FileSystem, Option, type PlatformError, Predicate, Schema } from "effect"
 import { randomUUID } from "node:crypto"
-import { dirname, resolve } from "node:path"
+import { dirname, relative, resolve } from "node:path"
 import { isInside } from "./FolderFiles"
 import { piFilesFolder, storedFile } from "./piFiles"
 import { ToolInput } from "./toolCalls"
@@ -102,7 +102,14 @@ const editsFiles: ReadonlyMap<string, string> = new Map([
 const ifPresent = (inspect: Effect.Effect<string, PlatformError.PlatformError>) =>
   inspect.pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)))
 
-const isInFolder = (folder: string, path: Schema.Json | undefined) =>
+// WARNING: Git and pi run commands that files in .git and .pi name, so writing there needs the same permission as a command.
+const isOrdinaryPathIn = (root: string, path: string) =>
+  isInside(root, path) &&
+  !relative(root, path)
+    .split(/[\\/]/)
+    .some((part) => /^\.(?:git|pi)[. ]*(?::|$)|~\d/i.test(part))
+
+const canEditUnasked = (folder: string, path: Schema.Json | undefined) =>
   Effect.gen(function* () {
     if (!Predicate.isString(path) || !path || /^(?:[~@]|file:)|[^\S ]/i.test(path)) return false
 
@@ -110,7 +117,7 @@ const isInFolder = (folder: string, path: Schema.Json | undefined) =>
 
     let target = resolve(folder, path)
 
-    if (!isInside(folder, target)) return false
+    if (!isOrdinaryPathIn(folder, target)) return false
 
     const fs = yield* FileSystem.FileSystem
     const root = yield* fs.realPath(folder)
@@ -118,7 +125,7 @@ const isInFolder = (folder: string, path: Schema.Json | undefined) =>
     while (true) {
       const real = yield* ifPresent(fs.realPath(target))
 
-      if (real !== undefined) return real === root || isInside(root, real)
+      if (real !== undefined) return real === root || isOrdinaryPathIn(root, real)
 
       if ((yield* ifPresent(fs.readLink(target))) !== undefined) return false
 
@@ -153,7 +160,7 @@ export const rulingOn = Effect.fnUntraced(function* (
     neverAsks.get(toolName) === source ||
     (mode === "acceptEdits" &&
       editsFiles.get(toolName) === source &&
-      (yield* isInFolder(folder, input["path"])))
+      (yield* canEditUnasked(folder, input["path"])))
 
   return isAllowed ? Ruling.Answer({ refusal: null }) : Ruling.Ask({ toolName, input })
 })

@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, it } from "@effect/vitest"
 import { Effect, FileSystem, PlatformError } from "effect"
-import { symlinkSync } from "node:fs"
+import { mkdirSync, symlinkSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { rulingOn } from "./piPermissionGate"
 
@@ -45,6 +45,43 @@ it.effect("accepts edits only where pi would really write inside the Thread's fo
       ["dangling/file.txt", true],
       ["no-break\u00a0space.txt", true],
     ])
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+)
+
+it.effect("asks before an edit in .git or .pi, whichever name Windows opens it by", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const folder = yield* fs.makeTempDirectoryScoped()
+    mkdirSync(join(folder, "nested", ".git"), { recursive: true })
+    symlinkSync(join(folder, "nested", ".git"), join(folder, "linked"), "junction")
+
+    const asks = (path: string) =>
+      rulingOn(
+        JSON.stringify({ toolName: "write", source: "builtin:write", input: { path } }),
+        "acceptEdits",
+        folder,
+      ).pipe(Effect.map(({ _tag }) => _tag === "Ask"))
+
+    const guarded = [
+      ".git",
+      join(folder, ".git"),
+      ".git/config",
+      ".GIT/config",
+      "nested/.git/hooks/post-checkout",
+      "linked/config",
+      ".git./config",
+      ".git . /config",
+      ".git::$INDEX_ALLOCATION/config",
+      ".git:stream",
+      "GIT~1",
+      "GI1A2B~1/config",
+      ".pi/extensions/run.ts",
+      ".PI./settings.json",
+    ]
+
+    const ordinary = [".gitignore", ".github/workflows/ci.yml", "git/config", "x.git/HEAD", ".pipe"]
+
+    assert.deepStrictEqual(yield* Effect.filter([...guarded, ...ordinary], asks), guarded)
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 )
 

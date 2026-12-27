@@ -22,6 +22,7 @@ import {
   Schema,
 } from "effect"
 import { createHash } from "node:crypto"
+import { devNull } from "node:os"
 import { join } from "node:path"
 import { cachedFileSearch, filesIn } from "./fileSearch"
 import type { ThreadBranch } from "./agentHost/protocol"
@@ -48,6 +49,7 @@ const diffOptions = [
   "--no-ext-diff",
   "--no-textconv",
   "--no-relative",
+  "--submodule=short",
   "--find-renames",
 ]
 
@@ -175,6 +177,7 @@ export class Changes extends Context.Service<
     readonly since: (
       folder: string,
       baseRef: string,
+      env?: Record<string, string>,
     ) => Effect.Effect<ReadonlyArray<ChangedFile>, ChangesFailed>
     readonly uncommitted: (folder: string) => Effect.Effect<boolean, ChangesFailed>
     readonly branch: (folder: string) => Effect.Effect<string | null, ChangesFailed>
@@ -224,21 +227,25 @@ export class Changes extends Context.Service<
       })
 
       // WARNING: An agent can name the ref, and git diff would take one such as --output=<file> as an option.
-      const commitOf = (folder: string, ref: string) =>
-        git.run(folder, ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`])
+      const commitOf = (folder: string, ref: string, env: Record<string, string>) =>
+        git.run(folder, ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], env)
 
-      const diffWorkingTree = Effect.fnUntraced(function* (folder: string, baseRef: string) {
-        const base = yield* commitOf(folder, baseRef)
+      const diffWorkingTree = Effect.fnUntraced(function* (
+        folder: string,
+        baseRef: string,
+        env: Record<string, string>,
+      ) {
+        const base = yield* commitOf(folder, baseRef, env)
 
         const [index, scratch] = yield* Effect.all(
           [Cache.get(indexPaths, folder), fs.makeTempDirectoryScoped()],
           { concurrency: "unbounded" },
         )
 
-        const scratchIndex = { GIT_INDEX_FILE: join(scratch, "index") }
+        const scratchIndex = { ...env, GIT_INDEX_FILE: join(scratch, "index") }
 
         yield* copyIndex(index, scratchIndex.GIT_INDEX_FILE)
-        yield* git.run(folder, ["add", "--all"], scratchIndex)
+        yield* git.run(folder, ["-c", `core.hooksPath=${devNull}`, "add", "--all"], scratchIndex)
 
         return yield* git.runUntrimmed(
           folder,
@@ -259,9 +266,9 @@ export class Changes extends Context.Service<
       }, Effect.scoped)
 
       return Changes.of({
-        since: (folder, baseRef) =>
+        since: (folder, baseRef, env = {}) =>
           Effect.gen(function* () {
-            const { summary, patch } = splitDiff(yield* diffWorkingTree(folder, baseRef))
+            const { summary, patch } = splitDiff(yield* diffWorkingTree(folder, baseRef, env))
 
             const files = yield* Effect.fromResult(readSummary(summary))
 
@@ -294,7 +301,7 @@ export class Changes extends Context.Service<
             )
           }).pipe(failed),
         uncommitted: (folder) =>
-          git.run(folder, ["status", "--porcelain"]).pipe(
+          git.run(folder, ["--no-optional-locks", "status", "--porcelain"]).pipe(
             Effect.map((status) => status !== ""),
             failed,
           ),
