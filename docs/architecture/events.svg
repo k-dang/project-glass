@@ -64,5 +64,5 @@
 <path d="M242,555 L277,555" fill="none" stroke="#374151" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#head)"></path>
 <path d="M482,555 L517,555" fill="none" stroke="#374151" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#head)"></path>
 <path d="M722,555 L757,555" fill="none" stroke="#374151" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#head)"></path>
-<text x="500" y="660" text-anchor="middle" font-family="-apple-system, 'Inter', system-ui, sans-serif" font-size="13" fill="#6b7280">An Update is the subscriber's next Turn, once it is idle. The cursor moves as that Turn starts, so an Event is told once.</text>
+<text x="500" y="660" text-anchor="middle" font-family="-apple-system, 'Inter', system-ui, sans-serif" font-size="13" fill="#6b7280">An Update is the subscriber's next Turn, once it is idle. Each Event is told once, unless the agent never got it or a Lead lost that Turn.</text>
 </svg>

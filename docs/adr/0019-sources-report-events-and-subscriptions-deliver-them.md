@@ -9,8 +9,9 @@ Thread had woken. With one log, delivery doesn't care where Events come from.
 
 ## Rules
 
-- **An Event is told once.** The cursor moves in the transaction that starts the Update's Turn. Events are told
-  again only when the agent never got them.
+- **An Event is told once, with two exceptions.** The cursor moves in the transaction that starts the Update's Turn.
+  Events are told again when the agent never got them, and when a Lead lost the Turn that told it, even if it had
+  started on them (ADR 0028).
 - **Glass doesn't judge whether an Event still holds.** The agent reads what happened and decides.
 - **Updates give up after a few in a row** until the user writes, so agents can't wake each other forever.
 - **Glass doesn't follow every PR a Thread opens**, since each Update costs a Turn. The user or the agent asks.
