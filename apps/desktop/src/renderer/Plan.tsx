@@ -222,43 +222,58 @@ export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string })
 
   const status = live ? "Needs your call" : revised ? "Revised" : "Answered"
 
-  if (!live && !unfolded) {
-    return (
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
-        <span className="shrink-0">{status}</span>
-        {heading}
-        <Button variant="link" size="xs" className="px-0" onClick={() => setUnfolded(true)}>
-          Show plan
-        </Button>
-      </div>
-    )
-  }
+  const open = live || unfolded
 
   return (
-    <article
-      aria-label={`Plan for Issue ${number}`}
-      className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
+    <Collapsible
+      open={open}
+      onOpenChange={setUnfolded}
+      className="grid grid-cols-1 *:col-start-1 *:row-start-1"
     >
-      <header className="flex items-center gap-2">
-        <PlanIcon aria-hidden className="size-4 shrink-0 text-info" />
-        {heading}
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground">{status}</span>
-      </header>
-      <PlanBody plan={plan} />
-      {live && listed !== undefined ? (
-        <div className="border-t pt-1">
-          <IssueReplies issue={listed.issue} />
+      <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-200 ease-out data-starting-style:h-6 data-starting-style:opacity-0 data-ending-style:h-6 data-ending-style:opacity-0 motion-reduce:transition-opacity">
+        <article
+          aria-label={`Plan for Issue ${number}`}
+          className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
+        >
+          <header className="flex items-center gap-2">
+            <PlanIcon aria-hidden className="size-4 shrink-0 text-info" />
+            {heading}
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{status}</span>
+          </header>
+          <PlanBody plan={plan} />
+          {live && listed !== undefined ? (
+            <div className="border-t pt-1">
+              <IssueReplies issue={listed.issue} />
+            </div>
+          ) : (
+            !live && (
+              <div className="flex flex-wrap gap-1.5">
+                <CollapsibleTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="aria-expanded:bg-transparent aria-expanded:hover:bg-muted"
+                    />
+                  }
+                >
+                  Fold
+                </CollapsibleTrigger>
+              </div>
+            )
+          )}
+        </article>
+      </CollapsibleContent>
+      {!open && (
+        <div className="flex h-6 items-center gap-1.5 text-xs text-muted-foreground transition-opacity delay-75 duration-150 ease-out starting:opacity-0">
+          <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
+          <span className="shrink-0">{status}</span>
+          {heading}
+          <CollapsibleTrigger render={<Button variant="link" size="xs" className="px-0" />}>
+            Show plan
+          </CollapsibleTrigger>
         </div>
-      ) : (
-        !live && (
-          <div className="flex flex-wrap gap-1.5">
-            <Button variant="ghost" size="xs" onClick={() => setUnfolded(false)}>
-              Fold
-            </Button>
-          </div>
-        )
       )}
-    </article>
+    </Collapsible>
   )
 }

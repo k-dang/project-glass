@@ -147,6 +147,12 @@ it("folds a plan once its Issue moved on, and unfolds it on request", async () =
   const card = within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
   expect(card.getByText(plan.answer)).toBeTruthy()
   expect(card.queryByRole("button", { name: "Retry from a queue" })).toBeNull()
+
+  await user.click(card.getByRole("button", { name: "Fold" }))
+  await waitFor(() =>
+    expect(screen.queryByRole("article", { name: "Plan for Issue 5" })).toBeNull(),
+  )
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show plan" }))
 })
 
 it("keeps only the latest card asking when the Lead asks again with the same plan", async () => {
