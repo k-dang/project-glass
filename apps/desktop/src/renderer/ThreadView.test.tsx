@@ -2019,7 +2019,15 @@ const backgroundTask = (
   kind: BackgroundTask["kind"],
   description: string,
   toolCallId: string,
-): BackgroundTask => ({ taskId, kind, description, toolCallId, startedAt: sentAt })
+  agentType?: string,
+): BackgroundTask => ({
+  taskId,
+  kind,
+  ...(agentType !== undefined && { agentType }),
+  description,
+  toolCallId,
+  startedAt: sentAt,
+})
 
 const call = (toolCallId: string, name: string, parentToolCallId: string | null) =>
   ToolCallPart.make({
@@ -2144,7 +2152,7 @@ it("shows a replied Turn still running while its background work runs", async ()
   expect(within(transcript).queryByText(/^Done in/)).toBeNull()
 })
 
-it("stops each background task from its own Agent status after the Turn ended", async () => {
+it("folds background tasks into one line that opens to stop each, and shows the last one left on its own", async () => {
   const stops: Array<{ threadId: string; taskId: string }> = []
   const stopped = Deferred.makeUnsafe<void>()
 
@@ -2157,7 +2165,7 @@ it("stops each background task from its own Agent status after the Turn ended", 
             status: null,
             backgroundTasks: [
               backgroundTask("task-1", "command", "Run the tests", "bash-1"),
-              backgroundTask("task-2", "subagent", "Explore: Trace it", "agent-1"),
+              backgroundTask("task-2", "subagent", "Trace it", "agent-1", "Explore"),
             ],
             turns: [
               {
@@ -2180,7 +2188,7 @@ it("stops each background task from its own Agent status after the Turn ended", 
                   AgentStatusesChanged.make({
                     agentStatuses: [],
                     backgroundTasks: [
-                      backgroundTask("task-2", "subagent", "Explore: Trace it", "agent-1"),
+                      backgroundTask("task-2", "subagent", "Trace it", "agent-1", "Explore"),
                     ],
                   }),
                 ),
@@ -2193,9 +2201,17 @@ it("stops each background task from its own Agent status after the Turn ended", 
     },
   })
 
+  const summary = await screen.findByRole("button", {
+    name: /^1 subagent, 1 command running · Run the tests, Trace it/,
+  })
+
+  expect(screen.queryByRole("list", { name: "Background tasks" })).toBeNull()
+
+  await user.click(summary)
+
   const statuses = await screen.findByRole("list", { name: "Background tasks" })
   const stopTests = within(statuses).getByRole("button", { name: "Stop Run the tests" })
-  const stopExplore = within(statuses).getByRole("button", { name: "Stop Explore: Trace it" })
+  const stopExplore = within(statuses).getByRole("button", { name: "Stop Trace it" })
 
   await user.click(stopTests)
   await user.click(stopExplore)
@@ -2212,7 +2228,8 @@ it("stops each background task from its own Agent status after the Turn ended", 
   Deferred.doneUnsafe(stopped, Exit.void)
 
   await waitFor(() => expect(within(statuses).queryByText(/Run the tests/)).toBeNull())
-  expect(within(statuses).getByText("Running a subagent: Explore: Trace it")).toBeTruthy()
+  expect(within(statuses).getByRole("listitem").textContent).toMatch(/^SubagentTrace it Explore/)
+  expect(screen.queryByRole("button", { name: /running · / })).toBeNull()
 })
 
 it("marks a tool call running in the background until its work ends, then continues its Turn with what ended", async () => {
@@ -2226,7 +2243,7 @@ it("marks a tool call running in the background until its work ends, then contin
             queued: [],
             status: null,
             backgroundTasks: [
-              backgroundTask("task-1", "subagent", "general-purpose: Count", "agent-1"),
+              backgroundTask("task-1", "subagent", "Count", "agent-1", "general-purpose"),
             ],
             turns: [
               {
@@ -2420,7 +2437,7 @@ it("folds subagents started together into one line counting how they stand", asy
             queued: [],
             status: null,
             backgroundTasks: [
-              backgroundTask("task-1", "subagent", "general-purpose: Review", "agent-1"),
+              backgroundTask("task-1", "subagent", "Review", "agent-1", "general-purpose"),
             ],
             turns: [
               {

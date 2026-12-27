@@ -307,7 +307,7 @@ export function ThreadChat(props: {
         ref={measureComposer}
         className="clear-of-details clear-beside-dock absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg bg-background/95 shadow-sm backdrop-blur-md *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0"
       >
-        <ThreadAgentStatuses threadId={thread.id} />
+        <ThreadAgentStatuses key={thread.id} threadId={thread.id} />
         {props.notices}
         {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
         {readOnly !== null ? (
