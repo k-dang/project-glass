@@ -2,7 +2,7 @@ import { RegistryContext, useAtom } from "@effect/atom-react"
 import type { KeptThread, Thread } from "@glass/contracts"
 import { useRouter } from "@tanstack/react-router"
 import { Atom } from "effect/reactivity"
-import { useContext } from "react"
+import { useContext, useState } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { removeSettledThreads } from "./threadsArea"
@@ -24,11 +24,16 @@ const keptBecause: Record<KeptThread["reason"], string> = {
   unchecked: "Couldn't check",
 }
 
-type SettledRemoval =
-  | null
-  | "removing"
-  | { threads: ReadonlyArray<Thread> }
-  | { kept: ReadonlyArray<KeptThread>; selected: ReadonlySet<string> }
+interface Asked {
+  readonly threads: ReadonlyArray<Thread>
+}
+
+interface Choice {
+  readonly kept: ReadonlyArray<KeptThread>
+  readonly selected: ReadonlySet<string>
+}
+
+type SettledRemoval = null | "removing" | Asked | Choice
 
 export const settledRemovalAtom = Atom.make<SettledRemoval>(null).pipe(Atom.keepAlive)
 
@@ -36,54 +41,72 @@ export function SettledRemovalDialog() {
   const registry = useContext(RegistryContext)
   const leaveIfRemoved = useLeaveIfRemoved()
   const [removal, setRemoval] = useAtom(settledRemovalAtom)
+  const [asked, setAsked] = useState<Asked | null>(null)
+  const [choice, setChoice] = useState<Choice | null>(null)
 
-  if (removal === null || removal === "removing") return null
+  if (removal !== null && removal !== "removing") {
+    if ("kept" in removal) {
+      if (removal !== choice) setChoice(removal)
+    } else if (removal !== asked) setAsked(removal)
+  }
 
-  const remove = async (threads: ReadonlyArray<Thread>, force: boolean) => {
-    if (registry.get(settledRemovalAtom) !== removal) return
+  const remove = async (confirmed: Asked | Choice, threads: ReadonlyArray<Thread>) => {
+    if (registry.get(settledRemovalAtom) !== confirmed) return
     setRemoval("removing")
-    const { removed, kept } = await removeSettledThreads(registry, threads, force)
+    const { removed, kept } = await removeSettledThreads(registry, threads, "kept" in confirmed)
     setRemoval(kept.length ? { kept, selected: new Set<string>() } : null)
     leaveIfRemoved(removed)
   }
 
-  if ("threads" in removal) {
-    const { threads } = removal
+  return (
+    <>
+      {asked !== null && (
+        <ConfirmationDialog
+          open={removal === asked}
+          title={
+            asked.threads.length === 1
+              ? "Remove 1 Settled Thread?"
+              : `Remove ${asked.threads.length} Settled Threads?`
+          }
+          description="Glass removes each one, deleting its worktree or Sandbox and its transcript. Branches, their commits and your own folders stay. It asks again before removing any with uncommitted changes."
+          confirmLabel="Remove Threads"
+          onConfirm={() => void remove(asked, asked.threads)}
+          onCancel={() => setRemoval(null)}
+        />
+      )}
+      {choice !== null && (
+        <KeptThreadsDialog
+          open={removal === choice}
+          choice={choice}
+          onSelect={(selected) => setRemoval({ kept: choice.kept, selected })}
+          onConfirm={(threads) => void remove(choice, threads)}
+          onCancel={() => setRemoval(null)}
+        />
+      )}
+    </>
+  )
+}
 
-    return (
-      <ConfirmationDialog
-        open
-        title={
-          threads.length === 1
-            ? "Remove 1 Settled Thread?"
-            : `Remove ${threads.length} Settled Threads?`
-        }
-        description="Glass removes each one, deleting its worktree or Sandbox and its transcript. Branches, their commits and your own folders stay. It asks again before removing any with uncommitted changes."
-        confirmLabel="Remove Threads"
-        onConfirm={() => void remove(threads, false)}
-        onCancel={() => setRemoval(null)}
-      />
-    )
-  }
-
-  const { kept, selected } = removal
+function KeptThreadsDialog(props: {
+  open: boolean
+  choice: Choice
+  onSelect: (selected: ReadonlySet<string>) => void
+  onConfirm: (threads: ReadonlyArray<Thread>) => void
+  onCancel: () => void
+}) {
+  const { kept, selected } = props.choice
   const multiple = kept.length > 1
   const chosen = kept.filter(({ thread }) => !multiple || selected.has(thread.id))
 
   return (
     <ConfirmationDialog
-      open
+      open={props.open}
       title={multiple ? "Choose kept Threads to remove" : "Remove 1 kept Thread anyway?"}
       description="Glass kept these because they have uncommitted changes, or it couldn't check. Removing them anyway deletes that work with their worktrees or Sandboxes."
       confirmLabel="Remove anyway"
       confirmDisabled={chosen.length === 0}
-      onConfirm={() =>
-        void remove(
-          chosen.map(({ thread }) => thread),
-          true,
-        )
-      }
-      onCancel={() => setRemoval(null)}
+      onConfirm={() => props.onConfirm(chosen.map(({ thread }) => thread))}
+      onCancel={props.onCancel}
     >
       <ul className="flex max-h-[40vh] flex-col gap-2 overflow-y-auto p-1 text-sm">
         {kept.map(({ thread, reason }) => (
@@ -98,7 +121,7 @@ export function SettledRemovalDialog() {
 
                     if (checked) next.add(thread.id)
                     else next.delete(thread.id)
-                    setRemoval({ kept, selected: next })
+                    props.onSelect(next)
                   }}
                 />
               )}
