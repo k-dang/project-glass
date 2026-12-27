@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { assert, describe, it } from "@effect/vitest"
 import {
   AllowRequest,
@@ -96,6 +97,7 @@ it.live("lists the Global chat while its own Question waits, until the user answ
   Effect.gen(function* () {
     const f = yield* threadsFixture
     yield* f.client.SendGlobalMessage({
+      messageId: randomUUID(),
       message: "Please ask a question",
       images: [],
       context: null,

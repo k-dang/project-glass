@@ -1,11 +1,23 @@
 import { isNothingUnsent, ThreadError, type ThreadMessageInput } from "@glass/contracts"
 import { Cause, Effect, Exit, Option, Predicate } from "effect"
 import { Atom } from "effect/reactivity"
-import { feedbackNotesAtom, writtenFeedbackAtom, unsentMessageAtom } from "./threadsArea"
+import {
+  currentFeedbackAtom,
+  feedbackNotesAtom,
+  transcriptAtom,
+  unsentMessageAtom,
+  writtenFeedbackAtom,
+} from "./threadsArea"
 import { Backend, backendConnectedAtom, backendRuntimeOf, backendRuntime } from "./backend"
 import { writtenAtom } from "./composer"
 import { problemOf, type Problem } from "./problems"
+import { showSent } from "./sentMessages"
 import { changeReply, openReplies, replies, type Reply } from "./replyStore"
+
+interface Pending {
+  readonly reply: Reply
+  readonly drop: () => void
+}
 
 export const pendingReply = Atom.family((_id: string) =>
   Atom.make<Reply | null>(null).pipe(Atom.keepAlive),
@@ -30,10 +42,23 @@ const storageError = () =>
 export const outbox = Atom.make((get) => {
   const registry = get.registry
   const db = openReplies()
-  const pending = new Map<string, Reply>()
+  const pending = new Map<string, Pending>()
   const active = new Map<string, AbortController>()
   const waiting = new Map<string, ReturnType<typeof setTimeout>>()
   let closed = false
+
+  const show = ({ threadId, messageId, message, images, feedback }: Reply["input"]) => {
+    const notes =
+      feedback.length === 0
+        ? []
+        : registry.get(currentFeedbackAtom(threadId)).filter(({ id }) => feedback.includes(id))
+
+    return showSent(
+      registry,
+      { composerKey: threadId, transcript: transcriptAtom(threadId) },
+      { messageId, message, images, feedback: notes },
+    )
+  }
 
   const failed = () => {
     if (!closed) registry.set(outboxProblem, true)
@@ -73,13 +98,14 @@ export const outbox = Atom.make((get) => {
     )
   }
 
-  const deliver = async (reply: Reply, delay = 1000): Promise<void> => {
+  const deliver = async (sending: Pending, delay = 1000): Promise<void> => {
+    const { reply, drop } = sending
     const { input } = reply
     const { threadId } = input
 
     if (
       closed ||
-      pending.get(threadId) !== reply ||
+      pending.get(threadId) !== sending ||
       active.has(threadId) ||
       waiting.has(threadId) ||
       reply.refused ||
@@ -112,7 +138,7 @@ export const outbox = Atom.make((get) => {
         threadId,
         setTimeout(() => {
           waiting.delete(threadId)
-          void deliver(reply, Math.min(delay * 2, 30000)).catch(failed)
+          void deliver(sending, Math.min(delay * 2, 30000)).catch(failed)
         }, delay),
       )
 
@@ -134,6 +160,7 @@ export const outbox = Atom.make((get) => {
       registry.refresh(feedbackNotesAtom(threadId))
     }
 
+    drop()
     registry.set(pendingReply(threadId), null)
     registry.set(replyProblem(threadId), refused)
     const written = registry.get(writtenAtom(threadId))
@@ -153,9 +180,10 @@ export const outbox = Atom.make((get) => {
         registry.update(refusedReplies(threadId), (all) => [...all, reply])
         registry.set(replyProblem(threadId), reply.refused)
       } else {
-        pending.set(threadId, reply)
+        const sending = { reply, drop: show(reply.input).drop }
+        pending.set(threadId, sending)
         registry.set(pendingReply(threadId), reply)
-        void deliver(reply).catch(failed)
+        void deliver(sending).catch(failed)
       }
     }
   })
@@ -187,14 +215,25 @@ export const outbox = Atom.make((get) => {
       Effect.tryPromise({
         try: async () => {
           await loaded
-          const reply = { input: { threadId, messageId: crypto.randomUUID(), ...sent } }
-          await changeReply(db, (store) => store.add(reply, threadId))
 
-          if (closed) return
-          pending.set(threadId, reply)
+          if (registry.get(pendingReply(threadId)) !== null) throw storageError()
+          const reply = { input: { threadId, messageId: crypto.randomUUID(), ...sent } }
+          const { drop } = show(reply.input)
           registry.set(replyProblem(threadId), null)
           registry.set(pendingReply(threadId), reply)
-          void deliver(reply).catch(failed)
+
+          try {
+            await changeReply(db, (store) => store.add(reply, threadId))
+          } catch (error) {
+            drop()
+            registry.set(pendingReply(threadId), null)
+            throw error
+          }
+
+          if (closed) return
+          const sending = { reply, drop }
+          pending.set(threadId, sending)
+          void deliver(sending).catch(failed)
         },
         catch: storageError,
       }),

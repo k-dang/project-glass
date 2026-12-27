@@ -4,7 +4,12 @@ import { type Effect, Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { useEffect, useId } from "react"
 import { pendingReply } from "./outbox"
-import { feedbackNotesAtom, noteEditorsAtom, writtenFeedbackAtom } from "./threadsArea"
+import {
+  currentFeedbackAtom,
+  feedbackNotesAtom,
+  noteEditorsAtom,
+  writtenFeedbackAtom,
+} from "./threadsArea"
 import { Backend, type BackendError, useBackendRuntime } from "./backend"
 import { type Problem, problemOf } from "./problems"
 
@@ -61,7 +66,7 @@ export function useFeedbackNotes(threadId: string): FeedbackNotesStore {
   const editingElsewhere = useAtomValue(noteEditorsAtom(threadId)).length > 0
   const saved = AsyncResult.isSuccess(listed) ? listed.value : null
   const pending = useAtomValue(pendingReply(threadId))
-  const all = written ?? saved ?? noNotes
+  const all = useAtomValue(currentFeedbackAtom(threadId))
   const notes = pending?.input.feedback.length ? without(all, pending.input.feedback) : all
 
   const write = notesWriter(runtime, setWritten)

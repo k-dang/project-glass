@@ -20,7 +20,11 @@ import { useThreadAtoms } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { sentFrom } from "./UserMessage"
 
-export function QueuedMessages(props: { queued: ReadonlyArray<QueuedMessage>; running: boolean }) {
+export function QueuedMessages(props: {
+  queued: ReadonlyArray<QueuedMessage>
+  sending: ReadonlyArray<QueuedMessage>
+  running: boolean
+}) {
   const atoms = useThreadAtoms()
   const cancel = useAtomSet(atoms.cancelQueued)
   const sendNow = useAtomSet(atoms.sendQueued)
@@ -34,7 +38,7 @@ export function QueuedMessages(props: { queued: ReadonlyArray<QueuedMessage>; ru
           : "Queued · Waiting until you send"}
       </p>
       <QueueList>
-        {props.queued.map((queued) => {
+        {[...props.queued, ...props.sending].map((queued) => {
           const feedbackOnly = queued.message === ""
 
           const readable = feedbackOnly
@@ -52,22 +56,24 @@ export function QueuedMessages(props: { queued: ReadonlyArray<QueuedMessage>; ru
                     </span>
                   )}
                 </QueueItemContent>
-                <QueueItemActions>
-                  {!props.running && (
+                {!props.sending.includes(queued) && (
+                  <QueueItemActions>
+                    {!props.running && (
+                      <QueueItemAction
+                        aria-label={`Send now: ${readable}`}
+                        onClick={() => sendNow(queued.id)}
+                      >
+                        <ArrowUp />
+                      </QueueItemAction>
+                    )}
                     <QueueItemAction
-                      aria-label={`Send now: ${readable}`}
-                      onClick={() => sendNow(queued.id)}
+                      aria-label={`Cancel: ${readable}`}
+                      onClick={() => cancel(queued.id)}
                     >
-                      <ArrowUp />
+                      <X />
                     </QueueItemAction>
-                  )}
-                  <QueueItemAction
-                    aria-label={`Cancel: ${readable}`}
-                    onClick={() => cancel(queued.id)}
-                  >
-                    <X />
-                  </QueueItemAction>
-                </QueueItemActions>
+                  </QueueItemActions>
+                )}
               </QueueItemRow>
               {queued.feedback.length > 0 && <SentFeedback feedback={queued.feedback} />}
               {queued.images.length > 0 && (

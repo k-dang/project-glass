@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { assert, it } from "@effect/vitest"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import {
@@ -470,7 +471,7 @@ it.effect("lets Start fresh and mark-seen finish once a stalled StopTurn times o
       const transcripts = yield* Transcripts
       const sql = yield* SqlClient.SqlClient
 
-      yield* Effect.forkChild(global.send(message("Hello")))
+      yield* Effect.forkChild(global.send({ ...message("Hello"), messageId: randomUUID() }))
       yield* Deferred.await(started)
 
       const [session] =
@@ -536,7 +537,10 @@ it.effect(
         const transcripts = yield* Transcripts
         const sql = yield* SqlClient.SqlClient
 
-        const sending = yield* Effect.forkChild(global.send(message("Hello")))
+        const sending = yield* Effect.forkChild(
+          global.send({ ...message("Hello"), messageId: randomUUID() }),
+        )
+
         yield* Deferred.await(entered)
         yield* deadlineSet
 
@@ -601,7 +605,10 @@ it.effect("finishes Start fresh, mark-seen, and Stop when StopThread never answe
       const global = yield* GlobalChat
       const sql = yield* SqlClient.SqlClient
 
-      const sending = yield* Effect.forkChild(global.send(message("Hello")))
+      const sending = yield* Effect.forkChild(
+        global.send({ ...message("Hello"), messageId: randomUUID() }),
+      )
+
       yield* Deferred.await(started)
       yield* deadlineSet
       yield* TestClock.adjust(Duration.millis(30_000))
