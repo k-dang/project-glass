@@ -1,5 +1,12 @@
 import { RegistryContext, useAtomSet, useAtomSubscribe, useAtomValue } from "@effect/atom-react"
-import { type Thread, type PullRequestRef, referenceKey, referenceText } from "@glass/contracts"
+import {
+  mentionLink,
+  type PullRequestRef,
+  type Quote,
+  referenceKey,
+  referenceText,
+  type Thread,
+} from "@glass/contracts"
 import { Match, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -47,6 +54,7 @@ import { pendingChanges, threadChangesAtom, ThreadChangesKey, threadsAtom } from
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom } from "./thread"
 import { SideChatPane, WaitingSideChats } from "./SideChatPane"
 import { closeSideChat, openSideChat, sideChatsAtom, waitsOnUser } from "./sideChats"
+import { addToUnsent } from "./composer"
 import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
 import { BrowserLinks, BrowserPane } from "./BrowserPane"
@@ -215,10 +223,15 @@ const OpenThread = memo(function OpenThread(props: {
 
   const showSideChat = (threadId: string) => show({ kind: "sideChat", threadId })
 
-  const openNewSideChat = async () => {
+  const openNewSideChat = async (quote?: Quote) => {
     const opened = await openSideChat(registry, thread.id)
 
-    if (opened !== null) showSideChat(opened.id)
+    if (opened === null) return
+
+    showSideChat(opened.id)
+
+    if (quote !== undefined)
+      await addToUnsent(registry, threadAtoms(opened.id), mentionLink({ kind: "quote", ...quote }))
   }
 
   const noSideChat = local
@@ -463,6 +476,9 @@ const OpenThread = memo(function OpenThread(props: {
                     <ChatBesideDetails>
                       <ThreadChat
                         thread={thread}
+                        onAskInSideChat={
+                          noSideChat === false ? (quote) => void openNewSideChat(quote) : undefined
+                        }
                         notices={
                           <WaitingSideChats
                             threadId={thread.id}

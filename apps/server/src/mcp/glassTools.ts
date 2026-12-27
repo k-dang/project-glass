@@ -39,8 +39,6 @@ import {
   QueuedPullRequest,
   Revision,
   ToDo,
-  type Turn,
-  backgroundReplyText,
   TurnEnding,
   ThreadPlace,
   localPlace,
@@ -83,6 +81,7 @@ import { Queue } from "../Queue"
 import type { ReportRefused } from "../Reports"
 import type { HighlightRefused } from "../Highlights"
 import { ToDos } from "../ToDos"
+import { activityOf, withoutLongMiddle } from "../turnActivity"
 
 export class GlassToolFailure extends Schema.TaggedError<GlassToolFailure>()("GlassToolFailure", {
   message: Schema.String,
@@ -92,8 +91,6 @@ const toldOfThreads =
   "When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. When the Thread is a Lead, Glass tells you only until it replies: after its next finish or failure, you hear nothing more unless you message it again."
 
 const MAX_TURNS = 20
-
-const MAX_TEXT_CHARS = 4_000
 
 const MAX_DIFF_CHARS = 60_000
 
@@ -509,30 +506,6 @@ const cannotSteer = new GlassToolFailure({
 const cannotStop = new GlassToolFailure({
   message: "Only a Lead stops the Threads it started, and you aren't one. Ask the user to stop it.",
 })
-
-const withoutLongMiddle = (text: string) =>
-  text.length > MAX_TEXT_CHARS
-    ? `${text.slice(0, MAX_TEXT_CHARS / 2)}… (cut short) …${text.slice(-MAX_TEXT_CHARS / 2)}`
-    : text
-
-const activityOf = (turn: Turn) =>
-  turn.parts.map((part) =>
-    Match.value(part).pipe(
-      Match.tagsExhaustive({
-        Text: ({ text }) => withoutLongMiddle(text),
-        Thinking: () => "(thought)",
-        ToolCall: ({ name, inputSummary, status }) =>
-          `Tool ${name} ${status}${inputSummary === "" ? "" : `: ${inputSummary}`}`,
-        Steer: ({ message, context }) =>
-          `${Predicate.isTagged(context, "AgentMessage") ? `Agent ${context.sender}` : "User"} steered: ${withoutLongMiddle(plainMessage(message))}`,
-        PermissionRequest: ({ toolName, inputSummary, status }) =>
-          `Permission request for ${toolName} (${inputSummary}): ${status}`,
-        Question: ({ questions, status, answeredBy }) =>
-          `Question (${status}${answeredBy === undefined ? "" : ` by the Lead ${answeredBy}`}): ${questions.map(({ question }) => question).join(" / ")}`,
-        BackgroundReply: backgroundReplyText,
-      }),
-    ),
-  )
 
 const dropLargestDiffsToFit = (files: ReadonlyArray<FileMaterial>) => {
   const leftOut = new Set<FileMaterial>()

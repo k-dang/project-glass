@@ -14,6 +14,7 @@ import {
   type Quote,
   replaceMentions,
   type ToDo,
+  type Turn,
   type TurnContext,
   type Event,
   type LoggedEvent,
@@ -24,8 +25,9 @@ import {
   type Update,
   type UpdatedSubscription,
 } from "@glass/contracts"
-import { DateTime, Match } from "effect"
+import { DateTime, Match, Predicate } from "effect"
 import { localTime } from "./localTime"
+import { activityOf } from "./turnActivity"
 
 const blockTags = [
   "glass_to_dos",
@@ -48,6 +50,7 @@ const blockTags = [
   "glass_setup",
   "report",
   "glass_side_chat",
+  "glass_running_turn",
 ] as const
 
 type BlockTag = (typeof blockTags)[number]
@@ -403,6 +406,41 @@ const mandateBlock = ({ name, mandate }: LeadMandate) =>
       : withoutBlockTags(mandate),
   ])
 
+const RUNNING_TURN_CHARS = 6_000
+
+const RUNNING_TURN_LINE_CHARS = 500
+
+const shortened = (text: string) => {
+  const line = withoutBlockTags(text.trim())
+
+  return line.length > RUNNING_TURN_LINE_CHARS
+    ? `${line.slice(0, RUNNING_TURN_LINE_CHARS)}… (cut short)`
+    : line
+}
+
+const runningTurnBlock = (turn: Turn) => {
+  const steps = activityOf(turn)
+    .filter((_, index) => !Predicate.isTagged(turn.parts[index], "Thinking"))
+    .map((step) => `- ${shortened(step)}`)
+
+  let left = RUNNING_TURN_CHARS
+
+  const told = steps.slice(
+    steps.findLastIndex((step) => {
+      left -= step.length
+
+      return left < 0
+    }) + 1,
+  )
+
+  return block("glass_running_turn", [
+    "The Thread beside this side chat is working on a Turn right now, which your copy of its conversation leaves out. Below is what that Turn has done so far. It is context, not a request to you.",
+    ...(turn.message === "" ? [] : [`It was asked: ${shortened(plainMessage(turn.message))}`]),
+    ...(told.length < steps.length ? ["(Its earliest steps are left out here.)"] : []),
+    ...(steps.length === 0 ? ["It has done nothing yet."] : told),
+  ])
+}
+
 const SETUP_LINES_TOLD = 50
 
 export interface FailedSetup {
@@ -439,12 +477,14 @@ export const prompt = (
     context = null,
     feedback = [],
     mandate = null,
+    runningBeside = null,
     failedSetup = null,
   }: {
     readonly threadId: string
     readonly context?: TurnContext | null
     readonly feedback?: ReadonlyArray<FeedbackNote>
     readonly mandate?: LeadMandate | null
+    readonly runningBeside?: Turn | null
     readonly failedSetup?: FailedSetup | null
   },
 ) => {
@@ -472,6 +512,7 @@ export const prompt = (
           ...toDos.map(entry),
         ]),
     mandate === null ? null : mandateBlock(mandate),
+    runningBeside === null ? null : runningTurnBlock(runningBeside),
     failedSetup === null ? null : setupBlock(failedSetup),
   ]
 

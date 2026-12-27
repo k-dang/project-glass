@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { mentionLink, mentionsIn, TextPart, TurnDone } from "@glass/contracts"
+import { mentionLink, mentionsIn, TextPart, Thread, TurnDone } from "@glass/contracts"
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect } from "effect"
 import { beforeEach, expect, it, vi } from "vite-plus/test"
-import { thread, turnEvents } from "../../test/thread"
-import { seedTranscript } from "../../test/testBackend"
+import { thread, threadFields, turnEvents } from "../../test/thread"
+import { seedThreads, seedTranscript } from "../../test/testBackend"
 import { mount } from "../../test/threadApp"
 
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
@@ -22,9 +22,9 @@ const selectTextOf = (element: Element) => {
   fireEvent(document, new Event("selectionchange"))
 }
 
-const turn = (message: string, text: string) =>
+const turn = (message: string, text: string, id = "turn-1") =>
   turnEvents({
-    id: "turn-1",
+    id,
     message,
     context: null,
     sentAt,
@@ -158,4 +158,80 @@ it("keeps a comment being written when the user presses outside, and drops it on
     expect(screen.queryByRole("textbox", { name: "Comment on the quote" })).toBeNull(),
   )
   expect(within(box).queryByRole("link")).toBeNull()
+})
+
+const sideChat = (used: boolean) =>
+  new Thread({
+    ...threadFields,
+    id: "side-1",
+    name: "Why wait?",
+    branch: null,
+    sideChat: { of: thread.id, used },
+  })
+
+it("asks about selected text in the open unused side chat, after what is typed there", async () => {
+  const sent: Array<{ threadId: string; message: string }> = []
+
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        seedThreads([sideChat(false)]),
+        seedTranscript(thread.id, turn("Build it", "Retries wait 2 s.")),
+      ]),
+      handlers: {
+        OpenSideChat: () => Effect.succeed(sideChat(false)),
+        SendMessage: ({ threadId, message }) =>
+          Effect.sync(() => void sent.push({ threadId, message })),
+      },
+    },
+    "/threads/side-1",
+  )
+
+  const side = await screen.findByRole("textbox", { name: "Message the side chat" })
+  await user.type(side, "Explain")
+  selectTextOf(await screen.findByText("Retries wait 2 s."))
+  await user.click(await screen.findByRole("button", { name: "Ask in side chat" }))
+
+  await within(side).findByRole("link", { name: "Quote: Retries wait 2 s." })
+  await waitFor(() => expect(document.activeElement).toBe(side))
+  expect(within(screen.getByRole("textbox", { name: "Message" })).queryByRole("link")).toBeNull()
+  expect(sent).toEqual([])
+
+  await user.keyboard("why?{Enter}")
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.threadId).toBe("side-1")
+  expect(sent[0]?.message).toMatch(/^Explain \[Quote\]\S+ why\?$/)
+  expect(mentionsIn(sent[0]!.message)).toEqual([cited("")])
+})
+
+it("cites a side chat's reply only in that side chat, and offers no side chat of its own", async () => {
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        seedThreads([sideChat(true)]),
+        seedTranscript(thread.id, turn("Build it", "Retries wait 2 s.")),
+        seedTranscript("side-1", turn("Why?", "Servers need a pause.", "side-turn")),
+      ]),
+    },
+    "/threads/side-1",
+  )
+
+  const box = await screen.findByRole("textbox", { name: "Message" })
+  const side = await screen.findByRole("textbox", { name: "Message the side chat" })
+
+  selectTextOf(await screen.findByText("Servers need a pause."))
+  const cite = await screen.findByRole("button", { name: "Cite" })
+  expect(screen.queryByRole("button", { name: "Ask in side chat" })).toBeNull()
+  await user.keyboard("{Tab}")
+  expect(document.activeElement).toBe(cite)
+  await user.keyboard("{Enter}")
+  await user.type(await screen.findByRole("textbox", COMMENT), "{Enter}")
+  await within(side).findByRole("link", { name: "Quote: Servers need a pause." })
+
+  selectTextOf(await screen.findByText("Retries wait 2 s."))
+  await screen.findByRole("button", { name: "Ask in side chat" })
+  await user.keyboard("{Control>}{Shift>}c{/Shift}{/Control}")
+  await user.type(await screen.findByRole("textbox", COMMENT), "{Enter}")
+  await within(box).findByRole("link", { name: "Quote: Retries wait 2 s." })
+  expect(within(side).getAllByRole("link")).toHaveLength(1)
 })

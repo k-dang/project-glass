@@ -1,11 +1,9 @@
 import { type RefObject, useEffect, useEffectEvent, useRef } from "react"
-import { type Passage, passageAnchor, passageIn, reselect, toolbarSide } from "./replySelection"
+import { type Passage, passageIn, reselect, toolbarPlace } from "./replySelection"
 
-export interface OfferedPassage {
-  readonly passage: Passage
-  readonly anchor: ReturnType<typeof passageAnchor>
-  readonly side: "top" | "bottom"
-}
+export type OfferedPassage = { readonly passage: Passage } & NonNullable<
+  ReturnType<typeof toolbarPlace>
+>
 
 const keepsSelection = new Set(["Tab", "Shift", "Control", "Alt", "Meta"])
 
@@ -35,13 +33,9 @@ export function useReplySelection(props: {
     const offer = () => {
       const passage = kept.current
       const viewport = root.current?.querySelector("[data-slot=message-scroller-viewport]")
-      const side = passage && viewport ? toolbarSide(passage, viewport) : null
+      const place = passage && viewport ? toolbarPlace(passage, viewport) : null
 
-      onOffer(
-        passage && viewport && side
-          ? { passage, anchor: passageAnchor(passage, viewport), side }
-          : null,
-      )
+      onOffer(passage && place && { passage, ...place })
     }
 
     const selectedPassage = () => {
