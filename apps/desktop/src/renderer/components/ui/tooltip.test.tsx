@@ -22,7 +22,7 @@ const openHint = async () => {
   return { user, trigger }
 }
 
-it("dismisses the ui-sdk beta.2 hint when the pointer leaves into a window drag region", async () => {
+it("dismisses the hint when the pointer leaves into a window drag region", async () => {
   const { trigger } = await openHint()
 
   fireEvent.pointerOut(trigger, { relatedTarget: null, pointerType: "mouse" })
@@ -31,7 +31,7 @@ it("dismisses the ui-sdk beta.2 hint when the pointer leaves into a window drag 
   await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull())
 })
 
-it("dismisses the ui-sdk beta.2 hint on a press without waiting for pointer exit", async () => {
+it("dismisses the hint on a press without waiting for pointer exit", async () => {
   const { user, trigger } = await openHint()
   await user.click(trigger)
   await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull())

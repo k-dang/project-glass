@@ -3260,17 +3260,14 @@ it("lets an agent read the open commands picker and choose a command by insertin
   await screen.findByRole("listbox", { name: "Commands" })
   const agent = createAgent()
 
-  const entry = agent.snapshot().find(({ label }) => label === "Commands")
-  expect(entry).toMatchObject({
-    component: "trigger-menu",
-    open: true,
-  })
-  expect(await agent.query({ within: "Commands" })).toMatchObject([
+  const entry = agent.snapshot().find(({ component }) => component === "trigger-menu")
+  expect(entry).toMatchObject({ open: true })
+  expect(await agent.query({ within: entry!.ref })).toMatchObject([
     { items: [{ value: "greet" }, { value: "review" }] },
   ])
 
   const result = await agent.act({
-    steps: [{ ref: "Commands", action: "insert", args: ["review"] }],
+    steps: [{ ref: entry!.ref, action: "insert", args: ["review"] }],
   })
 
   expect(result.error).toBeUndefined()
