@@ -49,6 +49,12 @@ export const updateComposed = async (
   )
 }
 
+export const withAdded = (message: string, text: string) => {
+  const before = message.trimEnd()
+
+  return before === "" ? `${text} ` : `${before} ${text} `
+}
+
 export const addToUnsent = async (
   registry: AtomRegistry.AtomRegistry,
   composer: PersistedComposer,
@@ -56,7 +62,7 @@ export const addToUnsent = async (
 ) => {
   await updateComposed(registry, composer, (current) => ({
     ...current,
-    message: `${current.message}${/(^|\s)$/.test(current.message) ? "" : " "}${link} `,
+    message: withAdded(current.message, link),
   }))
 
   registry.get(mountedComposersAtom(composer.composerKey)).at(-1)?.focus()

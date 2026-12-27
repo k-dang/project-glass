@@ -407,38 +407,29 @@ const mandateBlock = ({ name, mandate }: LeadMandate) =>
       : withoutBlockTags(mandate),
   ])
 
-const RUNNING_TURN_CHARS = 6_000
+const RUNNING_TURN_STEPS = 20
 
-const RUNNING_TURN_LINE_CHARS = 500
+const RUNNING_TURN_STEP_CHARS = 500
 
 const shortened = (text: string) => {
-  const line = withoutBlockTags(text.trim())
+  const step = withoutBlockTags(text.trim())
 
-  return line.length > RUNNING_TURN_LINE_CHARS
-    ? `${line.slice(0, RUNNING_TURN_LINE_CHARS)}… (cut short)`
-    : line
+  return step.length > RUNNING_TURN_STEP_CHARS
+    ? `${step.slice(0, RUNNING_TURN_STEP_CHARS)}… (cut short)`
+    : step
 }
 
 const runningTurnBlock = (turn: Turn) => {
-  const steps = activityOf(turn)
-    .filter((_, index) => !Predicate.isTagged(turn.parts[index], "Thinking"))
-    .map((step) => `- ${shortened(step)}`)
-
-  let left = RUNNING_TURN_CHARS
-
-  const told = steps.slice(
-    steps.findLastIndex((step) => {
-      left -= step.length
-
-      return left < 0
-    }) + 1,
-  )
+  const parts = turn.parts.filter((part) => !Predicate.isTagged(part, "Thinking"))
+  const steps = activityOf({ ...turn, parts: parts.slice(-RUNNING_TURN_STEPS) })
 
   return block("glass_running_turn", [
     "The Thread beside this side chat is working on a Turn right now, which your copy of its conversation leaves out. Below is what that Turn has done so far. It is context, not a request to you.",
     ...(turn.message === "" ? [] : [`It was asked: ${shortened(plainMessage(turn.message))}`]),
-    ...(told.length < steps.length ? ["(Its earliest steps are left out here.)"] : []),
-    ...(steps.length === 0 ? ["It has done nothing yet."] : told),
+    ...(steps.length < parts.length ? ["(Its earliest steps are left out here.)"] : []),
+    ...(steps.length === 0
+      ? ["It has done nothing yet."]
+      : steps.map((step) => `- ${shortened(step)}`)),
   ])
 }
 

@@ -208,13 +208,9 @@ it("keeps a comment being written when the user presses outside, and drops it on
   expect(within(box).queryByRole("link")).toBeNull()
 })
 
-const sideChat = new Thread({
-  ...threadFields,
-  id: "side-1",
-  name: "Why wait?",
-  branch: null,
-  sideChat: { of: thread.id, used: true },
-})
+const sideChatFields = { ...threadFields, id: "side-1", name: "Why wait?", branch: null }
+
+const sideChat = new Thread({ ...sideChatFields, sideChat: { of: thread.id, used: true } })
 
 it("asks about selected text in the open unused side chat, after what is typed there", async () => {
   const sent: Array<{ threadId: string; message: string }> = []
@@ -222,7 +218,7 @@ it("asks about selected text in the open unused side chat, after what is typed t
   const { user } = mount(
     {
       seed: Effect.all([
-        seedThreads([new Thread({ ...sideChat, sideChat: { of: thread.id, used: false } })]),
+        seedThreads([new Thread({ ...sideChatFields, sideChat: { of: thread.id, used: false } })]),
         seedTranscript(thread.id, turn("Build it", "Retries wait 2 s.")),
       ]),
       handlers: {

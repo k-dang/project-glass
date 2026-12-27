@@ -348,24 +348,26 @@ export class ThreadTurns extends Context.Service<
           )
 
         const start = (client: ThreadHost, failedSetup: FailedSetup | null) =>
-          Effect.all(
-            [
-              thread.ensureStarted(client),
-              Effect.all([thread.mandate, thread.runningBeside(turnId)], {
-                concurrency: "unbounded",
-              }).pipe(
-                Effect.flatMap(([mandate, runningBeside]) =>
-                  delivered(thread.id, sent, {
-                    feedback: sent.feedback,
-                    mandate,
-                    runningBeside,
-                    failedSetup,
-                  }),
-                ),
+          // WARNING: Read this before ensureStarted copies the session. A Turn that ends between the two would otherwise be in neither.
+          thread.runningBeside(turnId).pipe(
+            Effect.flatMap((runningBeside) =>
+              Effect.all(
+                [
+                  thread.ensureStarted(client),
+                  thread.mandate.pipe(
+                    Effect.flatMap((mandate) =>
+                      delivered(thread.id, sent, {
+                        feedback: sent.feedback,
+                        mandate,
+                        runningBeside,
+                        failedSetup,
+                      }),
+                    ),
+                  ),
+                ],
+                { concurrency: "unbounded" },
               ),
-            ],
-            { concurrency: "unbounded" },
-          ).pipe(
+            ),
             Effect.flatMap(([, message]) => dispatch(thread, turnId, { client, message })),
             Effect.catch(failed),
             thread.withDelivery,

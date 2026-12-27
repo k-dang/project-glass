@@ -97,13 +97,14 @@ export function ThreadViews(props: { threadId: string | null }) {
   const byRecency = useKeptThreads(listedShown ? threadId : null, listed)
   const renderOrder = byRecency.toSorted()
   const registry = useContext(RegistryContext)
-  const navigate = useNavigate()
 
   useMountWatch("ThreadViews", null)
 
   useEffect(() => {
     if (listedShown) rememberPlace(registry, { area: "threads", threadId })
   }, [registry, listedShown, threadId])
+
+  const navigate = useNavigate()
 
   useEffect(() => {
     if (threadId === null || linkedSideChat === null) return
