@@ -24,12 +24,29 @@ const Request = Schema.fromJsonString(
   Schema.Struct({ model: Schema.String, input: Schema.Array(Item) }),
 )
 
-type Answer = { readonly text: string; readonly delay?: number } | { readonly script: string }
+export type CodexAnswer =
+  | { readonly text: string; readonly delay?: number }
+  | { readonly script: string }
 
 const textOf = (content: typeof Item.Type.output) =>
   Predicate.isString(content) ? content : (content ?? []).map(({ text }) => text ?? "").join("\n")
 
-const replyTo = ({ input }: typeof Request.Type): Answer => {
+export type CodexRequest = typeof Request.Type
+
+export const codexTool = (name: string, input: Schema.Json): CodexAnswer => ({
+  script: `text(await tools.${name}(${JSON.stringify(input)}))`,
+})
+
+export const toolOutputs = ({ input }: CodexRequest) =>
+  input.flatMap(({ type, output }) => (type === "custom_tool_call_output" ? [textOf(output)] : []))
+
+export const lastWordsIn = ({ input }: CodexRequest) =>
+  textOf(input.findLast(({ role }) => role === "user")?.content)
+
+export const wordsIn = ({ input }: CodexRequest, role: string) =>
+  input.flatMap((item) => (item.role === role ? [textOf(item.content)] : [])).join("\n")
+
+const replyTo = ({ input }: CodexRequest): CodexAnswer => {
   const last = input.findLast(
     ({ type, role }) => role === "user" || type === "custom_tool_call_output",
   )
@@ -52,10 +69,10 @@ const replyTo = ({ input }: typeof Request.Type): Answer => {
 
   const prefix = call.glassTool === QUESTION_TOOL ? "message_user__" : GLASS_TOOLS_MCP_PREFIX
 
-  return { script: `text(await tools.${prefix}${call.glassTool}(${JSON.stringify(call.input)}))` }
+  return codexTool(`${prefix}${call.glassTool}`, call.input)
 }
 
-const outputEvents = (id: string, answer: Answer) => {
+const outputEvents = (id: string, answer: CodexAnswer) => {
   if ("script" in answer)
     return [
       sseEvent("response.output_item.done", {
@@ -83,7 +100,7 @@ const outputEvents = (id: string, answer: Answer) => {
   ]
 }
 
-const eventsFor = (answer: Answer) => {
+const eventsFor = (answer: CodexAnswer) => {
   const id = randomUUID()
 
   return [
@@ -97,6 +114,7 @@ const eventsFor = (answer: Answer) => {
 
 export const startFakeCodexModel = (
   beforeReply: (response: ServerResponse) => Promise<void> | undefined,
+  scripted: (request: CodexRequest) => CodexAnswer | undefined = () => undefined,
 ) => {
   const answer = async (request: IncomingMessage, response: ServerResponse) => {
     const refuse = (status: number) => {
@@ -118,7 +136,10 @@ export const startFakeCodexModel = (
     if (response.destroyed) return
 
     const reviewing = request.headers["x-openai-subagent"] === "guardian"
-    const reply: Answer = reviewing ? { text: '{"outcome":"allow"}' } : replyTo(decoded.success)
+
+    const reply: CodexAnswer = reviewing
+      ? { text: '{"outcome":"allow"}' }
+      : (scripted(decoded.success) ?? replyTo(decoded.success))
 
     console.log(
       `${new Date().toISOString()} responses ${decoded.success.model} -> ${reviewing ? "approval" : "text" in reply ? "text" : "exec"}`,
@@ -130,7 +151,7 @@ export const startFakeCodexModel = (
   return listenLocally(createServer((request, response) => void answer(request, response)))
 }
 
-const offlineConfig = (url: string) => `model = "gpt-6-luna"
+export const offlineConfig = (url: string) => `model = "gpt-6-luna"
 model_provider = "glass-test"
 
 [model_providers.glass-test]

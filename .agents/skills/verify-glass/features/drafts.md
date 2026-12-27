@@ -35,9 +35,9 @@ Preconditions, except for the fake-GitHub step and the everyday demo: a real-Git
 
 ### Check an Ask in the everyday demo
 
-Run `node $V launch --demo` for local GitHub and local model responses. Use the default pi model or switch the Agent review engine in Settings from **pi: gpt-test** to **Claude Code** and press Escape. From the Dashboard open **Rate-limit the public API** → **Changes** → **middleware.ts**. `hover --role StaticText --name clientKey` (line +14), `click --role button --name "Start a Draft on this line"`, type a question into `textbox "Draft on src/server/middleware.ts line +14"`, and `click --role button --name "Ask the agent about src/server/middleware.ts line +14"`.
+Run `node $V launch --demo` for local GitHub and local model responses. Use the default pi model or switch the Agent review engine in Settings from **pi: gpt-test** to **Claude Code** or **Codex** and press Escape. From the Dashboard open **Rate-limit the public API** → **Changes** → **middleware.ts**. `hover --role StaticText --name clientKey` (line +14), `click --role button --name "Start a Draft on this line"`, type a question into `textbox "Draft on src/server/middleware.ts line +14"`, and `click --role button --name "Ask the agent about src/server/middleware.ts line +14"`.
 
-The private answer should name the PR checkout and quote line 14. Both CLIs read the line locally. For Claude Code, look for `Read` followed by `StructuredOutput` in `evidence/services.log`. A mismatch should say the line couldn't be confirmed. A base-side Ask answers from the diff.
+The private answer should name the PR checkout and quote line 14. Every CLI reads the line locally. For Claude Code, look for `Read` followed by `StructuredOutput` in `evidence/services.log`. A mismatch should say the line couldn't be confirmed. A base-side Ask answers from the diff.
 
 ## Gotchas
 

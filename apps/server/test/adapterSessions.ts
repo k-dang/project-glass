@@ -64,6 +64,12 @@ import {
   type TurnSettings,
 } from "../src/agentHost/protocol"
 import { checkCodexProtocol, CODEX_PROGRAM } from "./codexProtocol"
+import {
+  type CodexAnswer,
+  type CodexRequest,
+  offlineConfig,
+  startFakeCodexModel,
+} from "./fakeCodexModel"
 import { bundledPi, bundledPiProgram } from "./demoThread"
 import { type FakeModelSettings, fakeModelProvider } from "./fakeModelProvider"
 import { startFakeGitHub } from "./fakeGitHub"
@@ -587,27 +593,31 @@ const useCodexLogin = (codexHome: string) => {
     symlinkSync(resolve(real, file), join(codexHome, file))
 }
 
-export const codexSession = Effect.fnUntraced(function* (
+interface CodexLogin {
+  readonly signedIn?: boolean
+  readonly fake?: (request: CodexRequest) => CodexAnswer | undefined
+}
+
+export const codexTape = Effect.fnUntraced(function* (
   scenario: string,
-  {
-    start,
-    signedIn = true,
-  }: { readonly start?: Starter<HarnessAdapter>; readonly signedIn?: boolean } = {},
+  places: Readonly<Record<string, string>>,
+  { signedIn = true, fake }: CodexLogin,
 ) {
   const home = yield* isolatedHome
-  const starter = start ?? (yield* emptyThreadStart)
   const folder = join(home, "work")
   const codexHome = join(home, ".codex")
   mkdirSync(folder)
   mkdirSync(codexHome)
   writeFileSync(
     join(codexHome, "config.toml"),
-    `model = "${CODEX_MODEL}"\nmodel_reasoning_effort = "low"\n`,
+    recordingSessions && fake !== undefined
+      ? offlineConfig(yield* startFakeCodexModel(() => undefined, fake))
+      : `model = "${CODEX_MODEL}"\nmodel_reasoning_effort = "low"\n`,
   )
 
   const verify = recordingSessions ? checkCodexProtocol(codexHome) : undefined
 
-  if (recordingSessions && signedIn) useCodexLogin(codexHome)
+  if (recordingSessions && signedIn && fake === undefined) useCodexLogin(codexHome)
 
   const tape = sessionTape(
     scenario,
@@ -616,13 +626,28 @@ export const codexSession = Effect.fnUntraced(function* (
       "<folder>": folder,
       "<codex-home>": codexHome,
       "<profile>": realHome(),
-      ...glassToolsPlaces(starter.tools),
+      ...places,
     },
     verify,
   )
 
   stubHome(home)
   vi.stubEnv("CODEX_HOME", codexHome)
+
+  return { home, folder, codexHome, tape }
+})
+
+export const codexSession = Effect.fnUntraced(function* (
+  scenario: string,
+  { start, ...login }: CodexLogin & { readonly start?: Starter<HarnessAdapter> } = {},
+) {
+  const starter = start ?? (yield* emptyThreadStart)
+
+  const { home, folder, codexHome, tape } = yield* codexTape(
+    scenario,
+    glassToolsPlaces(starter.tools),
+    login,
+  )
 
   const adapter = yield* codexAdapter("codex", "5 minutes").pipe(
     Effect.provide(tape.spawner.pipe(Layer.provide(NodeServices.layer))),

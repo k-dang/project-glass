@@ -91,7 +91,8 @@ export const fakeAgentRunners = (
                 if (named !== undefined) return decode(named)
               } else if (
                 Object.is(task.answer, AskAgentAnswer) &&
-                (engine.harness !== "pi" || engine.model !== FAKE_PI_MODEL)
+                (engine.harness === "claude-code" ||
+                  (engine.harness === "pi" && engine.model !== FAKE_PI_MODEL))
               ) {
                 return pace.pipe(
                   Effect.andThen(

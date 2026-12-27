@@ -1,4 +1,4 @@
-import { AgentModels, withContextOf } from "@glass/contracts"
+import { AgentModels, type PermissionMode, withContextOf } from "@glass/contracts"
 import {
   type Cause,
   Deferred,
@@ -23,21 +23,25 @@ import {
   type GlassToolsAccess,
   HostThreadError,
   notRunning,
+  type ReviewBrief,
   type TurnSettings,
 } from "../protocol"
 import { waitingRequests } from "../requests"
+import { reviewTools } from "../reviewTools"
 import type { WrittenSkills } from "../sentSkills"
 import { GLASS_TOOLS_MCP_SERVER } from "../toolCalls"
 import { runTurns } from "../turnLoop"
 import {
+  answerToolCalls,
   type CodexAppServer,
   type CodexNotInstalled,
   type CodexRequestFailed,
   type CodexStopped,
   refuseAll,
+  type ServedTool,
   type ServerRequestHandlers,
-  startCodexAppServer,
 } from "./appServer"
+import { connectCodex, isSignedOut, listModels, signedOut, userMcpServers } from "./codexConnection"
 import {
   type Asked,
   commandApproval,
@@ -47,7 +51,6 @@ import {
 } from "./codexRequests"
 import {
   agentModel,
-  defaultsOf,
   invokedSkill,
   modelOverrides,
   permissionOverrides,
@@ -56,9 +59,10 @@ import {
   type TurnOverrides,
 } from "./codexSettings"
 import { codexSteers, refusedSteer } from "./codexSteers"
-import { openCodexThread } from "./codexThreads"
+import { couldntOpen, openCodexThread } from "./codexThreads"
 import { Input, machine } from "./codexTurn"
-import type { Model, Notification, RequestResult, UserInput } from "./protocol"
+import { dynamicTool, type Notification, type ThreadSettings, type UserInput } from "./protocol"
+import { codexReviewLimits } from "../../agentTools"
 import { warn } from "../../diagnosticLog"
 
 const notInstalled = "Codex isn't installed. Install it, or set its command in Settings."
@@ -75,24 +79,6 @@ const startFailure = (error: CodexNotInstalled | CodexStopped | CodexRequestFail
       ),
     ),
   )
-
-const listModels = Effect.fnUntraced(function* (server: CodexAppServer, cwd?: string) {
-  const { config } = yield* server.request("config/read", cwd === undefined ? {} : { cwd })
-  const models: Array<Model> = []
-  let cursor: string | null = null
-
-  do {
-    const page: RequestResult<"model/list"> = yield* server.request(
-      "model/list",
-      cursor === null ? {} : { cursor },
-    )
-
-    models.push(...page.data)
-    cursor = page.nextCursor
-  } while (cursor !== null)
-
-  return defaultsOf(models, config)
-})
 
 const skillRoots = (skills: ReadonlyArray<WrittenSkills>) =>
   skills.map(({ plugin }) => join(plugin, "skills"))
@@ -119,6 +105,36 @@ const askUserConfig = { "features.default_mode_request_user_input": true }
 
 const askUserInstructions =
   "To ask the user anything, always call the message_user.request_user_input tool (in exec, tools.message_user__request_user_input): it shows them the question and returns their answer. Never ask in a message or with request_user_input_async, since neither waits for an answer. Only if that tool is unavailable, ask in your reply."
+
+interface SessionPolicy {
+  readonly opening: (
+    server: CodexAppServer,
+  ) => Effect.Effect<Omit<ThreadSettings, "cwd">, CodexRequestFailed | CodexStopped>
+  readonly tools: ReadonlyArray<ServedTool>
+  readonly permissionMode?: PermissionMode
+}
+
+const threadPolicy = (tools: GlassToolsAccess, instructions: string): SessionPolicy => ({
+  opening: () =>
+    Effect.succeed({
+      config: { ...glassToolsConfig(tools), ...askUserConfig },
+      developerInstructions: `${instructions}\n\n${askUserInstructions}`,
+    }),
+  tools: [],
+})
+
+const reviewPolicy = (brief: ReviewBrief, checkout: string): SessionPolicy => ({
+  opening: (server) =>
+    Effect.map(userMcpServers(server), (servers) => ({
+      ...codexReviewLimits(servers, checkout),
+      developerInstructions: brief.instructions,
+    })),
+  tools: reviewTools(brief.diffLines).map((tool) => ({
+    ...tool,
+    reply: (given) => Effect.sync(() => tool.reply(given)),
+  })),
+  permissionMode: "bypassPermissions",
+})
 
 const userInput = Effect.fnUntraced(function* (
   server: CodexAppServer,
@@ -161,28 +177,17 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
     const open = (
       answer: ServerRequestHandlers,
       deliver: (notification: Notification) => Effect.Effect<void> = () => Effect.void,
+      experimental = false,
     ) =>
-      Effect.gen(function* () {
-        const server = yield* startCodexAppServer({ command, answer, deliver })
-
-        const { codexHome } = yield* server.request("initialize", {
-          clientInfo: { name: "glass", title: "Glass", version: "1" },
-          capabilities: null,
-        })
-
-        yield* server.notify("initialized")
-
-        return { server, codexHome }
-      }).pipe(
+      connectCodex({ command, answer, deliver, experimental }).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Effect.catch(startFailure),
       )
 
     const startSession = Effect.fnUntraced(function* (
       { folder, thread, skills, report, turnChanged }: SessionStart,
-      tools: GlassToolsAccess,
-      instructions: string,
-      copy: SessionCopy | undefined,
+      policy: SessionPolicy,
+      copy?: SessionCopy,
     ) {
       const scope = yield* Scope.Scope
       const inbox = yield* Queue.unbounded<Input, Cause.Done>()
@@ -233,8 +238,10 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
           "item/permissions/requestApproval": (params) =>
             ask(permissionsApproval(randomUUID(), params)),
           "item/tool/requestUserInput": (params) => ask(userInputQuestion(randomUUID(), params)),
+          "item/tool/call": answerToolCalls(policy.tools),
         },
         deliver,
+        policy.tools.length > 0,
       )
 
       yield* server.terminated.pipe(
@@ -260,11 +267,8 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
         server,
         codexHome,
         thread,
-        {
-          cwd: folder,
-          config: { ...glassToolsConfig(tools), ...askUserConfig },
-          developerInstructions: `${instructions}\n\n${askUserInstructions}`,
-        },
+        { cwd: folder, ...(yield* policy.opening(server).pipe(couldntOpen)) },
+        policy.tools.map(dynamicTool),
         copy,
       )
 
@@ -279,7 +283,10 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
           if (chosen === "model" || chosen === "effort")
             return Effect.fail(couldNotSwitch("Codex", chosen))
 
-          overrides = { ...chosen, ...permissionOverrides(settings.permissionMode) }
+          overrides = {
+            ...chosen,
+            ...permissionOverrides(policy.permissionMode ?? settings.permissionMode),
+          }
 
           return Effect.void
         })
@@ -410,14 +417,12 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       models: Effect.gen(function* () {
         const { server } = yield* open(refuseAll)
 
-        const { account, requiresOpenaiAuth } = yield* server
-          .request("account/read", {})
-          .pipe(failure("Codex didn't say whether it's signed in. Try again."))
-
-        if (account === null && requiresOpenaiAuth)
-          return yield* new HostThreadError({
-            message: "Codex isn't signed in. Run codex login in a terminal.",
-          })
+        if (
+          yield* isSignedOut(server).pipe(
+            failure("Codex didn't say whether it's signed in. Try again."),
+          )
+        )
+          return yield* new HostThreadError({ message: signedOut })
 
         const defaults = yield* listModels(server).pipe(
           failure("Codex didn't list its models. Try again."),
@@ -443,15 +448,11 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
         }).pipe(withStartDeadline, Effect.scoped),
 
       start: (options) =>
-        startSession(options, options.tools, options.instructions, options.copy).pipe(
+        startSession(options, threadPolicy(options.tools, options.instructions), options.copy).pipe(
           withStartDeadline,
         ),
 
-      startReview: () =>
-        Effect.fail(
-          new HostThreadError({
-            message: "Codex can't run Agent reviews. Pick another Agent review engine in Settings.",
-          }),
-        ),
+      startReview: (options) =>
+        startSession(options, reviewPolicy(options.review, options.folder)).pipe(withStartDeadline),
     } satisfies HarnessAdapter
   })

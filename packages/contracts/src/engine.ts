@@ -1,15 +1,8 @@
 import { Schema } from "effect"
-import type { AgentHarness } from "./harness"
+import { AgentHarness } from "./harness"
 import { ModelChoice } from "./thread"
 
-export const EngineHarness = Schema.Literals([
-  "claude-code",
-  "pi",
-] as const satisfies ReadonlyArray<AgentHarness>)
-
-export type EngineHarness = typeof EngineHarness.Type
-
-export const EngineSettings = Schema.Struct({ harness: EngineHarness, ...ModelChoice.fields })
+export const EngineSettings = Schema.Struct({ harness: AgentHarness, ...ModelChoice.fields })
 
 export type EngineSettings = typeof EngineSettings.Type
 

@@ -105,6 +105,27 @@ it("refuses an empty prompt, saves edits trimmed on blur, and restores the defau
   await waitFor(() => expect(box).toHaveProperty("value", defaultReviewPrompt))
 })
 
+it.each([
+  ["Tours", "Tour engine", "tours"],
+  ["Agent reviews", "Agent review engine", "agentReviews"],
+])("offers Codex for %s", async (region, group, feature) => {
+  const saves: Array<EngineSettingsSave> = []
+  const { user } = mount({ SetEngineSettings: hold(saves) })
+  const engine = within(await screen.findByRole("region", { name: region }))
+
+  await user.click(
+    await within(await engine.findByRole("group", { name: group })).findByRole("button"),
+  )
+  await user.click(choice(await screen.findByRole("dialog"), "Agent harness", "Codex"))
+
+  const save = await next(saves)
+  expect(save.payload).toEqual({
+    feature,
+    engineSettings: { harness: "codex", model: null, effort: null },
+  })
+  save.proceed()
+})
+
 it("keeps failed edits visible and retries them without repeating another setting's save", async () => {
   const saves: Array<EngineSettingsSave> = []
   const prompts: Array<PromptSave> = []

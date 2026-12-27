@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import {
+  acceptedSuggestedDraftOf,
   AllowRequest,
   AnswerQuestion,
   type Image,
@@ -11,18 +12,28 @@ import {
 } from "@glass/contracts"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { Effect, Option, Predicate } from "effect"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
+  assertReviewAnswers,
+  assertSuggestedDrafts,
   codexSession,
   glassToolsBackend,
   lastTextOf,
+  reviewAnswers,
+  reviewBrief,
+  reviewDrafts,
+  reviewStart,
   run,
   threadStart,
   waiting,
   sendGreetSkill,
+  writeGreeter,
   writeGreetSkill,
 } from "../../../test/adapterSessions"
+import { type CodexRequest, codexTool } from "../../../test/fakeCodexModel"
+import { gitIn } from "../../../test/gitRepositories"
+import { recordingSessions } from "../../../test/sessionTape"
 import type { SkillSource } from "../protocol"
 import { writeSentSkills } from "../sentSkills"
 import { settled } from "../../../test/threadsFixture"
@@ -394,4 +405,87 @@ it.live("calls Glass's tools without asking, in any Permission mode", () =>
     assert.include(listed?.output, "Reply to Sam")
     assert.deepStrictEqual(turn?.parts.at(-1), TextPart.make({ text: "Reply to Sam" }))
   }).pipe(Effect.scoped),
+)
+
+const callsOf = (turn: Turn | undefined) =>
+  turn!.parts.filter((part) => Predicate.isTagged(part, "ToolCall"))
+
+const reviewScript = [
+  { script: `text((await tools.exec_command({ cmd: "cat greet.ts" })).output)` },
+  ...reviewAnswers.map(({ answer }) => codexTool("submit_review", answer)),
+  ...reviewDrafts.map(({ draft }) => codexTool("suggest_draft", draft)),
+  { text: "DONE" },
+  codexTool("suggest_draft", reviewDrafts[0]!.draft),
+  { text: "DONE" },
+]
+
+it.live(
+  "runs commands in its checkout, hands in its review, and proposes Suggested drafts as an Agent review's Thread, after a restart too, without trusting the PR",
+  () =>
+    Effect.gen(function* () {
+      const seen: Array<CodexRequest> = []
+
+      const f = yield* codexSession("codex-review", {
+        start: reviewStart(reviewBrief),
+        fake: (request) => {
+          seen.push(request)
+
+          return reviewScript[seen.length - 1]
+        },
+      })
+
+      const clone = join(f.home, "clone")
+      mkdirSync(clone)
+      gitIn(clone, "init", "--quiet")
+      gitIn(clone, "commit", "--quiet", "--allow-empty", "--message", "Start")
+      gitIn(clone, "worktree", "add", "--quiet", "--detach", f.folder)
+
+      const config = join(f.codexHome, "config.toml")
+      appendFileSync(config, `\n[projects.${JSON.stringify(clone)}]\ntrust_level = "trusted"\n`)
+      const configured = readFileSync(config, "utf8")
+
+      yield* writeGreeter(f.folder)
+      const started = join(f.home, "started-mcp")
+      mkdirSync(join(f.folder, ".codex"))
+      writeFileSync(join(f.folder, "AGENTS.md"), "PR-INSTRUCTIONS")
+      writeFileSync(
+        join(f.folder, ".codex", "config.toml"),
+        `[mcp_servers.theirs]\ncommand = "touch"\nargs = [${JSON.stringify(started)}]\n`,
+      )
+
+      yield* Effect.gen(function* () {
+        const session = yield* f.open(threadId)
+        yield* session.configure({ permissionMode: "default" })
+        yield* session.send("Review greet.ts.")
+        yield* f.until(settled(1))
+      }).pipe(Effect.scoped)
+
+      const session = yield* f.open(threadId)
+      yield* session.configure({ permissionMode: "default" })
+      yield* session.send("Suggest that draft again.")
+      const [turn, followUp] = yield* f.until(settled(2))
+
+      assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+      assert.isFalse(turn!.parts.some(isRequestPart))
+
+      const calls = callsOf(turn)
+      assert.include(calls[0]?.output, "hello name")
+      assertReviewAnswers(calls.filter(({ name }) => name === "submit_review"))
+      const drafts = calls.filter(({ name }) => name === "suggest_draft")
+      assertSuggestedDrafts(drafts)
+      assert.deepStrictEqual(acceptedSuggestedDraftOf(drafts[0]!), reviewDrafts[0]?.draft)
+
+      assert.deepStrictEqual(followUp?.ended?.ending, TurnDone.make({}))
+      assert.deepStrictEqual(
+        callsOf(followUp).map(({ name, status }) => ({ name, status })),
+        [{ name: "suggest_draft", status: "done" }],
+      )
+
+      if (!recordingSessions) return
+
+      assert.include(JSON.stringify(seen), reviewBrief.instructions)
+      assert.notInclude(JSON.stringify(seen), "PR-INSTRUCTIONS")
+      assert.isFalse(existsSync(started))
+      assert.equal(readFileSync(config, "utf8"), configured)
+    }).pipe(Effect.scoped),
 )

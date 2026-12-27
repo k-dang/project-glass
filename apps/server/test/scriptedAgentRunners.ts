@@ -1,7 +1,8 @@
 import type { AgentHarness } from "@glass/contracts"
 import { Deferred, Effect, Layer, Schema } from "effect"
 import { agentFailure, type AgentFailure } from "../src/agentFailure"
-import { type AgentTask, AgentRunners } from "../src/agentRunners"
+import { AgentRunners } from "../src/agentRunners"
+import type { AgentTask } from "../src/agentTask"
 import { counter } from "./counter"
 import { filesIn } from "./filesIn"
 

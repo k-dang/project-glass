@@ -35,7 +35,25 @@ export interface InitializeParams {
   } | null
 }
 
-interface ThreadSettings {
+export interface DynamicTool {
+  readonly type: "function"
+  readonly name: string
+  readonly description: string
+  readonly inputSchema: object
+}
+
+export const dynamicTool = (tool: {
+  readonly name: string
+  readonly description: string
+  readonly parameters: object
+}): DynamicTool => ({
+  type: "function",
+  name: tool.name,
+  description: tool.description,
+  inputSchema: tool.parameters,
+})
+
+export interface ThreadSettings {
   readonly model?: string
   readonly cwd?: string
   readonly approvalPolicy?: ApprovalPolicy
@@ -48,6 +66,8 @@ interface ThreadSettings {
 
 export interface ThreadStartParams extends ThreadSettings {
   readonly ephemeral?: boolean
+  readonly dynamicTools?: ReadonlyArray<DynamicTool>
+  readonly environments?: readonly []
 }
 
 export interface ThreadResumeParams extends ThreadSettings {
@@ -133,7 +153,7 @@ const Skill = Schema.Struct({
 })
 
 export const requestResults = {
-  initialize: Schema.Struct({ codexHome: Schema.String }),
+  initialize: Schema.Struct({ codexHome: Schema.String, userAgent: Schema.String }),
   "account/read": Schema.Struct({
     account: Schema.Unknown,
     requiresOpenaiAuth: Schema.Boolean,
@@ -142,6 +162,7 @@ export const requestResults = {
     config: Schema.Struct({
       model: Schema.optional(Schema.NullOr(Schema.String)),
       model_reasoning_effort: Schema.optional(Schema.NullOr(Schema.String)),
+      mcp_servers: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.Json))),
     }),
   }),
   "model/list": Schema.Struct({
@@ -164,6 +185,8 @@ export const requestResults = {
 } satisfies { readonly [M in RequestMethod]: Schema.Top }
 
 export type RequestResult<M extends RequestMethod> = (typeof requestResults)[M]["Type"]
+
+const ToolText = Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) })
 
 const KnownItem = Schema.Union([
   Schema.Struct({
@@ -207,6 +230,14 @@ const KnownItem = Schema.Union([
     arguments: Schema.Json,
     result: Schema.NullOr(Schema.Json),
     error: Schema.NullOr(Schema.Struct({ message: Schema.String })),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("dynamicToolCall"),
+    id: Schema.String,
+    tool: Schema.String,
+    status: Schema.String,
+    arguments: Schema.Json,
+    contentItems: Schema.optional(Schema.NullOr(Schema.Array(ToolText))),
   }),
   Schema.Struct({ type: Schema.Literal("webSearch"), id: Schema.String, query: Schema.String }),
 ])
@@ -303,6 +334,7 @@ export const ServerRequest = Schema.Union([
       ),
     }),
   ),
+  message("item/tool/call", Schema.Struct({ tool: Schema.String, arguments: Schema.Json })),
 ])
 
 export type ServerRequest = typeof ServerRequest.Type
@@ -328,5 +360,9 @@ export interface ServerRequestResults {
   }
   readonly "item/tool/requestUserInput": {
     readonly answers: { readonly [questionId: string]: { readonly answers: ReadonlyArray<string> } }
+  }
+  readonly "item/tool/call": {
+    readonly contentItems: ReadonlyArray<{ readonly type: "inputText"; readonly text: string }>
+    readonly success: boolean
   }
 }

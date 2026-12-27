@@ -6,12 +6,12 @@ import { nothingToCopy, type SessionCopy } from "../adapter"
 import { failure, HostThreadError } from "../protocol"
 import { pathInside } from "../sentSkills"
 import type { CodexAppServer } from "./appServer"
-import type { ThreadStartParams } from "./protocol"
+import type { DynamicTool, ThreadSettings } from "./protocol"
 import { warn } from "../../diagnosticLog"
 
 const mappings = WriteLock.keyed("CodexThreads.mapping")
 
-const couldntOpen = failure("Codex couldn't open this Thread. Try again.")
+export const couldntOpen = failure("Codex couldn't open this Thread. Try again.")
 
 const savedId = (fs: FileSystem.FileSystem, file: string) =>
   fs.readFileString(file).pipe(
@@ -24,7 +24,7 @@ const savedId = (fs: FileSystem.FileSystem, file: string) =>
 
 const forked = Effect.fnUntraced(function* (
   server: CodexAppServer,
-  opening: ThreadStartParams,
+  opening: ThreadSettings,
   threadId: string,
   { runningTurnMark, instructions }: SessionCopy,
 ) {
@@ -64,7 +64,7 @@ const forked = Effect.fnUntraced(function* (
   return opened
 })
 
-const resumed = (server: CodexAppServer, opening: ThreadStartParams, saved: string) => {
+const resumed = (server: CodexAppServer, opening: ThreadSettings, saved: string) => {
   const resume = server
     .request("thread/resume", {
       ...opening,
@@ -100,7 +100,8 @@ export const openCodexThread = Effect.fnUntraced(function* (
   server: CodexAppServer,
   codexHome: string,
   thread: string,
-  opening: ThreadStartParams,
+  opening: ThreadSettings,
+  dynamicTools: ReadonlyArray<DynamicTool>,
   copy: SessionCopy | undefined,
 ) {
   const threads = join(codexHome, "glass", "threads")
@@ -125,7 +126,12 @@ export const openCodexThread = Effect.fnUntraced(function* (
       const opened =
         (saved === null ? null : yield* resumed(server, opening, saved)) ??
         (yield* copy === undefined
-          ? server.request("thread/start", opening).pipe(couldntOpen)
+          ? server
+              .request(
+                "thread/start",
+                dynamicTools.length === 0 ? opening : { ...opening, dynamicTools },
+              )
+              .pipe(couldntOpen)
           : copied(copy))
 
       return { saved, id: opened.thread.id }

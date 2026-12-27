@@ -11,7 +11,7 @@ what the system did before. Glass's own clones work whenever Glass does, whateve
 
 - **pi's read tools aren't confined to the checkout.** A hostile PR could steer a Tour to read a file such
   as `~/.ssh/config`, which would reach the model provider and the screen. With no shell or network the
-  agent has no other way out. Claude Code is confined, and a version that can't be runs no task.
+  agent has no other way out. Claude Code and Codex are confined, and a version that can't be runs no task.
 - Each task takes longer and needs a fetch, and the clones have no size limit.
 
 ## Rejected

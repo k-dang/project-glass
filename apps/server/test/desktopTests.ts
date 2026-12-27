@@ -1,6 +1,8 @@
 export { agentFailure, type AgentFailure } from "../src/agentFailure"
 
-export { type AgentTask, AgentRunners } from "../src/agentRunners"
+export { AgentRunners } from "../src/agentRunners"
+
+export type { AgentTask } from "../src/agentTask"
 
 export { FeedbackNotes, threadNotes } from "../src/FeedbackNotes"
 

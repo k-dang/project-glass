@@ -144,6 +144,15 @@ const mapJson = (value: Json, change: (inner: Json, field: string) => Json): Jso
         )
       : value
 
+const mapNames = (value: Json, change: (name: string) => string): Json =>
+  isJsonArray(value)
+    ? value.map((item) => mapNames(item, change))
+    : isJsonObject(value)
+      ? Object.fromEntries(
+          Object.entries(value).map(([name, inner]) => [change(name), mapNames(inner, change)]),
+        )
+      : value
+
 const zeroNumbers = (value: Json): Json =>
   Predicate.isNumber(value) ? 0 : mapJson(value, zeroNumbers)
 
@@ -358,7 +367,7 @@ export const sessionTape = (
   checkProcess?: () => RecordingCheck,
 ) => {
   const normalizeText = normalizer(places)
-  const normalize = (value: Json) => mapStrings(value, normalizeText)
+  const normalize = (value: Json) => mapNames(mapStrings(value, normalizeText), normalizeText)
   const denormalize = denormalizer(places)
   const problems: Array<string> = []
   const failing = new Set<(failure: Effect.Effect<never, Error>) => void>()
