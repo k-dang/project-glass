@@ -19,7 +19,7 @@ Done when the scope records target versions per package, local patches, referenc
 
 ## 2. Fetch and inspect references
 
-Use `opensrc --help` to discover supported fetch, version-resolution, and metadata commands. Fetch the target's resolved library version and every selected reference repository. Keep reference sources read-only and separate from the audited code; use supported options or a scratch directory to prevent fetches from editing target files.
+Use `opensrc --help` to discover supported fetch, version-resolution, and metadata commands. Fetch every selected reference repository, and the target's resolved library version when the audit concerns a library API. Keep reference sources read-only and separate from the audited code; use supported options or a scratch directory to prevent fetches from editing target files.
 
 Record each source spec, returned path, actual package identity and version from its manifest or release metadata, ref, fetch date, and available commit. For missing CLI access, version discrepancies, missing Git metadata, stale caches, or fetch failures, consult [opensrc troubleshooting](references/opensrc.md).
 
