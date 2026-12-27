@@ -1,6 +1,6 @@
 ---
 name: idiomatic-code
-description: Audit idiomatic use of a language, library, or framework against source fetched with opensrc. Use for idiomatic-code audits or alignment with named reference repositories.
+description: Audit idiomatic use of a language, library, or framework against source fetched with opensrc, or compare how an app runs coding agents with other meta harnesses. Use for idiomatic-code audits, meta-harness design comparisons, or alignment with named reference repositories.
 ---
 
 # Idiomatic code
@@ -9,9 +9,9 @@ Every finding connects local code, reference source, and a concrete benefit. Del
 
 ## 1. Establish scope
 
-Read the project's agent instructions, manifests, lockfiles, relevant design decisions, and verification commands. Identify the requested technology, its resolved versions per package, local patches, and the directories that use it. Resolve workspace catalogs and dependency aliases before choosing a version.
+Read the project's agent instructions, manifests, lockfiles, relevant design decisions, and verification commands. Identify the requested technology or meta-harness behavior, the resolved versions of the packages involved, local patches, and the directories that use it. Resolve workspace catalogs and dependency aliases before choosing a version.
 
-For every audit, follow [Reference repositories](references/repos.md). For Effect-specific questions, also read the [Effect investigation prompts](references/effect.md).
+For every audit, select references with [Reference repositories](references/repos.md). For Effect-specific questions, also read the [Effect investigation prompts](references/effect.md).
 
 Build a coverage list of relevant authored files with `rg` and file discovery. Include wrappers, callers, and tests; exclude generated, vendored, and fetched reference code. State the scope before auditing.
 
@@ -34,7 +34,7 @@ Derive a working criteria list from the reference source. Pursue relevant patter
 - Source locations and whether they establish a public contract, consumer convention, or private implementation detail.
 - Applicability conditions: the requirement it serves and the runtime or lifecycle assumptions it depends on.
 - Concrete benefit in correctness, simplicity, robustness, or maintainability. Syntax preferences qualify only when they improve consistency with an established project convention.
-- Compatibility evidence from the target's resolved library source, accounting for local patches. Mark criteria requiring a version migration separately.
+- Compatibility evidence from the target's resolved library source, accounting for local patches, or for meta-harness designs as [Reference repositories](references/repos.md) describes. Mark criteria requiring a version migration separately.
 
 When references disagree, explain the tradeoff and choose the simplest approach that meets this project's requirements. Preserve deliberate local decisions unless evidence shows their assumptions no longer hold.
 
