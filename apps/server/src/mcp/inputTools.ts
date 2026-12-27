@@ -49,20 +49,22 @@ const RequestInput = Tool.make("request_input", {
   parameters: Schema.Struct({
     ...InputRequest.fields,
     title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2000)),
-    message: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(8000))),
-    choices: Schema.optional(
+    message: Schema.optionalKey(
+      Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(8000)),
+    ),
+    choices: Schema.optionalKey(
       Schema.Array(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200))).check(
         Schema.isMinLength(1),
         Schema.isMaxLength(8),
         Schema.isUnique(),
       ),
     ),
-    attachments: Schema.optional(
+    attachments: Schema.optionalKey(
       Schema.Array(InputAttachment).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
     ),
-    folder: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
-    baseRef: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
-    timeoutSeconds: Schema.optional(
+    folder: Schema.optionalKey(Schema.Trimmed.check(Schema.isNonEmpty())),
+    baseRef: Schema.optionalKey(Schema.Trimmed.check(Schema.isNonEmpty())),
+    timeoutSeconds: Schema.optionalKey(
       Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CHECK_IN_MAX_TIMEOUT_SECONDS })),
     ),
   }),

@@ -75,24 +75,37 @@ const decodeActivity = decodeStructured(
 )
 
 describe("Glass's Thread tools over MCP", () => {
-  it.live(
-    "uses the harness default for its listed model id and ignores a request to make a Lead",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* startGlass()
+  it.live("uses the harness default for its listed model id", () =>
+    Effect.gen(function* () {
+      const f = yield* startGlass()
 
-        const result = yield* f.call("create_thread", {
-          ...onThisDevice("Investigate"),
-          place: SandboxPlace.make({ providerId: "fake" }),
-          harness: "claude-code",
-          model: "default",
-          lead: { name: "Greeter" },
-        })
+      const result = yield* f.call("create_thread", {
+        ...onThisDevice("Investigate"),
+        place: SandboxPlace.make({ providerId: "fake" }),
+        harness: "claude-code",
+        model: "default",
+      })
 
-        const { thread } = decodeCreated(result)
-        assert.isNull(thread.model)
-        assert.isNull(thread.lead)
-      }),
+      const { thread } = decodeCreated(result)
+      assert.isNull(thread.model)
+    }),
+  )
+
+  it.live("refuses a call with an unknown argument, naming it, and does nothing", () =>
+    Effect.gen(function* () {
+      const f = yield* startGlass()
+
+      const result = yield* f.call("create_thread", {
+        ...onThisDevice("Investigate"),
+        place: SandboxPlace.make({ providerId: "fake" }),
+        harness: "claude-code",
+        lead: { name: "Greeter" },
+      })
+
+      assert.isTrue(result.isError)
+      assert.include(toolText(result), 'at ["lead"]')
+      assert.deepStrictEqual(yield* f.threads, [])
+    }),
   )
 
   it.live(
