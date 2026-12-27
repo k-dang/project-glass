@@ -1,6 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { AgentMessage, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
+import { rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { readDemoImage } from "../../test/demoImages"
 import {
   calledBy,
   callsIn,
@@ -198,4 +201,110 @@ describe("A Lead's pi Threads", () => {
         assert.equal(unasked.status, leadMode === "auto" ? "done" : "failed", unasked.text)
       }),
     )
+})
+
+const sketch = [
+  { mediaType: "image/png" as const, data: readDemoImage("sketch").toString("base64") },
+]
+
+const savedSketch = (f: Fixture) => {
+  const path = join(f.home, "sketch.png")
+  writeFileSync(path, readDemoImage("sketch"))
+
+  return path
+}
+
+const bypassing = { harness: "pi", permissionMode: "bypassPermissions" } as const
+
+describe("A Lead attaching images", () => {
+  it.live(
+    "puts them on a new Thread's task, a message and a Steer, and they outlive the file",
+    () =>
+      Effect.gen(function* () {
+        const { f, fromLead } = yield* leadWithAThread(bypassing)
+        const images = [savedSketch(f)]
+
+        const thread = createdBy(
+          yield* fromLead(glassCall("create_thread", { ...forIssue("Match this", 1), images })),
+        )
+
+        yield* f.transcript(thread.id, settled(1))
+
+        yield* fromLead(
+          glassCall("send_thread_message", { threadId: thread.id, message: "Look again", images }),
+        )
+        yield* f.transcript(thread.id, settled(2))
+
+        yield* hold(f, thread.id, "work")
+
+        const steered = yield* fromLead(
+          glassCall("send_thread_message", {
+            threadId: thread.id,
+            message: "Closer",
+            images,
+            steer: true,
+          }),
+        )
+
+        rmSync(images[0]!)
+        yield* f.release("work")
+        const turns = yield* f.transcript(thread.id, settled(3))
+
+        assert.deepStrictEqual(steered, done({ delivery: "steered" }))
+        assert.deepStrictEqual(
+          turns.map((turn) => turn.images),
+          [sketch, sketch, []],
+        )
+        assert.deepStrictEqual(
+          turns[2]!.parts.flatMap((part) =>
+            Predicate.isTagged(part, "Steer") ? [part.images] : [],
+          ),
+          [sketch],
+        )
+      }),
+  )
+
+  it.live("sends nothing when an image can't be attached", () =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, thread } = yield* leadWithAThread(bypassing)
+      const images = [savedSketch(f), join(f.home, "missing.png")]
+
+      const sent = yield* fromLead(
+        glassCall("send_thread_message", { threadId: thread.id, message: "Look", images }),
+      )
+
+      const created = yield* fromLead(
+        glassCall("create_thread", { ...forIssue("Match this", 1), images }),
+      )
+
+      assert.deepStrictEqual(
+        [sent, created],
+        [1, 2].map(() => refused(`Glass couldn't read ${images[1]}. Nothing was sent.`)),
+      )
+      assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
+      assert.sameMembers(
+        (yield* f.threads).map(({ id }) => id),
+        [lead.id, thread.id],
+      )
+    }),
+  )
+
+  it.live("is refused while it asks the user first, as is a Thread in a Sandbox", () =>
+    Effect.gen(function* () {
+      const { f, lead, thread } = yield* leadWithAThread({
+        harness: "pi",
+        permissionMode: "acceptEdits",
+      })
+
+      const call = { threadId: thread.id, message: "Look", images: [savedSketch(f)] }
+
+      const asking = yield* f.pastTheHost(lead.id, "send_thread_message", call)
+      const sandboxed = yield* f.startSandbox(glassCall("send_thread_message", call))
+      const [inSandbox] = callsIn(yield* f.transcript(sandboxed.id, callsSettled(1)))
+
+      assert.include(asking.text, "Only a Thread on auto or bypass can attach images")
+      assert.include(calledBy(inSandbox).text, "A Thread in a Sandbox can't attach images")
+      assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
+    }),
+  )
 })

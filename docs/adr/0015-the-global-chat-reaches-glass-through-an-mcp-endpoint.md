@@ -38,8 +38,15 @@ only Threads in a Sandbox. It can still read local Threads' transcripts: the lim
 this device, not on what a Sandbox may see. A call is delivered at most once, so one that loses its
 connection midway says it may or may not have happened rather than running twice.
 
+A Thread attaches images to a message it sends another Thread by naming files. The backend reads them
+and sends their bytes with the message, as it does the user's, so they reach a Sandbox and outlive the
+file. Since the backend reads without asking the user, only a Thread on this device on auto or bypass
+can name files.
+
 ## Considered options
 
+- **Uploading an image, then sending its id**, as T3 Code does: it takes three calls, and pending
+  uploads that need an owner and a cleanup, to carry files Glass can already read.
 - **One Inbox for Glass's own requests too**: every request had a second copy beside the Thread, Lead
   or Global chat that asked, with its own reply box and its own way to clear it. The user answered
   where the work was, and the copies only had to be kept in step.

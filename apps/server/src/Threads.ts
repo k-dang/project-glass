@@ -390,6 +390,9 @@ export class Threads extends Context.Service<
       issue: number | null,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
+    readonly refuseImageFiles: (
+      threadId: string,
+    ) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly startedBy: (threadId: string) => Effect.Effect<string | null>
     readonly leadOf: (threadId: string) => Effect.Effect<Option.Option<string>>
     readonly rename: (
@@ -1569,6 +1572,22 @@ export class Threads extends Context.Service<
         return yield* withSandbox(saved)
       })
 
+      const refuseImageFiles = Effect.fnUntraced(function* (threadId: string) {
+        const { thread } = yield* find(threadId)
+
+        if (inSandbox(thread.place))
+          yield* new ThreadError({
+            message:
+              "A Thread in a Sandbox can't attach images: their paths would name files on the user's device. Send the message without images.",
+          })
+
+        if (asksLessThan("auto", modeOf(thread)))
+          yield* new ThreadError({
+            message:
+              "Only a Thread on auto or bypass can attach images, since Glass reads the files without asking the user. Send the message without images.",
+          })
+      })
+
       const findLead = Effect.fnUntraced(function* (threadId: string) {
         const row = yield* find(threadId)
 
@@ -1863,6 +1882,7 @@ export class Threads extends Context.Service<
         createLead,
         createFrom,
         findLead,
+        refuseImageFiles,
         startedBy: (threadId) =>
           rowFor(threadId).pipe(Effect.map((row) => row?.thread.startedBy ?? null)),
         leadOf,

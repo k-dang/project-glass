@@ -49,6 +49,7 @@ import {
   DateTime,
   Duration,
   Effect,
+  FileSystem,
   Match,
   Option,
   Predicate,
@@ -60,6 +61,7 @@ import { ActivityLog } from "../ActivityLog"
 import { AgentReviews } from "../AgentReviews"
 import { PullRequestMaterial, pullRequestMaterial } from "../agentReviewPrompt"
 import type { FileMaterial } from "../tourPrompt"
+import { readImageFiles } from "../imageFiles"
 import { Issues } from "../Issues"
 import { NeedsYou } from "../NeedsYou"
 import { ThreadPullRequests } from "../ThreadPullRequests"
@@ -304,6 +306,13 @@ export const acting = Context.make(Tool.Readonly, false).pipe(
   Context.add(Tool.OpenWorld, false),
 )
 
+const ImagePaths = Schema.optional(
+  Schema.Array(Schema.String).check(Schema.isMaxLength(4)).annotate({
+    description:
+      "Absolute paths of up to four PNG, JPEG, GIF or WebP files on this device, 8 MiB in all, attached to the message so the Thread's agent sees them, even in a Sandbox. Attach an image rather than writing its path in the message. Only for a Thread on this device whose Permission mode is auto or bypass. If one can't be attached, nothing is sent.",
+  }),
+)
+
 const CreateThread = Tool.make("create_thread", {
   description: `Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository, or directly in a plain folder. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. ${toldOfThreads} A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. The exception is a Lead on auto: its pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.`,
   parameters: Schema.Struct({
@@ -325,6 +334,7 @@ const CreateThread = Tool.make("create_thread", {
       description: "One of the model's Efforts, or null for its default.",
     }),
     message: MessageText.annotate({ description: "The Thread's first message: its task." }),
+    images: ImagePaths,
     issue: Schema.optional(
       Schema.Int.annotate({
         description:
@@ -343,6 +353,7 @@ const SendThreadMessage = Tool.make("send_thread_message", {
       description: "The Thread's id, from list_threads.",
     }),
     message: MessageText,
+    images: ImagePaths,
     steer: Schema.optional(
       Schema.Boolean.annotate({
         description:
@@ -593,6 +604,23 @@ export const GlassToolHandlers = GlassTools.toLayer(
     const needsYou = yield* NeedsYou
     const pullRequestsOfThreads = yield* ThreadPullRequests
 
+    const fs = yield* FileSystem.FileSystem
+
+    const attached = Effect.fnUntraced(function* (paths: ReadonlyArray<string> = []) {
+      if (paths.length === 0) return []
+
+      const sender = yield* callingThreadId
+
+      if (Option.isNone(sender))
+        return yield* new ThreadError({
+          message: "Only a Thread can attach images. Send the message without images.",
+        })
+
+      yield* threads.refuseImageFiles(sender.value)
+
+      return yield* readImageFiles(paths).pipe(Effect.provideService(FileSystem.FileSystem, fs))
+    })
+
     const offeredModel = Effect.fnUntraced(function* ({
       harness,
       place,
@@ -756,7 +784,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           },
           { concurrency: "unbounded" },
         ).pipe(Effect.mapError(explained)),
-      create_thread: ({ issue, repository, baseBranch, ...input }) =>
+      create_thread: ({ issue, repository, baseBranch, images, ...input }) =>
         Effect.gen(function* () {
           const checkout = yield* startIn(repository, baseBranch)
           const model = yield* offeredModel(input)
@@ -766,7 +794,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
             checkout,
             model,
             localSkills: false,
-            images: [],
+            images: yield* attached(images),
           }
 
           const parent = yield* callingThreadId
@@ -782,10 +810,14 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
           return { thread }
         }).pipe(Effect.mapError(explained)),
-      send_thread_message: ({ threadId, message, steer }) =>
+      send_thread_message: ({ threadId, message, images, steer }) =>
         Effect.gen(function* () {
           const caller = yield* McpCaller.current
-          const input = { message, images: [] }
+
+          const input = {
+            message,
+            images: yield* attached(images).pipe(Effect.mapError(explained)),
+          }
 
           const sending =
             steer === true
