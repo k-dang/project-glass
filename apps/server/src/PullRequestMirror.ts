@@ -341,12 +341,13 @@ export class PullRequestMirror extends Context.Service<
           .pipe(
             Effect.tapError((error) => warn("Couldn't read PR states and checks", error)),
             Effect.match({
-              onSuccess: (observations) => ({ observations, problem: null }),
+              onSuccess: (observations) => ({
+                observations,
+                reason: "GitHub couldn't find one of these PRs, or your login can't see it.",
+              }),
               onFailure: (error) => ({
                 observations: new Map<string, PullRequestObservation>(),
-                problem: new GitHubUnavailable({
-                  message: `Checks couldn't refresh. ${error.message}`,
-                }),
+                reason: error.message,
               }),
             }),
           )
@@ -356,8 +357,11 @@ export class PullRequestMirror extends Context.Service<
           { concurrency: "unbounded" },
         )
 
-        const shownRepositories = new Set(shown.map((pr) => repositoryKey(pr.ref)))
-        const problem = result.problem
+        const unread = shown.filter((pr) => !result.observations.has(pr.id))
+
+        const problem = new GitHubUnavailable({
+          message: `Checks couldn't refresh. ${result.reason}`,
+        })
 
         return {
           mirror: {
@@ -393,9 +397,7 @@ export class PullRequestMirror extends Context.Service<
               }),
             })),
           } satisfies Mirror,
-          failures: new Map(
-            problem === null ? [] : [...shownRepositories].map((key) => [key, problem] as const),
-          ),
+          failures: new Map(unread.map((pr) => [repositoryKey(pr.ref), problem] as const)),
         }
       })
 

@@ -5,6 +5,7 @@ import { ReviewThreadResolution } from "./comments"
 import { GitHubReactionGroups, REACTION_GROUPS, ReactionMutationPayload } from "./reactions"
 import { AddedReply } from "./replies"
 import { DescriptionData, UpdatedDescription } from "./description"
+import { GraphQLError } from "./graphQLErrors"
 import { MergingRepositoryFields } from "./merging"
 import { PULL_REQUEST_STATUS_FIELDS, PullRequestStatusFields } from "./pullRequestStatus"
 import {
@@ -20,17 +21,10 @@ export interface GraphQLBody<Data> {
   readonly errors?: ReadonlyArray<GraphQLError> | undefined
 }
 
-export interface GraphQLError {
-  readonly type?: string | undefined
-  readonly message: string
-}
-
 const GraphQLResponse = <A extends Schema.Top>(data: A) =>
   Schema.Struct({
     data: Schema.optional(Schema.NullOr(data)),
-    errors: Schema.optional(
-      Schema.Array(Schema.Struct({ type: Schema.optional(Schema.String), message: Schema.String })),
-    ),
+    errors: Schema.optional(Schema.Array(GraphQLError)),
   })
 
 export const PULL_REQUEST_QUERY = `query PullRequest($owner: String!, $name: String!, $number: Int!) {

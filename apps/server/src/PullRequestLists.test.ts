@@ -609,6 +609,25 @@ describe("Keeping up with GitHub", () => {
     }),
   )
 
+  it.live("says checks couldn't refresh when GitHub times out on one of the PRs", () =>
+    Effect.gen(function* () {
+      const { github, client } = yield* startSignedInBackend
+      yield* client.FollowRepository({ input: "octo-org/glass" })
+      github.seedPullRequest({
+        owner: "octo-org",
+        repo: "glass",
+        requestedReviewers: [VIEWER.login],
+        base,
+        head,
+      })
+
+      github.timingOutRepositories.add("octo-org/glass")
+      const [listing] = (yield* client.ListPullRequests())["needs-review"]
+      assert.instanceOf(listing, RepositoryUnavailable)
+      assert.include(listing.error.message, "Checks couldn't refresh")
+    }),
+  )
+
   it.live("associates checks with the head observed after a push during a list read", () =>
     Effect.gen(function* () {
       let pushBeforeChecks: (() => void) | undefined

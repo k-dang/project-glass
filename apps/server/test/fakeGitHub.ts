@@ -75,7 +75,11 @@ const SubmitReviewVariables = Schema.Struct({
   ...ReviewVariables,
 })
 
-const AddReviewVariables = Schema.Struct({ pullRequestId: Schema.String, ...ReviewVariables })
+const AddReviewVariables = Schema.Struct({
+  pullRequestId: Schema.String,
+  commitOID: Schema.String,
+  ...ReviewVariables,
+})
 
 const reviewStates = {
   COMMENT: "COMMENTED",
@@ -754,7 +758,7 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
     return { data: { [field]: { clientMutationId: null } } }
   }
 
-  const addReview = ({ pullRequestId, event, body }: typeof AddReviewVariables.Type) => {
+  const addReview = ({ pullRequestId, commitOID, event, body }: typeof AddReviewVariables.Type) => {
     const field = "addPullRequestReview"
     const pr = pullRequestById(pullRequestId)
 
@@ -773,6 +777,7 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
     pr.addReview({
       author: VIEWER.login,
       state: reviewStates[event],
+      commit: commitOID,
       bodyHtml: reviewBodyHtml(body),
     })
 

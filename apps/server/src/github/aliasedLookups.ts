@@ -1,17 +1,10 @@
 import { Result, Schema } from "effect"
+import { GraphQLError, isMissing } from "./graphQLErrors"
 
 const AliasedResponse = <A extends Schema.Top>(answer: A) =>
   Schema.Struct({
     data: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.NullOr(answer)))),
-    errors: Schema.optional(
-      Schema.Array(
-        Schema.Struct({
-          type: Schema.optional(Schema.String),
-          message: Schema.String,
-          path: Schema.optional(Schema.Array(Schema.Union([Schema.String, Schema.Number]))),
-        }),
-      ),
-    ),
+    errors: Schema.optional(Schema.Array(GraphQLError)),
   })
 
 export interface AliasedLookup<I, S extends Schema.Top, A> {
@@ -49,8 +42,6 @@ export const aliasedVariables = <I, S extends Schema.Top, A>(
   items: ReadonlyArray<I>,
 ) => Object.fromEntries(items.flatMap((item, index) => lookup.variables(item, index)))
 
-const missingTypes = new Set(["NOT_FOUND", "FORBIDDEN"])
-
 export const aliasedAnswers = <I, S extends Schema.Top, A>(
   lookup: AliasedLookup<I, S, A>,
   items: ReadonlyArray<I>,
@@ -59,7 +50,7 @@ export const aliasedAnswers = <I, S extends Schema.Top, A>(
   const aliases = items.map((_, index) => aliasOf(index))
 
   const unanswered = errors?.find(
-    (error) => !aliases.includes(String(error.path?.[0])) || !missingTypes.has(error.type ?? ""),
+    (error) => !aliases.includes(String(error.path?.[0])) || !isMissing(error),
   )
 
   if (unanswered !== undefined) return Result.fail(unanswered.message)
