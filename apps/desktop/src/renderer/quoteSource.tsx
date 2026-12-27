@@ -71,17 +71,17 @@ export function QuoteReveal(props: {
   const seek = useAtomSet(soughtQuoteAtom(useThreadAtoms().composerKey))
   const { scrollToMessage } = useMessageScroller()
 
-  const giveUp = useEffectEvent((title: string) => {
+  const giveUp = useEffectEvent((missing: Quote, title: string) => {
     toast({ type: "warning", title })
-    seek(null)
+    seek((sought) => (sought === missing ? null : sought))
   })
 
   useEffect(() => {
     if (rowId !== null) return
 
     if (canLoadMore) onShowEarlier()
-    else giveUp("The reply this quote came from is no longer in this Thread")
-  }, [rowId, canLoadMore, onShowEarlier])
+    else giveUp(quote, "The reply this quote came from is no longer in this Thread")
+  }, [quote, rowId, canLoadMore, onShowEarlier])
 
   useEffect(() => {
     if (rowId === null) return undefined
@@ -108,7 +108,7 @@ export function QuoteReveal(props: {
 
       if (range === null || !viewport) {
         if (frames < FRAMES_TO_RENDER) frame = requestAnimationFrame(step)
-        else giveUp("Couldn't find the quoted text in this reply")
+        else giveUp(quote, "Couldn't find the quoted text in this reply")
 
         return
       }

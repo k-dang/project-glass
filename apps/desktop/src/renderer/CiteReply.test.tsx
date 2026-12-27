@@ -1,10 +1,17 @@
 // @vitest-environment happy-dom
-import { mentionLink, mentionsIn, TextPart, TurnDone } from "@glass/contracts"
+import {
+  fileMention,
+  mentionLink,
+  mentionsIn,
+  TextPart,
+  toDoMention,
+  TurnDone,
+} from "@glass/contracts"
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect } from "effect"
 import { beforeEach, expect, it, vi } from "vite-plus/test"
-import { thread, turnEvents } from "../../test/thread"
-import { seedTranscript } from "../../test/testBackend"
+import { otherThread, thread, turnEvents } from "../../test/thread"
+import { seedThreads, seedTranscript } from "../../test/testBackend"
 import { mount } from "../../test/threadApp"
 
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
@@ -16,6 +23,8 @@ beforeEach(() => {
 
   return () => shown.mockRestore()
 })
+
+const messageBox = () => screen.getByRole("textbox", { name: "Message" })
 
 const selectTextOf = (element: Element) => {
   document.getSelection()?.selectAllChildren(element)
@@ -46,7 +55,7 @@ const openThread = async () => {
     user,
     sent,
     reply: await screen.findByText("Retries wait 2 s."),
-    box: screen.getByRole("textbox", { name: "Message" }),
+    box: messageBox(),
   }
 }
 
@@ -114,6 +123,44 @@ it("edits a quote's comment from its chip", async () => {
   await user.keyboard("{Enter}")
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(mentionsIn(sent[0]!)).toEqual([cited("Too long")])
+})
+
+it("copies chips as readable text, and pastes them into another Thread's message with a quote's comment and source", async () => {
+  const sent: Array<{ threadId: string; message: string }> = []
+
+  const { user } = mount({
+    seed: seedThreads([otherThread]),
+    handlers: {
+      SendMessage: ({ threadId, message }) =>
+        Effect.sync(() => void sent.push({ threadId, message })),
+    },
+  })
+
+  const toDo = toDoMention({ id: 3, title: "Ship docs" })
+  const message = `Is ${mentionLink(cited("Why 2 s?"))} in ${fileMention("src/a.ts")} for ${toDo}?`
+
+  const box = await screen.findByRole("textbox", { name: "Message" })
+  await user.click(box)
+  await user.paste(message)
+  await within(box).findByRole("link", { name: "Quote: Why 2 s?" })
+  await user.keyboard("{Control>}a{/Control}")
+
+  const clipboardData = new DataTransfer()
+  fireEvent.copy(box, { clipboardData })
+
+  expect(clipboardData.getData("text/plain")).toBe(
+    "Is “Retries wait 2 s.” (comment: Why 2 s?) in src/a.ts for Ship docs?",
+  )
+
+  await user.click(await screen.findByRole("link", { name: new RegExp(otherThread.name) }))
+  await waitFor(() => expect(messageBox().textContent).toBe(""))
+  const other = messageBox()
+  await user.click(other)
+  fireEvent.paste(other, { clipboardData })
+  await within(other).findByRole("link", { name: "Quote: Why 2 s?" })
+  await user.keyboard("{Enter}")
+
+  await waitFor(() => expect(sent).toEqual([{ threadId: otherThread.id, message }]))
 })
 
 it("says so when a quote's source is no longer in the Thread, and still shows the quote", async () => {
