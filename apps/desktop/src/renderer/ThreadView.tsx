@@ -459,7 +459,8 @@ const OpenThread = memo(function OpenThread(props: {
           sidePanel={{
             open: panel.open,
             onToggle: toggleSidePanel,
-            beside: chatHidden ? null : panelElement,
+            element: panelElement,
+            chatHidden,
           }}
           details={{
             place: thread.place,

@@ -14,7 +14,7 @@ import {
 import { FailedLine } from "./FailedLine"
 import { shortLine } from "./firstLine"
 
-const backgroundKindText: Record<BackgroundWork["kind"], string> = {
+export const backgroundKindText: Record<BackgroundWork["kind"], string> = {
   subagent: "Subagent",
   command: "Command",
 }

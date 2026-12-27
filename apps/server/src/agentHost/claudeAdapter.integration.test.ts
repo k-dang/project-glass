@@ -192,8 +192,18 @@ it.live(
       assert.deepStrictEqual(yield* f.statuses, [])
 
       assert.deepStrictEqual(
-        running.backgroundTasks.map(({ kind, description }) => ({ kind, description })),
-        [{ kind: "subagent", description: "general-purpose: Write numbers 1 to 400" }],
+        running.backgroundTasks.map(({ kind, agentType, description }) => ({
+          kind,
+          agentType,
+          description,
+        })),
+        [
+          {
+            kind: "subagent",
+            agentType: "general-purpose",
+            description: "Write numbers 1 to 400",
+          },
+        ],
       )
       assert.deepStrictEqual(
         running.backgroundTasks.flatMap(({ toolCallId }) => toolCallId ?? []),

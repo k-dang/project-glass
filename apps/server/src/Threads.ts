@@ -197,8 +197,9 @@ export interface StoppedByLead extends CanceledFrom {
 const modeOf = ({ permissionMode }: Pick<Thread, "permissionMode">) =>
   permissionMode ?? "bypassPermissions"
 
-const reachOver = (from: Thread, harness: AgentHarness): PermissionMode =>
-  from.lead !== null && from.permissionMode === "auto" && harness === "pi"
+const reachOver = (from: Thread, to: Pick<Thread, "place" | "harness">): PermissionMode =>
+  from.permissionMode === "auto" &&
+  (inSandbox(to.place) || (from.lead !== null && to.harness === "pi"))
     ? "bypassPermissions"
     : modeOf(from)
 
@@ -216,7 +217,7 @@ const refuseReach = (
 const messageFrom = ({ id, name }: Thread) => AgentMessage.make({ sender: name, threadId: id })
 
 const refuseMessage = (sender: Thread, target: Thread) =>
-  refuseReach({ place: sender.place, permissionMode: reachOver(sender, target.harness) }, target, {
+  refuseReach({ place: sender.place, permissionMode: reachOver(sender, target) }, target, {
     leavesSandbox:
       "A Thread in a Sandbox can only message Threads in a Sandbox. Ask the user to message one on this device.",
     asksLess:
@@ -1222,7 +1223,7 @@ export class Threads extends Context.Service<
 
         const forIssue = yield* issues.forNewThread(parent, issue)
 
-        const reach = reachOver(parent, input.harness)
+        const reach = reachOver(parent, input)
         const permissionMode = startingPermissionMode(input.place, input.harness, reach)
 
         yield* refuseReach(
@@ -1232,7 +1233,7 @@ export class Threads extends Context.Service<
             leavesSandbox:
               "A Thread in a Sandbox can only create Threads in a Sandbox. Ask the user to start one on this device.",
             asksLess:
-              "A Thread in a Sandbox would ask the user less than you do, so you can't create one there. Create it on this device instead, or ask the user to.",
+              "Only a Thread on auto or bypass can create one in a Sandbox, since agents there never ask the user. Create it on this device instead, or ask the user to.",
           },
         )
 

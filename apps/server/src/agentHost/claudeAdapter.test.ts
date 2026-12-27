@@ -628,6 +628,33 @@ it.live("adds a model's version to its name only when the name lacks one and its
   }),
 )
 
+it.live("leaves out the older models Claude Code marks as overflow", () =>
+  Effect.gen(function* () {
+    const { models } = yield* claudeAdapter("claude-test", {
+      query: () =>
+        idleQuery({
+          initializationResult: async () => ({
+            models: [
+              { value: "opus", displayName: "Opus 5.6", description: "" },
+              Object.assign(
+                { value: "claude-opus-5-5", displayName: "Opus 5.5", description: "" },
+                { overflow: true },
+              ),
+            ],
+            commands: [],
+          }),
+        }),
+      getSessionInfo: async () => undefined,
+      getSessionMessages: async () => [],
+    }).models
+
+    assert.deepStrictEqual(
+      models.map(({ id }) => id),
+      ["opus"],
+    )
+  }),
+)
+
 const taskStarts = (id: string, type: string, fields: Parameters<typeof sdkMessage>[0] = {}) =>
   system("task_started", { task_id: id, task_type: type, description: `Work ${id}`, ...fields })
 
