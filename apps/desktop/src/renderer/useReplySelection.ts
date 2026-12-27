@@ -83,7 +83,11 @@ export function useReplySelection(props: {
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!keepsSelection.has(event.key)) kept.current = null
+      if (kept.current === null || keepsSelection.has(event.key)) return
+
+      kept.current = null
+
+      if (event.key !== "Escape") read()
     }
 
     document.addEventListener("selectionchange", read, { signal })

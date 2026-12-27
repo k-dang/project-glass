@@ -72,6 +72,19 @@ it("cites a reply's selected text by keyboard without a comment, and sends it wi
   await waitFor(() => expect(sent).toEqual([{ message: "", feedback: [saved[0]!.note.id] }]))
 })
 
+it("still hides the toolbar when the text scrolls out of view after it was copied", async () => {
+  const { user, reply } = await openThread()
+
+  selectTextOf(reply)
+  await screen.findByRole("button", { name: "Cite" })
+  await user.keyboard("{Control>}c{/Control}")
+  expect(screen.getByRole("button", { name: "Cite" })).toBeTruthy()
+
+  vi.spyOn(Range.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -500, 10, 2))
+  fireEvent.scroll(document)
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Cite" })).toBeNull())
+})
+
 it("keeps a comment being written when the user presses outside, and drops it on Escape", async () => {
   const { user, saved, reply } = await openThread()
 

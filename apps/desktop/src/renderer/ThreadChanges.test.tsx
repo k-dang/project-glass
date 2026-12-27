@@ -324,6 +324,27 @@ it("attaches saved Feedback notes beside the unsent text and sends them as one m
   expect(within(region).queryByRole("article")).toBeNull()
 })
 
+it("shows Feedback notes sent without a message as the user's, apart from the Turn before them", async () => {
+  await openChanges({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [
+              { ...runningTurn("Build it"), id: "turn-0" },
+              runningTurn("", [note("first", oneFile.id, "Rename B")]),
+            ],
+            queued: [],
+            status: null,
+          }),
+        ),
+    },
+  })
+
+  const transcript = await screen.findByRole("region", { name: "Transcript" })
+  expect(await within(transcript).findByText("1 Feedback note")).toBeTruthy()
+})
+
 it("shows sent and Queued Feedback notes with the code they were left on", async () => {
   const feedback = [note("first", oneFile.id, "Rename B")]
 

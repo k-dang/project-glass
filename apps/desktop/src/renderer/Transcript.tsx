@@ -244,7 +244,11 @@ const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
 const messageLabel = (turn: Turn) => {
   const line = firstLine(turn.message)
 
-  return line !== "" ? line : turn.images.length > 0 ? "Image" : "Continued on its own"
+  if (line !== "") return line
+
+  if (turn.images.length > 0) return "Image"
+
+  return turn.feedback.length > 0 ? "Feedback notes" : "Continued on its own"
 }
 
 const turnLabel = (turn: Turn) =>
