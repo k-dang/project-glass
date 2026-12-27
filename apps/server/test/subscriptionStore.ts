@@ -1,5 +1,5 @@
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Layer, type Schema, Stream } from "effect"
 import type { Tool, Toolkit } from "effect/ai"
 import { SqlClient } from "effect/sql"
 import { EventLog } from "../src/EventLog"
@@ -58,7 +58,7 @@ export const callTool = <Tools extends Record<string, Tool.Any>, Name extends ke
   toolkit: Toolkit.Toolkit<Tools>,
   caller: { readonly threadId: string; readonly turnId: string | null },
   name: Name,
-  input: Tool.ParametersEncoded<Tools[Name]>,
+  input: Tool.ParametersEncoded<Tools[Name]> & Schema.Json,
 ) =>
   Effect.gen(function* () {
     const tools = yield* toolkit

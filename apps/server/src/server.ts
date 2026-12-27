@@ -2,6 +2,7 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { GlassRpcs, RPC_PATH, TOKEN_PARAM } from "@glass/contracts"
 import { Context, Effect, type FileSystem, Layer } from "effect"
+import { McpServer } from "effect/ai"
 import { HttpRouter, HttpServer, HttpServerResponse, UrlParams } from "effect/http"
 import type { ChildProcessSpawner } from "effect/process"
 import { RpcSerialization, RpcServer } from "effect/rpc"
@@ -174,7 +175,7 @@ const services = (
 ) =>
   Layer.mergeAll(
     GlassRpcHandlers,
-    mcpTools,
+    mcpTools.pipe(Layer.provide(McpServer.McpServer.layer)),
     GlassSource,
     ClockSource,
     CompleteToDosOnMerge,

@@ -11,6 +11,7 @@ import {
   ThreadReport,
 } from "@glass/contracts"
 import {
+  Array as Arr,
   Context,
   DateTime,
   Effect,
@@ -215,12 +216,13 @@ export class Reports extends Context.Service<
           if (thread?.startedBy == null)
             yield* sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`
 
-          if (pictures.size > 0)
-            yield* sql`
-              INSERT INTO thread_picture ${sql.insert(
-                [...pictures.values()].map(({ id, png }) => ({ id, thread_id: threadId, png })),
-              )}
-            `
+          const rows = Array.from(pictures.values(), ({ id, png }) => ({
+            id,
+            thread_id: threadId,
+            png,
+          }))
+
+          if (Arr.isArrayNonEmpty(rows)) yield* sql`INSERT INTO thread_picture ${sql.insert(rows)}`
         }).pipe(sql.withTransaction, stored("save a Report"))
 
         const replaced = yield* SubscriptionRef.modify(reports, (all) => [

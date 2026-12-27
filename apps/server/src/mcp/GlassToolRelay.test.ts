@@ -3,7 +3,7 @@ import { assert, it } from "@effect/vitest"
 import { Context, Effect, Layer, Option, Predicate, Schema } from "effect"
 import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai"
 import { SqlClient } from "effect/sql"
-import { initialize } from "../../test/mcpClient"
+import { initialize, toolText } from "../../test/mcpClient"
 import { migrationLoader } from "../Migrations"
 import { Reports } from "../Reports"
 import type { RelayedToolCall } from "../agentHost/protocol"
@@ -53,6 +53,7 @@ const relay = Effect.gen(function* () {
         }),
       ),
       Layer.provideMerge(GlassToolRelay.layer),
+      Layer.provide(McpServer.McpServer.layer),
       Layer.provideMerge(
         SqliteMigrator.layer({ loader: migrationLoader }).pipe(
           Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
@@ -98,7 +99,7 @@ it.effect("dispatches with the Thread identity and no inherited session client",
       ),
     )
 
-    assert.strictEqual(result.structuredContent, localId)
+    assert.strictEqual(toolText(result), localId)
   }),
 )
 

@@ -27,18 +27,15 @@ import { McpCaller, McpCredentials, OutsideAgentCaller } from "./McpCredentials"
 import { trackSession, glassMcpHttp, MCP_PATH, ownsSession, SESSION_HEADER } from "./mcpHttp"
 import { requestUrls } from "./McpOAuth"
 
-const progressTokenOf = (metadata: Schema.JsonObject | undefined) =>
-  Schema.decodeUnknownOption(McpSchema.ProgressToken)(metadata?.["progressToken"])
-
 const askProgress = AskProgress.of({
   notify: (progress) =>
     Effect.gen(function* () {
       const server = yield* Effect.serviceOption(McpServer.McpServer)
       const client = yield* Effect.serviceOption(McpSchema.McpServerClient)
 
-      const token = Option.isSome(client)
-        ? progressTokenOf(client.value.requestMetadata)
-        : Option.none()
+      const token = Option.flatMap(client, ({ requestMetadata }) =>
+        Schema.decodeUnknownOption(McpSchema.ProgressToken)(requestMetadata?.["progressToken"]),
+      )
 
       if (Option.isNone(server) || Option.isNone(token)) return
 

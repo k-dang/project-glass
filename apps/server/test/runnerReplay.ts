@@ -227,7 +227,7 @@ export const recordingSpawner = (places: Readonly<Record<string, string>>) => {
         Effect.gen(function* () {
           const given = yield* singleCommand(command)
           const stdin = yield* stdinOf(given)
-          const systemPrompt = systemPromptOf(given.args)
+          const systemPrompt = systemPromptOf(programArgs(given))
           let stdout = ""
           let stderr = ""
 
@@ -286,7 +286,7 @@ export const replaySpawner = (
         const argsText = JSON.stringify(args)
         const cwd = normalize(given.options.cwd ?? "")
         const stdin = normalize(yield* stdinOf(given))
-        const systemPrompt = systemPromptOf(given.args)
+        const systemPrompt = systemPromptOf(programArgs(given))
 
         const index = unused.findIndex(
           (spawn) =>

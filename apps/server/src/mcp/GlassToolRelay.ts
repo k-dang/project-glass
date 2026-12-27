@@ -137,8 +137,6 @@ export class GlassToolRelay extends Context.Service<
   )
 }
 
-const registry: Layer.Layer<McpServer.McpServer> = McpServer.McpServer.layer
-
 export const registerGlassTools = <Tools extends Record<string, Tool.Any>>(
   toolkit: Toolkit.Toolkit<Tools>,
 ) =>
@@ -165,4 +163,4 @@ export const registerGlassTools = <Tools extends Record<string, Tool.Any>>(
 
       yield* relay.register(threadTools)
     }),
-  ).pipe(Layer.provide(registry))
+  )
