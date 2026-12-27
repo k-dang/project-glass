@@ -311,9 +311,11 @@ it.effect(
   "starts a side chat from a copy of its Thread's session up to its last finished Turn",
   () =>
     Effect.gen(function* () {
+      let running: string | null = null
+
       const f = yield* openSession(undefined, {
         thread: "original",
-        runningTurnMark: Effect.succeed("running"),
+        runningTurnMark: Effect.sync(() => running),
         instructions: "You are a side chat.",
       })
 
@@ -321,6 +323,7 @@ it.effect(
 
       const listing = yield* hear
       assert.equal(listing.method, "thread/turns/list")
+      running = "running"
       yield* f.say({ id: listing.id, result: { data: [{ id: "running" }, { id: "finished" }] } })
 
       const fork = yield* hear

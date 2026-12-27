@@ -1841,11 +1841,8 @@ export class Threads extends Context.Service<
         )
 
       const beginWithSideChats = Effect.fnUntraced(function* (threadId: string, stopped: boolean) {
-        yield* Effect.forEach(
-          yield* sideChatsOf(threadId),
-          ({ thread: { id } }) =>
-            beginRemoval(id, removals.begin(id, false)).pipe(Effect.flatMap(Fiber.join)),
-          { concurrency: "unbounded", discard: true },
+        yield* removals.removeSideChats(threadId, (id) =>
+          beginRemoval(id, removals.begin(id, false)),
         )
 
         return yield* removals.begin(threadId, stopped)

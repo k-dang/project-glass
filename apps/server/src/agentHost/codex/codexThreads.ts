@@ -28,24 +28,22 @@ const forked = Effect.fnUntraced(function* (
   threadId: string,
   { runningTurnMark, instructions }: SessionCopy,
 ) {
+  const { data: latest } = yield* server
+    .request("thread/turns/list", { threadId, limit: 2 })
+    .pipe(couldntOpen)
+
+  // WARNING: Read the mark after the list, or a Turn that starts in between is copied as if it had finished.
   const running = yield* runningTurnMark
-  const lately = { threadId, limit: 2 }
+  const finished = latest.find(({ id }) => id !== running)
 
-  const [last, before] =
-    running === null
-      ? []
-      : (yield* server.request("thread/turns/list", lately).pipe(couldntOpen)).data
-
-  const started = running !== null && last?.id === running
-
-  if (started && before === undefined) return yield* nothingToCopy
+  if (finished === undefined) return yield* nothingToCopy
 
   const opened = yield* server
     .request("thread/fork", {
       ...opening,
       threadId,
       excludeTurns: true,
-      ...(started && before !== undefined && { lastTurnId: before.id }),
+      lastTurnId: finished.id,
     })
     .pipe(couldntOpen)
 

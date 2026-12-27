@@ -81,7 +81,9 @@ function useKeptThreads(shown: string | null, listed: ReadonlyArray<Thread>) {
 export function ThreadViews(props: { threadId: string | null }) {
   const threads = useAtomValue(threadsAtom)
   const listed = Option.getOrElse(AsyncResult.value(threads), () => [])
-  const threadId = listed.find(({ id }) => id === props.threadId)?.sideChat?.of ?? props.threadId
+  const linked = listed.find(({ id }) => id === props.threadId)
+  const threadId = linked?.sideChat?.of ?? props.threadId
+  const linkedSideChat = linked?.sideChat ? linked.id : null
   const listedShown = threadId !== null && listed.some(({ id }) => id === threadId)
   const byRecency = useKeptThreads(listedShown ? threadId : null, listed)
   const renderOrder = byRecency.toSorted()
@@ -92,6 +94,11 @@ export function ThreadViews(props: { threadId: string | null }) {
   useEffect(() => {
     if (listedShown) rememberPlace(registry, { area: "threads", threadId })
   }, [registry, listedShown, threadId])
+
+  useEffect(() => {
+    if (threadId !== null && linkedSideChat !== null)
+      registry.set(requestedPaneAtom(threadId), { kind: "sideChat", threadId: linkedSideChat })
+  }, [registry, threadId, linkedSideChat])
 
   return (
     <>

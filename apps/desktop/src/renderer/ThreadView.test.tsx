@@ -4238,6 +4238,13 @@ it("reopens a closed side chat from the New tab list, and keeps it out of the Th
   expect(await screen.findByRole("tabpanel", { name: sideChat.name })).toBeTruthy()
 })
 
+it("opens a side chat's tab beside its Thread from a link to the side chat", async () => {
+  mount({ seed: seedThreads([sideChat]) }, `/threads/${sideChat.id}`)
+
+  expect(await screen.findByRole("heading", { name: thread.name })).toBeTruthy()
+  expect(await screen.findByRole("tabpanel", { name: sideChat.name })).toBeTruthy()
+})
+
 it("tells the user in the Thread when a side chat waits on them out of sight", async () => {
   const { user } = mount({
     seed: seedThreads([sideChat]),

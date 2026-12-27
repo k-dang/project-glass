@@ -2,6 +2,8 @@ import { assert, it } from "@effect/vitest"
 import { listValues, type Thread, threadLists } from "@glass/contracts"
 import { Effect, Predicate, Stream } from "effect"
 import { existsSync } from "node:fs"
+import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import {
   type Fixture,
   holding,
@@ -128,6 +130,35 @@ it.live(
       assert.isFalse(existsSync(worktree))
       assert.deepStrictEqual(yield* threadsWhen(f, (threads) => threads.length === 0), [])
     }),
+)
+
+it.live("a Thread keeps its worktree for as long as its side chat can't be removed", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsWithGit
+    const thread = yield* f.start()
+    yield* f.transcript(thread.id, settled(1))
+    const worktree = f.worktree(thread.id)
+    yield* f.client.OpenSideChat({ threadId: thread.id })
+
+    const change = (statement: string) =>
+      Effect.sync(() => {
+        const database = new DatabaseSync(join(f.home, ".project-glass", "glass.db"))
+        database.exec(statement)
+        database.close()
+      })
+
+    yield* change(`CREATE TRIGGER keep_side_chats BEFORE DELETE ON thread
+      WHEN OLD.side_chat_of IS NOT NULL BEGIN SELECT RAISE(ABORT, 'kept'); END`)
+
+    yield* Effect.flip(f.client.RemoveThread({ threadId: thread.id }))
+    yield* Effect.flip(f.client.RemoveThread({ threadId: thread.id }))
+    assert.isTrue(existsSync(worktree))
+
+    yield* change("DROP TRIGGER keep_side_chats")
+    yield* f.client.RemoveThread({ threadId: thread.id })
+    assert.isFalse(existsSync(worktree))
+    assert.deepStrictEqual(yield* threadsWhen(f, (threads) => threads.length === 0), [])
+  }),
 )
 
 it.live("a Thread waits while its side chat does, and settling it stops the side chat", () =>
