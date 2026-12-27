@@ -468,4 +468,32 @@ describe("The Event log", () => {
       assert.deepStrictEqual(yield* kindsIn(log), ["ChecksFailed", "MergeConflict"])
     }),
   )
+
+  it.effect("gives a new Event a higher id after a restart that follows a quiet month", () =>
+    Effect.gen(function* () {
+      const { log, sql } = yield* eventLog
+      yield* log.record("github", [checksFailed, checksFailed])
+      const deliveredThrough = yield* log.latestId
+
+      yield* TestClock.adjust("31 days")
+
+      const restarted = Context.get(
+        yield* Layer.build(
+          Layer.fresh(EventLog.layer).pipe(Layer.provide(Layer.succeed(SqlClient.SqlClient, sql))),
+        ),
+        EventLog,
+      )
+
+      yield* restarted.record("github", [mergeConflict])
+
+      const heard = yield* restarted.after([
+        { source: "github", subject: mergeConflict.subject, after: deliveredThrough },
+      ])
+
+      assert.deepStrictEqual(
+        heard.map(({ logged }) => logged.event._tag),
+        ["MergeConflict"],
+      )
+    }),
+  )
 })
