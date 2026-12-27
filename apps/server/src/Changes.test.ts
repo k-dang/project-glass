@@ -1,9 +1,9 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { BinaryFile, ChangedFile, NoTextChanges, TextPatch } from "@glass/contracts"
-import { Deferred, Effect, Fiber, FileSystem, Layer } from "effect"
+import { Deferred, Effect, Exit, Fiber, FileSystem, Layer } from "effect"
 import { TestClock } from "effect/testing"
-import { utimesSync, writeFileSync } from "node:fs"
+import { readFileSync, utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { copiedFolder, gitIn } from "../test/gitRepositories"
 import { Git } from "./git"
@@ -75,6 +75,20 @@ it.effect(
       ])
       assert.equal(index(), before)
     }).pipe(Effect.provide(ChangesLive)),
+)
+
+it.effect("refuses a base that git would read as an option, and writes no file for it", () =>
+  Effect.gen(function* () {
+    const folder = yield* branchWithWork
+    const victim = join(yield* temporaryFolder, "victim.txt")
+    writeFileSync(victim, "precious\n")
+    const changes = yield* Changes
+
+    const read = yield* changes.since(folder, `--output=${victim}`).pipe(Effect.exit)
+
+    assert.equal(readFileSync(victim, "utf8"), "precious\n")
+    assert.isTrue(Exit.isFailure(read))
+  }).pipe(Effect.provide(ChangesLive)),
 )
 
 it.effect(

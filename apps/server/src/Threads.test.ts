@@ -11,6 +11,7 @@ import {
   SandboxPlace,
   TextPatch,
   type Thread,
+  type ThreadPlace,
   localPlace,
   toDoMention,
   threadLists,
@@ -73,13 +74,17 @@ const committed = (folder: string) => {
   gitIn(folder, "commit", "--quiet", "--allow-empty", "--no-gpg-sign", "-m", "Start")
 }
 
-const startAt = (f: Effect.Success<typeof threadsFixture>, checkout: NewThread["checkout"]) =>
+const startAt = (
+  f: Effect.Success<typeof threadsFixture>,
+  checkout: NewThread["checkout"],
+  place: ThreadPlace = localPlace,
+) =>
   f.client.CreateThread({
     checkout,
     message: "Say hello",
     images: [],
     permissionMode: null,
-    place: localPlace,
+    place,
     localSkills: false,
     harness: "pi",
     model: null,
@@ -135,17 +140,51 @@ it.live("fetches the base branch from a remote that isn't on GitHub", () =>
     const upstream = join(home, "upstream")
     yield* Effect.promise(() => mkdir(upstream))
     committed(upstream)
+    gitIn(upstream, "switch", "--quiet", "-c", "feat/x")
     gitIn(home, "clone", "--quiet", upstream, "copy")
     gitIn(upstream, "commit", "--quiet", "--allow-empty", "--no-gpg-sign", "-m", "Later")
 
     const copy = join(home, "copy")
     const local = yield* linkRepository(f, copy)
-    const thread = yield* startAt(f, { repository: local, baseBranch: "trunk" })
+    const thread = yield* startAt(f, { repository: local, baseBranch: "feat/x" })
 
     assert.equal(
       gitIn(copy, "rev-parse", `refs/heads/${thread.branch}`),
       gitIn(upstream, "rev-parse", "HEAD"),
     )
+    assert.equal(
+      gitIn(copy, "rev-parse", "refs/remotes/origin/feat/x"),
+      gitIn(upstream, "rev-parse", "HEAD"),
+    )
+  }),
+)
+
+it.live("refuses a base branch that git would read as a refspec or an option", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsWithGit
+    const { checkout } = f.clone
+    yield* f.client.LinkLocalCheckout({ path: checkout })
+    gitIn(checkout, "commit", "--quiet", "--allow-empty", "--no-gpg-sign", "-m", "Unpushed")
+    gitIn(checkout, "branch", "keep")
+    const refs = () => gitIn(checkout, "for-each-ref")
+    const before = refs()
+
+    const refused = yield* Effect.forEach(
+      ["+refs/heads/develop:refs/heads/keep", "develop:planted", "--prune", "-q", "feat/*", ""],
+      (baseBranch) => startAt(f, { repository, baseBranch }).pipe(Effect.flip),
+    )
+
+    assert.equal(refs(), before)
+
+    for (const { message } of refused) assert.include(message, "isn't a branch name")
+
+    const inSandbox = yield* startAt(
+      f,
+      { repository, baseBranch: "--prune" },
+      SandboxPlace.make({ providerId: "fake" }),
+    ).pipe(Effect.flip)
+
+    assert.include(inSandbox.message, "isn't a branch name")
   }),
 )
 

@@ -91,6 +91,7 @@ import type { CanceledFrom } from "./threadState"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 import { Checkouts } from "./Checkouts"
+import { isBranchName } from "./checkoutGit"
 import { ActivityLog } from "./ActivityLog"
 import { firstFreeBranch, placeholderBranch } from "./ThreadNames"
 import {
@@ -1128,6 +1129,13 @@ export class Threads extends Context.Service<
         const { checkout: from, harness, model, effort, place } = input
         const usersFolder = from !== null && isLocalFolder(from) ? from : null
         const checkout = from !== null && !isLocalFolder(from) ? from : null
+
+        // WARNING: An agent can name the base branch, and git fetch would take one such as +a:b as a refspec that overwrites a local branch.
+        if (checkout !== null && !isBranchName(checkout.baseBranch))
+          return yield* new ThreadError({
+            message: `"${checkout.baseBranch}" isn't a branch name. Choose a base branch such as main.`,
+          })
+
         const placement = yield* placementRunning(place, harness)
 
         const id = newId(about)
