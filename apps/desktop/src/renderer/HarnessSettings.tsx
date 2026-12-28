@@ -127,12 +127,8 @@ function HarnessRow(props: {
   return (
     <SettingsGroup>
       <SettingField
-        label={
-          <>
-            <AgentHarnessIcon harness={props.harness} className="size-4" />
-            {name}
-          </>
-        }
+        setting={props.harness}
+        icon={<AgentHarnessIcon harness={props.harness} className="size-4" />}
         description={
           <span className="flex flex-wrap gap-x-1.5">
             <HarnessStatusLine status={props.status} />

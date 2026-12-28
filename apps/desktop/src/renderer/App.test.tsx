@@ -250,29 +250,34 @@ it("shows settings an agent changes while Settings is open, keeping text the use
   expect(prompt).toHaveProperty("value", "Look only at naming. And typos")
 })
 
-it("finds a section by the settings in it", async () => {
+const foundSettings = () => screen.getAllByRole("option").map((option) => option.textContent)
+
+it("finds a setting by its name, and takes you to it", async () => {
   const { user } = mount()
   await user.click(await screen.findByRole("link", { name: "Settings" }))
-  const sections = within(await screen.findByRole("navigation", { name: "Settings sections" }))
-  const search = screen.getByRole("textbox", { name: "Search settings" })
+  const search = await screen.findByRole("combobox", { name: "Search settings" })
 
-  for (const [setting, section] of [
-    ["Follow a repository", "Repositories"],
-    ["Local checkouts", "Repositories"],
-    ["Worktrees folder", "Repositories"],
-    ["Tours for the Queue", "Tours"],
-    ["Agent reviews for the Queue", "Agent reviews"],
-    ["MCP address", "Outside agents"],
-    ["database", "Storage"],
-    ["Show CPU and memory", "Appearance"],
-  ] as const) {
-    await user.clear(search)
-    await user.type(search, setting)
-    expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([section])
-  }
+  await user.type(search, "setup command")
+  expect(foundSettings()).toEqual(["Followed repositories and Local checkoutsRepositories"])
+  await user.clear(search)
+  await user.type(search, "for queue")
+  expect(foundSettings()).toEqual([
+    "Tours for the QueueTours",
+    "Agent reviews for the QueueAgent reviews",
+  ])
 
-  await user.click(sections.getByRole("link", { name: "Appearance" }))
-  await screen.findByRole("radio", { name: "Charcoal" })
+  await user.keyboard("{ArrowDown}{Enter}")
+  await waitFor(() => {
+    const setting = screen.getByRole("switch", { name: "Agent reviews for the Queue" })
+    expect(document.activeElement).toBe(setting.closest("[data-sought]"))
+  })
+
+  await user.click(search)
+  expect(document.querySelector("[data-sought]")).toBeNull()
+  await user.keyboard("{Escape}")
+  expect(
+    within(screen.getByRole("navigation", { name: "Settings sections" })).getAllByRole("link"),
+  ).toHaveLength(8)
 })
 
 it("says a change was saved only once it is", async () => {

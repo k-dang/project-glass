@@ -56,7 +56,7 @@ export function WorktreesSettings() {
         loadProblem === null && <SettingLoading>Loading the worktrees folder…</SettingLoading>
       ) : (
         <SettingField
-          label="Worktrees folder"
+          setting="worktrees-folder"
           description="Where Glass makes the worktree for each new Thread on this device. Threads you already have stay where they are."
           wide
         >

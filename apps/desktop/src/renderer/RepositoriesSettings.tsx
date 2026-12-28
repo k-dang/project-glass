@@ -77,7 +77,7 @@ function ConnectionRow() {
     ))
     .onSuccess((connection) => (
       <SettingRow
-        label="GitHub connection"
+        setting="github-connection"
         description={`Signed in with ${describeSource(connection.tokenSource)}.`}
       >
         <span className="text-sm">@{connection.login}</span>
@@ -128,7 +128,7 @@ export function RepositoryList() {
 
   return (
     <SettingsGroup
-      title="Followed repositories and Local checkouts"
+      setting="repository-list"
       description="Glass runs a Local checkout's setup command in each new worktree, before the agent starts."
     >
       {listed !== null && <FollowForm />}
@@ -175,7 +175,7 @@ function FollowForm() {
       >
         <fieldset disabled={saving}>
           <SettingField
-            label="Follow a repository"
+            setting="follow-repository"
             description="It joins your PR lists. You can still open any PR directly."
             wide
           >

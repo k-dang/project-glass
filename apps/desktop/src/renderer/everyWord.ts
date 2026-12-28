@@ -1,8 +1,10 @@
-export const hasEveryWord = (text: string, query: string) => {
-  const searched = text.toLowerCase()
+import type { ListFilter } from "@ui-sdk/react/command"
+
+export const everyWord: ListFilter = (item, query) => {
+  const text = [item.label, ...(item.keywords ?? [])].join(" ").toLowerCase()
 
   return query
     .toLowerCase()
     .split(/\s+/)
-    .every((word) => searched.includes(word))
+    .every((word) => text.includes(word))
 }

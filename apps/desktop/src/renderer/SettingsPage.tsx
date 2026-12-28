@@ -5,7 +5,13 @@ import { Check } from "lucide-react"
 import { type ComponentProps, type ReactNode, useId, useState } from "react"
 import { ProblemAlert } from "./ProblemAlert"
 import { savesAtom } from "./savedSetting"
-import { type SettingsSectionId, settingsSections } from "./settingsSections"
+import {
+  type SettingId,
+  settings,
+  type SettingsSectionId,
+  settingsSections,
+} from "./settingsSections"
+import { useSoughtSetting } from "./soughtSetting"
 
 export function SettingsPage(props: {
   section: SettingsSectionId
@@ -51,20 +57,23 @@ function SavedNotice() {
 }
 
 export function SettingsGroup(props: {
+  setting?: SettingId
   title?: string
   description?: string
   children: ReactNode
 }) {
   const id = useId()
+  const sought = useSoughtSetting<HTMLElement>(props.setting)
+  const title = props.setting === undefined ? props.title : settings[props.setting].label
   const rows = <div className="divide-y rounded-xl border bg-card px-4">{props.children}</div>
 
-  if (props.title === undefined) return rows
+  if (title === undefined) return rows
 
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
+    <section aria-labelledby={id} className="flex flex-col gap-3" {...sought}>
       <div className="flex flex-col gap-0.5">
         <h3 id={id} className="text-sm font-semibold">
-          {props.title}
+          {title}
         </h3>
         {props.description !== undefined && (
           <p className="text-sm text-pretty text-muted-foreground">{props.description}</p>
@@ -75,8 +84,11 @@ export function SettingsGroup(props: {
   )
 }
 
+type RowName =
+  | { readonly setting: SettingId; readonly icon?: ReactNode; readonly label?: undefined }
+  | { readonly label: ReactNode; readonly icon?: undefined; readonly setting?: undefined }
+
 interface RowProps {
-  readonly label: ReactNode
   readonly description?: ReactNode
   readonly wide?: boolean
   readonly children: ReactNode
@@ -87,7 +99,13 @@ const rowLabel = "flex items-center gap-2 leading-5 font-medium break-words"
 
 const rowDescription = "text-pretty break-words text-muted-foreground"
 
-function RowLayout({ label, description, wide = false, children, below }: RowProps) {
+function RowLayout({
+  label,
+  description,
+  wide = false,
+  children,
+  below,
+}: RowProps & { label: ReactNode }) {
   return (
     <>
       <div
@@ -116,19 +134,30 @@ function RowLayout({ label, description, wide = false, children, below }: RowPro
   )
 }
 
+const nameOf = ({ setting, icon, label }: RowName) =>
+  setting === undefined ? (
+    label
+  ) : (
+    <>
+      {icon}
+      {settings[setting].label}
+    </>
+  )
+
 const row = "flex flex-col gap-2.5 py-3.5"
 
 export function SettingRow({
-  label,
   description,
   descriptionId,
-  ...layout
-}: Omit<RowProps, "below"> & { descriptionId?: string }) {
+  ...props
+}: Omit<RowProps, "below"> & RowName & { descriptionId?: string }) {
+  const sought = useSoughtSetting<HTMLDivElement>(props.setting)
+
   return (
-    <div className={row}>
+    <div className={row} {...sought}>
       <RowLayout
-        {...layout}
-        label={<span className={rowLabel}>{label}</span>}
+        {...props}
+        label={<span className={rowLabel}>{nameOf(props)}</span>}
         description={
           description !== undefined && (
             <div id={descriptionId} className={rowDescription}>
@@ -141,12 +170,14 @@ export function SettingRow({
   )
 }
 
-export function SettingField({ label, description, ...layout }: RowProps) {
+export function SettingField({ description, ...props }: RowProps & RowName) {
+  const sought = useSoughtSetting<HTMLDivElement>(props.setting)
+
   return (
-    <Field className={row}>
+    <Field className={row} {...sought}>
       <RowLayout
-        {...layout}
-        label={<FieldLabel className={cn(rowLabel, "select-none")}>{label}</FieldLabel>}
+        {...props}
+        label={<FieldLabel className={cn(rowLabel, "select-none")}>{nameOf(props)}</FieldLabel>}
         description={
           description !== undefined && (
             <FieldDescription className={rowDescription}>{description}</FieldDescription>

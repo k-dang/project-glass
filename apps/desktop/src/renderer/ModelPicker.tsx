@@ -12,7 +12,6 @@ import {
   CommandItem,
   CommandItemText,
   CommandList,
-  type ListFilter,
 } from "@ui-sdk/react/command"
 import { Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -25,7 +24,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { agentModelsAtom, harnessStatusesAtom, refreshHarnessesAtom } from "./threadsArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { chip, ChipSelect } from "./chips"
-import { hasEveryWord } from "./everyWord"
+import { everyWord } from "./everyWord"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf } from "./problems"
 
@@ -263,9 +262,6 @@ interface ModelRow {
   readonly detail?: string
   readonly keywords: Array<string>
 }
-
-const everyWord: ListFilter = (item, query) =>
-  hasEveryWord([item.label, ...(item.keywords ?? [])].join(" "), query)
 
 function HarnessChoice<H extends AgentHarness>(props: {
   harness: H

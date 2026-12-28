@@ -1,3 +1,4 @@
+import { harnessDefinitions } from "@glass/contracts"
 import {
   CalendarClock,
   Database,
@@ -12,12 +13,12 @@ import {
 
 export const settingsGroups = ["Code", "Agents", "Glass"] as const
 
-interface SettingsSection {
+export interface SettingsSection {
   readonly title: string
   readonly group: (typeof settingsGroups)[number]
   readonly icon: LucideIcon
   readonly description: string
-  readonly searchTerms: string
+  readonly searchTerms?: string
 }
 
 export const settingsSections = {
@@ -26,8 +27,6 @@ export const settingsSections = {
     group: "Code",
     icon: FolderGit2,
     description: "The repositories in your PR lists, and where they live on this device.",
-    searchTerms:
-      "github connection identity token follow a repository followed repositories and local checkouts setup command worktrees folder",
   },
   "agent-harnesses": {
     title: "Agent harnesses",
@@ -35,14 +34,12 @@ export const settingsSections = {
     icon: Terminal,
     description:
       "What Threads can run on this device. Glass never starts one you turn off, and the Global chat needs pi.",
-    searchTerms: "claude code codex pi command version upgrade",
   },
   tours: {
     title: "Tours",
     group: "Agents",
     icon: MapIcon,
     description: "When and how Glass writes Tours.",
-    searchTerms: "tours for the queue tour engine model effort",
   },
   "agent-reviews": {
     title: "Agent reviews",
@@ -50,7 +47,6 @@ export const settingsSections = {
     icon: ScanSearch,
     description:
       "When and how Glass runs Agent reviews. Engine and prompt changes apply to the next one.",
-    searchTerms: "agent reviews for the queue agent review engine model effort review prompt ask",
   },
   schedules: {
     title: "Schedules",
@@ -66,15 +62,13 @@ export const settingsSections = {
     icon: Plug,
     description:
       "Agents you approved to use Glass's MCP tools on this computer. Disconnecting one signs it out.",
-    searchTerms: "mcp address connected disconnect",
+    searchTerms: "mcp connected disconnect",
   },
   appearance: {
     title: "Appearance",
     group: "Glass",
     icon: Palette,
     description: "How Glass looks, including code and diffs.",
-    searchTerms:
-      "color scheme system light dark theme glass charcoal catppuccin linear vercel show cpu and memory",
   },
   storage: {
     title: "Storage",
@@ -89,3 +83,56 @@ export type SettingsSectionId = keyof typeof settingsSections
 
 export const isSettingsSection = (id: string): id is SettingsSectionId =>
   Object.hasOwn(settingsSections, id)
+
+export interface Setting {
+  readonly section: SettingsSectionId
+  readonly label: string
+  readonly searchTerms?: string
+}
+
+const harness = (id: keyof typeof harnessDefinitions) => ({
+  section: "agent-harnesses" as const,
+  label: harnessDefinitions[id].name,
+  searchTerms: "command version upgrade",
+})
+
+export const settings = {
+  "github-connection": {
+    section: "repositories",
+    label: "GitHub connection",
+    searchTerms: "identity token",
+  },
+  "follow-repository": { section: "repositories", label: "Follow a repository" },
+  "repository-list": {
+    section: "repositories",
+    label: "Followed repositories and Local checkouts",
+    searchTerms: "unfollow setup command",
+  },
+  "worktrees-folder": { section: "repositories", label: "Worktrees folder" },
+  "claude-code": harness("claude-code"),
+  pi: harness("pi"),
+  codex: harness("codex"),
+  "tour-queue": { section: "tours", label: "Tours for the Queue" },
+  "tour-engine": { section: "tours", label: "Tour engine", searchTerms: "model effort" },
+  "agent-review-queue": { section: "agent-reviews", label: "Agent reviews for the Queue" },
+  "agent-review-engine": {
+    section: "agent-reviews",
+    label: "Agent review engine",
+    searchTerms: "model effort ask",
+  },
+  "review-prompt": { section: "agent-reviews", label: "Review prompt" },
+  "mcp-address": { section: "outside-agents", label: "MCP address" },
+  "color-scheme": {
+    section: "appearance",
+    label: "Color scheme",
+    searchTerms: "system light dark theme",
+  },
+  theme: {
+    section: "appearance",
+    label: "Theme",
+    searchTerms: "glass charcoal catppuccin linear vercel",
+  },
+  "resource-usage": { section: "appearance", label: "Show CPU and memory" },
+} satisfies Record<string, Setting>
+
+export type SettingId = keyof typeof settings

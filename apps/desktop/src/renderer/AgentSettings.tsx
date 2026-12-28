@@ -112,7 +112,7 @@ function EngineEditor(props: { feature: EngineFeature; saved: EngineSettings }) 
   return (
     <div aria-busy={setting.save.waiting}>
       <EnginePicker
-        label={props.feature === "tours" ? "Tour engine" : "Agent review engine"}
+        setting={props.feature === "tours" ? "tour-engine" : "agent-review-engine"}
         description={
           props.feature === "tours"
             ? "Writes Queue Tours and the Tours you start from a PR."
@@ -145,7 +145,7 @@ function ReviewPromptEditor(props: { saved: string }) {
       }}
     >
       <SettingField
-        label="Review prompt"
+        setting="review-prompt"
         description="How you review: what to look for and what to skip. Glass wraps it in its own instructions, which fix the answer format."
         below={
           <>

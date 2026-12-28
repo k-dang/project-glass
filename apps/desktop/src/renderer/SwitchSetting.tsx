@@ -1,15 +1,16 @@
 import { Switch } from "@/components/ui/switch"
 import { SettingField } from "./SettingsPage"
+import type { SettingId } from "./settingsSections"
 
 export function SwitchSetting(props: {
-  label: string
+  setting: SettingId
   description: string
   checked: boolean
   onCheckedChange: (checked: boolean) => void
   disabled?: boolean
 }) {
   return (
-    <SettingField label={props.label} description={props.description}>
+    <SettingField setting={props.setting} description={props.description}>
       <Switch
         checked={props.checked}
         disabled={props.disabled === true}

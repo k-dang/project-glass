@@ -5,12 +5,13 @@ import { AsyncResult } from "effect/reactivity"
 import { useId } from "react"
 import { ModelPicker } from "./ModelPicker"
 import { SettingRow } from "./SettingsPage"
+import { type SettingId, settings } from "./settingsSections"
 import { harnessStatusesAtom, placeKey } from "./threadsArea"
 
 const localKey = placeKey(localPlace)
 
 export function EnginePicker(props: {
-  label: string
+  setting: SettingId
   description: string
   value: EngineSettings
   onChange: (value: EngineSettings) => void
@@ -25,9 +26,9 @@ export function EnginePicker(props: {
   )
 
   return (
-    <SettingRow label={props.label} description={props.description} descriptionId={id} wide>
+    <SettingRow setting={props.setting} description={props.description} descriptionId={id} wide>
       <fieldset
-        aria-label={props.label}
+        aria-label={settings[props.setting].label}
         aria-describedby={id}
         className="flex w-fit max-w-full items-center gap-1 rounded-lg border bg-background p-1"
       >
