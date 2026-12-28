@@ -12,6 +12,7 @@ import { HttpApiBuilder, HttpApiSecurity } from "effect/http-api"
 import { InputRevoked } from "../inboxWaits"
 import { OutsideAgents } from "../OutsideAgents"
 import { AskProgress } from "./AskProgress"
+import { ChoreToolHandlers, ChoreTools } from "./choreTools"
 import { DocToolHandlers, DocTools } from "./docTools"
 import { EventToolHandlers, EventTools } from "./eventTools"
 import { GlassToolHandlers, GlassTools } from "./glassTools"
@@ -21,6 +22,7 @@ import { NoteToolHandlers, NoteTools } from "./noteTools"
 import { QuestionToolHandlers, QuestionTools } from "./questionTools"
 import { HighlightToolHandlers, HighlightTools } from "./highlightTools"
 import { ReportToolHandlers, ReportTools } from "./reportTools"
+import { SettingsToolHandlers, SettingsTools } from "./settingsTools"
 import { SubscriptionToolHandlers, SubscriptionTools } from "./subscriptionTools"
 import { VisualizationToolHandlers, VisualizationTools } from "./visualizationTools"
 import { McpCaller, McpCredentials, OutsideAgentCaller } from "./McpCredentials"
@@ -158,6 +160,8 @@ export const GlassToolkit = Toolkit.merge(
   NoteTools,
   VisualizationTools,
   SubscriptionTools,
+  SettingsTools,
+  ChoreTools,
 )
 
 export const GlassMcpTools = registerGlassTools(GlassToolkit).pipe(
@@ -174,6 +178,8 @@ export const GlassMcpTools = registerGlassTools(GlassToolkit).pipe(
       NoteToolHandlers,
       VisualizationToolHandlers,
       SubscriptionToolHandlers,
+      SettingsToolHandlers,
+      ChoreToolHandlers,
     ),
   ),
 )

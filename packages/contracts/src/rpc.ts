@@ -195,6 +195,7 @@ export class GlassRpcs extends RpcGroup.make(
     success: AskAnswer,
     error: AskFailure,
   }),
+  Rpc.make("WatchSettingsChanges", { success: Schema.Void, stream: true }),
   Rpc.make("GetReviewPrompt", { success: ReviewPrompt, error: SettingsError }),
   Rpc.make("SetReviewPrompt", {
     payload: { prompt: ReviewPrompt },

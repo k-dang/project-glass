@@ -1,6 +1,8 @@
 import { fetch, Headers } from "@effect/platform-node/Undici"
 import { Effect, Redacted, Schema } from "effect"
 import { McpSchema } from "effect/ai"
+import { PI_CLIENT_NAME } from "../src/agentHost/piGlassTools.ts"
+import { GlobalChatCaller, type McpCredentials } from "../src/mcp/McpCredentials.ts"
 import { MCP_PATH } from "../src/mcp/mcpHttp.ts"
 
 export interface JsonRpcMessage {
@@ -129,6 +131,21 @@ export const connectMcp = Effect.fnUntraced(function* (
     call: (name: string, args: Schema.JsonObject = {}) =>
       request("tools/call", { name, arguments: args }).response.pipe(Effect.map(toolResult)),
   }
+})
+
+export const connectGlobalChat = Effect.fnUntraced(function* ({
+  baseUrl,
+  mcpCredentials,
+}: {
+  readonly baseUrl: string
+  readonly mcpCredentials: McpCredentials["Service"]
+}) {
+  const caller = GlobalChatCaller.make({
+    globalChatId: "global-chat",
+    sessionId: "global-session",
+  })
+
+  return yield* connectMcp(baseUrl, yield* mcpCredentials.issue(caller), PI_CLIENT_NAME)
 })
 
 const decodeTools = Schema.decodeUnknownSync(McpSchema.ListToolsResult)

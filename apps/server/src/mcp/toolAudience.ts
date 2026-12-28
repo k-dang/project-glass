@@ -20,11 +20,12 @@ export const LeadsOnly = Context.Reference<boolean>("@glass/server/LeadsOnly", {
   defaultValue: () => false,
 })
 
-const leadsOnly = Context.make(LeadsOnly, true)
+export const forLeads = Context.merge(forThreads, Context.make(LeadsOnly, true))
 
-export const forLeads = Context.merge(forThreads, leadsOnly)
-
-export const forLeadsAndTheGlobalChat = Context.merge(forThreadsAndTheGlobalChat, leadsOnly)
+export const forTheGlobalChat = Context.make(
+  McpSchema.EnabledWhen,
+  ({ clientInfo }) => clientInfo?.name === PI_CLIENT_NAME,
+)
 
 export const forOutsideAgents = Context.make(
   McpSchema.EnabledWhen,

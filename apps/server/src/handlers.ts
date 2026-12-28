@@ -151,6 +151,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       Ask: ({ pullRequest, revision, place, question }) =>
         asks.ask(pullRequest, revision, place, question),
       WatchAgentReview: tracingValues(({ pullRequest }) => agentReviews.watch(pullRequest)),
+      WatchSettingsChanges: tracingValues(() => settings.changes.pipe(Stream.as(undefined))),
       GetReviewPrompt: () => settings.read().pipe(Effect.map(({ reviewPrompt }) => reviewPrompt)),
       SetReviewPrompt: ({ prompt }) =>
         settings

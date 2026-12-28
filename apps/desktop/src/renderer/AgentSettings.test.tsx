@@ -2,7 +2,7 @@
 import { defaultReviewPrompt, SettingsError } from "@glass/contracts"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { Effect } from "effect"
+import { Effect, Stream, SubscriptionRef } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
 import { AgentSettings } from "./AgentSettings"
 import { backendLayerAtom } from "./backend"
@@ -151,6 +151,27 @@ it("keeps an unfinished edit when leaving Settings and returning", async () => {
   show(false)
   show(true)
   expect(await screen.findByRole("textbox", { name: "Review prompt" })).toHaveProperty("value", "")
+})
+
+it("keeps the field when reading its setting again fails", async () => {
+  const settings = await Effect.runPromise(SubscriptionRef.make(0))
+  let reads = 0
+
+  mount({
+    WatchSettingsChanges: () => SubscriptionRef.changes(settings).pipe(Stream.as(undefined)),
+    GetReviewPrompt: () =>
+      Effect.suspend(() =>
+        ++reads === 1
+          ? Effect.succeed("Look only at naming.")
+          : Effect.fail(new SettingsError({ message: "Couldn't read settings." })),
+      ),
+  })
+
+  const box = await screen.findByRole("textbox", { name: "Review prompt" })
+  await Effect.runPromise(SubscriptionRef.set(settings, 1))
+  await waitFor(() => expect(reads).toBe(2))
+  expect(screen.getByRole("textbox", { name: "Review prompt" })).toBe(box)
+  expect(box).toHaveProperty("value", "Look only at naming.")
 })
 
 it("keeps a visible harness chosen while the previous model saves", async () => {

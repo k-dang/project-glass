@@ -188,6 +188,8 @@ describe("Glass tools over MCP", () => {
 
         const input = ["request_input", "get_input_result"]
 
+        const issueTools = ["file_issue", "change_issue", "say_where_issue_stands"]
+
         const outsideAgent = yield* outsideAgents.issue("Claude Code")
         const toThreads = yield* offered(globalChat, RELAY_CLIENT_NAME)
 
@@ -207,6 +209,7 @@ describe("Glass tools over MCP", () => {
         assert.includeMembers(toOutsideAgent, [...notForThreads, ...input])
         assert.notInclude(toOutsideAgent, "list_started_work")
         assert.include(toGlobalChat, "list_started_work")
+        assert.notIncludeMembers(toGlobalChat, issueTools)
         assert.include(toThreads, "list_threads")
         assert.include(toThreads, "list_started_work")
         assert.deepStrictEqual(

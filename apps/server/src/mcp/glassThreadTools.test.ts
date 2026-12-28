@@ -33,7 +33,7 @@ import { emptyCheckouts } from "../../test/scriptedCheckouts"
 import { startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
 import { isolatedHome, restartableBackend } from "../../test/harness"
-import { connectMcp, decodeStructured, toolText } from "../../test/mcpClient"
+import { connectGlobalChat, connectMcp, decodeStructured, toolText } from "../../test/mcpClient"
 import { scriptedReviews } from "../../test/scriptedReviews"
 import { until } from "../../test/until"
 import { PI_CLIENT_NAME } from "../agentHost/piGlassTools"
@@ -47,11 +47,7 @@ const caller = GlobalChatCaller.make({
 const startGlass = Effect.fnUntraced(function* (fixture: typeof threadsFixture = threadsFixture) {
   const f = yield* fixture
 
-  const { call } = yield* connectMcp(
-    f.baseUrl,
-    yield* f.mcpCredentials.issue(caller),
-    PI_CLIENT_NAME,
-  )
+  const { call } = yield* connectGlobalChat(f)
 
   return { ...f, call }
 })
@@ -175,7 +171,7 @@ describe("Glass's Thread tools over MCP", () => {
           },
         })
         assert.isTrue(model.isError)
-        assert.include(toolText(model), "list_thread_options")
+        assert.include(toolText(model), "Choose from: scripted.")
         assert.isTrue(effort.isError)
         assert.include(toolText(effort), "Effort")
         assert.isTrue(effortOnDefaultModel.isError)

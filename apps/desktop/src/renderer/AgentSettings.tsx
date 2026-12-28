@@ -5,14 +5,14 @@ import {
   type EngineSettings,
   ReviewPrompt,
 } from "@glass/contracts"
-import { Equal, identity, Schema } from "effect"
+import { Equal, identity, Option, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import type { ReactNode } from "react"
 import { autosaveSetting } from "./autosaveSetting"
 import { Backend } from "./backend"
 import { EnginePicker } from "./EnginePicker"
 import { ProblemAlert } from "./ProblemAlert"
-import { problemOf, streamProblem } from "./problems"
+import { problemOf, settledProblem } from "./problems"
 import { QueueWorkSetting } from "./QueueWorkSetting"
 import { SettingsSection } from "./SettingsSection"
 import { type TextSettingCopy, TextSettingField } from "./TextSettingField"
@@ -72,9 +72,11 @@ function SettingLoader<A>(props: {
   children: (saved: A) => ReactNode
 }) {
   const saved = useAtomValue(props.atoms.saved)
-  const retry = useAtomRefresh(props.atoms.load)
+  const retry = useAtomRefresh(props.atoms.saved)
 
-  if (AsyncResult.isSuccess(saved)) return props.children(saved.value)
+  const value = AsyncResult.value(saved)
+
+  if (Option.isSome(value)) return props.children(value.value)
 
   return AsyncResult.isFailure(saved) ? (
     <ProblemAlert problem={problemOf(saved.cause)} action={{ label: "Retry", run: retry }} />
@@ -169,10 +171,7 @@ function SettingProblems<A>(props: {
 }) {
   const save = props.setting.save
 
-  const problem =
-    props.setting.changed && AsyncResult.isFailure(save) && !save.waiting
-      ? streamProblem(save.cause)
-      : null
+  const problem = props.setting.changed ? settledProblem(save) : null
 
   return (
     <>
