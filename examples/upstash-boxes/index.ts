@@ -147,7 +147,7 @@ const upstashBoxes: Plugin = (glass) => {
         initCommand: START_HOST,
         env: { CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER, GH_TOKEN: PLACEHOLDER },
         git: { userName: gitName, userEmail: gitEmail },
-        // WARNING: Upstash's proxy takes these headers only at creation, so a Box made without them never gets the real tokens.
+        // WARNING: Upstash's proxy takes these headers only at creation, so requests from a Box made without them carry only the placeholders.
         attachHeaders: {
           "api.anthropic.com": { authorization: `Bearer ${claude}` },
           "github.com": { authorization: `Basic ${basic}` },
