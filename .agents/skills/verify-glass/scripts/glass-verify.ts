@@ -701,7 +701,8 @@ const launch = async (options: {
     process.on("SIGTERM", interrupt)
 
     const prepare = async () => {
-      await pinServer(root, paths.state, workspace ? "demo" : "ordinary")
+      pinServer(root, paths.state, workspace ? "demo" : "ordinary")
+      pinDesktop(root, paths.state)
 
       if (!workspace) return
 
@@ -740,14 +741,13 @@ const launch = async (options: {
     )
 
     const preparing = prepare()
-    const desktop = pinDesktop(root, paths.state)
 
     try {
-      const [tracing] = await Promise.all([receiver, preparing, desktop])
+      const [tracing] = await Promise.all([receiver, preparing])
       otlp = tracing
     } catch (error) {
       startup.abort()
-      const [tracing] = await Promise.allSettled([receiver, preparing, desktop])
+      const [tracing] = await Promise.allSettled([receiver, preparing])
 
       if (tracing.status === "fulfilled") otlp = tracing.value
       throw error

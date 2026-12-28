@@ -88,7 +88,6 @@ export const saveDemoSnapshot = Effect.fnUntraced(function* (key: string, dataDi
   const about: About = { dataDirectory, takenAt: Date.now() }
   writeFileSync(join(partial, ABOUT), JSON.stringify(about))
 
-  // WARNING: Concurrent launches may publish the same snapshot. Keep the first complete copy.
   try {
     renameSync(partial, join(SNAPSHOTS, key))
   } catch (error) {

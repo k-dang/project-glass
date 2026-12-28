@@ -1,5 +1,4 @@
-import { mkdirSync, readdirSync, realpathSync, statSync, symlinkSync } from "node:fs"
-import { copyFile } from "node:fs/promises"
+import { copyFileSync, mkdirSync, readdirSync, realpathSync, statSync, symlinkSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { isDeepStrictEqual } from "node:util"
 import { demoImages } from "../apps/server/test/demoImages.ts"
@@ -34,7 +33,7 @@ const inventory = (root: string, folders: string[], extras: string[]) =>
     return { file, size, mtimeMs, ctimeMs }
   })
 
-const pin = async (
+const pin = (
   root: string,
   state: string,
   folders: string[],
@@ -52,12 +51,7 @@ const pin = async (
     mkdirSync(join(state, dir), { recursive: true })
   }
 
-  // WARNING: Cleanup must wait for every writer, even if a concurrent rebuild removes a file.
-  const results = await Promise.allSettled(
-    files.map(({ file }) => copyFile(join(root, file), join(state, file))),
-  )
-
-  for (const result of results) if (result.status === "rejected") throw result.reason
+  for (const { file } of files) copyFileSync(join(root, file), join(state, file))
 
   if (!isDeepStrictEqual(files, inventory(root, folders, extras))) {
     throw new Error("Build changed during launch. Retry after it finishes.")
@@ -73,11 +67,7 @@ export const pinDesktop = (root: string, state: string) =>
     desktopFiles,
   )
 
-export const pinServer = async (
-  root: string,
-  state: string,
-  mode: "ordinary" | "demo" | "gallery",
-) => {
+export const pinServer = (root: string, state: string, mode: "ordinary" | "demo" | "gallery") => {
   const server = "apps/server/dist"
 
   if (mode === "ordinary") return pin(root, state, [server], [], serverFiles)
@@ -98,7 +88,7 @@ export const pinServer = async (
   const folders = [server, demoDir]
 
   if (mode === "gallery") folders.push(sessionRecordings(serverTestDir))
-  await pin(root, state, folders, images, [...serverFiles, ...demoFiles])
+  pin(root, state, folders, images, [...serverFiles, ...demoFiles])
 }
 
 export const workspaceBuild = (state: string) => ({
