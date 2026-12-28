@@ -1,7 +1,6 @@
 import type { Quote } from "@glass/contracts"
 import { clamp } from "@ui-sdk/core/number"
 
-// WARNING: Keep each end as a text node and offset. A streaming reply rewrites its text nodes, which collapses a live Range and the user's selection.
 interface Place {
   readonly text: Text
   readonly offset: number

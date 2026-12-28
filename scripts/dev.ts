@@ -197,18 +197,19 @@ const RENDERER_PORT = await pickRendererPort()
 
 const devServerUrl = `http://127.0.0.1:${RENDERER_PORT}`
 
-const vp = (dir: string, args: Array<string>, env?: NodeJS.ProcessEnv) =>
+const vp = (dir: string, args: Array<string>, options: Pick<SpawnOptions, "env" | "stdio"> = {}) =>
   start(
     process.execPath,
     [join(dir, "node_modules", "vite-plus", "bin", "vp"), ...args, "--logLevel", "warn"],
-    {
-      cwd: dir,
-      env,
-      // WARNING: Sharing piped stdin can stall a pack watcher started after Electron on Windows.
-      stdio:
-        args[0] === "pack" && !process.stdin.isTTY ? ["ignore", "inherit", "inherit"] : "inherit",
-    },
+    { cwd: dir, ...options },
   )
+
+const watchPack = (dir: string, args: Array<string>, env: NodeJS.ProcessEnv) =>
+  vp(dir, ["pack", "--watch", ...args], {
+    env,
+    // WARNING: Sharing stdin can stall a pack watcher started after Electron on Windows.
+    stdio: ["ignore", "inherit", "inherit"],
+  })
 
 const afterFirstPaint: Array<() => void> = []
 
@@ -243,7 +244,7 @@ const electronPath: string = createRequire(join(desktopDir, "package.json"))("el
 
 const prepareServer = async () => {
   await prepareBuild(server, "server", () =>
-    vp(serverDir, ["pack", "--watch", "--out-dir", server.staging, "--no-clean"], {
+    watchPack(serverDir, ["--out-dir", server.staging, "--no-clean"], {
       ...process.env,
       GLASS_DEV_DEMO: fake ? "1" : "0",
       GLASS_DEV_SERVER_BUILD: server.staging,
@@ -285,7 +286,7 @@ const prepareDesktop = async () => {
   await Promise.all([
     waitFor("the Vite dev server", () => portIsOpen(RENDERER_PORT)),
     prepareBuild(shell, "desktop", () =>
-      vp(desktopDir, ["pack", "--watch"], { ...process.env, GLASS_DESKTOP_OUT_DIR: shell.staging }),
+      watchPack(desktopDir, [], { ...process.env, GLASS_DESKTOP_OUT_DIR: shell.staging }),
     ),
   ])
 
@@ -406,7 +407,9 @@ const startLive = (endpoint: Serializable) => {
   if (liveStarted)
     return console.log("[dev] Live Threads already started. Reset the demo to start again")
   liveStarted = true
-  sendEndpoint(services, endpoint).catch(() => electron?.kill())
+  import("../apps/server/test/demoEndpoint.ts")
+    .then(({ decodeEndpoint }) => sendEndpoint(services, decodeEndpoint(endpoint)))
+    .catch(() => electron?.kill())
 
   if (workspace !== "everyday") return
   console.log("[dev] Starting live Threads")

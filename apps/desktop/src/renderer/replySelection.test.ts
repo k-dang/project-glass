@@ -66,6 +66,19 @@ it("selects a passage again after a streaming reply rewrites its text, unless th
   expect(selection.toString()).toBe("")
 })
 
+it("selects a passage again once its text comes back, though a Range would have lost its place", () => {
+  const root = show(`<div data-agent-reply><p id="a">Retries wait</p></div>`)
+  const selection = select(text("#a"), 0, text("#a"), 7)
+  const passage = passageIn(root, selection)!
+
+  text("#a").data = ""
+  expect(reselect(passage, selection)).toBe(false)
+
+  text("#a").data = "Retries wait 2 s."
+  expect(reselect(passage, selection)).toBe(true)
+  expect(selection.toString()).toBe("Retries")
+})
+
 it("finds the quoted one of two equal passages by the text around it, after the reply is shown anew", () => {
   const reply = `<div data-agent-reply><p>Before: <b>wait</b> 2 s.</p><p id="b">After: <b id="c">wait</b> 2 s.</p></div>`
   const passage = passageIn(show(reply), select(text("#c"), 0, text("#c"), 4))!

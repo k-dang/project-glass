@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { EventEmitter } from "node:events"
-import { existsSync, readdirSync, rmSync, watch, writeFileSync } from "node:fs"
+import { existsSync, readdirSync, rmSync, unwatchFile, watchFile, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 export const demoControls = (home: string) => {
@@ -25,7 +25,6 @@ export const demoControls = (home: string) => {
     },
   }
 
-  // WARNING: A new hold may already exist when the watcher delivers the previous release.
   const holds = () => readdirSync(home).filter((name) => name.startsWith("replies-held-"))
 
   const held = {
@@ -46,20 +45,22 @@ export const demoControls = (home: string) => {
 
     console.log("Holding a model response")
 
+    const file = join(home, hold)
+
     return new Promise<void>((resolve) => {
       const finish = () => {
-        watcher.close()
+        unwatchFile(file, released)
         response.off("close", finish)
         resolve()
       }
 
       const released = () => {
-        if (existsSync(join(home, hold))) return
+        if (existsSync(file)) return
         console.log("Releasing a model response")
         finish()
       }
 
-      const watcher = watch(home, released)
+      watchFile(file, { interval: 100 }, released)
       response.once("close", finish)
       released()
     })

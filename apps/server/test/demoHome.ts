@@ -1,4 +1,5 @@
-import type { ChildProcess, Serializable } from "node:child_process"
+import type { BackendEndpoint } from "@glass/contracts/desktop"
+import type { ChildProcess } from "node:child_process"
 import { existsSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -39,8 +40,7 @@ export const workspaceScenario = (scenario: string | undefined): WorkspaceScenar
 
 export const dataOf = (home: string) => join(home, ".project-glass")
 
-// WARNING: The endpoint includes the backend token. Send it over the services helper's private channel only.
-export const sendEndpoint = (services: ChildProcess, endpoint: Serializable) =>
+export const sendEndpoint = (services: ChildProcess, endpoint: BackendEndpoint) =>
   new Promise<void>((sent, failed) =>
     services.send(endpoint, (error) => (error ? failed(error) : sent())),
   )

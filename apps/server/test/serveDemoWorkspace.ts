@@ -1,10 +1,11 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { GlassRpcs, localPlace, TOKEN_PARAM } from "@glass/contracts"
-import { Cause, Effect, Predicate, Schema } from "effect"
+import { Cause, Effect, Predicate } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { connectRpcClient } from "../src/rpcSocket"
 import { writeAgentCommands } from "./agentCommands"
+import { decodeEndpoint } from "./demoEndpoint"
 import { followLauncher, markDemoFailed, markDemoSeeded } from "./demoHome"
 import { startDemoServices } from "./demoServices"
 import { demoCheckout, demoRepository, startDemoProviders } from "./demoThread"
@@ -16,10 +17,6 @@ const launcher = followLauncher()
 const home = process.argv[2]!
 
 const data = join(home, ".project-glass")
-
-const endpoint = Schema.decodeUnknownSync(
-  Schema.Struct({ url: Schema.String, token: Schema.String }),
-)
 
 const requestPermission = Effect.fnUntraced(function* (checkout: string, address: string) {
   const client = yield* connectRpcClient(GlassRpcs, address)
@@ -45,7 +42,7 @@ const requestPermission = Effect.fnUntraced(function* (checkout: string, address
 const permission = Effect.gen(function* () {
   const checkout = demoCheckout(join(data, "demo", "repositories"))
   const message = yield* Effect.promise(() => launcher.incoming)
-  const { url, token } = endpoint(message)
+  const { url, token } = decodeEndpoint(message)
 
   const started = performance.now()
 
