@@ -33,6 +33,7 @@ import {
 } from "effect"
 import { randomUUID } from "node:crypto"
 import { isAbsolute } from "node:path"
+import { withoutLinksOnDevice } from "./agentHost/FolderFiles"
 import { Changes, changesId } from "./Changes"
 import { FeedbackNotes, folderNotes, type NotesOwner } from "./FeedbackNotes"
 import { defaultBranchOf, Git, topLevelOf, withoutFetching } from "./git"
@@ -135,12 +136,20 @@ export class CheckIns extends Context.Service<
             message: "folder must be an absolute path, such as your working directory.",
           })
 
+        const real = yield* withoutLinksOnDevice(fs, folder).pipe(
+          Effect.mapError(
+            refused(
+              `Glass only reviews folders on this device. ${folder} is on a network host, leads to one through a link, or has a link Glass couldn't follow.`,
+            ),
+          ),
+        )
+
         const [root, defaultBranch] = yield* Effect.all(
           [
-            topLevelOf(git, folder).pipe(
+            topLevelOf(git, real).pipe(
               Effect.mapError(refused(`Glass found no git repository at ${folder}.`)),
             ),
-            baseRef === null ? defaultBranchOf(git, folder, "origin") : Effect.succeedNone,
+            baseRef === null ? defaultBranchOf(git, real, "origin") : Effect.succeedNone,
           ],
           { concurrency: "unbounded" },
         )
