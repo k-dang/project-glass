@@ -2,7 +2,7 @@ import { RegistryContext, scheduleTask } from "@effect/atom-react"
 import { Effect, Layer } from "effect"
 import { type Atom, AtomRegistry } from "effect/reactivity"
 import { type ReactNode, useState } from "react"
-import { afterEach } from "vite-plus/test"
+import { beforeEach } from "vite-plus/test"
 
 const live = new Set<AtomRegistry.AtomRegistry>()
 
@@ -129,4 +129,4 @@ const disposeRegistries = async () => {
   }
 }
 
-afterEach(disposeRegistries)
+beforeEach(() => disposeRegistries)

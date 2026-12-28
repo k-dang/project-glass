@@ -9,9 +9,6 @@ configure({
   defaultIgnore: "script, style, [data-slot=tooltip-content][hidden]",
 })
 
-// WARNING: Load the registry before adding cleanup. Hooks run in reverse, and disposal must follow the unmount.
-await import("./registry")
-
 afterEach(cleanup)
 
 afterEach(() => toast.dismiss())

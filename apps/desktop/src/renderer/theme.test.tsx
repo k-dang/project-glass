@@ -21,7 +21,11 @@ const stubViewTransitions = () => {
     value: ({ update }: { update: () => Promise<void> }) => {
       updates.push(update())
 
-      return { ready: Promise.resolve() }
+      return {
+        ready: Promise.reject(
+          new DOMException("Transition was skipped: the window is hidden", "InvalidStateError"),
+        ),
+      }
     },
   })
 

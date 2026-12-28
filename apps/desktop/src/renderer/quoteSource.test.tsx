@@ -29,6 +29,7 @@ const turn = (id: string, text: string): Turn => ({
 
 it("loads a quote's Turn again when the live transcript drops it just after the reveal, and tries once more on another click", async () => {
   const highlights = new Map<string, unknown>()
+  vi.stubGlobal("IntersectionObserver", undefined)
   vi.stubGlobal("Highlight", Array)
   vi.stubGlobal("CSS", { highlights, escape: (text: string) => text })
 
