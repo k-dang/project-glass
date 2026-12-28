@@ -4,6 +4,7 @@ import {
   type NeedsYouItems,
   IssueDone,
   IssueInProgress,
+  listValues,
   type IssueStanding,
   LoggedEvent,
   PullRequestRef,
@@ -17,7 +18,9 @@ import {
   TurnInterrupted,
   Update,
 } from "@glass/contracts"
-import { DateTime, Effect, Predicate } from "effect"
+import { DateTime, Deferred, Effect, Logger, Predicate } from "effect"
+import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import {
   callsFrom,
   filing,
@@ -491,6 +494,37 @@ it.live("finishes an Issue when the PR its Lead checked merges, without waking t
     assert.notInclude(
       threadEventsTold(turns).map(([, kind]) => kind),
       "ThreadPullRequestMerged",
+    )
+  }),
+)
+
+it.live("doesn't list a PR as merged when its Issue can't be saved as Done", () =>
+  Effect.gen(function* () {
+    const refused = yield* Deferred.make<void>()
+
+    const logger = Logger.make(({ message }) => {
+      if (String(message).includes("Couldn't save the Issues' PRs"))
+        Deferred.doneUnsafe(refused, Effect.void)
+    })
+
+    const { f, pullRequest } = yield* markedReady(true).pipe(Effect.provide(Logger.layer([logger])))
+
+    const database = new DatabaseSync(join(f.home, ".project-glass", "glass.db"))
+    database.exec(`
+      CREATE TRIGGER refuse_done BEFORE INSERT ON issue
+      WHEN json_extract(NEW.standing, '$._tag') = 'Done'
+      BEGIN SELECT RAISE(ABORT, 'refused'); END
+    `)
+    database.close()
+
+    pullRequest.edit({ state: "MERGED" })
+    yield* f.client.ListPullRequests()
+    yield* Deferred.await(refused)
+
+    const listed = yield* until(f.client.WatchThreadPullRequests().pipe(listValues))
+    assert.deepStrictEqual(
+      listed.map(({ state }) => state._tag),
+      ["Open"],
     )
   }),
 )
