@@ -8,7 +8,7 @@ import { isolatedHome } from "../test/harness"
 import { testConfig } from "../test/testConfig"
 import { wrappedFileSystem } from "../test/wrappedFileSystem"
 import { DatabaseLive } from "./Database"
-import { Git } from "./git"
+import { Git, GitFailed } from "./git"
 import { LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { LocalPlacement } from "./LocalPlacement"
@@ -30,10 +30,15 @@ const git = Layer.mock(Git)({
     }),
 })
 
-const services = (home: string, moves: Array<readonly [string, string]>, disconnected = false) =>
+const services = (
+  home: string,
+  moves: Array<readonly [string, string]>,
+  disconnected = false,
+  usersGit = git,
+) =>
   LocalPlacement.layer.pipe(
     Layer.provideMerge(SettingsStore.layer),
-    Layer.provide(git),
+    Layer.provide(usersGit),
     Layer.provide(
       Layer.mock(LocalCheckouts)({
         get: () => Effect.succeed({ path: "clone", remote: null, setupCommand: null }),
@@ -167,4 +172,26 @@ it.live("neither checks nor removes a worktree while its drive isn't there", () 
   }).pipe(
     Effect.provide(Layer.unwrap(Effect.map(isolatedHome, (home) => services(home, [], true)))),
   ),
+)
+
+it.live("removes a review's checkout even when the Local checkout of its repository is gone", () =>
+  Effect.gen(function* () {
+    const home = yield* isolatedHome
+    const folder = join(home, "review")
+    mkdirSync(folder)
+
+    const goneCheckout = Layer.mock(Git)({
+      run: (_cwd, args) =>
+        Effect.fail(
+          new GitFailed({ args: [...args], code: 128, stderr: "fatal: cannot change to 'clone'" }),
+        ),
+    })
+
+    yield* Effect.gen(function* () {
+      const placement = yield* LocalPlacement
+      yield* placement.remove({ ...(yield* placed("a", folder)), forReview: true })
+    }).pipe(Effect.provide(services(home, [], false, goneCheckout)))
+
+    assert.isFalse(existsSync(folder))
+  }),
 )
