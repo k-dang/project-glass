@@ -48,7 +48,7 @@ export const useOpenTarget = (thread: Thread, readFile?: (path: string) => void)
 function Thumbnail(props: {
   threadId: string
   path: string
-  lastEnded: string | undefined
+  lastEnded: string | null
   madeIn: string
   icon: ReactNode
 }) {
@@ -64,7 +64,7 @@ function Thumbnail(props: {
 function Card(props: {
   threadId: string
   item: HighlightItem
-  lastEnded: string | undefined
+  lastEnded: string | null
   onOpen: () => void
 }) {
   const { target, title, note } = props.item
@@ -137,7 +137,7 @@ export function HighlightCards(props: {
           key={item.target}
           threadId={thread.id}
           item={item}
-          lastEnded={props.lastEnded ?? undefined}
+          lastEnded={props.lastEnded ?? null}
           onOpen={() => open(item.target)}
         />
       ))}

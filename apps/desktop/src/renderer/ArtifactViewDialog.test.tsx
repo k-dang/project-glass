@@ -311,15 +311,14 @@ const chartTranscript = (secondEnding: typeof ended | null) =>
     status: null,
   })
 
-const expectChart = (data: string) =>
-  expect(screen.getByRole("img", { name: "The chart" }).getAttribute("src")).toBe(
-    `data:image/png;base64,${data}`,
-  )
+const chartImage = (data: string) => `data:image/png;base64,${data}`
 
-it("rereads a Thread's image when its Turn ends, though its Lead's card already followed that Turn", async () => {
+const chartShown = () => screen.getByRole("img", { name: "The chart" }).getAttribute("src")
+
+const openLeadShowingChart = async () => {
   const pinnedAgain = Deferred.makeUnsafe<void>()
   const turnEnds = Deferred.makeUnsafe<void>()
-  let drawn = "first"
+  const chart = { drawn: "first" }
 
   const { user } = mount(
     {
@@ -331,7 +330,7 @@ it("rereads a Thread's image when its Turn ends, though its Lead's card already 
         ...showing({ pinned: [], files: [] }),
         WatchThreads: () => threadChanges(Stream.make([lead, working])),
         GetThreadFile: () =>
-          Effect.sync(() => ImageFile.make({ mediaType: "image/png", data: drawn })),
+          Effect.sync(() => ImageFile.make({ mediaType: "image/png", data: chart.drawn })),
         WatchHighlights: ({ threadId }) =>
           threadId === working.id
             ? Stream.make(chartMadeIn("turn-1")).pipe(
@@ -362,19 +361,40 @@ it("rereads a Thread's image when its Turn ends, though its Lead's card already 
   const card = await screen.findByRole("button", { name: "chart.png" })
   await waitFor(() => expect(card.querySelector("img")).not.toBeNull())
 
-  await user.click(
-    within(screen.getByRole("list", { name: "Update from Glass" })).getByRole("link", {
-      name: new RegExp(working.name),
-    }),
-  )
+  return {
+    chart,
+    pinAgain: () => Deferred.doneUnsafe(pinnedAgain, Exit.void),
+    endTurn: () => Deferred.doneUnsafe(turnEnds, Exit.void),
+    shownOnCard: () => card.querySelector("img")?.getAttribute("src"),
+    openThread: () =>
+      user.click(
+        within(screen.getByRole("list", { name: "Update from Glass" })).getByRole("link", {
+          name: new RegExp(working.name),
+        }),
+      ),
+  }
+}
 
-  await waitFor(() => expectChart("first"))
+it("rereads a Thread's image when its Turn ends, though its Lead's card already followed that Turn", async () => {
+  const f = await openLeadShowingChart()
+  await f.openThread()
+  await waitFor(() => expect(chartShown()).toBe(chartImage("first")))
 
-  drawn = "second"
-  Deferred.doneUnsafe(pinnedAgain, Exit.void)
-  await waitFor(() => expectChart("second"))
+  f.chart.drawn = "second"
+  f.pinAgain()
+  await waitFor(() => expect(chartShown()).toBe(chartImage("second")))
 
-  drawn = "final"
-  Deferred.doneUnsafe(turnEnds, Exit.void)
-  await waitFor(() => expectChart("final"))
+  f.chart.drawn = "final"
+  f.endTurn()
+  await waitFor(() => expect(chartShown()).toBe(chartImage("final")))
+})
+
+it("rereads an image its Lead's card showed earlier when the Thread opens after its Turn ended", async () => {
+  const f = await openLeadShowingChart()
+  await waitFor(() => expect(f.shownOnCard()).toBe(chartImage("first")))
+
+  f.chart.drawn = "final"
+  f.endTurn()
+  await f.openThread()
+  await waitFor(() => expect(chartShown()).toBe(chartImage("final")))
 })

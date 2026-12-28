@@ -247,7 +247,7 @@ function useRereadWhenTurnEnds(atom: Atom.Atom<unknown>, lastEnded: string | nul
 
     const before = registry.get(readAfterTurn)
 
-    if (before === lastEnded) return
+    if (before === lastEnded || (lastEnded === null && before !== undefined)) return
 
     registry.set(readAfterTurn, lastEnded)
 
@@ -324,7 +324,7 @@ export function useThreadImage(
   const file = AsyncResult.isFailure(result) ? null : Option.getOrNull(AsyncResult.value(result))
 
   useRereadWhenTurnEnds(atom, lastEnded)
-  useRereadWhenMadeAgain(atom, lastEnded === undefined ? madeIn : undefined)
+  useRereadWhenMadeAgain(atom, lastEnded === null ? madeIn : undefined)
 
   return file?._tag === "ImageFile" ? imageSrc(file.mediaType, file.data) : null
 }
