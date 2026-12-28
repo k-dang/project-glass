@@ -124,7 +124,7 @@ it.effect("asks before an edit through a link to a network, without opening it",
           return fileSystemFailure("realPath", "NotFound")
         },
         readLink: (path) => {
-          if (path === remote) return Effect.succeed(String.raw`\\evil.example\share`)
+          if (path === remote) return Effect.succeed("//evil.example/share")
 
           if (path !== join(folder, "hop") && leadsAway(path)) {
             opened.push(path)
