@@ -3581,8 +3581,8 @@ it("refreshes an open text file when a Turn ends and reads ordinary Markdown esc
   await waitFor(() => expect(line()).toBe(contents))
 })
 
-// Flaky: The image was not reread after the Turn ended on Linux CI, then the unchanged shard passed.
-it.skipIf(process.platform === "linux")(
+// Flaky: The image was not reread after the Turn ended on Linux CI and Windows, then an unchanged rerun passed.
+it.skipIf(["linux", "win32"].includes(process.platform))(
   "shows a Turn's Markdown images and links to Windows paths in the Thread's folder, rereading images when a Turn ends",
   async () => {
     const turn = fileTurn(
