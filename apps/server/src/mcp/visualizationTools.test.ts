@@ -31,6 +31,7 @@ const pageAt = (baseUrl: string, id: string) =>
     return {
       status: response.status,
       policy: response.headers.get("content-security-policy"),
+      connections: response.headers.get("connection-allowlist"),
       body: await response.text(),
     }
   })
@@ -67,6 +68,7 @@ describe("show_visualization", () => {
         assert.equal(page.status, 200)
         assert.include(page.policy, "sandbox allow-scripts")
         assert.include(page.policy, "connect-src 'none'")
+        assert.include(page.connections, "webrtc=block")
         assert.include(page.body, '<style id="glass-visualization-theme">')
         assert.include(page.body, `<img src="data:image/png;base64,${png.toString("base64")}">`)
 

@@ -1,11 +1,25 @@
 import { VISUALIZATION_SCHEME } from "@glass/contracts/desktop"
+import { createSocket } from "node:dgram"
+import { once } from "node:events"
 import { createServer } from "node:net"
-import { PAGE_CONTENT_SECURITY_POLICY } from "../../server/src/visualizationPage"
+import { PAGE_POLICY_HEADERS } from "../../server/src/visualizationPage"
 import { dashboardPainted } from "../../server/test/demoHome"
 import { VIEWER } from "../../server/test/fakePullRequest"
 import { portOf } from "../../server/test/ports"
 import type { ElectronApplication } from "@playwright/test"
 import { expect, openPullRequest, test } from "./glass"
+
+const serveVisualization = (app: ElectronApplication, html: string) =>
+  app.evaluate(
+    ({ protocol }, { scheme, body, policy }) => {
+      protocol.unhandle(scheme)
+      protocol.handle(
+        scheme,
+        () => new Response(body, { headers: { "content-type": "text/html", ...policy } }),
+      )
+    },
+    { scheme: VISUALIZATION_SCHEME, body: html, policy: PAGE_POLICY_HEADERS },
+  )
 
 const backendPid = (app: ElectronApplication) =>
   app.evaluate(({ app: electron }) => {
@@ -85,23 +99,7 @@ test("keeps a frame nested in a Visualization off this device", async ({ app, wi
   try {
     const image = `<img src='https://127.0.0.1:${portOf(server)}/' onerror='top.postMessage(&quot;image failed&quot;, &quot;*&quot;)'>`
 
-    await app.evaluate(
-      ({ protocol }, { scheme, html, policy }) => {
-        protocol.unhandle(scheme)
-        protocol.handle(
-          scheme,
-          () =>
-            new Response(html, {
-              headers: { "content-type": "text/html", "content-security-policy": policy },
-            }),
-        )
-      },
-      {
-        scheme: VISUALIZATION_SCHEME,
-        html: `<!doctype html><iframe srcdoc="${image}"></iframe>`,
-        policy: PAGE_CONTENT_SECURITY_POLICY,
-      },
-    )
+    await serveVisualization(app, `<!doctype html><iframe srcdoc="${image}"></iframe>`)
 
     await window.evaluate(`new Promise((resolve) => {
       window.addEventListener("message", ({ data }) => {
@@ -117,5 +115,92 @@ test("keeps a frame nested in a Visualization off this device", async ({ app, wi
     expect(connections).toBe(0)
   } finally {
     await new Promise((resolve) => server.close(resolve))
+  }
+})
+
+test("keeps a Visualization's WebRTC off the network", async ({ app, window }) => {
+  let attempts = 0
+
+  const tcp = createServer((socket) => {
+    attempts++
+    socket.destroy()
+  })
+
+  const udp = createSocket("udp4", () => attempts++)
+
+  await Promise.all([
+    once(tcp.listen(0, "127.0.0.1"), "listening"),
+    once(udp.bind(0, "127.0.0.1"), "listening"),
+  ])
+
+  const connect = `onmessage = () => {
+    const connection = new RTCPeerConnection({
+      iceServers: [
+        { urls: 'turn:127.0.0.1:${portOf(tcp)}?transport=tcp', username: 'u', credential: 'p' },
+        { urls: 'stun:127.0.0.1:${udp.address().port}' },
+      ],
+    });
+    connection.onicegatheringstatechange = () => {
+      if (connection.iceGatheringState === 'complete') top.postMessage('gathered', '*');
+    };
+    connection.createDataChannel('data');
+    connection.setLocalDescription();
+  };
+  top.postMessage('ready', '*');`
+
+  const pages = {
+    page: `<script>${connect}</script>`,
+    srcdoc: `<iframe srcdoc="<script>${connect}</script>"></iframe>`,
+    "about:blank": `<iframe src="javascript:${encodeURIComponent(connect)}"></iframe>`,
+  }
+
+  // WARNING: A nested frame never reports back: Chromium ends its process when it uses blocked WebRTC.
+  const processEnded = () =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().some(({ webContents }) =>
+        webContents.mainFrame.frames.some(({ osProcessId }) => osProcessId === 0),
+      ),
+    )
+
+  try {
+    await window.evaluate(`window.addEventListener("message", ({ data, source }) => {
+      window.heard = data
+      if (data === "ready") source.postMessage("connect", "*")
+    })`)
+
+    for (const [name, html] of Object.entries(pages)) {
+      await serveVisualization(app, `<!doctype html>${html}`)
+      await window.evaluate(`{
+        window.heard = null
+        document.querySelector("iframe")?.remove()
+
+        const frame = document.createElement("iframe")
+        frame.setAttribute("sandbox", "allow-scripts")
+        frame.src = "${VISUALIZATION_SCHEME}://webrtc/"
+        document.body.append(frame)
+      }`)
+
+      await expect
+        .poll(
+          async () => {
+            const heard = await window.evaluate<string | null>("window.heard")
+
+            if (attempts > 0) return "reached this device"
+
+            if (heard === null) return "not started"
+
+            return heard === "gathered" || (await processEnded()) ? "blocked" : "gathering"
+          },
+          { message: `WebRTC in ${name}` },
+        )
+        .toBe("blocked")
+    }
+
+    expect(attempts).toBe(0)
+  } finally {
+    await Promise.all([
+      new Promise((resolve) => tcp.close(resolve)),
+      new Promise<void>((resolve) => udp.close(resolve)),
+    ])
   }
 })
