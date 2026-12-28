@@ -2,10 +2,21 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { ChangedFile, TextPatch } from "@glass/contracts"
 import { Duration, Effect, FileSystem, Layer, Predicate } from "effect"
-import { chmodSync, existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs"
+import { join, resolve, toNamespacedPath } from "node:path"
 import { vi } from "vite-plus/test"
 import { gitIn } from "../test/gitRepositories"
+import { until } from "../test/until"
+import { wrappedFileSystem } from "../test/wrappedFileSystem"
+import { isInside } from "./agentHost/FolderFiles"
 import { Changes } from "./Changes"
 import { CheckIns } from "./CheckIns"
 import { FeedbackNotes } from "./FeedbackNotes"
@@ -96,6 +107,92 @@ const checkIn = (project: string) =>
 
     return yield* checkIns.changes(asked.requestId)
   })
+
+it.effect("reviews a folder reached through a local link as the folder it leads to", () =>
+  Effect.gen(function* () {
+    const { home, project } = yield* changedRepository
+    const linked = join(home, "linked")
+    symlinkSync(project, linked, "junction")
+
+    const { files } = yield* checkIn(linked)
+    const checkIns = yield* CheckIns
+    const waiting = yield* until(checkIns.watch(), (items) => items.length > 0)
+
+    assert.include(
+      files.map(({ path }) => path),
+      "notes.md",
+    )
+    assert.deepStrictEqual(
+      waiting.map((shown) => shown.folder),
+      [project],
+    )
+  }).pipe(Effect.provide(CheckInsLive)),
+)
+
+it.effect("refuses a folder with .. in its path, which would skip the link before it", () =>
+  Effect.gen(function* () {
+    const { project } = yield* changedRepository
+
+    const { message } = yield* Effect.flip(checkIn(`${project}/link/..`))
+
+    assert.include(message, 'contains ".."')
+  }).pipe(Effect.provide(CheckInsLive)),
+)
+
+it.effect.runIf(process.platform === "win32")(
+  "never starts git in a folder on a network host, or opens a link to one",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const home = yield* fs.realPath(yield* fs.makeTempDirectoryScoped())
+      const remote = join(home, "remote")
+      const hop = join(home, "hop")
+      const dotted = `${hop}.`
+      symlinkSync(remote, hop, "junction")
+      mkdirSync(toNamespacedPath(dotted))
+
+      const guarded =
+        <A, E>(open: (path: string) => Effect.Effect<A, E>) =>
+        (path: string) =>
+          [remote, hop].some((link) => isInside(link, path)) || /^[\\/]{2}/.test(path)
+            ? Effect.die(`Opened ${path}`)
+            : open(path)
+
+      const lstat = guarded(fs.lstat)
+      const readLink = guarded(fs.readLink)
+
+      const guardedFileSystem = wrappedFileSystem(() => ({
+        lstat: (path) => lstat(path === remote ? hop : path),
+        readLink: (path) =>
+          path === remote ? Effect.succeed("//evil.example/share") : readLink(path),
+        stat: guarded(fs.stat),
+        realPath: guarded(fs.realPath),
+      }))
+
+      const guardedCheckIns = CheckIns.layer.pipe(
+        Layer.provide(Layer.mock(Git)({ run: (path) => Effect.die(`Started git in ${path}`) })),
+        Layer.provide(Layer.mock(Changes)({})),
+        Layer.provide(Layer.mock(FeedbackNotes)({})),
+        Layer.provide(guardedFileSystem),
+      )
+
+      yield* Effect.gen(function* () {
+        for (const path of [
+          String.raw`\\evil.example\share\repo`,
+          "//evil.example/share/repo",
+          String.raw`\\?\UNC\evil.example\share\repo`,
+          String.raw`\\wsl$\Ubuntu\repo`,
+          remote,
+          join(remote, "repo"),
+          join(hop, "repo"),
+          dotted,
+        ]) {
+          const { message } = yield* Effect.flip(checkIn(path))
+          assert.include(message, "is on a network host")
+        }
+      }).pipe(Effect.provide(guardedCheckIns))
+    }).pipe(Effect.provide(NodeServices.layer)),
+)
 
 const nestedIn = (project: string) => {
   const nested = join(project, "nested")

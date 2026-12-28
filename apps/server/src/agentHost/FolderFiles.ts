@@ -87,11 +87,14 @@ export const withoutLinksIn = (
     return base === undefined ? undefined : { base, real: root }
   })
 
+const windowsRenames = (path: string) =>
+  sep === "\\" && path.split(sep).some((name) => /[. ]$/.test(name))
+
 export const withoutLinksOnDevice = (fs: FileSystem.FileSystem, path: string) =>
   withoutLinks(fs, path, (target) => {
     const base = parse(target).root
 
-    return base.startsWith("\\\\") ? undefined : { base, real: base }
+    return base.startsWith("\\\\") || windowsRenames(target) ? undefined : { base, real: base }
   })
 
 export const fileIn = Effect.fnUntraced(function* (

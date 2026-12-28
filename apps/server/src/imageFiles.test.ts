@@ -1,8 +1,11 @@
 import { NodeFileSystem } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, FileSystem } from "effect"
+import { symlinkSync } from "node:fs"
 import { basename, join } from "node:path"
 import { demoSketch, readDemoImage } from "../test/demoImages"
+import { wrappedFileSystem } from "../test/wrappedFileSystem"
+import { isInside } from "./agentHost/FolderFiles"
 import { MAX_IMAGE_BYTES, readImageFiles } from "./imageFiles"
 
 const refusalOf = (...paths: ReadonlyArray<string>) =>
@@ -40,9 +43,64 @@ describe("readImageFiles", () => {
       assert.include(yield* refusalOf(symlinked), "is a link")
       assert.include(yield* refusalOf(folder), "isn't a regular file")
       assert.include(yield* refusalOf(basename(image)), "isn't an absolute path")
+      assert.include(yield* refusalOf(`${folder}/link/../image.png`), 'contains ".."')
       assert.include(yield* refusalOf("//host/share/a.png"), "isn't an absolute path")
       assert.include(yield* refusalOf("\\\\host\\share\\a.png"), "isn't an absolute path")
     }).pipe(Effect.provide(NodeFileSystem.layer)),
+  )
+
+  it.effect("reads an image through a parent folder that links elsewhere on this device", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const home = yield* fs.makeTempDirectoryScoped()
+      const real = join(home, "real")
+      const linked = join(home, "linked")
+      yield* fs.makeDirectory(real)
+      yield* fs.writeFile(join(real, "image.png"), readDemoImage("sketch"))
+      symlinkSync(real, linked, "junction")
+
+      assert.deepStrictEqual(yield* readImageFiles([join(linked, "image.png")]), [demoSketch()])
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  )
+
+  it.effect.runIf(process.platform === "win32")(
+    "never opens an image whose parent folder links to a network",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.realPath(yield* fs.makeTempDirectoryScoped())
+        const remote = join(home, "remote")
+        const hop = join(home, "hop")
+        symlinkSync(remote, hop, "junction")
+
+        const guarded =
+          <A, E>(open: (path: string) => Effect.Effect<A, E>) =>
+          (path: string) =>
+            [remote, hop].some((link) => isInside(link, path)) || /^[\\/]{2}/.test(path)
+              ? Effect.die(`Opened ${path}`)
+              : open(path)
+
+        const lstat = guarded(fs.lstat)
+        const readLink = guarded(fs.readLink)
+
+        const guardedFileSystem = wrappedFileSystem(() => ({
+          lstat: (path) => lstat(path === remote ? hop : path),
+          readLink: (path) =>
+            path === remote ? Effect.succeed("//evil.example/share") : readLink(path),
+          stat: guarded(fs.stat),
+          readFile: guarded(fs.readFile),
+          realPath: guarded(fs.realPath),
+        }))
+
+        yield* Effect.gen(function* () {
+          for (const path of [
+            join(remote, "a.png"),
+            join(remote, "deep", "a.png"),
+            join(hop, "a.png"),
+          ])
+            assert.include(yield* refusalOf(path), "leads through a link to a network host")
+        }).pipe(Effect.provide(guardedFileSystem))
+      }).pipe(Effect.provide(NodeFileSystem.layer)),
   )
 
   it.effect("counts the size limit over all the images", () =>
