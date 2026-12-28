@@ -4,9 +4,16 @@ import { DateTime } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Button } from "@/components/ui/button"
 import { Backend, backendRuntime, watchBackend } from "./backend"
-import { ProblemAlert } from "./ProblemAlert"
+import { copyText } from "./clipboard"
 import { problemOf, settledProblem, streamProblem } from "./problems"
-import { SettingsSection } from "./SettingsSection"
+import {
+  SettingAlert,
+  SettingEmpty,
+  SettingLoading,
+  SettingRow,
+  SettingsGroup,
+  SettingsPage,
+} from "./SettingsPage"
 
 const endpointAtom = backendRuntime
   .atom(Backend.use((backend) => backend.GetMcpEndpoint()))
@@ -28,59 +35,63 @@ export function OutsideAgentsSettings() {
   const problem = settledProblem(revoke)
 
   return (
-    <SettingsSection
-      title="Outside agents"
-      description="Agents you approved to use Glass's MCP tools on this computer. Disconnecting one signs it out."
-    >
-      {AsyncResult.builder(endpoint)
-        .onInitialOrWaiting(() => (
-          <p aria-busy className="text-sm text-muted-foreground">
-            Loading the MCP address…
-          </p>
-        ))
-        .onFailure((cause) => <ProblemAlert problem={problemOf(cause)} />)
-        .onSuccess(({ url }) => (
-          <p className="text-sm">
-            MCP address <code className="break-all">{url}</code>
-          </p>
-        ))
-        .render()}
-      {AsyncResult.builder(agents)
-        .onInitial(() => (
-          <p aria-busy className="text-sm text-muted-foreground">
-            Loading outside agents…
-          </p>
-        ))
-        .onFailure((cause) => <ProblemAlert problem={streamProblem(cause)} />)
-        .onSuccess((connected) =>
-          connected.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No outside agents are connected.</p>
-          ) : (
-            <ul className="divide-y text-sm">
-              {connected.map((agent) => (
-                <li key={agent.id} className="flex items-center justify-between gap-6 py-3">
-                  <span>
-                    {agent.name}
-                    <span className="mt-1 block text-muted-foreground">
-                      Connected until {connectedUntil(agent)}
-                    </span>
-                  </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-label={`Disconnect ${agent.name}`}
-                    disabled={revoke.waiting}
-                    onClick={() => disconnect(agent.id)}
-                  >
-                    Disconnect
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ),
-        )
-        .render()}
-      {problem === null ? null : <ProblemAlert problem={problem} />}
-    </SettingsSection>
+    <SettingsPage section="outside-agents">
+      <SettingsGroup>
+        {AsyncResult.builder(endpoint)
+          .onInitialOrWaiting(() => <SettingLoading>Loading the MCP address…</SettingLoading>)
+          .onFailure((cause) => <SettingAlert problem={problemOf(cause)} />)
+          .onSuccess(({ url }) => (
+            <SettingRow
+              label="MCP address"
+              description={<code className="text-xs break-all">{url}</code>}
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="Copy MCP address"
+                onClick={() => void copyText(url, "Copied the MCP address")}
+              >
+                Copy
+              </Button>
+            </SettingRow>
+          ))
+          .render()}
+      </SettingsGroup>
+      <SettingsGroup title="Connected">
+        {AsyncResult.builder(agents)
+          .onInitial(() => <SettingLoading>Loading outside agents…</SettingLoading>)
+          .onFailure((cause) => <SettingAlert problem={streamProblem(cause)} />)
+          .onSuccess((connected) =>
+            connected.length === 0 ? (
+              <SettingEmpty>No outside agents are connected.</SettingEmpty>
+            ) : (
+              <ul className="divide-y">
+                {connected.map((agent) => (
+                  <li key={agent.id}>
+                    <SettingRow
+                      label={agent.name}
+                      description={`Connected until ${connectedUntil(agent)}`}
+                    >
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Disconnect ${agent.name}`}
+                        disabled={revoke.waiting}
+                        onClick={() => disconnect(agent.id)}
+                      >
+                        Disconnect
+                      </Button>
+                    </SettingRow>
+                  </li>
+                ))}
+              </ul>
+            ),
+          )
+          .render()}
+        {problem !== null && <SettingAlert problem={problem} />}
+      </SettingsGroup>
+    </SettingsPage>
   )
 }

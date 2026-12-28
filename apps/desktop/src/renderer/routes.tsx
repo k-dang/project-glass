@@ -19,6 +19,7 @@ import { Dashboard } from "./Dashboard"
 import { Connecting, ConnectionProblem } from "./ConnectionProblem"
 import { useConnection } from "./connection"
 import { Viewed, viewedAtom } from "./globalChat"
+import { harnessOutdatedAtom } from "./harnessVersions"
 import { openNewCheckIns } from "./openNewCheckIns"
 import {
   closePullRequest,
@@ -28,6 +29,7 @@ import {
   listSearchAtom,
   openPullRequest,
 } from "./reviewsArea"
+import { isSettingsSection } from "./settingsSections"
 
 const ActivityLogPage = lazyRouteComponent(() => import("./ActivityLogPage"), "ActivityLogPage")
 
@@ -188,6 +190,26 @@ const threadRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "settings",
+  beforeLoad: ({ context: { registry } }) => {
+    throw redirect({
+      to: "/settings/$section",
+      params: { section: registry.get(harnessOutdatedAtom) ? "agent-harnesses" : "repositories" },
+      replace: true,
+    })
+  },
+})
+
+const settingsSectionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "settings/$section",
+  params: {
+    parse: ({ section }) => {
+      if (!isSettingsSection(section)) throw notFound()
+
+      return { section }
+    },
+    stringify: ({ section }) => ({ section }),
+  },
   loader: preloadLazyPage(Settings),
   component: SettingsPage,
 })
@@ -202,6 +224,7 @@ const routeTree = rootRoute.addChildren([
   dashboardRoute,
   threadsRoute.addChildren([noThreadRoute, newThreadRoute, threadRoute]),
   settingsRoute,
+  settingsSectionRoute,
 ])
 
 const viewedIn = (router: ReturnType<typeof makeRouter>): Viewed | null => {
@@ -294,10 +317,12 @@ function ActivityArea() {
 }
 
 function SettingsPage() {
+  const { section } = settingsSectionRoute.useParams()
+
   return (
-    <AreaPage label="Settings">
-      <Settings />
-    </AreaPage>
+    <main aria-label="Settings" className="flex min-h-0 flex-1 overflow-hidden">
+      <Settings section={section} />
+    </main>
   )
 }
 

@@ -18,9 +18,9 @@ A Thread's agent adds a Schedule for itself when the user asks for something lat
 Preconditions: `node $V launch --demo`, doctor, then `node $V seeded`. In the demo, a message that is `call:schedule <json>` has the Thread's agent add that Schedule.
 
 1. **Add one (`schedule-due`).** Open Threads, `click --role link --name "Look around the repository"`, `wait --text README`. `type --role textbox --name Message --text 'call:schedule {"note":"Check the README again","when":{"in":"1 minute"}}'`, `press --key Enter`, and `wait --text "The fake model saw"`. Snapshot and screenshot: `list "Subscriptions"` in Details holds the note, "Due <time>", and `button "End the Schedule Check the README again"`.
-2. **In Settings.** Choose Settings: `list "Schedules"` holds the note over "Look around the repository · Due <time>". `hover --role button --name "End the Schedule Check the README again"` reaches it, then `scroll --by 200` and screenshot.
+2. **In Settings.** Choose Settings, then Schedules: `list "Schedules"` holds the note over "Look around the repository · Due <time>". Screenshot.
 3. **Coming due (`schedule-due`).** Stay there and `wait --text "No Schedules." --timeout 90000`. Open Threads and the Thread again, and `wait --text "came due"`: the transcript's `list "Update from Glass"` reads "Check the README again: came due", its Turn has ended, and Details has no Subscriptions. Screenshot.
-4. **Repeat and end (`schedule-repeat`, `schedule-end`).** Send `call:schedule {"note":"Go through the open PRs","when":{"cron":"0 9 * * 1-5"}}` and `wait --text "Cron 0 9 * * 1-5"`: Details adds the next weekday at 9:00 AM. In Settings, reach it the same way and screenshot, then `click --role button --name "End the Schedule Go through the open PRs"` and `wait --text "No Schedules."`.
+4. **Repeat and end (`schedule-repeat`, `schedule-end`).** Send `call:schedule {"note":"Go through the open PRs","when":{"cron":"0 9 * * 1-5"}}` and `wait --text "Cron 0 9 * * 1-5"`: Details adds the next weekday at 9:00 AM. In Settings' Schedules, screenshot, then `click --role button --name "End the Schedule Go through the open PRs"` and `wait --text "No Schedules."`.
 
 ## Gotchas
 

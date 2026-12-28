@@ -1,9 +1,10 @@
-# Settings: Appearance, Storage, Local checkouts and Worktrees
+# Settings: sections, Appearance, Storage, Local checkouts and Worktrees
 
-Settings is one page of sections, and each change saves at once. Appearance picks a Color scheme (System, Light or Dark) and a Theme, which repaint the whole window, code and diffs included, and stay after a restart. Its "Show CPU and memory" switch adds live readings to the bottom of the rail, which open a table by process. Local checkouts gives each Local checkout a Setup command, which runs in every new worktree before the agent starts. Worktrees picks the folder new Threads' worktrees go in; empty means `<Glass home>/.project-glass/worktrees`. Storage shows the size of Glass's database, the largest Storage group, and a row for each, largest first, that opens to the tables in it.
+Settings lists its sections in a panel, grouped under Code, Agents and Glass, beside the open one; each has its own route, `#/settings/<section>`. Choosing Settings in the rail opens Repositories, or Agent harnesses while one is outdated. Search keeps the sections whose settings match. Each change saves at once, and one kept in the backend shows "Saved" in the section's header for a moment. Appearance picks a Color scheme (System, Light or Dark) and a Theme, which repaint the whole window, code and diffs included, and stay after a restart. Its "Show CPU and memory" switch adds live readings to the bottom of the rail, which open a table by process. Repositories lists each followed repository and Local checkout once, and gives each Local checkout a Setup command, which runs in every new worktree before the agent starts. Its Worktrees folder is where new Threads' worktrees go; empty means `<Glass home>/.project-glass/worktrees`. Storage shows the size of Glass's database, the largest Storage group, and a row for each, largest first, that opens to the tables in it.
 
 ## Sub-features
 
+- `settings-search` finds a section by a setting in it.
 - `appearance-theme` changes the Color scheme and Theme and keeps them after a restart.
 - `appearance-usage` shows CPU and memory in the rail.
 - `storage-groups` shows what the database takes up, by Storage group and table.
@@ -12,17 +13,17 @@ Settings is one page of sections, and each change saves at once. Appearance pick
 
 ## How to get to it (user POV)
 
-- Choose Settings in the left icon rail and scroll to Appearance, or to Storage at the end.
+- Choose Settings in the left icon rail, then a section in the panel beside it.
 
 ## Driving it with glass-verify
 
 Preconditions: `node $V launch --demo`, doctor, then `node $V seeded`.
 
-1. **Theme (`appearance-theme`).** Choose Settings. `click --role radio --name Dark` and screenshot, then `click --role radio --name Light`, `click --role radio --name Catppuccin`, and screenshot: the window turns pale with purple accents, and both cards are outlined.
+1. **Theme (`settings-search`, `appearance-theme`).** Choose Settings, `type --role textbox --name "Search settings" --text theme`, and snapshot: Appearance is the only section left. `click --role link --name Appearance`. `click --role radio --name Dark` and screenshot, then `click --role radio --name Light`, `click --role radio --name Catppuccin`, and screenshot: the window turns pale with purple accents, and both cards are outlined.
 2. **CPU and memory (`appearance-usage`).** `click --role switch --name "Show CPU and memory"`, `click --role button --name "Show Glass resource usage"`, and snapshot: `table "Resource usage by process"` lists Main, Renderer and Backend. Screenshot, then `press --key Escape`.
 3. **Restart (`appearance-theme`).** `node $V relaunch`, then screenshot: Dashboard opens in the same colors, with the readings still in the rail.
-4. **Storage (`storage-groups`).** Choose Settings and `wait --text "on disk"`. `js-click --selector 'button[aria-expanded]' --text Threads`, then `wait --text "thread_turn_part"`: the Threads row has opened to its tables, each with its share and size. `scroll --by 9000` and screenshot.
-5. **Setup command (`setup-command`).** Choose Settings, then `type --role textbox --name "octo-org/hello-world" --text "echo no lockfile & exit 1"` and `press --key Enter`. Start a New Thread and `wait --text "failed with exit code 1"`: the red line stays open on `no lockfile` above the agent's reply, before and after the Turn finishes. Use a command that prints for a few seconds to see it run, then stop the Turn: the line goes away.
+4. **Storage (`storage-groups`).** Choose Settings, then Storage, and `wait --text "on disk"`. `js-click --selector 'button[aria-expanded]' --text Threads`, then `wait --text "thread_turn_part"`: the Threads row has opened to its tables, each with its share and size. Screenshot.
+5. **Setup command (`setup-command`).** Choose Settings, then `type --role textbox --name "Setup command for octo-org/hello-world" --text "echo no lockfile & exit 1"` and `press --key Enter`. Start a New Thread and `wait --text "failed with exit code 1"`: the red line stays open on `no lockfile` above the agent's reply, before and after the Turn finishes. Use a command that prints for a few seconds to see it run, then stop the Turn: the line goes away.
 6. **Worktrees folder (`worktrees-folder`).** Choose Settings, `type --role textbox --name "Worktrees folder" --text worktrees`, `press --key Enter` and `wait --text "isn't a full path"`. Type a full path to a folder that exists and press Enter: the alert goes away. Start a New Thread: its worktree is at `<folder>/<owner>/<repo>/agent/…`. Settle and remove it: the worktree is gone at once, and its `….removed-…` sibling goes once its files are deleted.
 
 ## Gotchas

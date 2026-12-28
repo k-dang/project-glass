@@ -12,6 +12,11 @@ const lastChangeAtom = Atom.make((get) => {
   return AsyncResult.isInitial(changes) ? null : AsyncResult.value(changes)
 })
 
+export const savesAtom = Atom.make(0).pipe(Atom.keepAlive)
+
+export const noteSaved = (get: Atom.FnContext) =>
+  Effect.sync(() => get.set(savesAtom, get(savesAtom) + 1))
+
 export const savedSetting = <A>(read: Effect.Effect<A, BackendError, Backend>) =>
   backendRuntime.atom((get) => (get(lastChangeAtom) === null ? Effect.never : read))
 

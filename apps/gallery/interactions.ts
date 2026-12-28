@@ -7,6 +7,7 @@ import {
   clearComposer,
   copyPullRequestLink,
   displaySettings,
+  settingsSection,
   focusPaneDivider,
   newThread,
   openPanePicker,
@@ -93,7 +94,7 @@ export const interactions: ReadonlyArray<Interaction> = [
     name: "Button and input: type a repository to follow, then clear it",
     run: async (window) => {
       await area(window, "Settings")
-      const input = window.getByRole("textbox", { name: "Repository" })
+      const input = window.getByRole("textbox", { name: "Follow a repository" })
 
       const follow = (disabled: boolean) =>
         window.getByRole("button", { name: "Follow", exact: true, disabled })
@@ -216,7 +217,7 @@ export const interactions: ReadonlyArray<Interaction> = [
   {
     name: "Switch: Show CPU and memory by keyboard, then by mouse",
     run: async (window) => {
-      await area(window, "Settings")
+      await settingsSection(window, "Appearance")
       const name = "Show CPU and memory"
       const setting = window.getByRole("switch", { name })
       const checked = (on: boolean) => window.getByRole("switch", { name, checked: on }).waitFor()

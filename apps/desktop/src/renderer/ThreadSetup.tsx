@@ -43,7 +43,7 @@ import {
 } from "./threadsArea"
 import type { BackendError } from "./backend"
 import { chip, ChipSelect, minorChip } from "./chips"
-import { repositoriesAtom } from "./FollowedRepositories"
+import { repositoriesAtom } from "./followedRepositories"
 import { ModelPicker } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
 import { ProblemAlert } from "./ProblemAlert"

@@ -187,6 +187,15 @@ export const copyPullRequestLink = async (window: Page) => {
   await toast(window).waitFor()
 }
 
+export const settingsSection = async (window: Page, section: string) => {
+  await area(window, "Settings")
+  await window
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("link", { name: section })
+    .click()
+  await visible(window, "region", section)
+}
+
 export const displaySettings = (window: Page) =>
   window.getByRole("dialog").filter({ hasText: "Word wrap" })
 
@@ -495,14 +504,20 @@ export const states: ReadonlyArray<State> = [
       await visible(window, "region", "Today")
     },
   },
-  {
+  ...[
+    "Repositories",
+    "Agent harnesses",
+    "Tours",
+    "Agent reviews",
+    "Schedules",
+    "Outside agents",
+    "Appearance",
+    "Storage",
+  ].map((section): State => ({
     area: "Settings",
-    name: "Settings",
-    reach: async (window) => {
-      await area(window, "Settings")
-      await visible(window, "region", "Storage")
-    },
-  },
+    name: section,
+    reach: (window) => settingsSection(window, section),
+  })),
   {
     area: "Overlays",
     name: "Keyboard shortcuts",

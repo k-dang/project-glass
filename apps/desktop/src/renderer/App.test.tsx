@@ -78,14 +78,16 @@ afterEach(() => {
   localStorage.removeItem("glass.railResourceUsage")
 })
 
-const followed = () => screen.findByRole("region", { name: "Followed repositories" })
+const followed = () =>
+  screen.findByRole("region", { name: "Followed repositories and Local checkouts" })
 
 type Follow = HeldCall<"FollowRepository">
 
 it("turns Tours for the Queue on from Settings, and back off if saving fails", async () => {
   const saves: Array<HeldCall<"SetQueueWork">> = []
   const { user } = mount({ handlers: { SetQueueWork: hold(saves) } })
-  await user.click(await screen.findByRole("link", { name: "Follow repositories" }))
+  await user.click(await screen.findByRole("link", { name: "Settings" }))
+  await user.click(await screen.findByRole("link", { name: "Tours" }))
   const tours = within(await screen.findByRole("region", { name: "Tours" }))
 
   const toggle = await waitFor(() => {
@@ -116,16 +118,14 @@ it("shows pending saves and actionable errors without claiming failed changes we
 
   await user.click(await screen.findByRole("link", { name: "Follow repositories" }))
   const repositories = await followed()
-  const input = await within(repositories).findByRole("textbox", { name: "Repository" })
+  const input = await within(repositories).findByRole("textbox", { name: "Follow a repository" })
   await user.type(input, "invalid")
   await user.keyboard("{Enter}")
   const invalid = await next(follows)
   expect(invalid.payload.input).toBe("invalid")
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Following…" }).disabled).toBe(true)
-  expect(within(repositories).getByRole("status").textContent).toBe("Saving followed repositories…")
   invalid.proceed()
   expect((await within(repositories).findByRole("alert")).textContent).toContain("Enter owner/repo")
-  expect(within(repositories).getByRole("status").textContent).toBe("")
 
   await user.clear(input)
   await user.type(input, "https://github.com/octo-org/glass")
@@ -141,7 +141,7 @@ it("shows pending saves and actionable errors without claiming failed changes we
     "Check that the directory is writable",
   )
   expect(screen.queryByRole("button", { name: "Unfollow octo-org/glass" })).toBeNull()
-  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Repository" }).value).toBe(
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Follow a repository" }).value).toBe(
     "https://github.com/octo-org/glass",
   )
 
@@ -172,7 +172,11 @@ it("distinguishes configuration loading and failure from an empty configuration 
   await user.click(await screen.findByRole("link", { name: "Settings" }))
   const first = await next(reads)
   const settings = await screen.findByRole("main", { name: "Settings" })
-  const repositories = within(settings).getByRole("region", { name: "Followed repositories" })
+
+  const repositories = within(settings).getByRole("region", {
+    name: "Followed repositories and Local checkouts",
+  })
+
   expect(within(repositories).getByRole("status").textContent).toBe(
     "Loading followed repositories…",
   )
@@ -194,9 +198,14 @@ it("distinguishes configuration loading and failure from an empty configuration 
 
 it("shows settings an agent changes while Settings is open, keeping text the user is typing", async () => {
   const { call, user } = mount()
-  await user.click(await screen.findByRole("link", { name: "Settings" }))
-  const prompt = await screen.findByRole("textbox", { name: "Review prompt" })
-  const input = await within(await followed()).findByRole("textbox", { name: "Repository" })
+  const openSection = async (name: string) => user.click(await screen.findByRole("link", { name }))
+
+  await openSection("Settings")
+
+  const input = await within(await followed()).findByRole("textbox", {
+    name: "Follow a repository",
+  })
+
   await user.type(input, "octo-org/unfin")
 
   await call((client) =>
@@ -212,21 +221,57 @@ it("shows settings an agent changes while Settings is open, keeping text the use
   )
 
   await screen.findByRole("button", { name: "Unfollow octo-org/glass" })
-  await waitFor(() => expect(prompt).toHaveProperty("value", "Look only at naming."))
-  const tours = within(screen.getByRole("region", { name: "Tours" }))
+  expect(input).toHaveProperty("value", "octo-org/unfin")
+
+  await openSection("Tours")
+  const tours = within(await screen.findByRole("region", { name: "Tours" }))
   await waitFor(() =>
     expect(
       tours.getByRole("switch", { name: "Tours for the Queue" }).getAttribute("aria-checked"),
     ).toBe("true"),
   )
   await tours.findByRole("button", { name: /^Codex/ })
-  expect(input).toHaveProperty("value", "octo-org/unfin")
 
+  await openSection("Agent reviews")
+  const prompt = await screen.findByRole("textbox", { name: "Review prompt" })
+  await waitFor(() => expect(prompt).toHaveProperty("value", "Look only at naming."))
   await user.type(prompt, " And typos")
-  await call((client) => client.SetReviewPrompt({ prompt: "Look only at tests." }))
-  await call((client) => client.FollowRepository({ input: "octo-org/other" }))
-  await screen.findByRole("button", { name: "Unfollow octo-org/other" })
+  await call((client) =>
+    Effect.gen(function* () {
+      yield* client.SetReviewPrompt({ prompt: "Look only at tests." })
+      yield* client.SetQueueWork({ feature: "agentReviews", enabled: true })
+    }),
+  )
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole("switch", { name: "Agent reviews for the Queue" })
+        .getAttribute("aria-checked"),
+    ).toBe("true"),
+  )
   expect(prompt).toHaveProperty("value", "Look only at naming. And typos")
+})
+
+it("finds a section by the settings in it", async () => {
+  const { user } = mount()
+  await user.click(await screen.findByRole("link", { name: "Settings" }))
+  const sections = within(await screen.findByRole("navigation", { name: "Settings sections" }))
+  await user.type(screen.getByRole("textbox", { name: "Search settings" }), "Theme")
+  expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual(["Appearance"])
+
+  await user.click(sections.getByRole("link", { name: "Appearance" }))
+  await screen.findByRole("radio", { name: "Charcoal" })
+})
+
+it("says a change was saved only once it is", async () => {
+  const saves: Array<HeldCall<"SetWorktreesFolder">> = []
+  const { user } = mount({ handlers: { SetWorktreesFolder: hold(saves) } })
+  await user.click(await screen.findByRole("link", { name: "Settings" }))
+  await user.type(await screen.findByRole("textbox", { name: "Worktrees folder" }), "/fast{Enter}")
+  const save = await next(saves)
+  expect(screen.queryByText("Saved")).toBeNull()
+  save.answer(Effect.succeed("/fast"))
+  await screen.findByText("Saved")
 })
 
 it("jumps between rail areas with Mod and the area's number, even while typing", async () => {
@@ -247,7 +292,10 @@ it("preserves a pending follow and its failure when leaving and returning to Set
 
   const { user } = mount({ handlers: { FollowRepository: hold(follows) } })
   await user.click(await screen.findByRole("link", { name: "Follow repositories" }))
-  await user.type(await screen.findByRole("textbox", { name: "Repository" }), "octo-org/glass")
+  await user.type(
+    await screen.findByRole("textbox", { name: "Follow a repository" }),
+    "octo-org/glass",
+  )
   await user.keyboard("{Enter}")
   const follow = await next(follows)
   await user.click(screen.getByRole("link", { name: "Reviews" }))
@@ -539,10 +587,10 @@ const piVersion = (installed: string): HarnessVersions => ({
   pi: { installed, latest: "1.12.0", upgrade: UpgradeIdle.make({}) },
 })
 
-it("dots Settings in the rail while an Agent harness is outdated", async () => {
+it("dots Settings in the rail while an Agent harness is outdated, and opens it there", async () => {
   const versions = await run(SubscriptionRef.make(piVersion("1.9.0")))
 
-  mount({
+  const { user } = mount({
     handlers: {
       WatchHarnesses: noModels,
       WatchHarnessVersions: () => SubscriptionRef.changes(versions),
@@ -550,7 +598,8 @@ it("dots Settings in the rail while an Agent harness is outdated", async () => {
   })
 
   const dotted = { name: "Settings", description: "Agent harness upgrade available" }
-  await screen.findByRole("link", dotted)
+  await user.click(await screen.findByRole("link", dotted))
+  await screen.findByRole("region", { name: "Agent harnesses" })
 
   await run(SubscriptionRef.set(versions, piVersion("1.12.0")))
   await waitFor(() => expect(screen.queryByRole("link", dotted)).toBeNull())

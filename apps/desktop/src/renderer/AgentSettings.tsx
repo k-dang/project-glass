@@ -11,10 +11,9 @@ import type { ReactNode } from "react"
 import { autosaveSetting } from "./autosaveSetting"
 import { Backend } from "./backend"
 import { EnginePicker } from "./EnginePicker"
-import { ProblemAlert } from "./ProblemAlert"
 import { problemOf, settledProblem } from "./problems"
 import { QueueWorkSetting } from "./QueueWorkSetting"
-import { SettingsSection } from "./SettingsSection"
+import { SettingAlert, SettingLoading, SettingsGroup, SettingsPage } from "./SettingsPage"
 import { type TextSettingCopy, TextSettingField } from "./TextSettingField"
 
 const engineAtoms = Atom.family((feature: EngineFeature) =>
@@ -45,8 +44,8 @@ const reviewPrompt: TextSetting = {
   invalid: "Write a review prompt. Agent reviews need it to know how you review.",
   copy: {
     title: "Review prompt",
-    description: "How you review: what to look for and what to skip.",
-    footnote: "Glass wraps it in its own instructions, which fix the answer format.",
+    description:
+      "How you review: what to look for and what to skip. Glass wraps it in its own instructions, which fix the answer format.",
     defaultValue: defaultReviewPrompt,
   },
 }
@@ -79,30 +78,34 @@ function SettingLoader<A>(props: {
   if (Option.isSome(value)) return props.children(value.value)
 
   return AsyncResult.isFailure(saved) ? (
-    <ProblemAlert problem={problemOf(saved.cause)} action={{ label: "Retry", run: retry }} />
+    <SettingAlert problem={problemOf(saved.cause)} action={{ label: "Retry", run: retry }} />
   ) : (
-    <output aria-busy>Loading {props.label}…</output>
+    <SettingLoading>Loading {props.label}…</SettingLoading>
   )
 }
 
-export function AgentSettings() {
+export function TourSettings() {
   return (
-    <>
-      <SettingsSection title="Tours" description="Choose when and how Glass writes Tours.">
+    <SettingsPage section="tours">
+      <SettingsGroup>
         <QueueWorkSetting feature="tours" />
         <EngineSetting feature="tours" />
-      </SettingsSection>
-      <SettingsSection
-        title="Agent reviews"
-        description="Choose when and how Glass runs Agent reviews. Engine and prompt changes apply to the next Agent review."
-      >
+      </SettingsGroup>
+    </SettingsPage>
+  )
+}
+
+export function AgentReviewSettings() {
+  return (
+    <SettingsPage section="agent-reviews">
+      <SettingsGroup>
         <QueueWorkSetting feature="agentReviews" />
         <EngineSetting feature="agentReviews" />
         <SettingLoader atoms={promptAtoms} label="review prompt">
-          {(saved) => <TextSettingEditor setting={reviewPrompt} saved={saved} separated />}
+          {(saved) => <TextSettingEditor setting={reviewPrompt} saved={saved} />}
         </SettingLoader>
-      </SettingsSection>
-    </>
+      </SettingsGroup>
+    </SettingsPage>
   )
 }
 
@@ -118,9 +121,9 @@ function EngineEditor(props: { feature: EngineFeature; saved: EngineSettings }) 
   const setting = useSetting(engineAtoms(props.feature), props.saved)
 
   return (
-    <div className="flex flex-col gap-3" aria-busy={setting.save.waiting}>
+    <div aria-busy={setting.save.waiting}>
       <EnginePicker
-        legend={props.feature === "tours" ? "Tour engine" : "Agent review engine"}
+        label={props.feature === "tours" ? "Tour engine" : "Agent review engine"}
         description={
           props.feature === "tours"
             ? "Writes Queue Tours and the Tours you start from a PR."
@@ -138,7 +141,7 @@ function EngineEditor(props: { feature: EngineFeature; saved: EngineSettings }) 
   )
 }
 
-function TextSettingEditor(props: { setting: TextSetting; saved: string; separated?: boolean }) {
+function TextSettingEditor(props: { setting: TextSetting; saved: string }) {
   const { atoms, copy, isValid, invalid } = props.setting
   const setting = useSetting(atoms, props.saved)
 
@@ -147,11 +150,10 @@ function TextSettingEditor(props: { setting: TextSetting; saved: string; separat
   }
 
   return (
-    <div className="flex flex-col gap-3" aria-busy={setting.save.waiting}>
+    <div aria-busy={setting.save.waiting}>
       <TextSettingField
         copy={copy}
         value={setting.value}
-        separated={props.separated}
         onChange={setting.change}
         onCommit={commit}
       />
@@ -175,8 +177,8 @@ function SettingProblems<A>(props: {
 
   return (
     <>
-      {props.invalid && <p className="text-sm text-muted-foreground">{props.invalid}</p>}
-      {problem && <ProblemAlert problem={problem} action={{ label: "Retry", run: props.retry }} />}
+      {props.invalid && <p className="pb-3.5 text-sm text-muted-foreground">{props.invalid}</p>}
+      {problem && <SettingAlert problem={problem} action={{ label: "Retry", run: props.retry }} />}
     </>
   )
 }

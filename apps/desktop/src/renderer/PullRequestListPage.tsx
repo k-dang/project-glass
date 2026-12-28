@@ -285,7 +285,11 @@ function LoadedList(props: {
     return (
       <Empty title="No followed repositories">
         <p>Choose the repositories you want to review in Glass.</p>
-        <Link className="font-medium text-foreground underline underline-offset-4" to="/settings">
+        <Link
+          className="font-medium text-foreground underline underline-offset-4"
+          to="/settings/$section"
+          params={{ section: "repositories" }}
+        >
           Follow repositories
         </Link>
       </Empty>

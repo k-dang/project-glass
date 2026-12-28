@@ -1,7 +1,7 @@
 import { Effect, Equal, Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { type Backend, type BackendError, backendRuntime } from "./backend"
-import { readAgain, savedSetting } from "./savedSetting"
+import { noteSaved, readAgain, savedSetting } from "./savedSetting"
 
 export function autosaveSetting<A>(
   read: Effect.Effect<A, BackendError, Backend>,
@@ -28,6 +28,7 @@ export function autosaveSetting<A>(
             return yield* Effect.failCause(result.cause)
           }
 
+          yield* noteSaved(get)
           const shown = yield* readAgain(get, saved)
 
           if (Exit.isFailure(shown)) get.set(saved, result.value)

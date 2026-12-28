@@ -31,13 +31,14 @@ git -C $S/probe add .
 git -C $S/probe -c user.name=Probe -c user.email=probe@example.com commit -qm start
 printf 'one\nTWO\nthree\n' > $S/probe/notes.txt
 node $V click --role link --name Settings
+node $V click --role link --name "Outside agents"
 MCP=$(node $V text | grep -o 'http://127[^ ]*/mcp'); echo $MCP
 ```
 
 1. **Deny, then approve (`outside-connect`).** `app > $E/deny.log &`, `click --role link --name Inbox`, `wait --text "Probe wants to connect"`, and `js-click --selector '[role="option"]' --text "Probe wants to connect"`: the detail says "Sends the approval to 127.0.0.1:53682" and what Probe will be able to do. Screenshot. `click --role button --name Deny`: the row leaves, and `deny.log` ends `access_denied`. Run the app again into `$E/connect.log` and choose it the same way, then `click --role button --name Approve`: the log ends `Connected`, and Settings lists Probe with "Connected until" and `button "Disconnect Probe"`.
 2. **Send feedback (`check-in-feedback`).** `app $S/probe "Read the notes change" > $E/feedback.log &`, then `wait --text "Select lines in the diff"`: `main "Check-in"` has opened by itself, with "probe · since main · Probe" and notes.txt at +2 −1. `click --role StaticText --name three`, `press --key ArrowDown --shift`, `wait --text "New line 1"`, `click --role button --name "Add feedback"`, `type --role textbox --name "Feedback on selected code" --text "Say why this line stays."`, `click --role button --name "Add note"`, and `wait --text "1 Feedback note goes back"`. `type --role textbox --name "Message to the agent" --text "One thing to fix."`, screenshot, and `click --role button --name "Send feedback"`: the Inbox shows again, and `feedback.log` holds `"_tag":"Feedback"` with the message and the note on `notes.txt`.
 3. **Approve (`check-in-approve`).** Send another, "Read it once more", into `$E/approve.log`, and `wait --text "Select lines in the diff"`. `click --role button --name "Back to Inbox"` leaves it waiting: `js-click --selector '[role="option"]' --text "Read it once more"`, screenshot, and `click --role link --name "Read the changes"`. `click --role button --name Approve`: the row is gone and `approve.log` holds `"_tag":"Approved"`.
-4. **Disconnect (`outside-disconnect`).** In Settings, `click --role button --name "Disconnect Probe"`: Probe leaves the list. Screenshot. `app $S/probe "Still there?"` fails with "MCP initialize failed with 401".
+4. **Disconnect (`outside-disconnect`).** In Settings → Outside agents, `click --role button --name "Disconnect Probe"`: Probe leaves the list. Screenshot. `app $S/probe "Still there?"` fails with "MCP initialize failed with 401".
 
 ## Gotchas
 

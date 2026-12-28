@@ -66,6 +66,7 @@ import { changeOrToast } from "./changeOrToast"
 import { problemOf } from "./problems"
 import { newThreadComposer, updateComposed, withAdded } from "./composer"
 import { showWhileSending, showWhileSendingQueued } from "./sentMessages"
+import { noteSaved } from "./savedSetting"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
@@ -315,8 +316,10 @@ export const setSetupCommandAtom = localCheckoutsAtom.pipe(
             : checkout,
         ),
       ),
-    fn: backendRuntime.fn((change: SetupCommandChange) =>
-      Backend.use((backend) => backend.SetSetupCommand(change)),
+    fn: backendRuntime.fn((change: SetupCommandChange, get) =>
+      Backend.use((backend) => backend.SetSetupCommand(change)).pipe(
+        Effect.tap(() => noteSaved(get)),
+      ),
     ),
   }),
 )

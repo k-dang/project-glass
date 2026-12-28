@@ -1,11 +1,11 @@
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import type { EngineFeature } from "@glass/contracts"
-import { Option } from "effect"
+import { Effect, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Backend, backendRuntime } from "./backend"
-import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
-import { savedSetting } from "./savedSetting"
+import { noteSaved, savedSetting } from "./savedSetting"
+import { SettingAlert } from "./SettingsPage"
 import { SwitchSetting } from "./SwitchSetting"
 
 const enabledAtoms = Atom.family((feature: EngineFeature) =>
@@ -18,8 +18,10 @@ const setEnabledAtoms = Atom.family((feature: EngineFeature) =>
   enabledAtoms(feature).pipe(
     Atom.optimisticFn({
       reducer: (_current, enabled: boolean) => AsyncResult.success(enabled),
-      fn: backendRuntime.fn((enabled: boolean) =>
-        Backend.use((backend) => backend.SetQueueWork({ feature, enabled })),
+      fn: backendRuntime.fn((enabled: boolean, get) =>
+        Backend.use((backend) => backend.SetQueueWork({ feature, enabled })).pipe(
+          Effect.tap(() => noteSaved(get)),
+        ),
       ),
     }),
   ),
@@ -49,7 +51,7 @@ export function QueueWorkSetting(props: { feature: EngineFeature }) {
   const saveProblem = settledProblem(saveResult)
 
   return (
-    <div className="flex flex-col gap-3">
+    <>
       <SwitchSetting
         key={enabled === null ? "loading" : "loaded"}
         label={label}
@@ -59,9 +61,9 @@ export function QueueWorkSetting(props: { feature: EngineFeature }) {
         onCheckedChange={setEnabled}
       />
       {loadProblem !== null && (
-        <ProblemAlert problem={loadProblem} action={{ label: "Try again", run: reload }} />
+        <SettingAlert problem={loadProblem} action={{ label: "Try again", run: reload }} />
       )}
-      {saveProblem !== null && <ProblemAlert problem={saveProblem} />}
-    </div>
+      {saveProblem !== null && <SettingAlert problem={saveProblem} />}
+    </>
   )
 }

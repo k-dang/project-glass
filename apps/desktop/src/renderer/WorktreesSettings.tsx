@@ -1,13 +1,12 @@
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import { Exit, Option } from "effect"
+import { Effect, Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { useId, useState } from "react"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Backend, backendRuntime } from "./backend"
-import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
-import { SettingsSection } from "./SettingsSection"
+import { noteSaved } from "./savedSetting"
+import { SettingAlert, SettingLoading, SettingRow, SettingsGroup } from "./SettingsPage"
 
 const folderAtom = Atom.optimistic(
   backendRuntime.atom(Backend.use((backend) => backend.GetWorktreesFolder())),
@@ -16,8 +15,10 @@ const folderAtom = Atom.optimistic(
 const saveAtom = folderAtom.pipe(
   Atom.optimisticFn({
     reducer: (_current, next: string | null) => AsyncResult.success(next),
-    fn: backendRuntime.fn((folder: string | null) =>
-      Backend.use((backend) => backend.SetWorktreesFolder({ folder })),
+    fn: backendRuntime.fn((folder: string | null, get) =>
+      Backend.use((backend) => backend.SetWorktreesFolder({ folder })).pipe(
+        Effect.tap(() => noteSaved(get)),
+      ),
     ),
   }),
 )
@@ -42,24 +43,26 @@ export function WorktreesSettings() {
   }
 
   return (
-    <SettingsSection
-      title="Worktrees"
-      description="Where Glass makes the worktree for each new Thread on this device. Threads you already have stay where they are."
-    >
+    <SettingsGroup title="Worktrees">
       {loadProblem !== null && (
-        <ProblemAlert problem={loadProblem} action={{ label: "Try again", run: reload }} />
+        <SettingAlert problem={loadProblem} action={{ label: "Try again", run: reload }} />
       )}
       {Option.isNone(loaded) ? (
-        loadProblem === null && <output aria-busy>Loading the worktrees folder…</output>
+        loadProblem === null && <SettingLoading>Loading the worktrees folder…</SettingLoading>
       ) : (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={id}>Worktrees folder</Label>
+        <SettingRow
+          label="Worktrees folder"
+          description="Where Glass makes the worktree for each new Thread on this device. Threads you already have stay where they are."
+          controlId={id}
+          wide
+        >
           <Input
             id={id}
             value={draft ?? loaded.value ?? ""}
             placeholder="Glass's own data folder"
             spellCheck={false}
             readOnly={saved.waiting}
+            aria-describedby={`${id}-description`}
             aria-invalid={saveProblem !== null || undefined}
             onChange={(event) => setDraft(event.target.value)}
             onBlur={() => void commit()}
@@ -68,9 +71,9 @@ export function WorktreesSettings() {
             }}
             className="font-mono text-xs md:text-xs"
           />
-        </div>
+        </SettingRow>
       )}
-      {saveProblem !== null && <ProblemAlert problem={saveProblem} />}
-    </SettingsSection>
+      {saveProblem !== null && <SettingAlert problem={saveProblem} />}
+    </SettingsGroup>
   )
 }
