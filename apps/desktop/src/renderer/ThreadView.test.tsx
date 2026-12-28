@@ -3173,6 +3173,34 @@ it("offers the Thread's files after its To-dos, those named after what's typed f
   await waitFor(() => expect(sent).toEqual([`Open ${fileMention("src/fix.ts")}`]))
 })
 
+it("offers matching models before files, and mentions the one picked with its harness", async () => {
+  const sent: Array<string> = []
+
+  const { user } = mount({
+    handlers: {
+      SearchThreadFiles: () => Effect.succeed(["gpt.ts"]),
+      SendMessage: sending(sent),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "Ask @gpt")
+  await waitFor(() =>
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "gpt-testpi",
+      "GPT CodexCodex",
+      "gpt.ts",
+    ]),
+  )
+
+  await user.keyboard("{Enter}")
+  await user.type(composer, "to review{Enter}")
+
+  await waitFor(() =>
+    expect(sent).toEqual(["Ask [gpt-test](glass://model/pi/glass-test%2Fgpt-test) to review"]),
+  )
+})
+
 it("keeps the To-do choices closed after Escape, so Enter sends the @ as written", async () => {
   const sent: Array<string> = []
 

@@ -1,21 +1,33 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import {
+  AgentHarness,
+  harnessDefinitions,
+  type HarnessStatuses,
   mapMentions,
   type Mention,
   mentionLink,
   quoteInWords,
   replaceMentions,
+  type ThreadPlace,
 } from "@glass/contracts"
-import { Option } from "effect"
+import { Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FileText, ListTodo } from "lucide-react"
 import { Fragment, useContext, useState } from "react"
+import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { CHIP, insertChip } from "./composerDocument"
 import { type PickerSource } from "./composerPicker"
 import { fileName, folderOf } from "./fileName"
 import { MentionChip, mentionLabel } from "./MentionChip"
 import { QuoteChip } from "./QuoteChip"
-import { type FileSource, mentionFilesAtom, unlistedFiles } from "./threadsArea"
+import {
+  type FileSource,
+  mentionFilesAtom,
+  mentionHarnessesAtom,
+  placeKey,
+  unlistedFiles,
+  unlistedHarnesses,
+} from "./threadsArea"
 import { openToDosAtom } from "./toDoList"
 
 export const readableText = (message: string) => replaceMentions(message, mentionLabel)
@@ -23,6 +35,8 @@ export const readableText = (message: string) => replaceMentions(message, mentio
 export const copiedText = (message: string) =>
   replaceMentions(message, (mentioned) => {
     if (mentioned.kind === "quote") return quoteInWords(mentioned)
+
+    if (mentioned.kind === "model") return mentioned.name
 
     return mentioned.kind === "toDo" ? mentioned.title : mentioned.path
   })
@@ -39,8 +53,19 @@ export function MessageText(props: { text: string }) {
   })
 }
 
-const mentionContent = (mentioned: Mention) =>
-  mentioned.kind === "toDo" ? (
+const mentionContent = (mentioned: Mention) => {
+  if (mentioned.kind === "model")
+    return (
+      <>
+        <AgentHarnessIcon harness={mentioned.harness} className="size-4" />
+        <span className="truncate">{mentioned.name}</span>
+        <span className="shrink-0 text-muted-foreground">
+          {harnessDefinitions[mentioned.harness].name}
+        </span>
+      </>
+    )
+
+  return mentioned.kind === "toDo" ? (
     <>
       <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <span className="truncate">{mentioned.title}</span>
@@ -52,12 +77,39 @@ const mentionContent = (mentioned: Mention) =>
       <span className="truncate text-muted-foreground">{folderOf(mentioned.path)}</span>
     </>
   )
+}
+
+const MODELS_PER_HARNESS = 2
+
+const matchingModels = (statuses: HarnessStatuses, typed: string): ReadonlyArray<Mention> =>
+  AgentHarness.literals.flatMap((harness) => {
+    const status = statuses[harness]
+
+    if (!Predicate.isTagged(status, "Usable")) return []
+
+    const { defaultModel, models } = status.models
+
+    const offered =
+      defaultModel === null || models.some(({ name }) => name === defaultModel.name)
+        ? models
+        : [defaultModel, ...models]
+
+    return offered
+      .filter(({ id, name }) => `${name}\n${id}`.toLowerCase().includes(typed))
+      .slice(0, MODELS_PER_HARNESS)
+      .map(({ id, name }): Mention => ({ kind: "model", harness, id, name }))
+  })
 
 export function useMentionSource(
   enabled: boolean,
   source: FileSource | undefined,
+  place: ThreadPlace | undefined,
 ): PickerSource | null {
   const openToDos = Option.getOrElse(AsyncResult.value(useAtomValue(openToDosAtom)), () => [])
+
+  const harnesses = useAtomValue(
+    enabled && place !== undefined ? mentionHarnessesAtom(placeKey(place)) : unlistedHarnesses,
+  )
 
   const registry = useContext(RegistryContext)
   const [subscribedQuery, setQuery] = useState<string | null>(null)
@@ -83,6 +135,8 @@ export function useMentionSource(
           const mentioned = openToDos
             .filter(({ title }) => title.toLowerCase().includes(typed))
             .map(({ id, title }): Mention => ({ kind: "toDo", id, title }))
+
+          if (typed !== "") mentioned.push(...matchingModels(harnesses, typed))
 
           for (const path of filesFor(typed) ?? []) mentioned.push({ kind: "file", path })
 

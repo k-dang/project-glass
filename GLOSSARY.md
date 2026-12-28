@@ -438,7 +438,8 @@ A message sent while a Turn runs, waiting to start the next Turn. The user can S
 running Turn instead.
 
 **Mention**:
-A To-do or file the user points at from a message to a Thread by typing `@` and picking it.
+A To-do, file or model the user points at from a message to a Thread by typing `@` and picking it. A
+mentioned model comes with its Agent harness, so the agent can create a Thread on it.
 _Avoid_: Reference, attachment, tag, chip
 
 **Quote**:

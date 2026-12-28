@@ -199,6 +199,7 @@ function Draft(props: { setup: Setup }) {
             onStop={null}
             commands={commands}
             fileSource={startsIn === null ? undefined : { place: where.place, from: startsIn }}
+            place={where.place}
             pickers={props.setup.pickers}
           >
             {starting === null && (

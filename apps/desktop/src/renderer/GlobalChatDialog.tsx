@@ -249,6 +249,7 @@ function GlobalChat(props: { onShowEnded: () => void }) {
         queued={queued}
         idlePlaceholder="Ask Glass about your work"
         problem={settledProblem(changed)}
+        place={localPlace}
         pickers={choice !== null && <GlobalModelPicker choice={choice} />}
       />
       <ConfirmationDialog

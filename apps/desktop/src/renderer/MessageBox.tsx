@@ -8,6 +8,7 @@ import {
   type MessageInput,
   nothingUnsent,
   type SentMessage,
+  type ThreadPlace,
 } from "@glass/contracts"
 import { Document } from "@tiptap/extension-document"
 import { Paragraph } from "@tiptap/extension-paragraph"
@@ -206,6 +207,7 @@ type MessageBoxProps = {
   beam?: boolean
   commands?: ReadonlyArray<AgentCommand>
   fileSource?: FileSource | undefined
+  place?: ThreadPlace | undefined
   pickers?: ReactNode
   suggestions?: ReadonlyArray<ComposerSuggestion>
   children?: ReactNode
@@ -240,7 +242,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const [sending, setSending] = useState(false)
   const blocked = props.blocked || sending
 
-  const mentions = useMentionSource(!props.textOnly, props.fileSource)
+  const mentions = useMentionSource(!props.textOnly, props.fileSource, props.place)
   const commandSources = useCommandSources(editor, props.commands ?? noCommands)
   const [picker] = useState(createTriggerMenuController)
   const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)

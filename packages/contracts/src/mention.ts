@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+import { AgentHarness } from "./harness"
 import type { ToDo } from "./toDo"
 
 export interface Quote {
@@ -12,10 +14,16 @@ export interface Quote {
 export type Mention =
   | ({ readonly kind: "toDo" } & Pick<ToDo, "id" | "title">)
   | { readonly kind: "file"; readonly path: string }
+  | {
+      readonly kind: "model"
+      readonly harness: AgentHarness
+      readonly id: string
+      readonly name: string
+    }
 
 export type Mentioned = Mention | ({ readonly kind: "quote" } & Quote)
 
-const MENTION_START = String.raw`\]\(glass:\/\/(to-do|file|quote)\/`
+const MENTION_START = String.raw`\]\(glass:\/\/(to-do|file|quote|model)\/`
 
 const MENTION = new RegExp(String.raw`\[([^[\]\n]+)${MENTION_START}([^\s()]+)\)`, "g")
 
@@ -32,6 +40,13 @@ const encodedSegment = (segment: string) =>
 
 export const fileMention = (path: string) =>
   `[${linkSafe(path, "File")}](glass://file/${path.split("/").map(encodedSegment).join("/")})`
+
+export const modelMention = ({
+  harness,
+  id,
+  name,
+}: Omit<Extract<Mention, { kind: "model" }>, "kind">) =>
+  `[${linkSafe(name, "Model")}](glass://model/${harness}/${encodedSegment(id)})`
 
 const quoteMention = ({ threadId, rowTurnId, before, text, after, comment }: Quote) =>
   `[Quote](glass://quote/${[threadId, rowTurnId, before, text, after, comment].map(encodedSegment).join("/")})`
@@ -57,6 +72,14 @@ const quoteOf = (ref: string): Mentioned | undefined => {
     : { kind: "quote", threadId, rowTurnId, before, text, after, comment }
 }
 
+const isHarness = Schema.is(AgentHarness)
+
+const modelOf = (name: string, ref: string): Mentioned | undefined => {
+  const [harness, id] = ref.split("/").map(decoded)
+
+  return isHarness(harness) && id ? { kind: "model", harness, id, name } : undefined
+}
+
 const parsed = (kind: string, label: string, ref: string): Mentioned | undefined => {
   if (kind === "file") {
     const path = decoded(ref)
@@ -65,6 +88,8 @@ const parsed = (kind: string, label: string, ref: string): Mentioned | undefined
   }
 
   if (kind === "quote") return quoteOf(ref)
+
+  if (kind === "model") return modelOf(label, ref)
 
   return /^\d+$/.test(ref) ? { kind: "toDo", id: Number(ref), title: label } : undefined
 }
@@ -99,16 +124,22 @@ export const mapMentions = <A>(
 export const mentionLink = (mentioned: Mentioned) => {
   if (mentioned.kind === "quote") return quoteMention(mentioned)
 
+  if (mentioned.kind === "model") return modelMention(mentioned)
+
   return mentioned.kind === "toDo" ? toDoMention(mentioned) : fileMention(mentioned.path)
 }
 
 export const replaceMentions = (text: string, write: (mentioned: Mentioned) => string) =>
   mapMentions(text, { text: (piece) => piece, mention: write }).join("")
 
-export const pointedAt = (mentioned: Mention) =>
-  mentioned.kind === "toDo"
+export const pointedAt = (mentioned: Mention) => {
+  if (mentioned.kind === "model")
+    return `${mentioned.name} (harness: ${mentioned.harness}, model: ${mentioned.id})`
+
+  return mentioned.kind === "toDo"
     ? `To-do ${mentioned.id} ("${mentioned.title}")`
     : `the file \`${mentioned.path}\``
+}
 
 export const quoteInWords = ({ text, comment }: Quote) =>
   comment === "" ? `“${text}”` : `“${text}” (comment: ${comment})`
