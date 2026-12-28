@@ -8,7 +8,7 @@ import { isolatedHome } from "../test/harness"
 import { testConfig } from "../test/testConfig"
 import { wrappedFileSystem } from "../test/wrappedFileSystem"
 import { DatabaseLive } from "./Database"
-import { Git, GitFailed } from "./git"
+import { Git } from "./git"
 import { LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { LocalPlacement } from "./LocalPlacement"
@@ -174,23 +174,16 @@ it.live("neither checks nor removes a worktree while its drive isn't there", () 
   ),
 )
 
-it.live("removes a review's checkout even when the Local checkout of its repository is gone", () =>
+it.live("removes a review's checkout without running git in the user's Local checkout", () =>
   Effect.gen(function* () {
     const home = yield* isolatedHome
     const folder = join(home, "review")
     mkdirSync(folder)
 
-    const goneCheckout = Layer.mock(Git)({
-      run: (_cwd, args) =>
-        Effect.fail(
-          new GitFailed({ args: [...args], code: 128, stderr: "fatal: cannot change to 'clone'" }),
-        ),
-    })
-
     yield* Effect.gen(function* () {
       const placement = yield* LocalPlacement
       yield* placement.remove({ ...(yield* placed("a", folder)), forReview: true })
-    }).pipe(Effect.provide(services(home, [], false, goneCheckout)))
+    }).pipe(Effect.provide(services(home, [], false, Layer.mock(Git)({}))))
 
     assert.isFalse(existsSync(folder))
   }),
