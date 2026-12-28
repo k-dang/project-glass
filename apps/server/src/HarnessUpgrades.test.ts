@@ -123,6 +123,27 @@ it.live("upgrades with the harness's own updater, then lists its models again", 
   }).pipe(Effect.scoped),
 )
 
+it.live("counts an upgrade that lands as done even when the updater exits with an error", () =>
+  Effect.gen(function* () {
+    const { upgrades, refreshed } = yield* start({
+      pi: {
+        version: "1.11.0",
+        upgrade: `fs.writeFileSync(installed, "1.12.0"); process.exitCode = 1`,
+      },
+    })
+
+    yield* until(upgrades.versions, ({ pi }) => pi !== undefined)
+    yield* upgrades.upgrade("pi")
+
+    const { pi } = yield* until(
+      upgrades.versions,
+      (all) => refreshed.length > 0 && !Predicate.isTagged(all.pi?.upgrade, "Upgrading"),
+    )
+
+    assert.deepStrictEqual(pi, { installed: "1.12.0", latest: "1.12.0", upgrade: idle })
+  }).pipe(Effect.scoped),
+)
+
 for (const [updater, upgrade, installed] of [
   [
     "fails",

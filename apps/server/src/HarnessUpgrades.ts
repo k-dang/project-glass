@@ -145,7 +145,7 @@ export class HarnessUpgrades extends Context.Service<
         const upgraded =
           version === undefined || (version.installed !== null && !isOutdated(version))
 
-        if (code === 0 && upgraded) return null
+        if (upgraded) return null
 
         yield* warn(`${name} didn't upgrade and exited with code ${code}`, output)
 
