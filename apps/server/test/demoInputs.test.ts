@@ -109,7 +109,7 @@ const gitdir = (path: string) =>
 
 const database = (path: string) => SqliteClient.layer({ filename: join(path, "glass.db") })
 
-it.live("restores a resumable session with quoted dates and leaves process files behind", () =>
+it.live("restores the first saved session with quoted dates and leaves process files behind", () =>
   Effect.gen(function* () {
     const home = yield* isolatedHome
     const from = join(home, "before")
@@ -146,6 +146,8 @@ it.live("restores a resumable session with quoted dates and leaves process files
     try {
       yield* saveDemoSnapshot(key, from)
       vi.setSystemTime(new Date("2026-01-01T00:00:01Z"))
+      writeFileSync(transcript(from), JSON.stringify("second save"))
+      yield* saveDemoSnapshot(key, from)
       yield* restoreDemoSnapshot(key, to, database(to))
     } finally {
       vi.useRealTimers()
