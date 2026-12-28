@@ -39,6 +39,8 @@ const piAgentDir = (home: string) =>
 
 const codexHome = (home: string) => process.env["CODEX_HOME"] ?? join(home, ".codex")
 
+const claudeConfigDir = (home: string) => process.env["CLAUDE_CONFIG_DIR"] ?? join(home, ".claude")
+
 const folderAndAncestors = (
   fs: FileSystem.FileSystem,
   folder: string,
@@ -88,10 +90,11 @@ const sourcesOf = (
       ]
     case "claude-code":
       return [
-        join(home, ".claude", "skills"),
-        join(home, ".claude", "commands"),
-        join(home, ".claude", "settings.json"),
-        join(home, ".claude", "settings.local.json"),
+        join(claudeConfigDir(home), "skills"),
+        join(claudeConfigDir(home), "commands"),
+        join(claudeConfigDir(home), "settings.json"),
+        join(claudeConfigDir(home), "settings.local.json"),
+        join(claudeConfigDir(home), "plugins", "installed_plugins.json"),
         join(folder, ".claude", "skills"),
         join(folder, ".claude", "commands"),
         join(folder, ".claude", "settings.json"),
@@ -100,6 +103,7 @@ const sourcesOf = (
     case "codex":
       return [
         join(codexHome(home), "skills"),
+        join(codexHome(home), "config.toml"),
         join(home, ".agents", "skills"),
         join(folder, ".codex", "skills"),
         ...ancestors.map((dir) => join(dir, ".agents", "skills")),
