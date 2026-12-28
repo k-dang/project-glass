@@ -68,6 +68,7 @@ import { GlassToolRelay, ToolCallOrigin } from "./mcp/GlassToolRelay"
 import type { ThreadHost } from "./ThreadTurns"
 import { type HostClient, lostHost } from "./Placement"
 import { nodeEntry } from "./processes"
+import { inRealTime } from "./realTime"
 import { connectRpcClient } from "./rpcSocket"
 import { ServerConfig } from "./ServerConfig"
 import { SettingsStore } from "./SettingsStore"
@@ -220,9 +221,18 @@ export class LocalAgentHost extends Context.Service<
       const record = (recorded: RecordedHost) =>
         writeDataFile(fs, recordPath, Schema.encodeSync(RecordedHost)(recorded))
 
+      const openOnceHostLetsGo = openOutbox(recordPath).pipe(
+        Effect.retry({
+          while: outboxBusy,
+          times: 50,
+          schedule: Schedule.spaced("100 millis"),
+        }),
+        inRealTime,
+      )
+
       const recover = Effect.gen(function* () {
         if (!(yield* fs.exists(outboxPath(recordPath)))) return
-        const outbox = yield* openOutbox(recordPath)
+        const outbox = yield* openOnceHostLetsGo
         const pending = yield* outbox.pending
 
         for (const [threadId, rows] of Map.groupBy(pending, (row) => row.entry.threadId)) {
@@ -267,11 +277,6 @@ export class LocalAgentHost extends Context.Service<
           })
       }).pipe(
         Effect.scoped,
-        Effect.retry({
-          while: (error) => Predicate.isTagged(error, "OutboxError") && outboxBusy(error),
-          times: 50,
-          schedule: Schedule.spaced("100 millis"),
-        }),
         Effect.tapCause((cause) => warn("Couldn't recover the local agent host's journal", cause)),
         Effect.mapError(
           () =>

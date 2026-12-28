@@ -1,9 +1,8 @@
-import { Clock, Effect, Layer } from "effect"
+import { Effect, Layer } from "effect"
 import { type Rpc, RpcClient, type RpcGroup, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { rpcSocket } from "@glass/contracts/rpcSocket"
-
-const withRealTimeHeartbeat = Effect.provideService(Clock.Clock, Clock.Clock.defaultValue())
+import { inRealTime } from "./realTime"
 
 const checkedSocket = (
   url: string,
@@ -28,7 +27,7 @@ export const connectRpcClient = Effect.fnUntraced(function* <Rpcs extends Rpc.An
       Layer.provide(checkedSocket(url, headers, beforeEachConnection)),
       Layer.provide(RpcSerialization.layerJson),
     ),
-  ).pipe(withRealTimeHeartbeat)
+  ).pipe(inRealTime)
 
   return yield* RpcClient.make(group).pipe(Effect.provideContext(protocol))
 })
