@@ -252,6 +252,12 @@ it("shows settings an agent changes while Settings is open, keeping text the use
 
 const foundSettings = () => screen.getAllByRole("option").map((option) => option.textContent)
 
+const reviewQueueSettingTaken = () =>
+  waitFor(() => {
+    const setting = screen.getByRole("switch", { name: "Agent reviews for the Queue" })
+    expect(document.activeElement).toBe(setting.closest("[data-sought]"))
+  })
+
 it("finds a setting by its name, and takes you to it", async () => {
   const { user } = mount()
   await user.click(await screen.findByRole("link", { name: "Settings" }))
@@ -267,10 +273,10 @@ it("finds a setting by its name, and takes you to it", async () => {
   ])
 
   await user.keyboard("{ArrowDown}{Enter}")
-  await waitFor(() => {
-    const setting = screen.getByRole("switch", { name: "Agent reviews for the Queue" })
-    expect(document.activeElement).toBe(setting.closest("[data-sought]"))
-  })
+  await reviewQueueSettingTaken()
+
+  await user.click(screen.getByRole("option", { name: /^Agent reviews for the Queue/ }))
+  await reviewQueueSettingTaken()
 
   await user.click(search)
   expect(document.querySelector("[data-sought]")).toBeNull()
@@ -278,6 +284,17 @@ it("finds a setting by its name, and takes you to it", async () => {
   expect(
     within(screen.getByRole("navigation", { name: "Settings sections" })).getAllByRole("link"),
   ).toHaveLength(8)
+})
+
+it("saves the setting being typed when a search result opens another section", async () => {
+  const saves: Array<HeldCall<"SetWorktreesFolder">> = []
+  const { user } = mount({ handlers: { SetWorktreesFolder: hold(saves) } })
+  await user.click(await screen.findByRole("link", { name: "Settings" }))
+  await user.type(await screen.findByRole("combobox", { name: "Search settings" }), "theme")
+  await user.type(await screen.findByRole("textbox", { name: "Worktrees folder" }), "/fast")
+  await user.click(screen.getByRole("option", { name: /^Theme/ }))
+  expect((await next(saves)).payload.folder).toBe("/fast")
+  await screen.findByRole("radio", { name: "Charcoal" })
 })
 
 it("says a change was saved only once it is", async () => {

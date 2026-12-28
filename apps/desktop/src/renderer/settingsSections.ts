@@ -122,15 +122,15 @@ export const settings = {
   },
   "review-prompt": { section: "agent-reviews", label: "Review prompt" },
   "mcp-address": { section: "outside-agents", label: "MCP address" },
-  "color-scheme": {
-    section: "appearance",
-    label: "Color scheme",
-    searchTerms: "system light dark theme",
-  },
   theme: {
     section: "appearance",
     label: "Theme",
     searchTerms: "glass charcoal catppuccin linear vercel",
+  },
+  "color-scheme": {
+    section: "appearance",
+    label: "Color scheme",
+    searchTerms: "system light dark theme",
   },
   "resource-usage": { section: "appearance", label: "Show CPU and memory" },
 } satisfies Record<string, Setting>

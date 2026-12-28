@@ -85,8 +85,8 @@ export function SettingsGroup(props: {
 }
 
 type RowName =
-  | { readonly setting: SettingId; readonly icon?: ReactNode; readonly label?: undefined }
-  | { readonly label: ReactNode; readonly icon?: undefined; readonly setting?: undefined }
+  | { readonly setting: SettingId; readonly label?: ReactNode }
+  | { readonly setting?: undefined; readonly label: ReactNode }
 
 interface RowProps {
   readonly description?: ReactNode
@@ -134,15 +134,7 @@ function RowLayout({
   )
 }
 
-const nameOf = ({ setting, icon, label }: RowName) =>
-  setting === undefined ? (
-    label
-  ) : (
-    <>
-      {icon}
-      {settings[setting].label}
-    </>
-  )
+const nameOf = ({ setting, label }: RowName) => label ?? (setting && settings[setting].label)
 
 const row = "flex flex-col gap-2.5 py-3.5"
 

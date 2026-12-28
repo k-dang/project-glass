@@ -10,7 +10,7 @@ import {
 } from "@ui-sdk/react/command"
 import { Struct } from "effect"
 import { Search } from "lucide-react"
-import { type ComponentType, useState } from "react"
+import { type ComponentType, useRef, useState } from "react"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { AgentReviewSettings, TourSettings } from "./AgentSettings"
 import { AppearanceSettings } from "./AppearanceSettings"
@@ -45,20 +45,18 @@ const pages: Record<SettingsSectionId, ComponentType> = {
 const sectionIds = Struct.keys(settingsSections)
 
 const settingsIn = (section: SettingsSectionId) =>
-  Struct.keys(settings).flatMap((setting) => {
-    const { section: home, label, searchTerms = "" }: Setting = settings[setting]
-    const keywords = [settingsSections[section].title, searchTerms]
+  Struct.keys(settings)
+    .filter((id) => settings[id].section === section)
+    .map((setting) => {
+      const { label, searchTerms = "" }: Setting = settings[setting]
 
-    return home === section ? [{ value: setting, section, setting, label, keywords }] : []
-  })
+      return { section, setting, label, keywords: [settingsSections[section].title, searchTerms] }
+    })
 
 const results = sectionIds.flatMap((section) => {
   const { title, searchTerms = "" }: SettingsSection = settingsSections[section]
 
-  return [
-    { value: section, section, setting: null, label: title, keywords: [searchTerms] },
-    ...settingsIn(section),
-  ]
+  return [{ section, setting: null, label: title, keywords: [searchTerms] }, ...settingsIn(section)]
 })
 
 export function Settings(props: { section: SettingsSectionId }) {
@@ -75,22 +73,16 @@ export function Settings(props: { section: SettingsSectionId }) {
 function SettingsNav() {
   const [query, setQuery] = useState("")
   const setSought = useAtomSet(soughtSettingAtom)
-  const navigate = useNavigate()
-
-  const open = (value: string) => {
-    const result = results.find((candidate) => candidate.value === value)
-
-    if (result === undefined) return
-
-    setSought(result.setting)
-    void navigate({ to: "/settings/$section", params: { section: result.section } })
-  }
+  const input = useRef<HTMLInputElement>(null)
 
   return (
     <Command
       query={query}
-      onQueryChange={setQuery}
-      onAction={open}
+      onQueryChange={(next) => {
+        setQuery(next)
+        setSought(null)
+      }}
+      onFocus={() => setSought(null)}
       filter={everyWord}
       className="flex w-54 shrink-0 flex-col border-r"
     >
@@ -103,13 +95,18 @@ function SettingsNav() {
             <Search aria-hidden />
           </InputGroupAddon>
           <CommandInput
+            ref={input}
             render={<InputGroupInput />}
             aria-label="Search settings"
             placeholder="Search"
             spellCheck={false}
           />
         </InputGroup>
-        {query.trim() === "" ? <SectionLinks /> : <Results />}
+        {query.trim() === "" ? (
+          <SectionLinks />
+        ) : (
+          <Results onPress={() => input.current?.focus()} />
+        )}
       </div>
     </Command>
   )
@@ -132,22 +129,29 @@ function SectionLinks() {
   )
 }
 
-function Results() {
+function Results(props: { onPress: () => void }) {
+  const setSought = useAtomSet(soughtSettingAtom)
+  const navigate = useNavigate()
+
   return (
     <div>
       <CommandEmpty className="px-2.5 text-sm text-muted-foreground">
         No settings match.
       </CommandEmpty>
-      <CommandList aria-label="Matching settings">
-        {results.map(({ value, section, setting, label, keywords }) => {
+      <CommandList aria-label="Matching settings" onPointerDown={props.onPress}>
+        {results.map(({ section, setting, label, keywords }) => {
           const { title, icon: Icon } = settingsSections[section]
 
           return (
             <CommandItem
-              key={value}
-              value={value}
+              key={setting ?? section}
+              value={setting ?? section}
               label={label}
               keywords={keywords}
+              onSelect={() => {
+                setSought(setting)
+                void navigate({ to: "/settings/$section", params: { section } })
+              }}
               className="flex cursor-default items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
             >
               <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
