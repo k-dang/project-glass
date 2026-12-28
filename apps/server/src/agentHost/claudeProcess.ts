@@ -14,7 +14,7 @@ export const claudeProcess = (onStderr: (text: string) => void) => {
     if (child?.pid === undefined || child.exitCode !== null || child.signalCode !== null)
       resume(Effect.void)
     else child.once("exit", () => resume(Effect.void))
-  }).pipe(Effect.interruptible)
+  })
 
   const killWithCommands = Effect.callback<void>((resume) => {
     execFile("taskkill", ["/pid", String(child?.pid), "/T", "/F"], { windowsHide: true }, () =>

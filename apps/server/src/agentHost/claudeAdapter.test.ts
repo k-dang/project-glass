@@ -196,18 +196,42 @@ const runScript = (options: Options | undefined, script: string) =>
     signal: new AbortController().signal,
   })
 
+const exitsSoonAfterClose = "process.stdin.on('end', () => setTimeout(process.exit, 300)).resume()"
+
 it.live("a Thread has stopped only when its Claude Code process has exited", () =>
   Effect.gen(function* () {
     let claude: SpawnedProcess | undefined
 
     yield* startThread((options) => {
-      claude = runScript(
-        options,
-        "process.stdin.on('end', () => setTimeout(process.exit, 300)).resume()",
-      )
+      claude = runScript(options, exitsSoonAfterClose)
 
       return idleQuery({ close: () => claude?.stdin.end() })
     }).pipe(Effect.scoped)
+
+    assert.equal(claude?.exitCode, 0)
+  }),
+)
+
+it.live("stopping a Thread while it starts waits for its Claude Code process too", () =>
+  Effect.gen(function* () {
+    let claude: SpawnedProcess | undefined
+    const initializing = yield* Deferred.make<void>()
+
+    const starting = yield* startThread((options) => {
+      claude = runScript(options, exitsSoonAfterClose)
+
+      return idleQuery({
+        initializationResult: () => {
+          Deferred.doneUnsafe(initializing, Effect.void)
+
+          return new Promise(() => {})
+        },
+        close: () => claude?.stdin.end(),
+      })
+    }).pipe(Effect.scoped, Effect.forkChild)
+
+    yield* Deferred.await(initializing)
+    yield* Fiber.interrupt(starting)
 
     assert.equal(claude?.exitCode, 0)
   }),
