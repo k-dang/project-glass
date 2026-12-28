@@ -1,4 +1,4 @@
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomMount, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { opensInDefaultApp } from "@glass/contracts/desktop"
 import {
   emptyTranscript,
@@ -19,7 +19,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
@@ -232,17 +231,27 @@ export const endedTurnsStateAtom = Atom.family(
     }).pipe(Atom.withEquality(sameEndedTurnsState)),
 )
 
+const readAfterTurnAtom = Atom.family((_file: Atom.Atom<unknown>) =>
+  Atom.make<string | null | undefined>(undefined),
+)
+
 function useRereadWhenTurnEnds(atom: Atom.Atom<unknown>, lastEnded: string | null | undefined) {
+  const registry = useContext(RegistryContext)
   const refresh = useAtomRefresh(atom)
-  const seen = useRef({ atom, lastEnded })
+  const readAfterTurn = readAfterTurnAtom(atom)
+  useAtomMount(readAfterTurn)
 
   useEffect(() => {
-    const before = seen.current
-    seen.current = { atom, lastEnded }
+    if (lastEnded === undefined) return
 
-    if (before.atom === atom && before.lastEnded !== undefined && before.lastEnded !== lastEnded)
-      refresh()
-  }, [atom, lastEnded, refresh])
+    const before = registry.get(readAfterTurn)
+
+    if (before === lastEnded) return
+
+    registry.set(readAfterTurn, lastEnded)
+
+    if (before !== undefined) refresh()
+  }, [registry, readAfterTurn, lastEnded, refresh])
 }
 
 export function useFileLinks(

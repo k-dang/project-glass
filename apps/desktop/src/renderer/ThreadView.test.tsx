@@ -3726,6 +3726,61 @@ it("shows a Turn's Markdown images and links to Windows paths in the Thread's fo
   )
 })
 
+const pickerShown = () => screen.getByRole("img", { name: "The picker" }).getAttribute("src")
+
+it("rereads an image shown after some work once its own Turn ends, though the reply is laid out anew", async () => {
+  const ended = Deferred.makeUnsafe<void>()
+  let reads = 0
+
+  mount({
+    handlers: {
+      GetThreadFile: () =>
+        Effect.sync(() => {
+          reads += 1
+
+          return ImageFile.make({ mediaType: "image/png", data: `shot${reads}` })
+        }),
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [
+              {
+                ...runningTurn,
+                parts: [
+                  ThinkingPart.make({ text: "Draw it first." }),
+                  TextPart.make({ text: "![The picker](out/picker.png)" }),
+                ],
+              },
+            ],
+            queued: [],
+            status: null,
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(ended).pipe(
+                Effect.as(
+                  TurnEnded.make({
+                    turnId: runningTurn.id,
+                    ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+    },
+  })
+
+  await screen.findByRole("img", { name: "The picker" })
+  expect(pickerShown()).toBe("data:image/png;base64,shot1")
+
+  Deferred.doneUnsafe(ended, Exit.void)
+
+  await waitFor(() => expect(pickerShown()).toBe("data:image/png;base64,shot2"))
+  expect(reads).toBe(2)
+})
+
 it("opens an image in the Artifact view, and from there in the image viewer", async () => {
   const { user } = mount({
     seed: replied("Screenshot: `.verify/after.png`."),
