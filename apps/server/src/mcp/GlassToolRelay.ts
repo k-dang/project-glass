@@ -22,13 +22,8 @@ const callerUnchecked = failedToolCall(
   "Glass couldn't check which Thread is calling, so it didn't run the tool. Try again.",
 )
 
-const MAX_LOGGED_ERROR_CHARS = 1_000
-
 const errorOf = ({ content }: McpSchema.CallToolResult) =>
-  content
-    .flatMap((part) => (part.type === "text" ? [part.text] : []))
-    .join("\n")
-    .slice(0, MAX_LOGGED_ERROR_CHARS)
+  content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
 
 type Registration = Parameters<McpServer.McpServer["Service"]["addTool"]>[0]
 
