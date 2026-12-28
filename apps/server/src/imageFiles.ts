@@ -29,6 +29,9 @@ export const readImageFiles = Effect.fn("readImageFiles")(function* (paths: Read
   let total = 0
 
   for (const path of paths) {
+    if (path.split(/[\\/]/).includes(".."))
+      return yield* refuse(`${path} contains "..". Give the image's path without it.`)
+
     if (!isAbsolute(path) || isNetworkPath(path))
       return yield* refuse(`${path} isn't an absolute path to a file on this device.`)
 
@@ -36,7 +39,9 @@ export const readImageFiles = Effect.fn("readImageFiles")(function* (paths: Read
 
     const folder = yield* withoutLinksOnDevice(fs, dirname(path)).pipe(
       Effect.mapError(() =>
-        refuse(`${path} leads through a link to a network host, or one Glass couldn't follow.`),
+        refuse(
+          `${path} leads through a link to a network host, or through a folder Glass couldn't follow.`,
+        ),
       ),
     )
 

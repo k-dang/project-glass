@@ -136,10 +136,15 @@ export class CheckIns extends Context.Service<
             message: "folder must be an absolute path, such as your working directory.",
           })
 
+        if (folder.split(/[\\/]/).includes(".."))
+          return yield* new CheckInRefused({
+            message: `${folder} contains "..". Give the folder's path without it.`,
+          })
+
         const real = yield* withoutLinksOnDevice(fs, folder).pipe(
           Effect.mapError(
             refused(
-              `Glass only reviews folders on this device. ${folder} is on a network host, leads to one through a link, or has a link Glass couldn't follow.`,
+              `Glass only reviews folders on this device. ${folder} is on a network host, leads to one through a link, or can't be followed safely.`,
             ),
           ),
         )

@@ -11,7 +11,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs"
-import { join, resolve } from "node:path"
+import { join, resolve, toNamespacedPath } from "node:path"
 import { vi } from "vite-plus/test"
 import { gitIn } from "../test/gitRepositories"
 import { until } from "../test/until"
@@ -129,6 +129,16 @@ it.effect("reviews a folder reached through a local link as the folder it leads 
   }).pipe(Effect.provide(CheckInsLive)),
 )
 
+it.effect("refuses a folder with .. in its path, which would skip the link before it", () =>
+  Effect.gen(function* () {
+    const { project } = yield* changedRepository
+
+    const { message } = yield* Effect.flip(checkIn(`${project}/link/..`))
+
+    assert.include(message, 'contains ".."')
+  }).pipe(Effect.provide(CheckInsLive)),
+)
+
 it.effect.runIf(process.platform === "win32")(
   "never starts git in a folder on a network host, or opens a link to one",
   () =>
@@ -137,7 +147,9 @@ it.effect.runIf(process.platform === "win32")(
       const home = yield* fs.realPath(yield* fs.makeTempDirectoryScoped())
       const remote = join(home, "remote")
       const hop = join(home, "hop")
+      const dotted = `${hop}.`
       symlinkSync(remote, hop, "junction")
+      mkdirSync(toNamespacedPath(dotted))
 
       const guarded =
         <A, E>(open: (path: string) => Effect.Effect<A, E>) =>
@@ -173,6 +185,7 @@ it.effect.runIf(process.platform === "win32")(
           remote,
           join(remote, "repo"),
           join(hop, "repo"),
+          dotted,
         ]) {
           const { message } = yield* Effect.flip(checkIn(path))
           assert.include(message, "is on a network host")

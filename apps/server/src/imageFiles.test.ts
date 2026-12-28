@@ -43,6 +43,7 @@ describe("readImageFiles", () => {
       assert.include(yield* refusalOf(symlinked), "is a link")
       assert.include(yield* refusalOf(folder), "isn't a regular file")
       assert.include(yield* refusalOf(basename(image)), "isn't an absolute path")
+      assert.include(yield* refusalOf(`${folder}/link/../image.png`), 'contains ".."')
       assert.include(yield* refusalOf("//host/share/a.png"), "isn't an absolute path")
       assert.include(yield* refusalOf("\\\\host\\share\\a.png"), "isn't an absolute path")
     }).pipe(Effect.provide(NodeFileSystem.layer)),
