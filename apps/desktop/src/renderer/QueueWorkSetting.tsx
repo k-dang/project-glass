@@ -1,10 +1,10 @@
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import type { EngineFeature } from "@glass/contracts"
-import { Effect, Option } from "effect"
+import { Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { Backend, backendRuntime } from "./backend"
+import { Backend } from "./backend"
 import { settledProblem } from "./problems"
-import { noteSaved, savedSetting } from "./savedSetting"
+import { savedSetting, savingFn } from "./savedSetting"
 import { SettingAlert } from "./SettingsPage"
 import { SwitchSetting } from "./SwitchSetting"
 
@@ -18,10 +18,8 @@ const setEnabledAtoms = Atom.family((feature: EngineFeature) =>
   enabledAtoms(feature).pipe(
     Atom.optimisticFn({
       reducer: (_current, enabled: boolean) => AsyncResult.success(enabled),
-      fn: backendRuntime.fn((enabled: boolean, get) =>
-        Backend.use((backend) => backend.SetQueueWork({ feature, enabled })).pipe(
-          Effect.tap(() => noteSaved(get)),
-        ),
+      fn: savingFn((enabled: boolean) =>
+        Backend.use((backend) => backend.SetQueueWork({ feature, enabled })),
       ),
     }),
   ),

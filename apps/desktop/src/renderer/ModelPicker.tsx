@@ -25,6 +25,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { agentModelsAtom, harnessStatusesAtom, refreshHarnessesAtom } from "./threadsArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { chip, ChipSelect } from "./chips"
+import { hasEveryWord } from "./everyWord"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf } from "./problems"
 
@@ -263,14 +264,8 @@ interface ModelRow {
   readonly keywords: Array<string>
 }
 
-const everyWord: ListFilter = (item, query) => {
-  const text = [item.label, ...(item.keywords ?? [])].join(" ").toLowerCase()
-
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => text.includes(word))
-}
+const everyWord: ListFilter = (item, query) =>
+  hasEveryWord([item.label, ...(item.keywords ?? [])].join(" "), query)
 
 function HarnessChoice<H extends AgentHarness>(props: {
   harness: H

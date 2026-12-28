@@ -208,7 +208,6 @@ const settingsSectionRoute = createRoute({
 
       return { section }
     },
-    stringify: ({ section }) => ({ section }),
   },
   loader: preloadLazyPage(Settings),
   component: SettingsPage,

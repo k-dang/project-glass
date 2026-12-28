@@ -10,10 +10,10 @@ import {
   localPlace,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Effect, Match, Option, Predicate } from "effect"
+import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { RefreshCw } from "lucide-react"
-import { useId, useState } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -21,8 +21,8 @@ import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { Backend, backendRuntime } from "./backend"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
-import { noteSaved } from "./savedSetting"
-import { SettingLoading, SettingRow, SettingsGroup, SettingsPage } from "./SettingsPage"
+import { savingFn } from "./savedSetting"
+import { SettingField, SettingLoading, SettingsGroup, SettingsPage } from "./SettingsPage"
 import { harnessVersionsAtom, upgradeHarnessAtom } from "./harnessVersions"
 import { harnessStatusesAtom, placeKey, refreshHarnessesAtom } from "./threadsArea"
 
@@ -33,10 +33,8 @@ const settingsAtom = Atom.optimistic(
 const saveAtom = settingsAtom.pipe(
   Atom.optimisticFn({
     reducer: (_current, next: Settings) => AsyncResult.success(next),
-    fn: backendRuntime.fn((harnesses: Settings, get) =>
-      Backend.use((backend) => backend.SetHarnessSettings({ harnesses })).pipe(
-        Effect.tap(() => noteSaved(get)),
-      ),
+    fn: savingFn((harnesses: Settings) =>
+      Backend.use((backend) => backend.SetHarnessSettings({ harnesses })),
     ),
   }),
 )
@@ -82,11 +80,9 @@ export function HarnessSettings() {
       {loadProblem !== null && (
         <ProblemAlert problem={loadProblem} action={{ label: "Try again", run: reload }} />
       )}
-      {settings === null ? (
-        loadProblem === null && <SettingLoading>Loading Agent harnesses…</SettingLoading>
-      ) : (
-        <>
-          {AgentHarness.literals.map((harness) => (
+      {settings === null
+        ? loadProblem === null && <SettingLoading>Loading Agent harnesses…</SettingLoading>
+        : AgentHarness.literals.map((harness) => (
             <HarnessRow
               key={harness}
               harness={harness}
@@ -96,8 +92,6 @@ export function HarnessSettings() {
               onChange={(setting) => save({ ...settings, [harness]: setting })}
             />
           ))}
-        </>
-      )}
       {saveProblem !== null && <ProblemAlert problem={saveProblem} />}
       {watchFailed && (
         <ProblemAlert problem={watchProblem} action={{ label: "Try again", run: reloadStatuses }} />
@@ -113,10 +107,9 @@ function HarnessRow(props: {
   version: HarnessVersion | undefined
   onChange: (setting: HarnessSetting) => void
 }) {
-  const id = useId()
   const { name } = harnessDefinitions[props.harness]
   const installed = props.version?.installed ?? null
-  const failure = props.version && canUpgrade(props.version) ? failureOf(props.version) : null
+  const upgradable = props.version && canUpgrade(props.version) ? props.version : null
   const [draft, setDraft] = useState<string | null>(null)
   const command = draft ?? props.setting.command
 
@@ -132,39 +125,36 @@ function HarnessRow(props: {
 
   return (
     <SettingsGroup>
-      <div>
-        <SettingRow
-          controlId={id}
-          label={
-            <>
-              <AgentHarnessIcon harness={props.harness} className="size-4" />
-              {name}
-            </>
-          }
-          description={
-            <span className="flex flex-wrap gap-x-1.5">
-              <HarnessStatusLine status={props.status} />
-              {installed !== null && <span>Version {installed}</span>}
-            </span>
-          }
-        >
-          {props.version && <UpgradeButton harness={props.harness} version={props.version} />}
-          <Switch
-            id={id}
-            checked={props.setting.enabled}
-            onCheckedChange={(enabled) => props.onChange({ ...props.setting, enabled })}
-            aria-describedby={`${id}-description`}
-          />
-        </SettingRow>
-        {failure !== null && (
-          <p role="alert" className="pb-3.5 text-sm text-destructive">
-            {name} didn't upgrade: {failure}
-          </p>
-        )}
-      </div>
-      <SettingRow label="Command" controlId={`${id}-command`} wide>
+      <SettingField
+        label={
+          <>
+            <AgentHarnessIcon harness={props.harness} className="size-4" />
+            {name}
+          </>
+        }
+        description={
+          <span className="flex flex-wrap gap-x-1.5">
+            <HarnessStatusLine status={props.status} />
+            {installed !== null && <span>Version {installed}</span>}
+          </span>
+        }
+        below={
+          upgradable !== null &&
+          Predicate.isTagged(upgradable.upgrade, "Failed") && (
+            <p role="alert" className="text-sm text-destructive">
+              {name} didn't upgrade: {upgradable.upgrade.problem}
+            </p>
+          )
+        }
+      >
+        {upgradable !== null && <UpgradeButton harness={props.harness} version={upgradable} />}
+        <Switch
+          checked={props.setting.enabled}
+          onCheckedChange={(enabled) => props.onChange({ ...props.setting, enabled })}
+        />
+      </SettingField>
+      <SettingField label="Command" wide>
         <Input
-          id={`${id}-command`}
           value={command}
           spellCheck={false}
           aria-invalid={command.trim() === "" || undefined}
@@ -175,7 +165,7 @@ function HarnessRow(props: {
           }}
           className="font-mono text-xs md:text-xs"
         />
-      </SettingRow>
+      </SettingField>
     </SettingsGroup>
   )
 }
@@ -208,16 +198,11 @@ const canUpgrade = (version: HarnessVersion) =>
   isOutdated(version) ||
   (version.installed === null && Predicate.isTagged(version.upgrade, "Failed"))
 
-const failureOf = ({ upgrade }: HarnessVersion) =>
-  Predicate.isTagged(upgrade, "Failed") ? upgrade.problem : null
-
 function UpgradeButton(props: { harness: AgentHarness; version: HarnessVersion }) {
   const start = useAtomSet(upgradeHarnessAtom)
   const { latest, upgrade } = props.version
   const { name } = harnessDefinitions[props.harness]
   const upgrading = Predicate.isTagged(upgrade, "Upgrading")
-
-  if (!canUpgrade(props.version)) return null
 
   return (
     <Button

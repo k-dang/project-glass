@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react"
+import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
 import { cn } from "cn"
 import { Check } from "lucide-react"
 import { type ComponentProps, type ReactNode, useId, useState } from "react"
-import { Label } from "@/components/ui/label"
 import { ProblemAlert } from "./ProblemAlert"
 import { savesAtom } from "./savedSetting"
 import { type SettingsSectionId, settingsSections } from "./settingsSections"
@@ -75,52 +75,85 @@ export function SettingsGroup(props: {
   )
 }
 
-export function SettingRow(props: {
-  label: ReactNode
-  description?: ReactNode
-  controlId?: string
-  wide?: boolean
-  children?: ReactNode
-}) {
-  const { controlId, wide = false } = props
+interface RowProps {
+  readonly label: ReactNode
+  readonly description?: ReactNode
+  readonly wide?: boolean
+  readonly children: ReactNode
+  readonly below?: ReactNode
+}
 
+const rowLabel = "flex items-center gap-2 leading-5 font-medium break-words"
+
+const rowDescription = "text-pretty break-words text-muted-foreground"
+
+function RowLayout({ label, description, wide = false, children, below }: RowProps) {
   return (
-    <div
-      className={cn(
-        "flex gap-x-6 gap-y-2.5 py-3.5",
-        wide
-          ? "flex-col @lg:flex-row @lg:items-center @lg:justify-between"
-          : "items-center justify-between",
-      )}
-    >
-      <div className="flex min-w-0 flex-col gap-1 text-sm">
-        {controlId === undefined ? (
-          <span className="font-medium break-words">{props.label}</span>
-        ) : (
-          <Label htmlFor={controlId} className="leading-5">
-            {props.label}
-          </Label>
+    <>
+      <div
+        className={cn(
+          "flex gap-x-6 gap-y-2.5",
+          wide
+            ? "flex-col @lg:flex-row @lg:items-center @lg:justify-between"
+            : "items-center justify-between",
         )}
-        {props.description !== undefined && (
-          <div
-            id={controlId && `${controlId}-description`}
-            className="text-pretty break-words text-muted-foreground"
-          >
-            {props.description}
-          </div>
-        )}
-      </div>
-      {props.children !== undefined && (
+      >
+        <div className="flex min-w-0 flex-col gap-1 text-sm">
+          {label}
+          {description}
+        </div>
         <div
           className={cn(
             "flex items-center gap-2",
             wide ? "min-w-0 @lg:w-1/2 @lg:shrink-0 @lg:justify-end" : "shrink-0",
           )}
         >
-          {props.children}
+          {children}
         </div>
-      )}
+      </div>
+      {below}
+    </>
+  )
+}
+
+const row = "flex flex-col gap-2.5 py-3.5"
+
+export function SettingRow({
+  label,
+  description,
+  descriptionId,
+  ...layout
+}: Omit<RowProps, "below"> & { descriptionId?: string }) {
+  return (
+    <div className={row}>
+      <RowLayout
+        {...layout}
+        label={<span className={rowLabel}>{label}</span>}
+        description={
+          description !== undefined && (
+            <div id={descriptionId} className={rowDescription}>
+              {description}
+            </div>
+          )
+        }
+      />
     </div>
+  )
+}
+
+export function SettingField({ label, description, ...layout }: RowProps) {
+  return (
+    <Field className={row}>
+      <RowLayout
+        {...layout}
+        label={<FieldLabel className={cn(rowLabel, "select-none")}>{label}</FieldLabel>}
+        description={
+          description !== undefined && (
+            <FieldDescription className={rowDescription}>{description}</FieldDescription>
+          )
+        }
+      />
+    </Field>
   )
 }
 

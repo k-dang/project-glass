@@ -1,21 +1,18 @@
 import { useAtomValue } from "@effect/atom-react"
 import { Link } from "@tanstack/react-router"
+import { Struct } from "effect"
 import { Search } from "lucide-react"
 import { type ComponentType, useState } from "react"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { AgentReviewSettings, TourSettings } from "./AgentSettings"
 import { AppearanceSettings } from "./AppearanceSettings"
+import { hasEveryWord } from "./everyWord"
 import { HarnessSettings } from "./HarnessSettings"
 import { harnessOutdatedAtom } from "./harnessVersions"
 import { OutsideAgentsSettings } from "./OutsideAgentsSettings"
 import { RepositoriesSettings } from "./RepositoriesSettings"
 import { SchedulesSettings } from "./SchedulesSettings"
-import {
-  isSettingsSection,
-  settingsGroups,
-  type SettingsSectionId,
-  settingsSections,
-} from "./settingsSections"
+import { settingsGroups, type SettingsSectionId, settingsSections } from "./settingsSections"
 import { StorageSettings } from "./StorageSettings"
 
 const pages: Record<SettingsSectionId, ComponentType> = {
@@ -29,26 +26,23 @@ const pages: Record<SettingsSectionId, ComponentType> = {
   storage: StorageSettings,
 }
 
-const sectionIds = Object.keys(settingsSections).filter(isSettingsSection)
+const sectionIds = Struct.keys(settingsSections)
 
-const sectionsMatching = (query: string) => {
-  const wanted = query.trim().toLowerCase()
-
-  return sectionIds.filter((id) => {
+const sectionsMatching = (query: string) =>
+  sectionIds.filter((id) => {
     const { title, searchTerms } = settingsSections[id]
 
-    return `${title} ${searchTerms}`.toLowerCase().includes(wanted)
+    return hasEveryWord(`${title} ${searchTerms}`, query)
   })
-}
 
 export function Settings(props: { section: SettingsSectionId }) {
   const Page = pages[props.section]
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <>
       <SettingsNav />
       <Page />
-    </div>
+    </>
   )
 }
 

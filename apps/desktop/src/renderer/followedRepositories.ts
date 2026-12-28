@@ -57,11 +57,11 @@ export function useFollowedRepositories() {
       change.waiting && target === repositoryKey(repository),
     problem: settledProblem(change),
     followTyped: () => run({ target: typedTarget, save: followInput(input) }),
-    follow: (repository: FollowedRepository) =>
-      run({
-        target: repositoryKey(repository),
-        save: followInput(`${repository.owner}/${repository.repo}`),
-      }),
+    follow: (repository: FollowedRepository) => {
+      const key = repositoryKey(repository)
+
+      run({ target: key, save: followInput(key) })
+    },
     unfollow: (repository: FollowedRepository) =>
       run({
         target: repositoryKey(repository),

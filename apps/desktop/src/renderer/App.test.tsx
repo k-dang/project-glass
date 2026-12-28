@@ -256,7 +256,7 @@ it("finds a section by the settings in it", async () => {
   const { user } = mount()
   await user.click(await screen.findByRole("link", { name: "Settings" }))
   const sections = within(await screen.findByRole("navigation", { name: "Settings sections" }))
-  await user.type(screen.getByRole("textbox", { name: "Search settings" }), "Theme")
+  await user.type(screen.getByRole("textbox", { name: "Search settings" }), "dark theme")
   expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual(["Appearance"])
 
   await user.click(sections.getByRole("link", { name: "Appearance" }))

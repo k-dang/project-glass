@@ -4,27 +4,55 @@ import {
   type GitRepository,
   isLocalFolder,
   isOnGitHub,
-  type LocalCheckout,
+  LocalCheckout,
   repositoryKey,
 } from "@glass/contracts"
 import { Option } from "effect"
-import { AsyncResult } from "effect/reactivity"
-import { useId, useState } from "react"
+import { AsyncResult, Atom } from "effect/reactivity"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Backend } from "./backend"
 import { useConnection } from "./connection"
 import { repositoriesAtom, useFollowedRepositories } from "./followedRepositories"
 import { describeSource, problemOf, settledProblem } from "./problems"
+import { savingFn } from "./savedSetting"
 import {
   SettingAlert,
   SettingEmpty,
+  SettingField,
   SettingLoading,
   SettingRow,
   SettingsGroup,
   SettingsPage,
 } from "./SettingsPage"
-import { localCheckoutsAtom, repositoryName, setSetupCommandAtom } from "./threadsArea"
+import { localCheckoutsAtom, repositoryName } from "./threadsArea"
 import { WorktreesSettings } from "./WorktreesSettings"
+
+interface SetupCommandChange {
+  readonly repository: GitRepository
+  readonly command: string | null
+}
+
+const setSetupCommandAtom = localCheckoutsAtom.pipe(
+  Atom.optimisticFn({
+    reducer: (current, change: SetupCommandChange) =>
+      AsyncResult.map(current, (checkouts) =>
+        checkouts.map((checkout) =>
+          repositoryKey(checkout.repository) === repositoryKey(change.repository)
+            ? new LocalCheckout({
+                repository: checkout.repository,
+                path: checkout.path,
+                setupCommand: change.command,
+              })
+            : checkout,
+        ),
+      ),
+    fn: savingFn((change: SetupCommandChange) =>
+      Backend.use((backend) => backend.SetSetupCommand(change)),
+    ),
+  }),
+)
 
 export function RepositoriesSettings() {
   return (
@@ -147,7 +175,6 @@ export function RepositoryList() {
 type Following = ReturnType<typeof useFollowedRepositories>
 
 function FollowForm({ following }: { following: Following }) {
-  const id = useId()
   const { input, setInput, saving, savingTyped, followTyped } = following
 
   return (
@@ -158,15 +185,12 @@ function FollowForm({ following }: { following: Following }) {
       }}
     >
       <fieldset disabled={saving}>
-        <SettingRow
+        <SettingField
           label="Follow a repository"
           description="It joins your PR lists. You can still open any PR directly."
-          controlId={id}
           wide
         >
           <Input
-            id={id}
-            aria-describedby={`${id}-description`}
             placeholder="owner/repo or GitHub URL"
             value={input}
             onChange={(event) => setInput(event.target.value)}
@@ -175,7 +199,7 @@ function FollowForm({ following }: { following: Following }) {
           <Button type="submit" disabled={saving || input.trim() === ""}>
             {savingTyped ? "Following…" : "Follow"}
           </Button>
-        </SettingRow>
+        </SettingField>
       </fieldset>
     </form>
   )
@@ -197,7 +221,9 @@ function RepositoryRow(
       label={name}
       description={
         checkout === undefined ? (
-          props.checkoutsLoaded && "No Local checkout. You link one when you start a Thread."
+          props.checkoutsLoaded ? (
+            "No Local checkout. You link one when you start a Thread."
+          ) : undefined
         ) : (
           <span className="font-mono text-xs break-all">{checkout.path}</span>
         )

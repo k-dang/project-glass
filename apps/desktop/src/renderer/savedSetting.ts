@@ -17,6 +17,9 @@ export const savesAtom = Atom.make(0).pipe(Atom.keepAlive)
 export const noteSaved = (get: Atom.FnContext) =>
   Effect.sync(() => get.set(savesAtom, get(savesAtom) + 1))
 
+export const savingFn = <A, B>(save: (value: A) => Effect.Effect<B, BackendError, Backend>) =>
+  backendRuntime.fn((value: A, get) => save(value).pipe(Effect.tap(() => noteSaved(get))))
+
 export const savedSetting = <A>(read: Effect.Effect<A, BackendError, Backend>) =>
   backendRuntime.atom((get) => (get(lastChangeAtom) === null ? Effect.never : read))
 

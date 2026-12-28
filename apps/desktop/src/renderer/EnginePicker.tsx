@@ -2,6 +2,7 @@ import { AgentHarness, type EngineSettings, localPlace } from "@glass/contracts"
 import { useAtomValue } from "@effect/atom-react"
 import { Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { useId } from "react"
 import { ModelPicker } from "./ModelPicker"
 import { SettingRow } from "./SettingsPage"
 import { harnessStatusesAtom, placeKey } from "./threadsArea"
@@ -14,6 +15,7 @@ export function EnginePicker(props: {
   value: EngineSettings
   onChange: (value: EngineSettings) => void
 }) {
+  const id = useId()
   const { harness, model, effort } = props.value
   const statuses = AsyncResult.value(useAtomValue(harnessStatusesAtom(localKey)))
 
@@ -23,9 +25,10 @@ export function EnginePicker(props: {
   )
 
   return (
-    <SettingRow label={props.label} description={props.description} wide>
+    <SettingRow label={props.label} description={props.description} descriptionId={id} wide>
       <fieldset
         aria-label={props.label}
+        aria-describedby={id}
         className="flex w-fit max-w-full items-center gap-1 rounded-lg border bg-background p-1"
       >
         <ModelPicker

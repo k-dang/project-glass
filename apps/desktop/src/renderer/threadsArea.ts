@@ -14,7 +14,6 @@ import {
   emptyTranscript,
   type Issue,
   type Lead,
-  LocalCheckout,
   type MessageInput,
   type ModelChoice,
   type NewLead,
@@ -66,7 +65,6 @@ import { changeOrToast } from "./changeOrToast"
 import { problemOf } from "./problems"
 import { newThreadComposer, updateComposed, withAdded } from "./composer"
 import { showWhileSending, showWhileSendingQueued } from "./sentMessages"
-import { noteSaved } from "./savedSetting"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
@@ -296,33 +294,6 @@ export const noteEditorsAtom = Atom.family((_threadId: string) =>
 export const localCheckoutsAtom = Atom.optimistic(
   backendRuntime.atom(Backend.use((backend) => backend.ListLocalCheckouts())),
 ).pipe(Atom.keepAlive)
-
-interface SetupCommandChange {
-  readonly repository: ThreadRepository
-  readonly command: string | null
-}
-
-export const setSetupCommandAtom = localCheckoutsAtom.pipe(
-  Atom.optimisticFn({
-    reducer: (current, change: SetupCommandChange) =>
-      AsyncResult.map(current, (checkouts) =>
-        checkouts.map((checkout) =>
-          repositoryKey(checkout.repository) === repositoryKey(change.repository)
-            ? new LocalCheckout({
-                repository: checkout.repository,
-                path: checkout.path,
-                setupCommand: change.command,
-              })
-            : checkout,
-        ),
-      ),
-    fn: backendRuntime.fn((change: SetupCommandChange, get) =>
-      Backend.use((backend) => backend.SetSetupCommand(change)).pipe(
-        Effect.tap(() => noteSaved(get)),
-      ),
-    ),
-  }),
-)
 
 class PlaceRepository extends Data.Class<{
   readonly placeKey: string
