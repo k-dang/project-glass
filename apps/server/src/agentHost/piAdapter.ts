@@ -496,14 +496,16 @@ export const piAdapter = (command: string) =>
         return yield* rpc.request(piMessage("prompt", sent), PromptAccepted).pipe(
           Effect.tapError((error) => warn("pi refused a message", error)),
           Effect.matchEffect({
-            onSuccess: ({ disposition }) =>
-              Queue.offer(
-                inbox,
-                Input.Accepted({ turnId, handled: disposition === "handled" }),
-              ).pipe(Effect.as("taken" as const)),
+            onSuccess: ({ disposition }) => {
+              const handled = disposition === "handled"
+
+              return Queue.offer(inbox, Input.Accepted({ turnId, handled })).pipe(
+                Effect.as(handled ? ("notTaken" as const) : ("taken" as const)),
+              )
+            },
             onFailure: (error) =>
               refusedUnlessStopped(turnId, error, (input) => Queue.offer(inbox, input)).pipe(
-                Effect.as("refused" as const),
+                Effect.as("notTaken" as const),
               ),
           }),
         )

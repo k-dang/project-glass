@@ -21,7 +21,7 @@ export interface HarnessSession {
   readonly startTurn: (
     turnId: string,
     message: DeliveredTurn,
-  ) => Effect.Effect<"taken" | "refused", HostThreadError>
+  ) => Effect.Effect<"taken" | "notTaken", HostThreadError>
   readonly steer: (message: DeliveredMessage) => Effect.Effect<void, HostThreadError>
   readonly stopTurn: (turnId: string) => Effect.Effect<boolean>
   readonly stopBackgroundTask: (taskId: string) => Effect.Effect<void, HostThreadError>

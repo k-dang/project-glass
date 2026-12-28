@@ -400,7 +400,7 @@ it.effect("says Codex refused a Turn, and names none once it has ended", () =>
     const sending = yield* Effect.forkChild(f.session.startTurn("glass-turn", message("First")))
     const id = yield* f.request("turn/start")
     yield* f.say({ id, error: { code: -32600, message: "no" } })
-    assert.equal(yield* Fiber.join(sending), "refused")
+    assert.equal(yield* Fiber.join(sending), "notTaken")
     yield* f.ended
     assert.isNull(yield* f.session.runningTurn)
   }),

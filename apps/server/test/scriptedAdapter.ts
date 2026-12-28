@@ -471,7 +471,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         startTurn: (turnId, message) => {
           if (message.message === REFUSED_MESSAGE)
             return end(turnId, TurnFailed.make({ reason: "Refused" })).pipe(
-              Effect.as("refused" as const),
+              Effect.as("notTaken" as const),
             )
 
           return begin(

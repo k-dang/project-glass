@@ -2,7 +2,9 @@ import { SessionManager } from "@earendil-works/pi-coding-agent"
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
-import { Deferred, Effect, Fiber } from "effect"
+import { Deferred, Effect, Fiber, Predicate } from "effect"
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { vi } from "vite-plus/test"
 import { lastUserText } from "../../test/fakeModelProvider"
 import { isolatedHome, stubHome } from "../../test/harness"
@@ -197,6 +199,25 @@ it.live("a side chat beside a running pi names that Turn, and has the Turns befo
     yield* after.ending
     assert.include(heard.at(-1), "Asked 2")
     assert.deepStrictEqual(leavesOut, ["turn-2", null])
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+)
+
+it.live("a message an extension handles isn't taken by the agent, but the next one is", () =>
+  Effect.gen(function* () {
+    const home = yield* isolatedHome
+    const { open } = yield* livePi(home, { output: "Replied." })
+    const extensions = join(home, ".pi", "agent", "extensions")
+    mkdirSync(extensions, { recursive: true })
+    writeFileSync(
+      join(extensions, "status.js"),
+      `export default (pi) => pi.registerCommand("status", { handler: async () => {} })`,
+    )
+
+    const pi = yield* open()
+    assert.equal(yield* pi.send("turn-1", "/status"), "notTaken")
+    assert.isTrue(Predicate.isTagged(yield* pi.ending, "Done"))
+    assert.equal(yield* pi.send("turn-2", "Say hello"), "taken")
+    yield* pi.ending
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 )
 

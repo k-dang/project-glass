@@ -1140,7 +1140,7 @@ it.effect("names the Turn a side chat's copy left out until the side chat has ta
 
     const outcomes = [
       Effect.fail(failure),
-      Effect.succeed("refused" as const),
+      Effect.succeed("notTaken" as const),
       Effect.succeed("taken" as const),
     ]
 

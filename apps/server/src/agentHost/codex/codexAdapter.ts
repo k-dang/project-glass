@@ -383,7 +383,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
             return yield* Queue.offer(
               inbox,
               Input.Refused({ turnId, reason: "Codex didn't accept the message. Send it again." }),
-            ).pipe(Effect.as("refused" as const))
+            ).pipe(Effect.as("notTaken" as const))
 
           const begun = started.value.turn.id
 
