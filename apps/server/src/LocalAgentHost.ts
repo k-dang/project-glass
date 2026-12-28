@@ -319,13 +319,7 @@ export class LocalAgentHost extends Context.Service<
               AgentHostRpcs,
               `ws://127.0.0.1:${recorded.port}${RPC_PATH}`,
               { [HOST_TOKEN_HEADER]: recorded.token },
-              hostAlive.pipe(
-                Effect.filterOrFail(
-                  (alive) => alive,
-                  () => hostEnded,
-                ),
-                Effect.asVoid,
-              ),
+              Effect.flatMap(hostAlive, (alive) => (alive ? Effect.void : Effect.fail(hostEnded))),
             ).pipe(
               Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor),
               Scope.provide(connectionScope),

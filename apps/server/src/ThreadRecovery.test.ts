@@ -20,11 +20,12 @@ import { cutOffIn, threadsFixture, holding, lastText, settled } from "../test/th
 import { withSkippableWaits } from "../test/deadlines"
 import { hostExited, killHost, runningHost } from "../test/agentHostProcesses"
 import { eventually } from "../test/eventually"
+import { listenLocally } from "../test/ports"
 import { hostJournalShows, recordedHost } from "../test/recordedHost"
 import { LAUNCH_TOKEN } from "../test/harness"
 import { requestsOf } from "../test/needsYouWhen"
 import { until } from "../test/until"
-import { hostRecordPath } from "./agentHost/hostAddress"
+import { HOST_TOKEN_HEADER, hostRecordPath } from "./agentHost/hostAddress"
 import { openOutbox, outboxPath } from "./agentHost/outbox"
 import { AgentHostRpcs } from "./agentHost/protocol"
 import { greet } from "./hostJournal"
@@ -290,28 +291,16 @@ const impostorOn = (port: number) =>
         )
     }
 
-    yield* Effect.acquireRelease(
-      eventually(
-        Effect.callback<ReturnType<typeof createServer>, Error>((resume) => {
-          const server = createServer((request, response) => {
-            watchFor(request.headers[HOST_TOKEN_HEADER])
-            response.end("ok")
-          })
+    const server = createServer((request, response) => {
+      watchFor(request.headers[HOST_TOKEN_HEADER])
+      response.end("ok")
+    })
 
-          server.on("upgrade", (request, socket) => {
-            watchFor(request.headers[HOST_TOKEN_HEADER])
-            socket.destroy()
-          })
-          server.once("error", (error) => resume(Effect.fail(error)))
-          server.listen(port, "127.0.0.1", () => resume(Effect.succeed(server)))
-        }),
-      ),
-      (server) =>
-        Effect.sync(() => {
-          server.close()
-          server.closeAllConnections()
-        }),
-    )
+    server.on("upgrade", (request, socket) => {
+      watchFor(request.headers[HOST_TOKEN_HEADER])
+      socket.destroy()
+    })
+    yield* eventually(listenLocally(server, port))
 
     return {
       learnsNothingFrom: <A, E, R>(effect: Effect.Effect<A, E, R>) =>

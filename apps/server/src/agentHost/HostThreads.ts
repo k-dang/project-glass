@@ -130,27 +130,17 @@ export class HostThreads extends Context.Service<
 
       const freshCommands = yield* cachedFreshCommands(written)
 
-      // WARNING: the branch controls these paths, and a write follows a link out of the folder. On Windows even an exclusive create follows one whose target is missing.
-      const refuseLink = (folder: string, path: string) =>
-        fs.readLink(join(folder, path)).pipe(
-          Effect.isSuccess,
-          Effect.flatMap((isLink) =>
-            isLink
-              ? Effect.fail(
-                  new HostThreadError({
-                    message: `${path} in the Thread's folder is a link, and Glass doesn't write through links. Delete it there, then try again.`,
-                  }),
-                )
-              : Effect.void,
-          ),
-        )
-
       const keepPicturesOutOfGit = (folder: string) =>
         Effect.gen(function* () {
           const ignore = `${PICTURES}/.gitignore`
 
-          yield* refuseLink(folder, PICTURES)
-          yield* refuseLink(folder, ignore)
+          // WARNING: the branch controls these paths, and a write follows a link out of the folder. On Windows even an exclusive create follows one whose target is missing.
+          for (const path of [PICTURES, ignore])
+            if (yield* fs.readLink(join(folder, path)).pipe(Effect.isSuccess))
+              yield* new HostThreadError({
+                message: `${path} in the Thread's folder is a link, and Glass doesn't write through links. Delete it there, then try again.`,
+              })
+
           yield* fs.makeDirectory(join(folder, PICTURES), { recursive: true })
           yield* fs.writeFileString(join(folder, ignore), "*\n")
         }).pipe(
