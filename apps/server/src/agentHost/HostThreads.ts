@@ -134,7 +134,6 @@ export class HostThreads extends Context.Service<
         Effect.gen(function* () {
           const ignore = `${PICTURES}/.gitignore`
 
-          // WARNING: the branch controls these paths, and a write follows a link out of the folder. On Windows even an exclusive create follows one whose target is missing.
           for (const path of [PICTURES, ignore])
             if (yield* fs.readLink(join(folder, path)).pipe(Effect.isSuccess))
               yield* new HostThreadError({

@@ -74,7 +74,6 @@ export const discardWorktree = (
 const withForwardSlashes = (folder: string) =>
   process.platform === "win32" ? folder.replaceAll("\\", "/") : folder
 
-// WARNING: Not `git worktree prune`: that also unregisters every worktree on a drive that isn't there.
 export const unregisterWorktree = (git: Git["Service"], path: string, folder: string) =>
   checkoutLock.exclusive(
     path,

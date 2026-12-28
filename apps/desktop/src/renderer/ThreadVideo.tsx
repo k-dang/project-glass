@@ -89,7 +89,6 @@ function Player(props: VideoProps & { source: string }) {
     <video
       ref={video}
       aria-label={fileName(path)}
-      // WARNING: Chromium replays a video it already loaded from the same address, even after the file changed.
       src={`${props.source}&as-of=${load.at}#t=${load.from}`}
       controls
       controlsList="nodownload"
