@@ -53,7 +53,11 @@ export class Git extends Context.Service<
         const { stdout, stderr, code } = yield* Effect.scoped(
           Effect.gen(function* () {
             const child = yield* spawner.spawn(
-              launchCommand("git", args, { ...options, stdin: "ignore" }),
+              launchCommand("git", args, {
+                ...options,
+                env: { ...options.env, LC_ALL: "C" },
+                stdin: "ignore",
+              }),
             )
 
             const [out, err, exit] = yield* Effect.all(
@@ -92,15 +96,10 @@ export class Git extends Context.Service<
   )
 }
 
-// WARNING: Glass recognizes only English errors from git, so run a command whose error it reads with these.
-export const englishErrors = { LC_ALL: "C" }
-
 export const withoutFetching = { GIT_NO_LAZY_FETCH: "1" }
 
 export const topLevelOf = (git: Git["Service"], path: string) =>
-  git
-    .run(path, ["rev-parse", "--show-toplevel"], englishErrors)
-    .pipe(Effect.map((printed) => resolve(printed)))
+  git.run(path, ["rev-parse", "--show-toplevel"]).pipe(Effect.map((printed) => resolve(printed)))
 
 export const isOutsideGit = ({ stderr }: GitFailed) => /not a git repository \(or any/.test(stderr)
 

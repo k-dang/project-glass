@@ -1,6 +1,6 @@
 import { ThreadError } from "@glass/contracts"
 import { Effect } from "effect"
-import { englishErrors, type Git, type GitFailed } from "./git"
+import type { Git, GitFailed } from "./git"
 import { WriteLock } from "./writeLock"
 import { warn } from "./diagnosticLog"
 
@@ -78,11 +78,7 @@ export const unregisterWorktree = (git: Git["Service"], path: string, folder: st
   checkoutLock.exclusive(
     path,
     git
-      .run(
-        path,
-        ["worktree", "remove", "--force", "--force", withForwardSlashes(folder)],
-        englishErrors,
-      )
+      .run(path, ["worktree", "remove", "--force", "--force", withForwardSlashes(folder)])
       .pipe(Effect.catchIf(isUnregistered, () => Effect.void)),
   )
 
