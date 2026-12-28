@@ -26,7 +26,15 @@ import { findToast } from "../../test/toast"
 import { gitIn } from "../../../server/test/desktopTests"
 import { placeKey } from "./threadsArea"
 import { standingOf, turnEvents, thread, threadFields } from "../../test/thread"
-import { choice, modelOf, modelOption, mount, pixel, usableHarnesses } from "../../test/threadApp"
+import {
+  choice,
+  modelOf,
+  modelOption,
+  mount,
+  pastePixel,
+  pixel,
+  usableHarnesses,
+} from "../../test/threadApp"
 import { eventually } from "../../test/eventually"
 import {
   type Handlers,
@@ -679,13 +687,7 @@ it("keeps local branch, harness, model, effort, and unsent work when exploring a
     within(newThreadDraft()).getByRole("textbox", { name: "Message" }),
     "Keep my choices",
   )
-  const clipboard = new DataTransfer()
-  clipboard.items.add(
-    new File([Uint8Array.from(atob(pixel.data), (c) => c.charCodeAt(0))], "pixel.png", {
-      type: "image/png",
-    }),
-  )
-  await user.paste(clipboard)
+  await pastePixel(user)
   await within(await findDraft()).findByRole("img", { name: "Attachment 1" })
 
   await select("Where the Thread runs", "Fake Sandboxes")
