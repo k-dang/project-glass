@@ -14,6 +14,7 @@ import {
   type RequestPart,
   type SentMessage,
   sentOf,
+  type ThreadPlace,
   type Turn,
 } from "@glass/contracts"
 import { cn } from "cn"
@@ -423,6 +424,7 @@ function Composer(props: { thread: Thread; dock: ReactNode; beam: boolean }) {
       }
       beam={props.beam}
       problem={settledProblem(changed) ?? settledProblem(modeChanged)}
+      place={thread.place}
       pickers={
         <>
           <ModelPicker
@@ -453,6 +455,7 @@ export function ThreadComposer(props: {
   textOnly?: boolean
   problem?: Problem | null
   pickers?: ReactNode
+  place: ThreadPlace
   suggestions?: ReadonlyArray<ComposerSuggestion>
   feedback?: FeedbackNotesStore
   beam?: boolean
@@ -503,6 +506,7 @@ function ThreadComposerView(props: {
   textOnly?: boolean
   problem?: Problem | null
   pickers?: ReactNode
+  place: ThreadPlace
   suggestions?: ReadonlyArray<ComposerSuggestion>
   feedback?: FeedbackNotesStore
   beam?: boolean
@@ -599,6 +603,7 @@ function ThreadComposerView(props: {
         notice={waiting !== undefined && <WaitingNotice waiting={waiting} />}
         commands={commands}
         fileSource={atoms.fileSource}
+        place={props.place}
         pickers={props.pickers}
         suggestions={props.suggestions ?? []}
       />

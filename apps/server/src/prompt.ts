@@ -9,6 +9,7 @@ import {
   referenceText,
   type LineNote,
   type PageNote,
+  mentionsIn,
   plainMessage,
   pointedAt,
   type Quote,
@@ -26,12 +27,14 @@ import {
   type UpdatedSubscription,
 } from "@glass/contracts"
 import { DateTime, Match, Predicate, Schema } from "effect"
+import { textWithGivenBack } from "./cutOffTurns"
 import { localTime } from "./localTime"
 import { activityOf } from "./turnActivity"
 
 const blockTags = [
   "glass_to_dos",
   "to_do",
+  "glass_models",
   "glass_context",
   "glass_quotes",
   "quote",
@@ -63,6 +66,9 @@ const opening = (tag: BlockTag, attributes = "") =>
   `<${tag}${attributes === "" ? "" : ` ${attributes}`}>`
 
 const closing = (tag: BlockTag) => `</${tag}>`
+
+export const block = (tag: BlockTag, lines: ReadonlyArray<string>) =>
+  [opening(tag), ...lines, closing(tag)].join("\n")
 
 const attribute = (text: string) => withoutBlockTags(text).replaceAll('"', "&quot;")
 
@@ -394,6 +400,14 @@ const quoteEntry =
       closing("quote"),
     ].join("\n")
 
+const modelsBlock = block("glass_models", [
+  "The user mentioned models by harness and model id. A mention alone asks for nothing: their message says what they want from each model, if anything. When they want one to do work, don't do that work yourself: create a Thread for it with Glass's create_thread tool, using that harness and model id, unless your instructions have you pass such work on. For more work on the same piece, message that Thread instead of creating another.",
+  "Each Thread sees only the message you write it, so in that message:",
+  "- Give it only its own part of the work, and quote the user's words for that part exactly.",
+  "- Add the files, decisions and images it needs from this conversation.",
+  "- When another Thread will build on or review its changes, ask it to commit them and reply with the branch and commit. If either Thread works in a Sandbox, ask it to push the branch too, as each Sandbox has its own clone. Name the branch and commit to the next Thread.",
+])
+
 export const Prompt = Schema.Struct({
   written: Schema.String,
   blocks: Schema.Array(Schema.String),
@@ -405,9 +419,6 @@ export const asWritten = (written: string): Prompt => ({ written, blocks: [] })
 
 export const promptText = ({ written, blocks }: Prompt) =>
   [...(written === "" ? [] : [written]), ...blocks].join("\n\n")
-
-export const block = (tag: BlockTag, lines: ReadonlyArray<string>) =>
-  [opening(tag), ...lines, closing(tag)].join("\n")
 
 export interface LeadMandate {
   readonly name: string
@@ -498,6 +509,10 @@ export const prompt = (
   const { marked, quotes } = quotesMarked(message)
   const fromAgent = isFromAgent(context)
 
+  const mentionsModel = mentionsIn(textWithGivenBack({ message, context })).some(
+    ({ kind }) => kind === "model",
+  )
+
   const blocks = [
     fromAgent && marked !== "" ? withoutBlockTags(marked) : null,
     context === null ? null : contextBlock(context),
@@ -520,6 +535,7 @@ export const prompt = (
           }`,
           ...toDos.map(entry),
         ]),
+    mentionsModel ? modelsBlock : null,
     mandate === null ? null : mandateBlock(mandate),
     leftOut === null ? null : leftOutBlock(leftOut),
     failedSetup === null ? null : setupBlock(failedSetup),

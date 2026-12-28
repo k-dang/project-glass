@@ -25,6 +25,18 @@ it("reads back a mentioned file's path, whatever characters it holds", () => {
   assert.deepStrictEqual(mentionsIn(`See ${fileMention(path)}`), [{ kind: "file", path }])
 })
 
+it("reads back a mentioned model, whatever characters its id holds", () => {
+  const model = {
+    kind: "model" as const,
+    harness: "pi" as const,
+    id: "openai/gpt-6 (fast)[1m]",
+    name: "GPT-6",
+  }
+
+  assert.deepStrictEqual(mentionsIn(`Ask ${mentionLink(model)}`), [model])
+  assert.deepStrictEqual(mentionsIn("[GPT](glass://model/unknown/gpt)"), [])
+})
+
 const quote = {
   kind: "quote" as const,
   threadId: "thread-1",

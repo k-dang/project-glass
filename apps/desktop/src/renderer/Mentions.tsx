@@ -1,21 +1,31 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import {
+  AgentHarness,
+  harnessDefinitions,
+  type HarnessStatuses,
   mapMentions,
   type Mention,
   mentionLink,
   quoteInWords,
   replaceMentions,
+  type ThreadPlace,
 } from "@glass/contracts"
-import { Option } from "effect"
+import { Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { FileText, ListTodo } from "lucide-react"
+import { cn } from "cn"
 import { Fragment, useContext, useState } from "react"
 import { CHIP, insertChip } from "./composerDocument"
 import { type PickerSource } from "./composerPicker"
-import { fileName, folderOf } from "./fileName"
-import { MentionChip, mentionLabel } from "./MentionChip"
+import { folderOf } from "./fileName"
+import { MentionChip, MentionIcon, mentionLabel } from "./MentionChip"
 import { QuoteChip } from "./QuoteChip"
-import { type FileSource, mentionFilesAtom, unlistedFiles } from "./threadsArea"
+import {
+  type FileSource,
+  harnessStatusesAtom,
+  mentionFilesAtom,
+  placeKey,
+  unlistedFiles,
+} from "./threadsArea"
 import { openToDosAtom } from "./toDoList"
 
 export const readableText = (message: string) => replaceMentions(message, mentionLabel)
@@ -24,7 +34,7 @@ export const copiedText = (message: string) =>
   replaceMentions(message, (mentioned) => {
     if (mentioned.kind === "quote") return quoteInWords(mentioned)
 
-    return mentioned.kind === "toDo" ? mentioned.title : mentioned.path
+    return mentioned.kind === "file" ? mentioned.path : mentionLabel(mentioned)
   })
 
 export function MessageText(props: { text: string }) {
@@ -39,25 +49,64 @@ export function MessageText(props: { text: string }) {
   })
 }
 
-const mentionContent = (mentioned: Mention) =>
-  mentioned.kind === "toDo" ? (
+const mentionDetail = (mentioned: Mention) => {
+  if (mentioned.kind === "file") return folderOf(mentioned.path)
+
+  return mentioned.kind === "model" ? harnessDefinitions[mentioned.harness].name : null
+}
+
+const mentionContent = (mentioned: Mention) => {
+  const isFile = mentioned.kind === "file"
+  const detail = mentionDetail(mentioned)
+
+  return (
     <>
-      <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="truncate">{mentioned.title}</span>
-    </>
-  ) : (
-    <>
-      <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="shrink-0">{fileName(mentioned.path)}</span>
-      <span className="truncate text-muted-foreground">{folderOf(mentioned.path)}</span>
+      <MentionIcon
+        mentioned={mentioned}
+        className={cn("size-4", mentioned.kind !== "model" && "text-muted-foreground")}
+      />
+      <span className={isFile ? "shrink-0" : "truncate"}>{mentionLabel(mentioned)}</span>
+      {detail !== null && (
+        <span className={cn("text-muted-foreground", isFile ? "truncate" : "shrink-0")}>
+          {detail}
+        </span>
+      )}
     </>
   )
+}
+
+const MODELS_PER_HARNESS = 2
+
+const matchingModels = (statuses: HarnessStatuses, typed: string): ReadonlyArray<Mention> =>
+  AgentHarness.literals.flatMap((harness) => {
+    const status = statuses[harness]
+
+    if (!Predicate.isTagged(status, "Usable")) return []
+
+    const { defaultModel, models } = status.models
+
+    const offered =
+      defaultModel === null || models.some(({ name }) => name === defaultModel.name)
+        ? models
+        : [defaultModel, ...models]
+
+    return offered
+      .filter(({ id, name }) => `${name}\n${id}`.toLowerCase().includes(typed))
+      .slice(0, MODELS_PER_HARNESS)
+      .map(({ id, name }): Mention => ({ kind: "model", harness, id, name }))
+  })
 
 export function useMentionSource(
   enabled: boolean,
   source: FileSource | undefined,
+  place: ThreadPlace,
 ): PickerSource | null {
   const openToDos = Option.getOrElse(AsyncResult.value(useAtomValue(openToDosAtom)), () => [])
+
+  const harnesses = Option.getOrElse(
+    AsyncResult.value(useAtomValue(harnessStatusesAtom(placeKey(place)))),
+    (): HarnessStatuses => ({}),
+  )
 
   const registry = useContext(RegistryContext)
   const [subscribedQuery, setQuery] = useState<string | null>(null)
@@ -83,6 +132,8 @@ export function useMentionSource(
           const mentioned = openToDos
             .filter(({ title }) => title.toLowerCase().includes(typed))
             .map(({ id, title }): Mention => ({ kind: "toDo", id, title }))
+
+          if (typed !== "") mentioned.push(...matchingModels(harnesses, typed))
 
           for (const path of filesFor(typed) ?? []) mentioned.push({ kind: "file", path })
 

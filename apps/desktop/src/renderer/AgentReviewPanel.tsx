@@ -5,6 +5,7 @@ import {
   type SuggestedDraft,
   splitOpening,
   acceptedSuggestedDraftOf,
+  localPlace,
   type ToolCallPart,
 } from "@glass/contracts"
 import { cn } from "cn"
@@ -220,6 +221,7 @@ function ReviewThread(props: {
             label="Follow up"
             idlePlaceholder="Ask about the review, or have it draft comments"
             textOnly
+            place={localPlace}
             suggestions={followUpSuggestions}
           />
         )}

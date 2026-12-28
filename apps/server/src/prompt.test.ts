@@ -106,6 +106,33 @@ it("names a mentioned file by its path", () => {
   )
 })
 
+const opus = mentionLink({
+  kind: "model",
+  harness: "claude-code",
+  id: "claude-opus-5-6",
+  name: "Opus 5.6",
+})
+
+it("names a mentioned model by harness and id, and says once how to hand it work", () => {
+  const text = prompt(`Get ${opus} to review, then ${opus} to fix`, [])
+
+  assert.include(
+    text,
+    "Get Opus 5.6 (harness: claude-code, model: claude-opus-5-6) to review, then Opus 5.6 (",
+  )
+  assert.equal(text.match(/<glass_models>/g)?.length, 1)
+  assert.notInclude(prompt("Get Opus to review", []), "glass_models")
+})
+
+it("says how to hand a model work again when it gives back a message that mentions one", () => {
+  const context = Update.make({
+    subscriptions: [],
+    cutOff: { inARow: 1, messages: [{ text: `Get ${opus} to review`, sender: null }] },
+  })
+
+  assert.include(prompt("", [], { context }), "<glass_models>")
+})
+
 const quote = (fields: Partial<Quote>) =>
   mentionLink({
     kind: "quote",
