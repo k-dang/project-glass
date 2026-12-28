@@ -22,6 +22,9 @@ const callerUnchecked = failedToolCall(
   "Glass couldn't check which Thread is calling, so it didn't run the tool. Try again.",
 )
 
+const errorOf = ({ content }: McpSchema.CallToolResult) =>
+  content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
+
 type Registration = Parameters<McpServer.McpServer["Service"]["addTool"]>[0]
 
 type ThreadTools = ReadonlyMap<string, Registration>
@@ -128,7 +131,11 @@ export class GlassToolRelay extends Context.Service<
               ),
             )
 
-            yield* annotateUnit({ tool_failed: result.isError === true })
+            yield* annotateUnit(
+              result.isError === true
+                ? { tool_failed: true, tool_error: errorOf(result) }
+                : { tool_failed: false },
+            )
 
             return result
           }).pipe(withUnit("GlassToolRelay.answer", { tool: call.name, caller_id: call.threadId })),

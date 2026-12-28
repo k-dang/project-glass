@@ -61,7 +61,7 @@ else { ${upgrade} }
           refreshHarness: (harness) => Effect.sync(() => void refreshed.push(harness)),
         }),
       ),
-      Layer.provide(testConfig({ GLASS_TOKEN: "token", GLASS_HOME: glassHome })),
+      Layer.provide(testConfig({ GLASS_TOKEN: "unused", GLASS_HOME: glassHome })),
       Layer.provide(NodeServices.layer),
       Layer.provide(Layer.succeed(FetchHttpClient.Fetch, releaseServer)),
     ),
