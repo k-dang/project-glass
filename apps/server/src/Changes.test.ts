@@ -270,6 +270,20 @@ it.effect("reads a folder's branch, its head, and whether it changed anything si
   }).pipe(Effect.provide(ChangesLive)),
 )
 
+it.effect("counts a new file as uncommitted even when git's config hides new files", () =>
+  Effect.gen(function* () {
+    const folder = yield* temporaryFolder
+    const changes = yield* Changes
+    gitIn(folder, "init", "--quiet", "--initial-branch=main")
+    gitIn(folder, "config", "status.showUntrackedFiles", "no")
+    assert.isFalse(yield* changes.uncommitted(folder))
+
+    writeFileSync(join(folder, "draft.md"), "draft\n")
+
+    assert.isTrue(yield* changes.uncommitted(folder))
+  }).pipe(Effect.provide(ChangesLive)),
+)
+
 it.effect("lists each branch a worktree had checked out, but not the main checkout's", () =>
   Effect.gen(function* () {
     const folder = yield* temporaryFolder

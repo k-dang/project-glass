@@ -55,6 +55,13 @@ export class DriveUnreachable extends Data.TaggedError("DriveUnreachable")<{
   readonly cause: unknown
 }> {}
 
+export class FolderInUse extends Data.TaggedError("FolderInUse")<{
+  readonly cause: unknown
+}> {}
+
+const isBusy = ({ cause }: Cause.UnknownError) =>
+  Predicate.hasProperty(cause, "code") && cause.code === "EBUSY"
+
 export const requireDrive = (fs: FileSystem.FileSystem, path: string) => {
   const { root } = parse(path)
 
@@ -96,7 +103,13 @@ export const folderRemover = Effect.gen(function* () {
         schedule: Schedule.spaced("100 millis"),
         times: 20,
       }),
-      Effect.catch(() => deleteFolder(folder)),
+      Effect.catch(() =>
+        deleteFolder(folder).pipe(
+          Effect.mapError((failure) =>
+            isBusy(failure) ? new FolderInUse({ cause: failure.cause }) : failure,
+          ),
+        ),
+      ),
     )
 
     yield* deleteInBackground([removed])

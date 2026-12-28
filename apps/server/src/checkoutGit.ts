@@ -1,6 +1,8 @@
 import { ThreadError } from "@glass/contracts"
-import { Effect } from "effect"
-import type { Git, GitFailed } from "./git"
+import { Effect, Option } from "effect"
+import { realpath } from "node:fs/promises"
+import { basename, dirname, join, relative } from "node:path"
+import { type Git, type GitFailed, previousBranchOf } from "./git"
 import { WriteLock } from "./writeLock"
 import { warn } from "./diagnosticLog"
 
@@ -68,6 +70,70 @@ export const discardWorktree = (
     git
       .run(path, ["worktree", "remove", "--force", folder])
       .pipe(Effect.andThen(git.run(path, ["update-ref", "-d", `refs/heads/${branch}`]))),
+  )
+
+const detachedCommitIn = (worktrees: string, folder: string) => {
+  const [, head = "", state] =
+    worktrees
+      .split("\0\0")
+      .map((worktree) => worktree.split("\0"))
+      .find(([path = ""]) => relative(path.replace(/^worktree /, ""), folder) === "") ?? []
+
+  return state === "detached" ? head.replace(/^HEAD /, "") : undefined
+}
+
+const registeredPathOf = (folder: string) =>
+  Effect.tryPromise(() => realpath(dirname(folder))).pipe(
+    Effect.map((parent) => join(parent, basename(folder))),
+    Effect.orElseSucceed(() => folder),
+  )
+
+export const keepDetachedCommit = (
+  git: Git["Service"],
+  path: string,
+  folder: string,
+  branch: string | null,
+) =>
+  checkoutLock.exclusive(
+    path,
+    Effect.gen(function* () {
+      const commit = detachedCommitIn(
+        yield* git.run(path, ["worktree", "list", "--porcelain", "-z"]),
+        yield* registeredPathOf(folder),
+      )
+
+      if (commit === undefined) return
+
+      const unheld = yield* git.run(path, [
+        "rev-list",
+        "--max-count=1",
+        "--ignore-missing",
+        commit,
+        "--not",
+        "--branches",
+        "--remotes",
+        "--tags",
+      ])
+
+      if (unheld === "") return
+
+      const from =
+        branch ?? Option.getOrElse(yield* previousBranchOf(git, folder), () => basename(folder))
+
+      const name = `${from}-detached`
+
+      const taken = (yield* git.run(path, [
+        "for-each-ref",
+        "--format=%(refname:strip=2)",
+        `refs/heads/${name}*`,
+      ])).split("\n")
+
+      let free = name
+
+      for (let number = 2; taken.includes(free); number++) free = `${name}-${number}`
+
+      yield* git.run(path, ["branch", "--no-track", free, commit])
+    }),
   )
 
 // WARNING: Once the folders above a worktree are gone too, git on Windows finds it only by the path it saved, which has forward slashes.

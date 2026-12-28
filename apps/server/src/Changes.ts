@@ -299,10 +299,17 @@ export class Changes extends Context.Service<
             )
           }).pipe(failed),
         uncommitted: (folder) =>
-          git.run(folder, ["--no-optional-locks", "status", "--porcelain"]).pipe(
-            Effect.map((status) => status !== ""),
-            failed,
-          ),
+          git
+            .run(folder, [
+              "--no-optional-locks",
+              "status",
+              "--porcelain",
+              "--untracked-files=normal",
+            ])
+            .pipe(
+              Effect.map((status) => status !== ""),
+              failed,
+            ),
         branch: currentBranch,
         readBranch: (folder, baseRef) =>
           Effect.all(

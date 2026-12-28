@@ -69,7 +69,11 @@ const syntheticGit = Layer.mock(Git)({
       if (command === "config" && action === "--get-regexp")
         return `remote.origin.url https://github.com/${repository.owner}/${repository.repo}.git`
 
-      if (command === "fetch" || (command === "worktree" && action === "remove")) return ""
+      if (
+        command === "fetch" ||
+        (command === "worktree" && (action === "remove" || action === "list"))
+      )
+        return ""
 
       if (command === "worktree" && action === "add") {
         const [, , tracking, create, branch, folder, ref] = args
