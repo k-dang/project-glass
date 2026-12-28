@@ -79,6 +79,7 @@ import {
   type SidebarRow,
   type StartingThread,
   startingThreadsAtom,
+  noThreads,
   toggledGroupsAtom,
   threadsListFoldsAtom,
   threadStandingsAtom,
@@ -91,7 +92,7 @@ import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { ThreadPullRequestBadge, useThreadPullRequests } from "./ThreadPullRequest"
 import { Age } from "./age"
-import { SettledRemovalDialog, settledRemovalAtom } from "./SettledRemoval"
+import { SettledRemovalDialog, RemoveThreadsItem, settledRemovalAtom } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
 import { EditableThreadName, ThreadMenu, ThreadMenuTrigger, useIsRenaming } from "./ThreadMenu"
 import { fadeIn } from "./fadeIn"
@@ -101,6 +102,9 @@ import {
   useRevealOpenThread,
   isThreadRow,
   useThreadWindow,
+  leadKind,
+  sidebarKind,
+  startedKind,
   type ThreadPosition,
 } from "./threadSidebar"
 import { useShift } from "./useShift"
@@ -483,8 +487,8 @@ function ThreadRows(props: {
   leads: ReadonlyMap<string, LeadThread>
 }) {
   const { section } = props
-  const shownMembers = useShownMembers(section, props.rows)
-  const { list, rows } = useThreadWindow(props.rows, "ordinary", shownMembers)
+  const openGroups = useOpenGroups(section, props.rows)
+  const { list, rows } = useThreadWindow(props.rows, sidebarKind, openGroups)
 
   return (
     <ul ref={list} className="flex flex-col gap-0.5">
@@ -504,7 +508,7 @@ function ThreadRows(props: {
             key={row.id}
             section={section}
             group={row}
-            visible={shownMembers.get(row.id) ?? row.members}
+            open={openGroups.has(row.id)}
           />
         ),
       )}
@@ -774,7 +778,7 @@ function LeadRows(props: {
     [startedByLead, folded],
   )
 
-  const leadWindow = useThreadWindow(leads, "lead", expanded)
+  const leadWindow = useThreadWindow(leads, leadKind, expanded)
 
   return (
     <ul ref={leadWindow.list} className="flex flex-col gap-0.5">
@@ -798,7 +802,7 @@ function LeadRow(
 ) {
   const { lead, started } = props
   const arrival = useArrival<HTMLLIElement>(true, lead.id)
-  const children = useThreadWindow(started, "started")
+  const children = useThreadWindow(started, startedKind)
   const [folded, setFolded] = useAtom(foldedLeadsAtom)
   const open = !folded.has(lead.id)
   const renaming = useIsRenaming(lead.id)
@@ -918,18 +922,16 @@ const groupKey = (section: ThreadSection, id: string) =>
 const isGroupOpen = (section: ThreadSection, id: string, toggled: ReadonlySet<string>) =>
   toggled.has(groupKey(section, id)) === (section === "settled")
 
-const noThreads: ReadonlyArray<Thread> = []
-
-const useShownMembers = (section: ThreadSection, rows: ReadonlyArray<SidebarRow>) => {
+const useOpenGroups = (section: ThreadSection, rows: ReadonlyArray<SidebarRow>) => {
   const toggled = useAtomValue(toggledGroupsAtom)
 
   return useMemo(
     () =>
       new Map(
         rows.flatMap((row) =>
-          isThreadRow(row)
-            ? []
-            : [[row.id, isGroupOpen(section, row.id, toggled) ? row.members : noThreads] as const],
+          !isThreadRow(row) && isGroupOpen(section, row.id, toggled)
+            ? [[row.id, row.members] as const]
+            : [],
         ),
       ),
     [section, rows, toggled],
@@ -940,25 +942,26 @@ function GroupRow(
   props: ThreadPosition & {
     section: ThreadSection
     group: GroupedThreads
-    visible: ReadonlyArray<Thread>
+    open: boolean
   },
 ) {
-  const { section, group, visible } = props
+  const { section, group, open } = props
   const settled = section === "settled"
   const { id, name, members } = group
   const registry = useContext(RegistryContext)
   const askGroup = useAtomSet(threadGroupDialogAtom)
-  const [removal, setRemoval] = useAtom(settledRemovalAtom)
-  const [toggled, setToggled] = useAtom(toggledGroupsAtom)
-  const open = isGroupOpen(section, id, toggled)
+  const setToggled = useAtomSet(toggledGroupsAtom)
   const openId = useParams({ strict: false }).threadId
   const hidesOpenThread = !open && members.some((member) => member.id === openId)
-  const { list, rows } = useThreadWindow(visible, "started")
-  const pullRequestsOf = useAtomValue(pullRequestsOfThreadAtom)
+  const { list, rows } = useThreadWindow(open ? members : noThreads, startedKind)
 
-  const pullRequests = new Set(
-    members.flatMap((member) => pullRequestsOf(member.id).map(({ ref }) => referenceKey(ref))),
-  ).size
+  const pullRequests = useAtomValue(
+    pullRequestsOfThreadAtom,
+    (pullRequestsOf) =>
+      new Set(
+        members.flatMap((member) => pullRequestsOf(member.id).map(({ ref }) => referenceKey(ref))),
+      ).size,
+  )
 
   const look = useAtomValue(standingsAtom, (standingOf) =>
     open ? null : mostUrgent(members.map((member) => markerOf(standingOf(member.id)))),
@@ -978,14 +981,16 @@ function GroupRow(
     })
 
   return (
-    <li {...rowAttributes(props, id)} data-shift-key={`${section}:group:${id}`}>
+    <Collapsible
+      open={open}
+      onOpenChange={toggle}
+      render={<li {...rowAttributes(props, id)} />}
+      data-shift-key={`${section}:group:${id}`}
+    >
       <Menu>
         <MenuContextTrigger render={<div className="group/row relative" />}>
-          <Button
-            variant="bare"
-            aria-expanded={open}
+          <CollapsibleTrigger
             aria-current={hidesOpenThread || undefined}
-            onClick={toggle}
             className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 text-left text-sm font-semibold outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-accent"
           >
             <ChevronRight
@@ -1021,7 +1026,7 @@ function GroupRow(
                 </>
               )}
             </span>
-          </Button>
+          </CollapsibleTrigger>
           <MenuTrigger
             render={
               <Button
@@ -1055,25 +1060,19 @@ function GroupRow(
             )}
             {settled ? "Bring back group" : "Settle group"}
           </MenuItem>
-          <MenuItem value="ungroup" onSelect={() => void ungroupThreads(registry, id)}>
+          <MenuItem value="ungroup" onSelect={() => void ungroupThreads(registry, group)}>
             <FolderMinus aria-hidden className="size-4" />
             Ungroup Threads
           </MenuItem>
-          {settled && (
-            <MenuItem
-              value="remove"
-              destructive
-              disabled={removal === "removing"}
-              onSelect={() => setRemoval({ threads: members })}
-            >
-              <Trash2 aria-hidden className="size-4" />
-              {members.length === 1 ? "Remove Thread" : `Remove ${members.length} Threads`}
-            </MenuItem>
-          )}
+          {settled && <RemoveThreadsItem threads={members} />}
         </MenuContent>
       </Menu>
-      {visible.length > 0 && (
-        <ul ref={list} aria-label={`Threads in ${name}`} className="flex flex-col gap-0.5 pt-0.5">
+      {open && (
+        <CollapsibleContent
+          render={<ul ref={list} />}
+          aria-label={`Threads in ${name}`}
+          className="flex flex-col gap-0.5 pt-0.5"
+        >
           {rows.map(({ thread, ...position }) => (
             <StartedRow
               {...position}
@@ -1084,9 +1083,9 @@ function GroupRow(
               showsRepository={showsRepository}
             />
           ))}
-        </ul>
+        </CollapsibleContent>
       )}
-    </li>
+    </Collapsible>
   )
 }
 

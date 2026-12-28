@@ -8,7 +8,7 @@ import {
   type Thread,
 } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
-import { Match, Option, Predicate } from "effect"
+import { Match, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   FileDiff,
@@ -51,7 +51,13 @@ import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
 import { type PaneChoice, PanePicker } from "./PanePicker"
 import { PreloadPullRequest } from "./preloadPullRequest"
-import { pendingChanges, threadChangesAtom, ThreadChangesKey, threadsAtom } from "./threadsArea"
+import {
+  pendingChanges,
+  threadChangesAtom,
+  ThreadChangesKey,
+  threadsAtom,
+  listedThreads,
+} from "./threadsArea"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom } from "./thread"
 import { SideChatPane, WaitingSideChats } from "./SideChatPane"
 import { closeSideChat, openSideChat, sideChatsAtom, waitsOnUser } from "./sideChats"
@@ -89,7 +95,7 @@ function useKeptThreads(shown: string | null, listed: ReadonlyArray<Thread>) {
 
 export function ThreadViews(props: { threadId: string | null }) {
   const threads = useAtomValue(threadsAtom)
-  const listed = Option.getOrElse(AsyncResult.value(threads), () => [])
+  const listed = listedThreads(threads)
   const linked = listed.find(({ id }) => id === props.threadId)
   const threadId = linked?.sideChat?.of ?? props.threadId
   const linkedSideChat = linked?.sideChat ? linked.id : null

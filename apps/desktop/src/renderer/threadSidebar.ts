@@ -133,9 +133,15 @@ const stride = { ordinary: 72 + gap, started: 48 + gap, lead: 52 + gap, group: 3
 
 const overscan = 4
 
+export const leadKind = () => "lead" as const
+
+export const startedKind = () => "started" as const
+
+export const sidebarKind = (row: SidebarRow) => (isThreadRow(row) ? "ordinary" : "group")
+
 export function useThreadWindow<T extends { readonly id: string }>(
   threads: ReadonlyArray<T>,
-  kind: keyof typeof stride,
+  kindOf: (row: T) => keyof typeof stride,
   expanded?: ReadonlyMap<string, ReadonlyArray<Thread>>,
 ) {
   const list = useRef<HTMLUListElement>(null)
@@ -153,14 +159,12 @@ export function useThreadWindow<T extends { readonly id: string }>(
       indices.set(id, index)
 
       for (const child of expanded?.get(id) ?? []) indices.set(child.id, index)
-      top +=
-        stride["members" in thread ? "group" : kind] +
-        (expanded?.get(id)?.length ?? 0) * stride.started
+      top += stride[kindOf(thread)] + (expanded?.get(id)?.length ?? 0) * stride.started
       offsets.push(top)
     }
 
     return { offsets, indices }
-  }, [threads, kind, expanded])
+  }, [threads, kindOf, expanded])
 
   const renaming = useAtomValue(renamingThreadAtom)
 

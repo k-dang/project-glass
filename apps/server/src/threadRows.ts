@@ -3,6 +3,7 @@ import {
   LeadMark,
   repositoryKey,
   Thread,
+  type ThreadGroup,
   type ThreadPlace,
   FollowedRepository,
   LocalFolder,
@@ -77,6 +78,11 @@ export const repositoryColumns = (repository: ThreadRepository | null) => {
     : { ...none, repository_path: repository.path }
 }
 
+export const groupColumns = (group: ThreadGroup | null) => ({
+  group_id: group?.id ?? null,
+  group_name: group?.name ?? null,
+})
+
 export const toRow = ({
   owner,
   repo,
@@ -124,6 +130,26 @@ export const canShareGroup = (thread: Thread, rows: ReadonlyArray<ThreadRow>) =>
   isListed(thread) &&
   thread.lead === null &&
   !rows.some(({ thread: other }) => other.id === thread.startedBy && other.lead !== null)
+
+export const withGroup = (
+  rows: ReadonlyArray<ThreadRow>,
+  joins: (thread: Thread) => boolean,
+  group: ThreadGroup | null,
+) =>
+  rows.map((row) =>
+    joins(row.thread) ? { ...row, thread: threadWith(row.thread, { group }) } : row,
+  )
+
+export const startedItsGroup = (thread: Thread, rows: ReadonlyArray<ThreadRow>) => {
+  const members = rows.flatMap(({ thread: other }) =>
+    other.group !== null && other.group.id === thread.group?.id ? [other] : [],
+  )
+
+  return (
+    members.some(({ startedBy }) => startedBy === thread.id) &&
+    !members.some(({ id }) => id === thread.startedBy)
+  )
+}
 
 export const branchesHeldBesides = (
   threadId: string,

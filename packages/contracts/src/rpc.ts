@@ -14,7 +14,6 @@ import { RendererEvent } from "./diagnostics"
 import { AgentHarness, HarnessSettings, HarnessVersions, PermissionMode } from "./harness"
 import {
   Thread,
-  ThreadGroup,
   ListedStanding,
   ThreadsChange,
   ThreadBusy,
@@ -150,6 +149,8 @@ const toDoSave = {
   success: Schema.Struct({ id: Schema.Int, savedImages: Schema.Int }),
   error: ToDoError,
 }
+
+const NamedGroup = Schema.Struct({ id: Schema.String, name: MessageText })
 
 export class GlassRpcs extends RpcGroup.make(
   Rpc.make("GetBackendId", { success: Schema.String }),
@@ -444,11 +445,15 @@ export class GlassRpcs extends RpcGroup.make(
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
   Rpc.make("SetThreadGroup", {
-    payload: { threadIds: Schema.Array(Schema.String), group: Schema.NullOr(ThreadGroup) },
+    payload: { threadId: Schema.String, group: Schema.NullOr(NamedGroup) },
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
+  Rpc.make("UngroupThreads", {
+    payload: { groupId: Schema.String },
+    error: ThreadError,
+  }),
   Rpc.make("RenameThreadGroup", {
-    payload: ThreadGroup,
+    payload: NamedGroup,
     error: ThreadError,
   }),
   Rpc.make("WatchThreadPullRequests", {

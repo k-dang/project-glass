@@ -1,26 +1,12 @@
-import { localPlace, Thread } from "@glass/contracts"
-import { DateTime } from "effect"
+import { Thread } from "@glass/contracts"
 import { expect, it } from "vite-plus/test"
+import { threadFields } from "../../test/thread"
 import { sidebarGroups } from "./threadSidebar"
 
 const group = { id: "g", name: "Greeting cleanup" }
 
 const thread = (id: string, fields: Partial<typeof Thread.Type> = {}) =>
-  new Thread({
-    id,
-    name: id,
-    place: localPlace,
-    checkout: null,
-    branch: null,
-    harness: "pi",
-    model: null,
-    effort: null,
-    permissionMode: null,
-    localSkills: false,
-    createdAt: DateTime.makeUnsafe("2026-07-01T00:00:00Z"),
-    sandbox: null,
-    ...fields,
-  })
+  new Thread({ ...threadFields, id, name: id, ...fields })
 
 const starter = thread("starter", { group })
 

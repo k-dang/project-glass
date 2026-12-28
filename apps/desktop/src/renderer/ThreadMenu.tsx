@@ -1,6 +1,6 @@
-import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { Thread } from "@glass/contracts"
-import { Copy, FolderPlus, FolderMinus, Pencil, Trash2 } from "lucide-react"
+import { Copy, FolderPlus, FolderMinus, Pencil } from "lucide-react"
 import { cn } from "cn"
 import {
   type ComponentProps,
@@ -14,7 +14,7 @@ import { flushSync } from "react-dom"
 import { Input } from "@/components/ui/input"
 import { Menu, MenuContent, MenuContextTrigger, MenuItem } from "@/components/ui/menu"
 import { copyText } from "./clipboard"
-import { settledRemovalAtom } from "./SettledRemoval"
+import { RemoveThreadsItem } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
 import { threadGroupDialogAtom } from "./ThreadGroupDialog"
 import { renameThread, renamingThreadAtom, setThreadGroup } from "./threadsArea"
@@ -32,7 +32,6 @@ export function ThreadMenu(props: { children: ReactNode }) {
   const registry = useContext(RegistryContext)
   const askGroup = useAtomSet(threadGroupDialogAtom)
   const setRenaming = useAtomSet(renamingThreadAtom)
-  const [removal, setRemoval] = useAtom(settledRemovalAtom)
 
   return (
     <Menu>
@@ -70,23 +69,13 @@ export function ThreadMenu(props: { children: ReactNode }) {
               {groups && thread.group !== null && (
                 <MenuItem
                   value="leave-group"
-                  onSelect={() => void setThreadGroup(registry, [thread], null)}
+                  onSelect={() => void setThreadGroup(registry, thread, null)}
                 >
                   <FolderMinus aria-hidden className="size-4" />
                   Remove from group
                 </MenuItem>
               )}
-              {settled !== null && (
-                <MenuItem
-                  value="remove"
-                  destructive
-                  disabled={removal === "removing"}
-                  onSelect={() => setRemoval({ threads: settled })}
-                >
-                  <Trash2 aria-hidden className="size-4" />
-                  {several ? `Remove ${settled.length} Threads` : "Remove Thread"}
-                </MenuItem>
-              )}
+              {settled !== null && <RemoveThreadsItem threads={settled} />}
             </>
           )
         }}

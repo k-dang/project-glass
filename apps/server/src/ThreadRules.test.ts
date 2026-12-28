@@ -391,3 +391,27 @@ it.live(
       assert.isUndefined(groupId(alone.id))
     }),
 )
+
+it.live("joins a Thread to a group under its current name, however old the name it was sent", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+    const first = yield* f.create()
+    const second = yield* f.create()
+    const group = { id: "group-1", name: "Greeting" }
+
+    yield* f.threads.setGroup(first.id, group)
+    yield* f.threads.renameGroup({ ...group, name: "Hello" })
+    yield* f.threads.setGroup(second.id, group)
+
+    const groupNames = Effect.gen(function* () {
+      const threads = yield* until(f.threads.watch(), ({ length }) => length === 2, "both Threads")
+
+      return threads.map((thread) => thread.group?.name)
+    })
+
+    assert.deepStrictEqual(yield* groupNames, ["Hello", "Hello"])
+
+    yield* f.threads.ungroup(group.id)
+    assert.deepStrictEqual(yield* groupNames, [undefined, undefined])
+  }),
+)

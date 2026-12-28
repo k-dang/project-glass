@@ -165,34 +165,36 @@ export const bringBackThread = (registry: AtomRegistry.AtomRegistry, thread: Thr
     `Couldn't bring back ${thread.name}`,
   )
 
-const noThreads: ReadonlyArray<Thread> = []
+export const noThreads: ReadonlyArray<Thread> = []
 
 export const listedThreads = (list: AsyncResult.AsyncResult<ReadonlyArray<Thread>, unknown>) =>
   Option.getOrElse(AsyncResult.value(list), () => noThreads)
 
 export const setThreadGroup = (
   registry: AtomRegistry.AtomRegistry,
-  threads: ReadonlyArray<Thread>,
+  thread: Thread,
   group: ThreadGroup | null,
 ) =>
   changeOrToast(
     registry,
-    (backend) => backend.SetThreadGroup({ threadIds: threads.map(({ id }) => id), group }),
-    group === null ? "Couldn't ungroup" : `Couldn't add to ${group.name}`,
+    (backend) => backend.SetThreadGroup({ threadId: thread.id, group }),
+    group === null
+      ? `Couldn't remove ${thread.name} from its group`
+      : `Couldn't add ${thread.name} to ${group.name}`,
   )
 
-export const ungroupThreads = (registry: AtomRegistry.AtomRegistry, groupId: string) =>
-  setThreadGroup(
+export const ungroupThreads = (registry: AtomRegistry.AtomRegistry, group: ThreadGroup) =>
+  changeOrToast(
     registry,
-    listedThreads(registry.get(threadsAtom)).filter(({ group }) => group?.id === groupId),
-    null,
+    (backend) => backend.UngroupThreads({ groupId: group.id }),
+    `Couldn't ungroup ${group.name}`,
   )
 
 export const renameThreadGroup = (registry: AtomRegistry.AtomRegistry, group: ThreadGroup) =>
   changeOrToast(
     registry,
     (backend) => backend.RenameThreadGroup(group),
-    "Couldn't rename the group",
+    `Couldn't rename the group to ${group.name}`,
   )
 
 export const settleThread = (registry: AtomRegistry.AtomRegistry, thread: Thread) =>
