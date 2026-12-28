@@ -103,16 +103,19 @@ export const skillCommands = (listed: RequestResult<"skills/list">): ReadonlyArr
 
 const COMMAND = /^\/(\S+)/
 
-export const mayNameSkills = ({ written }: Prompt) =>
-  COMMAND.test(written) || mayReferenceSkills(written)
+export const mayNameSkills = (prompt: Prompt) =>
+  COMMAND.test(promptText(prompt)) || mayReferenceSkills(prompt.written)
 
-export const skillInput = ({ written, blocks }: Prompt, listed: RequestResult<"skills/list">) => {
+export const skillInput = (prompt: Prompt, listed: RequestResult<"skills/list">) => {
   const offered = offeredSkills(listed)
-  const command = COMMAND.exec(written)?.[1]
-  const named = command !== undefined && offered.has(command) ? `$${written.slice(1)}` : written
+  const text = promptText(prompt)
+  const command = offered.get(COMMAND.exec(text)?.[1] ?? "")
+  const named = new Set([command, ...namedSkills(prompt.written, [...offered.values()])])
 
   return {
-    text: promptText({ written: named, blocks }),
-    skills: namedSkills(named, [...offered.values()]).map(({ name, path }) => ({ name, path })),
+    text: command === undefined ? text : `$${text.slice(1)}`,
+    skills: [...offered.values()].flatMap((skill) =>
+      named.has(skill) ? [{ name: skill.name, path: skill.path }] : [],
+    ),
   }
 }

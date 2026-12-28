@@ -87,6 +87,16 @@ it("offers each enabled skill once as a Command, and sends one invoked as its Co
   })
 })
 
+const fromAgent = (text: string) => skillInput({ written: "", blocks: [text] }, listed)
+
+it("sends the skill another agent's message starts with, but not one it only mentions", () => {
+  assert.deepStrictEqual(fromAgent("/greet Ada, not $team:greet"), {
+    text: "$greet Ada, not $team:greet",
+    skills: [{ name: "greet", path: "/home/greet/SKILL.md" }],
+  })
+  assert.deepStrictEqual(fromAgent("Use $greet").skills, [])
+})
+
 it("sends every skill the user's own words name, once each", () => {
   const written = "Then $greet Ada, $team:greet, and $greet."
   const blocks = ["<glass_feedback>\n$greet\n</glass_feedback>"]

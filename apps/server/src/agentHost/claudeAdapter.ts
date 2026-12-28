@@ -421,12 +421,15 @@ const unanswered: PermissionResult = {
     "Permission denied: the main agent's turn has ended, so nobody can answer this request. Don't try again: report what you needed, so the main agent can ask for it.",
 }
 
-const agentCommands = (commands: ReadonlyArray<SlashCommand>) =>
-  commands.map(({ name, description, builtin }): AgentCommand => ({
+const agentCommands = (commands: ReadonlyArray<SlashCommand>) => {
+  const builtin = new Set(commands.flatMap((command) => (command.builtin ? [command.name] : [])))
+
+  return commands.map(({ name, description }): AgentCommand => ({
     name,
     description,
-    ...(builtin !== true && { skill: name }),
+    ...(!builtin.has(name) && { skill: name }),
   }))
+}
 
 const startClaudeForDiscovery = (
   sdk: ClaudeSdk,

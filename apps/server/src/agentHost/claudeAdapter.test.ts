@@ -751,7 +751,8 @@ it.live("won't Steer Claude Code with a skill, which it only expands at the star
       idleQuery({
         supportedCommands: async () => [
           { name: "greet", description: "Greets.", argumentHint: "" },
-          { name: "compact", description: "Compacts.", argumentHint: "", builtin: true },
+          { name: "verify", description: "The user's own.", argumentHint: "" },
+          { name: "verify", description: "Verifies.", argumentHint: "", builtin: true },
         ],
       }),
     )
@@ -760,7 +761,7 @@ it.live("won't Steer Claude Code with a skill, which it only expands at the star
 
     const refused = yield* Effect.flip(session.steer(delivered("Now $greet Ada")))
     assert.equal(refused.message, "The agent can only use a skill at the start of a Turn.")
-    yield* session.steer(delivered("Now $compact it"))
+    yield* session.steer(delivered("Now $verify it"))
   }).pipe(Effect.scoped),
 )
 

@@ -4,15 +4,26 @@ export interface SkillReference {
   readonly end: number
 }
 
-const REFERENCE =
-  /(?<=(?:^|\s)[*~([{"'“‘«]*)\$([a-zA-Z0-9][\w-]*(?::[\w-]+)*)(?=[*~.,;:!?…)\]}"'’”»]*(?:\s|$))/g
+const REFERENCE = /(?<=(?:^|\s)[*~([{"'“‘«]*)\$(\S+)/g
+
+const CLOSING = /[*~.,;:!?…)\]}"'’”»]$/
+
+const offeredName = (word: string, skills: Pick<ReadonlySet<string>, "has">) => {
+  let name = word
+
+  while (!skills.has(name) && CLOSING.test(name)) name = name.slice(0, -1)
+
+  return skills.has(name) ? name : null
+}
 
 export const skillReferences = (
   text: string,
   skills: Pick<ReadonlySet<string>, "has">,
 ): ReadonlyArray<SkillReference> =>
-  [...text.matchAll(REFERENCE)].flatMap(({ 0: whole, 1: name = "", index }) =>
-    skills.has(name) ? [{ name, start: index, end: index + whole.length }] : [],
-  )
+  [...text.matchAll(REFERENCE)].flatMap(({ 1: word = "", index }) => {
+    const name = offeredName(word, skills)
+
+    return name === null ? [] : [{ name, start: index, end: index + 1 + name.length }]
+  })
 
 export const mayReferenceSkills = (text: string) => text.search(REFERENCE) !== -1

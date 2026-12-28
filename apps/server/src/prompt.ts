@@ -496,9 +496,10 @@ export const prompt = (
   },
 ): Prompt => {
   const { marked, quotes } = quotesMarked(message)
-  const written = isFromAgent(context) ? withoutBlockTags(marked) : marked
+  const fromAgent = isFromAgent(context)
 
   const blocks = [
+    fromAgent && marked !== "" ? withoutBlockTags(marked) : null,
     context === null ? null : contextBlock(context),
     quotes.length === 0
       ? null
@@ -524,5 +525,5 @@ export const prompt = (
     failedSetup === null ? null : setupBlock(failedSetup),
   ]
 
-  return { written, blocks: blocks.filter((part) => part !== null) }
+  return { written: fromAgent ? "" : marked, blocks: blocks.filter((part) => part !== null) }
 }

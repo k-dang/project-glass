@@ -160,7 +160,7 @@ export function useCommandSources(
       choices: (typed) => matching("$", skills, typed),
     },
     {
-      trigger: { char: "$", pattern: /[\w:-]/ },
+      trigger: { char: "$", pattern: /\S/u },
       label: "Skills",
       choices: (typed) => (AMOUNT.test(typed) ? [] : matching("$", skills, typed)),
     },
