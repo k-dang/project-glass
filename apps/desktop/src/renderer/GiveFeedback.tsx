@@ -1,14 +1,11 @@
 import { RegistryContext } from "@effect/atom-react"
 import {
-  AgentReview,
   CapturedContext,
-  type DogfoodReportRecorded,
-  type DogfoodReportsBridge,
-  type DogfoodReportSubject,
-  Tour,
+  type GlassFeedbackBridge,
+  type GlassFeedbackSubject,
 } from "@glass/contracts"
-import { Option, Schema } from "effect"
-import { AsyncResult, type Atom, type AtomRegistry } from "effect/reactivity"
+import { Schema } from "effect"
+import type { AtomRegistry } from "effect/reactivity"
 import { type FormEvent, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -25,74 +22,54 @@ import { copyText } from "./clipboard"
 import { fileName } from "./fileName"
 import { capturedContextAtom } from "./globalChat"
 import { submitOnShortcut } from "./submitShortcut"
-import { agentReviewStates } from "./useAgentReview"
-import { tourStates } from "./useTour"
 
 const encodeContext = Schema.encodeSync(CapturedContext)
 
-const encodeTour = Schema.encodeSync(Tour)
-
-const encodeAgentReview = Schema.encodeSync(AgentReview)
-
-const loaded = <A, E>(
-  registry: AtomRegistry.AtomRegistry,
-  atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
-) => Option.getOrNull(AsyncResult.value(registry.get(atom)))
-
-const subjectOf = (registry: AtomRegistry.AtomRegistry): DogfoodReportSubject => {
+const subjectOf = (registry: AtomRegistry.AtomRegistry): GlassFeedbackSubject => {
   const context = registry.get(capturedContextAtom)
-  const pullRequest = context?._tag === "PullRequest" ? context.pullRequest : null
-
-  const tour =
-    pullRequest === null ? null : (loaded(registry, tourStates(pullRequest))?.tour ?? null)
-
-  const review =
-    pullRequest === null ? null : (loaded(registry, agentReviewStates(pullRequest))?.review ?? null)
 
   return {
     route: window.location.hash.replace(/^#/, "") || "/",
     context: context === null ? null : encodeContext(context),
-    tour: tour === null ? null : encodeTour(tour),
-    agentReview: review === null ? null : encodeAgentReview(review),
   }
 }
 
-interface Pending extends DogfoodReportRecorded {
-  readonly subject: DogfoodReportSubject
+interface Pending {
+  readonly screenshot: string
+  readonly subject: GlassFeedbackSubject
 }
 
-const isDogfoodShortcut = (event: KeyboardEvent) =>
+const isGiveFeedbackShortcut = (event: KeyboardEvent) =>
   event.code === "Period" &&
   event.shiftKey &&
   (event.metaKey || event.ctrlKey) &&
   !event.altKey &&
   !event.repeat
 
-export function DogfoodReports(props: { bridge: DogfoodReportsBridge }) {
+export function GiveFeedback(props: { bridge: GlassFeedbackBridge }) {
   const { bridge } = props
   const registry = useContext(RegistryContext)
   const [pending, setPending] = useState<Pending | null>(null)
   const [note, setNote] = useState("")
   const noteRef = useRef<HTMLTextAreaElement>(null)
-  const reportInFlight = useRef<Pending | "recording" | null>(null)
+  const feedbackInFlight = useRef<Pending | "recording" | null>(null)
 
   const record = useEffectEvent(async () => {
-    if (reportInFlight.current !== null) return
+    if (feedbackInFlight.current !== null) return
 
-    reportInFlight.current = "recording"
+    feedbackInFlight.current = "recording"
     const subject = subjectOf(registry)
 
     try {
-      const captured = await bridge.record()
-      const report = { ...captured, subject }
-      reportInFlight.current = report
+      const feedback = { screenshot: await bridge.record(), subject }
+      feedbackInFlight.current = feedback
       setNote("")
-      setPending(report)
+      setPending(feedback)
     } catch (error) {
-      reportInFlight.current = null
+      feedbackInFlight.current = null
       toast({
         type: "error",
-        title: "Couldn't record a Dogfood report",
+        title: "Couldn't record your feedback",
         description: String(error),
       })
     }
@@ -100,7 +77,7 @@ export function DogfoodReports(props: { bridge: DogfoodReportsBridge }) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isDogfoodShortcut(event)) return
+      if (!isGiveFeedbackShortcut(event)) return
 
       event.preventDefault()
       void record()
@@ -112,47 +89,40 @@ export function DogfoodReports(props: { bridge: DogfoodReportsBridge }) {
   }, [])
 
   const takePending = () => {
-    const report = reportInFlight.current
+    const feedback = feedbackInFlight.current
 
-    if (report === null || report === "recording") return null
+    if (feedback === null || feedback === "recording") return null
 
-    reportInFlight.current = null
+    feedbackInFlight.current = null
     setPending(null)
 
-    return report
+    return feedback
   }
 
   const finish = async (withNote: string) => {
-    const report = takePending()
+    const feedback = takePending()
 
-    if (report === null) return
+    if (feedback === null) return
 
     try {
-      const { id, subject } = report
-      const folder = await bridge.finish({ id, note: withNote, subject })
+      const file = await bridge.finish({ note: withNote, subject: feedback.subject })
 
       toast({
         type: "success",
-        title: "Dogfood report saved",
-        description: fileName(folder),
+        title: "Feedback saved",
+        description: fileName(file),
         action: {
           label: "Copy path",
-          onAction: () => void copyText(folder, "Path copied"),
+          onAction: () => void copyText(file, "Path copied"),
         },
       })
     } catch (error) {
       toast({
         type: "error",
-        title: "Couldn't save the Dogfood report",
+        title: "Couldn't save your feedback",
         description: String(error),
       })
     }
-  }
-
-  const discard = () => {
-    const report = takePending()
-
-    if (report !== null) void bridge.discard(report.id)
   }
 
   const submit = (event: FormEvent) => {
@@ -161,14 +131,13 @@ export function DogfoodReports(props: { bridge: DogfoodReportsBridge }) {
   }
 
   return (
-    <Dialog open={pending !== null} onOpenChange={(open) => !open && discard()}>
+    <Dialog open={pending !== null} onOpenChange={(open) => !open && takePending()}>
       <DialogContent initialFocus={() => noteRef.current} className="sm:max-w-lg">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>Dogfood report</DialogTitle>
+            <DialogTitle>Give feedback on Glass</DialogTitle>
             <DialogDescription>
-              The screenshot, logs and settings are captured. Say what's broken or what should
-              change.
+              Glass has a screenshot and where you were. Say what's broken or what should change.
             </DialogDescription>
           </DialogHeader>
           {pending !== null && (
@@ -188,7 +157,7 @@ export function DogfoodReports(props: { bridge: DogfoodReportsBridge }) {
             className="min-h-24"
           />
           <DialogFooter>
-            <Button type="button" variant="ghost" className="sm:mr-auto" onClick={discard}>
+            <Button type="button" variant="ghost" className="sm:mr-auto" onClick={takePending}>
               Discard
             </Button>
             <Button type="button" variant="ghost" onClick={() => void finish("")}>

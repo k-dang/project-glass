@@ -522,10 +522,9 @@ One part of the disk space Glass's database takes on this device, shown in Setti
 Threads, Reviews, Activity, To-dos, Glass internals, or SQLite overhead.
 _Avoid_: Disk usage, Area
 
-### Developing Glass
+### Improving Glass
 
-**Dogfood report**:
-A note a Glass developer records the moment something in Glass is broken or could be better, kept
-on this device with what Glass was showing and the data behind it, so an agent can bring that
-moment back.
-_Avoid_: Feedback, bug report, snag
+**Glass feedback**:
+A note that something in Glass is broken, misleading or could be better, kept on this device with a
+screenshot and where the user was in Glass.
+_Avoid_: Dogfood report, bug report, Feedback note (that is about an agent's changes)

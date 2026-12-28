@@ -5,13 +5,11 @@ import {
   BRING_TO_FRONT_CHANNEL,
   CHOOSE_FOLDER_CHANNEL,
   type BackendFailure,
-  DISCARD_DOGFOOD_REPORT_CHANNEL,
-  type DogfoodReportDetails,
-  type DogfoodReportRecorded,
-  FINISH_DOGFOOD_REPORT_CHANNEL,
+  type GlassFeedbackDetails,
+  FINISH_GLASS_FEEDBACK_CHANNEL,
   OPEN_FILE_CHANNEL,
   opensInDefaultApp,
-  RECORD_DOGFOOD_REPORT_CHANNEL,
+  RECORD_GLASS_FEEDBACK_CHANNEL,
   RELAUNCH_CHANNEL,
   RESOURCE_USAGE_CHANNEL,
   SET_APPEARANCE_CHANNEL,
@@ -21,6 +19,7 @@ import {
   VISUALIZATION_SCHEME,
   type Appearance,
 } from "@glass/contracts/desktop"
+import { GLASS_FEEDBACK_FOLDER } from "@glass/contracts/glassFeedback"
 import type { Theme } from "@glass/contracts"
 import {
   app,
@@ -40,7 +39,7 @@ import { homedir } from "node:os"
 import { join, relative } from "node:path"
 import { pathToFileURL } from "node:url"
 import { keepVisualizationsOffThisDevice, setUpBrowserPanes } from "./browserPanes"
-import { dogfoodReportWriter } from "./dogfoodReports"
+import { glassFeedbackWriter } from "./glassFeedback"
 import { readResourceUsage } from "./resourceUsage"
 import { isTestCopy } from "./testCopy"
 
@@ -178,7 +177,7 @@ const dataDirectory = join(glassHome, ".project-glass")
 
 const logFile = join(dataDirectory, "backend.log")
 
-const dogfoodReports = dogfoodReportWriter(join(dataDirectory, "dogfood-reports"))
+const glassFeedback = glassFeedbackWriter(join(dataDirectory, GLASS_FEEDBACK_FOLDER))
 
 const glassCommit = () =>
   new Promise<string>((resolve) =>
@@ -187,23 +186,19 @@ const glassCommit = () =>
     ),
   )
 
-const recordDogfoodReportOf = async (
-  window: Electron.BrowserWindow,
-): Promise<DogfoodReportRecorded> => {
+const recordGlassFeedbackOf = async (window: Electron.BrowserWindow) => {
   const now = new Date()
   const [image, commit] = await Promise.all([window.webContents.capturePage(), glassCommit()])
 
-  const id = await dogfoodReports.record({
+  glassFeedback.record({
     screenshot: image.toPNG(),
-    backendLogPath: logFile,
-    settingsPath: join(dataDirectory, "settings.json"),
     glassCommit: commit,
     now,
   })
 
   const thumbnail = image.resize({ width: 640 }).toJPEG(70).toString("base64")
 
-  return { id, screenshot: `data:image/jpeg;base64,${thumbnail}` }
+  return `data:image/jpeg;base64,${thumbnail}`
 }
 
 let glassWindow: Electron.BrowserWindow | undefined
@@ -395,17 +390,16 @@ void app.whenReady().then(() => {
   ipcMain.handle(OPEN_FILE_CHANNEL, (_event, file: string) => openFile(file))
   ipcMain.handle(SHOW_IN_FOLDER_CHANNEL, (_event, file: string) => shell.showItemInFolder(file))
 
-  ipcMain.handle(RECORD_DOGFOOD_REPORT_CHANNEL, async (event) => {
+  ipcMain.handle(RECORD_GLASS_FEEDBACK_CHANNEL, async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
 
     if (window === null) throw new Error("No window to record")
 
-    return recordDogfoodReportOf(window)
+    return recordGlassFeedbackOf(window)
   })
-  ipcMain.handle(FINISH_DOGFOOD_REPORT_CHANNEL, (_event, details: DogfoodReportDetails) =>
-    dogfoodReports.finish(details),
+  ipcMain.handle(FINISH_GLASS_FEEDBACK_CHANNEL, (_event, details: GlassFeedbackDetails) =>
+    glassFeedback.finish(details),
   )
-  ipcMain.handle(DISCARD_DOGFOOD_REPORT_CHANNEL, (_event, id: string) => dogfoodReports.discard(id))
 
   ipcMain.handle(RELAUNCH_CHANNEL, () => {
     app.relaunch()
