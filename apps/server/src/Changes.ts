@@ -26,7 +26,7 @@ import { devNull } from "node:os"
 import { join } from "node:path"
 import { cachedFileSearch, filesIn } from "./fileSearch"
 import type { ThreadBranch } from "./agentHost/protocol"
-import { englishErrors, Git, isOutsideGit, renameBranch } from "./git"
+import { Git, isOutsideGit, renameBranch } from "./git"
 
 class ChangesFailed extends Schema.TaggedError<ChangesFailed>()("ChangesFailed", {
   cause: Schema.Unknown,
@@ -345,11 +345,7 @@ export class Changes extends Context.Service<
           ),
         searchFiles: yield* cachedFileSearch((folder: string) =>
           git
-            .runUntrimmed(
-              folder,
-              ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-              englishErrors,
-            )
+            .runUntrimmed(folder, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
             .pipe(
               Effect.map((listed) => [
                 ...new Set(listed.split("\0").filter((path) => path !== "")),
