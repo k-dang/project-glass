@@ -146,18 +146,32 @@ it.effect(
       assert.notInclude(lines.join(""), "a tool's argument")
       assert.deepStrictEqual(
         lines.map((line) => {
-          const { event, tool, caller_id, tool_failed } = JSON.parse(line)
+          const { event, tool, caller_id, tool_failed, tool_error } = JSON.parse(line)
 
-          return { event, tool, caller_id, tool_failed }
+          return { event, tool, caller_id, tool_failed, tool_error }
         }),
         [
-          { event: "GlassToolRelay.answer", tool: "say", caller_id: localId, tool_failed: false },
-          { event: "GlassToolRelay.answer", tool: "say", caller_id: "unknown", tool_failed: true },
+          {
+            event: "GlassToolRelay.answer",
+            tool: "say",
+            caller_id: localId,
+            tool_failed: false,
+            tool_error: undefined,
+          },
+          {
+            event: "GlassToolRelay.answer",
+            tool: "say",
+            caller_id: "unknown",
+            tool_failed: true,
+            tool_error:
+              "Glass doesn't know this Thread as the one calling, so it refused the call.",
+          },
           {
             event: "GlassToolRelay.answer",
             tool: "missing",
             caller_id: localId,
             tool_failed: true,
+            tool_error: "Tool 'missing' not found",
           },
         ],
       )

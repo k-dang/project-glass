@@ -31,6 +31,7 @@ interface UnitFields {
   readonly tool?: string
   readonly caller_id?: string
   readonly tool_failed?: boolean
+  readonly tool_error?: string
   readonly harness?: string | null
   readonly model?: string | null
   readonly effort?: string | null
