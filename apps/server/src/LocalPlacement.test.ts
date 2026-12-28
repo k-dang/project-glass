@@ -30,10 +30,15 @@ const git = Layer.mock(Git)({
     }),
 })
 
-const services = (home: string, moves: Array<readonly [string, string]>, disconnected = false) =>
+const services = (
+  home: string,
+  moves: Array<readonly [string, string]>,
+  disconnected = false,
+  usersGit = git,
+) =>
   LocalPlacement.layer.pipe(
     Layer.provideMerge(SettingsStore.layer),
-    Layer.provide(git),
+    Layer.provide(usersGit),
     Layer.provide(
       Layer.mock(LocalCheckouts)({
         get: () => Effect.succeed({ path: "clone", remote: null, setupCommand: null }),
@@ -167,4 +172,19 @@ it.live("neither checks nor removes a worktree while its drive isn't there", () 
   }).pipe(
     Effect.provide(Layer.unwrap(Effect.map(isolatedHome, (home) => services(home, [], true)))),
   ),
+)
+
+it.live("removes a review's checkout without running git in the user's Local checkout", () =>
+  Effect.gen(function* () {
+    const home = yield* isolatedHome
+    const folder = join(home, "review")
+    mkdirSync(folder)
+
+    yield* Effect.gen(function* () {
+      const placement = yield* LocalPlacement
+      yield* placement.remove({ ...(yield* placed("a", folder)), forReview: true })
+    }).pipe(Effect.provide(services(home, [], false, Layer.mock(Git)({}))))
+
+    assert.isFalse(existsSync(folder))
+  }),
 )

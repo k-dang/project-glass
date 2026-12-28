@@ -179,7 +179,7 @@ export class LocalPlacement extends Context.Service<
           ),
         )
 
-        if (placed.thread.checkout === null) return
+        if (placed.forReview || placed.thread.checkout === null) return
 
         const checkout = yield* checkouts.get(placed.thread.checkout.repository).pipe(Effect.option)
 
