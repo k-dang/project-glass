@@ -186,3 +186,29 @@ it.each([lead, ofLead])("offers no group for $name, which a Lead owns", async ({
   menu.getByRole("menuitem", { name: "Rename" })
   expect(menu.queryByRole("menuitem", { name: /group/ })).toBeNull()
 })
+
+it("keeps the folded group that holds the open Thread in a long list", async () => {
+  const threads = Array.from(
+    { length: 20 },
+    (_, index) =>
+      new Thread({
+        ...threadFields,
+        id: `member-${index}`,
+        name: `Member ${index}`,
+        group: { id: `group-${index}`, name: `Group ${index}` },
+      }),
+  )
+
+  const { user } = mount(
+    {
+      seed: seedThreads(threads).pipe(Effect.andThen(settleThreads(threads.map(({ id }) => id)))),
+    },
+    "/threads/member-14",
+  )
+
+  await user.click(await screen.findByRole("button", { name: "Settled 20" }))
+
+  const heading = await screen.findByRole("button", { name: "Group 14 1 Thread" })
+  expect(heading.getAttribute("aria-current")).toBe("true")
+  expect(screen.queryByRole("button", { name: "Group 12 1 Thread" })).toBeNull()
+})

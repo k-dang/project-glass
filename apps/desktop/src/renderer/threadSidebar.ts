@@ -123,7 +123,9 @@ export function useRevealOpenThread(nav: RefObject<HTMLElement | null>) {
     if (!panelOpen || revealed.current === open) return
 
     revealed.current = open
-    nav.current?.querySelector('a[aria-current="page"]')?.scrollIntoView({ block: "nearest" })
+    nav.current
+      ?.querySelector('a[aria-current="page"], button[aria-current="true"]')
+      ?.scrollIntoView({ block: "nearest" })
   }, [nav, panelOpen, open])
 }
 
@@ -139,10 +141,15 @@ export const startedKind = () => "started" as const
 
 export const sidebarKind = (row: SidebarRow) => (isThreadRow(row) ? "ordinary" : "group")
 
+const noMembers = (): ReadonlyArray<Thread> => []
+
+export const groupMembers = (row: SidebarRow) => (isThreadRow(row) ? noMembers() : row.members)
+
 export function useThreadWindow<T extends { readonly id: string }>(
   threads: ReadonlyArray<T>,
   kindOf: (row: T) => keyof typeof stride,
   expanded?: ReadonlyMap<string, ReadonlyArray<Thread>>,
+  membersOf: (row: T) => ReadonlyArray<Thread> = noMembers,
 ) {
   const list = useRef<HTMLUListElement>(null)
   const open = useParams({ strict: false }).threadId
@@ -158,13 +165,13 @@ export function useThreadWindow<T extends { readonly id: string }>(
       const { id } = thread
       indices.set(id, index)
 
-      for (const child of expanded?.get(id) ?? []) indices.set(child.id, index)
+      for (const child of expanded?.get(id) ?? membersOf(thread)) indices.set(child.id, index)
       top += stride[kindOf(thread)] + (expanded?.get(id)?.length ?? 0) * stride.started
       offsets.push(top)
     }
 
     return { offsets, indices }
-  }, [threads, kindOf, expanded])
+  }, [threads, kindOf, expanded, membersOf])
 
   const renaming = useAtomValue(renamingThreadAtom)
 

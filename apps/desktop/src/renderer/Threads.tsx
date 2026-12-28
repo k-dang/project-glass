@@ -86,6 +86,7 @@ import {
   useThreadWindow,
   leadKind,
   sidebarKind,
+  groupMembers,
   startedKind,
   type ThreadPosition,
   type ThreadSection,
@@ -445,7 +446,7 @@ function ThreadRows(props: {
 }) {
   const { section } = props
   const openGroups = useOpenGroups(section === "settled", props.rows)
-  const { list, rows } = useThreadWindow(props.rows, sidebarKind, openGroups)
+  const { list, rows } = useThreadWindow(props.rows, sidebarKind, openGroups, groupMembers)
 
   return (
     <ul ref={list} className="flex flex-col gap-0.5">
