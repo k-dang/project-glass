@@ -368,7 +368,9 @@ const waitingReviewThreadsOf = ({ reviewThreads }: SubscribedNode) =>
   reviewThreads.nodes.flatMap(
     ({ id, isResolved, path, line, comments }): ReadonlyArray<WaitingReviewThread> => {
       const heard = comments.nodes.filter(
-        (comment) => comment.viewerDidAuthor || countsForReviewEvents(comment),
+        (comment) =>
+          comment.state === "SUBMITTED" &&
+          (comment.viewerDidAuthor || countsForReviewEvents(comment)),
       )
 
       return isResolved ||

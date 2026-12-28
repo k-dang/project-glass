@@ -233,7 +233,7 @@ const refuseMessage = (sender: Thread, target: Thread) =>
     leavesSandbox:
       "A Thread in a Sandbox can only message Threads in a Sandbox. Ask the user to message one on this device.",
     asksLess:
-      "That Thread asks the user less than you do, so you can't send it a message. Ask the user to.",
+      "That Thread asks the user less than you do, so you can't message it or answer its Question. Ask the user to.",
   })
 
 const stored = storedOr(
@@ -1776,6 +1776,8 @@ export class Threads extends Context.Service<
           threadId,
           "You didn't start that Thread, so you can't answer its Question. Only the user, or the Lead that started it, can.",
         )
+
+        yield* refuseMessage(lead, target.thread)
 
         const part = ((yield* transcripts.waitingNow).get(threadId) ?? []).find(
           (waiting) => waiting.part.requestId === requestId,

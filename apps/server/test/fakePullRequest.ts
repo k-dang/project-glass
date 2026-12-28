@@ -38,6 +38,7 @@ export interface FakeComment {
   readonly author: string | null
   readonly authorAssociation?: FakeAuthorAssociation
   readonly isBot?: boolean
+  readonly pending?: boolean
   readonly bodyHtml: string
   readonly createdAt: string
 }

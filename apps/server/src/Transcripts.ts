@@ -1543,7 +1543,8 @@ export class Transcripts extends Context.Service<
             : stored("read what started a Turn")(
                 sql`
                   SELECT context FROM thread_turn
-                  WHERE id = ${turnId} AND thread_id = ${threadId} AND unprompted = 0
+                  WHERE id = ${turnId} AND thread_id = ${threadId} AND ended IS NULL
+                    AND unprompted = 0
                 `.pipe(
                   Effect.flatMap(decodeContexts),
                   Effect.map(

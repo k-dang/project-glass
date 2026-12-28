@@ -187,7 +187,7 @@ describe("A Lead redirecting the Threads it started", () => {
       assert.deepStrictEqual(
         steered,
         refused(
-          "That Thread asks the user less than you do, so you can't send it a message. Ask the user to.",
+          "That Thread asks the user less than you do, so you can't message it or answer its Question. Ask the user to.",
         ),
       )
       assert.deepStrictEqual(stopped, done({ stopped: true, canceled: 0, stillQueued: 0 }))

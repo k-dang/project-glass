@@ -173,4 +173,29 @@ describe("A Lead answering its Threads' Questions", () => {
         assert.notProperty(questionIn(answeredFirst), "answeredBy")
       }),
   )
+
+  it.live("can't answer a Thread that asks the user less than it does", () =>
+    Effect.gen(function* () {
+      const {
+        f,
+        fromLead,
+        thread: asking,
+      } = yield* leadWithAThread({ harness: "claude-code", permissionMode: "default" })
+
+      yield* f.client.ChangePermissionMode({
+        threadId: asking.id,
+        permissionMode: "bypassPermissions",
+      })
+      yield* f.send(asking.id, "Please ask a question")
+      const question = yield* waitingIn(f, asking.id)
+
+      const refused = yield* fromLead(answering(asking.id, question.requestId, onlySourceFiles))
+
+      assert.deepStrictEqual(refused, {
+        status: "failed",
+        text: "That Thread asks the user less than you do, so you can't message it or answer its Question. Ask the user to.",
+      })
+      assert.equal((yield* waitingIn(f, asking.id)).requestId, question.requestId)
+    }),
+  )
 })

@@ -8,6 +8,8 @@ import {
   type Subscription,
   ThreadFinishedEvent,
   ThreadSubject,
+  TurnDone,
+  TurnEnded,
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Predicate } from "effect"
 import {
@@ -40,6 +42,7 @@ import { TestClock } from "effect/testing"
 import { greeterPullRequest, threadWithPullRequest } from "../test/threadWithPullRequest"
 import { EventLog } from "./EventLog"
 import { Subscriptions } from "./Subscriptions"
+import { Transcripts } from "./Transcripts"
 import { Continues } from "./updateDelivery"
 import { watchSettledIds } from "../test/standings"
 import { until } from "../test/until"
@@ -219,7 +222,7 @@ it.live(
 
 const refusal = {
   status: "failed" as const,
-  text: "Only a Turn a message started can subscribe. Glass started this one, or it began by itself.",
+  text: "Only a running Turn a message started can subscribe. This one ended, Glass started it, or it began by itself.",
 }
 
 const newThread = (message: string) => ({
@@ -277,7 +280,8 @@ const storeInAUsersTurn = Effect.gen(function* () {
   return {
     subscriptions: Context.get(context, Subscriptions),
     eventLog: Context.get(context, EventLog),
-    usersTurn: yield* startUsersTurn.pipe(Effect.provide(context)),
+    transcripts: Context.get(context, Transcripts),
+    usersTurn: (yield* startUsersTurn.pipe(Effect.provide(context)))!,
   }
 })
 
@@ -307,6 +311,27 @@ it.effect("refuses a Subscription asked for by a Turn Glass has no record of", (
     assert.strictEqual(betweenTurns.message, refusal.text)
     assert.strictEqual(asked.note, "Keep it green")
   }),
+)
+
+it.effect(
+  "refuses a Subscription asked for by a Turn that ended, though a message started it",
+  () =>
+    Effect.gen(function* () {
+      const { subscriptions, transcripts, usersTurn } = yield* storeInAUsersTurn
+      yield* transcripts.save("thread", [
+        TurnEnded.make({
+          turnId: usersTurn,
+          ended: { at: yield* DateTime.now, ending: TurnDone.make({}) },
+        }),
+      ])
+
+      const late = yield* subscriptions
+        .subscribe(askedIn(usersTurn), greeterSeven)
+        .pipe(Effect.flip)
+
+      assert.strictEqual(late.message, refusal.text)
+      assert.deepStrictEqual(yield* subscriptions.list("thread"), [])
+    }),
 )
 
 it.effect("refuses to record an Update for a Subscription the user has ended", () =>

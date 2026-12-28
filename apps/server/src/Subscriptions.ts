@@ -192,7 +192,7 @@ export class Subscriptions extends Context.Service<
         if (!(yield* transcripts.startedByMessage(threadId, turnId)))
           return yield* new ThreadError({
             message:
-              "Only a Turn a message started can subscribe. Glass started this one, or it began by itself.",
+              "Only a running Turn a message started can subscribe. This one ended, Glass started it, or it began by itself.",
           })
 
         if (yield* isSideChat(threadId))
