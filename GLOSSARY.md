@@ -525,6 +525,8 @@ _Avoid_: Disk usage, Area
 ### Improving Glass
 
 **Glass feedback**:
-A note that something in Glass is broken, misleading or could be better, kept on this device with a
-screenshot and where the user was in Glass.
+A note that something in Glass is broken, misleading or could be better, kept on this device. The
+user gives it with a screenshot and where they were in Glass. A Thread's agent or the Global chat gives
+it when Glass's own tools or instructions mislead it or lack something, or to pass on what the user
+says about Glass, with the Turn or Session it came from.
 _Avoid_: Dogfood report, bug report, Feedback note (that is about an agent's changes)

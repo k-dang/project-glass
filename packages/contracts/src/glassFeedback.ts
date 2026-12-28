@@ -29,7 +29,9 @@ const slugOf = (note: string) => {
   return slug
 }
 
-type GlassFeedbackFacts = GlassFeedbackSubject & { readonly glassCommit: string }
+type GlassFeedbackFacts =
+  | (GlassFeedbackSubject & { readonly glassCommit: string })
+  | { readonly from: Readonly<Record<string, string | null>> }
 
 export const glassFeedbackFile = (recordedAt: Date, note: string, facts: GlassFeedbackFacts) => {
   const details = JSON.stringify({ recordedAt: recordedAt.toISOString(), ...facts }, null, 2)

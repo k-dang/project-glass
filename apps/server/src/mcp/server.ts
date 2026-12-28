@@ -15,6 +15,7 @@ import { AskProgress } from "./AskProgress"
 import { ChoreToolHandlers, ChoreTools } from "./choreTools"
 import { DocToolHandlers, DocTools } from "./docTools"
 import { EventToolHandlers, EventTools } from "./eventTools"
+import { FeedbackToolHandlers, FeedbackTools } from "./feedbackTools"
 import { GlassToolHandlers, GlassTools } from "./glassTools"
 import { registerGlassTools } from "./GlassToolRelay"
 import { IssueToolHandlers, IssueTools } from "./issueTools"
@@ -162,6 +163,7 @@ export const GlassToolkit = Toolkit.merge(
   SubscriptionTools,
   SettingsTools,
   ChoreTools,
+  FeedbackTools,
 )
 
 export const GlassMcpTools = registerGlassTools(GlassToolkit).pipe(
@@ -180,6 +182,7 @@ export const GlassMcpTools = registerGlassTools(GlassToolkit).pipe(
       SubscriptionToolHandlers,
       SettingsToolHandlers,
       ChoreToolHandlers,
+      FeedbackToolHandlers,
     ),
   ),
 )
