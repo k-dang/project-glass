@@ -30,3 +30,4 @@ Preconditions: `node $V launch --demo`, doctor, then `node $V seeded`.
 - Colors only show in the screenshots; look at them.
 - The System scheme follows the computer's own setting, which the helper can't change, so switching with it isn't covered.
 - Sizes and their order change from run to run, and SQLite overhead shrinks on a restart; assert on the group and table names.
+- Only a Glass on the normal home checks harness versions, so Agent harnesses shows none, and no upgrades, in any run here. The tests in `HarnessUpgrades.test.ts` and `HarnessSettings.test.tsx` cover them.

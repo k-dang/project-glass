@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import {
+  type HarnessVersions,
+  UpgradeIdle,
   ACTIVITY_PAGE_SIZE,
   ActivityPage,
   LoggedActivity,
@@ -531,4 +533,25 @@ it("dots Threads while a Thread or a Lead's Issue needs you, and the closed Glob
 
   await user.click(chat)
   await waitFor(() => expect(within(chat).queryByText("Waiting on you")).toBeNull())
+})
+
+const piVersion = (installed: string): HarnessVersions => ({
+  pi: { installed, latest: "1.12.0", upgrade: UpgradeIdle.make({}) },
+})
+
+it("dots Settings in the rail while an Agent harness is outdated", async () => {
+  const versions = await run(SubscriptionRef.make(piVersion("1.9.0")))
+
+  mount({
+    handlers: {
+      WatchHarnesses: noModels,
+      WatchHarnessVersions: () => SubscriptionRef.changes(versions),
+    },
+  })
+
+  const dotted = { name: "Settings", description: "Agent harness upgrade available" }
+  await screen.findByRole("link", dotted)
+
+  await run(SubscriptionRef.set(versions, piVersion("1.12.0")))
+  await waitFor(() => expect(screen.queryByRole("link", dotted)).toBeNull())
 })

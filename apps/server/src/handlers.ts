@@ -15,6 +15,7 @@ import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
 import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
 import { Reports } from "./Reports"
+import { HarnessUpgrades } from "./HarnessUpgrades"
 import { Highlights } from "./Highlights"
 import { Threads } from "./Threads"
 import { Issues } from "./Issues"
@@ -117,6 +118,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const settings = yield* SettingsStore
     const savedPlaces = yield* SavedPlaces
     const threads = yield* Threads
+    const harnessUpgrades = yield* HarnessUpgrades
     const issues = yield* Issues
     const leadNotes = yield* LeadNotes
     const globalChat = yield* GlobalChat
@@ -243,7 +245,16 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListNewThreadBranches: ({ place, repository }) =>
         threads.newThreadBranches(place, repository),
       WatchHarnesses: ({ place }) => threads.harnesses(place),
-      RefreshHarness: ({ harness, place }) => threads.refreshHarness(harness, place),
+      RefreshHarness: ({ harness, place }) =>
+        Effect.all(
+          [
+            threads.refreshHarness(harness, place),
+            Predicate.isTagged(place, "local") ? harnessUpgrades.check(harness) : Effect.void,
+          ],
+          { concurrency: "unbounded", discard: true },
+        ),
+      WatchHarnessVersions: () => harnessUpgrades.versions,
+      UpgradeHarness: ({ harness }) => harnessUpgrades.upgrade(harness),
       GetHarnessSettings: () => settings.read().pipe(Effect.map(({ harnesses }) => harnesses)),
       SetHarnessSettings: ({ harnesses }) =>
         settings

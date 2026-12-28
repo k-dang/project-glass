@@ -56,6 +56,8 @@ const httpContracts = new Set(["HttpClientError", "HttpServerError", "HttpMethod
 
 const mcpTransport = new Set(["McpServer", "McpProtocol"])
 
+const outboundClients = new Set(["github/GitHubClient.ts", "HarnessReleases.ts"])
+
 const httpClient = new Set([
   ...httpContracts,
   "FetchHttpClient",
@@ -378,15 +380,15 @@ export const architecture = defineRule({
         const httpContract =
           httpContracts.has(effectModule?.slice(5) ?? "") || contractImport(node, httpContracts)
 
-        const githubClient =
-          serverFile === "github/GitHubClient.ts" &&
+        const outboundClient =
+          outboundClients.has(serverFile ?? "") &&
           http &&
           (httpClient.has(effectModule?.slice(5) ?? "") || contractImport(node, httpClient))
 
         const externalTransport =
           !onlyTypes &&
           ((rpc && !rpcContract) ||
-            (http && !httpContract && !githubClient) ||
+            (http && !httpContract && !outboundClient) ||
             platformHttp ||
             mcp ||
             nativeHttp)

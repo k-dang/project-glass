@@ -5,10 +5,12 @@ import {
   type HarnessSetting,
   type HarnessSettings as Settings,
   type HarnessStatus,
+  type HarnessVersion,
+  isOutdated,
   localPlace,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Match, Option } from "effect"
+import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { RefreshCw } from "lucide-react"
 import { useId, useState } from "react"
@@ -21,6 +23,7 @@ import { Backend, backendRuntime } from "./backend"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
 import { SettingsSection } from "./SettingsSection"
+import { harnessVersionsAtom, upgradeHarnessAtom } from "./harnessVersions"
 import { harnessStatusesAtom, placeKey, refreshHarnessesAtom } from "./threadsArea"
 
 const settingsAtom = Atom.optimistic(
@@ -53,6 +56,7 @@ export function HarnessSettings() {
   const watched = useAtomValue(harnessStatusesAtom(localKey))
   const reloadStatuses = useAtomRefresh(harnessStatusesAtom(localKey))
   const statuses = AsyncResult.value(watched)
+  const versions = Option.getOrUndefined(AsyncResult.value(useAtomValue(harnessVersionsAtom)))
   const watchFailed = AsyncResult.isFailure(watched) && !watched.waiting
   const settings = Option.getOrNull(AsyncResult.value(result))
   const loadProblem = settledProblem(result)
@@ -76,6 +80,7 @@ export function HarnessSettings() {
               harness={harness}
               setting={settings[harness]}
               status={Option.getOrUndefined(statuses)?.[harness]}
+              version={versions?.[harness]}
               onChange={(setting) => save({ ...settings, [harness]: setting })}
             />
           ))}
@@ -104,6 +109,7 @@ function HarnessRow(props: {
   harness: AgentHarness
   setting: HarnessSetting
   status: HarnessStatus | undefined
+  version: HarnessVersion | undefined
   onChange: (setting: HarnessSetting) => void
 }) {
   const id = useId()
@@ -137,6 +143,7 @@ function HarnessRow(props: {
             {name}
           </Label>
           <HarnessStatusLine id={`${id}-status`} status={props.status} />
+          {props.version && <HarnessVersionLine harness={props.harness} version={props.version} />}
         </div>
       </div>
       <div className="flex items-center gap-3 pl-11">
@@ -184,5 +191,41 @@ function HarnessStatusLine(props: { id: string; status: HarnessStatus | undefine
     >
       {shown.text}
     </p>
+  )
+}
+
+function HarnessVersionLine(props: { harness: AgentHarness; version: HarnessVersion }) {
+  const start = useAtomSet(upgradeHarnessAtom)
+  const { installed, latest, upgrade } = props.version
+  const { name } = harnessDefinitions[props.harness]
+
+  if (installed === null && Predicate.isTagged(upgrade, "Idle")) return null
+
+  const upgrading = Predicate.isTagged(upgrade, "Upgrading")
+
+  if (installed !== null && !upgrading && !isOutdated(props.version))
+    return <p className="text-sm text-muted-foreground">Version {installed}</p>
+
+  return (
+    <>
+      <div className="flex items-center gap-3 text-sm text-muted-foreground">
+        {installed !== null && `Version ${installed}`}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={upgrading}
+          aria-label={upgrading ? `Upgrading ${name}` : `Upgrade ${name} to ${latest}`}
+          onClick={() => start(props.harness)}
+        >
+          {upgrading ? "Upgrading…" : `Upgrade to ${latest}`}
+        </Button>
+      </div>
+      {Predicate.isTagged(upgrade, "Failed") && (
+        <p role="alert" className="text-sm text-destructive">
+          {name} didn't upgrade: {upgrade.problem}
+        </p>
+      )}
+    </>
   )
 }

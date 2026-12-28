@@ -50,6 +50,38 @@ export const HarnessSettings = Schema.Record(AgentHarness, HarnessSetting)
 
 export type HarnessSettings = typeof HarnessSettings.Type
 
+export const UpgradeIdle = Schema.TaggedStruct("Idle", {})
+
+export const UpgradeRunning = Schema.TaggedStruct("Upgrading", {})
+
+export const UpgradeFailed = Schema.TaggedStruct("Failed", { problem: Schema.String })
+
+export const HarnessUpgrade = Schema.Union([UpgradeIdle, UpgradeRunning, UpgradeFailed])
+
+export type HarnessUpgrade = typeof HarnessUpgrade.Type
+
+export const HarnessVersion = Schema.Struct({
+  installed: Schema.NullOr(Schema.String),
+  latest: Schema.NullOr(Schema.String),
+  upgrade: HarnessUpgrade,
+})
+
+export type HarnessVersion = typeof HarnessVersion.Type
+
+export const HarnessVersions = Schema.Struct(
+  Records.map(harnessDefinitions, () => Schema.optionalKey(HarnessVersion)),
+)
+
+export type HarnessVersions = typeof HarnessVersions.Type
+
+export const versionIn = (text: string) => /\d+\.\d+\.\d+/.exec(text)?.[0] ?? null
+
+export const isOlderVersion = (version: string, than: string) =>
+  version.localeCompare(than, "en", { numeric: true }) < 0
+
+export const isOutdated = ({ installed, latest }: HarnessVersion) =>
+  installed !== null && latest !== null && isOlderVersion(installed, latest)
+
 export const defaultHarnessSettings: HarnessSettings = Records.map(
   harnessDefinitions,
   ({ command }) => ({ enabled: true, command }),
