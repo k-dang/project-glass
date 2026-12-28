@@ -1,6 +1,7 @@
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
+import { useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Backend, backendRuntime } from "./backend"
 import { settledProblem } from "./problems"
@@ -21,13 +22,15 @@ const saveAtom = folderAtom.pipe(
   Atom.keepAlive,
 )
 
-const draftAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
+const unsavedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
 
 export function WorktreesSettings() {
   const result = useAtomValue(folderAtom)
   const reload = useAtomRefresh(folderAtom)
   const [saved, save] = useAtom(saveAtom, { mode: "promiseExit" })
-  const [draft, setDraft] = useAtom(draftAtom)
+  const [unsaved, setUnsaved] = useAtom(unsavedAtom)
+  const [typed, setTyped] = useState<string | null>(null)
+  const draft = typed ?? unsaved
   const loaded = AsyncResult.value(result)
   const loadProblem = settledProblem(result)
   const saveProblem = settledProblem(saved)
@@ -35,10 +38,13 @@ export function WorktreesSettings() {
   const commit = async () => {
     if (draft === null || saved.waiting) return
 
+    setUnsaved(draft)
+    setTyped(null)
+
     const trimmed = draft.trim()
     const exit = await save(trimmed === "" ? null : trimmed)
 
-    if (Exit.isSuccess(exit)) setDraft(null)
+    if (Exit.isSuccess(exit)) setUnsaved(null)
   }
 
   return (
@@ -60,7 +66,7 @@ export function WorktreesSettings() {
             spellCheck={false}
             readOnly={saved.waiting}
             aria-invalid={saveProblem !== null || undefined}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => setTyped(event.target.value)}
             onBlur={() => void commit()}
             onKeyDown={(event) => {
               if (event.key === "Enter") void commit()

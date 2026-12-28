@@ -301,6 +301,20 @@ it("still shows a change that couldn't be saved after opening another section", 
   expect(screen.getByRole("textbox", { name: "Worktrees folder" })).toHaveProperty("value", "fast")
 })
 
+it("drops a Worktrees folder typed but never saved when a shortcut leaves Settings", async () => {
+  const { user } = mount()
+  await user.click(await screen.findByRole("link", { name: "Settings" }))
+  await user.type(await screen.findByRole("textbox", { name: "Worktrees folder" }), "/fast")
+  await user.keyboard("{Control>}1{/Control}")
+  await screen.findByRole("main", { name: "Dashboard" })
+
+  await user.click(screen.getByRole("link", { name: "Settings" }))
+  expect(await screen.findByRole("textbox", { name: "Worktrees folder" })).toHaveProperty(
+    "value",
+    "",
+  )
+})
+
 it("jumps between rail areas with Mod and the area's number, even while typing", async () => {
   const { user } = mount()
   await user.type(await screen.findByRole("textbox", { name: "Open a PR" }), "octo")
