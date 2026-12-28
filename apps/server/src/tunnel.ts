@@ -40,7 +40,6 @@ const drained = (connection: NetSocket) =>
     return Effect.sync(stopWaiting)
   })
 
-// WARNING: Keep compression off, or `ws` queues bytes where `drained` can't see them.
 const awaitingDrain = (socket: Socket.Socket, connection: () => NetSocket | undefined) => {
   const settled = Effect.suspend(() => {
     const open = connection()
@@ -78,7 +77,9 @@ export const webSocketTunnel = (url: string, headers: Readonly<Record<string, st
 export const carryTo = (request: HttpServerRequest.HttpServerRequest, far: Socket.Socket) =>
   Effect.gen(function* () {
     const there = yield* openTunnelEnd(far)
-    const { socket } = NodeHttpServerRequest.toIncomingMessage(request)
+    const { headers, socket } = NodeHttpServerRequest.toIncomingMessage(request)
+    delete headers["sec-websocket-extensions"]
+
     const pane = yield* openTunnelEnd(awaitingDrain(yield* request.upgrade, () => socket))
 
     yield* Effect.raceFirst(

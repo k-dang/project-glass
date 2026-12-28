@@ -4,8 +4,7 @@ import { Effect, FileSystem } from "effect"
 import { symlinkSync } from "node:fs"
 import { basename, join } from "node:path"
 import { demoSketch, readDemoImage } from "../test/demoImages"
-import { wrappedFileSystem } from "../test/wrappedFileSystem"
-import { isInside } from "./agentHost/FolderFiles"
+import { networkLinks } from "../test/networkLinks"
 import { MAX_IMAGE_BYTES, readImageFiles } from "./imageFiles"
 
 const refusalOf = (...paths: ReadonlyArray<string>) =>
@@ -71,26 +70,13 @@ describe("readImageFiles", () => {
         const home = yield* fs.realPath(yield* fs.makeTempDirectoryScoped())
         const remote = join(home, "remote")
         const hop = join(home, "hop")
-        symlinkSync(remote, hop, "junction")
 
-        const guarded =
-          <A, E>(open: (path: string) => Effect.Effect<A, E>) =>
-          (path: string) =>
-            [remote, hop].some((link) => isInside(link, path)) || /^[\\/]{2}/.test(path)
-              ? Effect.die(`Opened ${path}`)
-              : open(path)
-
-        const lstat = guarded(fs.lstat)
-        const readLink = guarded(fs.readLink)
-
-        const guardedFileSystem = wrappedFileSystem(() => ({
-          lstat: (path) => lstat(path === remote ? hop : path),
-          readLink: (path) =>
-            path === remote ? Effect.succeed("//evil.example/share") : readLink(path),
-          stat: guarded(fs.stat),
-          readFile: guarded(fs.readFile),
-          realPath: guarded(fs.realPath),
-        }))
+        const { opened, guardedFileSystem } = networkLinks(
+          new Map([
+            [remote, "//evil.example/share"],
+            [hop, remote],
+          ]),
+        )
 
         yield* Effect.gen(function* () {
           for (const path of [
@@ -100,6 +86,8 @@ describe("readImageFiles", () => {
           ])
             assert.include(yield* refusalOf(path), "leads through a link to a network host")
         }).pipe(Effect.provide(guardedFileSystem))
+
+        assert.isEmpty(opened)
       }).pipe(Effect.provide(NodeFileSystem.layer)),
   )
 

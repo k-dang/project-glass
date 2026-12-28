@@ -23,15 +23,15 @@ export const isRunning = (pid: number) => {
 export const hostExited = (pid: number) =>
   eventually(
     Effect.suspend(() =>
-      isRunning(pid)
-        ? Effect.fail(new Error(`The agent host ${pid} is still running`))
-        : Effect.void,
+      isRunning(pid) ? Effect.fail(new Error(`Process ${pid} is still running`)) : Effect.void,
     ),
   )
 
-export const killHost = (home: string) =>
-  Effect.gen(function* () {
-    const pid = runningHost(home)
+export const killProcess = (pid: number) =>
+  Effect.suspend(() => {
     process.kill(pid, "SIGKILL")
-    yield* hostExited(pid)
+
+    return hostExited(pid)
   })
+
+export const killHost = (home: string) => Effect.suspend(() => killProcess(runningHost(home)))
