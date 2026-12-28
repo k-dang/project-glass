@@ -18,7 +18,6 @@ interface Camera {
 
 let saved: Camera | null = null
 
-// WARNING: Zoomed out, Chromium can't keep every shot decoded at full size, so thumbnails show until a shot is drawn wider than 320px.
 const detailAt = (z: number): Detail => (z * devicePixelRatio <= 0.25 ? "thumb" : "full")
 
 const pans = new Map<string, readonly [number, number]>([

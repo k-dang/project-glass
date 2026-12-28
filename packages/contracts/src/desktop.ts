@@ -97,10 +97,9 @@ export const OPEN_FILE_CHANNEL = "glass:open-file"
 
 export const SHOW_IN_FOLDER_CHANNEL = "glass:show-in-folder"
 
-// WARNING: list only kinds that can't run code, as an agent names the file and a click opens it.
-const DEFAULT_APP_FILE = /\.(?:mp4|m4v|mov|webm|mkv|avi|mp3|m4a|wav|ogg|flac|pdf|docx|xlsx|pptx)$/i
+const CANNOT_RUN_CODE = /\.(?:mp4|m4v|mov|webm|mkv|avi|mp3|m4a|wav|ogg|flac|pdf|docx|xlsx|pptx)$/i
 
-export const opensInDefaultApp = (path: string) => DEFAULT_APP_FILE.test(path)
+export const opensInDefaultApp = (path: string) => CANNOT_RUN_CODE.test(path)
 
 export const RECORD_DOGFOOD_REPORT_CHANNEL = "glass:record-dogfood-report"
 

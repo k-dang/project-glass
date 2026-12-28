@@ -115,7 +115,6 @@ export const configureDemoWindow = (
   }
 }
 
-// WARNING: waitForMarker reads a marker as soon as it exists, so it must appear whole.
 const writeMarker = (path: string, report: string) => {
   writeFileSync(path + ".tmp", report)
   renameSync(path + ".tmp", path)

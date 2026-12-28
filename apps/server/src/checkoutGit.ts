@@ -136,15 +136,14 @@ export const keepDetachedCommit = (
     }),
   )
 
-// WARNING: Once the folders above a worktree are gone too, git on Windows finds it only by the path it saved, which has forward slashes.
-const withForwardSlashes = (folder: string) =>
+const pathAsGitSavedIt = (folder: string) =>
   process.platform === "win32" ? folder.replaceAll("\\", "/") : folder
 
 export const unregisterWorktree = (git: Git["Service"], path: string, folder: string) =>
   checkoutLock.exclusive(
     path,
     git
-      .run(path, ["worktree", "remove", "--force", "--force", withForwardSlashes(folder)])
+      .run(path, ["worktree", "remove", "--force", "--force", pathAsGitSavedIt(folder)])
       .pipe(Effect.catchIf(isUnregistered, () => Effect.void)),
   )
 

@@ -207,6 +207,7 @@ const openSession = Effect.fnUntraced(function* (saved?: string, copy?: SessionC
 
   const recorded: Array<string> = []
   const ended = yield* Deferred.make<ReadonlyArray<string>>()
+  const questionAsked = yield* Deferred.make<void>()
 
   const opening = yield* adapter
     .start({
@@ -223,6 +224,9 @@ const openSession = Effect.fnUntraced(function* (saved?: string, copy?: SessionC
           if (Predicate.isTagged(event, "PartSet") && Predicate.isTagged(event.part, "Steer"))
             recorded.push(event.part.message)
 
+          if (Predicate.isTagged(event, "PartSet") && Predicate.isTagged(event.part, "Question"))
+            yield* Deferred.succeed(questionAsked, undefined)
+
           if (Predicate.isTagged(event, "TurnEnded"))
             yield* Deferred.succeed(
               ended,
@@ -238,7 +242,15 @@ const openSession = Effect.fnUntraced(function* (saved?: string, copy?: SessionC
   yield* codex.answer("config/read", { config: {} })
   yield* codex.answer("model/list", { data: [], nextCursor: null })
 
-  return { ...codex, home, mapping, opening, recorded, ended: Deferred.await(ended) }
+  return {
+    ...codex,
+    home,
+    mapping,
+    opening,
+    recorded,
+    questionAsked: Deferred.await(questionAsked),
+    ended: Deferred.await(ended),
+  }
 })
 
 const JsonRequest = Schema.Struct({ id: Schema.Int, method: Schema.String, params: Schema.Unknown })
@@ -281,7 +293,7 @@ it.effect(
 
 const message = (text: string) => ({ message: text, prompt: text, images: [], context: null })
 
-const steering = Effect.gen(function* () {
+const running = Effect.gen(function* () {
   const f = yield* openSession()
   const threadId = "session"
   yield* f.say({ id: yield* f.request("thread/start"), result: { thread: { id: threadId } } })
@@ -290,6 +302,33 @@ const steering = Effect.gen(function* () {
   const turn = { id: "turn", status: "inProgress" }
   yield* f.say({ id: yield* f.request("turn/start"), result: { turn } })
   yield* Fiber.join(sending)
+
+  return { ...f, session, threadId, turn }
+})
+
+it.effect("interrupts a stopped Turn before it withdraws the Turn's Question", () =>
+  Effect.gen(function* () {
+    const f = yield* running
+    yield* f.say({
+      method: "item/tool/requestUserInput",
+      id: "question",
+      params: {
+        questions: [
+          { id: "greeting", header: "", question: "Which one?", isOther: true, options: null },
+        ],
+      },
+    })
+    yield* f.questionAsked
+
+    assert.isTrue(yield* f.session.stopTurn("glass-turn"))
+    yield* f.request("turn/interrupt")
+    assert.deepInclude(yield* f.hear, { id: "question" })
+  }),
+)
+
+const steering = Effect.gen(function* () {
+  const f = yield* running
+  const { session, threadId, turn } = f
 
   const sent = yield* Effect.forkChild(session.steer(message("Use tabs")).pipe(Effect.result))
 
@@ -303,7 +342,6 @@ const steering = Effect.gen(function* () {
 
   return {
     ...f,
-    session,
     id,
     reply: Fiber.join(sent),
     accepted: f.say({ id, result: { turnId: turn.id } }),

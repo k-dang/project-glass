@@ -163,8 +163,10 @@ it.live("refuses a folder it can't use, both when it's chosen and when a Thread 
     const chosen = join(home, "chosen")
 
     yield* Effect.gen(function* () {
-      const relativePath = yield* choose("worktrees").pipe(Effect.flip)
-      assert.include(relativePath.message, "isn't a full path")
+      for (const partial of ["worktrees", String.raw`\glass-worktrees-on-no-drive`]) {
+        const refused = yield* choose(partial).pipe(Effect.flip)
+        assert.include(refused.message, "isn't a full path", partial)
+      }
 
       const missing = yield* choose(chosen).pipe(Effect.flip)
       assert.include(missing.message, "Glass can't make folders in")

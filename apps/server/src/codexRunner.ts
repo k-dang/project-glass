@@ -148,7 +148,6 @@ export const codexRunner = Effect.fnUntraced(function* (engine: EngineSettings, 
 
     const text = yield* Effect.gen(function* () {
       const { thread } = yield* running.request("thread/start", {
-        // WARNING: Never start Codex in the checkout, whose .codex folder and AGENTS.md are the PR author's.
         cwd: task.workingDirectory,
         ephemeral: true,
         ...codexTaskLimits(yield* userMcpServers(running)),
