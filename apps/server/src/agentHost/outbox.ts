@@ -1,7 +1,8 @@
-import { Data, Deferred, Effect, Predicate, Schema } from "effect"
+import { Data, Deferred, Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 import { openSync, closeSync } from "node:fs"
 import { DatabaseSync } from "node:sqlite"
 import { WriteLock } from "../writeLock"
+import { recordNamesHost } from "./hostAddress"
 import { JournalEntry } from "./protocol"
 
 export const outboxPath = (record: string) => record + ".db"
@@ -16,8 +17,8 @@ export const journalWrites = WriteLock.keyed("AgentHost.journal")
 export const outboxBusy = (error: OutboxError) =>
   Predicate.hasProperty(error.cause, "errcode") && error.cause.errcode === 5
 
-// WARNING: Glass sends its token to the recorded port while this holds, since a live host keeps both the lock and the port. Keep the probe one synchronous step, or two at once would each take the other's lock for a host's.
-export const hostHoldsOutbox = (record: string) =>
+// WARNING: Keep the probe one synchronous step, or two at once would each take the other's lock for a host's.
+const hostHoldsOutbox = (record: string) =>
   attempt(() => {
     const connection = new DatabaseSync(outboxPath(record), { readOnly: true })
 
@@ -27,6 +28,12 @@ export const hostHoldsOutbox = (record: string) =>
       connection.close()
     }
   }).pipe(Effect.match({ onSuccess: () => false, onFailure: outboxBusy }))
+
+// WARNING: Glass sends its token to the recorded port while this holds. A killed host loses its lock with its port, but one that ends by itself frees its port first, so it removes its record before that.
+export const hostHoldsPort = (fs: FileSystem.FileSystem, record: string, token: string) =>
+  Effect.when(hostHoldsOutbox(record), recordNamesHost(fs, record, token)).pipe(
+    Effect.map(Option.getOrElse(() => false)),
+  )
 
 const stored = Schema.fromJsonString(Schema.Struct({ host: Schema.String, entry: JournalEntry }))
 

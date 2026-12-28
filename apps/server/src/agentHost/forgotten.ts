@@ -1,5 +1,5 @@
-import { Effect, FileSystem, Predicate, Redacted, SubscriptionRef } from "effect"
-import { readHostRecord } from "./hostAddress"
+import { Effect, FileSystem, Redacted, SubscriptionRef } from "effect"
+import { recordNamesHost } from "./hostAddress"
 import type { Journal } from "./Journal"
 import { warn } from "../diagnosticLog"
 
@@ -13,16 +13,8 @@ export const forgottenByGlass = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
 
-    const recordNamesThisHost = readHostRecord(fs, record).pipe(
-      Effect.map((recorded) => recorded.token === Redacted.value(token)),
-      Effect.catchTag("PlatformError", (error) =>
-        Effect.succeed(!Predicate.isTagged(error.reason, "NotFound")),
-      ),
-      Effect.orElseSucceed(() => true),
-    )
-
     const forgotten = Effect.gen(function* () {
-      if (yield* recordNamesThisHost) return false
+      if (yield* recordNamesHost(fs, record, Redacted.value(token))) return false
 
       return (yield* SubscriptionRef.get(attendance)).followers === 0
     })

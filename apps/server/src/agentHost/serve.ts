@@ -5,6 +5,7 @@ import {
   Context,
   Deferred,
   Effect,
+  FileSystem,
   Layer,
   Option,
   Schema,
@@ -105,6 +106,12 @@ export const serveAgentHost = <E, R>(
         Layer.provide(Git.layer),
       ),
     )
+
+    if (Option.isSome(record)) {
+      const fs = yield* FileSystem.FileSystem
+
+      yield* Effect.addFinalizer(() => fs.remove(record.value, { force: true }).pipe(Effect.ignore))
+    }
 
     if (!standalone || port.value === 0)
       yield* reportReady(Context.get(services, HttpServer.HttpServer).address)

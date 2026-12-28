@@ -4,12 +4,14 @@ import { RPC_PATH } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { spawn } from "node:child_process"
-import { mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs"
+import { connect } from "node:net"
 import { join } from "node:path"
-import { HOST_TOKEN_HEADER } from "./agentHost/hostAddress"
+import { HOST_TOKEN_HEADER, hostRecordPath, RecordedHost } from "./agentHost/hostAddress"
 import { HOST_LOG_ARG, hostLog } from "./agentHost/hostLog"
 import { AgentHostRpcs, hostPort } from "./agentHost/protocol"
 import { isolatedHome } from "../test/harness"
+import { eventually } from "../test/eventually"
 import { until } from "../test/until"
 import { bundledEntry } from "./processes"
 import { connectRpcClient } from "./rpcSocket"
@@ -96,6 +98,37 @@ it.live("lets a Glass build with only the original handshake identify and stop a
     assert.isTrue(stop.ok)
     assert.equal(stop.headers.get("connection"), "close")
   }).pipe(Effect.scoped, Effect.provide(NodeSocket.layerWebSocketConstructor)),
+)
+
+const refusesConnections = (port: number) =>
+  Effect.callback<void, Error>((resume) => {
+    const socket = connect(port, "127.0.0.1", () => {
+      socket.destroy()
+      resume(Effect.fail(new Error("The host still listens")))
+    })
+
+    socket.once("error", () => resume(Effect.void))
+  })
+
+it.live("removes its record before it frees its port, so Glass never dials whoever takes it", () =>
+  Effect.gen(function* () {
+    const record = hostRecordPath(yield* isolatedHome)
+    const port = yield* startPortedHost({ GLASS_HOST_RECORD: record })
+    writeFileSync(
+      record,
+      Schema.encodeSync(RecordedHost)({ port, token: TOKEN, fingerprint: "build" }),
+    )
+
+    yield* Effect.promise(() =>
+      fetch(`http://127.0.0.1:${port}/shutdown`, {
+        method: "POST",
+        headers: { [HOST_TOKEN_HEADER]: TOKEN },
+      }),
+    )
+    yield* eventually(refusesConnections(port))
+
+    assert.isFalse(existsSync(record))
+  }).pipe(Effect.scoped),
 )
 
 it.live("starts agents without the variables Glass gave it, or any it inherited", () =>
