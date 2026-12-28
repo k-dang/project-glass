@@ -11,11 +11,20 @@ import {
   Option,
   Predicate,
   Queue,
+  Result,
   Stream,
   SubscriptionRef,
 } from "effect"
 import { TestClock } from "effect/testing"
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { HarnessSession, PiHarnessAdapter, SessionStart, StartedSession } from "./adapter"
@@ -202,6 +211,49 @@ it.live(
       assert.deepStrictEqual(readdirSync(start.folder), [".git"])
       assert.notInclude(host.instructed[0], "write_report")
     }),
+)
+
+it.live.each([
+  {
+    linked: ".glass",
+    link: (folder: string, outside: string) =>
+      symlinkSync(outside, join(folder, ".glass"), "junction"),
+  },
+  {
+    linked: ".glass/.gitignore",
+    link: (folder: string, outside: string) => {
+      mkdirSync(join(folder, ".glass"))
+      symlinkSync(join(outside, ".gitignore"), join(folder, ".glass", ".gitignore"))
+    },
+  },
+  {
+    linked: ".glass/.gitignore, to a file that doesn't exist",
+    link: (folder: string, outside: string) => {
+      mkdirSync(join(folder, ".glass"))
+      symlinkSync(join(outside, "new"), join(folder, ".glass", ".gitignore"))
+    },
+  },
+])("writes nothing outside the folder when its branch links $linked, and says why", ({ link }) =>
+  Effect.gen(function* () {
+    const host = yield* hosted
+    const start = request(crypto.randomUUID())
+    const outside = join(folders, crypto.randomUUID())
+    mkdirSync(start.folder)
+    mkdirSync(outside)
+    writeFileSync(join(outside, ".gitignore"), "precious")
+    link(start.folder, outside)
+
+    const gate = yield* handshake()
+    yield* host.offer(gate)
+    yield* release(gate)
+    const outcome = yield* Effect.result(host.threads.start(start))
+
+    assert.deepStrictEqual(readdirSync(outside), [".gitignore"])
+    assert.equal(readFileSync(join(outside, ".gitignore"), "utf8"), "precious")
+    assert.isTrue(Result.isFailure(outcome))
+    assert.include(String(Result.isFailure(outcome) && outcome.failure.message), "is a link")
+    assert.equal(host.opened(), 0)
+  }),
 )
 
 it.live("starts another Thread while one's Agent harness is still starting", () =>

@@ -1,4 +1,10 @@
-import { openOutbox, outboxPath, outboxBusy, journalWrites } from "./agentHost/outbox"
+import {
+  hostHoldsOutbox,
+  openOutbox,
+  outboxPath,
+  outboxBusy,
+  journalWrites,
+} from "./agentHost/outbox"
 import {
   AgentHarness,
   HarnessChecking,
@@ -34,7 +40,6 @@ import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { once } from "node:events"
 import {
-  HEALTH_PATH,
   HOST_TOKEN_HEADER,
   hostRecordPath,
   readHostRecord,
@@ -79,7 +84,7 @@ const holdingHost = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 const REATTACH_DEADLINE = "10 seconds"
 
-const HEALTH_DEADLINE = "5 seconds"
+const SHUTDOWN_DEADLINE = "5 seconds"
 
 export const JOURNAL_RETRY_SPACING = Duration.seconds(1)
 
@@ -98,16 +103,14 @@ const hostUrl = (port: number, path: string) => `http://127.0.0.1:${port}${path}
 const glassStartedNoOtherTurn = (running: string | null, hostTurn: string) =>
   running === null || running === hostTurn
 
-const busyWithItsTurns = Effect.succeed(false)
+const hostEnded = new Socket.SocketError({
+  reason: new Socket.SocketOpenError({
+    kind: "Unknown",
+    cause: new Error("The recorded agent host has ended"),
+  }),
+})
 
-const gone = (port: number) =>
-  Effect.tryPromise((signal) => fetch(hostUrl(port, HEALTH_PATH), { signal })).pipe(
-    Effect.map((response) => !response.ok),
-    Effect.timeoutOrElse({ duration: HEALTH_DEADLINE, orElse: () => busyWithItsTurns }),
-    Effect.orElseSucceed(() => true),
-  )
-
-const shutDownHost = ({ port, token }: Pick<RecordedHost, "port" | "token">) =>
+const askToShutDown = ({ port, token }: Pick<RecordedHost, "port" | "token">) =>
   Effect.tryPromise((signal) =>
     fetch(hostUrl(port, SHUTDOWN_PATH), {
       method: "POST",
@@ -115,7 +118,7 @@ const shutDownHost = ({ port, token }: Pick<RecordedHost, "port" | "token">) =>
       signal,
     }),
   ).pipe(
-    Effect.timeoutOrElse({ duration: HEALTH_DEADLINE, orElse: () => Effect.void }),
+    Effect.timeoutOrElse({ duration: SHUTDOWN_DEADLINE, orElse: () => Effect.void }),
     Effect.ignore,
   )
 
@@ -166,6 +169,12 @@ export class LocalAgentHost extends Context.Service<
       const backendScope = yield* Scope.Scope
       const stopped = yield* PubSub.unbounded<ReadonlyArray<string>>()
       const recordPath = hostRecordPath(config.dataDirectory)
+
+      const hostAlive = hostHoldsOutbox(recordPath)
+
+      const shutDownHost = (recorded: RecordedHost) =>
+        Effect.when(askToShutDown(recorded), hostAlive)
+
       let host = noHost<Attached>()
 
       const savedHarnesses = settings.read().pipe(Effect.map(({ harnesses }) => harnesses))
@@ -310,6 +319,13 @@ export class LocalAgentHost extends Context.Service<
               AgentHostRpcs,
               `ws://127.0.0.1:${recorded.port}${RPC_PATH}`,
               { [HOST_TOKEN_HEADER]: recorded.token },
+              hostAlive.pipe(
+                Effect.filterOrFail(
+                  (alive) => alive,
+                  () => hostEnded,
+                ),
+                Effect.asVoid,
+              ),
             ).pipe(
               Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor),
               Scope.provide(connectionScope),
@@ -362,7 +378,7 @@ export class LocalAgentHost extends Context.Service<
 
                 yield* warn("Lost the agent host's journal", ended.failure)
 
-                if (!lostConnection(ended.failure) || (yield* gone(recorded.port))) break
+                if (!lostConnection(ended.failure) || !(yield* hostAlive)) break
 
                 yield* Effect.sleep(JOURNAL_RETRY_SPACING)
                 watching = reconnect
@@ -419,8 +435,8 @@ export class LocalAgentHost extends Context.Service<
             "The agent host an earlier launch left running is from another build",
           ).pipe(Effect.andThen(giveUp))
 
-        if (yield* gone(recorded.port))
-          return yield* warn("The agent host an earlier launch left running doesn't answer").pipe(
+        if (!(yield* hostAlive))
+          return yield* warn("The agent host an earlier launch left running has ended").pipe(
             Effect.andThen(giveUp),
           )
 

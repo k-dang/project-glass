@@ -26,7 +26,8 @@ The Global chat is the exception: its Turn ends when Glass quits.
 Most of what Glass remembers is in `glass.db` in the data directory. Saved Docs are Markdown files in its `docs`
 folder. Beside the database, `settings.json` holds settings,
 `agent-host.json` says where the local agent host listens, and `agent-host.json.db` keeps the events that host has
-written and Glass hasn't saved.
+written and Glass hasn't saved. The host keeps that file locked while it runs. Glass sends the host's token only while
+the lock is held, so a program that takes a dead host's port never gets it.
 
 Code: [`main/backend.ts`](../apps/desktop/src/main/backend.ts), [`rpc.ts`](../packages/contracts/src/rpc.ts)
 

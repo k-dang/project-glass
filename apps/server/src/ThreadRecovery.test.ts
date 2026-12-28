@@ -11,13 +11,15 @@ import {
   TurnCutOff,
   TurnDone,
 } from "@glass/contracts"
-import { Effect, Predicate } from "effect"
+import { Deferred, Effect, Predicate } from "effect"
 import { Socket } from "effect/socket"
+import { createServer } from "node:http"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { cutOffIn, threadsFixture, holding, lastText, settled } from "../test/threadsFixture"
 import { withSkippableWaits } from "../test/deadlines"
 import { hostExited, killHost, runningHost } from "../test/agentHostProcesses"
+import { eventually } from "../test/eventually"
 import { hostJournalShows, recordedHost } from "../test/recordedHost"
 import { LAUNCH_TOKEN } from "../test/harness"
 import { requestsOf } from "../test/needsYouWhen"
@@ -42,9 +44,13 @@ const droppableHostConnections = Effect.gen(function* () {
   let host: { readonly url: string; readonly headers: Readonly<Record<string, string>> } | undefined
   let offline = false
   let opened = 0
+  const triedToReconnect = yield* Deferred.make<void>()
 
   const constructor: Socket.WebSocketConstructor["Service"] = (url, options) => {
     const toHost = !toTestBackend(url)
+
+    if (toHost && offline) Deferred.doneUnsafe(triedToReconnect, Effect.void)
+
     const socket = makeWebSocket(toHost && offline ? unreachable : url, options)
 
     if (toHost) {
@@ -71,6 +77,7 @@ const droppableHostConnections = Effect.gen(function* () {
       )
     }),
     opened: () => opened,
+    triedToReconnect: Deferred.await(triedToReconnect),
     drop: Effect.gen(function* () {
       offline = true
       const sockets = [...open]
@@ -269,6 +276,101 @@ it.live("cuts off a running Turn when an updated Glass relaunches, stopping the 
     )
     assert.deepStrictEqual(lastText(turns[2]), TextPart.make({ text: "Reply to: Third" }))
   }),
+)
+
+const impostorOn = (port: number) =>
+  Effect.gen(function* () {
+    const tookToken = yield* Deferred.make<never, Error>()
+
+    const watchFor = (token: string | Array<string> | undefined) => {
+      if (token !== undefined)
+        Deferred.doneUnsafe(
+          tookToken,
+          Effect.fail(new Error("Glass sent its token to an impostor")),
+        )
+    }
+
+    yield* Effect.acquireRelease(
+      eventually(
+        Effect.callback<ReturnType<typeof createServer>, Error>((resume) => {
+          const server = createServer((request, response) => {
+            watchFor(request.headers[HOST_TOKEN_HEADER])
+            response.end("ok")
+          })
+
+          server.on("upgrade", (request, socket) => {
+            watchFor(request.headers[HOST_TOKEN_HEADER])
+            socket.destroy()
+          })
+          server.once("error", (error) => resume(Effect.fail(error)))
+          server.listen(port, "127.0.0.1", () => resume(Effect.succeed(server)))
+        }),
+      ),
+      (server) =>
+        Effect.sync(() => {
+          server.close()
+          server.closeAllConnections()
+        }),
+    )
+
+    return {
+      learnsNothingFrom: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.raceFirst(effect, Deferred.await(tookToken)),
+    }
+  })
+
+it.live.each([{ build: "the same build" }, { build: "an earlier build" }])(
+  "sends no token to a program that took the port of a dead host from $build",
+  ({ build }) =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const thread = yield* f.start("hold:never")
+      yield* f.transcript(thread.id, holding)
+      const { port } = yield* recordedHost(f.home).read
+      yield* f.quit
+      yield* killHost(f.home)
+
+      if (build === "an earlier build") yield* recordedHost(f.home).fingerprint(build)
+
+      const impostor = yield* impostorOn(port)
+
+      const [turn] = yield* impostor.learnsNothingFrom(
+        f.restart.pipe(
+          Effect.flatMap((relaunched) => f.transcript(thread.id, settled(1), relaunched)),
+        ),
+      )
+
+      assert.deepStrictEqual(turn?.ended?.ending, TurnCutOff.make({}))
+    }).pipe(Effect.scoped),
+)
+
+it.live("sends no token to a program that takes a dead host's port while Glass reconnects", () =>
+  withSkippableWaits(JOURNAL_RETRY_SPACING, (skipRetryWaits) =>
+    Effect.gen(function* () {
+      const connections = yield* droppableHostConnections
+
+      const f = yield* threadsFixture.pipe(
+        Effect.provideService(Socket.WebSocketConstructor, connections.constructor),
+      )
+
+      const thread = yield* f.start("hold:never")
+      yield* f.transcript(thread.id, holding)
+      const { port } = yield* recordedHost(f.home).read
+
+      yield* connections.drop
+      yield* connections.triedToReconnect
+      yield* killHost(f.home)
+
+      const impostor = yield* impostorOn(port)
+      yield* connections.reconnect
+
+      const [turn] = yield* impostor.learnsNothingFrom(
+        skipRetryWaits.pipe(Effect.andThen(f.transcript(thread.id, settled(1)))),
+      )
+
+      assert.deepStrictEqual(turn?.ended?.ending, TurnCutOff.make({}))
+    }).pipe(Effect.scoped),
+  ),
 )
 
 it.live("stops the agent host when Glass quits with no Turn running", () =>

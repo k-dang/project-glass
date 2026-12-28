@@ -16,6 +16,18 @@ export const journalWrites = WriteLock.keyed("AgentHost.journal")
 export const outboxBusy = (error: OutboxError) =>
   Predicate.hasProperty(error.cause, "errcode") && error.cause.errcode === 5
 
+// WARNING: Glass sends its token to the recorded port while this holds, since a live host keeps both the lock and the port. Keep the probe one synchronous step, or two at once would each take the other's lock for a host's.
+export const hostHoldsOutbox = (record: string) =>
+  attempt(() => {
+    const connection = new DatabaseSync(outboxPath(record), { readOnly: true })
+
+    try {
+      connection.exec("SELECT 1 FROM pending LIMIT 1")
+    } finally {
+      connection.close()
+    }
+  }).pipe(Effect.match({ onSuccess: () => false, onFailure: outboxBusy }))
+
 const stored = Schema.fromJsonString(Schema.Struct({ host: Schema.String, entry: JournalEntry }))
 
 const encode = Schema.encodeSync(stored)
