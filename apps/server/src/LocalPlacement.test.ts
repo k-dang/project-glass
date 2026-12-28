@@ -1,18 +1,22 @@
-import { assert, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, it, vi } from "@effect/vitest"
 import { FollowedRepository, localPlace, Thread } from "@glass/contracts"
 import { DateTime, Effect, FileSystem, Layer, Stream } from "effect"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
-import { rm } from "node:fs/promises"
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs"
+import fsPromises, { rm } from "node:fs/promises"
+import { syncBuiltinESMExports } from "node:module"
 import { join } from "node:path"
+import { gitIn } from "../test/gitRepositories"
 import { isolatedHome } from "../test/harness"
 import { testConfig } from "../test/testConfig"
-import { wrappedFileSystem } from "../test/wrappedFileSystem"
+import { fileSystemFailure, wrappedFileSystem } from "../test/wrappedFileSystem"
 import { DatabaseLive } from "./Database"
-import { Git } from "./git"
+import { Git, GitFailed } from "./git"
 import { LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { LocalPlacement } from "./LocalPlacement"
 import { SettingsStore } from "./SettingsStore"
+import { threadWith } from "./threadRows"
 import { chooseWorktreesFolder } from "./worktreesFolder"
 
 const repository = new FollowedRepository({ owner: "glass-demo", repo: "greeter" })
@@ -30,18 +34,37 @@ const git = Layer.mock(Git)({
     }),
 })
 
+const refusingGit = (command: string, folder = ".") =>
+  Layer.mock(Git)({
+    run: (_cwd, args) =>
+      args[0] === command
+        ? Effect.fail(new GitFailed({ args: [...args], code: 128, stderr: "" }))
+        : Effect.succeed(
+            args[0] === "worktree" ? `worktree ${realpathSync(folder)}\0HEAD abc\0detached` : "abc",
+          ),
+  })
+
 const services = (
   home: string,
   moves: Array<readonly [string, string]>,
-  disconnected = false,
-  usersGit = git,
+  {
+    disconnected = false,
+    movable = true,
+    usersGit = git,
+    clone = "clone",
+  }: {
+    readonly disconnected?: boolean
+    readonly movable?: boolean
+    readonly usersGit?: Layer.Layer<Git>
+    readonly clone?: string
+  } = {},
 ) =>
   LocalPlacement.layer.pipe(
     Layer.provideMerge(SettingsStore.layer),
     Layer.provide(usersGit),
     Layer.provide(
       Layer.mock(LocalCheckouts)({
-        get: () => Effect.succeed({ path: "clone", remote: null, setupCommand: null }),
+        get: () => Effect.succeed({ path: clone, remote: null, setupCommand: null }),
       }),
     ),
     Layer.provide(
@@ -53,7 +76,9 @@ const services = (
       wrappedFileSystem((fs: FileSystem.FileSystem) => ({
         access: (path) => (disconnected ? fs.access(join(home, "no-drive")) : fs.access(path)),
         rename: (from, to) =>
-          fs.rename(from, to).pipe(Effect.tap(() => Effect.sync(() => moves.push([from, to])))),
+          (movable ? fs.rename(from, to) : fileSystemFailure("rename", "NotFound")).pipe(
+            Effect.tap(() => Effect.sync(() => moves.push([from, to]))),
+          ),
       })),
     ),
   )
@@ -172,7 +197,13 @@ it.live("neither checks nor removes a worktree while its drive isn't there", () 
     const kept = yield* remove("a", "/worktree").pipe(Effect.flip)
     assert.include(kept.message, "Connect its drive")
   }).pipe(
-    Effect.provide(Layer.unwrap(Effect.map(isolatedHome, (home) => services(home, [], true)))),
+    Effect.provide(
+      Layer.unwrap(
+        Effect.map(isolatedHome, (home) =>
+          services(home, [], { disconnected: true, usersGit: refusingGit("worktree") }),
+        ),
+      ),
+    ),
   ),
 )
 
@@ -185,8 +216,109 @@ it.live("removes a review's checkout without running git in the user's Local che
     yield* Effect.gen(function* () {
       const placement = yield* LocalPlacement
       yield* placement.remove({ ...(yield* placed("a", folder)), forReview: true })
-    }).pipe(Effect.provide(services(home, [], false, Layer.mock(Git)({}))))
+    }).pipe(Effect.provide(services(home, [], { usersGit: Layer.mock(Git)({}) })))
 
     assert.isFalse(existsSync(folder))
+  }),
+)
+
+const realGit = Git.layer.pipe(Layer.provide(NodeServices.layer))
+
+const commitDetached = (folder: string) => {
+  gitIn(folder, "switch", "--quiet", "--detach")
+  gitIn(folder, "commit", "--quiet", "--allow-empty", "-m", folder)
+
+  return gitIn(folder, "rev-parse", "HEAD")
+}
+
+it.live("keeps commits that are on no branch when it removes their worktree", () =>
+  Effect.gen(function* () {
+    const home = yield* isolatedHome
+    const clone = join(home, "clone")
+    mkdirSync(clone)
+    gitIn(clone, "init", "--quiet", "--initial-branch=main")
+    gitIn(clone, "commit", "--quiet", "--allow-empty", "-m", "Start")
+
+    yield* Effect.gen(function* () {
+      const first = yield* place("a")
+      const firstCommit = commitDetached(first)
+      yield* remove("a", first)
+      assert.equal(gitIn(clone, "rev-parse", "agent/a-detached"), firstCommit)
+
+      const second = yield* place("b")
+      gitIn(clone, "branch", "agent/b-detached", "main")
+      const secondCommit = commitDetached(second)
+      const placement = yield* LocalPlacement
+      const onNoBranch = yield* placed("b", second)
+      yield* placement.remove({
+        ...onNoBranch,
+        thread: threadWith(onNoBranch.thread, { branch: null }),
+      })
+      assert.equal(gitIn(clone, "rev-parse", "agent/b-detached-2"), secondCommit)
+
+      const third = yield* place("c")
+      const thirdCommit = commitDetached(third)
+      yield* Effect.promise(() => rm(third, { recursive: true }))
+      yield* remove("c", third)
+      assert.equal(gitIn(clone, "rev-parse", "agent/c-detached"), thirdCommit)
+
+      const fourth = yield* place("d")
+      gitIn(fourth, "switch", "--quiet", "--detach")
+      yield* remove("d", fourth)
+
+      assert.equal(gitIn(clone, "branch", "--list", "agent/d*"), "agent/d")
+    }).pipe(Effect.provide(services(home, [], { usersGit: realGit, clone })))
+  }),
+)
+
+it.live("keeps the worktree when it can't save the commits in it that are on no branch", () =>
+  Effect.gen(function* () {
+    const home = yield* isolatedHome
+    const folder = join(home, "worktree")
+    mkdirSync(folder)
+
+    const failure = yield* remove("a", folder).pipe(
+      Effect.flip,
+      Effect.provide(services(home, [], { usersGit: refusingGit("branch", folder) })),
+    )
+
+    assert.include(failure.message, "commits that are on no branch")
+    assert.isTrue(existsSync(folder))
+  }),
+)
+
+const refusingDeletes = (code: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      vi.spyOn(fsPromises, "readdir").mockRejectedValue(Object.assign(new Error(code), { code }))
+      syncBuiltinESMExports()
+    }),
+    () =>
+      Effect.sync(() => {
+        vi.mocked(fsPromises.readdir).mockRestore()
+        syncBuiltinESMExports()
+      }),
+  )
+
+it.live("says a program is using a folder only when that's why it can't be removed", () =>
+  Effect.gen(function* () {
+    const home = yield* isolatedHome
+    const folder = join(home, "worktree")
+    mkdirSync(folder)
+
+    const refusedWith = (code: string) =>
+      refusingDeletes(code).pipe(
+        Effect.andThen(remove("a", folder)),
+        Effect.flip,
+        Effect.scoped,
+        Effect.map(({ message }) => message),
+        Effect.provide(services(home, [], { movable: false })),
+      )
+
+    assert.equal(
+      yield* refusedWith("EBUSY"),
+      `A program is still using a's folder, ${folder}. Close that program, then try again.`,
+    )
+    assert.equal(yield* refusedWith("EPERM"), "Couldn't remove a's folder. Try again.")
   }),
 )

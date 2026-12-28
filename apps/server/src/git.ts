@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema, Stream } from "effect"
+import { Context, Effect, Layer, Option, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { resolve } from "node:path"
 import { isolatedGitEnv } from "./gitEnv"
@@ -115,6 +115,11 @@ export const renameBranch = (git: Git["Service"], folder: string, from: string, 
 
 export const checkedOutBranchOf = (git: Git["Service"], path: string) =>
   git.run(path, ["symbolic-ref", "--short", "HEAD"]).pipe(Effect.option)
+
+export const previousBranchOf = (git: Git["Service"], path: string) =>
+  git
+    .run(path, ["rev-parse", "--abbrev-ref", "@{-1}"])
+    .pipe(Effect.option, Effect.map(Option.filter((branch) => branch !== "" && branch !== "HEAD")))
 
 export const defaultBranchOf = (git: Git["Service"], path: string, remote: string) =>
   git.run(path, ["symbolic-ref", "--short", `refs/remotes/${remote}/HEAD`]).pipe(
