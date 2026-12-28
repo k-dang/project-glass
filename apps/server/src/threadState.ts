@@ -21,6 +21,13 @@ export type ThreadEvent =
       readonly requeued: ReadonlyArray<QueuedMessage>
       readonly whileStopping: boolean
     }
+  | {
+      readonly type: "steerReturned"
+      readonly message: QueuedMessage
+      readonly mayHaveArrived: boolean
+      readonly lastEnding: TurnEnding | null
+      readonly whileStopping: boolean
+    }
 
 export type StartingTurn = Omit<QueuedMessage, "context"> & Pick<TurnMessage, "context">
 
@@ -55,6 +62,9 @@ const startQueued = (queued: QueuedMessage): ThreadStep => ({
     { type: "startTurn", message: queued },
   ],
 })
+
+const startsNext = (ending: TurnEnding | null, whileStopping: boolean) =>
+  !whileStopping && (Predicate.isTagged(ending, "Done") || Predicate.isTagged(ending, "Failed"))
 
 export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =>
   Match.value(event).pipe(
@@ -113,12 +123,16 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
 
         const [head] = state.queued
 
-        return !whileStopping &&
-          state.running === null &&
-          head !== undefined &&
-          (Predicate.isTagged(ending, "Done") || Predicate.isTagged(ending, "Failed"))
+        return state.running === null && head !== undefined && startsNext(ending, whileStopping)
           ? startQueued(head)
           : unchanged
       },
+      steerReturned: ({ message, mayHaveArrived, lastEnding, whileStopping }) =>
+        state.running === null &&
+        state.queued.length === 0 &&
+        !mayHaveArrived &&
+        startsNext(lastEnding, whileStopping)
+          ? { outcome: { type: "started" }, writes: [{ type: "startTurn", message }] }
+          : { outcome: { type: "queued" }, writes: [{ type: "prepend", messages: [message] }] },
     }),
   )

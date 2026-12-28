@@ -192,6 +192,7 @@ export class ThreadTurns extends Context.Service<
       const toDos = yield* ToDos
       const scope = yield* Scope.Scope
       const withThread = threadLock.exclusive
+      const lastStopped = new Map<string, string>()
 
       const delivered = Effect.fnUntraced(function* <Context extends TurnContext>(
         threadId: string,
@@ -436,6 +437,8 @@ export class ThreadTurns extends Context.Service<
 
             if (runningId === null) return null
 
+            lastStopped.set(threadId, runningId)
+
             const change = yield* transcripts.advance(threadId, runningId, { type: "stop" })
 
             if (change?.after.phase === "stopping" && !(yield* stopHost(thread, runningId)))
@@ -551,7 +554,15 @@ export class ThreadTurns extends Context.Service<
 
         if (Result.isSuccess(steered) && steered.success) return
 
-        yield* withThread(thread.id, transcripts.returnSteer(thread.id, sent))
+        yield* withThread(
+          thread.id,
+          Effect.suspend(() =>
+            transcripts.returnSteer(thread.id, sent, {
+              mayHaveArrived: Result.isFailure(steered),
+              stoppedTurn: lastStopped.get(thread.id) ?? null,
+            }),
+          ),
+        )
 
         if (Result.isFailure(steered))
           yield* new ThreadError({
