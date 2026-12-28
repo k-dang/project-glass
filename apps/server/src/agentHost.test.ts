@@ -110,6 +110,18 @@ const refusesConnections = (port: number) =>
     socket.once("error", () => resume(Effect.void))
   })
 
+const holdShutdownOpen = (port: number) =>
+  Effect.acquireRelease(
+    Effect.callback<ReturnType<typeof connect>>((resume) => {
+      const socket = connect(port, "127.0.0.1", () => {
+        socket.write("GET /healthz HTTP/1.1\r\n", () => resume(Effect.succeed(socket)))
+      })
+
+      socket.on("error", () => {})
+    }),
+    (socket) => Effect.sync(() => socket.destroy()),
+  )
+
 it.live("removes its record before it frees its port, so Glass never dials whoever takes it", () =>
   Effect.gen(function* () {
     const record = hostRecordPath(yield* isolatedHome)
@@ -119,6 +131,7 @@ it.live("removes its record before it frees its port, so Glass never dials whoev
       Schema.encodeSync(RecordedHost)({ port, token: TOKEN, fingerprint: "build" }),
     )
 
+    yield* holdShutdownOpen(port)
     yield* Effect.promise(() =>
       fetch(`http://127.0.0.1:${port}/shutdown`, {
         method: "POST",
