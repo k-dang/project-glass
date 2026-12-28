@@ -75,8 +75,8 @@ export const discardWorktree = (
 const detachedCommitIn = (worktrees: string, folder: string) => {
   const [, head = "", state] =
     worktrees
-      .split("\n\n")
-      .map((worktree) => worktree.split("\n"))
+      .split("\0\0")
+      .map((worktree) => worktree.split("\0"))
       .find(([path = ""]) => relative(path.replace(/^worktree /, ""), folder) === "") ?? []
 
   return state === "detached" ? head.replace(/^HEAD /, "") : undefined
@@ -98,7 +98,7 @@ export const keepDetachedCommit = (
     path,
     Effect.gen(function* () {
       const commit = detachedCommitIn(
-        yield* git.run(path, ["worktree", "list", "--porcelain"]),
+        yield* git.run(path, ["worktree", "list", "--porcelain", "-z"]),
         yield* registeredPathOf(folder),
       )
 

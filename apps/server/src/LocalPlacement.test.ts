@@ -40,7 +40,7 @@ const refusingGit = (command: string, folder = ".") =>
       args[0] === command
         ? Effect.fail(new GitFailed({ args: [...args], code: 128, stderr: "" }))
         : Effect.succeed(
-            args[0] === "worktree" ? `worktree ${realpathSync(folder)}\nHEAD abc\ndetached` : "abc",
+            args[0] === "worktree" ? `worktree ${realpathSync(folder)}\0HEAD abc\0detached` : "abc",
           ),
   })
 
