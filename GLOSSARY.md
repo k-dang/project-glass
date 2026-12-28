@@ -515,6 +515,6 @@ _Avoid_: Disk usage, Area
 ### Improving Glass
 
 **Glass feedback**:
-A note that something in Glass is broken, misleading or could be better, kept on this device with
-what Glass was showing and the data behind it, so an agent can bring that moment back.
+A note that something in Glass is broken, misleading or could be better, kept on this device with a
+screenshot and where the user was in Glass.
 _Avoid_: Dogfood report, bug report, Feedback note (that is about an agent's changes)

@@ -4,7 +4,6 @@ import {
   BRING_TO_FRONT_CHANNEL,
   CHOOSE_FOLDER_CHANNEL,
   type DesktopBridge,
-  DISCARD_GLASS_FEEDBACK_CHANNEL,
   FINISH_GLASS_FEEDBACK_CHANNEL,
   FORGET_SANDBOX_BROWSER_CHANNEL,
   OPEN_FILE_CHANNEL,
@@ -35,7 +34,6 @@ const bridge: DesktopBridge = {
   glassFeedback: {
     record: () => ipcRenderer.invoke(RECORD_GLASS_FEEDBACK_CHANNEL),
     finish: (details) => ipcRenderer.invoke(FINISH_GLASS_FEEDBACK_CHANNEL, details),
-    discard: (id) => ipcRenderer.invoke(DISCARD_GLASS_FEEDBACK_CHANNEL, id),
   },
 }
 

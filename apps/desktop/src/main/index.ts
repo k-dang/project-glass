@@ -5,9 +5,7 @@ import {
   BRING_TO_FRONT_CHANNEL,
   CHOOSE_FOLDER_CHANNEL,
   type BackendFailure,
-  DISCARD_GLASS_FEEDBACK_CHANNEL,
   type GlassFeedbackDetails,
-  type GlassFeedbackRecorded,
   FINISH_GLASS_FEEDBACK_CHANNEL,
   OPEN_FILE_CHANNEL,
   opensInDefaultApp,
@@ -21,6 +19,7 @@ import {
   VISUALIZATION_SCHEME,
   type Appearance,
 } from "@glass/contracts/desktop"
+import { GLASS_FEEDBACK_FOLDER } from "@glass/contracts/glassFeedback"
 import type { Theme } from "@glass/contracts"
 import {
   app,
@@ -178,7 +177,7 @@ const dataDirectory = join(glassHome, ".project-glass")
 
 const logFile = join(dataDirectory, "backend.log")
 
-const glassFeedback = glassFeedbackWriter(join(dataDirectory, "feedback"))
+const glassFeedback = glassFeedbackWriter(join(dataDirectory, GLASS_FEEDBACK_FOLDER))
 
 const glassCommit = () =>
   new Promise<string>((resolve) =>
@@ -187,23 +186,19 @@ const glassCommit = () =>
     ),
   )
 
-const recordGlassFeedbackOf = async (
-  window: Electron.BrowserWindow,
-): Promise<GlassFeedbackRecorded> => {
+const recordGlassFeedbackOf = async (window: Electron.BrowserWindow) => {
   const now = new Date()
   const [image, commit] = await Promise.all([window.webContents.capturePage(), glassCommit()])
 
-  const id = await glassFeedback.record({
+  glassFeedback.record({
     screenshot: image.toPNG(),
-    backendLogPath: logFile,
-    settingsPath: join(dataDirectory, "settings.json"),
     glassCommit: commit,
     now,
   })
 
   const thumbnail = image.resize({ width: 640 }).toJPEG(70).toString("base64")
 
-  return { id, screenshot: `data:image/jpeg;base64,${thumbnail}` }
+  return `data:image/jpeg;base64,${thumbnail}`
 }
 
 let glassWindow: Electron.BrowserWindow | undefined
@@ -405,7 +400,6 @@ void app.whenReady().then(() => {
   ipcMain.handle(FINISH_GLASS_FEEDBACK_CHANNEL, (_event, details: GlassFeedbackDetails) =>
     glassFeedback.finish(details),
   )
-  ipcMain.handle(DISCARD_GLASS_FEEDBACK_CHANNEL, (_event, id: string) => glassFeedback.discard(id))
 
   ipcMain.handle(RELAUNCH_CHANNEL, () => {
     app.relaunch()

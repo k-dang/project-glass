@@ -1,6 +1,4 @@
-import { CapturedContext, PullRequestContext, PullRequestRef, Revision } from "@glass/contracts"
-import { Schema } from "effect"
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { afterEach, beforeEach, expect, it } from "vite-plus/test"
@@ -14,91 +12,46 @@ beforeEach(async () => {
 
 afterEach(() => rm(home, { recursive: true, force: true }))
 
-const revision = new Revision({ base: "base-sha", head: "head-sha" })
+const now = new Date(2026, 10, 9, 14, 32, 5)
 
-const context = Schema.encodeSync(CapturedContext)(
-  PullRequestContext.make({
-    pullRequest: new PullRequestRef({ owner: "octo-org", repo: "glass", number: 42 }),
-    revision,
-  }),
-)
-
-const noSubject = { route: "/threads/new", context: null, tour: null, agentReview: null }
-
-const record = async () => {
-  await writeFile(join(home, "backend.log"), "at capture\n")
-
-  const writer = glassFeedbackWriter(join(home, "reports"))
-
-  const id = await writer.record({
-    screenshot: Buffer.from("png"),
-    backendLogPath: join(home, "backend.log"),
-    settingsPath: join(home, "settings.json"),
-    glassCommit: "86aa4de-dirty",
-    now: new Date(2026, 10, 9, 14, 32, 5),
-  })
-
-  return { writer, id }
+const subject = {
+  route: "/threads/one",
+  context: { _tag: "Thread" as const, threadId: "one", name: "Fix the greeting" },
 }
 
-it("captures the backend log at record time and names the report after its note", async () => {
-  const { writer, id } = await record()
-  await writeFile(join(home, "backend.log"), "later\n")
+const capture = (screenshot: string) => ({
+  screenshot: Buffer.from(screenshot),
+  glassCommit: "86aa4de-dirty",
+  now,
+})
 
-  const folder = await writer.finish({
-    id,
-    note: "Tour overview is too long\nIt wraps past the fold.",
-    subject: {
-      route: "/reviews/octo-org/glass/42",
-      context,
-      tour: null,
-      agentReview: {
-        revision,
-        writtenAt: "2026-11-09T14:00:00.000Z",
-        markdown: "# Main risk",
-        hotspots: [],
-        lowAttention: [],
-        threadId: "review-agent",
-      },
-    },
-  })
+it("keeps the note with where it was given, beside the screenshot", async () => {
+  const writer = glassFeedbackWriter(join(home, "feedback"))
+  writer.record(capture("png"))
+  const note = "Tour overview is too long\nIt wraps past the fold."
+  const file = await writer.finish({ note, subject })
 
-  expect(basename(folder)).toBe("2026-11-09-143205-tour-overview-is-too-long")
-  expect((await readdir(folder)).toSorted()).toEqual([
-    "agent-review.md",
-    "backend.log",
-    "note.md",
-    "screenshot.png",
-    "subject.json",
+  expect(basename(file)).toBe("2026-11-09-143205-tour-overview-is-too-long.md")
+  expect((await readdir(join(home, "feedback"))).toSorted()).toEqual([
+    "2026-11-09-143205-tour-overview-is-too-long.md",
+    "2026-11-09-143205-tour-overview-is-too-long.png",
   ])
-  expect(await readFile(join(folder, "backend.log"), "utf8")).toBe("at capture\n")
-  expect(JSON.parse(await readFile(join(folder, "subject.json"), "utf8"))).toEqual({
-    recordedAt: new Date(2026, 10, 9, 14, 32, 5).toISOString(),
+
+  const [written, details] = (await readFile(file, "utf8")).split("\n\n```json\n")
+  expect(written).toBe(note)
+  expect(JSON.parse(details!.replace("\n```\n", ""))).toEqual({
+    recordedAt: now.toISOString(),
     glassCommit: "86aa4de-dirty",
-    route: "/reviews/octo-org/glass/42",
-    context,
-    agentReview: {
-      revision,
-      writtenAt: "2026-11-09T14:00:00.000Z",
-      hotspots: [],
-      lowAttention: [],
-      threadId: "review-agent",
-    },
+    ...subject,
   })
 })
 
-it("refuses a second report with the same name rather than overwriting the first", async () => {
-  const { writer, id } = await record()
-  const folder = await writer.finish({ id, note: "", subject: noSubject })
+it("refuses second feedback with the same name rather than overwriting the first", async () => {
+  const writer = glassFeedbackWriter(home)
+  writer.record(capture("first"))
+  const file = await writer.finish({ note: "", subject })
+  writer.record(capture("later"))
 
-  const later = await writer.record({
-    screenshot: Buffer.from("later"),
-    backendLogPath: join(home, "backend.log"),
-    settingsPath: join(home, "settings.json"),
-    glassCommit: "86aa4de",
-    now: new Date(2026, 10, 9, 14, 32, 5),
-  })
-
-  await expect(writer.finish({ id: later, note: "", subject: noSubject })).rejects.toThrow("EEXIST")
-  expect(await readFile(join(folder, "screenshot.png"), "utf8")).toBe("png")
+  await expect(writer.finish({ note: "", subject })).rejects.toThrow("EEXIST")
+  expect(await readFile(file.replace(/md$/, "png"), "utf8")).toBe("first")
 })

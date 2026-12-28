@@ -1,6 +1,4 @@
 import type { CapturedContext } from "./thread"
-import type { AgentReview } from "./agentReview"
-import type { Tour } from "./tour"
 import type { ColorSchemePreference, Theme } from "./appearance"
 
 export interface BackendEndpoint {
@@ -50,25 +48,16 @@ export interface DesktopBridge {
 }
 
 export interface GlassFeedbackBridge {
-  readonly record: () => Promise<GlassFeedbackRecorded>
+  readonly record: () => Promise<string>
   readonly finish: (details: GlassFeedbackDetails) => Promise<string>
-  readonly discard: (id: string) => Promise<void>
-}
-
-export interface GlassFeedbackRecorded {
-  readonly id: string
-  readonly screenshot: string
 }
 
 export interface GlassFeedbackSubject {
   readonly route: string
   readonly context: typeof CapturedContext.Encoded | null
-  readonly tour: typeof Tour.Encoded | null
-  readonly agentReview: typeof AgentReview.Encoded | null
 }
 
 export interface GlassFeedbackDetails {
-  readonly id: string
   readonly note: string
   readonly subject: GlassFeedbackSubject
 }
@@ -104,8 +93,6 @@ export const opensInDefaultApp = (path: string) => CANNOT_RUN_CODE.test(path)
 export const RECORD_GLASS_FEEDBACK_CHANNEL = "glass:record-feedback"
 
 export const FINISH_GLASS_FEEDBACK_CHANNEL = "glass:finish-feedback"
-
-export const DISCARD_GLASS_FEEDBACK_CHANNEL = "glass:discard-feedback"
 
 export const BROWSER_PARTITION = "persist:glass-browser"
 
