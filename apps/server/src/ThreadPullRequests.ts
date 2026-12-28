@@ -307,18 +307,22 @@ export class ThreadPullRequests extends Context.Service<
         ),
       )
 
+      const listOnceIssuesFollow = Effect.fnUntraced(function* (
+        current: ReadonlyArray<Thread>,
+        mirrored: Mirror | undefined,
+      ) {
+        const found = listOf(current, mirrored, yield* Ref.get(saved))
+        yield* issues.followPullRequests(issuePullRequests(current, found))
+
+        return found
+      })
+
       const atStart = yield* threads.watch().pipe(Stream.runHead, Effect.orDie)
 
-      const threadsAtStart = Option.getOrElse(atStart, () => [])
-
-      const foundAtStart = listOf(threadsAtStart, yield* mirror.saved, yield* Ref.get(saved))
-
-      // WARNING: list only once the Issues follow; a listed PR can settle its Thread, and its merge reads whether the Issue is Done.
-      yield* issues
-        .followPullRequests(issuePullRequests(threadsAtStart, foundAtStart))
-        .pipe(Effect.orDie)
-
-      const listed = yield* SubscriptionRef.make(foundAtStart)
+      const listed = yield* listOnceIssuesFollow(
+        Option.getOrElse(atStart, () => []),
+        yield* mirror.saved,
+      ).pipe(Effect.orDie, Effect.flatMap(SubscriptionRef.make))
 
       const asked = yield* Ref.make<{
         readonly mirrored: Mirror
@@ -457,16 +461,10 @@ export class ThreadPullRequests extends Context.Service<
           )
         }
 
-        const found = listOf(current, mirrored, yield* Ref.get(saved))
-
-        const kept = yield* issues.followPullRequests(issuePullRequests(current, found)).pipe(
-          Effect.as(true),
-          Effect.catch((error) =>
-            warn("Couldn't save the Issues' PRs", error).pipe(Effect.as(false)),
-          ),
+        yield* listOnceIssuesFollow(current, mirrored).pipe(
+          Effect.flatMap((found) => SubscriptionRef.set(listed, found)),
+          Effect.catch((error) => warn("Couldn't save the Issues' PRs", error)),
         )
-
-        if (kept) yield* SubscriptionRef.set(listed, found)
       })
 
       yield* Stream.zipLatestAll(threads.watch(), threads.visitedBranches(), mirror.changes).pipe(
