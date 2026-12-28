@@ -4,11 +4,11 @@ import {
   BRING_TO_FRONT_CHANNEL,
   CHOOSE_FOLDER_CHANNEL,
   type DesktopBridge,
-  DISCARD_DOGFOOD_REPORT_CHANNEL,
-  FINISH_DOGFOOD_REPORT_CHANNEL,
+  DISCARD_GLASS_FEEDBACK_CHANNEL,
+  FINISH_GLASS_FEEDBACK_CHANNEL,
   FORGET_SANDBOX_BROWSER_CHANNEL,
   OPEN_FILE_CHANNEL,
-  RECORD_DOGFOOD_REPORT_CHANNEL,
+  RECORD_GLASS_FEEDBACK_CHANNEL,
   RELAUNCH_CHANNEL,
   RESOURCE_USAGE_CHANNEL,
   SANDBOX_STOPPED_CHANNEL,
@@ -32,10 +32,10 @@ const bridge: DesktopBridge = {
   showInFolder: (file) => ipcRenderer.invoke(SHOW_IN_FOLDER_CHANNEL, file),
   sandboxStopped: (threadId) => ipcRenderer.invoke(SANDBOX_STOPPED_CHANNEL, threadId),
   forgetSandboxBrowser: (threadId) => ipcRenderer.invoke(FORGET_SANDBOX_BROWSER_CHANNEL, threadId),
-  dogfoodReports: {
-    record: () => ipcRenderer.invoke(RECORD_DOGFOOD_REPORT_CHANNEL),
-    finish: (details) => ipcRenderer.invoke(FINISH_DOGFOOD_REPORT_CHANNEL, details),
-    discard: (id) => ipcRenderer.invoke(DISCARD_DOGFOOD_REPORT_CHANNEL, id),
+  glassFeedback: {
+    record: () => ipcRenderer.invoke(RECORD_GLASS_FEEDBACK_CHANNEL),
+    finish: (details) => ipcRenderer.invoke(FINISH_GLASS_FEEDBACK_CHANNEL, details),
+    discard: (id) => ipcRenderer.invoke(DISCARD_GLASS_FEEDBACK_CHANNEL, id),
   },
 }
 

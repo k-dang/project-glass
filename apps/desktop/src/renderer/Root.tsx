@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/toast"
 import { App } from "./App"
-import { DogfoodReports } from "./DogfoodReports"
+import { GiveFeedback } from "./GiveFeedback"
 
 export function Root() {
   const [failure, setFailure] = useState<BackendFailure | null>(null)
@@ -16,7 +16,7 @@ export function Root() {
   return (
     <>
       {failure === null ? <App /> : <BackendFailed failure={failure} />}
-      <DogfoodReports bridge={window.glass.dogfoodReports} />
+      <GiveFeedback bridge={window.glass.glassFeedback} />
       <Toaster />
     </>
   )

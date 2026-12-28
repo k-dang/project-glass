@@ -52,7 +52,7 @@ const groups: ReadonlyArray<ShortcutGroup> = [
       { label: "Open or close the Global chat", keys: ["Mod", "J"] },
       { label: "Open the Command menu", keys: ["Mod", "K"] },
       { label: "Open a PR from the Command menu", keys: ["Mod", "L"] },
-      { label: "Record a Dogfood report", keys: ["Mod", "Shift", "."] },
+      { label: "Give feedback on Glass", keys: ["Mod", "Shift", "."] },
       { label: "Show keyboard shortcuts", keys: ["?"] },
     ],
   },

@@ -44,33 +44,33 @@ export interface DesktopBridge {
   readonly bringToFront: () => Promise<void>
   readonly openFile: (file: string) => Promise<void>
   readonly showInFolder: (file: string) => Promise<void>
-  readonly dogfoodReports: DogfoodReportsBridge
+  readonly glassFeedback: GlassFeedbackBridge
   readonly sandboxStopped: (threadId: string) => Promise<boolean>
   readonly forgetSandboxBrowser: (threadId: string) => Promise<"deleted" | "deferred">
 }
 
-export interface DogfoodReportsBridge {
-  readonly record: () => Promise<DogfoodReportRecorded>
-  readonly finish: (details: DogfoodReportDetails) => Promise<string>
+export interface GlassFeedbackBridge {
+  readonly record: () => Promise<GlassFeedbackRecorded>
+  readonly finish: (details: GlassFeedbackDetails) => Promise<string>
   readonly discard: (id: string) => Promise<void>
 }
 
-export interface DogfoodReportRecorded {
+export interface GlassFeedbackRecorded {
   readonly id: string
   readonly screenshot: string
 }
 
-export interface DogfoodReportSubject {
+export interface GlassFeedbackSubject {
   readonly route: string
   readonly context: typeof CapturedContext.Encoded | null
   readonly tour: typeof Tour.Encoded | null
   readonly agentReview: typeof AgentReview.Encoded | null
 }
 
-export interface DogfoodReportDetails {
+export interface GlassFeedbackDetails {
   readonly id: string
   readonly note: string
-  readonly subject: DogfoodReportSubject
+  readonly subject: GlassFeedbackSubject
 }
 
 export const TEST_COPY_ARGUMENT = "--glass-test-copy"
@@ -101,11 +101,11 @@ const CANNOT_RUN_CODE = /\.(?:mp4|m4v|mov|webm|mkv|avi|mp3|m4a|wav|ogg|flac|pdf|
 
 export const opensInDefaultApp = (path: string) => CANNOT_RUN_CODE.test(path)
 
-export const RECORD_DOGFOOD_REPORT_CHANNEL = "glass:record-dogfood-report"
+export const RECORD_GLASS_FEEDBACK_CHANNEL = "glass:record-feedback"
 
-export const FINISH_DOGFOOD_REPORT_CHANNEL = "glass:finish-dogfood-report"
+export const FINISH_GLASS_FEEDBACK_CHANNEL = "glass:finish-feedback"
 
-export const DISCARD_DOGFOOD_REPORT_CHANNEL = "glass:discard-dogfood-report"
+export const DISCARD_GLASS_FEEDBACK_CHANNEL = "glass:discard-feedback"
 
 export const BROWSER_PARTITION = "persist:glass-browser"
 

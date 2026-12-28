@@ -4,12 +4,12 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { afterEach, beforeEach, expect, it } from "vite-plus/test"
-import { dogfoodReportWriter } from "./dogfoodReports"
+import { glassFeedbackWriter } from "./glassFeedback"
 
 let home: string
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), "glass-dogfood-reports-"))
+  home = await mkdtemp(join(tmpdir(), "glass-feedback-"))
 })
 
 afterEach(() => rm(home, { recursive: true, force: true }))
@@ -28,7 +28,7 @@ const noSubject = { route: "/threads/new", context: null, tour: null, agentRevie
 const record = async () => {
   await writeFile(join(home, "backend.log"), "at capture\n")
 
-  const writer = dogfoodReportWriter(join(home, "reports"))
+  const writer = glassFeedbackWriter(join(home, "reports"))
 
   const id = await writer.record({
     screenshot: Buffer.from("png"),

@@ -5,13 +5,13 @@ import {
   BRING_TO_FRONT_CHANNEL,
   CHOOSE_FOLDER_CHANNEL,
   type BackendFailure,
-  DISCARD_DOGFOOD_REPORT_CHANNEL,
-  type DogfoodReportDetails,
-  type DogfoodReportRecorded,
-  FINISH_DOGFOOD_REPORT_CHANNEL,
+  DISCARD_GLASS_FEEDBACK_CHANNEL,
+  type GlassFeedbackDetails,
+  type GlassFeedbackRecorded,
+  FINISH_GLASS_FEEDBACK_CHANNEL,
   OPEN_FILE_CHANNEL,
   opensInDefaultApp,
-  RECORD_DOGFOOD_REPORT_CHANNEL,
+  RECORD_GLASS_FEEDBACK_CHANNEL,
   RELAUNCH_CHANNEL,
   RESOURCE_USAGE_CHANNEL,
   SET_APPEARANCE_CHANNEL,
@@ -40,7 +40,7 @@ import { homedir } from "node:os"
 import { join, relative } from "node:path"
 import { pathToFileURL } from "node:url"
 import { keepVisualizationsOffThisDevice, setUpBrowserPanes } from "./browserPanes"
-import { dogfoodReportWriter } from "./dogfoodReports"
+import { glassFeedbackWriter } from "./glassFeedback"
 import { readResourceUsage } from "./resourceUsage"
 import { isTestCopy } from "./testCopy"
 
@@ -178,7 +178,7 @@ const dataDirectory = join(glassHome, ".project-glass")
 
 const logFile = join(dataDirectory, "backend.log")
 
-const dogfoodReports = dogfoodReportWriter(join(dataDirectory, "dogfood-reports"))
+const glassFeedback = glassFeedbackWriter(join(dataDirectory, "feedback"))
 
 const glassCommit = () =>
   new Promise<string>((resolve) =>
@@ -187,13 +187,13 @@ const glassCommit = () =>
     ),
   )
 
-const recordDogfoodReportOf = async (
+const recordGlassFeedbackOf = async (
   window: Electron.BrowserWindow,
-): Promise<DogfoodReportRecorded> => {
+): Promise<GlassFeedbackRecorded> => {
   const now = new Date()
   const [image, commit] = await Promise.all([window.webContents.capturePage(), glassCommit()])
 
-  const id = await dogfoodReports.record({
+  const id = await glassFeedback.record({
     screenshot: image.toPNG(),
     backendLogPath: logFile,
     settingsPath: join(dataDirectory, "settings.json"),
@@ -395,17 +395,17 @@ void app.whenReady().then(() => {
   ipcMain.handle(OPEN_FILE_CHANNEL, (_event, file: string) => openFile(file))
   ipcMain.handle(SHOW_IN_FOLDER_CHANNEL, (_event, file: string) => shell.showItemInFolder(file))
 
-  ipcMain.handle(RECORD_DOGFOOD_REPORT_CHANNEL, async (event) => {
+  ipcMain.handle(RECORD_GLASS_FEEDBACK_CHANNEL, async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
 
     if (window === null) throw new Error("No window to record")
 
-    return recordDogfoodReportOf(window)
+    return recordGlassFeedbackOf(window)
   })
-  ipcMain.handle(FINISH_DOGFOOD_REPORT_CHANNEL, (_event, details: DogfoodReportDetails) =>
-    dogfoodReports.finish(details),
+  ipcMain.handle(FINISH_GLASS_FEEDBACK_CHANNEL, (_event, details: GlassFeedbackDetails) =>
+    glassFeedback.finish(details),
   )
-  ipcMain.handle(DISCARD_DOGFOOD_REPORT_CHANNEL, (_event, id: string) => dogfoodReports.discard(id))
+  ipcMain.handle(DISCARD_GLASS_FEEDBACK_CHANNEL, (_event, id: string) => glassFeedback.discard(id))
 
   ipcMain.handle(RELAUNCH_CHANNEL, () => {
     app.relaunch()

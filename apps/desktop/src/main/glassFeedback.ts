@@ -1,4 +1,4 @@
-import type { DogfoodReportDetails, DogfoodReportSubject } from "@glass/contracts/desktop"
+import type { GlassFeedbackDetails, GlassFeedbackSubject } from "@glass/contracts/desktop"
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -50,15 +50,15 @@ const slugOf = (note: string) => {
   return slug
 }
 
-type AgentReview = NonNullable<DogfoodReportSubject["agentReview"]>
+type AgentReview = NonNullable<GlassFeedbackSubject["agentReview"]>
 
 interface SubjectFile extends Recorded {
   readonly route?: string
-  readonly context?: DogfoodReportSubject["context"]
+  readonly context?: GlassFeedbackSubject["context"]
   readonly agentReview?: Omit<AgentReview, "markdown">
 }
 
-const subjectFileOf = (recorded: Recorded, subject: DogfoodReportSubject): SubjectFile => {
+const subjectFileOf = (recorded: Recorded, subject: GlassFeedbackSubject): SubjectFile => {
   const { route, context, agentReview } = subject
 
   if (agentReview === null) return { ...recorded, route, context }
@@ -68,7 +68,7 @@ const subjectFileOf = (recorded: Recorded, subject: DogfoodReportSubject): Subje
   return { ...recorded, route, context, agentReview: review }
 }
 
-const json = (value: SubjectFile | NonNullable<DogfoodReportSubject["tour"]>) =>
+const json = (value: SubjectFile | NonNullable<GlassFeedbackSubject["tour"]>) =>
   `${JSON.stringify(value, null, 2)}\n`
 
 interface Held {
@@ -78,7 +78,7 @@ interface Held {
   readonly files: ReadonlyArray<readonly [string, Buffer | null]>
 }
 
-export const dogfoodReportWriter = (reports: string) => {
+export const glassFeedbackWriter = (reports: string) => {
   let held: Held | null = null
 
   return {
@@ -104,8 +104,8 @@ export const dogfoodReportWriter = (reports: string) => {
       return id
     },
 
-    finish: async ({ id, note, subject }: DogfoodReportDetails): Promise<string> => {
-      if (held?.id !== id) throw new Error(`No unfinished Dogfood report ${id}`)
+    finish: async ({ id, note, subject }: GlassFeedbackDetails): Promise<string> => {
+      if (held?.id !== id) throw new Error(`No unfinished feedback ${id}`)
 
       const { stamp, recorded, files } = held
       held = null
