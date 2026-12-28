@@ -19,6 +19,7 @@ import {
   Record as Records,
   Schema,
   Stream,
+  SubscriptionRef,
 } from "effect"
 import { join } from "node:path"
 import { writeDataFile } from "./dataFiles"
@@ -144,6 +145,7 @@ export class SettingsStore extends Context.Service<
     readonly update: (
       change: (settings: Settings) => Settings,
     ) => Effect.Effect<Settings, SettingsError>
+    readonly changes: Stream.Stream<number>
     readonly harnessChanges: Stream.Stream<HarnessSettings>
   }
 >()("@glass/server/SettingsStore") {
@@ -152,6 +154,7 @@ export class SettingsStore extends Context.Service<
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const changed = yield* PubSub.unbounded<HarnessSettings>()
+      const writes = yield* SubscriptionRef.make(0)
       const { dataDirectory } = yield* ServerConfig
       const path = join(dataDirectory, "settings.json")
 
@@ -205,6 +208,7 @@ export class SettingsStore extends Context.Service<
               save: ({ saved, updated }) =>
                 holdingSettings(
                   write(updated).pipe(
+                    Effect.andThen(SubscriptionRef.update(writes, (count) => count + 1)),
                     Effect.andThen(
                       sameHarnesses(saved.harnesses, updated.harnesses)
                         ? Effect.void
@@ -216,6 +220,7 @@ export class SettingsStore extends Context.Service<
               apply: ({ updated }) => holdingSettings(Effect.succeed(updated)),
             }),
         ),
+        changes: SubscriptionRef.changes(writes),
         harnessChanges: Stream.fromPubSub(changed),
       })
     }),

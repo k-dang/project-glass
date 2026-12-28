@@ -190,6 +190,43 @@ it("distinguishes configuration loading and failure from an empty configuration 
   await within(settings).findByText("No followed repositories yet.")
 })
 
+it("shows settings an agent changes while Settings is open, keeping text the user is typing", async () => {
+  const { call, user } = mount()
+  await user.click(await screen.findByRole("link", { name: "Settings" }))
+  const prompt = await screen.findByRole("textbox", { name: "Review prompt" })
+  const input = await within(await followed()).findByRole("textbox", { name: "Repository" })
+  await user.type(input, "octo-org/unfin")
+
+  await call((client) =>
+    Effect.gen(function* () {
+      yield* client.SetReviewPrompt({ prompt: "Look only at naming." })
+      yield* client.SetQueueWork({ feature: "tours", enabled: true })
+      yield* client.SetEngineSettings({
+        feature: "tours",
+        engineSettings: { harness: "codex", model: null, effort: null },
+      })
+      yield* client.FollowRepository({ input: "octo-org/glass" })
+    }),
+  )
+
+  await screen.findByRole("button", { name: "Unfollow octo-org/glass" })
+  await waitFor(() => expect(prompt).toHaveProperty("value", "Look only at naming."))
+  const tours = within(screen.getByRole("region", { name: "Tours" }))
+  await waitFor(() =>
+    expect(
+      tours.getByRole("switch", { name: "Tours for the Queue" }).getAttribute("aria-checked"),
+    ).toBe("true"),
+  )
+  await tours.findByRole("button", { name: /^Codex/ })
+  expect(input).toHaveProperty("value", "octo-org/unfin")
+
+  await user.type(prompt, " And typos")
+  await call((client) => client.SetReviewPrompt({ prompt: "Look only at tests." }))
+  await call((client) => client.FollowRepository({ input: "octo-org/other" }))
+  await screen.findByRole("button", { name: "Unfollow octo-org/other" })
+  expect(prompt).toHaveProperty("value", "Look only at naming. And typos")
+})
+
 it("jumps between rail areas with Mod and the area's number, even while typing", async () => {
   const { user } = mount()
   await user.type(await screen.findByRole("textbox", { name: "Open a PR" }), "octo")

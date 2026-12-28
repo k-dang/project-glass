@@ -6,8 +6,10 @@ import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestState, VIEWER } from "../test/fakePullRequest"
 import { gateDeadline } from "../test/deadlines"
 import { type Backend, isolatedHome, restartableBackend, savedQueue } from "../test/harness"
+import { connectGlobalChat, toolText } from "../test/mcpClient"
 import { scriptedAgentRunners } from "../test/scriptedAgentRunners"
 import { until } from "../test/until"
+import { QueueWorkChange } from "./mcp/settingsTools"
 import { Deadlines } from "./ServerConfig"
 
 const answer = {
@@ -60,7 +62,7 @@ const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
 
   const env = { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url }
 
-  const { client, restart } = yield* restartableBackend(env, home, {
+  const { baseUrl, client, mcpCredentials, restart } = yield* restartableBackend(env, home, {
     agentRunners: runners.layer,
     checkouts: emptyCheckouts,
   }).pipe(
@@ -76,6 +78,7 @@ const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
     runners,
     seed,
     client,
+    globalChat: connectGlobalChat({ baseUrl, mcpCredentials }),
     answer: runners.release({ answer }),
     restart: Effect.map(restart, (backend) => backend.client),
   }
@@ -132,6 +135,24 @@ it.live("turning Tours off cancels the Queue's Tours but not one the user starte
     yield* f.answer
     assert.isNotNull((yield* tourState(f.client, opened, hasTour)).tour)
     assert.lengthOf(f.runners.runs, 3)
+  }),
+)
+
+it.live("the Global chat turning Tours off for the Queue cancels the ones being written", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const { call } = yield* f.globalChat
+    const queued = f.seed("Greet")
+    yield* f.client.AddToQueue({ references: [ref(queued)] })
+    yield* f.runners.ran(1)
+
+    const result = yield* call("change_setting", {
+      change: QueueWorkChange.make({ feature: "tours", enabled: false }),
+    })
+
+    assert.isFalse(result.isError, toolText(result))
+    assert.isFalse(yield* f.client.GetQueueWork({ feature: "tours" }))
+    assert.deepStrictEqual(yield* tourState(f.client, queued), cancelled)
   }),
 )
 

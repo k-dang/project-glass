@@ -71,7 +71,7 @@ The backend defines each tool once and answers every call, whichever path it arr
 
 ![One Glass tool call from the agent harness through the agent host to the backend and back](architecture/tool-call-sequence.svg)
 
-What an agent gets depends on what it is for. Some tools are for Leads only.
+What an agent gets depends on what it is for. Some tools are for Leads only, and some for the Global chat only.
 
 ![Harness, tools, skills and instructions for Threads, Agent reviews' Threads and the Global chat](architecture/thread-capabilities.svg)
 
