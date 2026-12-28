@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import {
   Highlights,
+  ImageFile,
   LoggedEvent,
   Report,
   ReportWritten,
@@ -12,16 +13,17 @@ import {
   threadChanges,
   ThreadFinishedEvent,
   ThreadSubject,
+  TranscriptSnapshot,
   TurnDone,
   Update,
   VisualizationLinkOpened,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Effect, Stream } from "effect"
+import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
 import { expect, it } from "vite-plus/test"
 import { thread, threadFields, turnEvents } from "../../test/thread"
 import { mount } from "../../test/threadApp"
-import { seedThreads, seedTranscript } from "../../test/testBackend"
+import { passThroughStream, seedThreads, seedTranscript } from "../../test/testBackend"
 import { shownVisualization } from "../../test/visualization"
 
 const since = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
@@ -281,4 +283,118 @@ it("shows a started Thread's Highlights once in its Lead's chat, and opens them 
   await user.click(dialog.getByRole("link", { name: "Open the Thread" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   expect(window.location.hash).toBe(`#/threads/${working.id}`)
+})
+
+const chartMadeIn = (turnId: string): Highlights => ({
+  pinned: [],
+  files: [{ path: "chart.png", turnId }],
+})
+
+const chartTurn = (id: string, text: string, ending: typeof ended | null) => ({
+  id,
+  message: id,
+  images: [],
+  context: null,
+  feedback: [],
+  sentAt: since,
+  ended: ending,
+  parts: [TextPart.make({ text })],
+})
+
+const chartTranscript = (secondEnding: typeof ended | null) =>
+  TranscriptSnapshot.make({
+    turns: [
+      chartTurn("turn-1", "Ready.", ended),
+      chartTurn("turn-2", "![The chart](chart.png)", secondEnding),
+    ],
+    queued: [],
+    status: null,
+  })
+
+const chartImage = (data: string) => `data:image/png;base64,${data}`
+
+const chartShown = () => screen.getByRole("img", { name: "The chart" }).getAttribute("src")
+
+const openLeadShowingChart = async () => {
+  const pinnedAgain = Deferred.makeUnsafe<void>()
+  const turnEnds = Deferred.makeUnsafe<void>()
+  const chart = { drawn: "first" }
+
+  const { user } = mount(
+    {
+      seed: Effect.andThen(
+        seedThreads([lead, working]),
+        seedTranscript(lead.id, finished(1, working)),
+      ),
+      handlers: {
+        ...showing({ pinned: [], files: [] }),
+        WatchThreads: () => threadChanges(Stream.make([lead, working])),
+        GetThreadFile: () =>
+          Effect.sync(() => ImageFile.make({ mediaType: "image/png", data: chart.drawn })),
+        WatchHighlights: ({ threadId }) =>
+          threadId === working.id
+            ? Stream.make(chartMadeIn("turn-1")).pipe(
+                Stream.concat(
+                  Stream.fromEffect(
+                    Deferred.await(pinnedAgain).pipe(Effect.as(chartMadeIn("turn-2"))),
+                  ),
+                ),
+                Stream.concat(Stream.never),
+              )
+            : Stream.never,
+        WatchTranscript: (payload, options) =>
+          payload.threadId === working.id
+            ? Stream.make(chartTranscript(null)).pipe(
+                Stream.concat(
+                  Stream.fromEffect(
+                    Deferred.await(turnEnds).pipe(Effect.as(chartTranscript(ended))),
+                  ),
+                ),
+                Stream.concat(Stream.never),
+              )
+            : passThroughStream(payload, options),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const card = await screen.findByRole("button", { name: "chart.png" })
+  await waitFor(() => expect(card.querySelector("img")).not.toBeNull())
+
+  return {
+    chart,
+    pinAgain: () => Deferred.doneUnsafe(pinnedAgain, Exit.void),
+    endTurn: () => Deferred.doneUnsafe(turnEnds, Exit.void),
+    shownOnCard: () => card.querySelector("img")?.getAttribute("src"),
+    openThread: () =>
+      user.click(
+        within(screen.getByRole("list", { name: "Update from Glass" })).getByRole("link", {
+          name: new RegExp(working.name),
+        }),
+      ),
+  }
+}
+
+it("rereads a Thread's image when its Turn ends, though its Lead's card already followed that Turn", async () => {
+  const f = await openLeadShowingChart()
+  await f.openThread()
+  await waitFor(() => expect(chartShown()).toBe(chartImage("first")))
+
+  f.chart.drawn = "second"
+  f.pinAgain()
+  await waitFor(() => expect(chartShown()).toBe(chartImage("second")))
+
+  f.chart.drawn = "final"
+  f.endTurn()
+  await waitFor(() => expect(chartShown()).toBe(chartImage("final")))
+})
+
+it("rereads an image its Lead's card showed earlier when the Thread opens after its Turn ended", async () => {
+  const f = await openLeadShowingChart()
+  await waitFor(() => expect(f.shownOnCard()).toBe(chartImage("first")))
+
+  f.chart.drawn = "final"
+  f.endTurn()
+  await f.openThread()
+  await waitFor(() => expect(chartShown()).toBe(chartImage("final")))
 })

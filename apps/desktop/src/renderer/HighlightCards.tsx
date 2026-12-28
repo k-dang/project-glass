@@ -49,9 +49,10 @@ function Thumbnail(props: {
   threadId: string
   path: string
   lastEnded: string | null
+  madeIn: string
   icon: ReactNode
 }) {
-  const src = useThreadImage(props.threadId, props.path, props.lastEnded)
+  const src = useThreadImage(props.threadId, props.path, props.lastEnded, props.madeIn)
 
   return src === null ? (
     props.icon
@@ -94,6 +95,7 @@ function Card(props: {
               threadId={props.threadId}
               path={target}
               lastEnded={props.lastEnded}
+              madeIn={props.item.turnId}
               icon={icon}
             />
           ) : (
@@ -135,7 +137,7 @@ export function HighlightCards(props: {
           key={item.target}
           threadId={thread.id}
           item={item}
-          lastEnded={props.lastEnded ?? item.turnId}
+          lastEnded={props.lastEnded ?? null}
           onOpen={() => open(item.target)}
         />
       ))}

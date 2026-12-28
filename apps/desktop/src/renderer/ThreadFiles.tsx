@@ -1,4 +1,4 @@
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomMount, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { opensInDefaultApp } from "@glass/contracts/desktop"
 import {
   emptyTranscript,
@@ -232,17 +232,39 @@ export const endedTurnsStateAtom = Atom.family(
     }).pipe(Atom.withEquality(sameEndedTurnsState)),
 )
 
+const readAfterTurnAtom = Atom.family((_file: Atom.Atom<unknown>) =>
+  Atom.make<string | null | undefined>(undefined),
+)
+
 function useRereadWhenTurnEnds(atom: Atom.Atom<unknown>, lastEnded: string | null | undefined) {
+  const registry = useContext(RegistryContext)
   const refresh = useAtomRefresh(atom)
-  const seen = useRef({ atom, lastEnded })
+  const readAfterTurn = readAfterTurnAtom(atom)
+  useAtomMount(readAfterTurn)
+
+  useEffect(() => {
+    if (lastEnded === undefined) return
+
+    const before = registry.get(readAfterTurn)
+
+    if (before === lastEnded || (lastEnded === null && before !== undefined)) return
+
+    registry.set(readAfterTurn, lastEnded)
+
+    if (before !== undefined) refresh()
+  }, [registry, readAfterTurn, lastEnded, refresh])
+}
+
+function useRereadWhenMadeAgain(atom: Atom.Atom<unknown>, madeIn: string | undefined) {
+  const refresh = useAtomRefresh(atom)
+  const seen = useRef({ atom, madeIn })
 
   useEffect(() => {
     const before = seen.current
-    seen.current = { atom, lastEnded }
+    seen.current = { atom, madeIn }
 
-    if (before.atom === atom && before.lastEnded !== undefined && before.lastEnded !== lastEnded)
-      refresh()
-  }, [atom, lastEnded, refresh])
+    if (before.atom === atom && before.madeIn !== undefined && before.madeIn !== madeIn) refresh()
+  }, [atom, madeIn, refresh])
 }
 
 export function useFileLinks(
@@ -295,12 +317,14 @@ export function useThreadImage(
   threadId: string,
   path: string,
   lastEnded: string | null | undefined,
+  madeIn?: string,
 ) {
   const atom = threadFileAtom(new FileKey({ threadId, path }))
   const result = useAtomValue(atom)
   const file = AsyncResult.isFailure(result) ? null : Option.getOrNull(AsyncResult.value(result))
 
   useRereadWhenTurnEnds(atom, lastEnded)
+  useRereadWhenMadeAgain(atom, lastEnded === null ? madeIn : undefined)
 
   return file?._tag === "ImageFile" ? imageSrc(file.mediaType, file.data) : null
 }
