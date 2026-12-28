@@ -320,8 +320,11 @@ const stored = storedOr(
     }),
 )
 
-const queuedAgain = (inputs: ReadonlyArray<MessageWithContext>): ReadonlyArray<QueuedMessage> =>
-  inputs.map((input) => ({ ...input, feedback: [], id: randomUUID() }))
+const queuedAgain = (input: MessageWithContext): QueuedMessage => ({
+  ...input,
+  feedback: [],
+  id: randomUUID(),
+})
 
 type SavedEvent = Exclude<HostEvent, AgentStatusesChanged>
 
@@ -436,6 +439,7 @@ export class Transcripts extends Context.Service<
     readonly returnSteer: (
       threadId: string,
       steer: MessageWithContext,
+      returned: { readonly mayHaveArrived: boolean; readonly stoppedTurn: string | null },
     ) => Effect.Effect<void, ThreadError>
     readonly subscribeStarted: Effect.Effect<Stream.Stream<StartedTurn>, never, Scope.Scope>
     readonly subscribeEnded: Effect.Effect<Stream.Stream<string>, never, Scope.Scope>
@@ -1183,7 +1187,7 @@ export class Transcripts extends Context.Service<
                 step(threadId, {
                   type: "turnEnded",
                   ending,
-                  requeued: queuedAgain(steersNotTakenIn),
+                  requeued: steersNotTakenIn.map(queuedAgain),
                   whileStopping: endedWhileStopping.includes(turnId),
                 }),
               { concurrency: 1 },
@@ -1192,7 +1196,9 @@ export class Transcripts extends Context.Service<
             const requeued =
               handedBack.length === 0
                 ? []
-                : yield* execute(threadId, [{ type: "prepend", messages: queuedAgain(handedBack) }])
+                : yield* execute(threadId, [
+                    { type: "prepend", messages: handedBack.map(queuedAgain) },
+                  ])
 
             const reported = written.map((event) =>
               Predicate.isTagged(event, "TurnEnded")
@@ -1717,11 +1723,26 @@ export class Transcripts extends Context.Service<
               ),
             ),
           ),
-        returnSteer: (threadId, steer) =>
+        returnSteer: (threadId, steer, { mayHaveArrived, stoppedTurn }) =>
           stored("queue a Steer again")(
             change(
               threadId,
-              execute(threadId, [{ type: "prepend", messages: queuedAgain([steer]) }]),
+              Effect.gen(function* () {
+                const [last] = yield* states(
+                  threadId,
+                  sql`rowid = (SELECT MAX(rowid) FROM thread_turn WHERE thread_id = ${threadId})`,
+                )
+
+                const { updates } = yield* step(threadId, {
+                  type: "steerReturned",
+                  message: queuedAgain(steer),
+                  mayHaveArrived,
+                  lastEnding: last?.ended?.ending ?? null,
+                  whileStopping: last?.id === stoppedTurn,
+                })
+
+                return updates
+              }),
             ),
           ),
         subscribeStarted: PubSub.subscribe(published).pipe(

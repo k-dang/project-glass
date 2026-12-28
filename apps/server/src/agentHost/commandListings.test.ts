@@ -1,9 +1,9 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
-import { assert, it } from "@effect/vitest"
+import { assert, it, vi } from "@effect/vitest"
 import { Effect, FileSystem } from "effect"
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { commandFingerprint, skillsHash } from "./commandListings"
 import type { SkillSource } from "./protocol"
 
@@ -157,3 +157,29 @@ it.live("follows linked skill folders into a command fingerprint, stopping at a 
     assert.notEqual(before, yield* commandFingerprint("claude-code", folder, home))
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 )
+
+for (const [harness, variable, standard, file] of [
+  ["claude-code", "CLAUDE_CONFIG_DIR", ".claude", join("plugins", "installed_plugins.json")],
+  ["claude-code", "CLAUDE_CONFIG_DIR", ".claude", join("commands", "mine.md")],
+  ["codex", "CODEX_HOME", ".codex", "config.toml"],
+] as const)
+  it.live(
+    `changes a ${harness} command fingerprint when ${file} changes in its config folder`,
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: "glass-command-home-" })
+        const folder = yield* fs.makeTempDirectoryScoped({ prefix: "glass-command-folder-" })
+
+        for (const configured of [undefined, join(home, "custom-config")]) {
+          vi.stubEnv(variable, configured)
+          const source = join(configured ?? join(home, standard), file)
+
+          const before = yield* commandFingerprint(harness, folder, home)
+          yield* fs.makeDirectory(dirname(source), { recursive: true })
+          yield* fs.writeFileString(source, "changed")
+
+          assert.notEqual(before, yield* commandFingerprint(harness, folder, home))
+        }
+      }).pipe(Effect.provide(NodeFileSystem.layer)),
+  )

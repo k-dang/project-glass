@@ -3,7 +3,9 @@ import { assert, it } from "@effect/vitest"
 import {
   ThreadError,
   TurnCutOff,
+  TurnDone,
   TurnEnded,
+  type TurnEnding,
   PartSet,
   TextPart,
   TurnFailed,
@@ -14,6 +16,7 @@ import {
   Deferred,
   Duration,
   Effect,
+  Exit,
   Fiber,
   identity,
   Layer,
@@ -224,11 +227,13 @@ const stopRunningTurn = (
     return false
   })
 
-const hold = (entered: Deferred.Deferred<void>, release: Deferred.Deferred<void>) => () =>
-  Effect.gen(function* () {
-    yield* Deferred.succeed(entered, undefined)
-    yield* Deferred.await(release)
-  })
+const hold =
+  <E>(entered: Deferred.Deferred<void>, release: Deferred.Deferred<void, E>) =>
+  () =>
+    Effect.gen(function* () {
+      yield* Deferred.succeed(entered, undefined)
+      yield* Deferred.await(release)
+    })
 
 it.live("delivers a Turn that starts while Glass resumes its agent hosts", () =>
   Effect.gen(function* () {
@@ -930,27 +935,20 @@ for (const [outcome, error] of [
   )
 }
 
-it.effect("leaves a Queued message waiting when the Turn stops while it's being Steered", () =>
+const steerAsTurnEnds = (
+  ending: TurnEnding,
+  { error = notRunning, stopped = false }: { error?: HostThreadError; stopped?: boolean } = {},
+) =>
   Effect.gen(function* () {
     const transcripts = yield* Transcripts
+    const steering = yield* Deferred.make<void>()
+    const ended = yield* Deferred.make<void, HostThreadError>()
 
     const desk = yield* scripted({
       "agent-a": {
         running: true,
-        steer: () =>
-          Effect.gen(function* () {
-            const turnId = yield* transcripts.runningTurn("agent-a")
-            assert.isNotNull(turnId)
-
-            yield* transcripts.save("agent-a", [
-              TurnEnded.make({
-                turnId,
-                ended: { at: yield* DateTime.now, ending: TurnStopped.make({}) },
-              }),
-            ])
-
-            return yield* notRunning
-          }).pipe(Effect.catchTag("ThreadError", Effect.die)),
+        steer: hold(steering, ended),
+        stopTurn: () => Effect.succeed(true),
       },
     })
 
@@ -960,15 +958,74 @@ it.effect("leaves a Queued message waiting when the Turn stops while it's being 
     yield* desk.turns.send("agent-a", sent("Build it"))
     yield* desk.turns.send("agent-a", sent("Use tabs"))
 
-    const before = yield* desk.transcripts.read("agent-a")
-    yield* desk.turns.sendQueued(thread, before.queued[0]?.id ?? "")
+    const before = yield* transcripts.read("agent-a")
 
-    const { turns, queued } = yield* desk.transcripts.read("agent-a")
-    assert.lengthOf(turns, 1)
-    assert.deepStrictEqual(
-      queued.map(({ message }) => message),
-      ["Use tabs"],
-    )
+    const steer = yield* desk.turns
+      .sendQueued(thread, before.queued[0]?.id ?? "")
+      .pipe(Effect.exit, Effect.forkChild)
+
+    yield* Deferred.await(steering)
+
+    if (stopped) yield* desk.turns.stop(thread)
+
+    yield* transcripts.save("agent-a", [
+      TurnEnded.make({
+        turnId: before.turns[0]?.id ?? "",
+        ended: { at: yield* DateTime.now, ending },
+      }),
+    ])
+    yield* Deferred.fail(ended, error)
+
+    const exit = yield* Fiber.join(steer)
+    const { turns, queued } = yield* transcripts.read("agent-a")
+
+    return {
+      told: Exit.isFailure(exit),
+      turns: turns.map(({ message }) => message),
+      queued: queued.map(({ message }) => message),
+    }
+  })
+
+for (const ending of [TurnDone.make({}), TurnFailed.make({ reason: "boom" })])
+  it.effect(`starts a Queued message whose Turn ends ${ending._tag} while it's Steered`, () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* steerAsTurnEnds(ending), {
+        told: false,
+        turns: ["Build it", "Use tabs"],
+        queued: [],
+      })
+    }).pipe(Effect.provide(layer)),
+  )
+
+it.effect("leaves a Queued message waiting when the Turn stops while it's being Steered", () =>
+  Effect.gen(function* () {
+    assert.deepStrictEqual(yield* steerAsTurnEnds(TurnStopped.make({})), {
+      told: false,
+      turns: ["Build it"],
+      queued: ["Use tabs"],
+    })
+  }).pipe(Effect.provide(layer)),
+)
+
+it.effect("leaves a Steered message waiting when the Turn you stopped still ends Done", () =>
+  Effect.gen(function* () {
+    assert.deepStrictEqual(yield* steerAsTurnEnds(TurnDone.make({}), { stopped: true }), {
+      told: false,
+      turns: ["Build it"],
+      queued: ["Use tabs"],
+    })
+  }).pipe(Effect.provide(layer)),
+)
+
+it.effect("leaves a message the agent may already have waiting when the Turn ends Done", () =>
+  Effect.gen(function* () {
+    const error = new HostThreadError({ message: "No reply", deliveryUncertain: true })
+
+    assert.deepStrictEqual(yield* steerAsTurnEnds(TurnDone.make({}), { error }), {
+      told: true,
+      turns: ["Build it"],
+      queued: ["Use tabs"],
+    })
   }).pipe(Effect.provide(layer)),
 )
 

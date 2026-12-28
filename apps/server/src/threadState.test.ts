@@ -46,6 +46,37 @@ it("advances the queue head only after Done and Failed, never for a Turn being s
   }
 })
 
+it("starts a Steer that came back only when nothing runs or waits and the agent can't have it", () => {
+  const empty: ThreadState = { running: null, queued: [] }
+
+  const returned = {
+    type: "steerReturned",
+    message: message("steer"),
+    mayHaveArrived: false,
+    lastEnding: TurnDone.make({}),
+    whileStopping: false,
+  } as const
+
+  const queuedFirst: ThreadStep = {
+    outcome: { type: "queued" },
+    writes: [{ type: "prepend", messages: [message("steer")] }],
+  }
+
+  assert.deepStrictEqual(stepThread(empty, returned), {
+    outcome: { type: "started" },
+    writes: [{ type: "startTurn", message: message("steer") }],
+  })
+
+  for (const [state, change] of [
+    [busy, {}],
+    [idle, {}],
+    [empty, { mayHaveArrived: true }],
+    [empty, { whileStopping: true }],
+    [empty, { lastEnding: TurnCutOff.make({}) }],
+  ] as const)
+    assert.deepStrictEqual(stepThread(state, { ...returned, ...change }), queuedFirst)
+})
+
 it("starts an idle-only Turn after the running Turn, and after Queued messages unless it goes ahead of them", () => {
   const idleOnly = message("idleOnly")
   const empty: ThreadState = { running: null, queued: [] }
