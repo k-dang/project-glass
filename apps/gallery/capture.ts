@@ -271,8 +271,8 @@ const home = mkdtempSync(join(tmpdir(), "glass-gallery-"))
 let services: Awaited<ReturnType<typeof startDemoWorkspace>> | undefined
 
 try {
-  await pinServer(root, home, "gallery")
-  await pinDesktop(root, home)
+  pinServer(root, home, "gallery")
+  pinDesktop(root, home)
   const galleryTestDir = join(home, serverTestDir)
   const { ELECTRON_RUN_AS_NODE: _node, VITE_DEV_SERVER_URL: _devServer, ...inherited } = process.env
 
