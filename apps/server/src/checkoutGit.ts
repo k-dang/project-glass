@@ -73,14 +73,13 @@ export const discardWorktree = (
   )
 
 const detachedCommitIn = (worktrees: string, folder: string) => {
-  const lines = worktrees
-    .split("\n\n")
-    .map((worktree) => worktree.split("\n"))
-    .find(([path = ""]) => relative(path.replace(/^worktree /, ""), folder) === "")
+  const [, head = "", state] =
+    worktrees
+      .split("\n\n")
+      .map((worktree) => worktree.split("\n"))
+      .find(([path = ""]) => relative(path.replace(/^worktree /, ""), folder) === "") ?? []
 
-  return lines?.includes("detached")
-    ? lines.find((line) => line.startsWith("HEAD "))?.slice("HEAD ".length)
-    : undefined
+  return state === "detached" ? head.replace(/^HEAD /, "") : undefined
 }
 
 const registeredPathOf = (folder: string) =>

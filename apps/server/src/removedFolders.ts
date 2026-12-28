@@ -56,7 +56,6 @@ export class DriveUnreachable extends Data.TaggedError("DriveUnreachable")<{
 }> {}
 
 export class FolderInUse extends Data.TaggedError("FolderInUse")<{
-  readonly folder: string
   readonly cause: unknown
 }> {}
 
@@ -107,7 +106,7 @@ export const folderRemover = Effect.gen(function* () {
       Effect.catch(() =>
         deleteFolder(folder).pipe(
           Effect.mapError((failure) =>
-            isBusy(failure) ? new FolderInUse({ folder, cause: failure.cause }) : failure,
+            isBusy(failure) ? new FolderInUse({ cause: failure.cause }) : failure,
           ),
         ),
       ),

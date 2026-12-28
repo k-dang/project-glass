@@ -10,7 +10,7 @@ import {
   type GitRepository,
   type ThreadStart,
 } from "@glass/contracts"
-import { Context, Effect, FileSystem, Layer, Option, Predicate } from "effect"
+import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { removeFolder } from "./removeFolder"
 import { folderRemover, requireDrive } from "./removedFolders"
 import { join } from "node:path"
@@ -177,24 +177,30 @@ export class LocalPlacement extends Context.Service<
                 Effect.catchTag("InvalidLocalCheckout", () => Effect.succeedNone),
               )
 
-        if (Option.isSome(checkout))
-          yield* keepDetachedCommit(git, checkout.value.path, placed.folder, branch).pipe(
-            gitFailure(
-              `Couldn't save the commits in ${name}'s folder that are on no branch, so Glass kept the folder. Try again.`,
-            ),
-          )
-
-        yield* removeInBackground(placed.folder).pipe(
+        yield* requireDrive(fs, placed.folder).pipe(
+          Effect.andThen(
+            Option.isSome(checkout)
+              ? keepDetachedCommit(git, checkout.value.path, placed.folder, branch)
+              : Effect.void,
+          ),
+          Effect.andThen(removeInBackground(placed.folder)),
           Effect.tapError((cause) => warn("Couldn't remove the Thread's folder", cause)),
-          Effect.mapError(
-            (cause) =>
-              new ThreadError({
-                message: Predicate.isTagged(cause, "DriveUnreachable")
-                  ? `Glass can't reach ${cause.root}, where ${name}'s folder is. Connect its drive, then try again.`
-                  : Predicate.isTagged(cause, "FolderInUse")
-                    ? `A program is still using ${name}'s folder, ${cause.folder}. Close that program, then try again.`
-                    : message,
-              }),
+          Effect.catchTags(
+            {
+              DriveUnreachable: ({ root }) =>
+                new ThreadError({
+                  message: `Glass can't reach ${root}, where ${name}'s folder is. Connect its drive, then try again.`,
+                }),
+              GitFailed: () =>
+                new ThreadError({
+                  message: `Couldn't check ${name}'s folder for commits that are on no branch, or save them, so Glass kept the folder. Try again.`,
+                }),
+              FolderInUse: () =>
+                new ThreadError({
+                  message: `A program is still using ${name}'s folder, ${placed.folder}. Close that program, then try again.`,
+                }),
+            },
+            () => new ThreadError({ message }),
           ),
         )
 
