@@ -148,6 +148,7 @@ const capture = async (app: ElectronApplication, services: ChildProcess) => {
   const thumbnails: Array<Promise<void>> = []
   const window = await app.firstWindow()
   window.setDefaultTimeout(60_000)
+  await window.setViewportSize(viewport)
   window.on("crash", () => console.error("✗ The window's renderer crashed"))
   await window.getByRole("main", { name: "Dashboard" }).waitFor()
   console.log("Waiting for the demo to settle...")
