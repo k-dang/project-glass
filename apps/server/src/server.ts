@@ -147,7 +147,8 @@ const followReattachedHost = Layer.effectDiscard(
 )
 
 const ThreadsLive = followReattachedHost.pipe(
-  Layer.provideMerge(Layer.merge(Threads.layer, GlobalChat.layer)),
+  Layer.provideMerge(Threads.layer),
+  Layer.provideMerge(GlobalChat.layer),
   Layer.provide(LocalPlacement.layer),
   Layer.provide(WorktreeSetup.layer),
   Layer.provideMerge(Sandboxes.layer),

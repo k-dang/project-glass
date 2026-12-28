@@ -2,6 +2,7 @@
   "SendIgnoresRunningTurn": "OneRunningTurn",
   "PartsWrittenAfterFailure": "NoPartsAfterFailure",
   "RestartKeepsLostTurns": "RunningTurnsEnd",
+  "RestartMissesRecoveredTurns": "RunningTurnsEnd",
   "IdleHostRefusalIgnored": "RunningTurnsEnd",
   "StoppedEndIgnored": "RunningTurnsEnd",
   "RestartInterruptsHandedTurns": "InterruptedNeverHandedOver",

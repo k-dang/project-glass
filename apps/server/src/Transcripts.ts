@@ -805,10 +805,12 @@ export class Transcripts extends Context.Service<
           Match.tagsExhaustive({
             TurnStarted: (started) =>
               Effect.gen(function* () {
+                if ((yield* stateOfTurn(threadId, started.turnId)) !== null) return []
+
                 const running = yield* runningTurn(threadId)
 
                 const displaced =
-                  running === null || running === started.turnId
+                  running === null
                     ? null
                     : yield* writeStep(threadId, running, { type: "displaced" })
 
@@ -1171,10 +1173,20 @@ export class Transcripts extends Context.Service<
           Effect.gen(function* () {
             if (journal !== undefined)
               yield* writing(
-                sql`
-                  UPDATE thread SET journal_host = ${journal.host}, journal_saved = ${journal.through}
-                  WHERE id = ${threadId}
-                `,
+                Effect.all(
+                  [
+                    sql`
+                      UPDATE thread SET journal_host = ${journal.host}, journal_saved = ${journal.through}
+                      WHERE id = ${threadId}
+                    `,
+                    sql`
+                      UPDATE global_chat_session
+                      SET journal_host = ${journal.host}, journal_saved = ${journal.through}
+                      WHERE id = ${threadId}
+                    `,
+                  ],
+                  { concurrency: 1, discard: true },
+                ),
               )
 
             const { decided, written, handedBack = [], endedWhileStopping = [] } = yield* write

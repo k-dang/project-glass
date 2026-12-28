@@ -29,7 +29,7 @@ Expect `Result: ok`: every rule holds and every mutant is caught. The full check
 
 ## Coverage
 
-Synced with the code at commit `0d92f003`. Before you trust a result, run `git diff 0d92f003 -- <files below>`. If a covered function changed, compare it with its actions first. `busy`, `displaced` and the agent's own Turn were checked later, with the change that added them, and so was `stepTurn` once no Turn was delivered again.
+Synced with the code at commit `0d92f003`. Before you trust a result, run `git diff 0d92f003 -- <files below>`. If a covered function changed, compare it with its actions first. `busy`, `displaced` and the agent's own Turn were checked later, with the change that added them, and so were `stepTurn` once no Turn was delivered again and `GlassRestartsWithoutHost`.
 
 The model follows a Turn through the host reply. The overlap test in `apps/server/src/Sandboxes.test.ts` covers removal waiting for all deliveries, including a stopped Turn whose startup outlasts the next Turn.
 
@@ -45,6 +45,7 @@ The model follows a Turn through the host reply. The overlap test in `apps/serve
 | `GlassCutsOffLostHost`, `LoseHost` | `serve` (the `lost` stream) in `ThreadTurns.ts`; `advanceThreads` with `notOnHost` in `Transcripts.ts`; `stop` in `apps/server/src/LocalAgentHost.ts` |
 | `GlassReconnects`, `AgentHostReplaced` | `placeLostTurn` in `Sandboxes.ts` |
 | `GlassRestarts`, `HostKept`, `Carried` | `serve` in `ThreadTurns.ts`, which reads `unfinishedTurns` before `restarted`, then calls `advance` with `glassRestarted` on each, and with `notOnHost` on those whose host is gone; `restarted` in `apps/server/src/Threads.ts` and `apps/server/src/GlobalChat.ts`; `carriedOn` and `glassStartedNoOtherTurn` in `LocalAgentHost.ts`; `unacknowledgedTurns` in `HostThreads.ts` |
+| `GlassRestartsWithoutHost` | `resumeThreads` and `recover` in `LocalAgentHost.ts`, which save what a dead local host left in its journal and cut off a Turn still running there, before `serve` steps the Turns unfinished before `restarted` |
 | `AgentWritesPart`, `AgentStartsTurn`, `AgentEndsTurn` | The harness adapters' `report` into `Journal.append` (`apps/server/src/agentHost/`) |
 
 ## When a change touches this code

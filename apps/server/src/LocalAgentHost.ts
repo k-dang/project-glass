@@ -223,7 +223,11 @@ export class LocalAgentHost extends Context.Service<
 
           const [position] = yield* sql<{ readonly saved: number }>`
             SELECT CASE WHEN journal_host = ${last.host} THEN journal_saved ELSE 0 END AS saved
-            FROM thread WHERE id = ${threadId} AND removing = 0
+            FROM (
+              SELECT id, journal_host, journal_saved FROM thread WHERE removing = 0
+              UNION ALL SELECT id, journal_host, journal_saved FROM global_chat_session
+            )
+            WHERE id = ${threadId}
           `
 
           if (!position || position.saved >= last.entry.sequence) continue
@@ -240,6 +244,8 @@ export class LocalAgentHost extends Context.Service<
             host: last.host,
             through: last.entry.sequence,
           })
+
+          yield* transcripts.advanceThreads([threadId], { type: "notOnHost" })
         }
 
         const last = pending.at(-1)
@@ -315,6 +321,8 @@ export class LocalAgentHost extends Context.Service<
 
             const savedByThread = sql<{ readonly id: string; readonly saved: number }>`
               SELECT id, journal_saved AS saved FROM thread WHERE journal_host = ${hostId}
+              UNION ALL
+              SELECT id, journal_saved FROM global_chat_session WHERE journal_host = ${hostId}
             `.pipe(
               Effect.map((rows) => new Map(rows.map(({ id, saved }) => [id, saved]))),
               Effect.orDie,

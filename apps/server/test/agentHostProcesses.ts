@@ -28,3 +28,10 @@ export const hostExited = (pid: number) =>
         : Effect.void,
     ),
   )
+
+export const killHost = (home: string) =>
+  Effect.gen(function* () {
+    const pid = runningHost(home)
+    process.kill(pid, "SIGKILL")
+    yield* hostExited(pid)
+  })
