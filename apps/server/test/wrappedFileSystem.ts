@@ -1,5 +1,5 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
-import { Effect, FileSystem, Layer } from "effect"
+import { Effect, FileSystem, Layer, PlatformError } from "effect"
 
 export const wrappedFileSystem = (
   wrap: (fs: FileSystem.FileSystem) => Partial<FileSystem.FileSystem>,
@@ -12,3 +12,6 @@ export const wrappedFileSystem = (
       return FileSystem.FileSystem.of({ ...fs, ...wrap(fs) })
     }),
   ).pipe(Layer.provide(NodeFileSystem.layer))
+
+export const fileSystemFailure = (method: string, _tag: "NotFound" | "PermissionDenied") =>
+  Effect.fail(PlatformError.systemError({ module: "FileSystem", method, _tag }))

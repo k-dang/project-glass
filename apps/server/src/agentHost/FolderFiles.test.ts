@@ -95,8 +95,13 @@ it.effect("never opens a path or link that leads outside the folder, even to a n
           : Effect.die(`Opened ${path}`)
 
     const readLink = guarded(fs.readLink)
+    const lstat = guarded(fs.lstat)
 
     const guardedFileSystem = wrappedFileSystem(() => ({
+      lstat: (path) =>
+        path === remote
+          ? Effect.map(fs.lstat(root), (info) => ({ ...info, type: "SymbolicLink" as const }))
+          : lstat(path),
       readLink: (path) =>
         path === remote ? Effect.succeed("//evil.example/share") : readLink(path),
       realPath: guarded(fs.realPath),

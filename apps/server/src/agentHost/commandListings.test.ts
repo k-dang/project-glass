@@ -1,10 +1,14 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, it, vi } from "@effect/vitest"
-import { Effect, FileSystem } from "effect"
+import { Effect, FileSystem, type PlatformError } from "effect"
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { commandFingerprint, skillsHash } from "./commandListings"
+import { pathToFileURL } from "node:url"
+import { fileSystemFailure, wrappedFileSystem } from "../../test/wrappedFileSystem"
+import type { HarnessAdapter } from "./adapter"
+import { cachedFreshCommands, commandFingerprint, skillsHash } from "./commandListings"
+import { isInside } from "./FolderFiles"
 import type { SkillSource } from "./protocol"
 
 const skill = (contents: string): SkillSource => ({
@@ -29,6 +33,7 @@ it.live("changes a folder's command fingerprint when a project skill is written"
   Effect.gen(function* () {
     const home = mkdtempSync(join(tmpdir(), "glass-command-home-"))
     const folder = mkdtempSync(join(tmpdir(), "glass-command-folder-"))
+    mkdirSync(join(folder, ".git"))
 
     try {
       const before = yield* commandFingerprint("pi", folder, home)
@@ -69,6 +74,7 @@ it.live(
     Effect.gen(function* () {
       const home = mkdtempSync(join(tmpdir(), "glass-command-home-"))
       const folder = mkdtempSync(join(tmpdir(), "glass-command-folder-"))
+      mkdirSync(join(folder, ".git"))
 
       try {
         const agentDir = process.env["PI_CODING_AGENT_DIR"] ?? join(home, ".pi", "agent")
@@ -183,3 +189,253 @@ for (const [harness, variable, standard, file] of [
         }
       }).pipe(Effect.provide(NodeFileSystem.layer)),
   )
+
+interface PiSettings {
+  readonly extensions?: ReadonlyArray<string>
+  readonly skills?: ReadonlyArray<string>
+  readonly prompts?: ReadonlyArray<string>
+  readonly packages?: ReadonlyArray<string | { readonly source: string }>
+}
+
+const repository = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const home = yield* fs.makeTempDirectoryScoped({ prefix: "glass-command-home-" })
+  const folder = yield* fs.makeTempDirectoryScoped({ prefix: "glass-command-folder-" })
+  vi.stubEnv("PI_CODING_AGENT_DIR", undefined)
+  mkdirSync(join(folder, ".git"))
+  mkdirSync(join(folder, ".pi"))
+
+  return {
+    home,
+    folder,
+    configure: (settings: PiSettings) =>
+      writeFileSync(join(folder, ".pi", "settings.json"), JSON.stringify(settings)),
+  }
+})
+
+const twoListings = (folder: string, home: string) =>
+  Effect.gen(function* () {
+    let listed = 0
+
+    const adapter = {
+      models: Effect.never,
+      commands: () => Effect.sync(() => [{ name: `listed-${++listed}`, description: "" }]),
+      start: () => Effect.never,
+      startReview: () => Effect.never,
+    } satisfies HarnessAdapter
+
+    const freshCommands = yield* cachedFreshCommands(() => Effect.succeed([]), home)
+    const list = freshCommands(adapter, { harness: "pi", folder, skills: [] })
+
+    return [...(yield* list), ...(yield* list)].map(({ name }) => name)
+  })
+
+const guarded =
+  <Args extends ReadonlyArray<unknown>, A>(
+    method: string,
+    refuses: (path: string) => boolean,
+    open: (path: string, ...args: Args) => Effect.Effect<A, PlatformError.PlatformError>,
+  ) =>
+  (path: string, ...args: Args) =>
+    refuses(path) ? fileSystemFailure(method, "NotFound") : open(path, ...args)
+
+// WARNING: this must stay between a test and the disk, or a failing test signs in to a network host or walks a drive.
+const withoutNetwork = (links: ReadonlyMap<string, string | null>, opened: Array<string>) => {
+  const refuse = (path: string, isRefused: boolean) => {
+    if (isRefused) opened.push(path)
+
+    return isRefused
+  }
+
+  const isRemote = (path: string) =>
+    /^[\\/]{2}/.test(path) ||
+    [...links.keys()].some((link) => path === link || isInside(link, path))
+
+  const refuses = (path: string) => refuse(path, isRemote(path))
+
+  return wrappedFileSystem((fs) => {
+    const readLink = guarded("readLink", refuses, fs.readLink)
+    const lstat = guarded("lstat", refuses, fs.lstat)
+
+    return {
+      stat: guarded("stat", refuses, fs.stat),
+      lstat: (path) =>
+        links.has(path)
+          ? Effect.map(fs.lstat(dirname(path)), (info) => ({
+              ...info,
+              type: "SymbolicLink" as const,
+            }))
+          : lstat(path),
+      exists: guarded("exists", refuses, fs.exists),
+      realPath: guarded("realPath", refuses, fs.realPath),
+      readDirectory: guarded(
+        "readDirectory",
+        (path) => refuse(path, isRemote(path) || dirname(path) === path),
+        fs.readDirectory,
+      ),
+      readFile: guarded("readFile", refuses, fs.readFile),
+      readFileString: guarded("readFileString", refuses, fs.readFileString),
+      readLink: (path) => {
+        const target = links.get(path)
+
+        if (target === undefined) return readLink(path)
+
+        return target === null ? fileSystemFailure("readLink", "NotFound") : Effect.succeed(target)
+      },
+    }
+  })
+}
+
+it.live.runIf(process.platform === "win32")(
+  "lists a repository's commands without opening the network paths that its files name",
+  () =>
+    Effect.gen(function* () {
+      const { home, folder, configure } = yield* repository
+      const share = String.raw`\\evil.example\share`
+      const packaged = join(folder, "packaged")
+      mkdirSync(packaged)
+
+      const openedFor = (links: ReadonlyMap<string, string | null> = new Map()) =>
+        Effect.gen(function* () {
+          const opened: Array<string> = []
+
+          const listings = yield* twoListings(folder, home).pipe(
+            Effect.provide(withoutNetwork(links, opened)),
+          )
+
+          return { opened, listings }
+        })
+
+      const safe = { opened: [], listings: ["listed-1", "listed-2"] }
+
+      for (const path of [
+        String.raw`${share}\x`,
+        "//evil.example/share/x",
+        String.raw`/\evil.example\share\x`,
+        "file://evil.example/share/x",
+        "//evil.example/share/*.ts",
+        "//evil.example/sha*e/x",
+        "!//evil.example/share/x",
+        String.raw`\\?\UNC\evil.example\share\x`,
+        String.raw`\\.\UNC\evil.example\share\x`,
+        String.raw`\\.\pipe\x`,
+      ]) {
+        for (const settings of [
+          { extensions: [path] },
+          { skills: [path] },
+          { prompts: [path] },
+          { packages: [path] },
+          { packages: [{ source: path }] },
+        ]) {
+          configure(settings)
+          assert.deepStrictEqual(yield* openedFor(), safe, JSON.stringify(settings))
+        }
+
+        configure({ packages: ["../packaged"] })
+        writeFileSync(join(packaged, "package.json"), JSON.stringify({ pi: { skills: [path] } }))
+        assert.deepStrictEqual(yield* openedFor(), safe, `manifest ${path}`)
+      }
+
+      writeFileSync(join(packaged, "package.json"), "{}")
+      configure({ extensions: ["../linked/x"], packages: ["../packaged"] })
+      mkdirSync(join(folder, ".agents", "skills", "notes"), { recursive: true })
+
+      for (const link of [
+        "linked",
+        ".pi",
+        join(".pi", "settings.json"),
+        join("packaged", "package.json"),
+        join(".agents", "skills"),
+        join(".agents", "skills", "notes"),
+      ])
+        for (const target of [share, null])
+          assert.deepStrictEqual(
+            yield* openedFor(new Map([[join(folder, link), target]])),
+            safe,
+            `link ${link} to ${target}`,
+          )
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+)
+
+it.live("stops reading a folder too large to fingerprint, and lists its commands afresh", () =>
+  Effect.gen(function* () {
+    const { home, folder, configure } = yield* repository
+    const huge = join(folder, "huge")
+    mkdirSync(huge)
+    const { stat } = yield* FileSystem.FileSystem
+    const directory = yield* stat(huge)
+    const names = Array.from({ length: 30 }, (_, index) => `folder-${index}`)
+    const depthOf = (path: string) => path.slice(huge.length).split(/[\\/]/).length - 1
+    let visits = 0
+
+    const visit = () =>
+      Effect.sync(() => {
+        visits += 1
+
+        return directory
+      })
+
+    const hugeFolder = wrappedFileSystem((fs) => ({
+      stat: (path) => (path.startsWith(huge) ? visit() : fs.stat(path)),
+      lstat: (path) => (path.startsWith(huge) ? visit() : fs.lstat(path)),
+      realPath: (path) => (path.startsWith(huge) ? Effect.succeed(path) : fs.realPath(path)),
+      readLink: (path) =>
+        path.startsWith(huge) ? fileSystemFailure("readLink", "NotFound") : fs.readLink(path),
+      readDirectory: (path) =>
+        path.startsWith(huge)
+          ? Effect.succeed(depthOf(path) < 3 ? names : [])
+          : fs.readDirectory(path),
+    }))
+
+    for (const settings of [
+      { extensions: ["../huge"] },
+      { skills: ["../huge/*.md"] },
+      { packages: ["../huge"] },
+    ]) {
+      configure(settings)
+      visits = 0
+
+      const listings = yield* twoListings(folder, home).pipe(Effect.provide(hugeFolder))
+
+      assert.deepStrictEqual(listings, ["listed-1", "listed-2"])
+      assert.isAtMost(visits, 10_000)
+    }
+  }).pipe(Effect.provide(NodeFileSystem.layer)),
+)
+
+it.live("keeps a listing until a file that a project's pi settings name changes", () =>
+  Effect.gen(function* () {
+    const { home, folder, configure } = yield* repository
+    const named = join(folder, "named")
+    const inHome = join(home, "named")
+    const linked = join(folder, "linked")
+    mkdirSync(named)
+    mkdirSync(inHome)
+    mkdirSync(join(folder, "packaged"))
+    writeFileSync(
+      join(folder, "packaged", "package.json"),
+      JSON.stringify({ pi: { extensions: ["../named/run.ts"] } }),
+    )
+    symlinkSync(named, linked, "junction")
+
+    for (const [settings, file] of [
+      [{ extensions: ["../named/run.ts"] }, join(named, "run.ts")],
+      [{ extensions: ["../linked/run.ts"] }, join(named, "run.ts")],
+      [{ extensions: [join(named, "run.ts")] }, join(named, "run.ts")],
+      [{ extensions: [pathToFileURL(join(named, "run.ts")).href] }, join(named, "run.ts")],
+      [{ skills: ["~/named"] }, join(inHome, "SKILL.md")],
+      [{ prompts: ["../named/*.md"] }, join(named, "prompt.md")],
+      [{ packages: ["../named"] }, join(named, "index.ts")],
+      [{ extensions: ["../packaged"], packages: ["../packaged"] }, join(named, "run.ts")],
+    ] as const) {
+      const label = JSON.stringify(settings)
+      configure(settings)
+      writeFileSync(file, "")
+      assert.deepStrictEqual(yield* twoListings(folder, home), ["listed-1", "listed-1"], label)
+
+      const before = yield* commandFingerprint("pi", folder, home)
+      writeFileSync(file, "edited")
+      assert.notEqual(before, yield* commandFingerprint("pi", folder, home), label)
+    }
+  }).pipe(Effect.provide(NodeFileSystem.layer)),
+)

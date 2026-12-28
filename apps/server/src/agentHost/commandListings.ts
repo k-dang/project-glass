@@ -2,13 +2,22 @@ import type { AgentCommand, AgentHarness } from "@glass/contracts"
 import { Cache, Duration, Effect, Exit, FileSystem, Option, Schema, type Scope } from "effect"
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
-import { dirname, isAbsolute, join } from "node:path"
+import { dirname, isAbsolute, join, parse } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { HarnessAdapter } from "./adapter"
+import { withoutLinksOnDevice } from "./FolderFiles"
 import type { HostThreadError, SkillSource } from "./protocol"
 import type { WrittenSkills } from "./sentSkills"
 
 const CAPACITY = 32
+
+const MAX_FINGERPRINT_ENTRIES = 10_000
+
+const MAX_SETTINGS_BYTES = 100_000
+
+const READS_AT_ONCE = 16
+
+type Unfingerprintable = "outside" | "too-large"
 
 export const skillsHash = (skills: ReadonlyArray<SkillSource>) => {
   const hash = createHash("sha256")
@@ -44,7 +53,7 @@ const claudeConfigDir = (home: string) => process.env["CLAUDE_CONFIG_DIR"] ?? jo
 const folderAndAncestors = (
   fs: FileSystem.FileSystem,
   folder: string,
-): Effect.Effect<ReadonlyArray<string>> =>
+): Effect.Effect<ReadonlyArray<string>, Unfingerprintable> =>
   Effect.gen(function* () {
     const folders: Array<string> = []
     let current = folder
@@ -52,8 +61,9 @@ const folderAndAncestors = (
     for (;;) {
       folders.push(current)
 
-      if (yield* fs.exists(join(current, ".git")).pipe(Effect.orElseSucceed(() => false)))
-        return folders
+      const git = yield* withoutLinksOnDevice(fs, join(current, ".git"))
+
+      if (yield* fs.exists(git).pipe(Effect.orElseSucceed(() => false))) return folders
 
       const parent = dirname(current)
 
@@ -147,12 +157,14 @@ const configuredPath = (entry: string, base: string, home: string): string | und
 
   if (value === "" || value.startsWith("builtin:")) return undefined
 
-  const glob = value.search(/[*?[]/)
+  const { root } = parse(value)
+  const rest = value.slice(root.length)
+  const glob = rest.search(/[*?[]/)
 
   if (glob >= 0) {
-    const before = value.slice(0, glob)
+    const before = rest.slice(0, glob)
     const slash = Math.max(before.lastIndexOf("/"), before.lastIndexOf("\\"))
-    value = slash < 0 ? base : before.slice(0, slash) || "/"
+    value = root + before.slice(0, Math.max(slash, 0)) || base
   }
 
   if (value === "~") value = home
@@ -215,22 +227,30 @@ const gitInstallPath = (source: string, gitRoot: string): string | undefined => 
   return join(gitRoot, host, path)
 }
 
+const settingsText = (
+  fs: FileSystem.FileSystem,
+  path: string,
+): Effect.Effect<string, Unfingerprintable> =>
+  Effect.gen(function* () {
+    const file = yield* withoutLinksOnDevice(fs, path)
+    const info = yield* fs.stat(file).pipe(Effect.option)
+
+    if (Option.isNone(info) || info.value.type !== "File") return ""
+
+    if (info.value.size > MAX_SETTINGS_BYTES) return yield* Effect.fail("too-large" as const)
+
+    return yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => ""))
+  })
+
 const packageResourcePaths = (
   fs: FileSystem.FileSystem,
   root: string,
   home: string,
-): Effect.Effect<ReadonlyArray<string>> =>
+): Effect.Effect<ReadonlyArray<string>, Unfingerprintable> =>
   Effect.gen(function* () {
-    const info = yield* fs.stat(root).pipe(Effect.option)
-
-    if (Option.isNone(info) || info.value.type !== "Directory") return [root]
-
+    const text = yield* settingsText(fs, join(root, "package.json"))
+    const manifest = Option.getOrUndefined(decodeManifest(text))
     const paths = [root]
-
-    const manifest = yield* fs.readFileString(join(root, "package.json")).pipe(
-      Effect.map((text) => Option.getOrUndefined(decodeManifest(text))),
-      Effect.orElseSucceed(() => undefined),
-    )
 
     for (const entry of [
       ...(manifest?.pi?.extensions ?? []),
@@ -245,12 +265,21 @@ const packageResourcePaths = (
     return paths
   })
 
+const packageRoot = (
+  source: string,
+  file: { readonly base: string; readonly npmRoot: string; readonly gitRoot: string },
+  home: string,
+): string | undefined =>
+  source.startsWith("npm:")
+    ? join(file.npmRoot, "node_modules", npmPackageName(source.slice("npm:".length).trim()))
+    : (gitInstallPath(source, file.gitRoot) ?? configuredPath(source, file.base, home))
+
 const configuredPiSources = (
   fs: FileSystem.FileSystem,
   folder: string,
   home: string,
   ancestors: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyArray<string>> =>
+): Effect.Effect<ReadonlySet<string>, Unfingerprintable> =>
   Effect.gen(function* () {
     const agentDir = piAgentDir(home)
 
@@ -269,13 +298,12 @@ const configuredPiSources = (
       })),
     ]
 
-    const paths: Array<string> = []
+    const paths = new Set<string>()
+    const packageRoots = new Set<string>()
 
     for (const file of settings) {
-      const parsed = yield* fs.readFileString(file.path).pipe(
-        Effect.map((text) => Option.getOrUndefined(decodeSettings(text))),
-        Effect.orElseSucceed(() => undefined),
-      )
+      const text = yield* settingsText(fs, file.path)
+      const parsed = Option.getOrUndefined(decodeSettings(text))
 
       if (parsed === undefined) continue
 
@@ -286,79 +314,100 @@ const configuredPiSources = (
       ]) {
         const resolved = configuredPath(entry, file.base, home)
 
-        if (resolved !== undefined) paths.push(resolved)
+        if (resolved !== undefined) paths.add(resolved)
       }
 
       for (const entry of parsed.packages ?? []) {
         const source = Schema.is(Schema.String)(entry) ? entry : entry.source
+        const root = packageRoot(source, file, home)
 
-        if (source.startsWith("npm:")) {
-          paths.push(
-            ...(yield* packageResourcePaths(
-              fs,
-              join(
-                file.npmRoot,
-                "node_modules",
-                npmPackageName(source.slice("npm:".length).trim()),
-              ),
-              home,
-            )),
-          )
-          continue
-        }
+        if (root === undefined || packageRoots.has(root)) continue
 
-        const gitPath = gitInstallPath(source, file.gitRoot)
+        packageRoots.add(root)
 
-        if (gitPath !== undefined) {
-          paths.push(...(yield* packageResourcePaths(fs, gitPath, home)))
-          continue
-        }
+        for (const path of yield* packageResourcePaths(fs, root, home)) paths.add(path)
 
-        const local = configuredPath(source, file.base, home)
-
-        if (local !== undefined) paths.push(...(yield* packageResourcePaths(fs, local, home)))
+        if (paths.size > MAX_FINGERPRINT_ENTRIES) return yield* Effect.fail("too-large" as const)
       }
     }
 
     return paths
   })
 
-const stamp = (fs: FileSystem.FileSystem, path: string, seen: Set<string>): Effect.Effect<string> =>
+const stampsUnder = (
+  fs: FileSystem.FileSystem,
+  sources: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyArray<string>, Unfingerprintable> =>
   Effect.gen(function* () {
-    const info = yield* fs.stat(path).pipe(Effect.option)
+    const stamps: Array<string> = []
+    const visited = new Set<string>()
+    let found = 0
 
-    if (Option.isNone(info)) return `${path}:missing`
+    const listed = (paths: ReadonlyArray<string>) => {
+      found += paths.length
 
-    const modified = Option.match(info.value.mtime, {
-      onNone: () => "0",
-      onSome: (mtime) => String(mtime.getTime()),
-    })
+      return found > MAX_FINGERPRINT_ENTRIES
+        ? Effect.fail("too-large" as const)
+        : Effect.succeed(paths)
+    }
 
-    if (info.value.type !== "Directory")
-      return `${path}:${info.value.type}:${modified}:${info.value.size}`
+    const visit = (path: string): Effect.Effect<ReadonlyArray<string>, Unfingerprintable> =>
+      Effect.gen(function* () {
+        // WARNING: only a visited parent is known to be free of links, and lstat follows links in a parent.
+        const plain = visited.has(dirname(path))
+          ? Option.filter(
+              yield* Effect.option(fs.lstat(path)),
+              ({ type }) => type !== "SymbolicLink",
+            )
+          : Option.none()
 
-    const real = yield* fs.realPath(path).pipe(Effect.option)
+        const real = Option.isSome(plain) ? path : yield* withoutLinksOnDevice(fs, path)
 
-    if (Option.isNone(real) || seen.has(real.value)) return `${path}:missing`
+        if (real !== path) stamps.push(`${path}:link:${real}`)
 
-    seen.add(real.value)
+        if (visited.has(real)) return []
 
-    const entries = yield* fs.readDirectory(real.value).pipe(Effect.orElseSucceed(() => []))
+        visited.add(real)
 
-    const nested = yield* Effect.forEach(
-      entries.filter((entry) => entry !== "node_modules").toSorted((a, b) => a.localeCompare(b)),
-      (entry) => stamp(fs, join(real.value, entry), seen),
-      { concurrency: "unbounded" },
-    )
+        const info = Option.isSome(plain) ? plain : yield* Effect.option(fs.stat(real))
 
-    return `${path}:Directory:${modified}:${nested.join(",")}`
+        if (Option.isNone(info)) {
+          stamps.push(`${real}:missing`)
+
+          return []
+        }
+
+        const { type, mtime, size } = info.value
+        const modified = Option.match(mtime, { onNone: () => 0, onSome: (time) => time.getTime() })
+
+        if (type !== "Directory") {
+          stamps.push(`${real}:${type}:${modified}:${size}`)
+
+          return []
+        }
+
+        stamps.push(`${real}:Directory:${modified}`)
+
+        const entries = yield* fs.readDirectory(real).pipe(Effect.orElseSucceed(() => []))
+
+        return yield* listed(
+          entries.filter((entry) => entry !== "node_modules").map((entry) => join(real, entry)),
+        )
+      })
+
+    let next = yield* listed(sources)
+
+    while (next.length > 0)
+      next = (yield* Effect.forEach(next, visit, { concurrency: READS_AT_ONCE })).flat()
+
+    return stamps.toSorted()
   })
 
 export const commandFingerprint = (
   harness: AgentHarness,
   folder: string,
   home: string = homedir(),
-): Effect.Effect<string, never, FileSystem.FileSystem> =>
+): Effect.Effect<string | undefined, never, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const ancestors = yield* folderAndAncestors(fs, folder)
@@ -366,14 +415,13 @@ export const commandFingerprint = (
     const configured =
       harness === "pi" ? yield* configuredPiSources(fs, folder, home, ancestors) : []
 
-    const stamps = yield* Effect.forEach(
-      [...sourcesOf(harness, folder, home, ancestors), ...configured],
-      (path) => stamp(fs, path, new Set()),
-      { concurrency: "unbounded" },
-    )
+    const stamps = yield* stampsUnder(fs, [
+      ...sourcesOf(harness, folder, home, ancestors),
+      ...configured,
+    ])
 
     return createHash("sha256").update(stamps.join("\n")).digest("hex")
-  })
+  }).pipe(Effect.orElseSucceed(() => undefined))
 
 interface FreshListing {
   readonly harness: AgentHarness
@@ -386,6 +434,12 @@ interface FreshListing {
   ) => Effect.Effect<ReadonlyArray<WrittenSkills>, HostThreadError, Scope.Scope>
 }
 
+const listFresh = ({ write, adapter, folder, skills }: FreshListing) =>
+  write(folder, skills).pipe(
+    Effect.flatMap((paths) => adapter.commands(folder, paths)),
+    Effect.scoped,
+  )
+
 export const cachedFreshCommands = (write: FreshListing["write"], home: string = homedir()) =>
   Effect.gen(function* () {
     const pending = new Map<string, { listing: FreshListing; waiters: number }>()
@@ -397,13 +451,9 @@ export const cachedFreshCommands = (write: FreshListing["write"], home: string =
         Effect.suspend(() => {
           const listing = pending.get(key)?.listing
 
-          if (listing === undefined)
-            return Effect.die(`No command listing is waiting for cache key ${key}`)
-
-          return listing.write(listing.folder, listing.skills).pipe(
-            Effect.flatMap((paths) => listing.adapter.commands(listing.folder, paths)),
-            Effect.scoped,
-          )
+          return listing === undefined
+            ? Effect.die(`No command listing is waiting for cache key ${key}`)
+            : listFresh(listing)
         }),
       {
         capacity: CAPACITY,
@@ -431,6 +481,10 @@ export const cachedFreshCommands = (write: FreshListing["write"], home: string =
       Effect.gen(function* () {
         const fingerprint = yield* commandFingerprint(listing.harness, listing.folder, home)
 
+        const fresh = { ...listing, adapter, write }
+
+        if (fingerprint === undefined) return yield* listFresh(fresh)
+
         const key = [
           listing.harness,
           listing.folder,
@@ -441,8 +495,7 @@ export const cachedFreshCommands = (write: FreshListing["write"], home: string =
 
         const held = pending.get(key)
 
-        if (held === undefined)
-          pending.set(key, { listing: { ...listing, adapter, write }, waiters: 1 })
+        if (held === undefined) pending.set(key, { listing: fresh, waiters: 1 })
         else held.waiters += 1
 
         return yield* Cache.get(cache, key).pipe(

@@ -1,6 +1,6 @@
 import { BinaryFile, type ThreadFile, FileTooLarge, ImageFile, TextFile } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
-import { extname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { extname, isAbsolute, join, parse, relative, resolve, sep } from "node:path"
 import { failure, type FilePart, type HostThreadError, type PlacedFile } from "./protocol"
 
 export const MAX_FILE_BYTES = 10_000_000
@@ -36,37 +36,64 @@ export const isInside = (root: string, path: string) => {
 
 const MAX_LINKS = 40
 
+const linkAt = (fs: FileSystem.FileSystem, path: string) =>
+  fs.lstat(path).pipe(
+    Effect.map(({ type }) => type === "SymbolicLink"),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
+    Effect.catchReason("PlatformError", "BadResource", () => Effect.succeed(false)),
+    Effect.flatMap((isLink) => (isLink ? fs.readLink(path) : Effect.succeed(undefined))),
+    Effect.mapError(() => "outside" as const),
+  )
+
 // WARNING: opening a path or link that leads to a network host makes Windows sign in there.
 const withoutLinks = Effect.fnUntraced(function* (
   fs: FileSystem.FileSystem,
-  folder: string,
-  root: string,
   path: string,
+  startOf: (target: string) => { readonly base: string; readonly real: string } | undefined,
   linksLeft = MAX_LINKS,
 ): Effect.fn.Return<string, "outside"> {
-  const target = resolve(folder, path)
-  const base = [root, folder].find((parent) => isInside(parent, target))
+  const target = resolve(path)
+  const start = startOf(target)
 
-  if (base === undefined || linksLeft < 0) return yield* Effect.fail("outside" as const)
+  if (start === undefined || linksLeft < 0) return yield* Effect.fail("outside" as const)
 
-  const names = relative(base, target).split(sep)
-  let reached = root
+  const names = relative(start.base, target).split(sep)
+  let reached = start.real
 
   for (const [index, name] of names.entries()) {
     const parent = reached
     reached = join(parent, name)
 
-    const link = yield* Effect.option(fs.readLink(reached))
+    const link = yield* linkAt(fs, reached)
 
-    if (Option.isSome(link)) {
-      const next = resolve(parent, link.value, ...names.slice(index + 1))
+    if (link !== undefined) {
+      const next = resolve(parent, link, ...names.slice(index + 1))
 
-      return yield* withoutLinks(fs, folder, root, next, linksLeft - 1)
+      return yield* withoutLinks(fs, next, startOf, linksLeft - 1)
     }
   }
 
   return reached
 })
+
+export const withoutLinksIn = (
+  fs: FileSystem.FileSystem,
+  folder: string,
+  root: string,
+  path: string,
+) =>
+  withoutLinks(fs, resolve(folder, path), (target) => {
+    const base = [root, folder].find((parent) => isInside(parent, target))
+
+    return base === undefined ? undefined : { base, real: root }
+  })
+
+export const withoutLinksOnDevice = (fs: FileSystem.FileSystem, path: string) =>
+  withoutLinks(fs, path, (target) => {
+    const base = parse(target).root
+
+    return base.startsWith("\\\\") ? undefined : { base, real: base }
+  })
 
 export const fileIn = Effect.fnUntraced(function* (
   fs: FileSystem.FileSystem,
@@ -74,7 +101,7 @@ export const fileIn = Effect.fnUntraced(function* (
   path: string,
 ) {
   const root = yield* fs.realPath(folder)
-  const file = yield* fs.realPath(yield* withoutLinks(fs, folder, root, path))
+  const file = yield* fs.realPath(yield* withoutLinksIn(fs, folder, root, path))
 
   if (!isInside(root, file)) return yield* Effect.fail("outside" as const)
 

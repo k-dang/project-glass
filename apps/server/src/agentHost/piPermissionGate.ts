@@ -2,7 +2,7 @@ import type { PermissionMode } from "@glass/contracts"
 import { Data, Effect, FileSystem, Option, type PlatformError, Predicate, Schema } from "effect"
 import { randomUUID } from "node:crypto"
 import { dirname, relative, resolve } from "node:path"
-import { isInside } from "./FolderFiles"
+import { isInside, withoutLinksIn } from "./FolderFiles"
 import { piFilesFolder, storedFile } from "./piFiles"
 import { ToolInput } from "./toolCalls"
 
@@ -121,6 +121,9 @@ const canEditUnasked = (folder: string, path: Schema.Json | undefined) =>
 
     const fs = yield* FileSystem.FileSystem
     const root = yield* fs.realPath(folder)
+
+    // WARNING: realPath opens whatever a link leads to, so refuse a link that leaves the folder first.
+    yield* withoutLinksIn(fs, folder, root, path)
 
     while (true) {
       const real = yield* ifPresent(fs.realPath(target))
