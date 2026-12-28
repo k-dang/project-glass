@@ -27,7 +27,7 @@ import {
   type UpdatedSubscription,
 } from "@glass/contracts"
 import { DateTime, Match, Predicate, Schema } from "effect"
-import { textOf } from "./cutOffTurns"
+import { textWithGivenBack } from "./cutOffTurns"
 import { localTime } from "./localTime"
 import { activityOf } from "./turnActivity"
 
@@ -509,7 +509,7 @@ export const prompt = (
   const { marked, quotes } = quotesMarked(message)
   const fromAgent = isFromAgent(context)
 
-  const mentionsModel = mentionsIn(textOf({ message, context })).some(
+  const mentionsModel = mentionsIn(textWithGivenBack({ message, context })).some(
     ({ kind }) => kind === "model",
   )
 

@@ -207,7 +207,7 @@ type MessageBoxProps = {
   beam?: boolean
   commands?: ReadonlyArray<AgentCommand>
   fileSource?: FileSource | undefined
-  place?: ThreadPlace | undefined
+  place: ThreadPlace
   pickers?: ReactNode
   suggestions?: ReadonlyArray<ComposerSuggestion>
   children?: ReactNode

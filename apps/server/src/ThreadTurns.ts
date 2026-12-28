@@ -32,7 +32,7 @@ import {
 import { SqlClient } from "effect/sql"
 import type { DeliveredTurn } from "./agentHost/deliveredMessage"
 import type { TurnSettings } from "./agentHost/protocol"
-import { type OwedWork, textOf } from "./cutOffTurns"
+import { type OwedWork, textWithGivenBack } from "./cutOffTurns"
 import { boundHostCall, HOST_CONTROL_DEADLINE } from "./hostControl"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
@@ -210,7 +210,7 @@ export class ThreadTurns extends Context.Service<
             prompt: { written: "", blocks: [sent.message] },
           }
 
-        const ids = mentionedToDoIds(textOf(sent))
+        const ids = mentionedToDoIds(textWithGivenBack(sent))
 
         const listed =
           ids.length === 0

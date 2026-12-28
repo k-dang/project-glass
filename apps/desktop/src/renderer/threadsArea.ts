@@ -7,7 +7,6 @@ import {
   type AgentHarness,
   type AgentModels,
   type HarnessStatus,
-  type HarnessStatuses,
   type ThreadPlace,
   type ThreadStart,
   workplaceOf,
@@ -419,8 +418,6 @@ const harnessModelsAtom = Atom.family((at: HarnessPlace) =>
 
 export const agentModelsAtom = (harness: AgentHarness, key: string) =>
   harnessModelsAtom(new HarnessPlace({ harness, placeKey: key }))
-
-export const unlistedHarnesses = Atom.make(AsyncResult.initial<HarnessStatuses>())
 
 class NewThreadOf extends Data.Class<{
   readonly harness: AgentHarness

@@ -12,13 +12,12 @@ import {
 } from "@glass/contracts"
 import { Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { FileText, ListTodo } from "lucide-react"
+import { cn } from "cn"
 import { Fragment, useContext, useState } from "react"
-import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { CHIP, insertChip } from "./composerDocument"
 import { type PickerSource } from "./composerPicker"
-import { fileName, folderOf } from "./fileName"
-import { MentionChip, mentionLabel } from "./MentionChip"
+import { folderOf } from "./fileName"
+import { MentionChip, MentionIcon, mentionLabel } from "./MentionChip"
 import { QuoteChip } from "./QuoteChip"
 import {
   type FileSource,
@@ -26,7 +25,6 @@ import {
   mentionFilesAtom,
   placeKey,
   unlistedFiles,
-  unlistedHarnesses,
 } from "./threadsArea"
 import { openToDosAtom } from "./toDoList"
 
@@ -51,28 +49,28 @@ export function MessageText(props: { text: string }) {
   })
 }
 
-const mentionContent = (mentioned: Mention) => {
-  if (mentioned.kind === "model")
-    return (
-      <>
-        <AgentHarnessIcon harness={mentioned.harness} className="size-4" />
-        <span className="truncate">{mentioned.name}</span>
-        <span className="shrink-0 text-muted-foreground">
-          {harnessDefinitions[mentioned.harness].name}
-        </span>
-      </>
-    )
+const mentionDetail = (mentioned: Mention) => {
+  if (mentioned.kind === "file") return folderOf(mentioned.path)
 
-  return mentioned.kind === "toDo" ? (
+  return mentioned.kind === "model" ? harnessDefinitions[mentioned.harness].name : null
+}
+
+const mentionContent = (mentioned: Mention) => {
+  const isFile = mentioned.kind === "file"
+  const detail = mentionDetail(mentioned)
+
+  return (
     <>
-      <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="truncate">{mentioned.title}</span>
-    </>
-  ) : (
-    <>
-      <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="shrink-0">{fileName(mentioned.path)}</span>
-      <span className="truncate text-muted-foreground">{folderOf(mentioned.path)}</span>
+      <MentionIcon
+        mentioned={mentioned}
+        className={cn("size-4", mentioned.kind !== "model" && "text-muted-foreground")}
+      />
+      <span className={isFile ? "shrink-0" : "truncate"}>{mentionLabel(mentioned)}</span>
+      {detail !== null && (
+        <span className={cn("text-muted-foreground", isFile ? "truncate" : "shrink-0")}>
+          {detail}
+        </span>
+      )}
     </>
   )
 }
@@ -101,15 +99,14 @@ const matchingModels = (statuses: HarnessStatuses, typed: string): ReadonlyArray
 export function useMentionSource(
   enabled: boolean,
   source: FileSource | undefined,
-  place: ThreadPlace | undefined,
+  place: ThreadPlace,
 ): PickerSource | null {
   const openToDos = Option.getOrElse(AsyncResult.value(useAtomValue(openToDosAtom)), () => [])
 
-  const watched = useAtomValue(
-    enabled && place !== undefined ? harnessStatusesAtom(placeKey(place)) : unlistedHarnesses,
+  const harnesses = Option.getOrElse(
+    AsyncResult.value(useAtomValue(harnessStatusesAtom(placeKey(place)))),
+    (): HarnessStatuses => ({}),
   )
-
-  const harnesses = Option.getOrElse(AsyncResult.value(watched), (): HarnessStatuses => ({}))
 
   const registry = useContext(RegistryContext)
   const [subscribedQuery, setQuery] = useState<string | null>(null)

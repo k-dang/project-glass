@@ -455,7 +455,7 @@ export function ThreadComposer(props: {
   textOnly?: boolean
   problem?: Problem | null
   pickers?: ReactNode
-  place?: ThreadPlace
+  place: ThreadPlace
   suggestions?: ReadonlyArray<ComposerSuggestion>
   feedback?: FeedbackNotesStore
   beam?: boolean
@@ -506,7 +506,7 @@ function ThreadComposerView(props: {
   textOnly?: boolean
   problem?: Problem | null
   pickers?: ReactNode
-  place?: ThreadPlace
+  place: ThreadPlace
   suggestions?: ReadonlyArray<ComposerSuggestion>
   feedback?: FeedbackNotesStore
   beam?: boolean

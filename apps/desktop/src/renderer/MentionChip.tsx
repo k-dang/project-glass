@@ -24,13 +24,13 @@ const mentionTitle = (mentioned: Mention) => {
   return mentioned.kind === "file" ? mentioned.path : undefined
 }
 
-function MentionIcon({ mentioned }: { mentioned: Mention }) {
+export function MentionIcon({ mentioned, className }: { mentioned: Mention; className: string }) {
   if (mentioned.kind === "model")
-    return <AgentHarnessIcon harness={mentioned.harness} className="self-center" />
+    return <AgentHarnessIcon harness={mentioned.harness} className={className} />
 
   const Icon = mentioned.kind === "toDo" ? ListTodo : FileText
 
-  return <Icon aria-hidden className="size-3.5 shrink-0 self-center" />
+  return <Icon aria-hidden className={cn("shrink-0", className)} />
 }
 
 export function MentionChip(props: { mentioned: Mention; className?: string }) {
@@ -45,7 +45,7 @@ export function MentionChip(props: { mentioned: Mention; className?: string }) {
         props.className,
       )}
     >
-      <MentionIcon mentioned={mentioned} />
+      <MentionIcon mentioned={mentioned} className="size-3.5 self-center" />
       {mentionLabel(mentioned)}
     </span>
   )
