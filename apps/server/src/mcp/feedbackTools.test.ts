@@ -41,7 +41,7 @@ it.effect("keeps an agent's feedback with the Turn it came from", () =>
 
     const [file, ...others] = yield* kept
     assert.deepStrictEqual(others, [])
-    assert.match(file!, /-subscribe-hides-that-it-refuses-drafts\.md$/)
+    assert.match(file!, /-subscribe-hides-that-it-refuses-drafts-[0-9a-f]{8}\.md$/)
 
     const [note, facts] = (yield* fs.readFileString(file!)).split("\n\n```json\n")
     assert.equal(note, `${feedback.summary}\n\n${feedback.details}`)
@@ -49,6 +49,15 @@ it.effect("keeps an agent's feedback with the Turn it came from", () =>
       recordedAt: "1970-01-01T00:00:00.000Z",
       from: Schema.encodeSync(ThreadCaller)(ThreadCaller.make(caller)),
     })
+  }).pipe(Effect.provide(services)),
+)
+
+it.effect("keeps feedback two Threads give in the same second under the same summary", () =>
+  Effect.gen(function* () {
+    for (const threadId of ["one", "two"])
+      yield* callTool(FeedbackTools, { threadId, turnId: null }, "give_feedback", feedback)
+
+    assert.lengthOf(yield* kept, 2)
   }).pipe(Effect.provide(services)),
 )
 

@@ -1,6 +1,7 @@
 import { GLASS_FEEDBACK_FOLDER, glassFeedbackFile } from "@glass/contracts/glassFeedback"
 import { Context, DateTime, Effect, FileSystem, Predicate, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
+import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { warn } from "../diagnosticLog"
 import { ServerConfig } from "../ServerConfig"
@@ -63,8 +64,10 @@ export const FeedbackToolHandlers = FeedbackTools.toLayer(
               from: yield* encodeFrom(from),
             })
 
+            const file = join(directory, `${name}-${randomUUID().slice(0, 8)}.md`)
+
             yield* fs.makeDirectory(directory, { recursive: true })
-            yield* fs.writeFileString(join(directory, `${name}.md`), text, { flag: "wx" })
+            yield* fs.writeFileString(file, text, { flag: "wx" })
           }).pipe(
             Effect.tapError((cause) => warn("Couldn't save feedback on Glass", cause)),
             Effect.mapError(
