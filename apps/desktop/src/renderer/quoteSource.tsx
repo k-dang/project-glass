@@ -122,7 +122,6 @@ export function QuoteReveal(props: {
       }
 
       highlight(range)
-      // WARNING: Keep seeking while the highlight shows. A Thread just opened from its cached transcript soon gets its live one, which can drop the row and load it again.
       setTimeout(() => seek((sought) => (sought === quote ? null : sought)), HIGHLIGHT_MS)
     }
 
