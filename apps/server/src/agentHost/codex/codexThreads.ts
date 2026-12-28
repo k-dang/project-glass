@@ -2,7 +2,7 @@ import { Effect, type FileSystem, Predicate } from "effect"
 import { join } from "node:path"
 import { writeDataFile } from "../../dataFiles"
 import { WriteLock } from "../../writeLock"
-import { nothingToCopy, type SessionCopy } from "../adapter"
+import { nothingToCopy, readBesideRunningTurn, type SessionCopy } from "../adapter"
 import { failure, HostThreadError } from "../protocol"
 import { pathInside } from "../sentSkills"
 import type { CodexAppServer } from "./appServer"
@@ -26,14 +26,14 @@ const forked = Effect.fnUntraced(function* (
   server: CodexAppServer,
   opening: ThreadSettings,
   threadId: string,
-  { runningTurnMark, instructions }: SessionCopy,
+  copy: SessionCopy,
 ) {
-  const { data: latest } = yield* server
-    .request("thread/turns/list", { threadId, limit: 2 })
-    .pipe(couldntOpen)
+  const { saved, mark } = yield* readBesideRunningTurn(
+    copy,
+    server.request("thread/turns/list", { threadId, limit: 2 }).pipe(couldntOpen),
+  )
 
-  const running = yield* runningTurnMark
-  const finished = latest.find(({ id }) => id !== running)
+  const finished = saved.data.find(({ id }) => id !== mark)
 
   if (finished === undefined) return yield* nothingToCopy
 
@@ -53,7 +53,7 @@ const forked = Effect.fnUntraced(function* (
         {
           type: "message",
           role: "developer",
-          content: [{ type: "input_text", text: instructions }],
+          content: [{ type: "input_text", text: copy.instructions }],
         },
       ],
     })

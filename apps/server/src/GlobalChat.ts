@@ -167,6 +167,8 @@ export class GlobalChat extends Context.Service<
             yield* credentials.startWith(lifetime, callerOf(sessionId), (tools) =>
               client.StartGlobalChat({ threadId: sessionId, folder, tools }),
             )
+
+            return null
           }),
         )
 
@@ -193,7 +195,6 @@ export class GlobalChat extends Context.Service<
             ensureStarted: start(sessionId),
             settings: { ...choice, permissionMode: null },
             mandate: Effect.succeed(null),
-            runningBeside: Effect.succeed(null),
             setUp: () => Effect.succeed(null),
             prepareHost: host.client,
             connectedHost: host.running,

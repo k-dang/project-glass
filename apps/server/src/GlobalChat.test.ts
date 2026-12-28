@@ -324,7 +324,7 @@ const stallableHost = (calls: {
             WatchHarnesses: () => Stream.die("This test does not call WatchHarnesses"),
             RecheckHarness: () => Effect.die("This test does not call RecheckHarness"),
             ListCommands: () => Effect.die("This test does not call ListCommands"),
-            StartThread: () => Effect.succeed("started" as const),
+            StartThread: () => Effect.succeed({ leftOut: null }),
             StartGlobalChat: ({ folder }) =>
               Effect.sync(() => {
                 assert.equal(resolve(folder), resolve("glass-home", "global-conversation"))

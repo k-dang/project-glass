@@ -58,7 +58,7 @@ export const JournalEntry = Schema.Struct({
 
 export type JournalEntry = typeof JournalEntry.Type
 
-export const HOST_PROTOCOL = 26
+export const HOST_PROTOCOL = 27
 
 export class HostReplaced extends Schema.TaggedError<HostReplaced>()("HostReplaced", {}) {}
 
@@ -156,6 +156,10 @@ export const ThreadStart = Schema.Struct({
 
 export type ThreadStart = typeof ThreadStart.Type
 
+export const ThreadStarted = Schema.Struct({ leftOut: Schema.NullOr(Schema.String) })
+
+export type ThreadStarted = typeof ThreadStarted.Type
+
 export const GlobalChatStart = Schema.Struct({
   threadId: Schema.String,
   folder: HostFolder,
@@ -222,7 +226,7 @@ export class AgentHostRpcs extends RpcGroup.make(
   }),
   Rpc.make("StartThread", {
     payload: ThreadStart,
-    success: StartOutcome,
+    success: ThreadStarted,
     error: HostThreadError,
   }),
   Rpc.make("StartGlobalChat", {

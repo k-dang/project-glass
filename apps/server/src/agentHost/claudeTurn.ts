@@ -46,6 +46,7 @@ const CLAUDE_RESULT_ID_LIMIT = 64
 
 export interface TurnState extends Steering {
   readonly turn: Turn
+  readonly firstEntry: string | null
   readonly partByBlock: ReadonlyMap<number, number>
   readonly toolCalls: ReadonlyMap<string, number>
   readonly earlierRunFailure: TurnEnding | null
@@ -72,6 +73,7 @@ export const beginTurn = (
   onItsOwn: boolean,
 ): TurnState => ({
   turn: { id: turnId, ...sent, feedback: [], sentAt: at, ended: null, parts: [] },
+  firstEntry: null,
   partByBlock: new Map(),
   toolCalls: new Map(),
   steers: [],
@@ -366,6 +368,9 @@ export const step = (
         if (message.parent_tool_use_id === null) onStreamEvent(message.event)
         break
       case "assistant":
+        if (message.parent_tool_use_id === null)
+          state = { ...state, firstEntry: state.firstEntry ?? message.uuid }
+
         for (const block of message.message.content) {
           if (block.type === "text" && isLocalCommandReply(message)) {
             addPart(TextPart.make({ text: block.text }))
@@ -441,7 +446,11 @@ export const step = (
       if (settled !== undefined) emit(settled)
     },
     MessageSent: ({ uuid }) => {
-      if (state.message === "waiting") state = { ...state, message: { uuid } }
+      state = {
+        ...state,
+        firstEntry: uuid,
+        message: state.message === "waiting" ? { uuid } : state.message,
+      }
     },
     WakeEnded: ({ result }) => {
       takeIn(result)

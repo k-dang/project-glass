@@ -827,7 +827,7 @@ export class Threads extends Context.Service<
                 { concurrency: "unbounded" },
               )
 
-              yield* boundHostCall(
+              const { leftOut } = yield* boundHostCall(
                 client.StartThread({
                   threadId: id,
                   harness,
@@ -840,22 +840,16 @@ export class Threads extends Context.Service<
                 }),
                 HOST_START_DEADLINE,
               )
+
+              return sideChat === null || leftOut === null
+                ? null
+                : yield* boundHostCall(transcripts.startedTurn(sideChat.of, leftOut))
             }),
           settings: { model, effort, permissionMode },
           mandate:
             lead === null
               ? Effect.succeed(null)
               : leadNotes.text(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
-          runningBeside:
-            sideChat === null
-              ? Effect.succeed(null)
-              : Effect.gen(function* () {
-                  if ((yield* transcripts.read(id, 1)).earlierTurns > 0) return null
-
-                  const beside = (yield* transcripts.read(sideChat.of, 1)).turns.at(-1)
-
-                  return beside?.ended === null ? beside : null
-                }),
           setUp: (turnId) =>
             checkout === null
               ? Effect.succeed(null)

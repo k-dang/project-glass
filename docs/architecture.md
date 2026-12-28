@@ -49,8 +49,9 @@ Glass can read it even after that host dies; a Sandbox's is in memory.
 agent is told again. A Sandbox's host is matched by protocol version instead of by bundle, and its provider replaces it
 when the version differs.
 
-**A side chat** copies its Thread's session up to the last finished Turn, when its first message is sent. If a Turn is
-running, that message carries a summary of it. The side chat works in its Thread's folder and is removed with it.
+**A side chat** copies its Thread's session up to the last finished Turn, when its first message is sent. The host
+says which running Turn the copy left out, and Glass puts a summary of that Turn in the first message the side chat's
+agent takes. The side chat works in its Thread's folder and is removed with it.
 
 **Removing a Thread** first saves that it is being removed, which hides it. Glass then stops it on the host, deletes its
 files, and deletes its rows. Every step is safe to repeat, so a removal that Glass quit in the middle of runs again at the
