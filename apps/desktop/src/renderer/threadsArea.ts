@@ -204,6 +204,13 @@ export const settleThread = (registry: AtomRegistry.AtomRegistry, thread: Thread
     `Couldn't settle ${thread.name}`,
   )
 
+export const markThreadUnread = (registry: AtomRegistry.AtomRegistry, thread: Thread) =>
+  changeOrToast(
+    registry,
+    (backend) => backend.MarkTurnUnseen({ threadId: thread.id }),
+    `Couldn't mark ${thread.name} unread`,
+  )
+
 export const threadPullRequestsAtom = watchBackend((backend) =>
   backend.WatchThreadPullRequests().pipe(
     listValues,

@@ -459,6 +459,7 @@ export class Transcripts extends Context.Service<
     readonly backgroundedNow: Effect.Effect<ReadonlySet<string>>
     readonly backgroundTasks: (threadId: string) => Effect.Effect<ReadonlyArray<BackgroundTask>>
     readonly markSeen: (threadId: string, endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
+    readonly markUnseen: (threadId: string) => Effect.Effect<void, ThreadError>
     readonly setStatus: (threadId: string, status: string | null) => Effect.Effect<void>
     readonly turnOver: (threadId: string, turnId: string) => Effect.Effect<void, ThreadError>
     readonly setup: (
@@ -1865,6 +1866,18 @@ export class Transcripts extends Context.Service<
             }),
           )
         },
+        markUnseen: (threadId) =>
+          stored("mark a Turn unseen")(
+            threadLock.step(threadId, {
+              check: Effect.void,
+              save: () =>
+                sql`UPDATE thread SET turn_seen_at = NULL WHERE id = ${threadId}`.pipe(
+                  writing,
+                  Effect.andThen(unseenEnds(threadId)),
+                ),
+              apply: (_, [end]) => setUnseen(threadId, end?.ended),
+            }),
+          ),
         setStatus,
         setup: (threadId) => stored("read a worktree's setup")(savedSetup(threadId)),
         showSetup: (threadId, running) =>

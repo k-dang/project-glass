@@ -74,6 +74,9 @@ const endedOf = (standing: ThreadStanding) => ("ended" in standing ? standing.en
 const unseenEndOf = (standing: ThreadStanding) =>
   "unseen" in standing && standing.unseen ? standing.ended : null
 
+export const canMarkUnread = (standing: ThreadStanding) =>
+  !isBusy(standing) && endedOf(standing) !== null && unseenEndOf(standing) === null
+
 export const markerOf = (standing: ThreadStanding): StatusLabel | null => {
   if (isWaitingOnYou(standing)) return waitingLook
 

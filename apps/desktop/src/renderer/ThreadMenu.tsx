@@ -2,7 +2,17 @@ import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { canShareGroup, type Thread } from "@glass/contracts"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Copy, FolderPlus, FolderMinus, Pencil } from "lucide-react"
+import {
+  Check,
+  Copy,
+  FolderMinus,
+  FolderPlus,
+  GitBranch,
+  GitPullRequest,
+  Mail,
+  Pencil,
+  Undo2,
+} from "lucide-react"
 import { cn } from "cn"
 import {
   type ComponentProps,
@@ -14,12 +24,28 @@ import {
 } from "react"
 import { flushSync } from "react-dom"
 import { Input } from "@/components/ui/input"
-import { Menu, MenuContent, MenuContextTrigger, MenuItem } from "@/components/ui/menu"
+import {
+  Menu,
+  MenuContent,
+  MenuContextTrigger,
+  MenuItem,
+  MenuSeparator,
+} from "@/components/ui/menu"
 import { copyText } from "./clipboard"
 import { RemoveThreadsItem } from "./SettledRemoval"
+import { canMarkUnread, standingsAtom } from "./standing"
 import { ThreadName } from "./ThreadName"
 import { threadGroupDialogAtom } from "./ThreadGroupDialog"
-import { renameThread, renamingThreadAtom, setThreadGroup, threadsAtom } from "./threadsArea"
+import { currentPullRequest, useThreadPullRequests } from "./ThreadPullRequest"
+import {
+  bringBackThread,
+  markThreadUnread,
+  renameThread,
+  renamingThreadAtom,
+  setThreadGroup,
+  settleThread,
+  threadsAtom,
+} from "./threadsArea"
 
 export const useIsRenaming = (threadId: string) =>
   useAtomValue(renamingThreadAtom, (renaming) => renaming === threadId)
@@ -30,8 +56,6 @@ interface MenuTarget {
 }
 
 export function ThreadMenu(props: { children: ReactNode }) {
-  const setRenaming = useAtomSet(renamingThreadAtom)
-
   return (
     <Menu>
       {props.children}
@@ -40,32 +64,83 @@ export function ThreadMenu(props: { children: ReactNode }) {
           if (payload === undefined) return null
 
           const { thread, settled } = payload
-          const several = settled !== null && settled.length > 1
+
+          if (settled === null) return <ThreadItems thread={thread} settled={false} />
 
           return (
             <>
-              {!several && (
+              {settled.length === 1 && (
                 <>
-                  <MenuItem value="rename" onSelect={() => setRenaming(thread.id)}>
-                    <Pencil aria-hidden className="size-4" />
-                    Rename
-                  </MenuItem>
-                  <MenuItem
-                    value="copy-id"
-                    onSelect={() => void copyText(thread.id, "Thread ID copied")}
-                  >
-                    <Copy aria-hidden className="size-4" />
-                    Copy Thread ID
-                  </MenuItem>
+                  <ThreadItems thread={thread} settled />
+                  <MenuSeparator />
                 </>
               )}
-              {settled === null && <GroupItems thread={thread} />}
-              {settled !== null && <RemoveThreadsItem threads={settled} />}
+              <RemoveThreadsItem threads={settled} />
             </>
           )
         }}
       </MenuContent>
     </Menu>
+  )
+}
+
+function ThreadItems(props: { thread: Thread; settled: boolean }) {
+  const { thread, settled } = props
+  const registry = useContext(RegistryContext)
+  const setRenaming = useAtomSet(renamingThreadAtom)
+  const markable = useAtomValue(standingsAtom, (standingOf) => canMarkUnread(standingOf(thread.id)))
+  const pullRequest = currentPullRequest(useThreadPullRequests(thread.id))
+  const { branch } = thread
+  const settleable = thread.lead === null
+
+  return (
+    <>
+      {settleable && (
+        <MenuItem
+          value="settle"
+          onSelect={() => void (settled ? bringBackThread : settleThread)(registry, thread)}
+        >
+          {settled ? (
+            <Undo2 aria-hidden className="size-4" />
+          ) : (
+            <Check aria-hidden className="size-4" />
+          )}
+          {settled ? "Bring back" : "Settle"}
+        </MenuItem>
+      )}
+      {markable && (
+        <MenuItem value="mark-unread" onSelect={() => void markThreadUnread(registry, thread)}>
+          <Mail aria-hidden className="size-4" />
+          Mark unread
+        </MenuItem>
+      )}
+      {(settleable || markable) && <MenuSeparator />}
+      <MenuItem value="rename" onSelect={() => setRenaming(thread.id)}>
+        <Pencil aria-hidden className="size-4" />
+        Rename
+      </MenuItem>
+      {!settled && <GroupItems thread={thread} />}
+      <MenuSeparator />
+      <MenuItem value="copy-id" onSelect={() => void copyText(thread.id, "Thread ID copied")}>
+        <Copy aria-hidden className="size-4" />
+        Copy Thread ID
+      </MenuItem>
+      {branch !== null && (
+        <MenuItem value="copy-branch" onSelect={() => void copyText(branch, "Branch name copied")}>
+          <GitBranch aria-hidden className="size-4" />
+          Copy branch name
+        </MenuItem>
+      )}
+      {pullRequest !== undefined && (
+        <MenuItem
+          value="copy-pull-request"
+          onSelect={() => void copyText(pullRequest.url, "PR link copied")}
+        >
+          <GitPullRequest aria-hidden className="size-4" />
+          Copy PR link
+        </MenuItem>
+      )}
+    </>
   )
 }
 
