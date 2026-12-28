@@ -19,6 +19,7 @@ import {
   baseRefOf,
   discardWorktree,
   gitFailure,
+  keepDetachedCommit,
   unregisterWorktree,
 } from "./checkoutGit"
 import { filesIn } from "./fileSearch"
@@ -165,7 +166,23 @@ export class LocalPlacement extends Context.Service<
 
         if (placed.thread.usersFolder !== null || placed.thread.sideChat !== null) return
 
-        const message = `Couldn't remove ${placed.thread.name}'s folder. Try again.`
+        const { name, branch, checkout: worktreeOf } = placed.thread
+        const message = `Couldn't remove ${name}'s folder. Try again.`
+
+        const checkout =
+          placed.forReview || worktreeOf === null
+            ? Option.none()
+            : yield* checkouts.get(worktreeOf.repository).pipe(
+                Effect.asSome,
+                Effect.catchTag("InvalidLocalCheckout", () => Effect.succeedNone),
+              )
+
+        if (Option.isSome(checkout))
+          yield* keepDetachedCommit(git, checkout.value.path, placed.folder, branch).pipe(
+            gitFailure(
+              `Couldn't save the commits in ${name}'s folder that are on no branch, so Glass kept the folder. Try again.`,
+            ),
+          )
 
         yield* removeInBackground(placed.folder).pipe(
           Effect.tapError((cause) => warn("Couldn't remove the Thread's folder", cause)),
@@ -173,15 +190,13 @@ export class LocalPlacement extends Context.Service<
             (cause) =>
               new ThreadError({
                 message: Predicate.isTagged(cause, "DriveUnreachable")
-                  ? `Glass can't reach ${cause.root}, where ${placed.thread.name}'s folder is. Connect its drive, then try again.`
-                  : message,
+                  ? `Glass can't reach ${cause.root}, where ${name}'s folder is. Connect its drive, then try again.`
+                  : Predicate.isTagged(cause, "FolderInUse")
+                    ? `A program is still using ${name}'s folder, ${cause.folder}. Close that program, then try again.`
+                    : message,
               }),
           ),
         )
-
-        if (placed.forReview || placed.thread.checkout === null) return
-
-        const checkout = yield* checkouts.get(placed.thread.checkout.repository).pipe(Effect.option)
 
         if (Option.isSome(checkout))
           yield* unregisterWorktree(git, checkout.value.path, placed.folder).pipe(
