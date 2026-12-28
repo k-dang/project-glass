@@ -54,9 +54,11 @@ const compile = (gl: WebGL2RenderingContext, type: GLenum, source: string) => {
   return shader
 }
 
-const linkProgram = async (gl: WebGL2RenderingContext, fragmentShader: string) => {
-  // WARNING: get this before linking, or Chromium blocks when asked for COMPLETION_STATUS_KHR.
-  const parallel = gl.getExtension("KHR_parallel_shader_compile")
+const linkProgram = async (
+  gl: WebGL2RenderingContext,
+  parallel: KHR_parallel_shader_compile | null,
+  fragmentShader: string,
+) => {
   const vertex = compile(gl, gl.VERTEX_SHADER, vertexShader)
   const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentShader)
 
@@ -188,7 +190,9 @@ const startSurface = (
 
   canvas.addEventListener("webglcontextlost", dispose)
 
-  void linkProgram(gl, definition.fragmentShader).then((program) => {
+  const parallel = gl.getExtension("KHR_parallel_shader_compile")
+
+  void linkProgram(gl, parallel, definition.fragmentShader).then((program) => {
     if (disposed) return
 
     if (program === null) return dispose()

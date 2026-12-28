@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
-import { Cause, Console, ConfigProvider, Duration, Effect, Layer, Redacted, Schema } from "effect"
+import { Cause, Console, ConfigProvider, Duration, Effect, Layer, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { createHash, randomUUID } from "node:crypto"
@@ -47,6 +47,7 @@ import {
 } from "./demoPullRequests"
 import { startDemoServices } from "./demoServices"
 import { fakeAgentRunners } from "./fakeAgentRunners"
+import { decodeEndpoint } from "./demoEndpoint"
 import { type followLauncher, markDemoFailed, markDemoSeeded } from "./demoHome"
 import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
 import {
@@ -273,10 +274,6 @@ const prepareDemo = Effect.gen(function* () {
   return { dataDirectory, summary: `${summary}, snapshot key ${ms(lookupTime)}` }
 })
 
-const endpoint = Schema.decodeUnknownSync(
-  Schema.Struct({ url: Schema.String, token: Schema.String }),
-)
-
 const seedOutsideQuestions = Effect.fnUntraced(function* (address: string) {
   const client = yield* connectRpcClient(GlassRpcs, address)
 
@@ -319,7 +316,7 @@ const everydayDemo = Effect.fnUntraced(function* ({
   const seed = Effect.gen(function* () {
     const message = yield* Effect.promise(() => incoming)
     const started = performance.now()
-    const { url, token } = endpoint(message)
+    const { url, token } = decodeEndpoint(message)
     const port = Number(new URL(url).port)
     const questions = seedOutsideQuestions(url + "?" + TOKEN_PARAM + "=" + token)
 

@@ -23,7 +23,6 @@ When a test flakes, skip it and add a row with the date, the test, and what you 
 
 | Date       | Test                                                                                                                        | What we saw                                                                                                                                                                                                     |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-23 | `apps/server/test/demoControls.test.ts` > releases pending replies even when the next hold starts immediately               | macOS. Timed out after 30s in a full server run (seed not kept), probably while 12 Claude Code processes ran beside it. The file passed unchanged three times alone.                                            |
 | 2026-12-28 | `apps/server/src/Schedules.test.ts` > a one-off whose time passed while the backend was down comes due once after it starts | Linux CI. Timed out after 30s, with no sign of which wait stalled (seed 1798434705963, server shard 3/4). The unchanged shard passed on retry. All 6 tests in the file passed on Windows with the failing seed. |
 
 ## e2e tests read a frame that is going away
