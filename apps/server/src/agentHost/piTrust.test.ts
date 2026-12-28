@@ -11,6 +11,7 @@ import { isolatedHome, stubHome } from "../../test/harness"
 import { fakeModelProvider } from "../../test/fakeModelProvider"
 import { glassToolsBackend } from "../../test/adapterSessions"
 import { piAdapter } from "./piAdapter"
+import { asWritten } from "../prompt"
 
 it.live("resets effort from only the settings pi trusts in this session", () =>
   Effect.gen(function* () {
@@ -78,7 +79,7 @@ it.live("resets effort from only the settings pi trusts in this session", () =>
         yield* session.configure({ model, effort: null, permissionMode: null })
         const next = requested.length + 1
         yield* session.startTurn("check", {
-          prompt: "Reply OK",
+          prompt: asWritten("Reply OK"),
           message: "Reply OK",
           images: [],
           context: null,

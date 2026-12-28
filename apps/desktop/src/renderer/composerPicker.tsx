@@ -42,7 +42,7 @@ export interface Choice {
 export interface PickerSource {
   readonly trigger: TriggerRule
   readonly label: string
-  readonly opensAt: (doc: ProseMirrorNode, start: number) => boolean
+  readonly opensAt?: (doc: ProseMirrorNode, start: number) => boolean
   readonly pending?: (query: string) => string | undefined
   readonly onQuery?: (query: string | null) => void
   readonly choices: (typed: string) => ReadonlyArray<Choice>
@@ -217,7 +217,13 @@ function MountedPicker(props: PickerProps) {
   )
 
   const sourceFor = (candidate: TriggerMatch | null) =>
-    sources.find(({ trigger }) => trigger.char === candidate?.trigger)
+    candidate === null
+      ? undefined
+      : sources.find(
+          ({ trigger, opensAt }) =>
+            trigger.char === candidate.trigger &&
+            (opensAt?.(editor.state.doc, candidate.start) ?? true),
+        )
 
   const menuFor = (candidate: TriggerMatch | null) => {
     const source = sourceFor(candidate)
@@ -253,9 +259,7 @@ function MountedPicker(props: PickerProps) {
 
   const updateMatch = () => {
     const next = menu.getMatch()
-    const active = sourceFor(next)
-
-    const valid = next && active?.opensAt(editor.state.doc, next.start) ? next : null
+    const valid = sourceFor(next) === undefined ? null : next
     resumeCommand.current = valid?.trigger === "/"
     setMatch(valid)
 

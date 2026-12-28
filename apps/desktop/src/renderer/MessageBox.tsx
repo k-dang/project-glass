@@ -36,7 +36,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/i
 import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { threadColumn } from "./threadColumn"
 import { noCommands, type FileSource } from "./threadsArea"
-import { CommandHighlight, useCommandSource } from "./Commands"
+import { CommandHighlight, useCommandSources } from "./Commands"
 import { mountedComposersAtom } from "./composer"
 import {
   CHIP,
@@ -238,7 +238,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const blocked = props.blocked || sending
 
   const mentions = useMentionSource(!props.textOnly, props.fileSource)
-  const commands = useCommandSource(editor, props.commands ?? noCommands)
+  const commandSources = useCommandSources(editor, props.commands ?? noCommands)
   const [picker] = useState(createTriggerMenuController)
   const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)
 
@@ -445,7 +445,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
               <ComposerPicker
                 menu={picker}
                 editor={editor}
-                sources={[mentions, commands]}
+                sources={[mentions, ...commandSources]}
                 anchor={pickerAnchor}
               />
               <InputGroup className="has-[[data-slot=input-group-control]:focus-visible]:border-foreground/25 has-[[data-slot=input-group-control]:focus-visible]:ring-0">

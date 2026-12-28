@@ -7,10 +7,17 @@ import { waitingRequests } from "./requests"
 import { permissionRequest } from "./toolCalls"
 import { runTurns } from "./turnLoop"
 import type { Steer } from "./turnPhase"
+import { asWritten } from "../prompt"
 
 const message = { message: "Build it", images: [], context: null }
 
-const steer = (id: string): Steer => ({ message: id, images: [], context: null, prompt: id, id })
+const steer = (id: string): Steer => ({
+  message: id,
+  images: [],
+  context: null,
+  prompt: asWritten(id),
+  id,
+})
 
 const kept = Effect.succeed(false)
 

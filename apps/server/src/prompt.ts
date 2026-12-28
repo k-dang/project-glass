@@ -25,7 +25,7 @@ import {
   type Update,
   type UpdatedSubscription,
 } from "@glass/contracts"
-import { DateTime, Match, Predicate } from "effect"
+import { DateTime, Match, Predicate, Schema } from "effect"
 import { localTime } from "./localTime"
 import { activityOf } from "./turnActivity"
 
@@ -394,6 +394,18 @@ const quoteEntry =
       closing("quote"),
     ].join("\n")
 
+export const Prompt = Schema.Struct({
+  written: Schema.String,
+  blocks: Schema.Array(Schema.String),
+})
+
+export type Prompt = typeof Prompt.Type
+
+export const asWritten = (written: string): Prompt => ({ written, blocks: [] })
+
+export const promptText = ({ written, blocks }: Prompt) =>
+  [...(written === "" ? [] : [written]), ...blocks].join("\n\n")
+
 export const block = (tag: BlockTag, lines: ReadonlyArray<string>) =>
   [opening(tag), ...lines, closing(tag)].join("\n")
 
@@ -482,9 +494,9 @@ export const prompt = (
     readonly leftOut?: Turn | null
     readonly failedSetup?: FailedSetup | null
   },
-) => {
+): Prompt => {
   const { marked, quotes } = quotesMarked(message)
-  const text = isFromAgent(context) ? withoutBlockTags(marked) : marked
+  const written = isFromAgent(context) ? withoutBlockTags(marked) : marked
 
   const blocks = [
     context === null ? null : contextBlock(context),
@@ -512,5 +524,5 @@ export const prompt = (
     failedSetup === null ? null : setupBlock(failedSetup),
   ]
 
-  return [text === "" ? null : text, ...blocks].filter((part) => part !== null).join("\n\n")
+  return { written, blocks: blocks.filter((part) => part !== null) }
 }

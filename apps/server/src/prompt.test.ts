@@ -36,13 +36,13 @@ import {
   toDoMention,
 } from "@glass/contracts"
 import { DateTime } from "effect"
-import { prompt as promptTo } from "./prompt"
+import { prompt as promptTo, promptText } from "./prompt"
 
 const prompt = (
   message: string,
   toDos: ReadonlyArray<ToDo>,
   options: Omit<Parameters<typeof promptTo>[2], "threadId"> = {},
-) => promptTo(message, toDos, { ...options, threadId: "thread-1" })
+) => promptText(promptTo(message, toDos, { ...options, threadId: "thread-1" }))
 
 it("gives a Thread its Lead's Rules and tells it how to find shared Notes", () => {
   const context = StartedByLead.make({ lead: "Greeter", rules: "Never push to main." })

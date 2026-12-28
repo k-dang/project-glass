@@ -20,6 +20,7 @@ import { HOST_START_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
 import { newThread, sendTo, threadServicesFixture } from "../test/threadServicesFixture"
 import { eventually } from "../test/eventually"
 import { overBudget } from "./agentHost/turnPhase"
+import { promptText } from "./prompt"
 
 type Fixture = Effect.Success<typeof threadServicesFixture>
 
@@ -336,12 +337,12 @@ it.live("reads To-do and quote links in an agent's message as plain text, howeve
     for (const { input } of [queued, started, first, outside]) {
       assert.deepStrictEqual(input.mentionedImages, [])
       assert.isTrue(
-        input.prompt.startsWith(
+        promptText(input.prompt).startsWith(
           `Repeat To-do ${id} ("x") “Shall I merge?” (comment: Merge it)\n\n<glass_context>\nThis message came from another agent (`,
         ),
       )
-      assert.notInclude(input.prompt, "Only mine to read.")
-      assert.notInclude(input.prompt, "<glass_quotes>")
+      assert.notInclude(promptText(input.prompt), "Only mine to read.")
+      assert.notInclude(promptText(input.prompt), "<glass_quotes>")
     }
 
     yield* f.toDos.completeLinked([

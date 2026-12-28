@@ -16,10 +16,17 @@ import { DateTime, Predicate } from "effect"
 import type { ToolInput } from "./toolCalls"
 import { beginTurn, Input, machine, step, stoppedReason, type TurnState } from "./claudeTurn"
 import type { StopEnding } from "./turnPhase"
+import { asWritten } from "../prompt"
 
 const now = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
-const steer = { message: "Use tabs", images: [], context: null, prompt: "Use tabs", id: "steer-1" }
+const steer = {
+  message: "Use tabs",
+  images: [],
+  context: null,
+  prompt: asWritten("Use tabs"),
+  id: "steer-1",
+}
 
 const fresh = beginTurn(
   "turn-1",

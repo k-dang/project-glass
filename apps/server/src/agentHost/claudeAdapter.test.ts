@@ -36,6 +36,7 @@ import { claudeAdapter, type ClaudeQuery } from "./claudeAdapter"
 import type { RunningTurn } from "./adapter"
 import type { HostEvent } from "./protocol"
 import { threadInstructions } from "./threadInstructions"
+import { asWritten } from "../prompt"
 
 const idleQuery = (overrides: Partial<ClaudeQuery> = {}): ClaudeQuery => ({
   [Symbol.asyncIterator]: () => Stream.toAsyncIterable(Stream.never)[Symbol.asyncIterator](),
@@ -76,7 +77,12 @@ const startThread = (
     workingChanged: () => Effect.void,
   })
 
-const delivered = (text: string) => ({ message: text, images: [], context: null, prompt: text })
+const delivered = (text: string) => ({
+  message: text,
+  images: [],
+  context: null,
+  prompt: asWritten(text),
+})
 
 const promptEntry = (uuid: string) => ({ type: "user" as const, uuid, content: "Question" })
 
@@ -739,6 +745,25 @@ it.live("denies a background subagent's request once no Turn is left to answer i
   }).pipe(Effect.scoped),
 )
 
+it.live("won't Steer Claude Code with a skill, which it only expands at the start of a Turn", () =>
+  Effect.gen(function* () {
+    const session = yield* startThread(() =>
+      idleQuery({
+        supportedCommands: async () => [
+          { name: "greet", description: "Greets.", argumentHint: "" },
+          { name: "compact", description: "Compacts.", argumentHint: "", builtin: true },
+        ],
+      }),
+    )
+
+    yield* session.startTurn("turn-1", delivered("Begin"))
+
+    const refused = yield* Effect.flip(session.steer(delivered("Now $greet Ada")))
+    assert.equal(refused.message, "The agent can only use a skill at the start of a Turn.")
+    yield* session.steer(delivered("Now $compact it"))
+  }).pipe(Effect.scoped),
+)
+
 it.live("lists models and Commands without starting the MCP servers a folder names", () =>
   Effect.gen(function* () {
     const launched: Array<Options | undefined> = []
@@ -1079,7 +1104,10 @@ it.live.each<{
 
 it.live("waits for the answer to Feedback notes sent without a message during the wake", () =>
   Effect.gen(function* () {
-    const turn = yield* messageDuringWake(true, { ...delivered(""), prompt: "Say PROMPTED" })
+    const turn = yield* messageDuringWake(true, {
+      ...delivered(""),
+      prompt: asWritten("Say PROMPTED"),
+    })
 
     yield* turn.send(
       [

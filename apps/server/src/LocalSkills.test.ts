@@ -201,7 +201,7 @@ it.live("names sent Local skills in Codex by their folder, with their own descri
     )
     const local = yield* localSkillsIn(home, () => ({}))
     assert.deepStrictEqual(skillCommands("codex", Option.toArray(yield* local.source("codex"))), [
-      { name: "local:plan", description: "Plan the work." },
+      { name: "local:plan", description: "Plan the work.", skill: "local:plan" },
     ])
   }),
 )
@@ -234,10 +234,14 @@ it.live("names a Sandbox Thread's skills for its composer, before its Sandbox ex
 
     assert.deepStrictEqual(yield* commandsFor("claude-code", false), [])
     assert.deepStrictEqual(yield* commandsFor("claude-code", true), [
-      { name: "local:grilling", description: "(local) Ask hard questions." },
+      {
+        name: "local:grilling",
+        description: "(local) Ask hard questions.",
+        skill: "local:grilling",
+      },
     ])
     assert.deepStrictEqual(yield* commandsFor("pi", true), [
-      { name: "skill:grilling", description: "Ask hard questions." },
+      { name: "skill:grilling", description: "Ask hard questions.", skill: "grilling" },
     ])
 
     const started = yield* f.startSandbox("Say hello", {

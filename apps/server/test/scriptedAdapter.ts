@@ -46,6 +46,7 @@ import { connectMcp, initialize, mcpPost } from "./mcpClient"
 import { settleWith } from "../src/agentHost/requests"
 import { SUBMIT_REVIEW_TOOL, submitReview, suggestDraft } from "../src/agentHost/reviewTools"
 import { whenExists } from "./whenExists"
+import { promptText } from "../src/prompt"
 
 interface Waiting {
   readonly part: RequestPart
@@ -118,7 +119,11 @@ const reviewScript = (gates: string): ReviewScript => {
 
 const skillCommands = (written: ReadonlyArray<WrittenSkills>) =>
   written.flatMap(({ plugin, skills }) =>
-    skills.map((skill) => ({ name: `${basename(plugin)}:${basename(skill)}`, description: "" })),
+    skills.map((skill) => {
+      const name = `${basename(plugin)}:${basename(skill)}`
+
+      return { name, description: "", skill: name }
+    }),
   )
 
 export const REFUSED_MESSAGE = "refuse this"
@@ -284,8 +289,9 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         )
       }
 
-      const run = (turnId: string, { message, prompt, context }: DeliveredTurn) =>
+      const run = (turnId: string, { message, prompt: sent, context }: DeliveredTurn) =>
         Effect.gen(function* () {
+          const prompt = promptText(sent)
           const update = Predicate.isTagged(context, "Update")
 
           const scripted = update ? scriptedUpdateCall.exec(prompt) : scriptedCall.exec(message)
@@ -477,7 +483,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           return begin(
             turnId,
             review !== null && Predicate.isTagged(message.context, "AgentReview")
-              ? runReview(turnId, message.prompt)
+              ? runReview(turnId, promptText(message.prompt))
               : run(turnId, message),
           ).pipe(Effect.as("taken" as const))
         },

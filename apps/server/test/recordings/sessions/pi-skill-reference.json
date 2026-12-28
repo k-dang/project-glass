@@ -1,0 +1,447 @@
+{
+  "scenario": "pi-skill-reference",
+  "program": "@earendil-works/pi-coding-agent 1.5.2",
+  "processes": [
+    {
+      "args": [
+        "--mode",
+        "rpc",
+        "--session-id",
+        "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
+        "--glass-permission-gate",
+        "066733a4-e901-48f4-9841-835a8d506d5b",
+        "--extension",
+        "<pi-files>/permission-gate.js",
+        "--extension",
+        "<pi-files>/subagent-status.js",
+        "--append-system-prompt",
+        "<pi-files>/instructions.md",
+        "--extension",
+        "<pi-files>/ask-user.js",
+        "--extension",
+        "<pi-files>/glass-tools.js"
+      ],
+      "cwd": "<folder>",
+      "frames": [
+        {
+          "out": {
+            "type": "get_state",
+            "id": "glass-1"
+          }
+        },
+        {
+          "in": {
+            "type": "extension_ui_request",
+            "id": "cdbb8e8a-b5ea-441d-bd78-f7ef13283628",
+            "method": "setStatus",
+            "statusKey": "066733a4-e901-48f4-9841-835a8d506d5b",
+            "statusText": "{}"
+          }
+        },
+        {
+          "in": {
+            "id": "glass-1",
+            "type": "response",
+            "command": "get_state",
+            "success": true,
+            "data": {
+              "model": {
+                "id": "gpt-test",
+                "name": "gpt-test",
+                "api": "openai-completions",
+                "provider": "glass-test",
+                "baseUrl": "<redacted>",
+                "reasoning": false,
+                "input": ["text", "image"],
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0
+                },
+                "contextWindow": 128000,
+                "maxTokens": 4096
+              },
+              "thinkingLevel": "off",
+              "isStreaming": false,
+              "isCompacting": false,
+              "steeringMode": "one-at-a-time",
+              "followUpMode": "one-at-a-time",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-28T08-13-26-742Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
+              "autoCompactionEnabled": true,
+              "messageCount": 0,
+              "pendingMessageCount": 0
+            }
+          }
+        },
+        {
+          "out": {
+            "type": "get_commands",
+            "id": "glass-2"
+          }
+        },
+        {
+          "in": {
+            "id": "glass-2",
+            "type": "response",
+            "command": "get_commands",
+            "success": true,
+            "data": {
+              "commands": [
+                {
+                  "name": "llama",
+                  "description": "Manage llama.cpp router models",
+                  "source": "extension",
+                  "sourceInfo": {
+                    "path": "builtin:llama.cpp",
+                    "source": "builtin",
+                    "scope": "temporary",
+                    "origin": "top-level"
+                  }
+                },
+                {
+                  "name": "mcp",
+                  "description": "Manage MCP servers: sign in, reconnect, enable or disable, and change exposure",
+                  "source": "extension",
+                  "sourceInfo": {
+                    "path": "builtin:mcp",
+                    "source": "builtin",
+                    "scope": "temporary",
+                    "origin": "top-level"
+                  }
+                },
+                {
+                  "name": "skill:greet",
+                  "description": "Greets the user by name.",
+                  "source": "skill",
+                  "sourceInfo": {
+                    "path": "<pi-home>/.pi/agent/skills/greet/SKILL.md",
+                    "source": "auto",
+                    "scope": "user",
+                    "origin": "top-level",
+                    "baseDir": "<pi-home>/.pi/agent"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "out": {
+            "type": "prompt",
+            "message": "Please $greet, then stop\n\n<skill name=\"greet\" location=\"<pi-home>/.pi/agent/skills/greet/SKILL.md\">\nReferences are relative to <pi-home>/.pi/agent/skills/greet.\n\nSay hello.\n</skill>",
+            "images": [],
+            "id": "glass-3"
+          }
+        },
+        {
+          "in": {
+            "id": "glass-3",
+            "type": "response",
+            "command": "prompt",
+            "success": true,
+            "data": {
+              "disposition": "started"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "agent_start"
+          }
+        },
+        {
+          "in": {
+            "type": "turn_start"
+          }
+        },
+        {
+          "in": {
+            "type": "message_start",
+            "message": {
+              "role": "system",
+              "content": "",
+              "sections": "<redacted>",
+              "timestamp": 1798445607159,
+              "toolsAdded": "<redacted>"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_end",
+            "message": {
+              "role": "system",
+              "content": "",
+              "sections": "<redacted>",
+              "timestamp": 1798445607159,
+              "toolsAdded": "<redacted>"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_start",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Please $greet, then stop\n\n<skill name=\"greet\" location=\"<pi-home>/.pi/agent/skills/greet/SKILL.md\">\nReferences are relative to <pi-home>/.pi/agent/skills/greet.\n\nSay hello.\n</skill>"
+                }
+              ],
+              "timestamp": 1798445607158
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_end",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Please $greet, then stop\n\n<skill name=\"greet\" location=\"<pi-home>/.pi/agent/skills/greet/SKILL.md\">\nReferences are relative to <pi-home>/.pi/agent/skills/greet.\n\nSay hello.\n</skill>"
+                }
+              ],
+              "timestamp": 1798445607158
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "content": [],
+              "api": "openai-completions",
+              "provider": "glass-test",
+              "model": "gpt-test",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "pending",
+              "timestamp": 1798445607286
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "assistantMessageEvent": {
+              "type": "text_start",
+              "contentIndex": 0
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 0,
+              "delta": "Read the skill."
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "assistantMessageEvent": {
+              "type": "text_end",
+              "contentIndex": 0,
+              "content": "Read the skill."
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_end",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Read the skill."
+                }
+              ],
+              "api": "openai-completions",
+              "provider": "glass-test",
+              "model": "gpt-test",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "stop",
+              "timestamp": 1798445607286,
+              "responseId": "test-completion",
+              "rawStopReason": "stop",
+              "durationMs": 10,
+              "thinkingLevel": "off"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "turn_end",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Read the skill."
+                }
+              ],
+              "api": "openai-completions",
+              "provider": "glass-test",
+              "model": "gpt-test",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "stop",
+              "timestamp": 1798445607286,
+              "responseId": "test-completion",
+              "rawStopReason": "stop",
+              "durationMs": 10,
+              "thinkingLevel": "off"
+            },
+            "toolResults": []
+          }
+        },
+        {
+          "in": {
+            "type": "agent_end",
+            "messages": "<redacted>",
+            "willRetry": false
+          }
+        },
+        {
+          "in": {
+            "type": "agent_settled",
+            "aborted": false
+          }
+        },
+        {
+          "out": {
+            "type": "get_state",
+            "id": "glass-4"
+          }
+        },
+        {
+          "in": {
+            "id": "glass-4",
+            "type": "response",
+            "command": "get_state",
+            "success": true,
+            "data": {
+              "model": {
+                "id": "gpt-test",
+                "name": "gpt-test",
+                "api": "openai-completions",
+                "provider": "glass-test",
+                "baseUrl": "<redacted>",
+                "reasoning": false,
+                "input": ["text", "image"],
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0
+                },
+                "contextWindow": 128000,
+                "maxTokens": 4096
+              },
+              "thinkingLevel": "off",
+              "isStreaming": false,
+              "isCompacting": false,
+              "steeringMode": "one-at-a-time",
+              "followUpMode": "one-at-a-time",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-28T08-13-26-742Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
+              "autoCompactionEnabled": true,
+              "messageCount": 3,
+              "pendingMessageCount": 0
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "calls": []
+}

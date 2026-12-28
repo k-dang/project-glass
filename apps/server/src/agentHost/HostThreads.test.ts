@@ -52,6 +52,7 @@ import type { DeliveredTurn } from "./deliveredMessage"
 import { Input, machine } from "./piTurn"
 import { runTurns } from "./turnLoop"
 import { overBudget } from "./turnPhase"
+import { asWritten } from "../prompt"
 
 const startupFailed = new HostThreadError({
   message: "The Thread's Agent harness did not start.",
@@ -794,7 +795,7 @@ const notify = (text: string) =>
 
 const accepted = Input.Accepted({ turnId: "turn-1", handled: true })
 
-const go = { message: "Go", images: [], context: null, prompt: "Go" }
+const go = { message: "Go", images: [], context: null, prompt: asWritten("Go") }
 
 const defaults = { model: null, effort: null, permissionMode: null }
 

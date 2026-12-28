@@ -204,7 +204,11 @@ export class ThreadTurns extends Context.Service<
         } = { feedback: [], mandate: null, leftOut: null, failedSetup: null },
       ) {
         if (Predicate.isTagged(sent.context, "AgentReview"))
-          return { ...withContextOf(sent), mentionedImages: [], prompt: sent.message }
+          return {
+            ...withContextOf(sent),
+            mentionedImages: [],
+            prompt: { written: "", blocks: [sent.message] },
+          }
 
         const ids = mentionedToDoIds(
           [sent.message, ...givenBack(sent.context).map(({ text }) => text)].join("\n"),

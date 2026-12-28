@@ -1,4 +1,4 @@
-import { type AgentCommand } from "@glass/contracts"
+import { type AgentCommand, skillReferences } from "@glass/contracts"
 import { Extension } from "@tiptap/core"
 import { type Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
@@ -32,23 +32,49 @@ export const leadingCommand = (doc: ProseMirrorNode, names: Pick<ReadonlySet<str
     : null
 }
 
+const referencedSkills = (doc: ProseMirrorNode, names: Pick<ReadonlySet<string>, "has">) => {
+  const found: Array<{ name: string; from: number; to: number }> = []
+
+  doc.forEach((block, at) => {
+    const text = block.textBetween(0, block.content.size, undefined, CHIP)
+
+    for (const { name, start, end } of skillReferences(text, names))
+      found.push({ name, from: at + 1 + start, to: at + 1 + end })
+  })
+
+  return found
+}
+
 type Descriptions = ReadonlyMap<string, string>
 
-const key = new PluginKey<Descriptions>("commandHighlight")
+interface Offered {
+  readonly commands: Descriptions
+  readonly skills: Descriptions
+}
 
-const highlighted = (doc: ProseMirrorNode, descriptions: Descriptions) => {
-  const leading = leadingCommand(doc, descriptions)
+const nothingOffered: Offered = { commands: new Map(), skills: new Map() }
 
-  return leading === null
-    ? DecorationSet.empty
-    : DecorationSet.create(doc, [
-        Decoration.inline(leading.from, leading.to, {
-          class:
-            "font-medium text-command before:mr-[0.2em] before:inline-block before:size-[0.9em] before:bg-current before:align-[-0.1em] before:content-[''] before:mask-(--command-icon) before:mask-contain before:mask-center before:mask-no-repeat",
-          spellcheck: "false",
-          title: descriptions.get(leading.name) ?? "",
-        }),
-      ])
+const key = new PluginKey<Offered>("commandHighlight")
+
+const highlighted = (doc: ProseMirrorNode, { commands, skills }: Offered) => {
+  const leading = leadingCommand(doc, commands)
+
+  const spans = [
+    ...(leading === null ? [] : [{ ...leading, title: commands.get(leading.name) }]),
+    ...referencedSkills(doc, skills).map((span) => ({ ...span, title: skills.get(span.name) })),
+  ]
+
+  return DecorationSet.create(
+    doc,
+    spans.map(({ from, to, title = "" }) =>
+      Decoration.inline(from, to, {
+        class:
+          "font-medium text-command before:mr-[0.2em] before:inline-block before:size-[0.9em] before:bg-current before:align-[-0.1em] before:content-[''] before:mask-(--command-icon) before:mask-contain before:mask-center before:mask-no-repeat",
+        spellcheck: "false",
+        title,
+      }),
+    ),
+  )
 }
 
 export const CommandHighlight = Extension.create({
@@ -58,48 +84,85 @@ export const CommandHighlight = Extension.create({
     new Plugin({
       key,
       state: {
-        init: (): Descriptions => new Map(),
-        apply: (transaction, descriptions): Descriptions =>
-          transaction.getMeta(key) ?? descriptions,
+        init: (): Offered => nothingOffered,
+        apply: (transaction, offered): Offered => transaction.getMeta(key) ?? offered,
       },
       props: {
-        decorations: (state) => highlighted(state.doc, key.getState(state) ?? new Map()),
+        decorations: (state) => highlighted(state.doc, key.getState(state) ?? nothingOffered),
       },
     }),
   ],
 })
 
-const commandChoice = ({ name, description }: AgentCommand): Choice => ({
+type Sigil = "/" | "$"
+
+interface Named {
+  readonly name: string
+  readonly description: string
+}
+
+const choice = (sigil: Sigil, { name, description }: Named): Choice => ({
   key: name,
   content: (
     <>
-      <span className="shrink-0 font-mono">/{name}</span>
+      <span className="shrink-0 font-mono">
+        {sigil}
+        {name}
+      </span>
       <span className="truncate text-muted-foreground">{description}</span>
     </>
   ),
-  insert: (target, range) => target.chain().focus().insertContentAt(range, `/${name} `).run(),
+  insert: (target, range) =>
+    target.chain().focus().insertContentAt(range, `${sigil}${name} `).run(),
 })
 
-export function useCommandSource(
+const matching = (sigil: Sigil, offered: ReadonlyArray<Named>, typed: string) =>
+  offered.flatMap((named) =>
+    named.name.toLowerCase().includes(typed) ? [choice(sigil, named)] : [],
+  )
+
+const AMOUNT = /^\d[\d.,]*[kmbt]?$/
+
+const descriptionsOf = (named: ReadonlyArray<Named>) =>
+  new Map(named.map(({ name, description }) => [name, description]))
+
+export function useCommandSources(
   editor: Editor,
   commands: ReadonlyArray<AgentCommand>,
-): PickerSource {
-  const descriptions = useMemo(
-    () => new Map(commands.map(({ name, description }) => [name, description])),
+): ReadonlyArray<PickerSource> {
+  const skills = useMemo(
+    () =>
+      commands.flatMap(({ skill, description }) =>
+        skill === undefined ? [] : [{ name: skill, description }],
+      ),
     [commands],
   )
 
   useLayoutEffect(() => {
-    editor.view.dispatch(editor.state.tr.setMeta(key, descriptions).setMeta("addToHistory", false))
-  }, [editor, descriptions])
+    const offered: Offered = {
+      commands: descriptionsOf(commands),
+      skills: descriptionsOf(skills),
+    }
 
-  return {
-    trigger: { char: "/", pattern: /\S/u },
-    label: "Commands",
-    opensAt: (doc, start) => messageStart(doc)?.from === start,
-    choices: (typed) =>
-      commands.flatMap((command) =>
-        command.name.toLowerCase().includes(typed) ? [commandChoice(command)] : [],
-      ),
-  }
+    editor.view.dispatch(editor.state.tr.setMeta(key, offered).setMeta("addToHistory", false))
+  }, [editor, commands, skills])
+
+  return [
+    {
+      trigger: { char: "/", pattern: /\S/u },
+      label: "Commands",
+      opensAt: (doc, start) => messageStart(doc)?.from === start,
+      choices: (typed) => matching("/", commands, typed),
+    },
+    {
+      trigger: { char: "/", pattern: /\S/u },
+      label: "Skills",
+      choices: (typed) => matching("$", skills, typed),
+    },
+    {
+      trigger: { char: "$", pattern: /[\w:-]/ },
+      label: "Skills",
+      choices: (typed) => (AMOUNT.test(typed) ? [] : matching("$", skills, typed)),
+    },
+  ]
 }

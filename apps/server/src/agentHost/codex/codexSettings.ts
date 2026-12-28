@@ -1,4 +1,12 @@
-import type { AgentCommand, AgentModel, ModelChoice, PermissionMode } from "@glass/contracts"
+import {
+  type AgentCommand,
+  type AgentModel,
+  mayReferenceSkills,
+  type ModelChoice,
+  type PermissionMode,
+} from "@glass/contracts"
+import { type Prompt, promptText } from "../../prompt"
+import { namedSkills } from "../skillReferences"
 import type { Model, RequestResult, TurnStartParams } from "./protocol"
 
 export interface CodexDefaults {
@@ -87,17 +95,24 @@ const offeredSkills = (listed: RequestResult<"skills/list">) => {
 }
 
 export const skillCommands = (listed: RequestResult<"skills/list">): ReadonlyArray<AgentCommand> =>
-  [...offeredSkills(listed).values()].map(({ name, description }) => ({ name, description }))
+  [...offeredSkills(listed).values()].map(({ name, description }) => ({
+    name,
+    description,
+    skill: name,
+  }))
 
 const COMMAND = /^\/(\S+)/
 
-export const invokedSkill = (prompt: string) => COMMAND.exec(prompt)?.[1] ?? null
+export const mayNameSkills = ({ written }: Prompt) =>
+  COMMAND.test(written) || mayReferenceSkills(written)
 
-export const skillInput = (prompt: string, listed: RequestResult<"skills/list">) => {
-  const name = invokedSkill(prompt)
-  const skill = name === null ? undefined : offeredSkills(listed).get(name)
+export const skillInput = ({ written, blocks }: Prompt, listed: RequestResult<"skills/list">) => {
+  const offered = offeredSkills(listed)
+  const command = COMMAND.exec(written)?.[1]
+  const named = command !== undefined && offered.has(command) ? `$${written.slice(1)}` : written
 
-  return skill === undefined
-    ? null
-    : { text: `$${prompt.slice(1)}`, skill: { name: skill.name, path: skill.path } }
+  return {
+    text: promptText({ written: named, blocks }),
+    skills: namedSkills(named, [...offered.values()]).map(({ name, path }) => ({ name, path })),
+  }
 }
