@@ -1,5 +1,4 @@
 import {
-  isListed,
   LeadMark,
   repositoryKey,
   Thread,
@@ -126,11 +125,6 @@ export const toRow = ({
   }
 }
 
-export const canShareGroup = (thread: Thread, rows: ReadonlyArray<ThreadRow>) =>
-  isListed(thread) &&
-  thread.lead === null &&
-  !rows.some(({ thread: other }) => other.id === thread.startedBy && other.lead !== null)
-
 export const withGroup = (
   rows: ReadonlyArray<ThreadRow>,
   joins: (thread: Thread) => boolean,
@@ -140,15 +134,22 @@ export const withGroup = (
     joins(row.thread) ? { ...row, thread: threadWith(row.thread, { group }) } : row,
   )
 
-export const startedItsGroup = (thread: Thread, rows: ReadonlyArray<ThreadRow>) => {
-  const members = rows.flatMap(({ thread: other }) =>
-    other.group !== null && other.group.id === thread.group?.id ? [other] : [],
-  )
+export const groupRenamedWith = (
+  { thread, branchNaming }: ThreadRow,
+  name: string | undefined,
+  rows: ReadonlyArray<ThreadRow>,
+): ThreadGroup | null => {
+  const { group } = thread
 
-  return (
-    members.some(({ startedBy }) => startedBy === thread.id) &&
-    !members.some(({ id }) => id === thread.startedBy)
-  )
+  if (name === undefined || group?.name !== thread.name) return null
+
+  const members = rows.filter(({ thread: other }) => other.group?.id === group.id)
+
+  const startedIt =
+    members.some(({ thread: { startedBy } }) => startedBy === thread.id) &&
+    !members.some(({ thread: { id } }) => id === thread.startedBy)
+
+  return startedIt && Predicate.isTagged(branchNaming, "Naming") ? { id: group.id, name } : null
 }
 
 export const branchesHeldBesides = (

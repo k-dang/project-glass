@@ -9,7 +9,9 @@ import {
 import { isLead } from "./Leads"
 import { useParams } from "@tanstack/react-router"
 import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react"
-import type { Thread, ThreadGroup } from "@glass/contracts"
+import type { PlaceTag, Thread, ThreadGroup } from "@glass/contracts"
+
+export type ThreadSection = PlaceTag | "working" | "settled"
 
 const startersFirst = (group: GroupedThreads): GroupedThreads => {
   const starters = new Set(group.members.map(({ startedBy }) => startedBy))
@@ -43,17 +45,15 @@ const settledRows = (
   settled: ReadonlyArray<Thread>,
   openGroups: ReadonlyMap<string, GroupedThreads>,
 ): ReadonlyArray<SidebarRow> => {
-  const waiting = gatherGroups(settled.filter(({ group }) => !openGroups.has(group?.id ?? "")))
+  const wholeGroups = gatherGroups(
+    settled.filter(({ group }) => group !== null && !openGroups.has(group.id)),
+  )
 
-  return settled.flatMap((thread): ReadonlyArray<SidebarRow> => {
-    if (thread.group === null || openGroups.has(thread.group.id)) return [thread]
-
-    const group = waiting.get(thread.group.id)
-
-    waiting.delete(thread.group.id)
-
-    return group === undefined ? [] : [group]
-  })
+  return [
+    ...new Set(
+      settled.map((thread) => (thread.group && wholeGroups.get(thread.group.id)) ?? thread),
+    ),
+  ]
 }
 
 export const sidebarGroups = (

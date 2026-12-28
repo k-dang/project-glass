@@ -1,5 +1,7 @@
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { Thread } from "@glass/contracts"
+import { canShareGroup, type Thread } from "@glass/contracts"
+import { Option } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Copy, FolderPlus, FolderMinus, Pencil } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -17,7 +19,7 @@ import { copyText } from "./clipboard"
 import { RemoveThreadsItem } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
 import { threadGroupDialogAtom } from "./ThreadGroupDialog"
-import { renameThread, renamingThreadAtom, setThreadGroup } from "./threadsArea"
+import { renameThread, renamingThreadAtom, setThreadGroup, threadsAtom } from "./threadsArea"
 
 export const useIsRenaming = (threadId: string) =>
   useAtomValue(renamingThreadAtom, (renaming) => renaming === threadId)
@@ -25,12 +27,9 @@ export const useIsRenaming = (threadId: string) =>
 interface MenuTarget {
   readonly thread: Thread
   readonly settled: ReadonlyArray<Thread> | null
-  readonly groups: boolean
 }
 
 export function ThreadMenu(props: { children: ReactNode }) {
-  const registry = useContext(RegistryContext)
-  const askGroup = useAtomSet(threadGroupDialogAtom)
   const setRenaming = useAtomSet(renamingThreadAtom)
 
   return (
@@ -40,7 +39,7 @@ export function ThreadMenu(props: { children: ReactNode }) {
         {({ payload }) => {
           if (payload === undefined) return null
 
-          const { thread, settled, groups } = payload
+          const { thread, settled } = payload
           const several = settled !== null && settled.length > 1
 
           return (
@@ -60,21 +59,7 @@ export function ThreadMenu(props: { children: ReactNode }) {
                   </MenuItem>
                 </>
               )}
-              {groups && (
-                <MenuItem value="add-to-group" onSelect={() => askGroup({ add: thread })}>
-                  <FolderPlus aria-hidden className="size-4" />
-                  {thread.group === null ? "Add to group…" : "Move to another group…"}
-                </MenuItem>
-              )}
-              {groups && thread.group !== null && (
-                <MenuItem
-                  value="leave-group"
-                  onSelect={() => void setThreadGroup(registry, thread, null)}
-                >
-                  <FolderMinus aria-hidden className="size-4" />
-                  Remove from group
-                </MenuItem>
-              )}
+              {settled === null && <GroupItems thread={thread} />}
               {settled !== null && <RemoveThreadsItem threads={settled} />}
             </>
           )
@@ -84,21 +69,43 @@ export function ThreadMenu(props: { children: ReactNode }) {
   )
 }
 
+function GroupItems(props: { thread: Thread }) {
+  const { thread } = props
+  const registry = useContext(RegistryContext)
+  const askGroup = useAtomSet(threadGroupDialogAtom)
+  const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
+
+  if (!canShareGroup(thread, threads)) return null
+
+  return (
+    <>
+      <MenuItem value="add-to-group" onSelect={() => askGroup({ add: thread })}>
+        <FolderPlus aria-hidden className="size-4" />
+        {thread.group === null ? "Add to group…" : "Move to another group…"}
+      </MenuItem>
+      {thread.group !== null && (
+        <MenuItem value="leave-group" onSelect={() => void setThreadGroup(registry, thread, null)}>
+          <FolderMinus aria-hidden className="size-4" />
+          Remove from group
+        </MenuItem>
+      )}
+    </>
+  )
+}
+
 export function ThreadMenuTrigger({
   thread,
   settled = null,
-  groups = false,
   ...props
 }: {
   thread: Thread
   settled?: ReadonlyArray<Thread> | null
-  groups?: boolean
   render: NonNullable<ComponentProps<typeof MenuContextTrigger>["render"]>
   children: ReactNode
 }) {
   return (
     <MenuContextTrigger
-      payload={{ thread, settled, groups } satisfies MenuTarget}
+      payload={{ thread, settled } satisfies MenuTarget}
       disabled={useIsRenaming(thread.id)}
       {...props}
     />

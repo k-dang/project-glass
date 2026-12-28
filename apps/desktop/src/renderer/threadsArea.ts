@@ -82,7 +82,11 @@ export const foldedLeadsAtom = Atom.make<ReadonlySet<string>>(new Set<string>())
   Atom.keepAlive,
 )
 
-export const toggledGroupsAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(
+export const foldedGroupsAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(
+  Atom.keepAlive,
+)
+
+export const openSettledGroupsAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(
   Atom.keepAlive,
 )
 
@@ -91,13 +95,15 @@ export interface ThreadsListFolds {
   readonly settled: boolean
   readonly leads: ReadonlySet<string>
   readonly groups: ReadonlySet<string>
+  readonly settledGroups: ReadonlySet<string>
 }
 
 export const threadsListFoldsAtom = Atom.make((get): ThreadsListFolds => ({
   working: get(workingOpenAtom),
   settled: get(settledOpenAtom),
   leads: get(foldedLeadsAtom),
-  groups: get(toggledGroupsAtom),
+  groups: get(foldedGroupsAtom),
+  settledGroups: get(openSettledGroupsAtom),
 }))
 
 export type LeadPage = "issues" | "pullRequests" | "threads" | "notes"
@@ -164,11 +170,6 @@ export const bringBackThread = (registry: AtomRegistry.AtomRegistry, thread: Thr
     (backend) => backend.BringBackThread({ threadId: thread.id }),
     `Couldn't bring back ${thread.name}`,
   )
-
-export const noThreads: ReadonlyArray<Thread> = []
-
-export const listedThreads = (list: AsyncResult.AsyncResult<ReadonlyArray<Thread>, unknown>) =>
-  Option.getOrElse(AsyncResult.value(list), () => noThreads)
 
 export const setThreadGroup = (
   registry: AtomRegistry.AtomRegistry,

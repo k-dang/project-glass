@@ -15,6 +15,7 @@ const folded: ThreadsListFolds = {
   settled: false,
   leads: new Set(),
   groups: new Set(),
+  settledGroups: new Set(),
 }
 
 function List(props: { keys: ReadonlyArray<string>; folds?: ThreadsListFolds }) {

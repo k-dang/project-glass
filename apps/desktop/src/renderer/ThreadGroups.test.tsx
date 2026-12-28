@@ -109,6 +109,10 @@ it("groups Threads from their menu, renames the group, and takes a Thread out ag
   await user.type(name, "Hello{Enter}")
   await (await list()).findByRole("button", { name: "Hello 2 Threads" })
 
+  await chooseFor(user, thread.name, "Move to another group…")
+  await user.type(await screen.findByRole("textbox", { name: "Group name" }), "hello{Enter}")
+  await (await list()).findByRole("button", { name: "Hello 2 Threads" })
+
   await chooseFor(user, thread.name, "Remove from group")
   await (await list()).findByRole("button", { name: "Hello 1 Thread" })
   expect(await membersOf("Hello")).toEqual([expect.stringContaining(otherThread.name)])

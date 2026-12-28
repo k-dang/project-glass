@@ -63,6 +63,7 @@ import {
   type SteerDelivery,
   StartedByLead,
   withoutMentions,
+  canShareGroup,
 } from "@glass/contracts"
 import {
   Array as Arr,
@@ -109,10 +110,9 @@ import {
 } from "./threadBranchNaming"
 import {
   branchesHeldBesides,
-  canShareGroup,
   threadWith,
   withGroup,
-  startedItsGroup,
+  groupRenamedWith,
   groupColumns,
   decodeStored,
   repositoryColumns,
@@ -156,6 +156,8 @@ const branchLock = WriteLock.keyed("Threads.branch")
 class AlreadyAccepted extends Data.TaggedError("AlreadyAccepted") {}
 
 const threadWriteLock = WriteLock.keyed("ThreadWrite")
+
+const threadsIn = (rows: ReadonlyArray<ThreadRow>) => rows.map(({ thread }) => thread)
 
 const inGroup = (groupId: string) => (thread: Thread) => thread.group?.id === groupId
 
@@ -741,7 +743,7 @@ export class Threads extends Context.Service<
 
               const current = yield* SubscriptionRef.get(rows)
 
-              if (!canShareGroup(thread, current))
+              if (!canShareGroup(thread, threadsIn(current)))
                 return yield* new ThreadError({
                   message: "A Lead and the Threads it started stay under Leads.",
                 })
@@ -763,20 +765,9 @@ export class Threads extends Context.Service<
           check: Effect.gen(function* () {
             const found = yield* find(threadId)
             const { naming, change } = next(found.branchNaming)
-            const { name, group } = found.thread
+            const group = groupRenamedWith(found, change.name, yield* SubscriptionRef.get(rows))
 
-            const namesGroup =
-              group?.name === name &&
-              change.name !== undefined &&
-              Predicate.isTagged(found.branchNaming, "Naming") &&
-              startedItsGroup(found.thread, yield* SubscriptionRef.get(rows))
-
-            return {
-              found,
-              naming,
-              change,
-              group: namesGroup ? { id: group.id, name: change.name } : null,
-            }
+            return { found, naming, change, group }
           }),
           save: ({ naming, change, group }) =>
             sql`UPDATE thread SET ${sql.update({ ...change, branch_naming: encodeBranchNaming(naming) })} WHERE id = ${threadId}`.pipe(
@@ -785,19 +776,13 @@ export class Threads extends Context.Service<
               stored("save a Thread's name and branch"),
             ),
           apply: ({ found, naming, change, group }) =>
-            Effect.gen(function* () {
-              yield* threadRowsLock.held
-
-              yield* SubscriptionRef.update(rows, (current) => {
-                const renamed = current.map((row) =>
-                  row.thread.id === threadId
-                    ? { ...found, thread: threadWith(found.thread, change), branchNaming: naming }
-                    : row,
-                )
-
-                return group === null ? renamed : withGroup(renamed, inGroup(group.id), group)
-              })
-            }),
+            replaceRow({
+              ...found,
+              thread: threadWith(found.thread, change),
+              branchNaming: naming,
+            }).pipe(
+              Effect.andThen(group === null ? Effect.void : applyGroup(inGroup(group.id), group)),
+            ),
         })
 
       const advanceNaming = (threadId: string, event: NamingEvent) =>
@@ -1059,7 +1044,7 @@ export class Threads extends Context.Service<
       const starterGroup = (starterId: string | null, current: ReadonlyArray<ThreadRow>) => {
         const starter = current.find(({ thread }) => thread.id === starterId)?.thread
 
-        return starter === undefined || !canShareGroup(starter, current)
+        return starter === undefined || !canShareGroup(starter, threadsIn(current))
           ? null
           : (starter.group ?? { id: newId("group"), name: starter.name })
       }

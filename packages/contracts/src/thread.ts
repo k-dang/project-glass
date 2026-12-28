@@ -224,6 +224,11 @@ export class Thread extends Schema.Class<Thread>("Thread")({
 export const isListed = ({ forReview, sideChat }: Pick<Thread, "forReview" | "sideChat">) =>
   !forReview && sideChat === null
 
+export const canShareGroup = (thread: Thread, threads: ReadonlyArray<Thread>) =>
+  isListed(thread) &&
+  thread.lead === null &&
+  !threads.some(({ id, lead }) => id === thread.startedBy && lead !== null)
+
 export const ThreadsListed = Schema.TaggedStruct("Listed", { threads: Schema.Array(Thread) })
 
 export const ThreadsChanged = Schema.TaggedStruct("Changed", {

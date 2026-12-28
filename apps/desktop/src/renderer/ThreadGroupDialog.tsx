@@ -1,6 +1,7 @@
 import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react"
 import type { Thread, ThreadGroup } from "@glass/contracts"
-import { Atom } from "effect/reactivity"
+import { Option } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { type ReactNode, useContext, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -12,13 +13,13 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { settledThreadsAtom } from "./standing"
-import { listedThreads, renameThreadGroup, setThreadGroup, threadsAtom } from "./threadsArea"
+import { renameThreadGroup, setThreadGroup, threadsAtom } from "./threadsArea"
 
 const openGroupsAtom = Atom.make((get): ReadonlyArray<ThreadGroup> => {
   const settledIds = get(settledThreadsAtom)
 
-  const groups = listedThreads(get(threadsAtom)).flatMap(({ id, group }) =>
-    settledIds.has(id) ? [] : (group ?? []),
+  const groups = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => []).flatMap(
+    ({ id, group }) => (settledIds.has(id) ? [] : (group ?? [])),
   )
 
   return [...new Map(groups.map((group) => [group.id, group])).values()].toSorted((one, other) =>
@@ -59,10 +60,10 @@ export function ThreadGroupDialog() {
 function AddToGroup(props: { thread: Thread; close: () => void }) {
   const { thread, close } = props
   const registry = useContext(RegistryContext)
-  const groups = useAtomValue(openGroupsAtom).filter(({ id }) => id !== thread.group?.id)
+  const groups = useAtomValue(openGroupsAtom)
 
   const join = (group: ThreadGroup) => {
-    void setThreadGroup(registry, thread, group)
+    if (group.id !== thread.group?.id) void setThreadGroup(registry, thread, group)
     close()
   }
 
@@ -81,8 +82,9 @@ function AddToGroup(props: { thread: Thread; close: () => void }) {
       }
     >
       {(typed) => {
-        const offered = groups.filter(({ name }) =>
-          name.toLowerCase().includes(typed.toLowerCase()),
+        const offered = groups.filter(
+          ({ id, name }) =>
+            id !== thread.group?.id && name.toLowerCase().includes(typed.toLowerCase()),
         )
 
         return (

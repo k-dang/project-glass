@@ -16,33 +16,24 @@ import {
   isLocalFolder,
   workplaceOf,
   isListed,
-  referenceKey,
 } from "@glass/contracts"
 import { Link, Outlet, useParams } from "@tanstack/react-router"
 import { DateTime, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
-  Check,
   ChevronRight,
-  Ellipsis,
   Folder,
-  FolderMinus,
   FolderGit2,
   GitBranch,
-  GitPullRequest,
   LoaderCircle,
   PanelLeftClose,
   PanelLeftOpen,
-  Pencil,
   Plus,
   SquarePen,
   Trash2,
-  Undo2,
-  type LucideIcon,
 } from "lucide-react"
 import { cn } from "cn"
 import {
-  type ComponentProps,
   createContext,
   Fragment,
   memo,
@@ -61,17 +52,12 @@ import { createPortal, flushSync } from "react-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
-  bringBackThread,
-  settleThread,
   failedRemovalsAtom,
-  type GroupedThreads,
   foldedLeadsAtom,
   threadPullRequestsAtom,
   threadsAtom,
   threadsPanelOpenAtom,
   groupThreads,
-  placeIcons,
-  pullRequestsOfThreadAtom,
   placeNames,
   removeThread,
   repositoryName,
@@ -79,20 +65,16 @@ import {
   type SidebarRow,
   type StartingThread,
   startingThreadsAtom,
-  noThreads,
-  toggledGroupsAtom,
   threadsListFoldsAtom,
   threadStandingsAtom,
-  ungroupThreads,
   workingOpenAtom,
 } from "./threadsArea"
 import { watchedNeedsYouAtom } from "./needsYou"
 import { readableText } from "./Mentions"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
-import { usePullRequestLabel } from "./pullRequestLabel"
 import { ThreadPullRequestBadge, useThreadPullRequests } from "./ThreadPullRequest"
 import { Age } from "./age"
-import { SettledRemovalDialog, RemoveThreadsItem, settledRemovalAtom } from "./SettledRemoval"
+import { SettledRemovalDialog, settledRemovalAtom } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
 import { EditableThreadName, ThreadMenu, ThreadMenuTrigger, useIsRenaming } from "./ThreadMenu"
 import { fadeIn } from "./fadeIn"
@@ -106,7 +88,16 @@ import {
   sidebarKind,
   startedKind,
   type ThreadPosition,
+  type ThreadSection,
 } from "./threadSidebar"
+import { ThreadGroupRow, useOpenGroups } from "./ThreadGroupRow"
+import {
+  CompactThreadRow,
+  hiddenUnderRowAction,
+  RowLink,
+  SettleButton,
+  BringBackButton,
+} from "./threadRowParts"
 import { useShift } from "./useShift"
 import { streamProblem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
@@ -117,11 +108,8 @@ import type { LeadThread } from "./Leads"
 import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
 import {
-  activeLookOf,
   isBusy,
   markerOf,
-  mostUrgent,
-  pullRequestsLook,
   stalledLook,
   StandingIcon,
   standingsAtom,
@@ -130,8 +118,7 @@ import {
   workingLook,
 } from "./standing"
 import { turnEndingLooks } from "./status"
-import { ThreadGroupDialog, threadGroupDialogAtom } from "./ThreadGroupDialog"
-import { Menu, MenuContent, MenuContextTrigger, MenuItem, MenuTrigger } from "@/components/ui/menu"
+import { ThreadGroupDialog } from "./ThreadGroupDialog"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 
 const groupNames: Record<PlaceTag, string> = { ...placeNames, sandbox: "Sandboxes" }
@@ -153,34 +140,6 @@ const sandboxLine = ({ reach, expiresAt }: SandboxStatus) => {
   return reach === "unreachable"
     ? ["Can't reach its Sandbox", expiry].filter(Boolean).join(" · ")
     : expiry
-}
-
-const threadLink =
-  "flex flex-col gap-0.5 rounded-lg px-2 py-2 outline-none group-hover/row:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
-
-function RowLink({
-  thread,
-  className,
-  children,
-  ...props
-}: { thread: Thread; className: string; children: ReactNode } & Pick<
-  ComponentProps<"a">,
-  "aria-describedby" | "onClick" | "onKeyDown"
-> & { "data-selected"?: true | undefined }) {
-  if (useIsRenaming(thread.id))
-    return <div className={cn(threadLink, "bg-accent", className)}>{children}</div>
-
-  return (
-    <Link
-      to="/threads/$threadId"
-      params={{ threadId: thread.id }}
-      aria-label={thread.name}
-      className={cn(threadLink, className)}
-      {...props}
-    >
-      {children}
-    </Link>
-  )
 }
 
 const panelId = "threads-panel"
@@ -471,8 +430,6 @@ function GroupHeading(props: { name: string }) {
   )
 }
 
-type ThreadSection = PlaceTag | "working" | "settled"
-
 type SettledSelection = {
   ids: ReadonlySet<string>
   targetsOf: (thread: Thread) => ReadonlyArray<Thread>
@@ -487,7 +444,7 @@ function ThreadRows(props: {
   leads: ReadonlyMap<string, LeadThread>
 }) {
   const { section } = props
-  const openGroups = useOpenGroups(section, props.rows)
+  const openGroups = useOpenGroups(section === "settled", props.rows)
   const { list, rows } = useThreadWindow(props.rows, sidebarKind, openGroups)
 
   return (
@@ -503,7 +460,7 @@ function ThreadRows(props: {
             startedBy={row.startedBy === null ? undefined : props.leads.get(row.startedBy)}
           />
         ) : (
-          <GroupRow
+          <ThreadGroupRow
             {...position}
             key={row.id}
             section={section}
@@ -716,56 +673,6 @@ function SettledSection(props: {
   )
 }
 
-const hiddenUnderRowAction = "group-hover/row:opacity-0 row-action-focused:opacity-0"
-
-function RowAction(props: {
-  text: string
-  threadName: string
-  icon: LucideIcon
-  onClick: () => void
-}) {
-  return (
-    <div className="absolute top-1 right-0.5 rounded-md bg-accent opacity-0 group-hover/row:opacity-100 has-focus-visible:opacity-100">
-      <Button
-        data-row-action
-        variant="ghost"
-        size="xs"
-        aria-label={`${props.text} ${props.threadName}`}
-        onClick={props.onClick}
-      >
-        <props.icon data-icon="inline-start" aria-hidden />
-        {props.text}
-      </Button>
-    </div>
-  )
-}
-
-function SettleButton(props: { thread: Thread }) {
-  const registry = useContext(RegistryContext)
-
-  return (
-    <RowAction
-      text="Settle"
-      threadName={props.thread.name}
-      icon={Check}
-      onClick={() => void settleThread(registry, props.thread)}
-    />
-  )
-}
-
-function BringBackButton(props: { thread: Thread }) {
-  const registry = useContext(RegistryContext)
-
-  return (
-    <RowAction
-      text="Bring back"
-      threadName={props.thread.name}
-      icon={Undo2}
-      onClick={() => void bringBackThread(registry, props.thread)}
-    />
-  )
-}
-
 function LeadRows(props: {
   leads: ReadonlyArray<LeadThread>
   startedByLead: ReadonlyMap<string, ReadonlyArray<Thread>>
@@ -916,265 +823,17 @@ function LeadRow(
   )
 }
 
-const groupKey = (section: ThreadSection, id: string) =>
-  section === "settled" ? `settled:${id}` : id
-
-const isGroupOpen = (section: ThreadSection, id: string, toggled: ReadonlySet<string>) =>
-  toggled.has(groupKey(section, id)) === (section === "settled")
-
-const useOpenGroups = (section: ThreadSection, rows: ReadonlyArray<SidebarRow>) => {
-  const toggled = useAtomValue(toggledGroupsAtom)
-
-  return useMemo(
-    () =>
-      new Map(
-        rows.flatMap((row) =>
-          !isThreadRow(row) && isGroupOpen(section, row.id, toggled)
-            ? [[row.id, row.members] as const]
-            : [],
-        ),
-      ),
-    [section, rows, toggled],
-  )
-}
-
-function GroupRow(
-  props: ThreadPosition & {
-    section: ThreadSection
-    group: GroupedThreads
-    open: boolean
-  },
-) {
-  const { section, group, open } = props
-  const settled = section === "settled"
-  const { id, name, members } = group
-  const registry = useContext(RegistryContext)
-  const askGroup = useAtomSet(threadGroupDialogAtom)
-  const setToggled = useAtomSet(toggledGroupsAtom)
-  const openId = useParams({ strict: false }).threadId
-  const hidesOpenThread = !open && members.some((member) => member.id === openId)
-  const { list, rows } = useThreadWindow(open ? members : noThreads, startedKind)
-
-  const pullRequests = useAtomValue(
-    pullRequestsOfThreadAtom,
-    (pullRequestsOf) =>
-      new Set(
-        members.flatMap((member) => pullRequestsOf(member.id).map(({ ref }) => referenceKey(ref))),
-      ).size,
-  )
-
-  const look = useAtomValue(standingsAtom, (standingOf) =>
-    open ? null : mostUrgent(members.map((member) => markerOf(standingOf(member.id)))),
-  )
-
-  const showsRepository =
-    new Set(members.map((member) => repositoryName(workplaceOf(member)))).size > 1
-
-  const toggle = () =>
-    setToggled((current) => {
-      const next = new Set(current)
-      const key = groupKey(section, id)
-
-      if (!next.delete(key)) next.add(key)
-
-      return next
-    })
+const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Thread }) {
+  const { thread, ...position } = props
 
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={toggle}
-      render={<li {...rowAttributes(props, id)} />}
-      data-shift-key={`${section}:group:${id}`}
-    >
-      <Menu>
-        <MenuContextTrigger render={<div className="group/row relative" />}>
-          <CollapsibleTrigger
-            aria-current={hidesOpenThread || undefined}
-            className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 text-left text-sm font-semibold outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-accent"
-          >
-            <ChevronRight
-              aria-hidden
-              className={cn(
-                "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-out motion-reduce:transition-none",
-                open && "rotate-90",
-              )}
-            />
-            <span className="min-w-0 flex-1 truncate">{name}</span>
-            {pullRequests > 0 && (
-              <span className="flex shrink-0 items-center gap-0.5 text-xs font-normal text-muted-foreground tabular-nums">
-                <GitPullRequest aria-hidden className="size-3" />
-                {pullRequests}
-                <span className="sr-only">{pullRequests === 1 ? " PR" : " PRs"}</span>
-              </span>
-            )}
-            <span
-              className={cn(
-                "flex min-w-5 shrink-0 justify-center text-xs font-normal text-muted-foreground tabular-nums",
-                hiddenUnderRowAction,
-              )}
-            >
-              {look === null ? (
-                <>
-                  {members.length}
-                  <span className="sr-only">{members.length === 1 ? " Thread" : " Threads"}</span>
-                </>
-              ) : (
-                <>
-                  <StandingIcon look={look} />
-                  <span className="sr-only">{look.label}</span>
-                </>
-              )}
-            </span>
-          </CollapsibleTrigger>
-          <MenuTrigger
-            render={
-              <Button
-                data-row-action
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Actions for the group ${name}`}
-                className="absolute top-1 right-1 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
-              />
-            }
-          >
-            <Ellipsis aria-hidden />
-          </MenuTrigger>
-        </MenuContextTrigger>
-        <MenuContent aria-label="Group actions">
-          <MenuItem value="rename" onSelect={() => askGroup({ rename: { id, name } })}>
-            <Pencil aria-hidden className="size-4" />
-            Rename group
-          </MenuItem>
-          <MenuItem
-            value="settle"
-            onSelect={() => {
-              for (const member of members)
-                void (settled ? bringBackThread : settleThread)(registry, member)
-            }}
-          >
-            {settled ? (
-              <Undo2 aria-hidden className="size-4" />
-            ) : (
-              <Check aria-hidden className="size-4" />
-            )}
-            {settled ? "Bring back group" : "Settle group"}
-          </MenuItem>
-          <MenuItem value="ungroup" onSelect={() => void ungroupThreads(registry, group)}>
-            <FolderMinus aria-hidden className="size-4" />
-            Ungroup Threads
-          </MenuItem>
-          {settled && <RemoveThreadsItem threads={members} />}
-        </MenuContent>
-      </Menu>
-      {open && (
-        <CollapsibleContent
-          render={<ul ref={list} />}
-          aria-label={`Threads in ${name}`}
-          className="flex flex-col gap-0.5 pt-0.5"
-        >
-          {rows.map(({ thread, ...position }) => (
-            <StartedRow
-              {...position}
-              key={thread.id}
-              thread={thread}
-              grouped
-              settled={settled}
-              showsRepository={showsRepository}
-            />
-          ))}
-        </CollapsibleContent>
-      )}
-    </Collapsible>
-  )
-}
-
-function Connector(props: { last: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className="pointer-events-none absolute -top-0.5 bottom-0 left-3.5 w-2.5 opacity-25"
-    >
-      {!props.last && <span className="absolute inset-y-0 left-0 border-l border-foreground" />}
-      <span className="absolute top-0 left-0 h-4.5 w-full rounded-bl-sm border-b border-l border-foreground" />
-    </span>
-  )
-}
-
-const StartedRow = memo(function StartedRow(
-  props: ThreadPosition & {
-    thread: Thread
-    grouped?: boolean
-    settled?: boolean
-    showsRepository?: boolean
-  },
-) {
-  const { thread, grouped = false, settled = false, showsRepository = false } = props
-  const pullRequests = useThreadPullRequests(thread.id)
-  const nameOf = usePullRequestLabel(grouped ? thread.id : thread.startedBy)
-  const active = useAtomValue(standingsAtom, (standingOf) => activeLookOf(standingOf(thread.id)))
-  const look = active ?? pullRequestsLook(pullRequests)
-  const standingId = useId()
-  const detailsId = useId()
-  const PlaceIcon = placeIcons[thread.place._tag]
-  const renaming = useIsRenaming(thread.id)
-
-  return (
-    <ThreadMenuTrigger
+    <CompactThreadRow
+      {...position}
       thread={thread}
-      settled={settled ? [thread] : null}
-      groups={grouped && !settled}
-      render={<li {...rowAttributes(props, thread.id)} className="group/row relative" />}
-    >
-      <RowLink
-        thread={thread}
-        aria-describedby={`${standingId} ${detailsId}`}
-        className={cn("min-w-0 py-1.5 text-xs text-muted-foreground", grouped ? "ml-6" : "pl-12.5")}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <EditableThreadName
-            thread={thread}
-            inputClassName="text-foreground"
-            className={cn(
-              "min-w-0 flex-1 overflow-hidden mask-r-from-90% text-sm whitespace-nowrap group-hover/row:text-foreground in-aria-[current=page]:text-foreground",
-              active !== null && active !== workingLook && "font-medium text-foreground",
-            )}
-          />
-          <span className={cn("flex shrink-0", !renaming && hiddenUnderRowAction)}>
-            {active === null && <Age at={thread.createdAt} className="tabular-nums" />}
-            <span
-              id={standingId}
-              className={cn(
-                active === null ? "sr-only" : "flex items-center gap-1 font-medium",
-                look.tone,
-              )}
-            >
-              {active !== null && <StandingIcon look={active} />}
-              {look === waitingLook ? (
-                <span>
-                  Waiting<span className="sr-only"> on you</span>
-                </span>
-              ) : (
-                look.label
-              )}
-            </span>
-          </span>
-        </span>
-        <span id={detailsId} className="flex min-w-0 items-center gap-1.5">
-          <PlaceIcon aria-hidden className="size-3.5 shrink-0" />
-          <span className="sr-only">{placeNames[thread.place._tag]}</span>
-          <span className="min-w-0 flex-1 truncate">
-            {showsRepository && repositoryName(workplaceOf(thread))}
-          </span>
-          <ThreadPullRequestBadge pullRequests={pullRequests} nameOf={nameOf} />
-          <AgentHarnessIcon harness={thread.harness} className="size-3 shrink-0" />
-          <span className="sr-only">{harnessDefinitions[thread.harness].name}</span>
-        </span>
-      </RowLink>
-      {grouped && <Connector last={props.index === props.size - 1} />}
-      {!renaming &&
-        (settled ? <BringBackButton thread={thread} /> : <SettleButton thread={thread} />)}
-    </ThreadMenuTrigger>
+      homeThreadId={thread.startedBy}
+      className="pl-12.5"
+      action={<SettleButton thread={thread} />}
+    />
   )
 })
 
@@ -1264,7 +923,6 @@ const ThreadRow = memo(function ThreadRow(
     <ThreadMenuTrigger
       thread={thread}
       settled={selection?.targetsOf(thread) ?? null}
-      groups={selection === undefined && startedBy === undefined}
       render={
         <li
           {...rowAttributes(props, thread.id)}
