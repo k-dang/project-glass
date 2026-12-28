@@ -8,6 +8,6 @@ export default defineConfig({
   ],
   plugins: [generatedMatchersPlugin],
   defaultAgent: "claude",
-  defaultModel: "claude-opus-5-5",
+  defaultModel: "claude-opus-5-6",
   defaultThinkingLevel: "high",
 });
