@@ -8,6 +8,7 @@ import {
   Exit,
   Fiber,
   Layer,
+  Queue,
   Redacted,
   Schema,
   Scope,
@@ -33,12 +34,12 @@ import { missingLogin, noCapacity, SandboxGone } from "../src/sandboxFailures"
 
 export type ProviderCall = "target" | "extend" | "remove" | "models"
 
-type MakingCall = "create" | "startHost"
+type MakingCall = "prepare" | "allocate" | "setUp" | "startHost"
 
 export interface InProcessSandboxSettings {
   readonly harnesses?: readonly [AgentHarness, ...Array<AgentHarness>]
   readonly holdAt?: MakingCall
-  readonly failAt?: MakingCall
+  readonly failAt?: Exclude<MakingCall, "prepare">
   readonly missingLogin?: { readonly login: string; readonly fix: string }
   readonly noCapacity?: string
   readonly extensionMillis?: number
@@ -47,8 +48,6 @@ export interface InProcessSandboxSettings {
 }
 
 const TWO_DAYS = Duration.toMillis(Duration.days(2))
-
-export const creating = "Creating the Sandbox"
 
 const SandboxId = Schema.Struct({ threadId: Schema.String })
 
@@ -114,6 +113,7 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
   let settings: InProcessSandboxSettings = {}
 
   const waiting: Array<() => void> = []
+  const holding = yield* Queue.unbounded<MakingCall>()
   const urls = new Map<string, string>()
   const gone = new Set<string>()
   const createdAt = new Map<string, number>()
@@ -142,11 +142,11 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
       throw missingLogin(settings.missingLogin.login, settings.missingLogin.fix)
   }
 
-  const held = (holding: () => boolean, signal: AbortSignal, onAbort = () => {}) =>
+  const held = (isHeld: () => boolean, signal?: AbortSignal, onAbort = () => {}) =>
     new Promise<void>((resolve, reject) => {
-      if (signal.aborted) return reject(signal.reason)
+      if (signal?.aborted) return reject(signal.reason)
 
-      signal.addEventListener(
+      signal?.addEventListener(
         "abort",
         () => {
           onAbort()
@@ -156,18 +156,22 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
       )
 
       const check = () => {
-        if (signal.aborted) return
+        if (signal?.aborted) return
 
-        if (holding()) waiting.push(check)
+        if (isHeld()) waiting.push(check)
         else resolve()
       }
 
       check()
     })
 
-  const reached = async (call: MakingCall, signal: AbortSignal) => {
-    await held(() => settings.holdAt === call, signal)
+  const reached = async (call: MakingCall, signal?: AbortSignal) => {
+    if (settings.holdAt === call) Queue.offerUnsafe(holding, call)
 
+    await held(() => settings.holdAt === call, signal)
+  }
+
+  const failIfAsked = (call: MakingCall) => {
     if (settings.failAt === call) throw new Error(`The fake Sandbox failed in ${call}`)
   }
 
@@ -267,20 +271,33 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
     get harnesses() {
       return settings.harnesses ?? ["claude-code", "pi"]
     },
-    create: async (request, { progress, record, signal }) => {
+    prepare: async ({ threadId, branch }, preparing) => {
       refuseLogin()
+      await reached("prepare", preparing)
 
-      if (settings.noCapacity !== undefined) throw noCapacity(settings.noCapacity)
+      return {
+        state: { threadId },
+        allocate: async () => {
+          await reached("allocate")
 
-      record({ threadId: request.threadId })
-      branches.set(request.threadId, request.branch)
-      createdAt.set(request.threadId, clock.currentTimeMillisUnsafe())
-      progress(creating)
-      await reached("create", signal)
+          if (settings.noCapacity !== undefined) throw noCapacity(settings.noCapacity)
+
+          createdAt.set(threadId, clock.currentTimeMillisUnsafe())
+          events.push(`allocated ${threadId}`)
+          failIfAsked("allocate")
+
+          return async (signal) => {
+            await reached("setUp", signal)
+            failIfAsked("setUp")
+            branches.set(threadId, branch)
+          }
+        },
+      }
     },
     startHost: async (state, { environment }, signal) => {
       const threadId = threadIdOf(state)
       await reached("startHost", signal)
+      failIfAsked("startHost")
       await runPromise(stop(threadId))
       await serveHost(threadId, environment["GLASS_HOST_TOKEN"] ?? "", current)
     },
@@ -363,6 +380,7 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
     provider,
     events,
     branches,
+    reachedHold: Queue.take(holding),
     configure: (next: InProcessSandboxSettings) => {
       settings = next
 

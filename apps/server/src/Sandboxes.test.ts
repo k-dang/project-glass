@@ -29,11 +29,12 @@ import { HOST_PROTOCOL } from "./agentHost/protocol"
 import { HOST_CONTROL_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
 import { eventually } from "../test/eventually"
 import { until } from "../test/until"
-import { creating } from "../test/inProcessSandboxes"
 import { QUICK_RETRY_SPACING } from "./reconnecting"
 import { SANDBOX_DEADLINES } from "./sandboxCalls"
 
 type Fixture = Effect.Success<typeof threadServicesFixture>
+
+const cloning = "Cloning the repository"
 
 const sandbox = SandboxPlace.make({ providerId: "fake" })
 
@@ -94,6 +95,11 @@ const createSandboxed = (f: Fixture) => f.create(null, "pi", sandbox)
 const removed = (f: Fixture, threadId: string) =>
   eventually(Effect.sync(() => assert.include(f.sandboxes.events, `removed ${threadId}`)))
 
+const savedSandbox = (f: Fixture, threadId: string) =>
+  f.sql<{ readonly sandbox: string | null }>`
+    SELECT sandbox FROM thread WHERE id = ${threadId}
+  `.pipe(Effect.map(([row]) => row?.sandbox))
+
 const failedRemovals = (threads: Fixture["threads"]) =>
   until(threads.watchFailedRemovals()).pipe(
     Effect.map((failed) => failed.map(({ thread, reason }) => ({ threadId: thread.id, reason }))),
@@ -117,11 +123,13 @@ it.live("shows each step of making a Sandbox, then runs the first message in it"
       }),
     ])
 
-    f.sandboxes.configure({ holdAt: "create" })
+    f.sandboxes.configure({ holdAt: "prepare" })
     const thread = yield* createSandboxed(f)
     assert.deepStrictEqual(thread.place, sandbox)
 
-    yield* f.transcript(thread.id, ({ status }) => status === creating)
+    yield* f.transcript(thread.id, ({ status }) => status === "Creating the Sandbox")
+    f.sandboxes.configure({ holdAt: "setUp" })
+    yield* f.transcript(thread.id, ({ status }) => status === cloning)
     f.sandboxes.configure({ holdAt: "startHost" })
     yield* f.transcript(thread.id, ({ status }) => status === "Starting the agent")
     f.sandboxes.configure({})
@@ -210,15 +218,84 @@ it.live("offers a Sandbox only the Agent harnesses its provider runs", () =>
   }),
 )
 
-it.live("deletes a Sandbox that fails part-way, failing the first message safely", () =>
+for (const [part, failAt] of [
+  ["allocation", "allocate"],
+  ["setup", "setUp"],
+] as const)
+  it.live(`deletes a Sandbox whose ${part} fails, failing the first message safely`, () =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      f.sandboxes.configure({ failAt })
+      const thread = yield* createSandboxed(f)
+
+      const failed = yield* f.transcript(thread.id, settled(1))
+      assert.equal(failedReason(failed), "Couldn't create the Sandbox. Try again.")
+      assert.deepStrictEqual(f.sandboxes.events, [`allocated ${thread.id}`, `removed ${thread.id}`])
+      assert.isNull(yield* savedSandbox(f, thread.id))
+    }),
+  )
+
+it.live("saves a Sandbox before allocating it", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
-    f.sandboxes.configure({ failAt: "create" })
+    f.sandboxes.configure({ holdAt: "allocate" })
     const thread = yield* createSandboxed(f)
 
-    const failed = yield* f.transcript(thread.id, settled(1))
-    assert.equal(failedReason(failed), "Couldn't create the Sandbox. Try again.")
-    yield* removed(f, thread.id)
+    assert.equal(yield* f.sandboxes.reachedHold, "allocate")
+    const saved = yield* savedSandbox(f, thread.id)
+    assert.include(saved, `"Building"`)
+    assert.include(saved, thread.id)
+
+    f.sandboxes.configure({})
+    yield* end(yield* f.started)
+  }),
+)
+
+it.live("allocates no Sandbox it couldn't save", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+    yield* f.sql`
+      CREATE TRIGGER refuse_sandbox BEFORE UPDATE OF sandbox ON thread
+      BEGIN SELECT RAISE(ABORT, 'disk full'); END
+    `
+    const thread = yield* createSandboxed(f)
+
+    assert.equal(
+      failedReason(yield* f.transcript(thread.id, settled(1))),
+      "Couldn't save the Thread's Sandbox. Try again.",
+    )
+    assert.isEmpty(f.sandboxes.events)
+  }),
+)
+
+it.effect("waits for a Sandbox being allocated before deleting it", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+    f.sandboxes.configure({ holdAt: "allocate" })
+    const thread = yield* createSandboxed(f)
+    assert.equal(yield* f.sandboxes.reachedHold, "allocate")
+
+    const removing = yield* Effect.forkChild(f.threads.remove(thread.id))
+    yield* until(f.threads.watch(), (threads) => threads.length === 0)
+    yield* TestClock.adjust(SANDBOX_DEADLINES.settleAfterCancel)
+    assert.isEmpty(f.sandboxes.events)
+
+    f.sandboxes.configure({})
+    yield* Fiber.join(removing)
+    assert.deepStrictEqual(f.sandboxes.events, [`allocated ${thread.id}`, `removed ${thread.id}`])
+  }),
+)
+
+it.live("allocates and saves nothing when Glass quits while preparing a Sandbox", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+    f.sandboxes.configure({ holdAt: "prepare" })
+    const thread = yield* createSandboxed(f)
+    assert.equal(yield* f.sandboxes.reachedHold, "prepare")
+
+    yield* f.restart
+    assert.isEmpty(f.sandboxes.events)
+    assert.isNull(yield* savedSandbox(f, thread.id))
   }),
 )
 
@@ -303,28 +380,32 @@ it.live("ends a Sandbox's agent host before deleting the Sandbox", () =>
     yield* f.transcript(thread.id, settled(1))
 
     yield* f.threads.remove(thread.id)
-    assert.deepStrictEqual(f.sandboxes.events, [`ended ${thread.id}`, `removed ${thread.id}`])
+    assert.deepStrictEqual(f.sandboxes.events, [
+      `allocated ${thread.id}`,
+      `ended ${thread.id}`,
+      `removed ${thread.id}`,
+    ])
   }),
 )
 
 it.live("deletes a Sandbox still being made when its Thread is removed", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
-    f.sandboxes.configure({ holdAt: "create" })
+    f.sandboxes.configure({ holdAt: "setUp" })
     const thread = yield* createSandboxed(f)
-    yield* f.transcript(thread.id, ({ status }) => status === creating)
+    yield* f.transcript(thread.id, ({ status }) => status === cloning)
 
     yield* f.threads.remove(thread.id)
-    yield* removed(f, thread.id)
+    assert.deepStrictEqual(f.sandboxes.events, [`allocated ${thread.id}`, `removed ${thread.id}`])
   }),
 )
 
 it.live("shows no changes or files for a Sandbox still being made, without waiting on it", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
-    f.sandboxes.configure({ holdAt: "create" })
+    f.sandboxes.configure({ holdAt: "setUp" })
     const thread = yield* createSandboxed(f)
-    yield* f.transcript(thread.id, ({ status }) => status === creating)
+    yield* f.transcript(thread.id, ({ status }) => status === cloning)
 
     assert.isEmpty((yield* f.threads.changes(thread.id)).files)
     assert.isEmpty(yield* f.threads.searchFiles(thread.id, ""))
@@ -342,9 +423,9 @@ it.live("shows no changes or files for a Sandbox still being made, without waiti
 it.live("deletes a Sandbox still being made when Glass quits, and makes a new one after", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
-    f.sandboxes.configure({ holdAt: "create" })
+    f.sandboxes.configure({ holdAt: "setUp" })
     const thread = yield* createSandboxed(f)
-    yield* f.transcript(thread.id, ({ status }) => status === creating)
+    yield* f.transcript(thread.id, ({ status }) => status === cloning)
 
     const { threads } = yield* f.restart
     yield* removed(f, thread.id)
@@ -965,7 +1046,7 @@ it.effect(
     withWatchedClock(SANDBOX_DEADLINES.remove, (deadlineSet) =>
       Effect.gen(function* () {
         const f = yield* threadServicesFixture
-        f.sandboxes.configure({ failAt: "create", stall: "remove" })
+        f.sandboxes.configure({ failAt: "allocate", stall: "remove" })
         const thread = yield* createSandboxed(f)
 
         yield* deadlineSet

@@ -35,16 +35,15 @@ export type FakeSandboxSettings = typeof FakeSandboxSettings.Type
 const readSettings = (path: string) =>
   Schema.decodeUnknownSync(Schema.fromJsonString(FakeSandboxSettings))(readFileSync(path, "utf8"))
 
-const FakeSandbox = Schema.Struct({
-  folder: Schema.String,
-  ingressPort: Schema.optional(Schema.Int),
-})
+const FakeSandbox = Schema.Struct({ folder: Schema.String })
 
 const decodeSandbox = Schema.decodeUnknownSync(FakeSandbox)
 
 const dropping = (folder: string) => existsSync(join(folder, "dropped"))
 
 const droppedAll = (folder: string) => join(folder, "dropped-all")
+
+const ingressPortFile = (folder: string) => join(folder, "ingress-port")
 
 const INGRESS_PATH = "/fake-ingress"
 
@@ -204,32 +203,38 @@ export const fakeSandboxProvider =
     glass.registerSandboxProvider("fake", {
       name: "Fake Sandboxes",
       harnesses: ["claude-code", "pi"],
-      create: async (request, { progress, record }) => {
+      prepare: async (request) => {
         const settings = readSettings(settingsPath)
-
-        progress("Creating the Sandbox")
         const folder = join(settings.root, request.threadId)
-        mkdirSync(folder, { recursive: true })
-        record({ folder })
 
-        progress("Cloning the repository")
-        const clone = join(folder, request.folder)
+        return {
+          state: { folder },
+          allocate: async () => {
+            mkdirSync(folder, { recursive: true })
+            writeFileSync(ingressPortFile(folder), String(await ingress(folder)))
 
-        if (settings.cloneFrom === null) syntheticCheckout(clone, request.branch)
-        else {
-          const env = isolatedGitEnv()
-          execFileSync("git", ["clone", "--quiet", settings.cloneFrom, clone], {
-            env,
-            windowsHide: true,
-          })
-          execFileSync(
-            "git",
-            ["checkout", "--quiet", "-b", request.branch, `origin/${request.baseBranch}`],
-            { cwd: clone, env, windowsHide: true },
-          )
+            return async () => {
+              const clone = join(folder, request.folder)
+
+              if (settings.cloneFrom === null) {
+                syntheticCheckout(clone, request.branch)
+
+                return
+              }
+
+              const env = isolatedGitEnv()
+              execFileSync("git", ["clone", "--quiet", settings.cloneFrom, clone], {
+                env,
+                windowsHide: true,
+              })
+              execFileSync(
+                "git",
+                ["checkout", "--quiet", "-b", request.branch, `origin/${request.baseBranch}`],
+                { cwd: clone, env, windowsHide: true },
+              )
+            }
+          },
         }
-
-        record({ folder, ingressPort: await ingress(folder) })
       },
       startHost: async (state, { bundle: source, environment }) => {
         const settings = readSettings(settingsPath)
@@ -281,12 +286,12 @@ export const fakeSandboxProvider =
         }
       },
       target: async (state) => {
-        const { folder, ingressPort } = decodeSandbox(state)
+        const { folder } = decodeSandbox(state)
 
         if (!existsSync(folder)) throw glass.sandboxGone()
 
         return {
-          url: `http://127.0.0.1:${ingressPort}${INGRESS_PATH}`,
+          url: `http://127.0.0.1:${readFileSync(ingressPortFile(folder), "utf8")}${INGRESS_PATH}`,
           headers: { "x-fake-sandbox": "yes" },
         }
       },

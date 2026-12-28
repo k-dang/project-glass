@@ -123,9 +123,7 @@ const upstashBoxes: Plugin = (glass) => {
   glass.registerSandboxProvider("upstash", {
     name: "Upstash Boxes",
     harnesses: ["claude-code"],
-    create: async (request, { progress, record, signal }) => {
-      progress("Creating the Box")
-
+    prepare: async (request, signal) => {
       const [apiKey, claude, github, gitName, gitEmail] = await Promise.all([
         boxKey(),
         key("CLAUDE_CODE_OAUTH_TOKEN", "a Claude token from `claude setup-token`"),
@@ -137,47 +135,42 @@ const upstashBoxes: Plugin = (glass) => {
       const name = `glass-${randomUUID()}`
       const basic = Buffer.from(`x-access-token:${github}`).toString("base64")
 
-      record({ name, port: request.hostPort })
-      signal.throwIfAborted()
+      return {
+        state: { name, port: request.hostPort },
+        allocate: async () => {
+          const box = await Box.create({
+            apiKey,
+            name,
+            runtime: "node",
+            initCommand: START_HOST,
+            env: { CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER, GH_TOKEN: PLACEHOLDER },
+            git: { userName: gitName, userEmail: gitEmail },
+            attachHeaders: {
+              "api.anthropic.com": { authorization: `Bearer ${claude}` },
+              "github.com": { authorization: `Basic ${basic}` },
+              "api.github.com": { authorization: `Bearer ${github}` },
+            },
+          }).catch((error) => {
+            if (error instanceof BoxError && error.statusCode === 429)
+              throw glass.noCapacity("Upstash has no room for another Box right now")
 
-      const box = await Box.create({
-        apiKey,
-        name,
-        runtime: "node",
-        initCommand: START_HOST,
-        env: { CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER, GH_TOKEN: PLACEHOLDER },
-        git: { userName: gitName, userEmail: gitEmail },
-        // WARNING: Upstash's proxy takes these headers only at creation, so requests from a Box made without them carry only the placeholders.
-        attachHeaders: {
-          "api.anthropic.com": { authorization: `Bearer ${claude}` },
-          "github.com": { authorization: `Basic ${basic}` },
-          "api.github.com": { authorization: `Bearer ${github}` },
+            throw error
+          })
+
+          return async () => {
+            const { owner, repo } = request.repository
+            const clone = `${WORK}/${request.folder}`
+
+            await shell(
+              box,
+              [
+                `git clone --quiet --single-branch --branch ${quote(request.baseBranch)} ${quote(`https://github.com/${owner}/${repo}.git`)} ${quote(clone)}`,
+                `git -C ${quote(clone)} checkout --quiet -b ${quote(request.branch)} ${quote(`origin/${request.baseBranch}`)}`,
+              ].join(" && "),
+            )
+          }
         },
-      }).catch((error) => {
-        if (error instanceof BoxError && error.statusCode === 429)
-          throw glass.noCapacity("Upstash has no room for another Box right now")
-
-        throw error
-      })
-
-      if (signal.aborted) {
-        await box.delete().catch((error) => {
-          if (!(error instanceof BoxError && error.statusCode === 404)) throw error
-        })
-        signal.throwIfAborted()
       }
-
-      progress("Cloning the repository")
-      const { owner, repo } = request.repository
-      const clone = `${WORK}/${request.folder}`
-
-      await shell(
-        box,
-        [
-          `git clone --quiet --single-branch --branch ${quote(request.baseBranch)} ${quote(`https://github.com/${owner}/${repo}.git`)} ${quote(clone)}`,
-          `git -C ${quote(clone)} checkout --quiet -b ${quote(request.branch)} ${quote(`origin/${request.baseBranch}`)}`,
-        ].join(" && "),
-      )
     },
     startHost: async (state, host) => {
       const bundle = await gzipped(await readFile(host.bundle))
