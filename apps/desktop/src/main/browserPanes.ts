@@ -57,7 +57,6 @@ export const keepVisualizationsOffThisDevice = () => {
   const glass = session.defaultSession
 
   glass.webRequest.onBeforeRequest({ urls: ["https://*/*"] }, (details, callback) => {
-    // WARNING: Only Glass's page is a top frame. Don't match URLs: a Visualization can nest about:srcdoc.
     if (details.frame?.parent === null) return callback({})
 
     void reachesPrivateNetwork(glass, details.url).then((cancel) => callback({ cancel }))

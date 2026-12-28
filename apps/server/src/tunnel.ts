@@ -40,7 +40,7 @@ const drained = (connection: NetSocket) =>
     return Effect.sync(stopWaiting)
   })
 
-// WARNING: Effect's WebSocket writes don't wait for their bytes to leave, so wait on the connection under them. Keep compression off, or `ws` queues where this can't see.
+// WARNING: Keep compression off, or `ws` queues bytes where `drained` can't see them.
 const awaitingDrain = (socket: Socket.Socket, connection: () => NetSocket | undefined) => {
   const settled = Effect.suspend(() => {
     const open = connection()
@@ -57,7 +57,6 @@ const awaitingDrain = (socket: Socket.Socket, connection: () => NetSocket | unde
   })
 }
 
-// WARNING: Reads on Node's global WebSocket can't be paused, so a tunnel needs `ws`.
 export const webSocketTunnel = (url: string, headers: Readonly<Record<string, string>>) =>
   Effect.suspend(() => {
     let connection: NetSocket | undefined
