@@ -509,6 +509,7 @@ function Retire(props: { thread: Thread }) {
       <Button
         variant="bare"
         className={cn(leadRow, "mt-auto text-muted-foreground hover:text-foreground")}
+        title="Removes this Lead and its transcript"
         onClick={() => setConfirming(true)}
       >
         <Archive aria-hidden className="size-3.5 shrink-0" />
