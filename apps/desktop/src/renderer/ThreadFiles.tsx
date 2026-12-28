@@ -19,6 +19,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
@@ -254,6 +255,18 @@ function useRereadWhenTurnEnds(atom: Atom.Atom<unknown>, lastEnded: string | nul
   }, [registry, readAfterTurn, lastEnded, refresh])
 }
 
+function useRereadWhenMadeAgain(atom: Atom.Atom<unknown>, madeIn: string | undefined) {
+  const refresh = useAtomRefresh(atom)
+  const seen = useRef({ atom, madeIn })
+
+  useEffect(() => {
+    const before = seen.current
+    seen.current = { atom, madeIn }
+
+    if (before.atom === atom && before.madeIn !== undefined && before.madeIn !== madeIn) refresh()
+  }, [atom, madeIn, refresh])
+}
+
 export function useFileLinks(
   threadId: string,
   endedTurns: ReadonlyArray<Turn>,
@@ -304,12 +317,14 @@ export function useThreadImage(
   threadId: string,
   path: string,
   lastEnded: string | null | undefined,
+  madeIn?: string,
 ) {
   const atom = threadFileAtom(new FileKey({ threadId, path }))
   const result = useAtomValue(atom)
   const file = AsyncResult.isFailure(result) ? null : Option.getOrNull(AsyncResult.value(result))
 
   useRereadWhenTurnEnds(atom, lastEnded)
+  useRereadWhenMadeAgain(atom, lastEnded === undefined ? madeIn : undefined)
 
   return file?._tag === "ImageFile" ? imageSrc(file.mediaType, file.data) : null
 }
