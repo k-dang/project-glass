@@ -200,7 +200,6 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   name: Schema.String,
   place: ThreadPlace,
   checkout: Schema.NullOr(ThreadCheckout),
-  // WARNING: This folder is the user's own, so nothing may delete it with the Thread.
   usersFolder: Schema.NullOr(LocalFolder).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   branch: Schema.NullOr(Schema.String),
   harness: AgentHarness,

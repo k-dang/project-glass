@@ -20,7 +20,6 @@ const SCENARIOS: ReadonlyArray<Scenario> = [
   { name: "startup.contentMs", from: "built", metric: "startup.contentMs", judged: true },
   { name: "threads-list.readyMs", from: "built", metric: "threads-list.readyMs", judged: true },
   { name: "open-thread.readyMs", from: "built", metric: "open-thread.readyMs", judged: true },
-  // WARNING: This lasts one or two display frames, so a single frame moves it past any threshold.
   { name: "pr-changes.readyMs", from: "built", metric: "pr-changes.readyMs", judged: false },
   {
     name: "open-heavy-thread.readyMs",

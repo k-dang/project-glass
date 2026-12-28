@@ -102,7 +102,6 @@ const editsFiles: ReadonlyMap<string, string> = new Map([
 const ifPresent = (inspect: Effect.Effect<string, PlatformError.PlatformError>) =>
   inspect.pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)))
 
-// WARNING: Git and pi run commands that files in .git and .pi name, so writing there needs the same permission as a command.
 const isOrdinaryPathIn = (root: string, path: string) =>
   isInside(root, path) &&
   !relative(root, path)
@@ -122,7 +121,6 @@ const canEditUnasked = (folder: string, path: Schema.Json | undefined) =>
     const fs = yield* FileSystem.FileSystem
     const root = yield* fs.realPath(folder)
 
-    // WARNING: realPath opens whatever a link leads to, so refuse a link that leaves the folder first.
     yield* withoutLinksIn(fs, folder, root, path)
 
     while (true) {

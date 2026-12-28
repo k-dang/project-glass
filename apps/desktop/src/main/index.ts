@@ -66,7 +66,6 @@ const icon = join(
 
 const ownIcon = app.isPackaged && !testCopy ? undefined : icon
 
-// WARNING: Windows groups windows of one electron.exe under one icon, so a test copy needs its own ID.
 if (testCopy) app.setAppUserModelId("dev.kevindang.glass.test")
 
 const resources = app.isPackaged
@@ -247,7 +246,6 @@ const createWindow = () => {
 
   if (ownIcon !== undefined && process.platform !== "darwin") window.setIcon(ownIcon)
 
-  // WARNING: Without this, the page's own <title> replaces the window's.
   window.on("page-title-updated", (event) => event.preventDefault())
 
   const updateTheme = () => updateWindowTheme(window)

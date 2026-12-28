@@ -1138,7 +1138,6 @@ export class Threads extends Context.Service<
         const usersFolder = from !== null && isLocalFolder(from) ? from : null
         const checkout = from !== null && !isLocalFolder(from) ? from : null
 
-        // WARNING: An agent can name the base branch, and git fetch would take one such as +a:b as a refspec that overwrites a local branch.
         if (checkout !== null && !isBranchName(checkout.baseBranch))
           return yield* new ThreadError({
             message: `"${checkout.baseBranch}" isn't a branch name. Choose a base branch such as main.`,

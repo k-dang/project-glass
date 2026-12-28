@@ -45,7 +45,6 @@ const linkAt = (fs: FileSystem.FileSystem, path: string) =>
     Effect.mapError(() => "outside" as const),
   )
 
-// WARNING: opening a path or link that leads to a network host makes Windows sign in there.
 const withoutLinks = Effect.fnUntraced(function* (
   fs: FileSystem.FileSystem,
   path: string,

@@ -2,7 +2,6 @@ import { Array as Arr, Effect, FileSystem, Option } from "effect"
 import { join } from "node:path"
 import { type Git, withoutFetching } from "./git"
 
-// WARNING: git-lfs splits the config into lines without regard to quoting, so any name or value that contains "lfs.extension." can define a command for the user's global LFS filter to run.
 const filterIn = (config: string) => {
   for (const [scope, entry = ""] of Arr.chunksOf(config.split("\0"), 2)) {
     if (scope !== "local" && scope !== "worktree") continue
@@ -21,7 +20,6 @@ const nestedIn = (index: string) =>
     .split("\0")
     .flatMap((entry) => (entry.startsWith("160000 ") ? [entry.slice(entry.indexOf("\t") + 1)] : []))
 
-// WARNING: `git add` runs `git status` inside each nested repository in the index, which runs that repository's own filters, so read their configs too.
 export const localFilterOf = Effect.fnUntraced(function* (git: Git["Service"], root: string) {
   const fs = yield* FileSystem.FileSystem
   const folders = new Set([root])

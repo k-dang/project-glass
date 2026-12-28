@@ -18,7 +18,6 @@ export const imageTypeOf = (bytes: Uint8Array): ImageMediaType | null => {
   return null
 }
 
-// WARNING: opening a network path makes Windows sign in to that host as the user.
 const isNetworkPath = (path: string) => /^[\\/]{2}/.test(path)
 
 const refuse = (message: string) => new ThreadError({ message: `${message} Nothing was sent.` })

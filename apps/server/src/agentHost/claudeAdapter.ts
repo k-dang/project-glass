@@ -463,12 +463,10 @@ const copyOptions = Effect.fnUntraced(function* (
 ) {
   const messages = yield* lookedUp(() => sdk.getSessionMessages(thread, { dir }))
 
-  // WARNING: Read the mark after the messages, or a Turn that starts in between is copied as if it had finished.
   const start = yield* runningTurnMark
   const at = messages.findIndex(({ uuid }) => uuid === start)
   const finished = at === -1 ? messages : messages.slice(0, at)
 
-  // WARNING: A task notification at the end has started a Turn that has no mark until its first reply.
   const last = finished.findLast(({ message }) => !isTaskNotification(message))
 
   if (last === undefined) return yield* nothingToCopy
@@ -514,7 +512,6 @@ const startSession = Effect.fnUntraced(function* (
   const saved = yield* lookedUp(() => sdk.getSessionInfo(thread, { dir: folder }))
   const copies = saved === undefined && copy !== undefined
 
-  // WARNING: A copy keeps the system prompt recorded in the original, so its own instructions go with its first message.
   let untold = copies ? copy.instructions : null
 
   const opened = copies

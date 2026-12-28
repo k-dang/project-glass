@@ -29,7 +29,6 @@ import {
 import { checkoutTools } from "./checkoutTools"
 import { warn } from "./diagnosticLog"
 
-// WARNING: Lower this only after checking that the older Codex honors empty environments, or it may keep its shell.
 const OLDEST_CONFINED_CODEX = "0.177.3"
 
 const versionIn = (userAgent: string) => /\d+\.\d+\.\d+/.exec(userAgent)?.[0] ?? "0.0.0"

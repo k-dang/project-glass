@@ -28,7 +28,7 @@ it("reads back a mentioned file's path, whatever characters it holds", () => {
 const quote = {
   kind: "quote" as const,
   threadId: "thread-1",
-  turnId: "turn-1",
+  rowTurnId: "turn-1",
   before: "In `a/b`, ",
   text: "Retries wait (at most) 2 s.\n\n- [x] 100% & done",
   after: "",

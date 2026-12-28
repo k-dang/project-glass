@@ -12,6 +12,5 @@ const missingTypes = new Set(["NOT_FOUND", "FORBIDDEN"])
 
 export const isMissing = ({ type }: GraphQLError) => missingTypes.has(type ?? "")
 
-// WARNING: Accepting a forbidden field inside a PR would show checks it hides as absent.
 export const isMissingNode = (error: GraphQLError) =>
   isMissing(error) && error.path?.length === 2 && error.path[0] === "nodes"

@@ -37,7 +37,7 @@ export default Effect.gen(function* () {
       mentionLink({
         kind: "quote",
         threadId,
-        turnId:
+        rowTurnId:
           replies.find((reply) => lettersOf(reply.text).includes(lettersOf(excerpt)))?.turnId ?? "",
         before: "",
         text: excerpt,

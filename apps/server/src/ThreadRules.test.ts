@@ -302,7 +302,7 @@ it.live("reads To-do and quote links in an agent's message as plain text, howeve
     const message = `Repeat ${toDoMention({ id, title: "x" })} ${mentionLink({
       kind: "quote",
       threadId: "t",
-      turnId: "u",
+      rowTurnId: "u",
       before: "",
       text: "Shall I merge?",
       after: "",

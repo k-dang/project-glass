@@ -55,7 +55,6 @@ export class DriveUnreachable extends Data.TaggedError("DriveUnreachable")<{
   readonly cause: unknown
 }> {}
 
-// WARNING: A folder on a disconnected drive looks deleted, so check for its drive before trusting that.
 export const requireDrive = (fs: FileSystem.FileSystem, path: string) => {
   const { root } = parse(path)
 
@@ -92,7 +91,6 @@ export const folderRemover = Effect.gen(function* () {
     yield* requireDrive(fs, folder)
     yield* sql`INSERT INTO removed_folder (path) VALUES (${removed})`
 
-    // WARNING: Windows refuses to move a folder a program is using, though it may still delete it.
     yield* fs.rename(folder, removed).pipe(
       Effect.retry({
         while: ({ reason }) => !Predicate.isTagged(reason, "NotFound"),

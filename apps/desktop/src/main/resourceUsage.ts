@@ -56,7 +56,6 @@ export function summarizeResourceUsage(
   }
 }
 
-// WARNING: Electron leaves out `memory` on Linux, although its types say it is always there.
 interface ElectronMemory extends Pick<ProcessMetric, "pid"> {
   readonly memory?: MemoryInfo
 }

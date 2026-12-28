@@ -63,7 +63,7 @@ const openThread = async () => {
 const cited = (comment: string) => ({
   kind: "quote" as const,
   threadId: thread.id,
-  turnId: "turn-1",
+  rowTurnId: "turn-1",
   before: "",
   text: "Retries wait 2 s.",
   after: "",
@@ -165,7 +165,7 @@ it("copies chips as readable text, and pastes them into another Thread's message
 })
 
 it("says so when a quote's source is no longer in the Thread, and still shows the quote", async () => {
-  const link = mentionLink({ ...cited(""), turnId: "gone" })
+  const link = mentionLink({ ...cited(""), rowTurnId: "gone" })
 
   const { user } = mount({
     seed: seedTranscript(thread.id, turn(`See ${link}`, "Got it.")),
@@ -297,7 +297,7 @@ it("cites a side chat's reply only in that side chat, and its Thread's reply onl
   expect(sent[0]?.threadId).toBe(sideChat.id)
 
   expect(mentionsIn(sent[0]!.message)).toEqual([
-    { ...cited(""), threadId: sideChat.id, turnId: "side-turn", text: "Servers need a pause." },
+    { ...cited(""), threadId: sideChat.id, rowTurnId: "side-turn", text: "Servers need a pause." },
   ])
 })
 
@@ -305,7 +305,7 @@ it("opens a side chat beside its Thread each time a quote from it is clicked, ev
   const link = mentionLink({
     ...cited(""),
     threadId: sideChat.id,
-    turnId: "gone",
+    rowTurnId: "gone",
     text: "Servers need a pause.",
   })
 

@@ -448,7 +448,6 @@ export class DraftStore {
         Exit.isSuccess(exit)
           ? {
               type: "saved",
-              // WARNING: Choose as the answer arrives, since two cards can look for the same text at once.
               saved: exit.value.find(({ id }) => !this.#isAnotherCards(key, id)) ?? null,
             }
           : failedWith(exit.cause, "DraftNotFound")

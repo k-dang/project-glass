@@ -128,7 +128,7 @@ export function Transcript(props: {
   const showsAll = hasPainted || rows.length <= FEW_ROWS || sought !== null
 
   const soughtRow =
-    sought && rows.find((row) => turnsOf(row).some(({ id }) => id === sought.turnId))
+    sought && rows.find((row) => turnsOf(row).some(({ id }) => id === sought.rowTurnId))
 
   const section = useRef<HTMLElement>(null)
   const before = props.turns[0]?.id

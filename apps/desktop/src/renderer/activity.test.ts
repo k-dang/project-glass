@@ -30,7 +30,6 @@ const viewed = (path: string) => FileViewed.make({ pullRequest: recordedPullRequ
 
 describe("ActivityRecorder", () => {
   beforeEach(() => {
-    // WARNING: Effect schedules fibers with setImmediate, so fake only setTimeout and clearTimeout.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   })
 

@@ -126,7 +126,6 @@ export class EventLog extends Context.Service<
       const deleteOld = Effect.gen(function* () {
         const oldest = DateTime.subtractDuration(yield* DateTime.now, KEPT_FOR)
 
-        // WARNING: keep the newest Event, or its id is given out again and cursors skip new Events.
         yield* sql`
           DELETE FROM event
           WHERE occurred_at < ${DateTime.formatIso(oldest)} AND id < (SELECT MAX(id) FROM event)

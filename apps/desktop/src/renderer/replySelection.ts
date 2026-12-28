@@ -7,7 +7,7 @@ interface Place {
   readonly offset: number
 }
 
-export interface Passage extends Pick<Quote, "turnId" | "text"> {
+export interface Passage extends Pick<Quote, "rowTurnId" | "text"> {
   readonly reply: Element
   readonly start: Place
   readonly end: Place
@@ -108,12 +108,12 @@ export const passageIn = (root: Element, selection: Selection): Passage | null =
     end = { text, offset: from + written.trimEnd().length }
   }
 
-  const turnId = reply?.closest<HTMLElement>("[data-message-id]")?.dataset.messageId
+  const rowTurnId = reply?.closest<HTMLElement>("[data-message-id]")?.dataset.messageId
 
-  if (reply === null || start === null || end === null || turnId === undefined) return null
+  if (reply === null || start === null || end === null || rowTurnId === undefined) return null
 
   return {
-    turnId,
+    rowTurnId,
     reply,
     text: selection.toString().trim(),
     start,

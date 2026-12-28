@@ -50,7 +50,7 @@ it("loads a quote's Turn again when the live transcript drops it just after the 
 
   const quote = {
     threadId: "agent-1",
-    turnId: "turn-1",
+    rowTurnId: "turn-1",
     before: "",
     text: "2 s",
     after: "",

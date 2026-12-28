@@ -1,7 +1,5 @@
 /// <reference lib="dom" />
 
-// WARNING: Playwright sends each function's source alone to the page, so neither may use anything outside itself.
-
 export const settledPage = () =>
   new Promise<void>((resolve, reject) => {
     let quietFrames = 0
