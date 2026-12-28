@@ -51,6 +51,7 @@ import { writeSentSkills } from "./sentSkills"
 import {
   type GlobalChatStart,
   type ThreadStart,
+  type ThreadStarted,
   type StartOutcome,
   HostThreadError,
   type HostEvent,
@@ -88,7 +89,7 @@ export class HostThreads extends Context.Service<
       readonly skills: ReadonlyArray<SkillSource>
       readonly threadId: string | null
     }) => Effect.Effect<ReadonlyArray<AgentCommand>, HostThreadError>
-    readonly start: (start: ThreadStart) => Effect.Effect<StartOutcome, HostThreadError>
+    readonly start: (start: ThreadStart) => Effect.Effect<ThreadStarted, HostThreadError>
     readonly startGlobalChat: (
       start: GlobalChatStart,
     ) => Effect.Effect<StartOutcome, HostThreadError>
@@ -159,6 +160,7 @@ export class HostThreads extends Context.Service<
       const hostScope = yield* Scope.Scope
       const threadScopes = yield* Scope.fork(hostScope, "parallel")
       const running = new Map<string, Running>()
+      const untoldLeftOut = new Map<string, string>()
       const runningTurns = yield* SubscriptionRef.make<ReadonlyMap<string, string>>(new Map())
 
       const setTurn = (threadId: string, turnId: string | null) =>
@@ -325,7 +327,7 @@ export class HostThreads extends Context.Service<
       }: ThreadStart) {
         const adapter = yield* harnesses.adapter(harness)
 
-        return yield* open(threadId, harness, (hooks) =>
+        yield* open(threadId, harness, (hooks) =>
           Effect.gen(function* () {
             const options = {
               folder,
@@ -355,9 +357,17 @@ export class HostThreads extends Context.Service<
                 instructions: `${instructionsWithoutCheckout}\n${sideChat}`,
                 copy: {
                   thread: sideChatOf,
-                  runningTurnMark: Effect.suspend(
-                    () => running.get(sideChatOf)?.session.runningTurnMark ?? Effect.succeed(null),
+                  runningTurn: withThread(
+                    sideChatOf,
+                    Effect.suspend(
+                      () => running.get(sideChatOf)?.session.runningTurn ?? Effect.succeed(null),
+                    ),
                   ),
+                  leavesOut: (turnId) =>
+                    Effect.sync(() => {
+                      if (turnId === null) untoldLeftOut.delete(threadId)
+                      else untoldLeftOut.set(threadId, turnId)
+                    }),
                   instructions: sideChat,
                 },
               })
@@ -374,6 +384,8 @@ ${leadNotesInstructions}`
             })
           }),
         ).pipe(Effect.tapError(() => harnesses.recheck(harness)))
+
+        return { leftOut: untoldLeftOut.get(threadId) ?? null }
       })
 
       const startGlobalChat = Effect.fn("HostThreads.startGlobalChat")(function* ({
@@ -439,7 +451,14 @@ ${leadNotesInstructions}`
               thread.applied = settings
             }
 
-            return yield* thread.session.startTurn(turnId, message).pipe(Effect.uninterruptible)
+            yield* thread.session.startTurn(turnId, message).pipe(
+              Effect.tap((outcome) =>
+                Effect.sync(() => {
+                  if (outcome === "taken") untoldLeftOut.delete(threadId)
+                }),
+              ),
+              Effect.uninterruptible,
+            )
           },
           (effect, threadId) => withThread(threadId, effect),
         ),

@@ -178,6 +178,8 @@ const open = (
             id: turnId,
             fiber: yield* perform(turnId, message).pipe(Effect.forkIn(scope)),
           }
+
+          return "taken" as const
         }),
       steer: (message) => {
         if (running === null) return notRunning
@@ -226,7 +228,7 @@ const open = (
       commands: Effect.succeed([]),
       closed: Effect.never,
       stopped: Effect.succeed(false),
-      runningTurnMark: Effect.sync(() => running?.id ?? null),
+      runningTurn: Effect.sync(() => (running === null ? null : { id: running.id, mark: null })),
     } satisfies HarnessSession
   })
 

@@ -247,7 +247,7 @@ export const threadServicesFixture = Effect.gen(function* () {
                 accepting === null ? Effect.void : Effect.interruptible(Deferred.await(accepting)),
               ),
             ),
-            Effect.asVoid,
+            Effect.as("taken" as const),
           ),
         steer: ({ message }) =>
           Effect.sync(() => {
@@ -272,7 +272,7 @@ export const threadServicesFixture = Effect.gen(function* () {
         commands: Effect.succeed([{ name: "greet", description: thread }]),
         closed: Deferred.await(exited),
         stopped: Deferred.isDone(exited),
-        runningTurnMark: Effect.succeed(null),
+        runningTurn: Effect.succeed(null),
       } satisfies HarnessSession
     })
 

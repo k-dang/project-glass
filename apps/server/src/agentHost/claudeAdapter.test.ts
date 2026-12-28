@@ -33,6 +33,7 @@ import { isRunning } from "../../test/agentHostProcesses"
 import { eventually } from "../../test/eventually"
 import { sdkMessage } from "../../test/sdkMessage"
 import { claudeAdapter, type ClaudeQuery } from "./claudeAdapter"
+import type { RunningTurn } from "./adapter"
 import type { HostEvent } from "./protocol"
 import { threadInstructions } from "./threadInstructions"
 
@@ -81,40 +82,93 @@ const promptEntry = (uuid: string) => ({ type: "user" as const, uuid, content: "
 
 const replyEntry = (uuid: string) => ({ type: "assistant" as const, uuid, content: [] })
 
-for (const { when, saved, startsMeanwhile, resumeSessionAt } of [
+const secondTurn = { id: "turn-2", mark: "asked-2" }
+
+const throughFirst = [promptEntry("asked-1"), replyEntry("replied-1")]
+
+const throughSecond = [...throughFirst, promptEntry("asked-2"), replyEntry("replied-2")]
+
+for (const { when, running, lookups, resumeSessionAt, leftOut } of [
   {
     when: "to its end while the Thread rests",
-    saved: [promptEntry("asked-1"), replyEntry("replied-1"), promptEntry("interrupted-1")],
-    startsMeanwhile: null,
+    running: null,
+    lookups: [{ saved: [...throughFirst, promptEntry("interrupted-1")], next: null }],
     resumeSessionAt: "interrupted-1",
+    leftOut: null,
+  },
+  {
+    when: "without the Turn that runs all along",
+    running: secondTurn,
+    lookups: [{ saved: throughSecond, next: secondTurn }],
+    resumeSessionAt: "replied-1",
+    leftOut: "turn-2",
+  },
+  {
+    when: "without a running Turn whose message isn't saved yet",
+    running: { id: "turn-2", mark: null },
+    lookups: [{ saved: throughFirst, next: { id: "turn-2", mark: null } }],
+    resumeSessionAt: "replied-1",
+    leftOut: "turn-2",
   },
   {
     when: "without a Turn that starts during the copy",
-    saved: [
-      promptEntry("asked-1"),
-      replyEntry("replied-1"),
-      promptEntry("asked-2"),
-      replyEntry("replied-2"),
+    running: null,
+    lookups: [
+      { saved: throughSecond, next: secondTurn },
+      { saved: throughSecond, next: secondTurn },
     ],
-    startsMeanwhile: "asked-2",
     resumeSessionAt: "replied-1",
+    leftOut: "turn-2",
+  },
+  {
+    when: "with all of a Turn that ends during the copy",
+    running: secondTurn,
+    lookups: [
+      { saved: [...throughFirst, promptEntry("asked-2")], next: null },
+      { saved: throughSecond, next: null },
+    ],
+    resumeSessionAt: "replied-2",
+    leftOut: null,
+  },
+  {
+    when: "with a Turn that ends during the copy, but not the next one",
+    running: secondTurn,
+    lookups: [
+      {
+        saved: [...throughFirst, promptEntry("asked-2")],
+        next: { id: "turn-3", mark: "asked-3" },
+      },
+      {
+        saved: [...throughSecond, promptEntry("asked-3")],
+        next: { id: "turn-3", mark: "asked-3" },
+      },
+    ],
+    resumeSessionAt: "replied-2",
+    leftOut: "turn-3",
   },
   {
     when: "without a Turn that a background task just started",
-    saved: [
-      promptEntry("asked-1"),
-      replyEntry("replied-1"),
-      { ...promptEntry("woken"), content: "<task-notification>\nDone\n</task-notification>" },
+    running: null,
+    lookups: [
+      {
+        saved: [
+          ...throughFirst,
+          { ...promptEntry("woken"), content: "<task-notification>\nDone\n</task-notification>" },
+        ],
+        next: null,
+      },
     ],
-    startsMeanwhile: null,
     resumeSessionAt: "replied-1",
+    leftOut: null,
   },
 ])
   it.live(`starts a side chat from a copy of its Thread's session, ${when}`, () =>
     Effect.gen(function* () {
       const launched: Array<Options | undefined> = []
       let prompts: AsyncIterator<SDKUserMessage> | undefined
-      let runningTurnMark: string | null = null
+      const left = [...lookups]
+      const leavesOut: Array<string | null> = []
+      let beside: RunningTurn | null = running
 
       const session = yield* claudeAdapter("claude-test", {
         query: ({ prompt, options }) => {
@@ -126,9 +180,12 @@ for (const { when, saved, startsMeanwhile, resumeSessionAt } of [
         },
         getSessionInfo: async () => undefined,
         getSessionMessages: async () => {
-          runningTurnMark = startsMeanwhile
+          const lookup = left.shift()
 
-          return saved.map(({ type, uuid, content }) => ({
+          if (lookup === undefined) assert.fail("Looked the session up once too often")
+          beside = lookup.next
+
+          return lookup.saved.map(({ type, uuid, content }) => ({
             type,
             uuid,
             session_id: "original",
@@ -144,7 +201,8 @@ for (const { when, saved, startsMeanwhile, resumeSessionAt } of [
         instructions: "instructions",
         copy: {
           thread: "original",
-          runningTurnMark: Effect.sync(() => runningTurnMark),
+          runningTurn: Effect.sync(() => beside),
+          leavesOut: (turnId) => Effect.sync(() => void leavesOut.push(turnId)),
           instructions: "You are a side chat.",
         },
         skills: [],
@@ -161,6 +219,8 @@ for (const { when, saved, startsMeanwhile, resumeSessionAt } of [
 
       assert.deepInclude(launched[0], { sessionId: "new", resume: "original", forkSession: true })
       assert.equal(launched[0]?.resumeSessionAt, resumeSessionAt)
+      assert.deepStrictEqual(leavesOut, [leftOut])
+      assert.lengthOf(left, 0)
       assert.match(yield* sentText, /What did we decide\?.*You are a side chat\./)
     }).pipe(Effect.scoped),
   )
@@ -508,7 +568,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
   const sentUuid = Effect.promise(async () => (await prompts?.next())?.value?.uuid ?? "")
 
   yield* session.startTurn("turn-1", delivered("Build it"))
-  yield* sentUuid
+  const firstUuid = yield* sentUuid
 
   let shown = 0
 
@@ -516,6 +576,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
     session,
     events,
     cancelled,
+    firstUuid,
     sentUuid,
     ask: (id: string) =>
       Effect.promise(
@@ -802,6 +863,36 @@ it.live("lists only the main agent's own background work as what woke it", () =>
     )
 
     assert.deepStrictEqual(causesOf(turn.events), ["subagent: Work agent", "Work command"])
+  }).pipe(Effect.scoped),
+)
+
+const reply = (uuid: string) =>
+  sdkMessage({ type: "assistant", parent_tool_use_id: null, uuid, message: { content: [] } })
+
+it.live("names its running Turn together with that Turn's first entry in the session", () =>
+  Effect.gen(function* () {
+    const turn = yield* stoppableTurn()
+    const { runningTurn } = turn.session
+
+    yield* turn.send([taskStarts("command", "local_bash", { is_backgrounded: true })], [])
+    assert.deepStrictEqual(yield* runningTurn, { id: "turn-1", mark: turn.firstUuid })
+
+    yield* turn.send([reply("replied-1"), doneResult], ["TurnEnded"])
+    assert.isNull(yield* runningTurn)
+
+    yield* turn.send([taskFinishes("command"), reply("own-1"), reply("own-2")], ["TurnStarted"])
+
+    const [own] = turn.events.flatMap((event) =>
+      Predicate.isTagged(event, "TurnStarted") ? [event.turnId] : [],
+    )
+
+    assert.isDefined(own)
+
+    yield* eventually(
+      Effect.map(runningTurn, (running) =>
+        assert.deepStrictEqual(running, { id: own, mark: "own-1" }),
+      ),
+    )
   }).pipe(Effect.scoped),
 )
 

@@ -343,7 +343,13 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       return {
         closed: turns.closed,
         stopped: turns.stopped,
-        runningTurnMark: Effect.sync(() => live?.id ?? null),
+        runningTurn: Effect.sync(() => {
+          const current = turns.current()
+
+          return current === null
+            ? null
+            : { id: current.turn.id, mark: current.codexTurnId ?? live?.id ?? null }
+        }),
         configure,
         startTurn: Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
           const previous = starting
@@ -377,17 +383,17 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
             return yield* Queue.offer(
               inbox,
               Input.Refused({ turnId, reason: "Codex didn't accept the message. Send it again." }),
-            ).pipe(Effect.asVoid)
+            ).pipe(Effect.as("refused" as const))
 
           const begun = started.value.turn.id
 
-          if (begun === lastCompleted) return undefined
+          if (begun === lastCompleted) return "taken" as const
 
           if (live === null || live.id === begun) live = { id: begun, glassId: turnId }
 
           if (start.stopAsked) yield* interrupt(begun)
 
-          return undefined
+          return "taken" as const
         }),
         steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
           const expectedTurnId = activeTurn()

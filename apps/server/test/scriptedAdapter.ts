@@ -121,6 +121,8 @@ const skillCommands = (written: ReadonlyArray<WrittenSkills>) =>
     skills.map((skill) => ({ name: `${basename(plugin)}:${basename(skill)}`, description: "" })),
   )
 
+export const REFUSED_MESSAGE = "refuse this"
+
 const stubbornTask = "stubborn"
 
 export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
@@ -144,6 +146,9 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
   ) =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope
+      const copiedBeside = copy === undefined ? null : yield* copy.runningTurn
+
+      if (copy !== undefined) yield* copy.leavesOut(copiedBeside?.id ?? null)
 
       let turn: {
         readonly id: string
@@ -364,11 +369,11 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           if (message === "show the session") yield* part(turnId, TextPart.make({ text: thread }))
 
           if (message === "show the copy" && copy !== undefined) {
-            const midTurn = (yield* copy.runningTurnMark) !== null
-
             yield* part(
               turnId,
-              TextPart.make({ text: `${copy.thread} ${midTurn ? "mid-Turn" : "at rest"}` }),
+              TextPart.make({
+                text: `${copy.thread} ${copiedBeside === null ? "at rest" : "mid-Turn"}`,
+              }),
             )
           }
 
@@ -463,13 +468,19 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
 
       return {
         configure: () => Effect.void,
-        startTurn: (turnId, message) =>
-          begin(
+        startTurn: (turnId, message) => {
+          if (message.message === REFUSED_MESSAGE)
+            return end(turnId, TurnFailed.make({ reason: "Refused" })).pipe(
+              Effect.as("refused" as const),
+            )
+
+          return begin(
             turnId,
             review !== null && Predicate.isTagged(message.context, "AgentReview")
               ? runReview(turnId, message.prompt)
               : run(turnId, message),
-          ),
+          ).pipe(Effect.as("taken" as const))
+        },
         steer: (message) =>
           turn === null ? notRunning : Effect.sync(() => void turn!.steers.push(message)),
         stopBackgroundTask: (taskId) =>
@@ -504,7 +515,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         commands: Effect.succeed(skillCommands(skills)),
         closed: Effect.never,
         stopped: Effect.succeed(false),
-        runningTurnMark: Effect.sync(() => turn?.id ?? null),
+        runningTurn: Effect.sync(() => (turn === null ? null : { id: turn.id, mark: null })),
       } satisfies HarnessSession
     })
 

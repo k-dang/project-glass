@@ -6,11 +6,11 @@ import {
 } from "@earendil-works/pi-coding-agent"
 import { Array as Arr, Effect, FileSystem } from "effect"
 import { warn } from "../diagnosticLog"
-import { nothingToCopy, type SessionCopy } from "./adapter"
+import { nothingToCopy, readBesideRunningTurn, type SessionCopy } from "./adapter"
 import { HostThreadError } from "./protocol"
 
-const entriesBefore = (entries: ReadonlyArray<FileEntry>, runningTurnMark: string) =>
-  Arr.takeWhile(entries, ({ type, timestamp }) => type === "session" || timestamp < runningTurnMark)
+const entriesBefore = (entries: ReadonlyArray<FileEntry>, mark: string) =>
+  Arr.takeWhile(entries, ({ type, timestamp }) => type === "session" || timestamp < mark)
 
 export const copyFlags = Effect.fnUntraced(
   function* (folder: string, thread: string, copy: SessionCopy) {
@@ -25,10 +25,9 @@ export const copyFlags = Effect.fnUntraced(
 
     if (original === undefined) return yield* nothingToCopy
 
-    const entries = parseSessionEntries(yield* fs.readFileString(original))
-
-    const runningTurnMark = yield* copy.runningTurnMark
-    const finished = runningTurnMark === null ? entries : entriesBefore(entries, runningTurnMark)
+    const { saved, mark } = yield* readBesideRunningTurn(copy, fs.readFileString(original))
+    const entries = parseSessionEntries(saved)
+    const finished = mark === null ? entries : entriesBefore(entries, mark)
 
     if (!finished.some(({ type }) => type === "message")) return yield* nothingToCopy
 

@@ -8,7 +8,7 @@ import { join } from "node:path"
 import { isolatedHome } from "../../../test/harness"
 import { fakeCodex } from "../../../test/fakeCodexServer"
 import { HOST_CONTROL_DEADLINE } from "../../hostControl"
-import type { SessionCopy } from "../adapter"
+import type { RunningTurn, SessionCopy } from "../adapter"
 import { refuseAll, startCodexAppServer, type ServerRequestHandlers } from "./appServer"
 import { codexAdapter } from "./codexAdapter"
 import type { Notification } from "./protocol"
@@ -255,28 +255,87 @@ const openSession = Effect.fnUntraced(function* (saved?: string, copy?: SessionC
 
 const JsonRequest = Schema.Struct({ id: Schema.Int, method: Schema.String, params: Schema.Unknown })
 
-it.effect(
-  "starts a side chat from a copy of its Thread's session up to its last finished Turn",
-  () =>
+const secondTurn = { id: "turn-2", mark: "second" }
+
+const thirdTurn = { id: "turn-3", mark: "third" }
+
+for (const { when, running, listings, lastTurnId, leftOut } of [
+  {
+    when: "to its end while the Thread rests",
+    running: null,
+    listings: [{ listed: ["second", "first"], next: null }],
+    lastTurnId: "second",
+    leftOut: null,
+  },
+  {
+    when: "without the Turn that runs all along",
+    running: secondTurn,
+    listings: [{ listed: ["second", "first"], next: secondTurn }],
+    lastTurnId: "first",
+    leftOut: "turn-2",
+  },
+  {
+    when: "without a Turn that Codex never began",
+    running: { id: "turn-2", mark: null },
+    listings: [{ listed: ["first"], next: { id: "turn-2", mark: null } }],
+    lastTurnId: "first",
+    leftOut: "turn-2",
+  },
+  {
+    when: "without a Turn that starts during the copy",
+    running: null,
+    listings: [
+      { listed: ["second", "first"], next: secondTurn },
+      { listed: ["second", "first"], next: secondTurn },
+    ],
+    lastTurnId: "first",
+    leftOut: "turn-2",
+  },
+  {
+    when: "with a Turn that ends during the copy",
+    running: secondTurn,
+    listings: [
+      { listed: ["second", "first"], next: null },
+      { listed: ["second", "first"], next: null },
+    ],
+    lastTurnId: "second",
+    leftOut: null,
+  },
+  {
+    when: "with a Turn that ends during the copy, but not the next one",
+    running: secondTurn,
+    listings: [
+      { listed: ["second", "first"], next: thirdTurn },
+      { listed: ["third", "second"], next: thirdTurn },
+    ],
+    lastTurnId: "second",
+    leftOut: "turn-3",
+  },
+])
+  it.effect(`starts a side chat from a copy of its Thread's session, ${when}`, () =>
     Effect.gen(function* () {
-      let running: string | null = null
+      let beside: RunningTurn | null = running
+      const leavesOut: Array<string | null> = []
 
       const f = yield* openSession(undefined, {
         thread: "original",
-        runningTurnMark: Effect.sync(() => running),
+        runningTurn: Effect.sync(() => beside),
+        leavesOut: (turnId) => Effect.sync(() => void leavesOut.push(turnId)),
         instructions: "You are a side chat.",
       })
 
       const hear = f.hear.pipe(Effect.map(Schema.decodeUnknownSync(JsonRequest)))
 
-      const listing = yield* hear
-      assert.equal(listing.method, "thread/turns/list")
-      running = "running"
-      yield* f.say({ id: listing.id, result: { data: [{ id: "running" }, { id: "finished" }] } })
+      for (const { listed, next } of listings) {
+        const listing = yield* hear
+        assert.equal(listing.method, "thread/turns/list")
+        beside = next
+        yield* f.say({ id: listing.id, result: { data: listed.map((id) => ({ id })) } })
+      }
 
       const fork = yield* hear
       assert.equal(fork.method, "thread/fork")
-      assert.deepInclude(fork.params, { threadId: "original-session", lastTurnId: "finished" })
+      assert.deepInclude(fork.params, { threadId: "original-session", lastTurnId })
       yield* f.say({ id: fork.id, result: { thread: { id: "copy" } } })
 
       const told = yield* hear
@@ -288,23 +347,64 @@ it.effect(
 
       yield* Fiber.join(f.opening)
       assert.equal(readFileSync(f.mapping, "utf8"), "copy")
+      assert.deepStrictEqual(leavesOut, [leftOut])
     }),
-)
+  )
 
 const message = (text: string) => ({ message: text, prompt: text, images: [], context: null })
 
-const running = Effect.gen(function* () {
+const threadId = "session"
+
+const opened = Effect.gen(function* () {
   const f = yield* openSession()
-  const threadId = "session"
   yield* f.say({ id: yield* f.request("thread/start"), result: { thread: { id: threadId } } })
-  const session = yield* Fiber.join(f.opening)
+
+  return { ...f, session: yield* Fiber.join(f.opening) }
+})
+
+const running = Effect.gen(function* () {
+  const f = yield* opened
+  const { session } = f
   const sending = yield* Effect.forkChild(session.startTurn("glass-turn", message("First")))
   const turn = { id: "turn", status: "inProgress" }
   yield* f.say({ id: yield* f.request("turn/start"), result: { turn } })
   yield* Fiber.join(sending)
 
-  return { ...f, session, threadId, turn }
+  return { ...f, turn }
 })
+
+it.effect("names its running Turn together with Codex's own Turn", () =>
+  Effect.gen(function* () {
+    const f = yield* opened
+    const { runningTurn } = f.session
+    assert.isNull(yield* runningTurn)
+
+    const sending = yield* Effect.forkChild(f.session.startTurn("glass-turn", message("First")))
+    const id = yield* f.request("turn/start")
+    yield* f.say({ id, result: { turn: { id: "turn", status: "inProgress" } } })
+    assert.equal(yield* Fiber.join(sending), "taken")
+    assert.deepStrictEqual(yield* runningTurn, { id: "glass-turn", mark: "turn" })
+
+    yield* f.say({
+      method: "turn/completed",
+      params: { threadId, turn: { id: "turn", status: "completed" } },
+    })
+    yield* f.ended
+    assert.isNull(yield* runningTurn)
+  }),
+)
+
+it.effect("says Codex refused a Turn, and names none once it has ended", () =>
+  Effect.gen(function* () {
+    const f = yield* opened
+    const sending = yield* Effect.forkChild(f.session.startTurn("glass-turn", message("First")))
+    const id = yield* f.request("turn/start")
+    yield* f.say({ id, error: { code: -32600, message: "no" } })
+    assert.equal(yield* Fiber.join(sending), "refused")
+    yield* f.ended
+    assert.isNull(yield* f.session.runningTurn)
+  }),
+)
 
 it.effect("interrupts a stopped Turn before it withdraws the Turn's Question", () =>
   Effect.gen(function* () {
@@ -328,7 +428,7 @@ it.effect("interrupts a stopped Turn before it withdraws the Turn's Question", (
 
 const steering = Effect.gen(function* () {
   const f = yield* running
-  const { session, threadId, turn } = f
+  const { session, turn } = f
 
   const sent = yield* Effect.forkChild(session.steer(message("Use tabs")).pipe(Effect.result))
 

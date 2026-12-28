@@ -379,6 +379,21 @@ it.effect("starts each page at the Turn that began a row, not at one that starte
   }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
 )
 
+it.effect("reads one Turn by its id, however old, and waits for one not saved yet", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+    yield* addEndedTurns("agent-1", turnIds(1, 45))
+    assert.equal((yield* transcripts.startedTurn("agent-1", "turn-1")).message, "turn-1")
+
+    const waiting = yield* transcripts
+      .startedTurn("agent-1", "turn-47")
+      .pipe(Effect.forkChild({ startImmediately: true }))
+
+    yield* addEndedTurns("agent-1", turnIds(46, 47))
+    assert.equal((yield* Fiber.join(waiting)).message, "turn-47")
+  }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
+)
+
 const textOf = (transcript: Transcript, turnId: string) =>
   transcript.turns
     .find(({ id }) => id === turnId)

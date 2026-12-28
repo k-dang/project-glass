@@ -128,7 +128,6 @@ const harness = (
       ensureStarted,
       settings: { model: null, effort: null, permissionMode: null },
       mandate: Effect.succeed(null),
-      runningBeside: Effect.succeed(null),
       setUp: () => Effect.succeed(null),
       prepareHost: Effect.succeed(client),
       connectedHost: Effect.succeedNone,
@@ -171,10 +170,9 @@ const scripted = (scripts: { readonly [id: string]: Script }) =>
       threads.set(id, {
         id,
         withDelivery: identity,
-        ensureStarted: () => Effect.void,
+        ensureStarted: () => Effect.succeed(null),
         settings: { model: null, effort: null, permissionMode: null },
         mandate: Effect.succeed(null),
-        runningBeside: Effect.succeed(null),
         setUp: () => Effect.succeed(null),
         prepareHost: Effect.succeed(client),
         connectedHost: script.running ? Effect.succeed(Option.some(client)) : Effect.succeedNone,
@@ -240,7 +238,7 @@ it.live("delivers a Turn that starts while Glass resumes its agent hosts", () =>
     const transcripts = yield* Transcripts
 
     const h = yield* harness(
-      () => Effect.void,
+      () => Effect.succeed(null),
       undefined,
       transcripts
         .startOrQueue("agent-1", sent("Build it"))
@@ -257,7 +255,9 @@ it.live("fails a Turn whose harness won't start, then starts the next queued mes
     let starts = 0
 
     const h = yield* harness(() =>
-      ++starts === 1 ? Effect.fail(new ThreadError({ message: "No such folder" })) : Effect.void,
+      ++starts === 1
+        ? Effect.fail(new ThreadError({ message: "No such folder" }))
+        : Effect.succeed(null),
     )
 
     yield* h.turns.send("agent-1", sent("First"))
@@ -275,7 +275,7 @@ it.live("fails a Turn whose harness won't start, then starts the next queued mes
 it.live("marks a Turn the busy agent refused as undelivered", () =>
   Effect.gen(function* () {
     const h = yield* harness(
-      () => Effect.void,
+      () => Effect.succeed(null),
       () => Effect.fail(new HostThreadError({ message: "Still working", agentBusy: true })),
     )
 
@@ -296,7 +296,7 @@ it.live("ignores a hand-over's late refusal once its Turn was cut off", () =>
     const release = yield* Deferred.make<void>()
 
     const h = yield* harness(
-      () => Effect.void,
+      () => Effect.succeed(null),
       () =>
         Deferred.succeed(entered, undefined).pipe(
           Effect.andThen(Deferred.await(release)),
@@ -321,7 +321,7 @@ it.live("fails a Turn whose hand-over never left Glass, rather than cutting it o
     })
 
     const h = yield* harness(
-      () => Effect.void,
+      () => Effect.succeed(null),
       () => Effect.fail(unsent),
     )
 
@@ -1127,3 +1127,83 @@ it.effect("queues the Steers a TurnEnded hands back after Stop found the Turn go
     )
   }).pipe(Effect.provide(layer)),
 )
+
+for (const { when, atStart, copied, afterCopy, told } of [
+  {
+    when: "ends after the copy",
+    atStart: "running",
+    copied: false,
+    afterCopy: "ends",
+    told: true,
+  },
+  { when: "ends before the copy", atStart: "ends", copied: true, afterCopy: null, told: false },
+  { when: "starts before the copy", atStart: "starts", copied: false, afterCopy: null, told: true },
+] as const)
+  it.live(`a side chat has the Turn beside it exactly once when that Turn ${when}`, () =>
+    Effect.gen(function* () {
+      const turns = yield* ThreadTurns
+      const transcripts = yield* Transcripts
+      const prompt = yield* Deferred.make<string>()
+
+      const last = transcripts
+        .read("beside", 1)
+        .pipe(Effect.map(({ turns: all }) => all.at(-1) ?? null))
+
+      const begin = transcripts.startOrQueue("beside", sent("Count the desks"))
+
+      const end = Effect.gen(function* () {
+        const turn = yield* last
+        assert.isNotNull(turn)
+        yield* transcripts.save("beside", [
+          TurnEnded.make({
+            turnId: turn.id,
+            ended: { at: yield* DateTime.now, ending: TurnDone.make({}) },
+          }),
+        ])
+      })
+
+      let copyHasTurn: boolean | null = null
+
+      const client: ThreadHost = {
+        ...hostThatStarts(() => Effect.void),
+        StartTurn: (turn) => Deferred.succeed(prompt, turn.prompt).pipe(Effect.asVoid),
+      }
+
+      const side: ClaimedThread = {
+        id: "side",
+        withDelivery: identity,
+        ensureStarted: () =>
+          Effect.gen(function* () {
+            if (atStart === "starts") yield* begin
+
+            if (atStart === "ends") yield* end
+
+            const beside = yield* last
+            copyHasTurn = beside !== null && beside.ended !== null
+
+            if (afterCopy === "ends") yield* end
+
+            return copyHasTurn ? null : beside
+          }),
+        settings: { model: null, effort: null, permissionMode: null },
+        mandate: Effect.succeed(null),
+        setUp: () => Effect.succeed(null),
+        prepareHost: Effect.succeed(client),
+        connectedHost: Effect.succeedNone,
+      }
+
+      yield* turns.serve({
+        claim: (id) => Effect.succeed(id === "side" ? Option.some(side) : Option.none()),
+        lost: Stream.empty,
+        restarted: Effect.succeed({ kept: [], gone: [] }),
+      })
+
+      if (atStart !== "starts") yield* begin
+      yield* turns.send("side", sent("What is it doing?"))
+
+      const text = yield* Deferred.await(prompt)
+      assert.equal(copyHasTurn, copied)
+      assert.equal(text.includes("<glass_running_turn>"), told)
+      assert.equal(text.includes("It was asked: Count the desks"), told)
+    }).pipe(Effect.provide(layer)),
+  )

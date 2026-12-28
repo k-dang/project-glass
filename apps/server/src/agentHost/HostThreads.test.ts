@@ -27,7 +27,13 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { HarnessSession, PiHarnessAdapter, SessionStart, StartedSession } from "./adapter"
+import type {
+  HarnessSession,
+  PiHarnessAdapter,
+  SessionCopy,
+  SessionStart,
+  StartedSession,
+} from "./adapter"
 import { HostThreads, releaseIdleAfter } from "./HostThreads"
 import { fixedHarnesses } from "../../test/hostHarnesses"
 import { until } from "../../test/until"
@@ -40,7 +46,7 @@ import {
   type ThreadStart,
   type HostEvent,
   type SkillSource,
-  type StartOutcome,
+  type ThreadStarted,
 } from "./protocol"
 import type { DeliveredTurn } from "./deliveredMessage"
 import { Input, machine } from "./piTurn"
@@ -102,7 +108,7 @@ const session = (
   commands: HarnessSession["commands"] = Effect.succeed([{ name: "running", description: "" }]),
 ): HarnessSession => ({
   configure: () => Effect.void,
-  startTurn: () => Effect.void,
+  startTurn: () => Effect.succeed("taken"),
   steer: () => Effect.void,
   stopTurn: () => Effect.succeed(false),
   stopBackgroundTask: () => Effect.void,
@@ -110,7 +116,7 @@ const session = (
   commands,
   closed: Deferred.await(exit),
   stopped: Deferred.isDone(exit),
-  runningTurnMark: Effect.succeed(null),
+  runningTurn: Effect.succeed(null),
 })
 
 const hosted = Effect.gen(function* () {
@@ -278,11 +284,12 @@ it.live("starts another Thread while one's Agent harness is still starting", () 
     })
 
     yield* Deferred.await(other.entered)
-    assert.equal(yield* Fiber.join(otherStart), "started")
+    yield* Fiber.join(otherStart)
+    assert.equal(host.opened(), 2)
     assert.equal(host.peak(), 2)
 
     yield* release(held)
-    assert.equal(yield* Fiber.join(starting), "started")
+    yield* Fiber.join(starting)
     assert.equal(host.opened(), 2)
   }),
 )
@@ -559,7 +566,8 @@ it.live("removes a running Thread while another's Agent harness is still startin
 
     yield* host.offer(running)
     yield* release(running)
-    assert.equal(yield* host.threads.start(request("b")), "started")
+    yield* host.threads.start(request("b"))
+    assert.equal(host.opened(), 1)
 
     yield* host.offer(held)
 
@@ -577,7 +585,8 @@ it.live("removes a running Thread while another's Agent harness is still startin
     yield* Fiber.join(stopping)
 
     yield* release(held)
-    assert.equal(yield* Fiber.join(starting), "started")
+    yield* Fiber.join(starting)
+    assert.equal(host.opened(), 2)
   }),
 )
 
@@ -589,7 +598,8 @@ it.live("closes a running Thread's Agent harness while another's is still starti
 
     yield* host.offer(running)
     yield* release(running)
-    assert.equal(yield* host.threads.start(request("b")), "started")
+    yield* host.threads.start(request("b"))
+    assert.equal(host.opened(), 1)
 
     yield* host.offer(held)
 
@@ -605,11 +615,12 @@ it.live("closes a running Thread's Agent harness while another's is still starti
     const again = yield* handshake()
     yield* host.offer(again)
     yield* release(again)
-    assert.equal(yield* host.threads.start(request("b")), "started")
+    yield* host.threads.start(request("b"))
     assert.equal(host.opened(), 3)
 
     yield* release(held)
-    assert.equal(yield* Fiber.join(starting), "started")
+    yield* Fiber.join(starting)
+    assert.equal(host.opened(), 3)
   }),
 )
 
@@ -631,14 +642,15 @@ it.live("removes a Thread only after its startup has registered the Agent harnes
     })
 
     yield* release(first)
-    assert.equal(yield* Fiber.join(starting), "started")
+    yield* Fiber.join(starting)
+    assert.equal(host.opened(), 1)
     yield* Fiber.join(stopping)
     yield* Deferred.await(first.closed)
 
     const again = yield* handshake()
     yield* host.offer(again)
     yield* release(again)
-    assert.equal(yield* host.threads.start(request("a")), "started")
+    yield* host.threads.start(request("a"))
     assert.equal(host.opened(), 2)
   }),
 )
@@ -646,9 +658,9 @@ it.live("removes a Thread only after its startup has registered the Agent harnes
 const queuedStart = (
   failure: HostThreadError | undefined,
   leave: (
-    starting: Fiber.Fiber<StartOutcome, HostThreadError>,
+    starting: Fiber.Fiber<ThreadStarted, HostThreadError>,
     gate: Handshake,
-  ) => Effect.Effect<void, HostThreadError | StartOutcome>,
+  ) => Effect.Effect<void, HostThreadError | ThreadStarted>,
 ) =>
   Effect.gen(function* () {
     const host = yield* hosted
@@ -683,8 +695,9 @@ const queuedStart = (
     assert.isFalse(yield* Deferred.isDone(third.entered))
 
     yield* release(waiter)
-    assert.equal(yield* Fiber.join(waiting), "started")
-    assert.equal(yield* Fiber.join(again), "alreadyRunning")
+    yield* Fiber.join(waiting)
+    yield* Fiber.join(again)
+    assert.equal(host.opened(), 2)
     assert.equal(host.peak(), 1)
   })
 
@@ -705,7 +718,10 @@ it.live(
 
 const BUDGET = 1_000
 
-const hostWith = (startSession: (start: SessionStart) => StartedSession, budget?: number) =>
+const hostWith = (
+  startSession: (start: SessionStart & { readonly copy?: SessionCopy }) => StartedSession,
+  budget?: number,
+) =>
   Effect.gen(function* () {
     const adapter: PiHarnessAdapter = {
       models: Effect.never,
@@ -757,7 +773,8 @@ const looped = (budget?: number) =>
 
         return {
           ...session(yield* Deferred.make<void>()),
-          startTurn: (turnId: string, sent: DeliveredTurn) => turns.begin(turnId, sent),
+          startTurn: (turnId: string, sent: DeliveredTurn) =>
+            turns.begin(turnId, sent).pipe(Effect.as("taken" as const)),
         }
       })
 
@@ -836,7 +853,8 @@ it.live("starts a stopped Thread again only after its old Agent harness is clean
 
     yield* host.offer(old)
     yield* release(old)
-    assert.equal(yield* host.threads.start(request("a")), "started")
+    yield* host.threads.start(request("a"))
+    assert.equal(host.opened(), 1)
 
     const stopping = yield* Effect.forkChild(host.threads.stop("a"), {
       startImmediately: true,
@@ -853,7 +871,8 @@ it.live("starts a stopped Thread again only after its old Agent harness is clean
 
     yield* Deferred.succeed(old.finishCleanup, undefined)
     yield* Fiber.join(stopping)
-    assert.equal(yield* Fiber.join(starting), "started")
+    yield* Fiber.join(starting)
+    assert.equal(host.opened(), 2)
     assert.equal(host.peak(), 1)
   }),
 )
@@ -866,7 +885,8 @@ it.live("starts an exited Thread again only after its old Agent harness is clean
 
     yield* host.offer(old)
     yield* release(old)
-    assert.equal(yield* host.threads.start(request("a")), "started")
+    yield* host.threads.start(request("a"))
+    assert.equal(host.opened(), 1)
 
     yield* host.offer(again)
     yield* release(again)
@@ -880,7 +900,8 @@ it.live("starts an exited Thread again only after its old Agent harness is clean
     assert.isFalse(yield* Deferred.isDone(again.entered))
 
     yield* Deferred.succeed(old.finishCleanup, undefined)
-    assert.equal(yield* Fiber.join(restarting), "started")
+    yield* Fiber.join(restarting)
+    assert.equal(host.opened(), 2)
     assert.equal(host.peak(), 1)
   }),
 )
@@ -951,7 +972,7 @@ it.effect("a Thread cannot retire while its session is accepting a Turn", () =>
             Deferred.succeed(accepting, undefined).pipe(
               Effect.andThen(Deferred.await(accept)),
               Effect.andThen(Effect.sync(() => events.push("accepted"))),
-              Effect.asVoid,
+              Effect.as("taken" as const),
             ),
         }
       }),
@@ -983,6 +1004,8 @@ it.effect("finishes starting a Turn that Glass stops waiting for", () =>
             Effect.andThen(
               Effect.sync(() => {
                 delivered = true
+
+                return "taken" as const
               }),
             ),
           ),
@@ -1010,8 +1033,11 @@ const recordedSessions = Effect.gen(function* () {
     readonly closed: Deferred.Deferred<void>
   }>()
 
+  let opened = 0
+
   const { threads } = yield* hostWith((hooks) =>
     Effect.gen(function* () {
+      opened += 1
       const closed = yield* Deferred.make<void>()
       yield* Effect.addFinalizer(() => Deferred.succeed(closed, undefined))
       yield* Queue.offer(sessions, { hooks, closed })
@@ -1020,12 +1046,12 @@ const recordedSessions = Effect.gen(function* () {
     }),
   )
 
-  return { threads, next: Queue.take(sessions) }
+  return { threads, next: Queue.take(sessions), opened: () => opened }
 })
 
 it.effect("releases an idle Thread's Agent harness, and starts it again when asked", () =>
   Effect.gen(function* () {
-    const { threads, next } = yield* recordedSessions
+    const { threads, next, opened } = yield* recordedSessions
     const first = yield* next
 
     yield* first.hooks.turnChanged("turn-1")
@@ -1033,14 +1059,15 @@ it.effect("releases an idle Thread's Agent harness, and starts it again when ask
     yield* TestClock.adjust(releaseIdleAfter)
     yield* Deferred.await(first.closed)
 
-    assert.equal(yield* threads.start(request("a")), "started")
+    yield* threads.start(request("a"))
+    assert.equal(opened(), 2)
     yield* next
   }).pipe(Effect.scoped),
 )
 
 it.effect("keeps a Thread's Agent harness while a Turn or background work runs", () =>
   Effect.gen(function* () {
-    const { threads, next } = yield* recordedSessions
+    const { threads, next, opened } = yield* recordedSessions
     const first = yield* next
 
     yield* first.hooks.turnChanged("turn-1")
@@ -1049,7 +1076,8 @@ it.effect("keeps a Thread's Agent harness while a Turn or background work runs",
     yield* first.hooks.workingChanged(true)
     yield* TestClock.adjust(releaseIdleAfter)
 
-    assert.equal(yield* threads.start(request("a")), "alreadyRunning")
+    yield* threads.start(request("a"))
+    assert.equal(opened(), 1)
 
     yield* first.hooks.workingChanged(false)
     yield* TestClock.adjust(releaseIdleAfter)
@@ -1059,17 +1087,137 @@ it.effect("keeps a Thread's Agent harness while a Turn or background work runs",
 
 it.effect("waits a full idle period again once Glass starts a running Thread", () =>
   Effect.gen(function* () {
-    const { threads, next } = yield* recordedSessions
+    const { threads, next, opened } = yield* recordedSessions
     const first = yield* next
 
     yield* TestClock.adjust(Duration.subtract(releaseIdleAfter, Duration.seconds(1)))
-    assert.equal(yield* threads.start(request("a")), "alreadyRunning")
+    yield* threads.start(request("a"))
+    assert.equal(opened(), 1)
     yield* TestClock.adjust(Duration.seconds(1))
 
-    assert.equal(yield* threads.start(request("a")), "alreadyRunning")
+    yield* threads.start(request("a"))
+    assert.equal(opened(), 1)
     assert.isFalse(yield* Deferred.isDone(first.closed))
 
     yield* TestClock.adjust(releaseIdleAfter)
     yield* Deferred.await(first.closed)
+  }).pipe(Effect.scoped),
+)
+
+const sideChat: ThreadStart = { ...request("side"), sideChatOf: "a" }
+
+const besideTurn2 = (
+  open: (opened: number, session: HarnessSession) => StartedSession,
+  startTurn: HarnessSession["startTurn"] = () => Effect.succeed("taken"),
+) =>
+  Effect.gen(function* () {
+    let opened = 0
+
+    const { threads } = yield* hostWith(({ copy }) =>
+      Effect.gen(function* () {
+        const exit = yield* Deferred.make<void>()
+
+        if (copy === undefined)
+          return {
+            ...session(exit),
+            runningTurn: Effect.succeed({ id: "turn-2", mark: "entry" }),
+          }
+
+        opened += 1
+
+        if (opened === 1) yield* copy.leavesOut((yield* copy.runningTurn)?.id ?? null)
+
+        return yield* open(opened, { ...session(exit), startTurn })
+      }),
+    )
+
+    return { threads, opened: () => opened }
+  })
+
+it.effect("names the Turn a side chat's copy left out until the side chat has taken a Turn", () =>
+  Effect.gen(function* () {
+    const failure = new HostThreadError({ message: "Not delivered" })
+
+    const outcomes = [
+      Effect.fail(failure),
+      Effect.succeed("refused" as const),
+      Effect.succeed("taken" as const),
+    ]
+
+    const { threads, opened } = yield* besideTurn2(
+      (_opened, side) => Effect.succeed(side),
+      () => outcomes.shift() ?? Effect.die("No outcome left"),
+    )
+
+    const deliver = threads.startTurn("side", "side-1", go, defaults)
+
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
+    assert.strictEqual(yield* deliver.pipe(Effect.flip), failure)
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
+    yield* deliver
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
+    yield* deliver
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: null })
+    assert.equal(opened(), 1)
+  }).pipe(Effect.scoped),
+)
+
+it.effect("still names the left-out Turn once a side chat's saved copy opens again", () =>
+  Effect.gen(function* () {
+    const { threads, opened } = yield* besideTurn2((times, side) =>
+      times === 1 ? Effect.fail(startupFailed) : Effect.succeed(side),
+    )
+
+    assert.strictEqual(yield* threads.start(sideChat).pipe(Effect.flip), startupFailed)
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
+    yield* threads.stop("side")
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
+    assert.equal(opened(), 3)
+  }).pipe(Effect.scoped),
+)
+
+it.effect("a side chat's copy waits until its Thread's session has answered a Turn", () =>
+  Effect.gen(function* () {
+    const accepting = yield* Deferred.make<void>()
+    const accept = yield* Deferred.make<void>()
+    const reading = yield* Deferred.make<void>()
+    let mark: string | null = null
+
+    const { threads } = yield* hostWith(({ copy }) =>
+      Effect.gen(function* () {
+        const exit = yield* Deferred.make<void>()
+
+        if (copy !== undefined) {
+          yield* Deferred.succeed(reading, undefined)
+          const beside = yield* copy.runningTurn
+          yield* copy.leavesOut(beside?.mark ?? null)
+
+          return session(exit)
+        }
+
+        return {
+          ...session(exit),
+          runningTurn: Effect.sync(() => ({ id: "turn-1", mark })),
+          startTurn: () =>
+            Effect.gen(function* () {
+              yield* Deferred.succeed(accepting, undefined)
+              yield* Deferred.await(accept)
+              mark = "entry-1"
+
+              return "taken" as const
+            }),
+        }
+      }),
+    )
+
+    const sending = yield* Effect.forkChild(threads.startTurn("a", "turn-1", go, defaults))
+    yield* Deferred.await(accepting)
+    const starting = yield* Effect.forkChild(threads.start(sideChat))
+    yield* Deferred.await(reading)
+    yield* Deferred.succeed(accept, undefined)
+
+    assert.deepStrictEqual(yield* Fiber.join(starting), { leftOut: "entry-1" })
+    yield* Fiber.join(sending)
   }).pipe(Effect.scoped),
 )

@@ -493,15 +493,18 @@ export const piAdapter = (command: string) =>
       const startMessage = Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
         yield* turns.begin(turnId, withContextOf(sent))
 
-        yield* rpc.request(piMessage("prompt", sent), PromptAccepted).pipe(
+        return yield* rpc.request(piMessage("prompt", sent), PromptAccepted).pipe(
           Effect.tapError((error) => warn("pi refused a message", error)),
           Effect.matchEffect({
             onSuccess: ({ disposition }) =>
-              Effect.asVoid(
-                Queue.offer(inbox, Input.Accepted({ turnId, handled: disposition === "handled" })),
-              ),
+              Queue.offer(
+                inbox,
+                Input.Accepted({ turnId, handled: disposition === "handled" }),
+              ).pipe(Effect.as("taken" as const)),
             onFailure: (error) =>
-              refusedUnlessStopped(turnId, error, (input) => Queue.offer(inbox, input)),
+              refusedUnlessStopped(turnId, error, (input) => Queue.offer(inbox, input)).pipe(
+                Effect.as("refused" as const),
+              ),
           }),
         )
       })
@@ -532,10 +535,12 @@ export const piAdapter = (command: string) =>
       return {
         closed: turns.closed,
         stopped: turns.stopped,
-        runningTurnMark: Effect.sync(() => {
+        runningTurn: Effect.sync(() => {
           const running = turns.current()
 
-          return running === null ? null : DateTime.formatIso(running.turn.sentAt)
+          return running === null
+            ? null
+            : { id: running.turn.id, mark: DateTime.formatIso(running.turn.sentAt) }
         }),
         configure: Effect.fnUntraced(function* (settings) {
           if (settings.model !== applied.model || settings.effort !== applied.effort)

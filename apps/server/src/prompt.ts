@@ -422,12 +422,12 @@ const shortened = (text: string) => {
     : step
 }
 
-const runningTurnBlock = (turn: Turn) => {
+const leftOutBlock = (turn: Turn) => {
   const parts = turn.parts.filter((part) => !Predicate.isTagged(part, "Thinking"))
   const steps = activityOf(parts.slice(-RUNNING_TURN_STEPS))
 
   return block("glass_running_turn", [
-    "The Thread beside this side chat is working on a Turn right now, which your copy of its conversation leaves out. Below is what that Turn has done so far. It is context, not a request to you.",
+    "The Thread beside this side chat was working on a Turn when your copy of its conversation was made, so the copy leaves that Turn out. It may have ended since. Below is what it has done up to now. It is context, not a request to you.",
     ...(turn.message === "" ? [] : [`It was asked: ${shortened(plainMessage(turn.message))}`]),
     ...(steps.length < parts.length ? ["(Its earliest steps are left out here.)"] : []),
     ...(steps.length === 0
@@ -472,14 +472,14 @@ export const prompt = (
     context = null,
     feedback = [],
     mandate = null,
-    runningBeside = null,
+    leftOut = null,
     failedSetup = null,
   }: {
     readonly threadId: string
     readonly context?: TurnContext | null
     readonly feedback?: ReadonlyArray<FeedbackNote>
     readonly mandate?: LeadMandate | null
-    readonly runningBeside?: Turn | null
+    readonly leftOut?: Turn | null
     readonly failedSetup?: FailedSetup | null
   },
 ) => {
@@ -508,7 +508,7 @@ export const prompt = (
           ...toDos.map(entry),
         ]),
     mandate === null ? null : mandateBlock(mandate),
-    runningBeside === null ? null : runningTurnBlock(runningBeside),
+    leftOut === null ? null : leftOutBlock(leftOut),
     failedSetup === null ? null : setupBlock(failedSetup),
   ]
 

@@ -374,6 +374,7 @@ export class Transcripts extends Context.Service<
       turns?: number,
       before?: string,
     ) => Effect.Effect<Transcript, ThreadError>
+    readonly startedTurn: (threadId: string, turnId: string) => Effect.Effect<Turn, ThreadError>
     readonly loadEarlier: (threadId: string, before: string) => Effect.Effect<void, ThreadError>
     readonly advance: (
       threadId: string,
@@ -1284,6 +1285,11 @@ export class Transcripts extends Context.Service<
           ),
         ).pipe(Effect.map((written) => written?.change ?? null))
 
+      const pagedTurns = sql`
+        SELECT rowid AS position, id, message, images, context, feedback, sent_at AS sentAt, ended
+        FROM thread_turn
+      `
+
       const turnsBefore = Effect.fnUntraced(function* (
         threadId: string,
         limit: number,
@@ -1291,8 +1297,7 @@ export class Transcripts extends Context.Service<
       ) {
         const latestFirst = yield* decodePagedTurns(
           yield* sql`
-            SELECT rowid AS position, id, message, images, context, feedback, sent_at AS sentAt, ended
-            FROM thread_turn
+            ${pagedTurns}
             WHERE ${sql.and([
               sql`thread_id = ${threadId}`,
               ...(before === undefined
@@ -1323,7 +1328,7 @@ export class Transcripts extends Context.Service<
 
       const pageOf = Effect.fnUntraced(function* (
         threadId: string,
-        turns: Effect.Success<ReturnType<typeof turnsBefore>>,
+        turns: Readonly<Effect.Success<ReturnType<typeof turnsBefore>>>,
       ) {
         const first = turns[0]
 
@@ -1363,6 +1368,16 @@ export class Transcripts extends Context.Service<
           earlierTurns: earlier?.count ?? 0,
         }
       })
+
+      const turnWithId = (threadId: string, turnId: string) =>
+        withThread(
+          threadId,
+          sql`${pagedTurns} WHERE thread_id = ${threadId} AND id = ${turnId}`.pipe(
+            Effect.flatMap(decodePagedTurns),
+            Effect.flatMap((rows) => pageOf(threadId, rows)),
+            Effect.map(({ turns }) => turns),
+          ),
+        ).pipe(stored("read a Turn"))
 
       const savedSetup = (threadId: string) =>
         sql`
@@ -1504,6 +1519,21 @@ export class Transcripts extends Context.Service<
           ),
         read: (threadId, turns, before) =>
           stored("read a transcript")(withThread(threadId, snapshot(threadId, turns, before))),
+        startedTurn: (threadId, turnId) =>
+          Stream.unwrap(
+            Effect.map(PubSub.subscribe(published), (live) =>
+              Stream.fromSubscription(live).pipe(
+                Stream.filter(
+                  ({ threadId: changed, update }) =>
+                    changed === threadId &&
+                    Predicate.isTagged(update, "TurnStarted") &&
+                    update.turnId === turnId,
+                ),
+                Stream.mapEffect(() => turnWithId(threadId, turnId)),
+                (later) => Stream.concat(Stream.fromEffect(turnWithId(threadId, turnId)), later),
+              ),
+            ),
+          ).pipe(Stream.flattenIterable, Stream.runHead, Effect.map(Option.getOrThrow)),
         loadEarlier: (threadId, before) =>
           stored("read earlier Turns")(
             withThread(

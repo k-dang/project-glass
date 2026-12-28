@@ -12,6 +12,7 @@ import {
   threadsFixture,
   threadsWithGit,
 } from "../test/threadsFixture"
+import { REFUSED_MESSAGE } from "../test/scriptedAdapter"
 import { until } from "../test/until"
 
 const threadsWhen = (f: Fixture, arrived: (threads: ReadonlyArray<Thread>) => boolean) =>
@@ -95,6 +96,34 @@ it.live("tells a side chat, once, what the Thread's running Turn has done so far
 
     yield* f.release("second")
     yield* f.transcript(thread.id, settled(2))
+  }),
+)
+
+it.live("tells a side chat which Turn its copy left out once its agent takes a message", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.start()
+    yield* f.transcript(thread.id, settled(1))
+    yield* f.send(thread.id, "hold:second")
+    yield* f.transcript(thread.id, holding)
+
+    const side = yield* f.client.OpenSideChat({ threadId: thread.id })
+    yield* f.send(side.id, REFUSED_MESSAGE)
+    const [refused] = yield* f.transcript(side.id, settled(1))
+    assert.equal(refused?.ended?.ending._tag, "Failed")
+
+    yield* f.release("second")
+    yield* f.transcript(thread.id, settled(2))
+    yield* f.send(thread.id, "And a third")
+    yield* f.transcript(thread.id, settled(3))
+
+    yield* f.send(side.id, "What was it doing?")
+    const [, taken] = yield* f.transcript(side.id, settled(2))
+    assert.include(JSON.stringify(taken?.parts), "It was asked: hold:second")
+
+    yield* f.send(side.id, "And now?")
+    const [, , last] = yield* f.transcript(side.id, settled(3))
+    assert.notInclude(JSON.stringify(last?.parts), "<glass_running_turn>")
   }),
 )
 
