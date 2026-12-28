@@ -1,6 +1,6 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import { defaultHarnessSettings } from "@glass/contracts"
+import { AgentModels, defaultHarnessSettings } from "@glass/contracts"
 import { Config, Effect, Layer } from "effect"
 import { writeFileSync } from "node:fs"
 import { Changes } from "../src/Changes"
@@ -17,7 +17,20 @@ const harnesses = Config.String("GLASS_SCRIPTED_GATES").pipe(
   Effect.map((gates) => {
     const adapter = scriptedAdapter(gates)
 
-    return { "claude-code": adapter, pi: adapter, codex: adapter }
+    const claudeCode = {
+      ...adapter,
+      models: adapter.models.pipe(
+        Effect.map(
+          ({ models }) =>
+            new AgentModels({
+              defaultModel: { id: "default", name: "Scripted default", efforts: ["high"] },
+              models,
+            }),
+        ),
+      ),
+    }
+
+    return { "claude-code": claudeCode, pi: adapter, codex: adapter }
   }),
 )
 

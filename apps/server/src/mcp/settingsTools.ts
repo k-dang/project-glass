@@ -120,8 +120,11 @@ export const SettingsToolHandlers = SettingsTools.toLayer(
       feature: EngineFeature,
       engine: EngineSettings,
     ) {
-      yield* checkOffered(yield* threads.models(engine.harness, localPlace), engine)
-      yield* settings.update((saved) => withEngineSettings(saved, feature, engine))
+      const models = yield* threads.models(engine.harness, localPlace)
+      yield* checkOffered(models, engine)
+      const listed = models.models.some(({ id }) => id === engine.model)
+      const chosen = { ...engine, model: listed ? engine.model : null }
+      yield* settings.update((saved) => withEngineSettings(saved, feature, chosen))
     })
 
     const make = (change: typeof SettingChange.Type) =>

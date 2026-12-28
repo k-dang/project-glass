@@ -8,7 +8,10 @@ export function autosaveSetting<A>(
   write: (value: A) => Effect.Effect<A, BackendError, Backend>,
   normalize: (value: A) => A,
 ) {
-  const saved = savedSetting(read).pipe(Atom.keepAlive)
+  const saved = Atom.writable(savedSetting(read).read, (ctx, value: A) =>
+    ctx.setSelf(AsyncResult.success(value)),
+  ).pipe(Atom.keepAlive)
+
   const draft = Atom.make<A | null>(null).pipe(Atom.keepAlive)
   const pending = Atom.make<A | null>(null).pipe(Atom.keepAlive)
 
@@ -27,7 +30,9 @@ export function autosaveSetting<A>(
 
           const shown = yield* readAgain(get, saved)
 
-          if (Exit.isSuccess(shown) && Equal.equals(get(draft), next)) get.set(draft, null)
+          if (Exit.isFailure(shown)) get.set(saved, result.value)
+
+          if (Equal.equals(get(draft), next)) get.set(draft, null)
         }
 
         return undefined

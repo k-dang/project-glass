@@ -174,6 +174,41 @@ it("keeps the field when reading its setting again fails", async () => {
   expect(box).toHaveProperty("value", "Look only at naming.")
 })
 
+it("follows later changes after reading a saved prompt back fails", async () => {
+  const settings = await Effect.runPromise(SubscriptionRef.make(0))
+  let stored = "Look only at naming."
+  let failing = false
+
+  const { user } = mount({
+    WatchSettingsChanges: () => SubscriptionRef.changes(settings).pipe(Stream.as(undefined)),
+    GetReviewPrompt: () =>
+      Effect.suspend(() =>
+        failing
+          ? Effect.fail(new SettingsError({ message: "Couldn't read settings." }))
+          : Effect.succeed(stored),
+      ),
+    SetReviewPrompt: ({ prompt }) =>
+      Effect.sync(() => {
+        stored = prompt
+        failing = true
+
+        return prompt
+      }),
+  })
+
+  const box = await screen.findByRole("textbox", { name: "Review prompt" })
+  await user.type(box, " And tests.")
+  await user.click(screen.getByRole("heading", { name: "Agent reviews" }))
+  await waitFor(() => expect(failing).toBe(true))
+  await settled(box)
+  expect(box).toHaveProperty("value", "Look only at naming. And tests.")
+
+  stored = "Changed by the Global chat."
+  failing = false
+  await Effect.runPromise(SubscriptionRef.set(settings, 1))
+  await waitFor(() => expect(box).toHaveProperty("value", stored))
+})
+
 it("keeps a visible harness chosen while the previous model saves", async () => {
   const saves: Array<EngineSettingsSave> = []
   const { user } = mount({ SetEngineSettings: hold(saves) })

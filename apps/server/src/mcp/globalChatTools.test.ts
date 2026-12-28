@@ -60,6 +60,12 @@ const other = new FollowedRepository({ owner: "octo-org", repo: "other" })
 
 const unfollowing = Schema.encodeSync(UnfollowRepository)
 
+const claudeDefault = (model: string | null) =>
+  EngineChange.make({
+    feature: "agentReviews",
+    engine: { harness: "claude-code", model, effort: "high" },
+  })
+
 const engine = (model: string) =>
   EngineChange.make({ feature: "tours", engine: { harness: "pi", model, effort: null } })
 
@@ -136,12 +142,13 @@ describe("The Global chat's own tools", () => {
       yield* change(FollowRepository.make({ repository: "Octo-Org/Glass" }))
       yield* change(unfollowing(UnfollowRepository.make({ repository: other })))
       yield* change(engine("scripted"))
+      yield* change(claudeDefault("default"))
       yield* change(QueueWorkChange.make({ feature: "agentReviews", enabled: true }))
       const last = yield* change(ReviewPromptChange.make({ prompt: "Look only at naming." }))
 
       const settings = {
         tours: { engine: { harness: "pi", model: "scripted", effort: null }, queueWork: false },
-        agentReviews: { engine: { harness: "pi", model: null, effort: null }, queueWork: true },
+        agentReviews: { engine: claudeDefault(null).engine, queueWork: true },
         reviewPrompt: "Look only at naming.",
         followedRepositories: [{ owner: "octo-org", repo: "glass" }],
       }
