@@ -146,3 +146,25 @@ it("keeps a half-typed answer when the Lead rewords its Issue", async () => {
   await dock.findByRole("button", { name: /Say hello in French/ })
   expect(dock.getByRole("textbox", { name: "Your answer" })).toHaveProperty("value", "Coucou")
 })
+
+it("sends what the user typed along with the choice they click", async () => {
+  const messages: string[] = []
+
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        seedThreads([lead]),
+        seedIssues([decision(1, "Greet in French", ["Bonjour", "Salut"])]),
+      ]),
+      handlers: {
+        AnswerIssue: ({ message }) => Effect.sync(() => void messages.push(message)),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  await user.type(await dock.findByRole("textbox"), "Only before noon")
+  await user.click(dock.getByRole("button", { name: "Bonjour" }))
+  await waitFor(() => expect(messages).toEqual(["For Issue 1, I choose Bonjour\nOnly before noon"]))
+})

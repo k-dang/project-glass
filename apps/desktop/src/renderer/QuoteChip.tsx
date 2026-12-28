@@ -9,13 +9,13 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { quoteLabel } from "./MentionChip"
 import { QuoteComment } from "./QuoteComment"
-import { soughtQuoteAtom } from "./quoteSource"
+import { Sought, soughtAtom } from "./sought"
 import { ThreadAtomsContext } from "./thread"
 
 export function QuoteChip(props: { quote: Quote; className?: string; children?: ReactNode }) {
   const { quote } = props
   const here = use(ThreadAtomsContext)?.composerKey === quote.threadId
-  const seek = useAtomSet(soughtQuoteAtom(quote.threadId))
+  const seek = useAtomSet(soughtAtom(quote.threadId))
 
   return (
     <span
@@ -36,7 +36,7 @@ export function QuoteChip(props: { quote: Quote; className?: string; children?: 
               className="inline-flex min-w-0 items-baseline gap-1 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
               onClick={(event) => {
                 if (here) event.preventDefault()
-                seek({ ...quote })
+                seek(Sought.Quote({ quote }))
               }}
             />
           }

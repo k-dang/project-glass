@@ -46,12 +46,18 @@ export const PlanFigure = Schema.Struct({
 
 export type PlanFigure = typeof PlanFigure.Type
 
+export const PlanLevel = Schema.Literals(["Low", "Medium", "High"])
+
+export type PlanLevel = typeof PlanLevel.Type
+
 export const PlanTradeoff = Schema.Struct({
   quality: Label.check(Schema.isMaxLength(30)).annotate({
-    description: 'A quality the options differ in, such as "Survives a restart".',
+    description:
+      'A quality the options differ in, worded so that High is always better, such as "Survives a restart".',
   }),
-  score: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 })).annotate({
-    description: "How well the option does on it, from 1 to 5.",
+  level: PlanLevel.annotate({ description: "How well the option does on it." }),
+  because: Label.annotate({
+    description: 'Why, in a few words, such as "a restart loses retries".',
   }),
 })
 
@@ -60,21 +66,73 @@ export type PlanTradeoff = typeof PlanTradeoff.Type
 export const PlanOption = Schema.Struct({
   label: Label.annotate({
     description:
-      'The option in a few words, such as "Retry from a queue". The user replies with it.',
+      'The option in a few words, such as "Retry from a queue". The user\'s answer names it.',
   }),
-  why: OneLine.annotate({ description: "What choosing it means, in one sentence." }),
+  why: Schema.optionalKey(OneLine).annotate({
+    description:
+      "What choosing it means, in one sentence. Omit when the label or the tradeoffs already say it.",
+  }),
   recommended: Schema.optionalKey(Schema.Literal(true)).annotate({
     description: "Mark the one option you recommend.",
+  }),
+  current: Schema.optionalKey(Schema.Literal(true)).annotate({
+    description: "Mark the option that keeps things as they are today, if one does.",
   }),
   tradeoffs: Schema.optionalKey(
     Schema.Array(PlanTradeoff).check(Schema.isMinLength(1), Schema.isMaxLength(4)).annotate({
       description:
-        "Scores for the qualities the options trade off, the same qualities in the same order on every option. Omit on all options when they don't trade off qualities.",
+        "How the option does on the qualities the options trade off, the same qualities in the same order on every option of the question. Glass lines them up in a table. Give them for the question that matters most, and omit them on all options of a small one.",
     }),
   ),
 })
 
 export type PlanOption = typeof PlanOption.Type
+
+const qualitiesOf = (option: PlanOption) =>
+  (option.tradeoffs ?? []).map(({ quality }) => quality).join("\n")
+
+const allDiffer = (names: ReadonlyArray<string>) =>
+  new Set(names.map((name) => name.toLowerCase())).size === names.length
+
+const consistentOptions = Schema.makeFilter(
+  ({ options }: { readonly options: ReadonlyArray<PlanOption> }) => {
+    if (options.filter((option) => option.recommended).length !== 1)
+      return "Mark exactly one option of each question as recommended"
+
+    if (options.filter((option) => option.current).length > 1)
+      return "Mark at most one option of each question as current"
+
+    if (!allDiffer(options.map(({ label }) => label)))
+      return "Give each option of a question a different label"
+
+    const [first] = options
+
+    if (first !== undefined && options.some((option) => qualitiesOf(option) !== qualitiesOf(first)))
+      return "Rate the same qualities in the same order on every option of a question, or none"
+
+    return true
+  },
+)
+
+export const PlanQuestion = Schema.Struct({
+  ask: OneLine.annotate({
+    description: 'The question, such as "What happens to a webhook that keeps failing?".',
+  }),
+  lean: OneLine.annotate({
+    description:
+      'What you recommend and why, in one sentence, such as "I\'d drop it after a day, because a late webhook helps nobody."',
+  }),
+  options: Schema.Array(PlanOption).check(Schema.isMinLength(2), Schema.isMaxLength(4)).annotate({
+    description:
+      "Only options the user would seriously consider: each gains something the others don't and gives something up.",
+  }),
+  skippable: Schema.optionalKey(Schema.Literal(true)).annotate({
+    description:
+      "Mark a small question the user may leave unanswered. Your recommended option then goes in the answer as the default.",
+  }),
+}).check(consistentOptions)
+
+export type PlanQuestion = typeof PlanQuestion.Type
 
 export const PlanDetail = Schema.Struct({
   title: OneLine.annotate({
@@ -85,21 +143,12 @@ export const PlanDetail = Schema.Struct({
 
 export type PlanDetail = typeof PlanDetail.Type
 
-const qualitiesOf = (option: PlanOption) =>
-  (option.tradeoffs ?? []).map(({ quality }) => quality).join("\n")
+const consistentQuestions = Schema.makeFilter(
+  ({ questions }: { readonly questions: ReadonlyArray<PlanQuestion> }) => {
+    if (!allDiffer(questions.map(({ ask }) => ask))) return "Ask each question once"
 
-const consistentPlan = Schema.makeFilter(
-  ({ options }: { readonly options: ReadonlyArray<PlanOption> }) => {
-    if (options.filter((option) => option.recommended).length !== 1)
-      return "Mark exactly one option as recommended"
-
-    if (new Set(options.map(({ label }) => label.toLowerCase())).size !== options.length)
-      return "Give each option a different label"
-
-    const [first] = options
-
-    if (first !== undefined && options.some((option) => qualitiesOf(option) !== qualitiesOf(first)))
-      return "Score the same qualities in the same order on every option, or none"
+    if (questions.every((question) => question.skippable))
+      return "Leave at least one question the user must answer, not skippable"
 
     return true
   },
@@ -115,14 +164,19 @@ export const IssuePlan = Schema.Struct({
       .check(Schema.isMaxLength(3))
       .annotate({ description: "Up to three small diagrams, one for each part worth seeing." }),
   ),
-  options: Schema.Array(PlanOption).check(Schema.isMinLength(2), Schema.isMaxLength(4)),
+  questions: Schema.Array(PlanQuestion)
+    .check(Schema.isMinLength(1), Schema.isMaxLength(4))
+    .annotate({
+      description:
+        "What the user must decide, the most important first. The user answers them all together.",
+    }),
   details: Schema.optionalKey(
     Schema.Array(PlanDetail).check(Schema.isMaxLength(4)).annotate({
       description:
-        "Folded sections for what the user may want to open: the steps, what you didn't decide, the files it touches.",
+        "Folded sections for what the user may want to open: the steps, the files it touches. Never fold something the user must decide.",
     }),
   ),
-}).check(consistentPlan)
+}).check(consistentQuestions)
 
 export type IssuePlan = typeof IssuePlan.Type
 
@@ -140,7 +194,7 @@ export const IssueNeedsYou = Schema.TaggedStruct("NeedsYou", {
   plan: Schema.optionalKey(
     IssuePlan.annotate({
       description:
-        "When the user must choose how work goes before it starts: the plan you recommend, its options and what to read. Leave out choices when you give a plan.",
+        "When the user must choose how work goes before it starts: the plan you recommend, the questions it leaves to them and what to read. Leave out choices when you give a plan.",
     }),
   ),
 })
