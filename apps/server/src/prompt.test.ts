@@ -110,7 +110,7 @@ const quote = (fields: Partial<Quote>) =>
   mentionLink({
     kind: "quote",
     threadId: "thread-1",
-    turnId: "turn-1",
+    rowTurnId: "turn-1",
     before: "",
     text: "Retries wait 2 s.",
     after: "",

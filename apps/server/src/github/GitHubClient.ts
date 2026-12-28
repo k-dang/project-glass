@@ -603,7 +603,6 @@ export class GitHubClient extends Context.Service<
       })
 
       const pullRequestContents = Effect.fnUntraced(function* (ref: PullRequestRef) {
-        // WARNING: Contents carry no Revision, so read one before and after them, not only after.
         const before = yield* pullRequestInput(ref, undefined)
 
         const [gitHubFiles, [reviewThreads, comments, reviews], viewedFiles] = yield* Effect.all(
@@ -621,7 +620,6 @@ export class GitHubClient extends Context.Service<
 
         return {
           revision: before.revision,
-          // WARNING: The details' time can postdate a comment this read missed, hiding it.
           updatedAt: before.updatedAt,
           files,
           viewedPaths: viewedFiles.flatMap((file) =>

@@ -2,8 +2,7 @@ import type { ToDo } from "./toDo"
 
 export interface Quote {
   readonly threadId: string
-  // WARNING: This is the id of any Turn in the transcript row that holds the reply, not always of the Turn that wrote it.
-  readonly turnId: string
+  readonly rowTurnId: string
   readonly before: string
   readonly text: string
   readonly after: string
@@ -34,8 +33,8 @@ const encodedSegment = (segment: string) =>
 export const fileMention = (path: string) =>
   `[${linkSafe(path, "File")}](glass://file/${path.split("/").map(encodedSegment).join("/")})`
 
-const quoteMention = ({ threadId, turnId, before, text, after, comment }: Quote) =>
-  `[Quote](glass://quote/${[threadId, turnId, before, text, after, comment].map(encodedSegment).join("/")})`
+const quoteMention = ({ threadId, rowTurnId, before, text, after, comment }: Quote) =>
+  `[Quote](glass://quote/${[threadId, rowTurnId, before, text, after, comment].map(encodedSegment).join("/")})`
 
 const decoded = (ref: string) => {
   try {
@@ -46,16 +45,16 @@ const decoded = (ref: string) => {
 }
 
 const quoteOf = (ref: string): Mentioned | undefined => {
-  const [threadId, turnId, before, text, after, comment] = ref.split("/").map(decoded)
+  const [threadId, rowTurnId, before, text, after, comment] = ref.split("/").map(decoded)
 
   return threadId === undefined ||
-    turnId === undefined ||
+    rowTurnId === undefined ||
     before === undefined ||
     !text ||
     after === undefined ||
     comment === undefined
     ? undefined
-    : { kind: "quote", threadId, turnId, before, text, after, comment }
+    : { kind: "quote", threadId, rowTurnId, before, text, after, comment }
 }
 
 const parsed = (kind: string, label: string, ref: string): Mentioned | undefined => {
@@ -119,7 +118,6 @@ export const plainMessage = (message: string) =>
     mentioned.kind === "quote" ? quoteInWords(mentioned) : pointedAt(mentioned),
   )
 
-// WARNING: Words taken out of a link can hold another link, so what still reads as one is broken up.
 export const withoutMentions = (message: string) =>
   plainMessage(message).replaceAll(ANY_MENTION_START, "] (glass://$1/")
 

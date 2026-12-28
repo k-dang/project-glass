@@ -1474,7 +1474,6 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         }
 
         failed.release()
-        // WARNING: Successful Turns never need the user, so detect an unexpected success in the transcript.
         const { turns } = yield* untilTurnsEnd(client, failed, 2)
 
         if (!Predicate.isTagged(turns.at(-1)?.ended?.ending, "Failed"))

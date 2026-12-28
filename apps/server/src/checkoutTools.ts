@@ -19,7 +19,6 @@ const Argument = Schema.String.check(
   Schema.makeFilter((text) => !/[\0\r\n]/.test(text) || "Expected one line of text"),
 )
 
-// WARNING: Git opens an absolute path, and a network one makes Windows sign in to that host.
 const Glob = Argument.check(
   Schema.makeFilter(
     (glob) =>

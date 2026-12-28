@@ -72,7 +72,7 @@ export const noComments = defineRule({
     },
     messages: {
       forbidden:
-        "Remove this comment; express meaning in code and rationale in the PR. Keep functional directives, single-line WARNING: comments for dangerous recurring footguns, or TSDoc on exported public API symbols.",
+        "Remove this comment; express meaning in code and rationale in the PR. Keep functional directives and TSDoc on exported public API symbols. Keep a single-line WARNING: comment only when a reasonable-looking edit would silently cause a security hole, data loss or a race, or break a platform workaround, and no name, type or test already prevents it.",
     },
   },
   create(context) {

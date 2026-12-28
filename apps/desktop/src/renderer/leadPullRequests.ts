@@ -47,7 +47,6 @@ export const openStatus = (
 
   if (checks === "running") return { ...checksLabels.running, label: "Checks running" }
 
-  // WARNING: Glass reads checks and conflicts together, so once conflicts are known, unavailable checks mean the PR has none.
   if (checks === "unavailable" && mergeConflict === null)
     return { ...checksLabels.unavailable, label: "Checks unavailable" }
 

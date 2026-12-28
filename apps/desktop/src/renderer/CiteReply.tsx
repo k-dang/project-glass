@@ -31,10 +31,10 @@ const offering = (offered: OfferedPassage, current: Citing | null): Citing =>
 
 const quoteOf = (
   threadId: string,
-  { turnId, text }: Passage,
+  { rowTurnId, text }: Passage,
   { before, after }: Source,
   comment: string,
-): Quote => ({ threadId, turnId, before, text, after, comment })
+): Quote => ({ threadId, rowTurnId, before, text, after, comment })
 
 export function CiteReply(props: {
   threadId: string

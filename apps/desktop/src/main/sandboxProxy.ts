@@ -173,7 +173,6 @@ export const startSandboxProxy = async (threadId: string, reach: SandboxReach) =
         try {
           outgoing.writeHead(response.statusCode ?? 502, answered)
         } catch {
-          // WARNING: Node reads some responses that writeHead refuses, such as one with status 099.
           fail()
 
           return

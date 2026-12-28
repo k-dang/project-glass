@@ -101,7 +101,6 @@ const Job = Context.Reference<UnitFields | undefined>("@glass/server/DiagnosticJ
 export const withUnit = (name: string, fields: UnitFields = {}) =>
   Effect.withSpan(name, { root: true, annotations: Context.make(Job, fields) })
 
-// WARNING: Never add a request's URL or headers here: both carry credentials, and request logging is off.
 const loggedAttributes = [
   "http.request.method",
   "http.route",

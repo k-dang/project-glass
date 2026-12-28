@@ -27,7 +27,6 @@ export const copyFlags = Effect.fnUntraced(
 
     const entries = parseSessionEntries(yield* fs.readFileString(original))
 
-    // WARNING: Read the mark after the entries, or a Turn that starts in between is copied as if it had finished.
     const runningTurnMark = yield* copy.runningTurnMark
     const finished = runningTurnMark === null ? entries : entriesBefore(entries, runningTurnMark)
 

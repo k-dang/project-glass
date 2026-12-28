@@ -29,7 +29,6 @@ const hostHoldsOutbox = (record: string) =>
     }
   }).pipe(Effect.match({ onSuccess: () => false, onFailure: outboxBusy }))
 
-// WARNING: Glass sends its token to the recorded port while this holds. A killed host loses its lock with its port, but one that ends by itself frees its port first, so it removes its record before that.
 export const hostHoldsPort = (fs: FileSystem.FileSystem, record: string, token: string) =>
   Effect.when(hostHoldsOutbox(record), recordNamesHost(fs, record, token)).pipe(
     Effect.map(Option.getOrElse(() => false)),

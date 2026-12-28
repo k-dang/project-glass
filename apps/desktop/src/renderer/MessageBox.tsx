@@ -271,7 +271,6 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
     if (blocked || (sent.message.trim() === "" && !props.allowEmpty)) return
 
     setComposed(() => nothingUnsent)
-    // WARNING: Clear the editor here too. A quote inserted and sent in one step leaves composed.message at "", so the effect that syncs the editor never runs.
     showMessage(editor, nothingUnsent.message)
 
     if (!(await deliver(sent, to))) setComposed((current) => putBack(sent, current))

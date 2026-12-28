@@ -7,6 +7,10 @@ A desktop work hub for reviewing GitHub pull requests and working with coding ag
 - **Decisions** are recorded in [`docs/adr/`](docs/adr/). Check there before changing a design. Edit an ADR in place only when the decision itself changes; new behavior doesn't belong in one. Follow the format in [`docs/README.md`](docs/README.md#writing-an-adr), even when a skill gives another.
 - **How the parts work** is drawn in [`docs/architecture.md`](docs/architecture.md). When you move a box or an arrow in one of its pictures, update it in the same PR.
 
+## Comments
+
+- Write a `// WARNING:` only when a reasonable-looking edit would silently cause a security hole, data loss or a race, or break a platform workaround, and no name, type or test already prevents it. Say what goes wrong. Otherwise leave the comment out: put the meaning in the code and the reason in the PR.
+
 ## Effect 4
 
 The repo uses Effect 4, whose APIs differ from the Effect 3 most examples show (`effect/rpc`, `effect/http`, `effect/process` subpaths; `Context.Service`). Read the installed source and its `AGENTS.md` and `ai-docs/` under `node_modules/.pnpm/effect@*/node_modules/effect/` as the truth.

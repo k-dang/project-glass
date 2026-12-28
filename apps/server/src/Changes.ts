@@ -226,7 +226,6 @@ export class Changes extends Context.Service<
         if (Option.isSome(mtime)) yield* fs.utimes(destination, mtime.value, mtime.value)
       })
 
-      // WARNING: An agent can name the ref, and git diff would take one such as --output=<file> as an option.
       const commitOf = (folder: string, ref: string, env: Record<string, string>) =>
         git.run(folder, ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], env)
 
@@ -276,7 +275,6 @@ export class Changes extends Context.Service<
               .split(/^(?=diff --git )/m)
               .filter((chunk) => chunk.startsWith("diff --git "))
 
-            // WARNING: git writes a type change (T), such as a file replaced by a symlink, as two sections: a delete and an add.
             const [used, patches] = Arr.mapAccum(files, 0, (at, { status }) => {
               const end = at + (status.startsWith("T") ? 2 : 1)
 
@@ -334,7 +332,6 @@ export class Changes extends Context.Service<
               visited,
             })),
             failed,
-            // WARNING: Interrupting Git on Windows can kill whichever process reused its ID.
             Effect.uninterruptible,
           ),
         useBranch: (folder, from, branch) =>

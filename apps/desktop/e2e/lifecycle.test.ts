@@ -157,7 +157,6 @@ test("keeps a Visualization's WebRTC off the network", async ({ app, window }) =
     "about:blank": `<iframe src="javascript:${encodeURIComponent(connect)}"></iframe>`,
   }
 
-  // WARNING: A nested frame never reports back: Chromium ends its process when it uses blocked WebRTC.
   const processEnded = () =>
     app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows().some(({ webContents }) =>

@@ -32,7 +32,6 @@ const forked = Effect.fnUntraced(function* (
     .request("thread/turns/list", { threadId, limit: 2 })
     .pipe(couldntOpen)
 
-  // WARNING: Read the mark after the list, or a Turn that starts in between is copied as if it had finished.
   const running = yield* runningTurnMark
   const finished = latest.find(({ id }) => id !== running)
 
@@ -47,7 +46,6 @@ const forked = Effect.fnUntraced(function* (
     })
     .pipe(couldntOpen)
 
-  // WARNING: A fork keeps the original's developer instructions and ignores new ones, so its own go in as an item.
   yield* server
     .request("thread/inject_items", {
       threadId: opened.thread.id,

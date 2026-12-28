@@ -142,7 +142,6 @@ const writeTree = async (window: Page, path: string) => {
   writeFileSync(path, steadyTree)
 }
 
-// WARNING: Shader surfaces animate on the GPU, so no two screenshots of them match.
 const shadersHidden = '[data-slot="shader-surface"] { visibility: hidden }'
 
 const capture = async (app: ElectronApplication, services: ChildProcess) => {

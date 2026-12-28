@@ -35,7 +35,6 @@ const HOST_COMMAND = `node ${HOST}/agent-host.mjs`
 
 const END_HOST = `pkill -fx '${HOST_COMMAND.replaceAll(".", "[.]")}'; flock -w 30 ${HOST}/host.lock true`
 
-// WARNING: Also the Box's init command, so the host comes back each time a request resumes a paused Box.
 const START_HOST = `cd ${WORK} && set -a && . ${HOST}/host.env && set +a && setsid nohup flock -n ${HOST}/host.lock ${HOST_COMMAND} >> ${HOST}/host.log 2>&1 < /dev/null &`
 
 const decode = (state: SandboxState) => {

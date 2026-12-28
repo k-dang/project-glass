@@ -73,7 +73,6 @@ export class Git extends Context.Service<
         return stdout
       })
 
-      // WARNING: An agent can write the config of a folder that Glass reads, and git runs the command core.fsmonitor names there.
       const userGit = (cwd: string, args: ReadonlyArray<string>, env: Record<string, string>) =>
         git(["-c", "core.fsmonitor=false", ...args], {
           cwd,
@@ -96,7 +95,6 @@ export class Git extends Context.Service<
 // WARNING: Glass recognizes only English errors from git, so run a command whose error it reads with these.
 export const englishErrors = { LC_ALL: "C" }
 
-// WARNING: In a partial clone, git fetches a missing object by running the upload-pack or SSH command that the folder's config names.
 export const withoutFetching = { GIT_NO_LAZY_FETCH: "1" }
 
 export const topLevelOf = (git: Git["Service"], path: string) =>
