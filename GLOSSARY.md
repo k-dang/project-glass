@@ -243,7 +243,8 @@ works. All but Waiting and Working also say how its last Turn ended and whether 
 Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
 Threads list folds Working Threads, those still starting, and Backgrounded ones into a Working
 section, but not a Backgrounded one with an unseen Failed, Cut off or Interrupted ending; Leads and
-the Threads they started stay under Leads. An Issue has a standing of its own.
+the Threads they started stay under Leads, and grouped Threads in their Thread group. An Issue has a
+standing of its own.
 _Avoid_: Status, state, activity
 
 **Settled**:
@@ -256,6 +257,14 @@ Subscription ends at its next Event, telling the Thread only that news. A Lead i
 Glass lists it apart from the Threads still going, and it stops being Settled when the user writes
 to it again or brings it back.
 _Avoid_: Archived, done, finished, closed
+
+**Thread group**:
+Threads the user sees under one heading in the Threads list. When a Thread's agent starts another
+Thread, both join a group named after the starter, and the user can rename the group, ungroup it, or
+move Threads in and out. The heading isn't a Thread. Working Threads stay in their group, and the
+group moves to Settled once all its Threads are Settled. Leads and the Threads they started are never
+in one.
+_Avoid_: Folder, family, stack
 
 **Global chat**:
 The one chat the user has with Glass itself, opened over any Area, which works through

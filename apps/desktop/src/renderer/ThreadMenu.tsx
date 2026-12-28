@@ -1,6 +1,6 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { Thread } from "@glass/contracts"
-import { Copy, Pencil, Trash2 } from "lucide-react"
+import { Copy, FolderPlus, FolderMinus, Pencil, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import {
   type ComponentProps,
@@ -16,7 +16,8 @@ import { Menu, MenuContent, MenuContextTrigger, MenuItem } from "@/components/ui
 import { copyText } from "./clipboard"
 import { settledRemovalAtom } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
-import { renameThread, renamingThreadAtom } from "./threadsArea"
+import { threadGroupDialogAtom } from "./ThreadGroupDialog"
+import { renameThread, renamingThreadAtom, setThreadGroup } from "./threadsArea"
 
 export const useIsRenaming = (threadId: string) =>
   useAtomValue(renamingThreadAtom, (renaming) => renaming === threadId)
@@ -24,9 +25,12 @@ export const useIsRenaming = (threadId: string) =>
 interface MenuTarget {
   readonly thread: Thread
   readonly settled: ReadonlyArray<Thread> | null
+  readonly groups: boolean
 }
 
 export function ThreadMenu(props: { children: ReactNode }) {
+  const registry = useContext(RegistryContext)
+  const askGroup = useAtomSet(threadGroupDialogAtom)
   const setRenaming = useAtomSet(renamingThreadAtom)
   const [removal, setRemoval] = useAtom(settledRemovalAtom)
 
@@ -37,7 +41,7 @@ export function ThreadMenu(props: { children: ReactNode }) {
         {({ payload }) => {
           if (payload === undefined) return null
 
-          const { thread, settled } = payload
+          const { thread, settled, groups } = payload
           const several = settled !== null && settled.length > 1
 
           return (
@@ -56,6 +60,21 @@ export function ThreadMenu(props: { children: ReactNode }) {
                     Copy Thread ID
                   </MenuItem>
                 </>
+              )}
+              {groups && (
+                <MenuItem value="add-to-group" onSelect={() => askGroup({ add: thread })}>
+                  <FolderPlus aria-hidden className="size-4" />
+                  {thread.group === null ? "Add to group…" : "Move to another group…"}
+                </MenuItem>
+              )}
+              {groups && thread.group !== null && (
+                <MenuItem
+                  value="leave-group"
+                  onSelect={() => void setThreadGroup(registry, [thread], null)}
+                >
+                  <FolderMinus aria-hidden className="size-4" />
+                  Remove from group
+                </MenuItem>
               )}
               {settled !== null && (
                 <MenuItem
@@ -79,16 +98,18 @@ export function ThreadMenu(props: { children: ReactNode }) {
 export function ThreadMenuTrigger({
   thread,
   settled = null,
+  groups = false,
   ...props
 }: {
   thread: Thread
   settled?: ReadonlyArray<Thread> | null
+  groups?: boolean
   render: NonNullable<ComponentProps<typeof MenuContextTrigger>["render"]>
   children: ReactNode
 }) {
   return (
     <MenuContextTrigger
-      payload={{ thread, settled } satisfies MenuTarget}
+      payload={{ thread, settled, groups } satisfies MenuTarget}
       disabled={useIsRenaming(thread.id)}
       {...props}
     />

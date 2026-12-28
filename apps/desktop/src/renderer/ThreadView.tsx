@@ -30,7 +30,7 @@ import { highlightCount, HighlightsPane, useHighlights } from "./HighlightsPane"
 import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
 import { LeadPane } from "./LeadPane"
-import { isLead, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
+import { isLead, LeadTitle, StartedByLink, useOpenIssue } from "./Leads"
 import { IssueLinks } from "./glassLinks"
 import { currentPullRequest, PullRequestPanes, useThreadPullRequests } from "./ThreadPullRequest"
 import { leadPaneWidthAtom, SidePanelLayout, SidePanelMain, threadPaneWidthAtom } from "./SidePanel"
@@ -136,10 +136,7 @@ export function ThreadViews(props: { threadId: string | null }) {
           ? []
           : [
               <KeptView key={id} shown={id === threadId}>
-                <OpenThread
-                  thread={thread}
-                  startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
-                />
+                <OpenThread thread={thread} startedBy={starter} />
               </KeptView>,
             ]
       })}
@@ -149,7 +146,7 @@ export function ThreadViews(props: { threadId: string | null }) {
 
 const OpenThread = memo(function OpenThread(props: {
   thread: Thread
-  startedBy: LeadThread | undefined
+  startedBy: Thread | undefined
 }) {
   const { thread, startedBy } = props
   const background = use(InBackground)
@@ -451,7 +448,9 @@ const OpenThread = memo(function OpenThread(props: {
                 <h1 className="truncate font-medium">
                   <ThreadName name={thread.name} />
                 </h1>
-                {startedBy !== undefined && <StartedByLead lead={startedBy} issue={thread.issue} />}
+                {startedBy !== undefined && (
+                  <StartedByLink starter={startedBy} issue={thread.issue} />
+                )}
               </>
             )
           }

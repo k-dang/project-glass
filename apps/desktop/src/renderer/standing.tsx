@@ -85,6 +85,19 @@ export const markerOf = (standing: ThreadStanding): StatusLabel | null => {
   return unseen === null ? null : turnEndingLooks[unseen.ending._tag]
 }
 
+const urgencies: ReadonlyMap<StatusLabel, number> = new Map([
+  [waitingLook, 0],
+  [workingLook, 2],
+  [turnEndingLooks.Done, 3],
+])
+
+const urgencyOf = (look: StatusLabel) => urgencies.get(look) ?? 1
+
+export const mostUrgent = (looks: ReadonlyArray<StatusLabel | null>): StatusLabel | null =>
+  looks
+    .filter((look) => look !== null)
+    .toSorted((one, other) => urgencyOf(one) - urgencyOf(other))[0] ?? null
+
 export const activeLookOf = (standing: ThreadStanding): StatusLabel | null => {
   const ended = endedOf(standing)
   const look = markerOf(standing) ?? (ended && turnEndingLooks[ended.ending._tag])

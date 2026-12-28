@@ -13,12 +13,14 @@ import {
   TurnCutOff,
   TurnStopped,
 } from "@glass/contracts"
-import { DateTime, Effect } from "effect"
+import { DateTime, Deferred, Effect, Option } from "effect"
 import { TestClock } from "effect/testing"
 import { withWatchedClock } from "../test/deadlines"
 import { HOST_START_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
+import type { ThreadNameAnswer } from "./ThreadNames"
 import { newThread, sendTo, threadServicesFixture } from "../test/threadServicesFixture"
 import { eventually } from "../test/eventually"
+import { until } from "../test/until"
 import { overBudget } from "./agentHost/turnPhase"
 
 type Fixture = Effect.Success<typeof threadServicesFixture>
@@ -352,4 +354,39 @@ it.live("reads To-do and quote links in an agent's message as plain text, howeve
       [false],
     )
   }),
+)
+
+it.live(
+  "groups a Thread with the one that started it, under the name the starter ends up with",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      const named = yield* Deferred.make<Option.Option<ThreadNameAnswer>>()
+      yield* f.suggestName(Deferred.await(named))
+
+      const starter = yield* f.create()
+      const alone = yield* f.create()
+      const task = newThread("Check the tests")
+      const first = yield* f.threads.createFrom({ threadId: starter.id }, task, null)
+      const second = yield* f.threads.createFrom({ threadId: starter.id }, task, null)
+
+      assert.isNotNull(first.group)
+      assert.deepStrictEqual(second.group, first.group)
+
+      yield* Deferred.succeed(
+        named,
+        Option.some({ title: "Fix the greeting", branch: "fix/greeting" }),
+      )
+
+      const listed = yield* until(
+        f.threads.watch(),
+        (threads) => threads.some(({ group }) => group?.name === "Fix the greeting"),
+        "the group to take the starter's name",
+      )
+
+      const groupId = (id: string) => listed.find((thread) => thread.id === id)?.group?.id
+
+      assert.equal(groupId(starter.id), first.group?.id)
+      assert.isUndefined(groupId(alone.id))
+    }),
 )

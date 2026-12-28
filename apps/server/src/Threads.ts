@@ -6,6 +6,7 @@ import {
   answerRequest,
   type QuestionReply,
   Thread,
+  type ThreadGroup,
   ThreadBusy,
   type AgentHarness,
   ThreadError,
@@ -108,6 +109,7 @@ import {
 } from "./threadBranchNaming"
 import {
   branchesHeldBesides,
+  canShareGroup,
   threadWith,
   decodeStored,
   repositoryColumns,
@@ -423,6 +425,11 @@ export class Threads extends Context.Service<
       threadId: string,
       name: string,
     ) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly setGroup: (
+      threadIds: ReadonlyArray<string>,
+      group: ThreadGroup | null,
+    ) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly renameGroup: (group: ThreadGroup) => Effect.Effect<void, ThreadError>
     readonly changeLead: (
       threadId: string,
       lead: Lead,
@@ -561,7 +568,8 @@ export class Threads extends Context.Service<
           t.base_branch AS baseBranch, t.branch, t.harness, t.model, t.effort,
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
-          t.started_by AS startedBy, t.issue, t.branch_naming AS branchNaming,
+          t.started_by AS startedBy, t.issue, t.group_id AS groupId,
+          t.group_name AS groupName, t.branch_naming AS branchNaming,
           t.side_chat_of AS sideChatOf,
           EXISTS (SELECT 1 FROM thread_turn WHERE thread_id = t.id) AS used,
           l.mark AS leadMark, t.removing, t.head, t.changed,
@@ -686,21 +694,110 @@ export class Threads extends Context.Service<
       const hostingOf = (row: PlacedThread): ThreadHosting =>
         row.forReview ? review.hosting : placementFor(row.thread.place)
 
+      const applyGroup = (matches: (thread: Thread) => boolean, group: ThreadGroup | null) =>
+        Effect.gen(function* () {
+          yield* threadRowsLock.held
+
+          yield* SubscriptionRef.update(rows, (current) =>
+            current.map((row) =>
+              matches(row.thread) ? { ...row, thread: threadWith(row.thread, { group }) } : row,
+            ),
+          )
+        })
+
+      const saveGroupName = ({ id, name }: ThreadGroup) =>
+        sql`UPDATE thread SET group_name = ${name} WHERE group_id = ${id}`.pipe(
+          stored("save a Thread group"),
+        )
+
+      const applyGroupName = (group: ThreadGroup) =>
+        applyGroup((thread) => thread.group?.id === group.id, group)
+
+      const saveGroup = (threadIds: ReadonlyArray<string>, group: ThreadGroup | null) =>
+        sql`
+          UPDATE thread SET group_id = ${group?.id ?? null}, group_name = ${group?.name ?? null}
+          WHERE id IN ${sql.in(threadIds)}
+        `.pipe(stored("save a Thread group"))
+
+      const renameGroup = Effect.fn("Threads.renameGroup")((group: ThreadGroup) =>
+        threadRowsLock.step({
+          check: Effect.void,
+          save: () => saveGroupName(group),
+          apply: () => applyGroupName(group),
+        }),
+      )
+
+      const setGroup = Effect.fn("Threads.setGroup")(
+        (threadIds: ReadonlyArray<string>, group: ThreadGroup | null) =>
+          threadRowsLock.step({
+            check: Effect.gen(function* () {
+              const found = yield* Effect.forEach(threadIds, find, { concurrency: 1 })
+              const current = yield* SubscriptionRef.get(rows)
+
+              if (group !== null && !found.every(({ thread }) => canShareGroup(thread, current)))
+                yield* new ThreadError({
+                  message: "A Lead and the Threads it started stay under Leads.",
+                })
+            }),
+            save: () => saveGroup(threadIds, group),
+            apply: () => applyGroup(({ id }) => threadIds.includes(id), group),
+          }),
+      )
+
+      const joinStarter = Effect.fn("Threads.joinStarter")((starterId: string, threadId: string) =>
+        threadRowsLock.step({
+          check: find(starterId).pipe(
+            Effect.flatMap(({ thread }) =>
+              SubscriptionRef.get(rows).pipe(
+                Effect.map((current) =>
+                  canShareGroup(thread, current)
+                    ? (thread.group ?? { id: newId("group"), name: thread.name })
+                    : null,
+                ),
+              ),
+            ),
+          ),
+          save: (group) => (group === null ? Effect.void : saveGroup([starterId, threadId], group)),
+          apply: (group) =>
+            group === null
+              ? Effect.succeed(group)
+              : applyGroup(({ id }) => id === starterId || id === threadId, group).pipe(
+                  Effect.as(group),
+                ),
+        }),
+      )
+
       const saveNaming = (threadId: string, next: (naming: BranchNaming) => NamingStep) =>
         threadRowsLock.step({
           check: find(threadId).pipe(
-            Effect.map((found) => ({ found, ...next(found.branchNaming) })),
+            Effect.map((found) => {
+              const { naming, change } = next(found.branchNaming)
+              const { name, group } = found.thread
+
+              const namesGroup =
+                group?.name === name &&
+                change.name !== undefined &&
+                Predicate.isTagged(found.branchNaming, "Naming")
+
+              return {
+                found,
+                naming,
+                change,
+                group: namesGroup ? { id: group.id, name: change.name } : null,
+              }
+            }),
           ),
-          save: ({ naming, change }) =>
+          save: ({ naming, change, group }) =>
             sql`UPDATE thread SET ${sql.update({ ...change, branch_naming: encodeBranchNaming(naming) })} WHERE id = ${threadId}`.pipe(
               stored("save a Thread's name and branch"),
+              Effect.andThen(group === null ? Effect.void : saveGroupName(group)),
             ),
-          apply: ({ found, naming, change }) =>
+          apply: ({ found, naming, change, group }) =>
             replaceRow({
               ...found,
               thread: threadWith(found.thread, change),
               branchNaming: naming,
-            }),
+            }).pipe(Effect.andThen(group === null ? Effect.void : applyGroupName(group))),
         })
 
       const advanceNaming = (threadId: string, event: NamingEvent) =>
@@ -1021,6 +1118,8 @@ export class Threads extends Context.Service<
             kept_going_at: DateTime.formatIso(thread.createdAt),
             started_by: thread.startedBy,
             issue: thread.issue,
+            group_id: thread.group?.id ?? null,
+            group_name: thread.group?.name ?? null,
             side_chat_of: thread.sideChat?.of ?? null,
             branch_naming: encodeBranchNaming(purposed.naming),
             ...purposed.columns,
@@ -1255,13 +1354,23 @@ export class Threads extends Context.Service<
 
         const first = writtenByAgent(input, context)
 
-        return yield* createWith(input, permissionMode, {
+        const created = yield* createWith(input, permissionMode, {
           first,
           lead: null,
           startedBy: parent?.id ?? null,
           issue: forIssue,
           about: first.message,
         })
+
+        if (parent === null) return created
+
+        const group = yield* joinStarter(parent.id, created.id).pipe(
+          Effect.catch((cause) =>
+            warn("Couldn't group a started Thread", cause).pipe(Effect.as(null)),
+          ),
+        )
+
+        return threadWith(created, { group })
       })
 
       const openSideChat = Effect.fn("Threads.openSideChat")((threadId: string) =>
@@ -1308,6 +1417,7 @@ export class Threads extends Context.Service<
                   lead: null,
                   startedBy: null,
                   issue: null,
+                  group: null,
                   sideChat: { of: threadId, used: false },
                 }),
                 folder,
@@ -2028,6 +2138,8 @@ export class Threads extends Context.Service<
         leadOf,
         changeLead,
         rename,
+        setGroup,
+        renameGroup,
         createForReview,
         reviewThreads: SubscriptionRef.get(rows).pipe(
           Effect.map((current) =>

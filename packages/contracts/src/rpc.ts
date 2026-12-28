@@ -14,6 +14,7 @@ import { RendererEvent } from "./diagnostics"
 import { AgentHarness, HarnessSettings, PermissionMode } from "./harness"
 import {
   Thread,
+  ThreadGroup,
   ListedStanding,
   ThreadsChange,
   ThreadBusy,
@@ -440,6 +441,14 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("RenameThread", {
     payload: { threadId: Schema.String, name: MessageText },
     error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
+  Rpc.make("SetThreadGroup", {
+    payload: { threadIds: Schema.Array(Schema.String), group: Schema.NullOr(ThreadGroup) },
+    error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
+  Rpc.make("RenameThreadGroup", {
+    payload: ThreadGroup,
+    error: ThreadError,
   }),
   Rpc.make("WatchThreadPullRequests", {
     success: ListChange(ThreadPullRequest),

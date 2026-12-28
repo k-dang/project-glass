@@ -42,16 +42,27 @@ export function LeadTitle(props: { thread: LeadThread }) {
 
 export const issueName = ({ number, title }: Issue) => `Issue ${number}: ${title}`
 
-export function StartedByLead(props: { lead: LeadThread; issue: number | null }) {
+const startedByLink =
+  "flex min-w-0 shrink items-center gap-1.5 text-xs text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+
+export function StartedByLink(props: { starter: Thread; issue: number | null }) {
+  const { starter, issue } = props
+
+  return isLead(starter) ? (
+    <StartedByLead lead={starter} issue={issue} />
+  ) : (
+    <Link to="/threads/$threadId" params={{ threadId: starter.id }} className={startedByLink}>
+      <span className="truncate">Started by {starter.name}</span>
+    </Link>
+  )
+}
+
+function StartedByLead(props: { lead: LeadThread; issue: number | null }) {
   const { lead } = props
   const issue = useAtomValue(leadIssuesAtom(lead.id)).find(({ number }) => number === props.issue)
 
   return (
-    <Link
-      to="/threads/$threadId"
-      params={{ threadId: lead.id }}
-      className="flex min-w-0 shrink items-center gap-1.5 text-xs text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-    >
+    <Link to="/threads/$threadId" params={{ threadId: lead.id }} className={startedByLink}>
       <Mark mark={lead.lead.mark} className="size-4" />
       <span className="truncate">
         {lead.name}

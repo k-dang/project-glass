@@ -67,7 +67,7 @@ it("opens on the focused row, as the context menu key does, and copies the Threa
   link.focus()
   fireEvent.contextMenu(link)
   const menu = await screen.findByRole("menu", { name: "Thread actions" })
-  expect(itemsOf(menu)).toEqual(["Rename", "Copy Thread ID"])
+  expect(itemsOf(menu)).toEqual(["Rename", "Copy Thread ID", "Add to group…"])
   await user.click(within(menu).getByRole("menuitem", { name: "Copy Thread ID" }))
 
   await findToast("Thread ID copied")

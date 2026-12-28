@@ -1,6 +1,7 @@
 import { RegistryContext } from "@effect/atom-react"
 import {
   type Thread,
+  type ThreadGroup,
   ThreadsRemoved,
   type ThreadPullRequest,
   type AgentCommand,
@@ -81,16 +82,22 @@ export const foldedLeadsAtom = Atom.make<ReadonlySet<string>>(new Set<string>())
   Atom.keepAlive,
 )
 
+export const toggledGroupsAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(
+  Atom.keepAlive,
+)
+
 export interface ThreadsListFolds {
   readonly working: boolean
   readonly settled: boolean
   readonly leads: ReadonlySet<string>
+  readonly groups: ReadonlySet<string>
 }
 
 export const threadsListFoldsAtom = Atom.make((get): ThreadsListFolds => ({
   working: get(workingOpenAtom),
   settled: get(settledOpenAtom),
   leads: get(foldedLeadsAtom),
+  groups: get(toggledGroupsAtom),
 }))
 
 export type LeadPage = "issues" | "pullRequests" | "threads" | "notes"
@@ -156,6 +163,36 @@ export const bringBackThread = (registry: AtomRegistry.AtomRegistry, thread: Thr
     registry,
     (backend) => backend.BringBackThread({ threadId: thread.id }),
     `Couldn't bring back ${thread.name}`,
+  )
+
+const noThreads: ReadonlyArray<Thread> = []
+
+export const listedThreads = (list: AsyncResult.AsyncResult<ReadonlyArray<Thread>, unknown>) =>
+  Option.getOrElse(AsyncResult.value(list), () => noThreads)
+
+export const setThreadGroup = (
+  registry: AtomRegistry.AtomRegistry,
+  threads: ReadonlyArray<Thread>,
+  group: ThreadGroup | null,
+) =>
+  changeOrToast(
+    registry,
+    (backend) => backend.SetThreadGroup({ threadIds: threads.map(({ id }) => id), group }),
+    group === null ? "Couldn't ungroup" : `Couldn't add to ${group.name}`,
+  )
+
+export const ungroupThreads = (registry: AtomRegistry.AtomRegistry, groupId: string) =>
+  setThreadGroup(
+    registry,
+    listedThreads(registry.get(threadsAtom)).filter(({ group }) => group?.id === groupId),
+    null,
+  )
+
+export const renameThreadGroup = (registry: AtomRegistry.AtomRegistry, group: ThreadGroup) =>
+  changeOrToast(
+    registry,
+    (backend) => backend.RenameThreadGroup(group),
+    "Couldn't rename the group",
   )
 
 export const settleThread = (registry: AtomRegistry.AtomRegistry, thread: Thread) =>
@@ -819,11 +856,22 @@ export const repositoryName = (repository: ThreadRepository | null | undefined) 
 
 const groupOrder: ReadonlyArray<PlaceTag> = ["local", "sandbox"]
 
-export const groupThreads = (threads: ReadonlyArray<Thread>) =>
-  groupOrder.flatMap((machine) => {
-    const onMachine = threads.filter((thread) => Predicate.isTagged(thread.place, machine))
+export interface GroupedThreads extends ThreadGroup {
+  readonly members: ReadonlyArray<Thread>
+}
 
-    if (onMachine.length === 0) return []
+export type SidebarRow = Thread | GroupedThreads
+
+export const groupThreads = (
+  threads: ReadonlyArray<Thread>,
+  groups: ReadonlyArray<GroupedThreads>,
+): ReadonlyArray<{ machine: PlaceTag; rows: ReadonlyArray<SidebarRow> }> =>
+  groupOrder.flatMap((machine) => {
+    const isHere = (thread: Thread | undefined) => Predicate.isTagged(thread?.place, machine)
+    const onMachine = threads.filter(isHere)
+    const groupsHere = groups.filter(({ members }) => isHere(members[0]))
+
+    if (onMachine.length + groupsHere.length === 0) return []
 
     const byRepository = Map.groupBy(onMachine, (thread) => {
       const workplace = workplaceOf(thread)
@@ -831,7 +879,7 @@ export const groupThreads = (threads: ReadonlyArray<Thread>) =>
       return workplace && repositoryKey(workplace)
     })
 
-    return [{ machine, threads: [...byRepository.values()].flat() }]
+    return [{ machine, rows: [...groupsHere, ...[...byRepository.values()].flat()] }]
   })
 
 export const subscriptionsAtom = Atom.family((subscriber: string) =>

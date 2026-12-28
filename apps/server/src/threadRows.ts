@@ -1,4 +1,5 @@
 import {
+  isListed,
   LeadMark,
   repositoryKey,
   Thread,
@@ -46,6 +47,8 @@ const StoredThread = Schema.Struct({
   used: Schema.BooleanFromBit,
   removing: Schema.BooleanFromBit,
   issue: Schema.NullOr(Schema.Int),
+  groupId: Schema.NullOr(Schema.String),
+  groupName: Schema.NullOr(Schema.String),
   branchNaming: BranchNamingJson,
   head: Schema.NullOr(Schema.String),
   changed: Schema.BooleanFromBit,
@@ -86,6 +89,8 @@ export const toRow = ({
   leadMark,
   sideChatOf,
   used,
+  groupId,
+  groupName,
   branchNaming,
   head,
   changed,
@@ -99,6 +104,7 @@ export const toRow = ({
       ...thread,
       forReview,
       lead: leadMark === null ? null : { mark: leadMark },
+      group: groupId === null || groupName === null ? null : { id: groupId, name: groupName },
       sideChat: sideChatOf === null ? null : { of: sideChatOf, used },
       place:
         sandboxProvider === null ? localPlace : SandboxPlace.make({ providerId: sandboxProvider }),
@@ -113,6 +119,11 @@ export const toRow = ({
     visited,
   }
 }
+
+export const canShareGroup = (thread: Thread, rows: ReadonlyArray<ThreadRow>) =>
+  isListed(thread) &&
+  thread.lead === null &&
+  !rows.some(({ thread: other }) => other.id === thread.startedBy && other.lead !== null)
 
 export const branchesHeldBesides = (
   threadId: string,
