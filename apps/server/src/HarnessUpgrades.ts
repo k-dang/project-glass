@@ -11,7 +11,16 @@ import {
   UpgradeRunning,
   versionIn,
 } from "@glass/contracts"
-import { Context, Effect, FiberMap, Layer, Schedule, Stream, SubscriptionRef } from "effect"
+import {
+  Context,
+  Effect,
+  FiberMap,
+  Layer,
+  Predicate,
+  Schedule,
+  Stream,
+  SubscriptionRef,
+} from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { userInfo } from "node:os"
 import { relative } from "node:path"
@@ -31,6 +40,8 @@ const upgradeCommands: Record<AgentHarness, ReadonlyArray<string>> = {
   pi: ["update", "--self"],
   codex: ["update"],
 }
+
+const isCurrent = (version: HarnessVersion) => version.installed !== null && !isOutdated(version)
 
 const lastLine = (output: string) =>
   stripVTControlCharacters(output)
@@ -112,11 +123,17 @@ export class HarnessUpgrades extends Context.Service<
                 { concurrency: "unbounded" },
               )
 
-              yield* change(harness, (current) => ({
-                installed,
-                latest: latest ?? current?.latest ?? null,
-                upgrade: current?.upgrade ?? UpgradeIdle.make({}),
-              }))
+              yield* change(harness, (current) => {
+                const version = {
+                  installed,
+                  latest: latest ?? current?.latest ?? null,
+                  upgrade: current?.upgrade ?? UpgradeIdle.make({}),
+                }
+
+                return Predicate.isTagged(version.upgrade, "Failed") && isCurrent(version)
+                  ? { ...version, upgrade: UpgradeIdle.make({}) }
+                  : version
+              })
             }),
           )
           .pipe(
@@ -132,20 +149,22 @@ export class HarnessUpgrades extends Context.Service<
 
       const problemUpgrading = Effect.fnUntraced(function* (harness: AgentHarness) {
         const { name } = harnessDefinitions[harness]
-        const { command } = yield* readSetting(harness)
 
-        const { output, code } = yield* run(command, upgradeCommands[harness]).pipe(
+        const { output, code } = yield* readSetting(harness).pipe(
+          Effect.flatMap(({ command }) => run(command, upgradeCommands[harness])),
           Effect.timeout("15 minutes"),
+          Effect.catch((cause) =>
+            warn(`Couldn't run ${name}'s updater`, cause).pipe(
+              Effect.as({ output: "Its updater didn't finish.", code: "unknown" }),
+            ),
+          ),
         )
 
         yield* check(harness)
 
         const version = (yield* SubscriptionRef.get(versions))[harness]
 
-        const upgraded =
-          version === undefined || (version.installed !== null && !isOutdated(version))
-
-        if (upgraded) return null
+        if (version === undefined || isCurrent(version)) return null
 
         yield* warn(`${name} didn't upgrade and exited with code ${code}`, output)
 
@@ -155,11 +174,6 @@ export class HarnessUpgrades extends Context.Service<
       const upgrade = (harness: AgentHarness) =>
         show(harness, UpgradeRunning.make({})).pipe(
           Effect.andThen(problemUpgrading(harness)),
-          Effect.catch((cause) =>
-            warn("Couldn't run a harness's upgrade", cause).pipe(
-              Effect.as("Its updater didn't finish."),
-            ),
-          ),
           Effect.tap(threads.refreshHarness(harness, localPlace)),
           Effect.flatMap((problem) =>
             show(

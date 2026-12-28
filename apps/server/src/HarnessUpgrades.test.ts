@@ -67,7 +67,7 @@ else { ${upgrade} }
     ),
   )
 
-  return { upgrades: Context.get(context, HarnessUpgrades), refreshed }
+  return { upgrades: Context.get(context, HarnessUpgrades), refreshed, home }
 })
 
 const idle = UpgradeIdle.make({})
@@ -141,6 +141,25 @@ it.live("counts an upgrade that lands as done even when the updater exits with a
     )
 
     assert.deepStrictEqual(pi, { installed: "1.12.0", latest: "1.12.0", upgrade: idle })
+  }).pipe(Effect.scoped),
+)
+
+it.live("forgets a failed upgrade once the harness is upgraded outside Glass", () =>
+  Effect.gen(function* () {
+    const { upgrades, home } = yield* start({
+      codex: { version: "0.179.0", upgrade: `console.log("Disk is full")` },
+    })
+
+    yield* until(upgrades.versions, ({ codex }) => codex !== undefined)
+    yield* upgrades.upgrade("codex")
+    yield* until(upgrades.versions, ({ codex }) => Predicate.isTagged(codex?.upgrade, "Failed"))
+
+    writeFileSync(join(home, "codex.version"), "0.180.0")
+    yield* upgrades.check("codex")
+
+    const { codex } = yield* until(upgrades.versions, () => true)
+
+    assert.deepStrictEqual(codex, { installed: "0.180.0", latest: "0.180.0", upgrade: idle })
   }).pipe(Effect.scoped),
 )
 
