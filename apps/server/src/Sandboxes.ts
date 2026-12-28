@@ -16,19 +16,19 @@ import {
   type ThreadRepository,
   type ThreadStart,
 } from "@glass/contracts"
-import type { SandboxHost, SandboxProvider, SandboxRequest, SandboxState } from "@glass/plugin"
+import type { SandboxHost, SandboxProvider, SandboxRequest } from "@glass/plugin"
 import {
   Cause,
   Context,
   DateTime,
   Deferred,
   Effect,
+  Exit,
   Fiber,
   Layer,
   Option,
   Predicate,
   PubSub,
-  Queue,
   Result,
   Schedule,
   Schema,
@@ -47,12 +47,13 @@ import { GlassToolRelay, ToolCallOrigin } from "./mcp/GlassToolRelay"
 import type { HostClient, LostThreadIds, PlacedThread, Placement, SubscribeLost } from "./Placement"
 import { Plugins } from "./Plugins"
 import {
+  allocateSandbox,
   connectToHost,
-  createSandbox,
   deleteSandbox,
   extendSandbox,
   listModels,
   hostDidntStart,
+  prepareSandbox,
   replaceHost,
   startHost,
 } from "./sandboxCalls"
@@ -214,20 +215,6 @@ const statusOf = (found: KnownSandbox) =>
   new SandboxStatus({ expiresAt: expiresAtOf(found.record) ?? null, reach: reachOf(found) })
 
 const EXTEND_RETRY_SPACING = "1 minute"
-
-const orderedReports = Effect.gen(function* () {
-  const queue = yield* Queue.unbounded<Effect.Effect<void, ThreadError>, Cause.Done>()
-
-  const applying = yield* Stream.fromQueue(queue).pipe(
-    Stream.runForEach(Effect.ignore),
-    Effect.forkChild,
-  )
-
-  return {
-    offer: (report: Effect.Effect<void, ThreadError>) => void Queue.offerUnsafe(queue, report),
-    caughtUp: Queue.end(queue).pipe(Effect.andThen(Fiber.join(applying))),
-  }
-})
 
 const notInstalled = (providerId: string): Placement => {
   const problem = `The Sandbox provider "${providerId}" isn't installed. Add its Plugin to Glass's plugins folder.`
@@ -447,8 +434,6 @@ export class Sandboxes extends Context.Service<
             const { owner, repo } = yield* onGitHub(checkout.repository)
 
             const token = newHostToken()
-            let recorded: SandboxState | undefined
-            const reports = yield* orderedReports
 
             const request: SandboxRequest = {
               threadId: thread.id,
@@ -464,37 +449,32 @@ export class Sandboxes extends Context.Service<
             }
 
             yield* Effect.gen(function* () {
-              yield* createSandbox(provider, request, {
-                progress: (step) => reports.offer(transcripts.setStatus(thread.id, step)),
-                record: (state) => {
-                  recorded = state
-                  reports.offer(write(thread.id, { type: "recorded", state, token }))
-                },
-              }).pipe(Effect.ensuring(reports.caughtUp))
+              yield* transcripts.setStatus(thread.id, "Creating the Sandbox")
+              const prepared = yield* prepareSandbox(provider, request)
+              const made = { state: prepared.state, token }
 
-              if (recorded === undefined)
-                return yield* warn(`${provider.name} made a Sandbox without recording it`).pipe(
-                  Effect.andThen(
-                    Effect.fail(
-                      new ThreadError({ message: "Couldn't create the Sandbox. Try again." }),
-                    ),
-                  ),
-                )
+              yield* Effect.acquireUseRelease(
+                write(thread.id, { type: "recorded", ...made }),
+                () =>
+                  Effect.gen(function* () {
+                    const setUp = yield* allocateSandbox(provider, prepared)
 
-              yield* transcripts.setStatus(thread.id, "Starting the agent")
-              yield* startHost(provider, recorded, hostWith(token)).pipe(
-                Effect.catchTag("SandboxGone", () => Effect.fail(hostDidntStart())),
+                    yield* transcripts.setStatus(thread.id, "Cloning the repository")
+                    yield* setUp
+
+                    yield* transcripts.setStatus(thread.id, "Starting the agent")
+                    yield* startHost(provider, made.state, hostWith(token)).pipe(
+                      Effect.catchTag("SandboxGone", () => Effect.fail(hostDidntStart())),
+                    )
+
+                    yield* write(thread.id, { type: "hostStarted", ...made })
+                  }),
+                (_, exit) =>
+                  Exit.isSuccess(exit)
+                    ? Effect.void
+                    : discard(provider, thread.id, made).pipe(Effect.ignore),
               )
-
-              return yield* write(thread.id, { type: "hostStarted", state: recorded, token })
-            }).pipe(
-              Effect.onError(() =>
-                recorded === undefined
-                  ? Effect.void
-                  : discard(provider, thread.id, { state: recorded, token }).pipe(Effect.ignore),
-              ),
-              Effect.ensuring(transcripts.setStatus(thread.id, null)),
-            )
+            }).pipe(Effect.ensuring(transcripts.setStatus(thread.id, null)))
           })
 
         const extendAhead = (threadId: string, extend: NonNullable<SandboxProvider["extend"]>) =>

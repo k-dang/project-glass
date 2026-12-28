@@ -4,15 +4,14 @@ export interface SandboxProvider {
   readonly name: string
   /**
    * The Agent harnesses its Sandboxes can run. Glass offers only these for this kind of Sandbox, and
-   * asks `create` and `models` about no other.
+   * asks `prepare` and `models` about no other.
    */
   readonly harnesses: readonly [AgentHarness, ...Array<AgentHarness>]
   /**
-   * Makes the Sandbox, sets up the user's logins, and clones the repository onto the Thread's
-   * branch. Calls `record` as soon as the Sandbox exists, so Glass can delete a half-built one, and
-   * `progress` for each step the user should see. Glass calls `startHost` once this resolves.
+   * Gathers what a new Sandbox needs, such as the user's logins, and names it. Allocates nothing on
+   * the platform: Glass can cancel this at any time and has no state to delete a Sandbox by yet.
    */
-  readonly create: (request: SandboxRequest, context: SandboxCreation) => Promise<void>
+  readonly prepare: (request: SandboxRequest, signal: AbortSignal) => Promise<PreparedSandbox>
   /**
    * Copies the agent host's bundle into the Sandbox and starts it there. Glass calls it for a new
    * Sandbox, and again when the host that answers is from another version of Glass. Glass has asked
@@ -67,7 +66,7 @@ export interface JsonObject {
 }
 
 /**
- * Whatever a provider recorded about one Sandbox. Glass keeps it on the Thread and hands it back;
+ * What a provider needs to find one Sandbox again. Glass keeps it on the Thread and hands it back;
  * providers must read state their earlier versions wrote.
  */
 export type SandboxState = Json
@@ -93,11 +92,19 @@ export interface SandboxHost {
   readonly environment: Readonly<Record<string, string>>
 }
 
-export interface SandboxCreation {
-  readonly progress: (step: string) => void
-  readonly record: (state: SandboxState) => void
-  /** Aborted when the user cancels or Glass shuts down part-way. */
-  readonly signal: AbortSignal
+export interface PreparedSandbox {
+  /**
+   * Names the Sandbox before it exists. Glass saves it before it calls `allocate`, so keep
+   * credentials out of it. On a platform that assigns its own ids, use a unique name or tag that the
+   * other calls can look the Sandbox up by.
+   */
+  readonly state: SandboxState
+  /**
+   * Makes the Sandbox. Glass never cancels this and always waits for it, so it does only what can't
+   * be cancelled safely. Resolves to the cancellable rest, which clones the repository onto the
+   * Thread's branch. Glass calls `startHost` once that resolves.
+   */
+  readonly allocate: () => Promise<(signal: AbortSignal) => Promise<void>>
 }
 
 export interface SandboxTarget {
@@ -125,11 +132,12 @@ export interface Glass {
  * and skipped.
  *
  * A provider that throws anything but the errors `Glass` offers shows the user a safe failure, with
- * the cause in the backend log. If making a Sandbox fails or is cancelled after `record`, Glass
- * calls `remove` with that state.
+ * the cause in the backend log. If `allocate` or a later step of making a Sandbox fails or is
+ * cancelled, Glass calls `remove` with the prepared state.
  *
- * Glass gives every call but `create` a deadline and aborts its `signal` once that passes, then
- * stops waiting for it. Glass retries what it still needs, such as `startHost`, `remove`, and
- * `extend`, so those must be safe to call again while an earlier call may still run.
+ * Glass gives every call a deadline, except `prepare`, `allocate` and the setup it resolves to, and
+ * aborts its `signal` once that passes, then stops waiting for it. Glass retries what it still
+ * needs, such as `startHost`, `remove`, and `extend`, so those must be safe to call again while an
+ * earlier call may still run.
  */
 export type Plugin = (glass: Glass) => void | Promise<void>

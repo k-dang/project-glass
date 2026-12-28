@@ -1,7 +1,7 @@
 import { ThreadError, RPC_PATH } from "@glass/contracts"
 import type {
   AgentHarness,
-  SandboxCreation,
+  PreparedSandbox,
   SandboxHost,
   SandboxProvider,
   SandboxRequest,
@@ -104,13 +104,17 @@ const boundSandboxCall =
       }),
     )
 
-export const createSandbox = (
-  provider: SandboxProvider,
-  request: SandboxRequest,
-  context: Omit<SandboxCreation, "signal">,
-) =>
-  fromProviderAwaitingCleanup((signal) => provider.create(request, { ...context, signal })).pipe(
-    Effect.catch(providerFailure(provider, "create the Sandbox")),
+const failedToCreate = (provider: SandboxProvider) =>
+  Effect.catch(providerFailure(provider, "create the Sandbox"))
+
+export const prepareSandbox = (provider: SandboxProvider, request: SandboxRequest) =>
+  fromProvider((signal) => provider.prepare(request, signal)).pipe(failedToCreate(provider))
+
+export const allocateSandbox = (provider: SandboxProvider, prepared: PreparedSandbox) =>
+  fromProvider(() => prepared.allocate()).pipe(
+    Effect.uninterruptible,
+    failedToCreate(provider),
+    Effect.map((setUp) => fromProviderAwaitingCleanup(setUp).pipe(failedToCreate(provider))),
   )
 
 export const listModels = (provider: SandboxProvider, harness: AgentHarness) => {

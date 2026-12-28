@@ -188,7 +188,6 @@ const shell = async (
     )
 }
 
-// WARNING: Not given a signal: aborting a detached command's request kills the host it started.
 const launchHost = (sandbox: Sandbox) =>
   sandbox.runCommand({ cmd: "bash", args: ["-lc", START_HOST], detached: true })
 
@@ -243,75 +242,69 @@ const vercelSandboxes: Plugin = (glass) => {
   glass.registerSandboxProvider("vercel", {
     name: "Vercel Sandboxes",
     harnesses: ["pi"],
-    create: async (request, { progress, record, signal }) => {
-      progress("Creating the Sandbox")
-
+    prepare: async (request, preparing) => {
       const [token, identity] = await Promise.all([vercelToken(), gitIdentity()])
 
-      const teamId = await defaultTeam(token, signal)
-      const projectId = await projectOf(token, teamId, signal)
+      const teamId = await defaultTeam(token, preparing)
+      const projectId = await projectOf(token, teamId, preparing)
       const address = { name: `glass-${randomUUID()}`, teamId, projectId }
-      const policy = await networkPolicy(token, address, signal)
+      const policy = await networkPolicy(token, address, preparing)
 
-      record({ ...address, port: request.hostPort })
-      signal.throwIfAborted()
+      return {
+        state: { ...address, port: request.hostPort },
+        allocate: async () => {
+          const sandbox = await Sandbox.create({
+            token,
+            teamId,
+            projectId,
+            name: address.name,
+            ports: [request.hostPort],
+            timeout: SESSION,
+            networkPolicy: policy,
+          }).catch((error: Error) => {
+            if (error instanceof APIError && error.response.status === 429)
+              throw glass.noCapacity("Vercel has no room for another Sandbox right now")
 
-      const sandbox = await Sandbox.create({
-        token,
-        teamId,
-        projectId,
-        name: address.name,
-        ports: [request.hostPort],
-        timeout: SESSION,
-        networkPolicy: policy,
-      }).catch((error: Error) => {
-        if (error instanceof APIError && error.response.status === 429)
-          throw glass.noCapacity("Vercel has no room for another Sandbox right now")
+            throw error
+          })
 
-        throw error
-      })
+          return async (signal) => {
+            const { owner, repo } = request.repository
 
-      if (signal.aborted) {
-        await sandbox.delete({ deleteOrphanSnapshots: true }).catch((error: Error) => {
-          if (!(error instanceof APIError && error.response.status === 404)) throw error
-        })
-        signal.throwIfAborted()
-      }
+            await shell(
+              sandbox,
+              [
+                `mkdir -p ${WORK} ${HOST} /vercel/.pi/agent`,
+                `git clone --quiet --single-branch --branch "$BASE" "$URL" "$CLONE"`,
+                `git -C "$CLONE" checkout --quiet -b "$BRANCH" "origin/$BASE"`,
+                `if [ -n "$GIT_NAME" ]; then git config --global user.name "$GIT_NAME"; fi`,
+                `if [ -n "$GIT_EMAIL" ]; then git config --global user.email "$GIT_EMAIL"; fi`,
+              ].join(" && "),
+              signal,
+              {
+                BASE: request.baseBranch,
+                BRANCH: request.branch,
+                URL: `https://github.com/${owner}/${repo}.git`,
+                CLONE: `${WORK}/${request.folder}`,
+                ...identity,
+              },
+            )
 
-      progress("Cloning the repository")
-      const { owner, repo } = request.repository
-
-      await shell(
-        sandbox,
-        [
-          `mkdir -p ${WORK} ${HOST} /vercel/.pi/agent`,
-          `git clone --quiet --single-branch --branch "$BASE" "$URL" "$CLONE"`,
-          `git -C "$CLONE" checkout --quiet -b "$BRANCH" "origin/$BASE"`,
-          `if [ -n "$GIT_NAME" ]; then git config --global user.name "$GIT_NAME"; fi`,
-          `if [ -n "$GIT_EMAIL" ]; then git config --global user.email "$GIT_EMAIL"; fi`,
-        ].join(" && "),
-        signal,
-        {
-          BASE: request.baseBranch,
-          BRANCH: request.branch,
-          URL: `https://github.com/${owner}/${repo}.git`,
-          CLONE: `${WORK}/${request.folder}`,
-          ...identity,
+            await sandbox.writeFiles(
+              [
+                {
+                  path: "/vercel/.pi/agent/settings.json",
+                  content: JSON.stringify({
+                    defaultProvider: "vercel-ai-gateway",
+                    defaultModel: DEFAULT_MODEL,
+                  }),
+                },
+              ],
+              { signal },
+            )
+          }
         },
-      )
-
-      await sandbox.writeFiles(
-        [
-          {
-            path: "/vercel/.pi/agent/settings.json",
-            content: JSON.stringify({
-              defaultProvider: "vercel-ai-gateway",
-              defaultModel: DEFAULT_MODEL,
-            }),
-          },
-        ],
-        { signal },
-      )
+      }
     },
     startHost: async (state, host, signal) => {
       const { sandbox: address } = decode(state)

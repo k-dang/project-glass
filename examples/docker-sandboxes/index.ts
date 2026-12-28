@@ -100,59 +100,54 @@ const dockerSandboxes: Plugin = (glass) => {
   glass.registerSandboxProvider("docker", {
     name: "Docker Sandboxes",
     harnesses: ["claude-code"],
-    create: async (request, { progress, record, signal }) => {
-      progress("Creating the Sandbox")
-
+    prepare: async (request, preparing) => {
       const [gitName, gitEmail] = await Promise.all([
         gitConfig("user.name"),
         gitConfig("user.email"),
-        requireSecret("anthropic", "Claude", "sbx --cloud secret set anthropic --oauth", signal),
-        requireSecret("github", "GitHub", "sbx --cloud secret set github", signal),
+        requireSecret("anthropic", "Claude", "sbx --cloud secret set anthropic --oauth", preparing),
+        requireSecret("github", "GitHub", "sbx --cloud secret set github", preparing),
       ])
 
       const name = `glass-${randomUUID()}`
 
-      record({ name, port: request.hostPort })
-      signal.throwIfAborted()
+      return {
+        state: { name, port: request.hostPort },
+        allocate: async () => {
+          await sbx([
+            "create",
+            `--name=${name}`,
+            "--type=medium",
+            "--ttl=1h",
+            "--on-timeout=stop",
+            "--no-progress",
+            "claude",
+          ])
 
-      // WARNING: Not given the signal: Docker may finish making a Sandbox whose command was aborted, and nothing would delete it.
-      await sbx([
-        "create",
-        `--name=${name}`,
-        "--type=medium",
-        "--ttl=1h",
-        "--on-timeout=stop",
-        "--no-progress",
-        "claude",
-      ])
+          return async (signal) => {
+            const { owner, repo } = request.repository
+            const clone = quote(`${WORK}/${request.folder}`)
 
-      if (signal.aborted) {
-        await sbx(["rm", "--force", name])
-        signal.throwIfAborted()
+            await Promise.all([
+              sbx(["port", "publish", name, String(request.hostPort)], signal),
+              shell(
+                name,
+                `mkdir -p ${HOST} && set -o pipefail && curl -fsSL ${NODE} | tar xz -C ${HOST} --strip-components=2 package/bin/node`,
+                signal,
+              ),
+              shell(
+                name,
+                [
+                  `git clone --quiet --single-branch --branch ${quote(request.baseBranch)} ${quote(`https://github.com/${owner}/${repo}.git`)} ${clone}`,
+                  `git -C ${clone} checkout --quiet -b ${quote(request.branch)} ${quote(`origin/${request.baseBranch}`)}`,
+                  ...(gitName === "" ? [] : [`git config --global user.name ${quote(gitName)}`]),
+                  ...(gitEmail === "" ? [] : [`git config --global user.email ${quote(gitEmail)}`]),
+                ].join(" && "),
+                signal,
+              ),
+            ])
+          }
+        },
       }
-
-      progress("Cloning the repository")
-      const { owner, repo } = request.repository
-      const clone = quote(`${WORK}/${request.folder}`)
-
-      await Promise.all([
-        sbx(["port", "publish", name, String(request.hostPort)], signal),
-        shell(
-          name,
-          `mkdir -p ${HOST} && set -o pipefail && curl -fsSL ${NODE} | tar xz -C ${HOST} --strip-components=2 package/bin/node`,
-          signal,
-        ),
-        shell(
-          name,
-          [
-            `git clone --quiet --single-branch --branch ${quote(request.baseBranch)} ${quote(`https://github.com/${owner}/${repo}.git`)} ${clone}`,
-            `git -C ${clone} checkout --quiet -b ${quote(request.branch)} ${quote(`origin/${request.baseBranch}`)}`,
-            ...(gitName === "" ? [] : [`git config --global user.name ${quote(gitName)}`]),
-            ...(gitEmail === "" ? [] : [`git config --global user.email ${quote(gitEmail)}`]),
-          ].join(" && "),
-          signal,
-        ),
-      ])
     },
     startHost: async (state, host, signal) => {
       const { name } = decode(state)

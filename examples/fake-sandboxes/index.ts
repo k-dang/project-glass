@@ -69,27 +69,31 @@ const plugin: Plugin = (glass) => {
   glass.registerSandboxProvider("fake", {
     name: "Fake Sandboxes",
     harnesses: ["claude-code"],
-    create: async (request, { progress, record, signal }) => {
-      progress("Creating the Sandbox")
+    prepare: async (request) => {
       const folder = join(SANDBOXES, request.threadId)
-      await mkdir(folder, { recursive: true })
-      const port = await freePort()
-      record({ folder, port })
 
-      progress("Cloning the repository")
-      const clone = join(folder, request.folder)
-      const { owner, repo } = request.repository
-      const url = `https://github.com/${owner}/${repo}.git`
-      await run(
-        "git",
-        ["clone", "--quiet", "--single-branch", "--branch", request.baseBranch, url, clone],
-        { signal },
-      )
-      await run(
-        "git",
-        ["checkout", "--quiet", "-b", request.branch, `origin/${request.baseBranch}`],
-        { cwd: clone, signal },
-      )
+      return {
+        state: { folder, port: await freePort() },
+        allocate: async () => {
+          await mkdir(folder, { recursive: true })
+
+          return async (signal) => {
+            const clone = join(folder, request.folder)
+            const { owner, repo } = request.repository
+            const url = `https://github.com/${owner}/${repo}.git`
+            await run(
+              "git",
+              ["clone", "--quiet", "--single-branch", "--branch", request.baseBranch, url, clone],
+              { signal },
+            )
+            await run(
+              "git",
+              ["checkout", "--quiet", "-b", request.branch, `origin/${request.baseBranch}`],
+              { cwd: clone, signal },
+            )
+          }
+        },
+      }
     },
     startHost: async (state, { bundle, environment }, signal) => {
       const { folder, port } = decodeSandbox(state)

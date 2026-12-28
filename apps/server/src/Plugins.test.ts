@@ -14,7 +14,7 @@ const providerPlugin = (id: string, harnesses: ReadonlyArray<string> = ["pi"]) =
 export default (glass) => {
   glass.registerSandboxProvider(${JSON.stringify(id)}, {
     harnesses: ${JSON.stringify(harnesses)},
-    create: async () => {},
+    prepare: async () => ({ state: null, allocate: async () => async () => {} }),
     target: async () => ({ url: "http://sandbox", headers: {} }),
     remove: async () => {},
     models: async () => ({ defaultModel: null, models: [] }),
