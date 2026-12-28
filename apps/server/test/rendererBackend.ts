@@ -93,6 +93,8 @@ export const seedThreads = (threads: ReadonlyArray<Thread>) =>
         kept_going_at: DateTime.formatIso(thread.createdAt),
         started_by: thread.startedBy,
         issue: thread.issue,
+        group_id: thread.group?.id ?? null,
+        group_name: thread.group?.name ?? null,
         side_chat_of: thread.sideChat?.of ?? null,
         review_brief: thread.forReview ? encodeBrief(emptyBrief) : null,
       })}`

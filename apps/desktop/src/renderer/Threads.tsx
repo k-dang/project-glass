@@ -21,7 +21,6 @@ import { Link, Outlet, useParams } from "@tanstack/react-router"
 import { DateTime, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
-  Check,
   ChevronRight,
   Folder,
   FolderGit2,
@@ -32,12 +31,9 @@ import {
   Plus,
   SquarePen,
   Trash2,
-  Undo2,
-  type LucideIcon,
 } from "lucide-react"
 import { cn } from "cn"
 import {
-  type ComponentProps,
   createContext,
   Fragment,
   memo,
@@ -56,19 +52,17 @@ import { createPortal, flushSync } from "react-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
-  bringBackThread,
-  settleThread,
   failedRemovalsAtom,
   foldedLeadsAtom,
   threadPullRequestsAtom,
   threadsAtom,
   threadsPanelOpenAtom,
   groupThreads,
-  placeIcons,
   placeNames,
   removeThread,
   repositoryName,
   settledOpenAtom,
+  type SidebarRow,
   type StartingThread,
   startingThreadsAtom,
   threadsListFoldsAtom,
@@ -78,7 +72,6 @@ import {
 import { watchedNeedsYouAtom } from "./needsYou"
 import { readableText } from "./Mentions"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
-import { usePullRequestLabel } from "./pullRequestLabel"
 import { ThreadPullRequestBadge, useThreadPullRequests } from "./ThreadPullRequest"
 import { Age } from "./age"
 import { SettledRemovalDialog, settledRemovalAtom } from "./SettledRemoval"
@@ -89,9 +82,23 @@ import {
   useSidebarGroups,
   rowAttributes,
   useRevealOpenThread,
+  isThreadRow,
   useThreadWindow,
+  leadKind,
+  sidebarKind,
+  groupMembers,
+  startedKind,
   type ThreadPosition,
+  type ThreadSection,
 } from "./threadSidebar"
+import { ThreadGroupRow, useOpenGroups } from "./ThreadGroupRow"
+import {
+  CompactThreadRow,
+  hiddenUnderRowAction,
+  RowLink,
+  SettleButton,
+  BringBackButton,
+} from "./threadRowParts"
 import { useShift } from "./useShift"
 import { streamProblem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
@@ -102,10 +109,8 @@ import type { LeadThread } from "./Leads"
 import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
 import {
-  activeLookOf,
   isBusy,
   markerOf,
-  pullRequestsLook,
   stalledLook,
   StandingIcon,
   standingsAtom,
@@ -114,6 +119,7 @@ import {
   workingLook,
 } from "./standing"
 import { turnEndingLooks } from "./status"
+import { ThreadGroupDialog } from "./ThreadGroupDialog"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 
 const groupNames: Record<PlaceTag, string> = { ...placeNames, sandbox: "Sandboxes" }
@@ -135,34 +141,6 @@ const sandboxLine = ({ reach, expiresAt }: SandboxStatus) => {
   return reach === "unreachable"
     ? ["Can't reach its Sandbox", expiry].filter(Boolean).join(" · ")
     : expiry
-}
-
-const threadLink =
-  "flex flex-col gap-0.5 rounded-lg px-2 py-2 outline-none group-hover/row:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
-
-function RowLink({
-  thread,
-  className,
-  children,
-  ...props
-}: { thread: Thread; className: string; children: ReactNode } & Pick<
-  ComponentProps<"a">,
-  "aria-describedby" | "onClick" | "onKeyDown"
-> & { "data-selected"?: true | undefined }) {
-  if (useIsRenaming(thread.id))
-    return <div className={cn(threadLink, "bg-accent", className)}>{children}</div>
-
-  return (
-    <Link
-      to="/threads/$threadId"
-      params={{ threadId: thread.id }}
-      aria-label={thread.name}
-      className={cn(threadLink, className)}
-      {...props}
-    >
-      {children}
-    </Link>
-  )
 }
 
 const panelId = "threads-panel"
@@ -246,6 +224,7 @@ export function ThreadsLayout() {
       </div>
       <NewLeadDialog />
       <SettledRemovalDialog />
+      <ThreadGroupDialog />
     </main>
   )
 }
@@ -385,7 +364,8 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
   useShift(nav, useAtomValue(threadsListFoldsAtom))
   useRevealOpenThread(nav)
 
-  const { leads, leadsById, startedByLead, ordinary, working, settled } = useSidebarGroups(shown)
+  const { leads, leadsById, startedByLead, groups, ordinary, working, settled } =
+    useSidebarGroups(shown)
 
   return (
     <Arrivals threads={[...leads, ...ordinary]}>
@@ -406,10 +386,10 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
         {shown.length === 0 && starting.length === 0 && (
           <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
         )}
-        {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
+        {groupThreads(ordinary, groups).map(({ machine, rows }) => (
           <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
             <GroupHeading name={groupNames[machine]} />
-            <ThreadRows section={machine} threads={onMachine} leads={leadsById} />
+            <ThreadRows section={machine} rows={rows} leads={leadsById} />
           </section>
         ))}
         <div className="mt-auto flex flex-col gap-1 empty:hidden">
@@ -427,10 +407,10 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
                   ))}
                 </ul>
               )}
-              <ThreadRows section="working" threads={working} leads={leadsById} />
+              <ThreadRows section="working" rows={working} leads={leadsById} />
             </FoldedSection>
           )}
-          {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} />}
+          {settled.length > 0 && <SettledSection rows={settled} leads={leadsById} />}
         </div>
       </nav>
     </Arrivals>
@@ -451,8 +431,6 @@ function GroupHeading(props: { name: string }) {
   )
 }
 
-type ThreadSection = PlaceTag | "working" | "settled"
-
 type SettledSelection = {
   ids: ReadonlySet<string>
   targetsOf: (thread: Thread) => ReadonlyArray<Thread>
@@ -462,24 +440,36 @@ type SettledSelection = {
 
 function ThreadRows(props: {
   section: ThreadSection
-  threads: ReadonlyArray<Thread>
+  rows: ReadonlyArray<SidebarRow>
   selection?: SettledSelection
   leads: ReadonlyMap<string, LeadThread>
 }) {
-  const { list, rows } = useThreadWindow(props.threads, "ordinary")
+  const { section } = props
+  const openGroups = useOpenGroups(section === "settled", props.rows)
+  const { list, rows } = useThreadWindow(props.rows, sidebarKind, openGroups, groupMembers)
 
   return (
     <ul ref={list} className="flex flex-col gap-0.5">
-      {rows.map(({ thread, ...position }) => (
-        <ThreadRow
-          {...position}
-          key={thread.id}
-          section={props.section}
-          thread={thread}
-          selection={props.selection}
-          startedBy={thread.startedBy === null ? undefined : props.leads.get(thread.startedBy)}
-        />
-      ))}
+      {rows.map(({ thread: row, ...position }) =>
+        isThreadRow(row) ? (
+          <ThreadRow
+            {...position}
+            key={row.id}
+            section={section}
+            thread={row}
+            selection={props.selection}
+            startedBy={row.startedBy === null ? undefined : props.leads.get(row.startedBy)}
+          />
+        ) : (
+          <ThreadGroupRow
+            {...position}
+            key={row.id}
+            section={section}
+            group={row}
+            open={openGroups.has(row.id)}
+          />
+        ),
+      )}
     </ul>
   )
 }
@@ -523,17 +513,24 @@ function FailedRemovals(props: { failed: ReadonlyArray<FailedRemoval> }) {
 
 const settledPage = 25
 
+const threadsIn = (rows: ReadonlyArray<SidebarRow>) =>
+  rows.flatMap((row) => (isThreadRow(row) ? [row] : row.members))
+
 function SettledRows(props: {
-  threads: ReadonlyArray<Thread>
+  rows: ReadonlyArray<SidebarRow>
   leads: ReadonlyMap<string, LeadThread>
 }) {
   const openId = useParams({ strict: false }).threadId
   const [shown, setShown] = useState(settledPage)
-  const visible = props.threads.filter(({ id }, index) => index < shown || id === openId)
+
+  const holdsOpen = (row: SidebarRow) => threadsIn([row]).some(({ id }) => id === openId)
+
+  const visible = props.rows.filter((row, index) => index < shown || holdsOpen(row))
+  const selectable = visible.filter(isThreadRow)
 
   const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set())
   const anchor = useRef<string | null>(null)
-  const selected = visible.filter(({ id }) => ids.has(id))
+  const selected = selectable.filter(({ id }) => ids.has(id))
 
   if (selected.length !== ids.size) setIds(new Set(selected.map(({ id }) => id)))
 
@@ -544,11 +541,11 @@ function SettledRows(props: {
   }
 
   const select = (id: string, range: boolean) => {
-    const from = visible.findIndex((thread) => thread.id === anchor.current)
+    const from = selectable.findIndex((thread) => thread.id === anchor.current)
 
     if (range && from !== -1) {
-      const to = visible.findIndex((thread) => thread.id === id)
-      const rows = visible.slice(Math.min(from, to), Math.max(from, to) + 1)
+      const to = selectable.findIndex((thread) => thread.id === id)
+      const rows = selectable.slice(Math.min(from, to), Math.max(from, to) + 1)
 
       setIds(new Set(rows.map((thread) => thread.id)))
 
@@ -562,15 +559,13 @@ function SettledRows(props: {
     setIds(updated)
   }
 
-  const next = props.threads
-    .slice(shown, shown + settledPage)
-    .filter(({ id }) => id !== openId).length
+  const next = props.rows.slice(shown, shown + settledPage).filter((row) => !holdsOpen(row)).length
 
   return (
     <>
       <ThreadRows
         section="settled"
-        threads={visible}
+        rows={visible}
         leads={props.leads}
         selection={{
           ids,
@@ -640,17 +635,18 @@ function FoldedSection(props: {
 }
 
 function SettledSection(props: {
-  threads: ReadonlyArray<Thread>
+  rows: ReadonlyArray<SidebarRow>
   leads: ReadonlyMap<string, LeadThread>
 }) {
   const [removal, setRemoval] = useAtom(settledRemovalAtom)
   const removing = removal === "removing"
+  const threads = useMemo(() => threadsIn(props.rows), [props.rows])
 
   return (
     <FoldedSection
       name="Settled"
-      count={props.threads.length}
-      threads={props.threads}
+      count={threads.length}
+      threads={threads}
       openAtom={settledOpenAtom}
       action={
         <Button
@@ -659,7 +655,7 @@ function SettledSection(props: {
           size="icon-xs"
           aria-label={removing ? "Removing Settled Threads" : "Remove Settled Threads"}
           disabled={removing}
-          onClick={() => setRemoval({ threads: props.threads })}
+          onClick={() => setRemoval({ threads })}
           className={cn(
             "absolute inset-y-0 right-5.5 my-auto group-hover/section:opacity-100 focus-visible:opacity-100",
             removing ? "disabled:opacity-100" : "opacity-0",
@@ -673,58 +669,8 @@ function SettledSection(props: {
         </Button>
       }
     >
-      <SettledRows threads={props.threads} leads={props.leads} />
+      <SettledRows rows={props.rows} leads={props.leads} />
     </FoldedSection>
-  )
-}
-
-const hiddenUnderRowAction = "group-hover/row:opacity-0 row-action-focused:opacity-0"
-
-function RowAction(props: {
-  text: string
-  threadName: string
-  icon: LucideIcon
-  onClick: () => void
-}) {
-  return (
-    <div className="absolute top-1 right-0.5 rounded-md bg-accent opacity-0 group-hover/row:opacity-100 has-focus-visible:opacity-100">
-      <Button
-        data-row-action
-        variant="ghost"
-        size="xs"
-        aria-label={`${props.text} ${props.threadName}`}
-        onClick={props.onClick}
-      >
-        <props.icon data-icon="inline-start" aria-hidden />
-        {props.text}
-      </Button>
-    </div>
-  )
-}
-
-function SettleButton(props: { thread: Thread }) {
-  const registry = useContext(RegistryContext)
-
-  return (
-    <RowAction
-      text="Settle"
-      threadName={props.thread.name}
-      icon={Check}
-      onClick={() => void settleThread(registry, props.thread)}
-    />
-  )
-}
-
-function BringBackButton(props: { thread: Thread }) {
-  const registry = useContext(RegistryContext)
-
-  return (
-    <RowAction
-      text="Bring back"
-      threadName={props.thread.name}
-      icon={Undo2}
-      onClick={() => void bringBackThread(registry, props.thread)}
-    />
   )
 }
 
@@ -740,7 +686,7 @@ function LeadRows(props: {
     [startedByLead, folded],
   )
 
-  const leadWindow = useThreadWindow(leads, "lead", expanded)
+  const leadWindow = useThreadWindow(leads, leadKind, expanded)
 
   return (
     <ul ref={leadWindow.list} className="flex flex-col gap-0.5">
@@ -764,7 +710,7 @@ function LeadRow(
 ) {
   const { lead, started } = props
   const arrival = useArrival<HTMLLIElement>(true, lead.id)
-  const children = useThreadWindow(started, "started")
+  const children = useThreadWindow(started, startedKind)
   const [folded, setFolded] = useAtom(foldedLeadsAtom)
   const open = !folded.has(lead.id)
   const renaming = useIsRenaming(lead.id)
@@ -879,65 +825,16 @@ function LeadRow(
 }
 
 const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Thread }) {
-  const { thread } = props
-  const pullRequests = useThreadPullRequests(thread.id)
-  const nameOf = usePullRequestLabel(thread.startedBy)
-  const active = useAtomValue(standingsAtom, (standingOf) => activeLookOf(standingOf(thread.id)))
-  const look = active ?? pullRequestsLook(pullRequests)
-  const standingId = useId()
-  const detailsId = useId()
-  const PlaceIcon = placeIcons[thread.place._tag]
-  const renaming = useIsRenaming(thread.id)
+  const { thread, ...position } = props
 
   return (
-    <ThreadMenuTrigger
+    <CompactThreadRow
+      {...position}
       thread={thread}
-      render={<li {...rowAttributes(props, thread.id)} className="group/row relative" />}
-    >
-      <RowLink
-        thread={thread}
-        aria-describedby={`${standingId} ${detailsId}`}
-        className="min-w-0 py-1.5 pl-12.5 text-xs text-muted-foreground"
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <EditableThreadName
-            thread={thread}
-            inputClassName="text-foreground"
-            className={cn(
-              "min-w-0 flex-1 overflow-hidden mask-r-from-90% text-sm whitespace-nowrap group-hover/row:text-foreground in-aria-[current=page]:text-foreground",
-              active !== null && active !== workingLook && "font-medium text-foreground",
-            )}
-          />
-          <span className={cn("flex shrink-0", !renaming && hiddenUnderRowAction)}>
-            {active === null && <Age at={thread.createdAt} className="tabular-nums" />}
-            <span
-              id={standingId}
-              className={cn(
-                active === null ? "sr-only" : "flex items-center gap-1 font-medium",
-                look.tone,
-              )}
-            >
-              {active !== null && <StandingIcon look={active} />}
-              {look === waitingLook ? (
-                <span>
-                  Waiting<span className="sr-only"> on you</span>
-                </span>
-              ) : (
-                look.label
-              )}
-            </span>
-          </span>
-        </span>
-        <span id={detailsId} className="flex min-w-0 items-center gap-1.5">
-          <PlaceIcon aria-hidden className="mr-auto size-3.5 shrink-0" />
-          <span className="sr-only">{placeNames[thread.place._tag]}</span>
-          <ThreadPullRequestBadge pullRequests={pullRequests} nameOf={nameOf} />
-          <AgentHarnessIcon harness={thread.harness} className="size-3 shrink-0" />
-          <span className="sr-only">{harnessDefinitions[thread.harness].name}</span>
-        </span>
-      </RowLink>
-      {!renaming && <SettleButton thread={thread} />}
-    </ThreadMenuTrigger>
+      homeThreadId={thread.startedBy}
+      className="pl-12.5"
+      action={<SettleButton thread={thread} />}
+    />
   )
 })
 

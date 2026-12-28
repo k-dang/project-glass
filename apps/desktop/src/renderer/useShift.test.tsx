@@ -10,7 +10,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const folded: ThreadsListFolds = { working: false, settled: false, leads: new Set() }
+const folded: ThreadsListFolds = {
+  working: false,
+  settled: false,
+  leads: new Set(),
+  groups: new Set(),
+  settledGroups: new Set(),
+}
 
 function List(props: { keys: ReadonlyArray<string>; folds?: ThreadsListFolds }) {
   const nav = useRef<HTMLElement>(null)

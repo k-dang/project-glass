@@ -196,6 +196,10 @@ export const SideChat = Schema.Struct({
   used: Schema.Boolean,
 })
 
+export const ThreadGroup = Schema.Struct({ id: Schema.String, name: Schema.String })
+
+export type ThreadGroup = typeof ThreadGroup.Type
+
 export class Thread extends Schema.Class<Thread>("Thread")({
   id: Schema.String,
   name: Schema.String,
@@ -213,11 +217,17 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   lead: Schema.NullOr(Lead).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   startedBy: Schema.NullOr(Schema.String).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   issue: Schema.NullOr(Schema.Int).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
+  group: Schema.NullOr(ThreadGroup).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   sideChat: Schema.NullOr(SideChat).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
 }) {}
 
 export const isListed = ({ forReview, sideChat }: Pick<Thread, "forReview" | "sideChat">) =>
   !forReview && sideChat === null
+
+export const canShareGroup = (thread: Thread, threads: ReadonlyArray<Thread>) =>
+  isListed(thread) &&
+  thread.lead === null &&
+  !threads.some(({ id, lead }) => id === thread.startedBy && lead !== null)
 
 export const ThreadsListed = Schema.TaggedStruct("Listed", { threads: Schema.Array(Thread) })
 

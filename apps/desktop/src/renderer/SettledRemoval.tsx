@@ -3,6 +3,8 @@ import type { KeptThread, Thread } from "@glass/contracts"
 import { useRouter } from "@tanstack/react-router"
 import { Atom } from "effect/reactivity"
 import { useContext, useState } from "react"
+import { Trash2 } from "lucide-react"
+import { MenuItem } from "@/components/ui/menu"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { removeSettledThreads } from "./threadsArea"
@@ -36,6 +38,23 @@ interface Choice {
 type SettledRemoval = null | "removing" | Asked | Choice
 
 export const settledRemovalAtom = Atom.make<SettledRemoval>(null).pipe(Atom.keepAlive)
+
+export function RemoveThreadsItem(props: { threads: ReadonlyArray<Thread> }) {
+  const { threads } = props
+  const [removal, setRemoval] = useAtom(settledRemovalAtom)
+
+  return (
+    <MenuItem
+      value="remove"
+      destructive
+      disabled={removal === "removing"}
+      onSelect={() => setRemoval({ threads })}
+    >
+      <Trash2 aria-hidden className="size-4" />
+      {threads.length === 1 ? "Remove Thread" : `Remove ${threads.length} Threads`}
+    </MenuItem>
+  )
+}
 
 export function SettledRemovalDialog() {
   const registry = useContext(RegistryContext)

@@ -1,6 +1,8 @@
-import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { Thread } from "@glass/contracts"
-import { Copy, Pencil, Trash2 } from "lucide-react"
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { canShareGroup, type Thread } from "@glass/contracts"
+import { Option } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Copy, FolderPlus, FolderMinus, Pencil } from "lucide-react"
 import { cn } from "cn"
 import {
   type ComponentProps,
@@ -14,9 +16,10 @@ import { flushSync } from "react-dom"
 import { Input } from "@/components/ui/input"
 import { Menu, MenuContent, MenuContextTrigger, MenuItem } from "@/components/ui/menu"
 import { copyText } from "./clipboard"
-import { settledRemovalAtom } from "./SettledRemoval"
+import { RemoveThreadsItem } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
-import { renameThread, renamingThreadAtom } from "./threadsArea"
+import { threadGroupDialogAtom } from "./ThreadGroupDialog"
+import { renameThread, renamingThreadAtom, setThreadGroup, threadsAtom } from "./threadsArea"
 
 export const useIsRenaming = (threadId: string) =>
   useAtomValue(renamingThreadAtom, (renaming) => renaming === threadId)
@@ -28,7 +31,6 @@ interface MenuTarget {
 
 export function ThreadMenu(props: { children: ReactNode }) {
   const setRenaming = useAtomSet(renamingThreadAtom)
-  const [removal, setRemoval] = useAtom(settledRemovalAtom)
 
   return (
     <Menu>
@@ -57,22 +59,37 @@ export function ThreadMenu(props: { children: ReactNode }) {
                   </MenuItem>
                 </>
               )}
-              {settled !== null && (
-                <MenuItem
-                  value="remove"
-                  destructive
-                  disabled={removal === "removing"}
-                  onSelect={() => setRemoval({ threads: settled })}
-                >
-                  <Trash2 aria-hidden className="size-4" />
-                  {several ? `Remove ${settled.length} Threads` : "Remove Thread"}
-                </MenuItem>
-              )}
+              {settled === null && <GroupItems thread={thread} />}
+              {settled !== null && <RemoveThreadsItem threads={settled} />}
             </>
           )
         }}
       </MenuContent>
     </Menu>
+  )
+}
+
+function GroupItems(props: { thread: Thread }) {
+  const { thread } = props
+  const registry = useContext(RegistryContext)
+  const askGroup = useAtomSet(threadGroupDialogAtom)
+  const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
+
+  if (!canShareGroup(thread, threads)) return null
+
+  return (
+    <>
+      <MenuItem value="add-to-group" onSelect={() => askGroup({ add: thread })}>
+        <FolderPlus aria-hidden className="size-4" />
+        {thread.group === null ? "Add to group…" : "Move to another group…"}
+      </MenuItem>
+      {thread.group !== null && (
+        <MenuItem value="leave-group" onSelect={() => void setThreadGroup(registry, thread, null)}>
+          <FolderMinus aria-hidden className="size-4" />
+          Remove from group
+        </MenuItem>
+      )}
+    </>
   )
 }
 

@@ -2,6 +2,7 @@ import {
   LeadMark,
   repositoryKey,
   Thread,
+  type ThreadGroup,
   type ThreadPlace,
   FollowedRepository,
   LocalFolder,
@@ -46,6 +47,8 @@ const StoredThread = Schema.Struct({
   used: Schema.BooleanFromBit,
   removing: Schema.BooleanFromBit,
   issue: Schema.NullOr(Schema.Int),
+  groupId: Schema.NullOr(Schema.String),
+  groupName: Schema.NullOr(Schema.String),
   branchNaming: BranchNamingJson,
   head: Schema.NullOr(Schema.String),
   changed: Schema.BooleanFromBit,
@@ -74,6 +77,11 @@ export const repositoryColumns = (repository: ThreadRepository | null) => {
     : { ...none, repository_path: repository.path }
 }
 
+export const groupColumns = (group: ThreadGroup | null) => ({
+  group_id: group?.id ?? null,
+  group_name: group?.name ?? null,
+})
+
 export const toRow = ({
   owner,
   repo,
@@ -86,6 +94,8 @@ export const toRow = ({
   leadMark,
   sideChatOf,
   used,
+  groupId,
+  groupName,
   branchNaming,
   head,
   changed,
@@ -99,6 +109,7 @@ export const toRow = ({
       ...thread,
       forReview,
       lead: leadMark === null ? null : { mark: leadMark },
+      group: groupId === null || groupName === null ? null : { id: groupId, name: groupName },
       sideChat: sideChatOf === null ? null : { of: sideChatOf, used },
       place:
         sandboxProvider === null ? localPlace : SandboxPlace.make({ providerId: sandboxProvider }),
@@ -112,6 +123,35 @@ export const toRow = ({
     head: head === null ? null : { commit: head, changed },
     visited,
   }
+}
+
+export const withGroup = (
+  rows: ReadonlyArray<ThreadRow>,
+  joins: (thread: Thread) => boolean,
+  group: ThreadGroup | null,
+) =>
+  rows.map((row) =>
+    joins(row.thread) ? { ...row, thread: threadWith(row.thread, { group }) } : row,
+  )
+
+export const groupRenamedWith = (
+  { thread, branchNaming }: ThreadRow,
+  name: string | undefined,
+  rows: ReadonlyArray<ThreadRow>,
+): ThreadGroup | null => {
+  const { group } = thread
+
+  if (name === undefined || group?.name !== thread.name) return null
+
+  const members = rows.filter(({ thread: other }) => other.group?.id === group.id)
+
+  const startedIt =
+    members.some(({ thread: { startedBy } }) => startedBy === thread.id) &&
+    !members.some(({ thread: { id } }) => id === thread.startedBy)
+
+  const unnamed = Predicate.isTagged(branchNaming, "Naming") && !branchNaming.nameChosen
+
+  return startedIt && unnamed ? { id: group.id, name } : null
 }
 
 export const branchesHeldBesides = (

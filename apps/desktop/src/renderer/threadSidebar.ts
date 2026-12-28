@@ -1,12 +1,66 @@
 import { useAtomValue } from "@effect/atom-react"
 import { settledThreadsAtom, workingThreadsAtom } from "./standing"
-import { renamingThreadAtom, threadsPanelOpenAtom } from "./threadsArea"
+import {
+  type GroupedThreads,
+  renamingThreadAtom,
+  type SidebarRow,
+  threadsPanelOpenAtom,
+} from "./threadsArea"
 import { isLead } from "./Leads"
 import { useParams } from "@tanstack/react-router"
 import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react"
-import type { Thread } from "@glass/contracts"
+import type { PlaceTag, Thread, ThreadGroup } from "@glass/contracts"
 
-const sidebarGroups = (
+export type ThreadSection = PlaceTag | "working" | "settled"
+
+const originalStarterFirst = (group: GroupedThreads): GroupedThreads => {
+  const ids = new Set(group.members.map(({ id }) => id))
+  const starters = new Set(group.members.map(({ startedBy }) => startedBy))
+
+  const isOriginal = ({ id, startedBy }: Thread) =>
+    starters.has(id) && (startedBy === null || !ids.has(startedBy))
+
+  return {
+    ...group,
+    members: group.members.toSorted(
+      (one, other) => Number(isOriginal(other)) - Number(isOriginal(one)),
+    ),
+  }
+}
+
+export const isThreadRow = (row: SidebarRow): row is Thread => !("members" in row)
+
+const gatherGroups = (threads: ReadonlyArray<Thread>) => {
+  const groups = new Map<string, ThreadGroup & { readonly members: Array<Thread> }>()
+
+  for (const thread of threads) {
+    if (thread.group === null) continue
+
+    const group = groups.get(thread.group.id)
+
+    if (group === undefined) groups.set(thread.group.id, { ...thread.group, members: [thread] })
+    else group.members.push(thread)
+  }
+
+  return new Map([...groups].map(([id, group]) => [id, originalStarterFirst(group)]))
+}
+
+const settledRows = (
+  settled: ReadonlyArray<Thread>,
+  openGroups: ReadonlyMap<string, GroupedThreads>,
+): ReadonlyArray<SidebarRow> => {
+  const wholeGroups = gatherGroups(
+    settled.filter(({ group }) => group !== null && !openGroups.has(group.id)),
+  )
+
+  return [
+    ...new Set(
+      settled.map((thread) => (thread.group && wholeGroups.get(thread.group.id)) ?? thread),
+    ),
+  ]
+}
+
+export const sidebarGroups = (
   shown: ReadonlyArray<Thread>,
   workingIds: ReadonlySet<string>,
   settledIds: ReadonlySet<string>,
@@ -14,6 +68,7 @@ const sidebarGroups = (
   const leads = shown.filter(isLead)
   const leadsById = new Map(leads.map((lead) => [lead.id, lead]))
   const startedByLead = new Map(leads.map(({ id }) => [id, new Array<Thread>()]))
+  const grouped: Array<Thread> = []
   const ordinary: Array<Thread> = []
   const working: Array<Thread> = []
   const settled: Array<Thread> = []
@@ -25,11 +80,22 @@ const sidebarGroups = (
 
     if (settledIds.has(thread.id)) settled.push(thread)
     else if (started !== undefined) started.push(thread)
+    else if (thread.group !== null) grouped.push(thread)
     else if (workingIds.has(thread.id)) working.push(thread)
     else ordinary.push(thread)
   }
 
-  return { leads, leadsById, startedByLead, ordinary, working, settled }
+  const groups = gatherGroups(grouped)
+
+  return {
+    leads,
+    leadsById,
+    startedByLead,
+    groups: [...groups.values()],
+    ordinary,
+    working,
+    settled: settledRows(settled, groups),
+  }
 }
 
 export function useSidebarGroups(shown: ReadonlyArray<Thread>) {
@@ -61,20 +127,33 @@ export function useRevealOpenThread(nav: RefObject<HTMLElement | null>) {
     if (!panelOpen || revealed.current === open) return
 
     revealed.current = open
-    nav.current?.querySelector('a[aria-current="page"]')?.scrollIntoView({ block: "nearest" })
+    nav.current
+      ?.querySelector('a[aria-current="page"], button[aria-current="true"]')
+      ?.scrollIntoView({ block: "nearest" })
   }, [nav, panelOpen, open])
 }
 
 const gap = 2
 
-const stride = { ordinary: 72 + gap, started: 48 + gap, lead: 52 + gap }
+const stride = { ordinary: 72 + gap, started: 48 + gap, lead: 52 + gap, group: 32 + gap }
 
 const overscan = 4
 
-export function useThreadWindow<T extends Thread>(
+export const leadKind = () => "lead" as const
+
+export const startedKind = () => "started" as const
+
+export const sidebarKind = (row: SidebarRow) => (isThreadRow(row) ? "ordinary" : "group")
+
+const noMembers = (): ReadonlyArray<Thread> => []
+
+export const groupMembers = (row: SidebarRow) => (isThreadRow(row) ? noMembers() : row.members)
+
+export function useThreadWindow<T extends { readonly id: string }>(
   threads: ReadonlyArray<T>,
-  kind: keyof typeof stride,
+  kindOf: (row: T) => keyof typeof stride,
   expanded?: ReadonlyMap<string, ReadonlyArray<Thread>>,
+  membersOf: (row: T) => ReadonlyArray<Thread> = noMembers,
 ) {
   const list = useRef<HTMLUListElement>(null)
   const open = useParams({ strict: false }).threadId
@@ -86,16 +165,17 @@ export function useThreadWindow<T extends Thread>(
     const indices = new Map<string, number>()
     let top = 0
 
-    for (const [index, { id }] of threads.entries()) {
+    for (const [index, thread] of threads.entries()) {
+      const { id } = thread
       indices.set(id, index)
 
-      for (const child of expanded?.get(id) ?? []) indices.set(child.id, index)
-      top += stride[kind] + (expanded?.get(id)?.length ?? 0) * stride.started
+      for (const child of expanded?.get(id) ?? membersOf(thread)) indices.set(child.id, index)
+      top += stride[kindOf(thread)] + (expanded?.get(id)?.length ?? 0) * stride.started
       offsets.push(top)
     }
 
     return { offsets, indices }
-  }, [threads, kind, expanded])
+  }, [threads, kindOf, expanded, membersOf])
 
   const renaming = useAtomValue(renamingThreadAtom)
 
@@ -109,10 +189,7 @@ export function useThreadWindow<T extends Thread>(
 
     if (!ul || !nav || !viewport || threads.length <= overscan * 2) return undefined
 
-    const indexAt = (y: number) =>
-      kind === "lead"
-        ? positions.offsets.findLastIndex((offset) => offset <= y)
-        : Math.floor(y / stride[kind])
+    const indexAt = (y: number) => positions.offsets.findLastIndex((offset) => offset <= y)
 
     const update = () => {
       const height = viewport.clientHeight
@@ -137,7 +214,7 @@ export function useThreadWindow<T extends Thread>(
       observer.disconnect()
       viewport.removeEventListener("scroll", update)
     }
-  }, [positions, kind, threads.length])
+  }, [positions, threads.length])
 
   const renamed = renaming === null ? -1 : (positions.indices.get(renaming) ?? -1)
   const indices = new Set([0, threads.length - 1, current, renamed])

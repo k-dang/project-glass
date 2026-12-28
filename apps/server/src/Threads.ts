@@ -6,6 +6,7 @@ import {
   answerRequest,
   type QuestionReply,
   Thread,
+  type ThreadGroup,
   ThreadBusy,
   type AgentHarness,
   ThreadError,
@@ -62,6 +63,7 @@ import {
   type SteerDelivery,
   StartedByLead,
   withoutMentions,
+  canShareGroup,
 } from "@glass/contracts"
 import {
   Array as Arr,
@@ -109,6 +111,9 @@ import {
 import {
   branchesHeldBesides,
   threadWith,
+  withGroup,
+  groupRenamedWith,
+  groupColumns,
   decodeStored,
   repositoryColumns,
   sandboxProviderOf,
@@ -151,6 +156,10 @@ const branchLock = WriteLock.keyed("Threads.branch")
 class AlreadyAccepted extends Data.TaggedError("AlreadyAccepted") {}
 
 const threadWriteLock = WriteLock.keyed("ThreadWrite")
+
+const threadsIn = (rows: ReadonlyArray<ThreadRow>) => rows.map(({ thread }) => thread)
+
+const inGroup = (groupId: string) => (thread: Thread) => thread.group?.id === groupId
 
 const threadRowsLock = WriteLock.single("ThreadRows")
 
@@ -423,6 +432,12 @@ export class Threads extends Context.Service<
       threadId: string,
       name: string,
     ) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly setGroup: (
+      threadId: string,
+      group: ThreadGroup | null,
+    ) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly ungroup: (groupId: string) => Effect.Effect<void, ThreadError>
+    readonly renameGroup: (group: ThreadGroup) => Effect.Effect<void, ThreadError>
     readonly changeLead: (
       threadId: string,
       lead: Lead,
@@ -561,7 +576,8 @@ export class Threads extends Context.Service<
           t.base_branch AS baseBranch, t.branch, t.harness, t.model, t.effort,
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
-          t.started_by AS startedBy, t.issue, t.branch_naming AS branchNaming,
+          t.started_by AS startedBy, t.issue, t.group_id AS groupId,
+          t.group_name AS groupName, t.branch_naming AS branchNaming,
           t.side_chat_of AS sideChatOf,
           EXISTS (SELECT 1 FROM thread_turn WHERE thread_id = t.id) AS used,
           l.mark AS leadMark, t.removing, t.head, t.changed,
@@ -686,21 +702,87 @@ export class Threads extends Context.Service<
       const hostingOf = (row: PlacedThread): ThreadHosting =>
         row.forReview ? review.hosting : placementFor(row.thread.place)
 
+      const saveGroupName = ({ id, name }: ThreadGroup) =>
+        sql`UPDATE thread SET group_name = ${name} WHERE group_id = ${id}`.pipe(
+          stored("save a Thread group"),
+        )
+
+      const applyGroup = (joins: (thread: Thread) => boolean, group: ThreadGroup | null) =>
+        threadRowsLock.held.pipe(
+          Effect.andThen(
+            SubscriptionRef.update(rows, (current) => withGroup(current, joins, group)),
+          ),
+        )
+
+      const renameGroup = Effect.fn("Threads.renameGroup")((group: ThreadGroup) =>
+        threadRowsLock.step({
+          check: Effect.void,
+          save: () => saveGroupName(group),
+          apply: () => applyGroup(inGroup(group.id), group),
+        }),
+      )
+
+      const ungroup = Effect.fn("Threads.ungroup")((groupId: string) =>
+        threadRowsLock.step({
+          check: Effect.void,
+          save: () =>
+            sql`UPDATE thread SET group_id = NULL, group_name = NULL WHERE group_id = ${groupId}`.pipe(
+              stored("ungroup Threads"),
+            ),
+          apply: () => applyGroup(inGroup(groupId), null),
+        }),
+      )
+
+      const setGroup = Effect.fn("Threads.setGroup")(
+        (threadId: string, chosen: ThreadGroup | null) =>
+          threadRowsLock.step({
+            check: Effect.gen(function* () {
+              const { thread } = yield* find(threadId)
+
+              if (chosen === null) return null
+
+              const current = yield* SubscriptionRef.get(rows)
+
+              if (!canShareGroup(thread, threadsIn(current)))
+                return yield* new ThreadError({
+                  message: "A Lead and the Threads it started stay under Leads.",
+                })
+
+              const existing = current.find((row) => inGroup(chosen.id)(row.thread))
+
+              return existing?.thread.group ?? chosen
+            }),
+            save: (group) =>
+              sql`UPDATE thread SET ${sql.update(groupColumns(group))} WHERE id = ${threadId}`.pipe(
+                stored("save a Thread's group"),
+              ),
+            apply: (group) => applyGroup(({ id }) => id === threadId, group),
+          }),
+      )
+
       const saveNaming = (threadId: string, next: (naming: BranchNaming) => NamingStep) =>
         threadRowsLock.step({
-          check: find(threadId).pipe(
-            Effect.map((found) => ({ found, ...next(found.branchNaming) })),
-          ),
-          save: ({ naming, change }) =>
+          check: Effect.gen(function* () {
+            const found = yield* find(threadId)
+            const { naming, change } = next(found.branchNaming)
+            const group = groupRenamedWith(found, change.name, yield* SubscriptionRef.get(rows))
+
+            return { found, naming, change, group }
+          }),
+          save: ({ naming, change, group }) =>
             sql`UPDATE thread SET ${sql.update({ ...change, branch_naming: encodeBranchNaming(naming) })} WHERE id = ${threadId}`.pipe(
+              Effect.andThen(group === null ? Effect.void : saveGroupName(group)),
+              sql.withTransaction,
               stored("save a Thread's name and branch"),
             ),
-          apply: ({ found, naming, change }) =>
+          apply: ({ found, naming, change, group }) =>
             replaceRow({
               ...found,
               thread: threadWith(found.thread, change),
               branchNaming: naming,
-            }),
+            }).pipe(
+              Effect.andThen(group === null ? Effect.void : applyGroup(inGroup(group.id), group)),
+            ),
         })
 
       const advanceNaming = (threadId: string, event: NamingEvent) =>
@@ -959,12 +1041,20 @@ export class Threads extends Context.Service<
         ),
       )
 
+      const starterGroup = (starterId: string | null, current: ReadonlyArray<ThreadRow>) => {
+        const starter = current.find(({ thread }) => thread.id === starterId)?.thread
+
+        return starter === undefined || !canShareGroup(starter, threadsIn(current))
+          ? null
+          : (starter.group ?? { id: newId("group"), name: starter.name })
+      }
+
       const insert = Effect.fnUntraced(function* (
         placed: PlacedThread,
         purpose: Purpose,
         discard: Effect.Effect<void> = Effect.void,
       ) {
-        const { id, place, checkout } = placed.thread
+        const { id, place, checkout, startedBy } = placed.thread
 
         const purposed = Purpose.$match(purpose, {
           Work: ({ first, lead, naming }) => ({
@@ -999,9 +1089,7 @@ export class Threads extends Context.Service<
           }),
         })
 
-        const save = Effect.gen(function* () {
-          const thread = placed.thread
-
+        const save = Effect.fnUntraced(function* (thread: Thread) {
           yield* annotateThread(thread)
           yield* sql`INSERT INTO thread ${sql.insert({
             id,
@@ -1021,6 +1109,7 @@ export class Threads extends Context.Service<
             kept_going_at: DateTime.formatIso(thread.createdAt),
             started_by: thread.startedBy,
             issue: thread.issue,
+            ...groupColumns(thread.group),
             side_chat_of: thread.sideChat?.of ?? null,
             branch_naming: encodeBranchNaming(purposed.naming),
             ...purposed.columns,
@@ -1030,10 +1119,13 @@ export class Threads extends Context.Service<
 
           yield* purposed.linked
 
+          if (thread.group !== null)
+            yield* sql`UPDATE thread SET ${sql.update(groupColumns(thread.group))} WHERE id = ${startedBy}`
+
           yield* purposed.awaitSetup
 
           return thread
-        }).pipe(stored("save a Thread"))
+        }, stored("save a Thread"))
 
         let committed = false
 
@@ -1042,25 +1134,31 @@ export class Threads extends Context.Service<
             committed = true
             yield* SubscriptionRef.update(rows, (current) => [
               { ...placed, thread, branchNaming: purposed.naming, head: null, visited: [] },
-              ...current,
+              ...(thread.group === null
+                ? current
+                : withGroup(current, (other) => other.id === startedBy, thread.group)),
             ])
             yield* setKeptGoing(id, thread.createdAt)
           })
 
         const operation = threadRowsLock.step({
-          check: Effect.void,
-          save: () =>
+          check: SubscriptionRef.get(rows).pipe(
+            Effect.map((current) =>
+              threadWith(placed.thread, { group: starterGroup(startedBy, current) }),
+            ),
+          ),
+          save: (thread) =>
             threadRowsLock.held.pipe(
               Effect.andThen(
                 transcripts.createThread(
                   id,
                   purposed.firstTurn === null ? null : { ...purposed.firstTurn, feedback: [] },
-                  save,
+                  save(thread),
                   publish,
                 ),
               ),
             ),
-          apply: (_, thread) => Effect.succeed(thread),
+          apply: (_, saved) => Effect.succeed(saved),
         })
 
         return yield* operation.pipe(Effect.onError(() => (committed ? Effect.void : discard)))
@@ -2028,6 +2126,9 @@ export class Threads extends Context.Service<
         leadOf,
         changeLead,
         rename,
+        setGroup,
+        ungroup,
+        renameGroup,
         createForReview,
         reviewThreads: SubscriptionRef.get(rows).pipe(
           Effect.map((current) =>

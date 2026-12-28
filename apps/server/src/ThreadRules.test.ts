@@ -13,12 +13,14 @@ import {
   TurnCutOff,
   TurnStopped,
 } from "@glass/contracts"
-import { DateTime, Effect } from "effect"
+import { DateTime, Deferred, Effect, Option } from "effect"
 import { TestClock } from "effect/testing"
 import { withWatchedClock } from "../test/deadlines"
 import { HOST_START_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
+import type { ThreadNameAnswer } from "./ThreadNames"
 import { newThread, sendTo, threadServicesFixture } from "../test/threadServicesFixture"
 import { eventually } from "../test/eventually"
+import { until } from "../test/until"
 import { overBudget } from "./agentHost/turnPhase"
 import { promptText } from "./prompt"
 
@@ -351,6 +353,84 @@ it.live("reads To-do and quote links in an agent's message as plain text, howeve
     assert.deepStrictEqual(
       (yield* f.toDos.list()).map(({ done }) => done),
       [false],
+    )
+  }),
+)
+
+it.live(
+  "groups a Thread with the one that started it, under the name the starter ends up with",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      const named = yield* Deferred.make<Option.Option<ThreadNameAnswer>>()
+      yield* f.suggestName(Deferred.await(named))
+
+      const starter = yield* f.create()
+      const alone = yield* f.create()
+      const task = newThread("Check the tests")
+      const first = yield* f.threads.createFrom({ threadId: starter.id }, task, null)
+      const second = yield* f.threads.createFrom({ threadId: starter.id }, task, null)
+
+      assert.isNotNull(first.group)
+      assert.deepStrictEqual(second.group, first.group)
+
+      yield* Deferred.succeed(
+        named,
+        Option.some({ title: "Fix the greeting", branch: "fix/greeting" }),
+      )
+
+      const listed = yield* until(
+        f.threads.watch(),
+        (threads) => threads.some(({ group }) => group?.name === "Fix the greeting"),
+        "the group to take the starter's name",
+      )
+
+      const groupId = (id: string) => listed.find((thread) => thread.id === id)?.group?.id
+
+      assert.equal(groupId(starter.id), first.group?.id)
+      assert.isUndefined(groupId(alone.id))
+    }),
+)
+
+it.live("joins a Thread to a group under its current name, however old the name it was sent", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+    const first = yield* f.create()
+    const second = yield* f.create()
+    const group = { id: "group-1", name: "Greeting" }
+
+    yield* f.threads.setGroup(first.id, group)
+    yield* f.threads.renameGroup({ ...group, name: "Hello" })
+    yield* f.threads.setGroup(second.id, group)
+
+    const groupNames = Effect.gen(function* () {
+      const threads = yield* until(f.threads.watch(), ({ length }) => length === 2, "both Threads")
+
+      return threads.map((thread) => thread.group?.name)
+    })
+
+    assert.deepStrictEqual(yield* groupNames, ["Hello", "Hello"])
+
+    yield* f.threads.ungroup(group.id)
+    assert.deepStrictEqual(yield* groupNames, [undefined, undefined])
+  }),
+)
+
+it.live("names a group after the first name its starter is given, and no later one", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+    yield* f.suggestName(Effect.never)
+    const starter = yield* f.create()
+    yield* f.threads.createFrom({ threadId: starter.id }, newThread("Check the tests"), null)
+
+    yield* f.threads.rename(starter.id, "Greeting")
+    yield* f.threads.rename(starter.id, "Greeting, again")
+
+    const threads = yield* until(f.threads.watch(), ({ length }) => length === 2, "both Threads")
+
+    assert.deepStrictEqual(
+      threads.map(({ group }) => group?.name),
+      ["Greeting", "Greeting"],
     )
   }),
 )

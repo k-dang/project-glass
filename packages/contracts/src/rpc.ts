@@ -150,6 +150,8 @@ const toDoSave = {
   error: ToDoError,
 }
 
+const NamedGroup = Schema.Struct({ id: Schema.String, name: MessageText })
+
 export class GlassRpcs extends RpcGroup.make(
   Rpc.make("GetBackendId", { success: Schema.String }),
   Rpc.make("GetSavedPlaces", {
@@ -441,6 +443,18 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("RenameThread", {
     payload: { threadId: Schema.String, name: MessageText },
     error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
+  Rpc.make("SetThreadGroup", {
+    payload: { threadId: Schema.String, group: Schema.NullOr(NamedGroup) },
+    error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
+  Rpc.make("UngroupThreads", {
+    payload: { groupId: Schema.String },
+    error: ThreadError,
+  }),
+  Rpc.make("RenameThreadGroup", {
+    payload: NamedGroup,
+    error: ThreadError,
   }),
   Rpc.make("WatchThreadPullRequests", {
     success: ListChange(ThreadPullRequest),

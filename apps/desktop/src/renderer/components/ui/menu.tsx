@@ -3,6 +3,7 @@ import {
   MenuContextTrigger,
   MenuContent as Content,
   MenuItem as Item,
+  MenuTrigger,
 } from "@ui-sdk/react/menu"
 import { cn } from "cn"
 import type { Styled } from "@/components/ui/styled"
@@ -31,4 +32,4 @@ function MenuItem({ className, ...props }: Styled<typeof Item>) {
   )
 }
 
-export { Menu, MenuContent, MenuContextTrigger, MenuItem }
+export { Menu, MenuContent, MenuContextTrigger, MenuItem, MenuTrigger }
