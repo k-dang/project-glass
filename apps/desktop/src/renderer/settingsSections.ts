@@ -26,7 +26,8 @@ export const settingsSections = {
     group: "Code",
     icon: FolderGit2,
     description: "The repositories in your PR lists, and where they live on this device.",
-    searchTerms: "github connection identity token followed local checkout setup command worktrees",
+    searchTerms:
+      "github connection identity token follow a repository followed repositories and local checkouts setup command worktrees folder",
   },
   "agent-harnesses": {
     title: "Agent harnesses",
@@ -41,7 +42,7 @@ export const settingsSections = {
     group: "Agents",
     icon: MapIcon,
     description: "When and how Glass writes Tours.",
-    searchTerms: "queue engine model effort",
+    searchTerms: "tours for the queue tour engine model effort",
   },
   "agent-reviews": {
     title: "Agent reviews",
@@ -49,7 +50,7 @@ export const settingsSections = {
     icon: ScanSearch,
     description:
       "When and how Glass runs Agent reviews. Engine and prompt changes apply to the next one.",
-    searchTerms: "queue engine model effort review prompt ask",
+    searchTerms: "agent reviews for the queue agent review engine model effort review prompt ask",
   },
   schedules: {
     title: "Schedules",
@@ -65,21 +66,22 @@ export const settingsSections = {
     icon: Plug,
     description:
       "Agents you approved to use Glass's MCP tools on this computer. Disconnecting one signs it out.",
-    searchTerms: "mcp address connect disconnect",
+    searchTerms: "mcp address connected disconnect",
   },
   appearance: {
     title: "Appearance",
     group: "Glass",
     icon: Palette,
     description: "How Glass looks, including code and diffs.",
-    searchTerms: "color scheme theme light dark cpu memory",
+    searchTerms:
+      "color scheme system light dark theme glass charcoal catppuccin linear vercel show cpu and memory",
   },
   storage: {
     title: "Storage",
     group: "Glass",
     icon: Database,
     description: "What Glass's database takes up on this computer.",
-    searchTerms: "disk space size",
+    searchTerms: "database disk space size",
   },
 } satisfies Record<string, SettingsSection>
 

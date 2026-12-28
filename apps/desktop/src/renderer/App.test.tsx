@@ -254,8 +254,22 @@ it("finds a section by the settings in it", async () => {
   const { user } = mount()
   await user.click(await screen.findByRole("link", { name: "Settings" }))
   const sections = within(await screen.findByRole("navigation", { name: "Settings sections" }))
-  await user.type(screen.getByRole("textbox", { name: "Search settings" }), "dark theme")
-  expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual(["Appearance"])
+  const search = screen.getByRole("textbox", { name: "Search settings" })
+
+  for (const [setting, section] of [
+    ["Follow a repository", "Repositories"],
+    ["Local checkouts", "Repositories"],
+    ["Worktrees folder", "Repositories"],
+    ["Tours for the Queue", "Tours"],
+    ["Agent reviews for the Queue", "Agent reviews"],
+    ["MCP address", "Outside agents"],
+    ["database", "Storage"],
+    ["Show CPU and memory", "Appearance"],
+  ] as const) {
+    await user.clear(search)
+    await user.type(search, setting)
+    expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([section])
+  }
 
   await user.click(sections.getByRole("link", { name: "Appearance" }))
   await screen.findByRole("radio", { name: "Charcoal" })
@@ -270,6 +284,21 @@ it("says a change was saved only once it is", async () => {
   expect(screen.queryByText("Saved")).toBeNull()
   save.answer(Effect.succeed("/fast"))
   await screen.findByText("Saved")
+})
+
+it("still shows a change that couldn't be saved after opening another section", async () => {
+  const saves: Array<HeldCall<"SetWorktreesFolder">> = []
+  const { user } = mount({ handlers: { SetWorktreesFolder: hold(saves) } })
+  await user.click(await screen.findByRole("link", { name: "Settings" }))
+  await user.type(await screen.findByRole("textbox", { name: "Worktrees folder" }), "fast")
+  await user.click(screen.getByRole("link", { name: "Appearance" }))
+  const save = await next(saves)
+  await screen.findByRole("radio", { name: "Charcoal" })
+  save.answer(Effect.fail(new SettingsError({ message: "Disk full." })))
+
+  await user.click(screen.getByRole("link", { name: "Repositories" }))
+  await screen.findByText("Disk full.", { exact: false })
+  expect(screen.getByRole("textbox", { name: "Worktrees folder" })).toHaveProperty("value", "fast")
 })
 
 it("jumps between rail areas with Mod and the area's number, even while typing", async () => {

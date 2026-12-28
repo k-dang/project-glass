@@ -52,6 +52,7 @@ const setSetupCommandAtom = localCheckoutsAtom.pipe(
       Backend.use((backend) => backend.SetSetupCommand(change)),
     ),
   }),
+  Atom.keepAlive,
 )
 
 export function RepositoriesSettings() {

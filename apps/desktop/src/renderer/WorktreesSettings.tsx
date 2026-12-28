@@ -1,7 +1,6 @@
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Backend, backendRuntime } from "./backend"
 import { settledProblem } from "./problems"
@@ -19,13 +18,16 @@ const saveAtom = folderAtom.pipe(
       Backend.use((backend) => backend.SetWorktreesFolder({ folder })),
     ),
   }),
+  Atom.keepAlive,
 )
+
+const draftAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
 
 export function WorktreesSettings() {
   const result = useAtomValue(folderAtom)
   const reload = useAtomRefresh(folderAtom)
   const [saved, save] = useAtom(saveAtom, { mode: "promiseExit" })
-  const [draft, setDraft] = useState<string | null>(null)
+  const [draft, setDraft] = useAtom(draftAtom)
   const loaded = AsyncResult.value(result)
   const loadProblem = settledProblem(result)
   const saveProblem = settledProblem(saved)

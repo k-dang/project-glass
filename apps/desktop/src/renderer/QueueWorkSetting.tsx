@@ -22,6 +22,7 @@ const setEnabledAtoms = Atom.family((feature: EngineFeature) =>
         Backend.use((backend) => backend.SetQueueWork({ feature, enabled })),
       ),
     }),
+    Atom.keepAlive,
   ),
 )
 

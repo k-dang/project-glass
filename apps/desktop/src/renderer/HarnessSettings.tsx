@@ -37,6 +37,7 @@ const saveAtom = settingsAtom.pipe(
       Backend.use((backend) => backend.SetHarnessSettings({ harnesses })),
     ),
   }),
+  Atom.keepAlive,
 )
 
 const localKey = placeKey(localPlace)
