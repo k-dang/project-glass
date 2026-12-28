@@ -190,6 +190,7 @@ it.live("says Claude Code isn't installed when the SDK can't find it, and closes
 it.live.each([
   ["once it is told to", "process.stdin.on('end', () => setTimeout(process.exit, 300)).resume()"],
   ["when it won't by itself", "setInterval(() => {}, 1000)"],
+  ["when it ignores SIGTERM", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"],
 ] as const)("a Thread has stopped only when its Claude Code process has exited, %s", ([, script]) =>
   Effect.gen(function* () {
     let claude: SpawnedProcess | undefined
