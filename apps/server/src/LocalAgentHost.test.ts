@@ -342,6 +342,39 @@ it.live("cuts off a recovered Turn the agent started, when Glass quit before the
 )
 
 it.live(
+  "cuts off the Turn the Global chat's agent started when Glass relaunches beside its host",
+  () =>
+    Effect.gen(function* () {
+      const { client, home, id, link, quit, release, restart, transcript } = yield* besideAThread(
+        "hold:first\nthen-hold:second",
+      )
+
+      yield* transcript(id, holding)
+      yield* globalTurns(client, holding)
+      yield* link.allAcknowledged
+
+      yield* link.withhold
+      yield* release("first")
+      yield* writtenForBoth(home, "TurnStarted")
+      yield* quit
+      yield* link.deliver
+
+      const restarted = yield* restart
+
+      assert.deepStrictEqual(endings(yield* globalTurns(restarted, settled(2))), [
+        TurnDone.make({}),
+        TurnCutOff.make({}),
+      ])
+
+      yield* release("second")
+      assert.deepStrictEqual(endings(yield* transcript(id, settled(2), restarted)), [
+        TurnDone.make({}),
+        TurnDone.make({}),
+      ])
+    }).pipe(Effect.scoped, Effect.provide(NodeSocket.layerWebSocketConstructor)),
+)
+
+it.live(
   "starts messages Queued behind Turns that ended before the host died while Glass was closed",
   () =>
     Effect.gen(function* () {
