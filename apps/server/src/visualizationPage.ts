@@ -125,7 +125,7 @@ export const withBootstrap = (html: string) => {
     : insertedAfter(html, root.index + root[0].length, `<head>${BOOTSTRAP}</head>`)
 }
 
-export const PAGE_CONTENT_SECURITY_POLICY = [
+const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
   "script-src 'unsafe-inline' 'unsafe-eval' https:",
   "style-src 'unsafe-inline' https:",
@@ -137,6 +137,12 @@ export const PAGE_CONTENT_SECURITY_POLICY = [
   "base-uri 'none'",
   "sandbox allow-scripts",
 ].join("; ")
+
+export const PAGE_POLICY_HEADERS = {
+  "content-security-policy": CONTENT_SECURITY_POLICY,
+  // WARNING: Only this blocks WebRTC (a policy's `webrtc 'block'` does nothing), and CDN redirects need `redirects=allow`.
+  "connection-allowlist": '("https://*:*/*");redirects=allow;webrtc=block',
+}
 
 export const PAGE_GUIDE = [
   "The page shows inline at the reply's width, on the transcript's own background, with an 8px gutter.",

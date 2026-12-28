@@ -1,7 +1,7 @@
 import { VISUALIZATIONS_PATH } from "@glass/contracts"
 import { Effect, Option } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
-import { PAGE_CONTENT_SECURITY_POLICY } from "./visualizationPage"
+import { PAGE_POLICY_HEADERS } from "./visualizationPage"
 import { Visualizations } from "./Visualizations"
 
 const missing = HttpServerResponse.text("No such Visualization.", { status: 404 })
@@ -23,7 +23,7 @@ export const VisualizationRoutes = HttpRouter.add(
             HttpServerResponse.text(html, {
               contentType: "text/html; charset=utf-8",
               headers: {
-                "content-security-policy": PAGE_CONTENT_SECURITY_POLICY,
+                ...PAGE_POLICY_HEADERS,
                 "x-content-type-options": "nosniff",
               },
             }),
