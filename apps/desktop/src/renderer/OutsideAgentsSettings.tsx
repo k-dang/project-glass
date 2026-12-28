@@ -42,7 +42,7 @@ export function OutsideAgentsSettings() {
           .onFailure((cause) => <SettingAlert problem={problemOf(cause)} />)
           .onSuccess(({ url }) => (
             <SettingRow
-              label="MCP address"
+              setting="mcp-address"
               description={<code className="text-xs break-all">{url}</code>}
             >
               <Button

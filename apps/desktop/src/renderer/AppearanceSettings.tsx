@@ -1,8 +1,11 @@
 import { useAtom } from "@effect/atom-react"
 import { ColorSchemePreference, Theme } from "@glass/contracts"
+import { cn } from "cn"
 import type { ReactNode } from "react"
 import { railResourceUsageAtom } from "./ResourceUsage"
 import { SettingsGroup, SettingsPage } from "./SettingsPage"
+import { type SettingId, settings } from "./settingsSections"
+import { useSoughtSetting } from "./soughtSetting"
 import { SwitchSetting } from "./SwitchSetting"
 import { useAppearance } from "./theme"
 
@@ -48,12 +51,25 @@ function Option(props: {
   )
 }
 
+function OptionGroup(props: { setting: SettingId; className: string; children: ReactNode }) {
+  const sought = useSoughtSetting<HTMLFieldSetElement>(props.setting)
+
+  return (
+    <fieldset className={cn("grid gap-2.5 py-3.5", props.className)} {...sought}>
+      <legend className="float-left col-span-full text-sm font-medium">
+        {settings[props.setting].label}
+      </legend>
+      {props.children}
+    </fieldset>
+  )
+}
+
 function RailResourceUsageSetting() {
   const [shown, setShown] = useAtom(railResourceUsageAtom)
 
   return (
     <SwitchSetting
-      label="Show CPU and memory"
+      setting="resource-usage"
       description="Live readings at the bottom of the rail."
       checked={shown}
       onCheckedChange={setShown}
@@ -67,8 +83,7 @@ export function AppearanceSettings() {
   return (
     <SettingsPage section="appearance">
       <SettingsGroup>
-        <fieldset className="grid grid-cols-3 gap-2.5 py-3.5">
-          <legend className="float-left col-span-full text-sm font-medium">Color scheme</legend>
+        <OptionGroup setting="color-scheme" className="grid-cols-3">
           {ColorSchemePreference.literals.map((value) => (
             <Option
               key={value}
@@ -93,9 +108,8 @@ export function AppearanceSettings() {
               </span>
             </Option>
           ))}
-        </fieldset>
-        <fieldset className="grid grid-cols-3 gap-2.5 py-3.5 @lg:grid-cols-5">
-          <legend className="float-left col-span-full text-sm font-medium">Theme</legend>
+        </OptionGroup>
+        <OptionGroup setting="theme" className="grid-cols-3 @lg:grid-cols-5">
           {Theme.literals.map((value) => (
             <Option
               key={value}
@@ -110,7 +124,7 @@ export function AppearanceSettings() {
               </span>
             </Option>
           ))}
-        </fieldset>
+        </OptionGroup>
         <RailResourceUsageSetting />
       </SettingsGroup>
     </SettingsPage>

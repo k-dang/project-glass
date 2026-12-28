@@ -6,6 +6,7 @@ import { Backend } from "./backend"
 import { settledProblem } from "./problems"
 import { savedSetting, savingFn } from "./savedSetting"
 import { SettingAlert } from "./SettingsPage"
+import type { SettingId } from "./settingsSections"
 import { SwitchSetting } from "./SwitchSetting"
 
 const enabledAtoms = Atom.family((feature: EngineFeature) =>
@@ -28,19 +29,19 @@ const setEnabledAtoms = Atom.family((feature: EngineFeature) =>
 
 const copy = {
   tours: {
-    label: "Tours for the Queue",
+    setting: "tour-queue",
     description:
       "Automatically write Tours for queued PRs. Turning this off stops any in progress.",
   },
   agentReviews: {
-    label: "Agent reviews for the Queue",
+    setting: "agent-review-queue",
     description:
       "Automatically run Agent reviews for queued PRs. Turning this off stops any in progress.",
   },
-} satisfies Record<EngineFeature, { label: string; description: string }>
+} satisfies Record<EngineFeature, { setting: SettingId; description: string }>
 
 export function QueueWorkSetting(props: { feature: EngineFeature }) {
-  const { label, description } = copy[props.feature]
+  const { setting, description } = copy[props.feature]
   const enabledAtom = enabledAtoms(props.feature)
   const result = useAtomValue(enabledAtom)
   const [saveResult, setEnabled] = useAtom(setEnabledAtoms(props.feature))
@@ -53,7 +54,7 @@ export function QueueWorkSetting(props: { feature: EngineFeature }) {
     <>
       <SwitchSetting
         key={enabled === null ? "loading" : "loaded"}
-        label={label}
+        setting={setting}
         description={description}
         checked={enabled ?? false}
         disabled={enabled === null}

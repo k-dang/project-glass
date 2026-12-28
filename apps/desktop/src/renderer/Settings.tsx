@@ -1,18 +1,34 @@
-import { useAtomValue } from "@effect/atom-react"
-import { Link } from "@tanstack/react-router"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { Link, useNavigate } from "@tanstack/react-router"
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandItemText,
+  CommandList,
+} from "@ui-sdk/react/command"
 import { Struct } from "effect"
 import { Search } from "lucide-react"
-import { type ComponentType, useState } from "react"
+import { type ComponentType, useRef, useState } from "react"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { AgentReviewSettings, TourSettings } from "./AgentSettings"
 import { AppearanceSettings } from "./AppearanceSettings"
-import { hasEveryWord } from "./everyWord"
+import { everyWord } from "./everyWord"
 import { HarnessSettings } from "./HarnessSettings"
 import { harnessOutdatedAtom } from "./harnessVersions"
 import { OutsideAgentsSettings } from "./OutsideAgentsSettings"
 import { RepositoriesSettings } from "./RepositoriesSettings"
 import { SchedulesSettings } from "./SchedulesSettings"
-import { settingsGroups, type SettingsSectionId, settingsSections } from "./settingsSections"
+import {
+  type Setting,
+  settings,
+  type SettingsSection,
+  settingsGroups,
+  type SettingsSectionId,
+  settingsSections,
+} from "./settingsSections"
+import { soughtSettingAtom } from "./soughtSetting"
 import { StorageSettings } from "./StorageSettings"
 
 const pages: Record<SettingsSectionId, ComponentType> = {
@@ -28,12 +44,20 @@ const pages: Record<SettingsSectionId, ComponentType> = {
 
 const sectionIds = Struct.keys(settingsSections)
 
-const sectionsMatching = (query: string) =>
-  sectionIds.filter((id) => {
-    const { title, searchTerms } = settingsSections[id]
+const settingsIn = (section: SettingsSectionId) =>
+  Struct.keys(settings)
+    .filter((id) => settings[id].section === section)
+    .map((setting) => {
+      const { label, searchTerms = "" }: Setting = settings[setting]
 
-    return hasEveryWord(`${title} ${searchTerms}`, query)
-  })
+      return { section, setting, label, keywords: [settingsSections[section].title, searchTerms] }
+    })
+
+const results = sectionIds.flatMap((section) => {
+  const { title, searchTerms = "" }: SettingsSection = settingsSections[section]
+
+  return [{ section, setting: null, label: title, keywords: [searchTerms] }, ...settingsIn(section)]
+})
 
 export function Settings(props: { section: SettingsSectionId }) {
   const Page = pages[props.section]
@@ -48,10 +72,20 @@ export function Settings(props: { section: SettingsSectionId }) {
 
 function SettingsNav() {
   const [query, setQuery] = useState("")
-  const matching = sectionsMatching(query)
+  const setSought = useAtomSet(soughtSettingAtom)
+  const input = useRef<HTMLInputElement>(null)
 
   return (
-    <div className="flex w-54 shrink-0 flex-col border-r">
+    <Command
+      query={query}
+      onQueryChange={(next) => {
+        setQuery(next)
+        setSought(null)
+      }}
+      onFocus={() => setSought(null)}
+      filter={everyWord}
+      className="flex w-54 shrink-0 flex-col border-r"
+    >
       <header className="flex h-12 shrink-0 items-center border-b px-4">
         <h1 className="text-base font-semibold">Settings</h1>
       </header>
@@ -60,34 +94,75 @@ function SettingsNav() {
           <InputGroupAddon>
             <Search aria-hidden />
           </InputGroupAddon>
-          <InputGroupInput
+          <CommandInput
+            ref={input}
+            render={<InputGroupInput />}
             aria-label="Search settings"
             placeholder="Search"
-            value={query}
             spellCheck={false}
-            onChange={(event) => setQuery(event.target.value)}
           />
         </InputGroup>
-        <nav aria-label="Settings sections" className="flex flex-col gap-3">
-          {settingsGroups.map((group) => {
-            const ids = matching.filter((id) => settingsSections[id].group === group)
-
-            return (
-              ids.length > 0 && (
-                <div key={group}>
-                  <p className="px-2.5 py-1 text-xs text-muted-foreground">{group}</p>
-                  {ids.map((id) => (
-                    <SectionLink key={id} section={id} />
-                  ))}
-                </div>
-              )
-            )
-          })}
-        </nav>
-        {matching.length === 0 && (
-          <p className="px-2.5 text-sm text-muted-foreground">No settings match.</p>
+        {query.trim() === "" ? (
+          <SectionLinks />
+        ) : (
+          <Results onPress={() => input.current?.focus()} />
         )}
       </div>
+    </Command>
+  )
+}
+
+function SectionLinks() {
+  return (
+    <nav aria-label="Settings sections" className="flex flex-col gap-3">
+      {settingsGroups.map((group) => (
+        <div key={group}>
+          <p className="px-2.5 py-1 text-xs text-muted-foreground">{group}</p>
+          {sectionIds
+            .filter((id) => settingsSections[id].group === group)
+            .map((id) => (
+              <SectionLink key={id} section={id} />
+            ))}
+        </div>
+      ))}
+    </nav>
+  )
+}
+
+function Results(props: { onPress: () => void }) {
+  const setSought = useAtomSet(soughtSettingAtom)
+  const navigate = useNavigate()
+
+  return (
+    <div>
+      <CommandEmpty className="px-2.5 text-sm text-muted-foreground">
+        No settings match.
+      </CommandEmpty>
+      <CommandList aria-label="Matching settings" onPointerDown={props.onPress}>
+        {results.map(({ section, setting, label, keywords }) => {
+          const { title, icon: Icon } = settingsSections[section]
+
+          return (
+            <CommandItem
+              key={setting ?? section}
+              value={setting ?? section}
+              label={label}
+              keywords={keywords}
+              onSelect={() => {
+                setSought(setting)
+                void navigate({ to: "/settings/$section", params: { section } })
+              }}
+              className="flex cursor-default items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+            >
+              <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="flex min-w-0 flex-col">
+                <CommandItemText className="font-medium" />
+                {setting !== null && <span className="text-xs text-muted-foreground">{title}</span>}
+              </span>
+            </CommandItem>
+          )
+        })}
+      </CommandList>
     </div>
   )
 }

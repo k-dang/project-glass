@@ -453,6 +453,21 @@
   }
 }
 
+[data-sought] {
+  outline: none;
+  animation: sought-setting 2s ease-out;
+}
+
+@keyframes sought-setting {
+  from,
+  40% {
+    background: var(--accent);
+    box-shadow:
+      -0.5rem 0 var(--accent),
+      0.5rem 0 var(--accent);
+  }
+}
+
 @utility page-content {
   @apply mx-auto w-full max-w-4xl px-6;
 }
