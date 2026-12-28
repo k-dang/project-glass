@@ -85,7 +85,6 @@ export const folderRemover = Effect.gen(function* () {
   )
 
   return Effect.fnUntraced(function* (folder: string) {
-    // WARNING: Each try needs its own path, or finishing an earlier try could drop the row this one relies on.
     const removed = `${folder}.removed-${randomUUID().slice(0, 8)}`
 
     yield* requireDrive(fs, folder)

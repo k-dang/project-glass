@@ -220,7 +220,6 @@ const vercelSandboxes: Plugin = (glass) => {
     }
   }
 
-  // WARNING: The Sandbox firewall adds these headers on the way out, so no secret is ever inside the Sandbox.
   const networkPolicy = async (
     token: string,
     where: Pick<SandboxAddress, "teamId" | "projectId">,

@@ -140,7 +140,6 @@ const CONTENT_SECURITY_POLICY = [
 
 export const PAGE_POLICY_HEADERS = {
   "content-security-policy": CONTENT_SECURITY_POLICY,
-  // WARNING: Keep `redirects=allow`, or files from a CDN that redirects don't load.
   "connection-allowlist": '("https://*:*/*");redirects=allow;webrtc=block',
 }
 

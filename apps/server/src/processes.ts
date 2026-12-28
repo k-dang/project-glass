@@ -69,7 +69,6 @@ export const nodeEntry = (script: string, args: ReadonlyArray<string> = []) => (
   env: { ELECTRON_RUN_AS_NODE: "1" },
 })
 
-// WARNING: without this, cmd.exe runs a `node` from the working folder, which can be a PR's checkout, for a shim's bare `node`.
 const withoutFolderLookup = (
   options: ChildProcess.CommandOptions,
 ): ChildProcess.CommandOptions => ({
