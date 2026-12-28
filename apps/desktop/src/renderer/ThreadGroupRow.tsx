@@ -2,15 +2,7 @@ import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { referenceKey, type Thread, workplaceOf } from "@glass/contracts"
 import { useParams } from "@tanstack/react-router"
 import { cn } from "cn"
-import {
-  Check,
-  ChevronRight,
-  Ellipsis,
-  FolderMinus,
-  GitPullRequest,
-  Pencil,
-  Undo2,
-} from "lucide-react"
+import { ChevronRight, Ellipsis, FolderMinus, GitPullRequest, Pencil } from "lucide-react"
 import { memo, useContext, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -18,6 +10,7 @@ import { Menu, MenuContent, MenuContextTrigger, MenuItem, MenuTrigger } from "@/
 import { RemoveThreadsItem } from "./SettledRemoval"
 import { markerOf, mostUrgent, StandingIcon, standingsAtom } from "./standing"
 import { threadGroupDialogAtom } from "./ThreadGroupDialog"
+import { SettleItem } from "./ThreadMenu"
 import {
   BringBackButton,
   CompactThreadRow,
@@ -25,13 +18,11 @@ import {
   SettleButton,
 } from "./threadRowParts"
 import {
-  bringBackThread,
   foldedGroupsAtom,
   type GroupedThreads,
   openSettledGroupsAtom,
   pullRequestsOfThreadAtom,
   repositoryName,
-  settleThread,
   type SidebarRow,
   ungroupThreads,
 } from "./threadsArea"
@@ -164,20 +155,9 @@ export function ThreadGroupRow(
             <Pencil aria-hidden className="size-4" />
             Rename group
           </MenuItem>
-          <MenuItem
-            value="settle"
-            onSelect={() => {
-              for (const member of members)
-                void (settled ? bringBackThread : settleThread)(registry, member)
-            }}
-          >
-            {settled ? (
-              <Undo2 aria-hidden className="size-4" />
-            ) : (
-              <Check aria-hidden className="size-4" />
-            )}
+          <SettleItem threads={members} settled={settled}>
             {settled ? "Bring back group" : "Settle group"}
-          </MenuItem>
+          </SettleItem>
           <MenuItem value="ungroup" onSelect={() => void ungroupThreads(registry, group)}>
             <FolderMinus aria-hidden className="size-4" />
             Ungroup Threads

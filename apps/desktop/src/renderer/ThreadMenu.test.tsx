@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import {
   PullRequestMerged,
-  PullRequestOpen,
   PullRequestRef,
   StandingIdle,
   StandingSettled,
@@ -16,7 +15,7 @@ import {
 } from "@glass/contracts"
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
-import { expect, it, vi } from "vite-plus/test"
+import { expect, it, onTestFinished, vi } from "vite-plus/test"
 import { findToast } from "../../test/toast"
 import {
   idle,
@@ -36,6 +35,7 @@ import {
   type HeldCall,
   type TestBackend,
 } from "../../test/testBackend"
+import { openWith } from "../../../server/test/openWith"
 
 type User = ReturnType<typeof mount>["user"]
 
@@ -210,7 +210,7 @@ it("returns focus to the row where it moved while its name was edited", async ()
   expect(document.activeElement).toBe(await row(thread.name))
 })
 
-it("offers several selected Settled Threads only their removal", async () => {
+it("offers several selected Settled Threads only their removal, and an unselected one its own menu", async () => {
   const third = new Thread({
     ...threadFields,
     id: "agent-3",
@@ -336,16 +336,7 @@ it("copies the branch name, and the link of the PR its row shows first", async (
       handlers: {
         WatchThreadPullRequests: () =>
           Stream.make([
-            pullRequest(
-              1,
-              PullRequestOpen.make({
-                head: null,
-                checks: "passing",
-                isDraft: false,
-                mergeConflict: false,
-                changesRequested: false,
-              }),
-            ),
+            pullRequest(1, openWith("passing")),
             pullRequest(2, PullRequestMerged.make({ mergedAt: endedAt })),
           ]),
       },
@@ -369,6 +360,7 @@ const marked = async () => within(await row(thread.name)).queryByText("Failed") 
 
 it("keeps the open Thread unread once marked, until the user comes back to it", async () => {
   const focused = vi.spyOn(document, "hasFocus").mockReturnValue(true)
+  onTestFinished(() => focused.mockRestore())
 
   const failed = turnEvents({
     id: "turn-1",
@@ -396,5 +388,4 @@ it("keeps the open Thread unread once marked, until the user comes back to it", 
   act(() => void window.dispatchEvent(new Event("focus")))
 
   await waitFor(async () => expect(await marked()).toBe(false))
-  focused.mockRestore()
 })

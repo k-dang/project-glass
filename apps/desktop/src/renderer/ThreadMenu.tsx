@@ -84,6 +84,28 @@ export function ThreadMenu(props: { children: ReactNode }) {
   )
 }
 
+export function SettleItem(props: {
+  threads: ReadonlyArray<Thread>
+  settled: boolean
+  children: ReactNode
+}) {
+  const registry = useContext(RegistryContext)
+  const Icon = props.settled ? Undo2 : Check
+  const change = props.settled ? bringBackThread : settleThread
+
+  return (
+    <MenuItem
+      value="settle"
+      onSelect={() => {
+        for (const thread of props.threads) void change(registry, thread)
+      }}
+    >
+      <Icon aria-hidden className="size-4" />
+      {props.children}
+    </MenuItem>
+  )
+}
+
 function ThreadItems(props: { thread: Thread; settled: boolean }) {
   const { thread, settled } = props
   const registry = useContext(RegistryContext)
@@ -96,17 +118,9 @@ function ThreadItems(props: { thread: Thread; settled: boolean }) {
   return (
     <>
       {settleable && (
-        <MenuItem
-          value="settle"
-          onSelect={() => void (settled ? bringBackThread : settleThread)(registry, thread)}
-        >
-          {settled ? (
-            <Undo2 aria-hidden className="size-4" />
-          ) : (
-            <Check aria-hidden className="size-4" />
-          )}
+        <SettleItem threads={[thread]} settled={settled}>
           {settled ? "Bring back" : "Settle"}
-        </MenuItem>
+        </SettleItem>
       )}
       {markable && (
         <MenuItem value="mark-unread" onSelect={() => void markThreadUnread(registry, thread)}>
