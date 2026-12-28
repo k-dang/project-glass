@@ -118,10 +118,7 @@ test("keeps a frame nested in a Visualization off this device", async ({ app, wi
   }
 })
 
-// Flaky: reading the frames threw "Render frame was disposed before WebFrameMain could be accessed" on Linux CI.
 test("keeps a Visualization's WebRTC off the network", async ({ app, window }) => {
-  test.skip(process.platform === "linux", "Flaky on Linux CI")
-
   let attempts = 0
 
   const tcp = createServer((socket) => {
@@ -157,12 +154,19 @@ test("keeps a Visualization's WebRTC off the network", async ({ app, window }) =
     "about:blank": `<iframe src="javascript:${encodeURIComponent(connect)}"></iframe>`,
   }
 
-  const processEnded = () =>
-    app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows().some(({ webContents }) =>
-        webContents.mainFrame.frames.some(({ osProcessId }) => osProcessId === 0),
-      ),
-    )
+  const processEnded = async () => {
+    try {
+      return await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().some(({ webContents }) =>
+          webContents.mainFrame.frames.some(({ osProcessId }) => osProcessId === 0),
+        ),
+      )
+    } catch (error) {
+      if (String(error).includes("Render frame was disposed")) return false
+
+      throw error
+    }
+  }
 
   try {
     await window.evaluate(`window.addEventListener("message", ({ data, source }) => {
