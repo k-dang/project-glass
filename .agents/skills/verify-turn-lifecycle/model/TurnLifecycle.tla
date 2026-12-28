@@ -342,6 +342,59 @@ GlassRestarts ==
                                                     /\ after[t] = "Interrupted")
        /\ UNCHANGED <<hostTurn, journal, queued, started, partOnFailed, unmarked>>
 
+\* save in Transcripts.ts for one entry recover reads, with settle starting the head Queued message.
+RecoverEntry(s, event) ==
+    IF event.kind = "start"
+    THEN [s EXCEPT !.phase = [t \in Turns |-> IF t = Own THEN "delivered"
+                                              ELSE IF s.phase[t] \in Running
+                                              THEN Step(s.phase[t], Ev("displaced"))
+                                              ELSE s.phase[t]]]
+    ELSE IF event.kind = "part"
+    THEN s
+    ELSE LET t == event.turn
+             after == [s.phase EXCEPT ![t] = Step(s.phase[t], HostEnded(event.ending))]
+             next == s.started + 1
+         IN IF /\ s.phase[t] \notin Endings \cup {"stopping"}
+               /\ after[t] \in {"Done", "Failed"}
+               /\ \A u \in Turns : after[u] \notin Running
+               /\ s.queued > 0
+               /\ s.started < MaxTurns
+               /\ (next = Own => ~OwnTurnBegan)
+            THEN [phase |-> [after EXCEPT ![next] = "sent"], queued |-> s.queued - 1,
+                  started |-> next, delivering |-> {next}]
+            ELSE [s EXCEPT !.phase = after]
+
+RECURSIVE RecoverAll(_, _)
+RecoverAll(s, entries) ==
+    IF entries = <<>> THEN s ELSE RecoverAll(RecoverEntry(s, Head(entries)), Tail(entries))
+
+\* resumeThreads in LocalAgentHost.ts finds the local host dead, and recover saves its journal and
+\* cuts off the Turn still running there. serve advances the Turns unfinished before with
+\* glassRestarted, then notOnHost.
+GlassRestartsWithoutHost ==
+    LET s == RecoverAll([phase |-> phase, queued |-> queued, started |-> started,
+                         delivering |-> {}], journal)
+        restarted == [t \in Turns |-> IF t \in Unfinished
+                                      THEN Step(s.phase[t], Ev("glassRestarted"))
+                                      ELSE s.phase[t]]
+        cutOff == IF Mutant("RestartMissesRecoveredTurns") THEN Unfinished ELSE Turns
+        after == [t \in Turns |-> IF t \in cutOff /\ restarted[t] \in Running
+                                  THEN Step(restarted[t], Ev("notOnHost"))
+                                  ELSE restarted[t]]
+    IN /\ connected' = TRUE
+       /\ hostTurn' = NoTurn
+       /\ journal' = <<>>
+       /\ phase' = after
+       /\ delivering' = s.delivering
+       /\ handing' = {}
+       /\ replying' = {}
+       /\ queued' = s.queued
+       /\ started' = s.started
+       /\ interruptedHanded' =
+              (interruptedHanded \/ \E t \in Turns : phase[t] \in {"delivered", "stopping"}
+                                                    /\ after[t] = "Interrupted")
+       /\ UNCHANGED <<partOnFailed, unmarked>>
+
 Next ==
     \/ YouSend
     \/ YouSendQueued
@@ -361,6 +414,7 @@ Next ==
     \/ GlassReconnects
     \/ AgentHostReplaced
     \/ GlassRestarts
+    \/ GlassRestartsWithoutHost
 
 Spec == Init /\ [][Next]_vars
 

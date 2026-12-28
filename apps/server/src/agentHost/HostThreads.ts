@@ -3,6 +3,8 @@ import {
   type AgentHarness,
   type HostAnswer,
   RequestNotWaiting,
+  TurnCutOff,
+  TurnEnded,
 } from "@glass/contracts"
 import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
 import {
@@ -14,6 +16,7 @@ import {
 import { join } from "node:path"
 import {
   Context,
+  DateTime,
   Duration,
   Effect,
   Exit,
@@ -160,6 +163,21 @@ export class HostThreads extends Context.Service<
       const runningTurn = (threadId: string) =>
         SubscriptionRef.get(runningTurns).pipe(Effect.map((turns) => turns.get(threadId) ?? null))
 
+      const cutOffTurn = Effect.fnUntraced(function* (threadId: string) {
+        const turnId = yield* runningTurn(threadId)
+
+        if (turnId === null) return
+
+        yield* journal.append(
+          threadId,
+          TurnEnded.make({
+            turnId,
+            ended: { at: yield* DateTime.now, ending: TurnCutOff.make({}) },
+          }),
+        )
+        yield* setTurn(threadId, null)
+      })
+
       const withThread = threadLock.exclusive
 
       const retire = (threadId: string, thread: Running | undefined) =>
@@ -243,7 +261,7 @@ export class HostThreads extends Context.Service<
           yield* Scope.addFinalizer(
             scope,
             Effect.suspend(() =>
-              running.get(threadId) === undefined ? setTurn(threadId, null) : Effect.void,
+              running.get(threadId) === undefined ? cutOffTurn(threadId) : Effect.void,
             ),
           )
 

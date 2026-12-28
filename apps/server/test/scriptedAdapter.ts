@@ -2,6 +2,7 @@ import {
   AgentModels,
   AgentStatusesChanged,
   expireRequest,
+  PartAppended,
   PartSet,
   PermissionRequestPart,
   QuestionPart,
@@ -81,6 +82,10 @@ const scriptedUpdateCall = /^on-update:(?<name>\S+)(?: (?<args>.+))?$/m
 
 const scriptedUnprompted = /^then-unprompted:(?<name>\S+)(?: (?<args>.+))?$/m
 
+const scriptedOwnHold = /^then-hold:(\S+)$/m
+
+const scriptedAppend = /^append:(?<gate>\S+) (?<text>.+)$/gm
+
 const scriptedDuringUpdate = /^during-update:(.+)$/gm
 
 const scriptedHold = /^hold:(\S+)/m
@@ -128,6 +133,9 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
       : Effect.die("The Global chat has no earlier start"),
   )
 
+  const waitForGate = (gate: string) =>
+    Effect.promise((signal) => whenExists(join(gates, gate), signal))
+
   const open = (
     { folder, thread, skills, report, turnChanged }: SessionStart,
     review: ReviewBrief | null,
@@ -151,6 +159,9 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
 
           return report(PartSet.make({ turnId, index, part: set })).pipe(Effect.as(index))
         })
+
+      const holdAt = (turnId: string, gate: string) =>
+        part(turnId, TextPart.make({ text: "Holding." })).pipe(Effect.andThen(waitForGate(gate)))
 
       const waitFor = (turnId: string, request: RequestPart) =>
         Effect.gen(function* () {
@@ -187,8 +198,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           yield* part(turnId, TextPart.make({ text: readdirSync(folder).toSorted().join(",") }))
 
           if (hold !== undefined) {
-            yield* part(turnId, TextPart.make({ text: "Holding." }))
-            yield* Effect.promise((signal) => whenExists(join(gates, hold), signal))
+            yield* holdAt(turnId, hold)
           }
 
           const script = reviewScript(gates)
@@ -247,6 +257,28 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           )
         })
 
+      const beginOwn = (work: (turnId: string) => Effect.Effect<void>) => {
+        const id = randomUUID()
+
+        return begin(
+          id,
+          Effect.gen(function* () {
+            yield* report(
+              TurnStarted.make({
+                turnId: id,
+                message: "",
+                images: [],
+                context: null,
+                feedback: [],
+                sentAt: yield* DateTime.now,
+              }),
+            )
+            yield* work(id)
+            yield* end(id, TurnDone.make({}))
+          }),
+        )
+      }
+
       const run = (turnId: string, { message, prompt, context }: DeliveredTurn) =>
         Effect.gen(function* () {
           const update = Predicate.isTagged(context, "Update")
@@ -275,12 +307,22 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           const hold = scriptedHold.exec(script)?.[1]
 
           if (hold !== undefined) {
-            yield* part(turnId, TextPart.make({ text: "Holding." }))
-            yield* Effect.promise((signal) => whenExists(join(gates, hold), signal))
+            yield* holdAt(turnId, hold)
 
             for (const steer of turn!.steers.splice(0)) {
               yield* part(turnId, SteerPart.make(withContextOf(steer)))
               yield* part(turnId, TextPart.make({ text: `Reply to: ${steer.message}` }))
+            }
+          }
+
+          const appends = Array.from(message.matchAll(scriptedAppend), ({ groups }) => groups!)
+
+          if (appends.length > 0) {
+            const index = yield* part(turnId, TextPart.make({ text: "Hello" }))
+
+            for (const { gate, text } of appends) {
+              yield* waitForGate(gate!)
+              yield* report(PartAppended.make({ turnId, index, text: ` ${text}` }))
             }
           }
 
@@ -410,26 +452,13 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
 
           if (unprompted !== null && glass !== null) {
             const { name, args = "{}" } = unprompted.groups!
-            const id = randomUUID()
 
-            yield* begin(
-              id,
-              Effect.gen(function* () {
-                yield* report(
-                  TurnStarted.make({
-                    turnId: id,
-                    message: "",
-                    images: [],
-                    context: null,
-                    feedback: [],
-                    sentAt: yield* DateTime.now,
-                  }),
-                )
-                yield* called(id, glass, name!, args)
-                yield* end(id, TurnDone.make({}))
-              }),
-            )
+            yield* beginOwn((id) => called(id, glass, name!, args))
           }
+
+          const ownHold = scriptedOwnHold.exec(message)?.[1]
+
+          if (ownHold !== undefined) yield* beginOwn((id) => holdAt(id, ownHold))
         })
 
       return {

@@ -8,6 +8,7 @@ import threadsAloneSubscribe from "./migrations/0071_threads_alone_subscribe"
 import removedFolder from "./migrations/0072_removed_folder"
 import eventIdsStartAgain from "./migrations/0073_event_ids_start_again"
 import queueByNodeId from "./migrations/0074_queue_by_node_id"
+import globalChatJournal from "./migrations/0075_global_chat_journal"
 
 const migrations = {
   "0066_baseline": baseline,
@@ -19,6 +20,7 @@ const migrations = {
   "0072_removed_folder": removedFolder,
   "0073_event_ids_start_again": eventIdsStartAgain,
   "0074_queue_by_node_id": queueByNodeId,
+  "0075_global_chat_journal": globalChatJournal,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

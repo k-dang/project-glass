@@ -1,11 +1,9 @@
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { assert, it } from "@effect/vitest"
 import {
   AllowRequest,
   isRequestPart,
   isWaiting,
-  RPC_PATH,
   TextPart,
   threadLists,
   TOKEN_PARAM,
@@ -13,23 +11,18 @@ import {
   TurnCutOff,
   TurnDone,
 } from "@glass/contracts"
-import { Effect, FileSystem, Predicate, Schema } from "effect"
+import { Effect, Predicate } from "effect"
 import { Socket } from "effect/socket"
-import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { cutOffIn, threadsFixture, holding, lastText, settled } from "../test/threadsFixture"
 import { withSkippableWaits } from "../test/deadlines"
-import { hostExited, runningHost } from "../test/agentHostProcesses"
+import { hostExited, killHost, runningHost } from "../test/agentHostProcesses"
+import { hostJournalShows, recordedHost } from "../test/recordedHost"
 import { LAUNCH_TOKEN } from "../test/harness"
 import { requestsOf } from "../test/needsYouWhen"
 import { until } from "../test/until"
-import {
-  HOST_TOKEN_HEADER,
-  hostRecordPath,
-  readHostRecord,
-  RecordedHost,
-} from "./agentHost/hostAddress"
+import { hostRecordPath } from "./agentHost/hostAddress"
 import { openOutbox, outboxPath } from "./agentHost/outbox"
 import { AgentHostRpcs } from "./agentHost/protocol"
 import { greet } from "./hostJournal"
@@ -137,43 +130,13 @@ it.live(
     }),
 )
 
-const recordedHost = (home: string) => {
-  const dataDirectory = join(home, ".project-glass")
-
-  const read = FileSystem.FileSystem.pipe(
-    Effect.flatMap((fs) => readHostRecord(fs, hostRecordPath(dataDirectory))),
-    Effect.orDie,
-    Effect.provide(NodeFileSystem.layer),
-  )
-
-  return {
-    read,
-    fingerprint: (fingerprint: string) =>
-      read.pipe(
-        Effect.map((recorded) =>
-          writeFileSync(
-            hostRecordPath(dataDirectory),
-            Schema.encodeSync(RecordedHost)({ ...recorded, fingerprint }),
-          ),
-        ),
-      ),
-  }
-}
-
 const leftHostEnded = (home: string, turnId: string) =>
-  Effect.gen(function* () {
-    const { port, token } = yield* recordedHost(home).read
-
-    const witness = yield* connectRpcClient(AgentHostRpcs, `ws://127.0.0.1:${port}${RPC_PATH}`, {
-      [HOST_TOKEN_HEADER]: token,
-    }).pipe(Effect.provide(NodeSocket.layerWebSocketConstructor))
-
-    yield* until(
-      witness.WatchJournal({ host: yield* greet(witness), after: 0 }),
-      ({ event }) => Predicate.isTagged(event, "TurnEnded") && event.turnId === turnId,
-      `Turn ${turnId} ended`,
-    )
-  }).pipe(Effect.scoped)
+  hostJournalShows(
+    home,
+    (events) =>
+      events.some(({ event }) => Predicate.isTagged(event, "TurnEnded") && event.turnId === turnId),
+    `Turn ${turnId} ended`,
+  )
 
 it.live("keeps a running Turn going while Glass is closed, and shows its reply on relaunch", () =>
   Effect.gen(function* () {
@@ -217,12 +180,10 @@ it.live("recovers the final reply after the detached host dies while Glass is cl
     const f = yield* threadsFixture
     const thread = yield* f.start("hold:offline")
     const [turn] = yield* f.transcript(thread.id, holding)
-    const pid = runningHost(f.home)
     yield* f.quit
     yield* f.release("offline")
     yield* leftHostEnded(f.home, turn!.id)
-    process.kill(pid, "SIGKILL")
-    yield* hostExited(pid)
+    yield* killHost(f.home)
 
     const [saved] = yield* f.transcript(thread.id, settled(1), yield* f.restart)
     assert.deepStrictEqual(saved?.ended?.ending, TurnDone.make({}))
@@ -264,9 +225,7 @@ it.live("starts a message Queued behind a Turn that ended while Glass was closed
     yield* f.quit
     yield* f.release("first")
     yield* leftHostEnded(f.home, running!.id)
-    const pid = runningHost(f.home)
-    process.kill(pid, "SIGKILL")
-    yield* hostExited(pid)
+    yield* killHost(f.home)
 
     const relaunched = yield* f.restart
     const turns = yield* f.transcript(thread.id, settled(2), relaunched)
