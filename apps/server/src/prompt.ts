@@ -405,7 +405,7 @@ const modelsBlock = block("glass_models", [
   "Each Thread sees only the message you write it, so in that message:",
   "- Give it only its own part of the work, and quote the user's words for that part exactly.",
   "- Add the files, decisions and images it needs from this conversation.",
-  "- When another Thread will build on or review its changes, ask it to commit them and reply with the branch and commit. Name both to the next Thread.",
+  "- When another Thread will build on or review its changes, ask it to commit them and reply with the branch and commit. If either Thread works in a Sandbox, ask it to push the branch too, as each Sandbox has its own clone. Name the branch and commit to the next Thread.",
 ])
 
 export const Prompt = Schema.Struct({
