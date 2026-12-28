@@ -273,21 +273,19 @@ it.live("asks the user without a Permission request, and carries on with the ans
   }).pipe(Effect.scoped),
 )
 
-it.live(
-  "stops a Turn while its Question waits, interrupting before the Question is withdrawn",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* codexSession("codex-stop-in-question")
-      const session = yield* f.open(threadId)
+it.live("stops a Turn while its Question waits", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-stop-in-question")
+    const session = yield* f.open(threadId)
 
-      const turnId = yield* session.send(askGreeting)
-      assert.equal((yield* f.request)._tag, "Question")
-      assert.isTrue(yield* session.session.stopTurn(turnId))
+    const turnId = yield* session.send(askGreeting)
+    assert.equal((yield* f.request)._tag, "Question")
+    assert.isTrue(yield* session.session.stopTurn(turnId))
 
-      const [turn] = yield* f.until(settled(1))
-      assert.deepStrictEqual(turn?.ended?.ending, TurnStopped.make({}))
-      assert.equal(turn?.parts.find(isRequestPart)?.status, "expired")
-    }).pipe(Effect.scoped),
+    const [turn] = yield* f.until(settled(1))
+    assert.deepStrictEqual(turn?.ended?.ending, TurnStopped.make({}))
+    assert.equal(turn?.parts.find(isRequestPart)?.status, "expired")
+  }).pipe(Effect.scoped),
 )
 
 it.live("makes an edit without asking in the auto Permission mode, where Codex reviews it", () =>

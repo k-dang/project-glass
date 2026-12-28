@@ -207,7 +207,6 @@ const capture = async (app: ElectronApplication, services: ChildProcess) => {
 
         const framings = [whole]
 
-        // WARNING: A second, clipped screenshot rasterizes edges a shade differently now and then, so the focus is cut from the whole one.
         if (clip !== null) {
           await writeCrop(app, `${whole}.png`, `${whole}-focus.png`, clip)
           framings.push(`${whole}-focus`)

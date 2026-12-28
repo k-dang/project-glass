@@ -327,7 +327,6 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
         events,
         report,
         turnChanged,
-        // WARNING: Interrupt before withdrawing, or Codex carries on as if the user answered nothing.
         cancel: () =>
           Effect.suspend(() => {
             const active = activeTurn()

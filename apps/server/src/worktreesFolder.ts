@@ -6,7 +6,6 @@ import { isAbsolute, join } from "node:path"
 import { warn } from "./diagnosticLog"
 import { type SettingsStore } from "./SettingsStore"
 
-// WARNING: Node calls \folder absolute on Windows, though it lands on whichever drive Glass runs from.
 const isFullPath = (path: string) =>
   isAbsolute(path) && (process.platform !== "win32" || /^(?:[a-z]:|[\\/]{2})/i.test(path))
 
