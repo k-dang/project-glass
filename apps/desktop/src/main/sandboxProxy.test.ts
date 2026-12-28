@@ -53,12 +53,12 @@ afterEach(async () => {
 
 const decodeAddress = Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Number }))
 
-const echoServer = async () => {
+const listening = async (onConnection: (socket: Socket) => void) => {
   const connections: Array<Socket> = []
 
   const server: Server = createServer((socket) => {
     connections.push(socket)
-    socket.pipe(socket)
+    onConnection(socket)
   })
 
   server.listen(0, "127.0.0.1")
@@ -73,6 +73,8 @@ const echoServer = async () => {
 
   return { port: decodeAddress(server.address()).port }
 }
+
+const echoServer = () => listening((socket) => void socket.pipe(socket))
 
 const refusing: OpenTunnel = async () => "refused"
 
@@ -125,6 +127,15 @@ const proxyConnect = async (via: Proxy, host: string, port: number, login = logi
 
   return { status: await statusOf(socket), socket }
 }
+
+const proxyRequest = (via: Proxy, path = "/") =>
+  request({
+    host: "127.0.0.1",
+    port: via.port,
+    path: `http://localhost:5173${path}`,
+    headers: { host: "localhost:5173", "proxy-authorization": loginOf(via) },
+    agent: false,
+  }).end()
 
 describe("startSandboxProxy", () => {
   it("connects a client to the address it checked for a name that isn't loopback", async () => {
@@ -216,20 +227,66 @@ describe("startSandboxProxy", () => {
       connect({ host: "127.0.0.1", port: decodeAddress(app.address()).port }),
     )
 
-    const asked = request({
-      host: "127.0.0.1",
-      port: via.port,
-      path: "http://localhost:5173/hello?name=glass",
-      headers: { host: "localhost:5173", "proxy-authorization": loginOf(via) },
-      agent: false,
-    }).end()
-
-    const [answer] = await once(asked, "response")
+    const [answer] = await once(proxyRequest(via, "/hello?name=glass"), "response")
     let body = ""
 
     for await (const chunk of answer) body += chunk
 
     expect(JSON.parse(body)).toEqual(["/hello?name=glass", null])
+  })
+
+  it.each([
+    ["a status code under 100", "HTTP/1.1 099 Odd\r\nContent-Length: 0\r\n\r\n"],
+    ["a bad status code and half a body", "HTTP/1.1 099 Odd\r\nContent-Length: 9\r\n\r\nhalf"],
+    [
+      "a Trailer header without a chunked body",
+      "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nTrailer: X\r\n\r\n",
+    ],
+    [
+      "a protocol switch nobody asked for",
+      "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: odd\r\n\r\n",
+    ],
+  ])("fails only the request that is answered with %s", async (_what, malformed) => {
+    const answers = [malformed, "HTTP/1.1 204 No Content\r\n\r\n"]
+
+    const app = await listening((socket) => {
+      socket.once("data", () => socket.write(answers.shift() ?? ""))
+    })
+
+    const via = await proxy(publicAddressCheck, async () =>
+      connect({ host: "127.0.0.1", port: app.port }),
+    )
+
+    const ask = async () => {
+      const [answer] = await once(proxyRequest(via), "response")
+
+      return answer.statusCode
+    }
+
+    await expect(ask()).rejects.toThrow("socket hang up")
+    expect(await ask()).toBe(204)
+  })
+
+  it("survives a tunnel that breaks after a protocol switch nobody asked for", async () => {
+    const broken = Promise.withResolvers<void>()
+
+    const tunnel = new Duplex({
+      read: () => undefined,
+      write: (_chunk, _encoding, done) => {
+        tunnel.push(
+          "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: odd\r\n\r\n",
+        )
+        done()
+      },
+      destroy: (_error, done) => done(new Error("The tunnel broke")),
+    })
+
+    tunnel.once("close", broken.resolve)
+
+    const via = await proxy(publicAddressCheck, async () => tunnel)
+
+    await expect(once(proxyRequest(via), "response")).rejects.toThrow("socket hang up")
+    await broken.promise
   })
 
   it.each(["stopped", "refused"] as const)(

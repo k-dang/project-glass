@@ -175,9 +175,7 @@ const stored = storedOr(
 
 interface ConnectedHost {
   readonly rpc: HostClient
-  readonly openTunnel: (
-    port: number,
-  ) => Effect.Effect<Socket.Socket, never, Socket.WebSocketConstructor>
+  readonly openTunnel: (port: number) => Effect.Effect<Socket.Socket>
 }
 
 interface Following {
@@ -875,7 +873,6 @@ export class Sandboxes extends Context.Service<
                 Option.map(connectedOf(found), (host) => host.openTunnel(port)),
               ),
             ),
-            Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor),
           ),
       })
     }),

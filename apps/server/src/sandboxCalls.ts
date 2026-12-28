@@ -9,12 +9,12 @@ import type {
   SandboxTarget,
 } from "@glass/plugin"
 import { DateTime, Duration, Effect, Schedule } from "effect"
-import { Socket } from "effect/socket"
 import { HEALTH_PATH, HOST_TOKEN_HEADER, SHUTDOWN_PATH, TUNNEL_PATH } from "./agentHost/hostAddress"
 import { AgentHostRpcs } from "./agentHost/protocol"
 import { connectRpcClient } from "./rpcSocket"
 import { isMissingLogin, isNoCapacity, isSandboxGone, SandboxGone } from "./sandboxFailures"
 import { warn } from "./diagnosticLog"
+import { webSocketTunnel } from "./tunnel"
 
 export const SANDBOX_DEADLINES = {
   startHost: Duration.minutes(3),
@@ -216,9 +216,7 @@ export const connectToHost = (provider: SandboxProvider, state: SandboxState, to
         Effect.map((client) => ({
           client,
           openTunnel: (port: number) =>
-            Socket.makeWebSocket(hostSocketUrl(address, `${TUNNEL_PATH}/${port}`), {
-              headers: address.headers,
-            }),
+            webSocketTunnel(hostSocketUrl(address, `${TUNNEL_PATH}/${port}`), address.headers),
         })),
       )
     }),

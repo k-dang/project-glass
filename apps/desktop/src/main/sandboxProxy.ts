@@ -127,6 +127,8 @@ export const startSandboxProxy = async (threadId: string, reach: SandboxReach) =
   const clients = new Set<Socket>()
 
   const server = createServer((incoming, outgoing) => {
+    const client = incoming.socket
+
     if (!allows(incoming)) {
       outgoing.writeHead(407, CHALLENGE).end()
 
@@ -137,12 +139,12 @@ export const startSandboxProxy = async (threadId: string, reach: SandboxReach) =
 
     void dial(threadId, destination, reach).then((opened) => {
       if (opened === "stopped" || opened === "refused" || destination === null) {
-        incoming.socket.destroy()
+        client.destroy()
 
         return
       }
 
-      if (incoming.socket.destroyed || outgoing.destroyed) {
+      if (client.destroyed || outgoing.destroyed) {
         opened.destroy()
 
         return
@@ -154,6 +156,10 @@ export const startSandboxProxy = async (threadId: string, reach: SandboxReach) =
         ...headers
       } = incoming.headers
 
+      const fail = () => client.destroy()
+
+      opened.on("error", fail)
+
       const upstream = request({
         method: incoming.method,
         path: destination.path,
@@ -164,10 +170,19 @@ export const startSandboxProxy = async (threadId: string, reach: SandboxReach) =
       upstream.on("response", (response) => {
         const { connection: _closes, ...answered } = response.headers
 
-        outgoing.writeHead(response.statusCode ?? 502, answered)
+        try {
+          outgoing.writeHead(response.statusCode ?? 502, answered)
+        } catch {
+          // WARNING: Node reads some responses that writeHead refuses, such as one with status 099.
+          fail()
+
+          return
+        }
+
         pipeline(response, outgoing, done)
       })
-      upstream.on("error", () => incoming.socket.destroy())
+      upstream.on("upgrade", fail)
+      upstream.on("error", fail)
       outgoing.once("close", () => opened.destroy())
       pipeline(incoming, upstream, done)
     })
