@@ -41,11 +41,7 @@ const encodedSegment = (segment: string) =>
 export const fileMention = (path: string) =>
   `[${linkSafe(path, "File")}](glass://file/${path.split("/").map(encodedSegment).join("/")})`
 
-export const modelMention = ({
-  harness,
-  id,
-  name,
-}: Omit<Extract<Mention, { kind: "model" }>, "kind">) =>
+const modelMention = ({ harness, id, name }: Extract<Mention, { kind: "model" }>) =>
   `[${linkSafe(name, "Model")}](glass://model/${harness}/${encodedSegment(id)})`
 
 const quoteMention = ({ threadId, rowTurnId, before, text, after, comment }: Quote) =>

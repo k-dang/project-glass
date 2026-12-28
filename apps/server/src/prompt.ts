@@ -27,7 +27,7 @@ import {
   type UpdatedSubscription,
 } from "@glass/contracts"
 import { DateTime, Match, Predicate, Schema } from "effect"
-import { givenBack } from "./cutOffTurns"
+import { textOf } from "./cutOffTurns"
 import { localTime } from "./localTime"
 import { activityOf } from "./turnActivity"
 
@@ -405,7 +405,7 @@ const modelsBlock = block("glass_models", [
   "Each Thread sees only the message you write it, so in that message:",
   "- Give it only its own part of the work, and quote the user's words for that part exactly.",
   "- Add the files, decisions and images it needs from this conversation.",
-  "- When another Thread will build on or review its changes, ask it to commit them and reply with the branch and commit. Name both to the next Thread. Glass can rename a Thread's branch after it starts, so take the name from that reply, which read_thread_transcript shows, not from what create_thread returned.",
+  "- When another Thread will build on or review its changes, ask it to commit them and reply with the branch and commit. Name both to the next Thread.",
 ])
 
 export const Prompt = Schema.Struct({
@@ -509,8 +509,8 @@ export const prompt = (
   const { marked, quotes } = quotesMarked(message)
   const fromAgent = isFromAgent(context)
 
-  const mentionsModel = [message, ...givenBack(context).map(({ text }) => text)].some((text) =>
-    mentionsIn(text).some(({ kind }) => kind === "model"),
+  const mentionsModel = mentionsIn(textOf({ message, context })).some(
+    ({ kind }) => kind === "model",
   )
 
   const blocks = [

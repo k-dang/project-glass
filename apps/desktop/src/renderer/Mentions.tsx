@@ -22,8 +22,8 @@ import { MentionChip, mentionLabel } from "./MentionChip"
 import { QuoteChip } from "./QuoteChip"
 import {
   type FileSource,
+  harnessStatusesAtom,
   mentionFilesAtom,
-  mentionHarnessesAtom,
   placeKey,
   unlistedFiles,
   unlistedHarnesses,
@@ -36,9 +36,7 @@ export const copiedText = (message: string) =>
   replaceMentions(message, (mentioned) => {
     if (mentioned.kind === "quote") return quoteInWords(mentioned)
 
-    if (mentioned.kind === "model") return mentioned.name
-
-    return mentioned.kind === "toDo" ? mentioned.title : mentioned.path
+    return mentioned.kind === "file" ? mentioned.path : mentionLabel(mentioned)
   })
 
 export function MessageText(props: { text: string }) {
@@ -107,9 +105,11 @@ export function useMentionSource(
 ): PickerSource | null {
   const openToDos = Option.getOrElse(AsyncResult.value(useAtomValue(openToDosAtom)), () => [])
 
-  const harnesses = useAtomValue(
-    enabled && place !== undefined ? mentionHarnessesAtom(placeKey(place)) : unlistedHarnesses,
+  const watched = useAtomValue(
+    enabled && place !== undefined ? harnessStatusesAtom(placeKey(place)) : unlistedHarnesses,
   )
+
+  const harnesses = Option.getOrElse(AsyncResult.value(watched), (): HarnessStatuses => ({}))
 
   const registry = useContext(RegistryContext)
   const [subscribedQuery, setQuery] = useState<string | null>(null)

@@ -420,15 +420,7 @@ const harnessModelsAtom = Atom.family((at: HarnessPlace) =>
 export const agentModelsAtom = (harness: AgentHarness, key: string) =>
   harnessModelsAtom(new HarnessPlace({ harness, placeKey: key }))
 
-const noHarnesses: HarnessStatuses = {}
-
-export const unlistedHarnesses = Atom.make(noHarnesses)
-
-export const mentionHarnessesAtom = Atom.family((key: string) =>
-  Atom.map(harnessStatusesAtom(key), (listed) =>
-    Option.getOrElse(AsyncResult.value(listed), () => noHarnesses),
-  ),
-)
+export const unlistedHarnesses = Atom.make(AsyncResult.initial<HarnessStatuses>())
 
 class NewThreadOf extends Data.Class<{
   readonly harness: AgentHarness

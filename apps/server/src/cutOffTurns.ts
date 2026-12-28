@@ -20,6 +20,9 @@ export const glassWentAway = ({ ending }: TurnEnd) =>
 export const givenBack = (context: Turn["context"]): CutOffWork["messages"] =>
   Predicate.isTagged(context, "Update") ? (context.cutOff?.messages ?? []) : []
 
+export const textOf = ({ message, context }: Pick<Turn, "message" | "context">) =>
+  [message, ...givenBack(context).map(({ text }) => text)].join("\n")
+
 const wasLost = ({ ended }: PastTurn) => ended !== null && glassWentAway(ended)
 
 const wasInterrupted = ({ ended }: PastTurn) => Predicate.isTagged(ended?.ending, "Interrupted")
