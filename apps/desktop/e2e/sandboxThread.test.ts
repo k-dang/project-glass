@@ -67,11 +67,9 @@ const test = glass.extend<{
     github.seedBranches(repository, { defaultBranch: "main", branches: ["main"] })
 
     await window.getByRole("link", { name: "Settings" }).click()
-    await window
-      .getByRole("textbox", { name: "Repository", exact: true })
-      .fill("glass-demo/greeter")
+    await window.getByRole("textbox", { name: "Follow a repository" }).fill("glass-demo/greeter")
     await window.getByRole("button", { name: "Follow" }).click()
-    await expect(window.getByRole("list", { name: "Followed repositories" })).toContainText(
+    await expect(window.getByRole("list", { name: "Repositories" })).toContainText(
       "glass-demo/greeter",
     )
     await use()

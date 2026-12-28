@@ -265,7 +265,7 @@ it("distinguishes no followed repositories, no PRs needing review, and a failed 
 
   await user.click(await screen.findByRole("link", { name: "Follow repositories" }))
   await user.type(
-    await screen.findByRole("textbox", { name: "Repository" }),
+    await screen.findByRole("textbox", { name: "Follow a repository" }),
     "octo-org/quiet{Enter}",
   )
   const follow = await next(follows)

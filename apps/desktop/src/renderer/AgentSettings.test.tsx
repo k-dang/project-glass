@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event"
 import { Effect, Stream, SubscriptionRef } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
-import { AgentSettings } from "./AgentSettings"
+import { AgentReviewSettings, TourSettings } from "./AgentSettings"
 import { backendLayerAtom } from "./backend"
 import { type Handlers, hold, next, testLayer, type HeldCall } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
@@ -24,7 +24,12 @@ const mount = (handlers: Partial<Handlers> = {}) => {
 
   const tree = (show: boolean) => (
     <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
-      {show && <AgentSettings />}
+      {show && (
+        <>
+          <TourSettings />
+          <AgentReviewSettings />
+        </>
+      )}
     </RegistryProvider>
   )
 

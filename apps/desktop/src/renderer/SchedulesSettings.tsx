@@ -4,10 +4,16 @@ import { AsyncResult } from "effect/reactivity"
 import { useContext } from "react"
 import { Button } from "@/components/ui/button"
 import { watchBackend } from "./backend"
-import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
 import { scheduleText } from "./scheduleText"
-import { SettingsSection } from "./SettingsSection"
+import {
+  SettingAlert,
+  SettingEmpty,
+  SettingLoading,
+  SettingRow,
+  SettingsGroup,
+  SettingsPage,
+} from "./SettingsPage"
 import { endSubscription } from "./threadsArea"
 
 const schedulesAtom = watchBackend((backend) => backend.WatchSchedules())
@@ -22,27 +28,24 @@ function ScheduleRow({ schedule }: { schedule: ListedSchedule }) {
   )
 
   return (
-    <li className="flex items-center justify-between gap-6 py-3">
-      <span className="min-w-0">
-        <span className="block truncate">{label}</span>
-        <span className="mt-1 block text-muted-foreground">
-          {[schedule.thread.name, ...details].join(" · ")}
-        </span>
-      </span>
-      <Button
-        type="button"
-        variant="outline"
-        aria-label={`End ${fullName}`}
-        onClick={() =>
-          void endSubscription(
-            registry,
-            { subscriber: schedule.thread.id, subscriptionId: schedule.id },
-            fullName,
-          )
-        }
-      >
-        End
-      </Button>
+    <li>
+      <SettingRow label={label} description={[schedule.thread.name, ...details].join(" · ")}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`End ${fullName}`}
+          onClick={() =>
+            void endSubscription(
+              registry,
+              { subscriber: schedule.thread.id, subscriptionId: schedule.id },
+              fullName,
+            )
+          }
+        >
+          End
+        </Button>
+      </SettingRow>
     </li>
   )
 }
@@ -51,29 +54,24 @@ export function SchedulesSettings() {
   const schedules = useAtomValue(schedulesAtom)
 
   return (
-    <SettingsSection
-      title="Schedules"
-      description="The set times a Thread's agent added for itself, each with a note on what to do then. Ending one cancels it."
-    >
-      {AsyncResult.builder(schedules)
-        .onInitial(() => (
-          <p aria-busy className="text-sm text-muted-foreground">
-            Loading Schedules…
-          </p>
-        ))
-        .onFailure((cause) => <ProblemAlert problem={streamProblem(cause)} />)
-        .onSuccess((listed) =>
-          listed.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No Schedules.</p>
-          ) : (
-            <ul aria-label="Schedules" className="divide-y text-sm">
-              {listed.map((schedule) => (
-                <ScheduleRow key={schedule.id} schedule={schedule} />
-              ))}
-            </ul>
-          ),
-        )
-        .render()}
-    </SettingsSection>
+    <SettingsPage section="schedules">
+      <SettingsGroup>
+        {AsyncResult.builder(schedules)
+          .onInitial(() => <SettingLoading>Loading Schedules…</SettingLoading>)
+          .onFailure((cause) => <SettingAlert problem={streamProblem(cause)} />)
+          .onSuccess((listed) =>
+            listed.length === 0 ? (
+              <SettingEmpty>No Schedules.</SettingEmpty>
+            ) : (
+              <ul aria-label="Schedules" className="divide-y">
+                {listed.map((schedule) => (
+                  <ScheduleRow key={schedule.id} schedule={schedule} />
+                ))}
+              </ul>
+            ),
+          )
+          .render()}
+      </SettingsGroup>
+    </SettingsPage>
   )
 }

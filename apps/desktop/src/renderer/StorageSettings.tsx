@@ -4,9 +4,8 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import { ChevronRight } from "lucide-react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Backend, backendRuntime } from "./backend"
-import { ProblemAlert } from "./ProblemAlert"
 import { problemOf } from "./problems"
-import { SettingsSection } from "./SettingsSection"
+import { SettingAlert, SettingLoading, SettingsGroup, SettingsPage } from "./SettingsPage"
 
 const breakdownAtom = backendRuntime
   .atom(Backend.use((backend) => backend.GetStorageBreakdown()))
@@ -109,10 +108,7 @@ function StorageRow(props: { row: Row; total: number; index: number }) {
   const { label, color, bytes, items } = props.row
 
   return (
-    <Collapsible
-      className="enter-motion border-b"
-      style={{ transitionDelay: `${props.index * 32}ms` }}
-    >
+    <Collapsible className="enter-motion" style={{ transitionDelay: `${props.index * 32}ms` }}>
       <CollapsibleTrigger className="group flex w-full items-center gap-3 py-3 text-left text-sm tabular-nums">
         <ChevronRight
           className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-data-open:rotate-90"
@@ -155,23 +151,23 @@ function StorageDetails({ items }: { items: ReadonlyArray<StorageItem> }) {
   const [largest] = rows
 
   return (
-    <div className="flex flex-col gap-5">
-      <p className="text-2xl font-medium tracking-tight tabular-nums">
+    <>
+      <p className="py-3.5 text-2xl font-medium tracking-tight tabular-nums">
         <span data-slot="storage-size">{formatBytes(total)}</span> on disk
         {largest !== undefined && (
           <span className="text-muted-foreground"> · largest is {largest.label}</span>
         )}
       </p>
-      <div className="flex flex-col">
+      <div className="divide-y">
         {rows.map((row, index) => (
           <StorageRow key={row.label} row={row} total={total} index={index} />
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="py-3.5 text-xs text-pretty text-muted-foreground">
         Sizes include indexes and To-do image files. SQLite overhead is space SQLite keeps for
         recent writes, plus free space it will reuse.
       </p>
-    </div>
+    </>
   )
 }
 
@@ -180,20 +176,16 @@ export function StorageSettings() {
   const reload = useAtomRefresh(breakdownAtom)
 
   const details = AsyncResult.builder(result)
-    .onInitialOrWaiting(() => (
-      <p aria-busy className="text-sm text-muted-foreground">
-        Measuring storage…
-      </p>
-    ))
+    .onInitialOrWaiting(() => <SettingLoading>Measuring storage…</SettingLoading>)
     .onFailure((cause) => (
-      <ProblemAlert problem={problemOf(cause)} action={{ label: "Try again", run: reload }} />
+      <SettingAlert problem={problemOf(cause)} action={{ label: "Try again", run: reload }} />
     ))
     .onSuccess((items) => <StorageDetails items={items} />)
     .render()
 
   return (
-    <SettingsSection title="Storage" description="What Glass's database takes up on this computer.">
-      {details}
-    </SettingsSection>
+    <SettingsPage section="storage">
+      <SettingsGroup>{details}</SettingsGroup>
+    </SettingsPage>
   )
 }

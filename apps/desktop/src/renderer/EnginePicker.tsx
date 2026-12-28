@@ -4,12 +4,13 @@ import { Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { useId } from "react"
 import { ModelPicker } from "./ModelPicker"
+import { SettingRow } from "./SettingsPage"
 import { harnessStatusesAtom, placeKey } from "./threadsArea"
 
 const localKey = placeKey(localPlace)
 
 export function EnginePicker(props: {
-  legend: string
+  label: string
   description: string
   value: EngineSettings
   onChange: (value: EngineSettings) => void
@@ -24,12 +25,12 @@ export function EnginePicker(props: {
   )
 
   return (
-    <fieldset aria-describedby={`${id}-description`} className="flex flex-col gap-3">
-      <legend className="mb-1.5 text-sm font-medium">{props.legend}</legend>
-      <p id={`${id}-description`} className="text-sm text-muted-foreground">
-        {props.description}
-      </p>
-      <div className="flex w-fit max-w-full items-center gap-1 rounded-lg border bg-card p-1">
+    <SettingRow label={props.label} description={props.description} descriptionId={id} wide>
+      <fieldset
+        aria-label={props.label}
+        aria-describedby={id}
+        className="flex w-fit max-w-full items-center gap-1 rounded-lg border bg-background p-1"
+      >
         <ModelPicker
           harness={harness}
           placeKey={localKey}
@@ -41,7 +42,7 @@ export function EnginePicker(props: {
             onChange: (chosen) => props.onChange({ harness: chosen, model: null, effort: null }),
           }}
         />
-      </div>
-    </fieldset>
+      </fieldset>
+    </SettingRow>
   )
 }
