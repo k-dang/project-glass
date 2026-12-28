@@ -331,7 +331,7 @@ const reviewThreads = (pr: FakePullRequest) => [
         body: comment.bodyHtml,
         bodyHTML: comment.bodyHtml,
         createdAt: comment.createdAt,
-        state: "SUBMITTED",
+        state: comment.pending ? "PENDING" : "SUBMITTED",
         diffHunk: reviewThread.diffHunk,
         reactionGroups: reactionGroups(pr, comment.id),
       })),

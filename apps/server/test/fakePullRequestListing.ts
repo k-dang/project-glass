@@ -70,8 +70,8 @@ const subscribedNode = (pr: FakePullRequest) => ({
           nodes: reviewThread.comments.map((comment) => ({
             id: comment.id,
             body: text(comment.bodyHtml),
-            state: "SUBMITTED",
-            postedAt: comment.createdAt,
+            state: comment.pending ? "PENDING" : "SUBMITTED",
+            postedAt: comment.pending ? null : comment.createdAt,
             author: reviewer(comment),
             authorAssociation: comment.authorAssociation ?? "NONE",
             viewerDidAuthor: comment.author === VIEWER.login,

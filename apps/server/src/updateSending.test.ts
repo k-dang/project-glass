@@ -206,12 +206,6 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
         },
         `an Update to start in ${threadId}`,
       ),
-    toldOnceConsidered: Effect.fnUntraced(function* (threadId: string, held: PullRequestEvent) {
-      yield* subscribe(threadId, 99, "MergeConflict")
-      yield* record(held)
-
-      return (yield* considered(threadId)).slice(1).map(told)
-    }),
     allEnded: until(
       subscriptions.changes.pipe(Stream.mapEffect(() => subscriptions.subscribers)),
       (subscribers) => subscribers.length === 0,
@@ -273,7 +267,10 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const s = yield* sending
-      yield* s.subscribedThread("thread", [[7, "ChecksFailed"]])
+      yield* s.subscribedThread("thread", [
+        [7, "ChecksFailed"],
+        [99, "MergeConflict"],
+      ])
 
       for (const run of [1, 2, 3]) {
         yield* s.record(checksFailed(7, run))
@@ -281,7 +278,9 @@ it.effect(
         yield* s.endTurn("thread")
       }
 
-      const gaveUp = yield* s.toldOnceConsidered("thread", checksFailed(7, 4))
+      yield* s.record(checksFailed(7, 4))
+      yield* s.considered("thread")
+      const gaveUp = yield* s.told("thread")
 
       yield* s.send("thread", "Pin the linter instead")
       yield* s.endTurn("thread")
@@ -303,13 +302,18 @@ it.effect("runs three Updates at once, and starts the next when one ends", () =>
     const s = yield* sending
 
     for (const number of [1, 2, 3, 4])
-      yield* s.subscribedThread(`thread-${number}`, [[number, "ChecksFailed"]])
+      yield* s.subscribedThread(`thread-${number}`, [
+        [number, "ChecksFailed"],
+        [99, "MergeConflict"],
+      ])
 
     yield* s.record(checksFailed(1), checksFailed(2), checksFailed(3))
 
     for (const number of [1, 2, 3]) yield* s.updateStarted(`thread-${number}`)
 
-    const waited = yield* s.toldOnceConsidered("thread-4", checksFailed(4))
+    yield* s.record(checksFailed(4))
+    yield* s.considered("thread-4")
+    const waited = yield* s.told("thread-4")
 
     yield* s.endTurn("thread-1")
     yield* s.updateStarted("thread-4")

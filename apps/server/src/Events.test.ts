@@ -11,11 +11,11 @@ import {
   PullRequestRef,
   ReviewFeedbackEvent,
 } from "@glass/contracts"
-import { Context, DateTime, Effect, Layer } from "effect"
+import { Context, DateTime, Effect, Layer, Predicate } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { eventually } from "../test/eventually"
-import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
+import { type FakeCommentSeed, type FakePullRequest, VIEWER } from "../test/fakePullRequest"
 import {
   eventsTool,
   fail,
@@ -43,6 +43,27 @@ const subscribedTo = (...seeds: ReadonlyArray<Parameters<typeof greeterPullReque
     const { events, page } = yield* eventsTool(f)
 
     return { ...f, pullRequests, events, page, read: f.client.ListPullRequests() }
+  })
+
+const alicesComment = {
+  author: "alice",
+  authorAssociation: "MEMBER",
+  bodyHtml: "Rename this.",
+} as const
+
+const draftReply = { author: VIEWER.login, pending: true, bodyHtml: "Not sent yet" }
+
+const feedbackTold = (...comments: ReadonlyArray<FakeCommentSeed>) =>
+  Effect.gen(function* () {
+    const f = yield* subscribedTo([7, "feature/watched"])
+    f.pullRequests[0]!.addReviewThread({ path: "src/greet.ts", line: 12, comments })
+    yield* f.read
+
+    return (yield* f.events()).flatMap((event) =>
+      Predicate.isTagged(event, "ReviewFeedback")
+        ? event.reviewThreads.map((reviewThread) => reviewThread.comments.map(({ body }) => body))
+        : [],
+    )
   })
 
 describe("Events from GitHub", () => {
@@ -205,6 +226,23 @@ describe("Events from GitHub", () => {
           }),
         ])
       }),
+  )
+
+  it.live("leaves the user's unsent draft reply out of review feedback", () =>
+    Effect.gen(function* () {
+      const told = yield* feedbackTold(alicesComment, draftReply, {
+        ...alicesComment,
+        bodyHtml: "To greetAll.",
+      })
+
+      assert.deepStrictEqual(told, [["Rename this.", "To greetAll."]])
+    }),
+  )
+
+  it.live("records review feedback the user has only drafted a reply to", () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* feedbackTold(alicesComment, draftReply), [["Rename this."]])
+    }),
   )
 
   it.live(
