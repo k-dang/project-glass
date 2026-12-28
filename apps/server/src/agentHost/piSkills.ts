@@ -4,7 +4,7 @@ import { Effect, type FileSystem } from "effect"
 import { dirname } from "node:path"
 import { warn } from "../diagnosticLog"
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
-import { AvailableCommands, type PiRpc } from "./piRpc"
+import type { AvailableCommands } from "./piRpc"
 import { namedSkills } from "./skillReferences"
 
 interface PiSkill {
@@ -31,30 +31,32 @@ export const piSkillsIn = (written: string, commands: ReadonlyArray<ListedComman
 export const piSkillBlock = ({ name, path }: PiSkill, contents: string) =>
   `<skill name="${name}" location="${path}">\nReferences are relative to ${dirname(path)}.\n\n${stripFrontmatter(contents).trim()}\n</skill>`
 
-export const withSkills = <Sent extends DeliveredMessage | DeliveredTurn>(
-  rpc: PiRpc,
+export const withSkills = <Sent extends DeliveredMessage | DeliveredTurn, E>(
+  listed: Effect.Effect<typeof AvailableCommands.Type, E>,
   fs: FileSystem.FileSystem,
   sent: Sent,
 ): Effect.Effect<Sent> =>
   !mayReferenceSkills(sent.prompt.written)
     ? Effect.succeed(sent)
     : Effect.gen(function* () {
-        const { commands } = yield* rpc.request({ type: "get_commands" }, AvailableCommands)
+        const { commands } = yield* listed
 
         const blocks = yield* Effect.forEach(
           piSkillsIn(sent.prompt.written, commands),
           (skill) =>
-            fs
-              .readFileString(skill.path)
-              .pipe(Effect.flatMap((contents) => Effect.try(() => piSkillBlock(skill, contents)))),
+            fs.readFileString(skill.path).pipe(
+              Effect.flatMap((contents) => Effect.try(() => [piSkillBlock(skill, contents)])),
+              Effect.tapError((cause) => warn("Couldn't read a skill a message names", cause)),
+              Effect.orElseSucceed((): ReadonlyArray<string> => []),
+            ),
           { concurrency: 4 },
         )
 
         return {
           ...sent,
-          prompt: { ...sent.prompt, blocks: [...sent.prompt.blocks, ...blocks] },
+          prompt: { ...sent.prompt, blocks: [...sent.prompt.blocks, ...blocks.flat()] },
         }
       }).pipe(
-        Effect.tapError((cause) => warn("Couldn't load the skills a message names", cause)),
+        Effect.tapError((cause) => warn("Couldn't list the skills a message names", cause)),
         Effect.orElseSucceed(() => sent),
       )

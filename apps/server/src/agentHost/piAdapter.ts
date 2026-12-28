@@ -275,8 +275,10 @@ const agentCommand = (command: ListedCommand): AgentCommand => {
   }
 }
 
+const availableCommands = (rpc: PiRpc) => rpc.request({ type: "get_commands" }, AvailableCommands)
+
 const listCommands = (rpc: PiRpc) =>
-  rpc.request({ type: "get_commands" }, AvailableCommands).pipe(
+  availableCommands(rpc).pipe(
     Effect.map(({ commands }) => commands.map(agentCommand)),
     failure("pi didn't list its commands. Try again."),
   )
@@ -498,7 +500,7 @@ export const piAdapter = (command: string) =>
       )).model
 
       const startMessage = Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
-        const loaded = yield* withSkills(rpc, fs, sent)
+        const loaded = yield* withSkills(availableCommands(rpc), fs, sent)
         yield* turns.begin(turnId, withContextOf(sent))
 
         return yield* rpc.request(piMessage("prompt", loaded), PromptAccepted).pipe(
@@ -561,7 +563,10 @@ export const piAdapter = (command: string) =>
         startTurn: startMessage,
         answer: dialogs.answerWhile(turns.isRunning),
         steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
-          const steer = { ...(yield* withSkills(rpc, fs, sent)), id: randomUUID() }
+          const steer = {
+            ...(yield* withSkills(availableCommands(rpc), fs, sent)),
+            id: randomUUID(),
+          }
 
           if (!(yield* turns.steer(steer))) return yield* notRunning
 
