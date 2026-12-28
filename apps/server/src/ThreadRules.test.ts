@@ -415,3 +415,22 @@ it.live("joins a Thread to a group under its current name, however old the name 
     assert.deepStrictEqual(yield* groupNames, [undefined, undefined])
   }),
 )
+
+it.live("names a group after the first name its starter is given, and no later one", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+    yield* f.suggestName(Effect.never)
+    const starter = yield* f.create()
+    yield* f.threads.createFrom({ threadId: starter.id }, newThread("Check the tests"), null)
+
+    yield* f.threads.rename(starter.id, "Greeting")
+    yield* f.threads.rename(starter.id, "Greeting, again")
+
+    const threads = yield* until(f.threads.watch(), ({ length }) => length === 2, "both Threads")
+
+    assert.deepStrictEqual(
+      threads.map(({ group }) => group?.name),
+      ["Greeting", "Greeting"],
+    )
+  }),
+)

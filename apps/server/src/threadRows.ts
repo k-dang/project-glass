@@ -149,7 +149,9 @@ export const groupRenamedWith = (
     members.some(({ thread: { startedBy } }) => startedBy === thread.id) &&
     !members.some(({ thread: { id } }) => id === thread.startedBy)
 
-  return startedIt && Predicate.isTagged(branchNaming, "Naming") ? { id: group.id, name } : null
+  const unnamed = Predicate.isTagged(branchNaming, "Naming") && !branchNaming.nameChosen
+
+  return startedIt && unnamed ? { id: group.id, name } : null
 }
 
 export const branchesHeldBesides = (

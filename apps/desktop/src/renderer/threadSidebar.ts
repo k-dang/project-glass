@@ -13,13 +13,17 @@ import type { PlaceTag, Thread, ThreadGroup } from "@glass/contracts"
 
 export type ThreadSection = PlaceTag | "working" | "settled"
 
-const startersFirst = (group: GroupedThreads): GroupedThreads => {
+const originalStarterFirst = (group: GroupedThreads): GroupedThreads => {
+  const ids = new Set(group.members.map(({ id }) => id))
   const starters = new Set(group.members.map(({ startedBy }) => startedBy))
+
+  const isOriginal = ({ id, startedBy }: Thread) =>
+    starters.has(id) && (startedBy === null || !ids.has(startedBy))
 
   return {
     ...group,
     members: group.members.toSorted(
-      (one, other) => Number(starters.has(other.id)) - Number(starters.has(one.id)),
+      (one, other) => Number(isOriginal(other)) - Number(isOriginal(one)),
     ),
   }
 }
@@ -38,7 +42,7 @@ const gatherGroups = (threads: ReadonlyArray<Thread>) => {
     else group.members.push(thread)
   }
 
-  return new Map([...groups].map(([id, group]) => [id, startersFirst(group)]))
+  return new Map([...groups].map(([id, group]) => [id, originalStarterFirst(group)]))
 }
 
 const settledRows = (

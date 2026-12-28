@@ -31,6 +31,13 @@ it("keeps a working Thread in its group, under the starter", () => {
   })
 })
 
+it("keeps the original starter first when a Thread it started starts another", () => {
+  const grandchild = thread("grandchild", { group, startedBy: child.id })
+  const { groups } = sidebarGroups([grandchild, child, starter], new Set(), new Set())
+
+  expect(ids(groups)).toEqual([{ g: ["starter", "grandchild", "child"] }])
+})
+
 it("moves a group into Settled only once all its Threads are settled", () => {
   expect(place(["starter", "alone"])).toEqual({
     groups: [{ g: ["child"] }],
