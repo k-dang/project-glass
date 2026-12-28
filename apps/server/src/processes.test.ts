@@ -105,6 +105,26 @@ for (const { environment, options } of [
       }).pipe(Effect.provide(NodeServices.layer)),
   )
 
+for (const { environment, options } of [
+  { environment: "no environment", options: {} },
+  {
+    environment: "an environment that clears the setting",
+    options: { env: { NoDefaultCurrentDirectoryInExePath: undefined } },
+  },
+])
+  it.live(
+    `tells cmd.exe not to run a checkout's node for a .cmd shim's bare node, given ${environment}`,
+    () =>
+      Effect.gen(function* () {
+        const folder = yield* isolatedHome
+        yield* installShim(folder, "agent", "cli.js", "node")
+
+        const command = launchCommand("agent", [], options, windowsHost(folder))
+
+        assert.strictEqual(command.options.env?.["NoDefaultCurrentDirectoryInExePath"], "1")
+      }),
+  )
+
 it.live("hands the Claude SDK a full path when the command isn't on the Windows PATH", () =>
   Effect.gen(function* () {
     const folder = yield* isolatedHome

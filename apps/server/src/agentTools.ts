@@ -62,7 +62,6 @@ const isolatedCodexConfig = (userServers: ReadonlyArray<string>) => ({
   mcp_servers: Object.fromEntries(userServers.map((name) => [name, { enabled: false }])),
 })
 
-// WARNING: Keep both the empty environments and the switched-off features: each confines a Codex that ignores the other.
 export const codexTaskLimits = (userServers: ReadonlyArray<string>) =>
   ({
     environments: [],
@@ -74,7 +73,6 @@ export const codexTaskLimits = (userServers: ReadonlyArray<string>) =>
     },
   }) as const
 
-// WARNING: Keep the read-only start and the untrusted mark. Codex trusts a folder it starts in with write access, and a worktree of a trusted clone, and then runs what the PR's .codex/config.toml names.
 export const codexReviewLimits = (userServers: ReadonlyArray<string>, checkout: string) =>
   ({
     sandbox: "read-only",
