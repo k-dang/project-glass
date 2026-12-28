@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { FollowedRepository, LocalCheckout, LocalRepository } from "@glass/contracts"
+import { FollowedRepository, LocalCheckout, LocalRepository, ThreadError } from "@glass/contracts"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Effect } from "effect"
@@ -88,4 +88,35 @@ it("lists a repository once when it is both followed and checked out, and offers
     [],
   ])
   expect(within(rows[3]!).getByRole("textbox", { name: "Setup command for offline" })).toBeTruthy()
+})
+
+it("shows the problem instead of half a list when Local checkouts can't be read, until Retry", async () => {
+  const repository = new FollowedRepository({ owner: "glass-demo", repo: "greeter" })
+  let failing = true
+
+  const backend = testLayer({
+    handlers: {
+      ListFollowedRepositories: () => Effect.succeed([repository]),
+      ListLocalCheckouts: () =>
+        Effect.suspend(() =>
+          failing
+            ? Effect.fail(new ThreadError({ message: "Disk full." }))
+            : Effect.succeed([new LocalCheckout({ repository, path: "/code/greeter" })]),
+        ),
+    },
+  })
+
+  render(
+    <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
+      <RepositoryList />
+    </RegistryProvider>,
+  )
+
+  expect((await screen.findByRole("alert")).textContent).toContain("Disk full.")
+  expect(screen.queryByRole("list", { name: "Repositories" })).toBeNull()
+
+  failing = false
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+  await screen.findByRole("textbox", { name: "Setup command for glass-demo/greeter" })
+  expect(screen.queryByRole("alert")).toBeNull()
 })
