@@ -6,6 +6,7 @@ import type {
   Options,
   SDKMessage,
   SDKUserMessage,
+  SpawnedProcess,
 } from "@anthropic-ai/claude-agent-sdk"
 import {
   applyTranscriptUpdate,
@@ -28,6 +29,7 @@ import {
   Redacted,
   Stream,
 } from "effect"
+import { isRunning } from "../../test/agentHostProcesses"
 import { eventually } from "../../test/eventually"
 import { sdkMessage } from "../../test/sdkMessage"
 import { claudeAdapter, type ClaudeQuery } from "./claudeAdapter"
@@ -184,6 +186,89 @@ it.live("says Claude Code isn't installed when the SDK can't find it, and closes
     )
     assert.isTrue(closed)
   }),
+)
+
+const runScript = (options: Options | undefined, script: string) =>
+  options?.spawnClaudeCodeProcess?.({
+    command: process.execPath,
+    args: ["-e", script],
+    env: process.env,
+    signal: new AbortController().signal,
+  })
+
+const exitsSoonAfterClose = "process.stdin.on('end', () => setTimeout(process.exit, 300)).resume()"
+
+it.live("a Thread has stopped only when its Claude Code process has exited", () =>
+  Effect.gen(function* () {
+    let claude: SpawnedProcess | undefined
+
+    yield* startThread((options) => {
+      claude = runScript(options, exitsSoonAfterClose)
+
+      return idleQuery({ close: () => claude?.stdin.end() })
+    }).pipe(Effect.scoped)
+
+    assert.equal(claude?.exitCode, 0)
+  }),
+)
+
+it.live("stopping a Thread while it starts waits for its Claude Code process too", () =>
+  Effect.gen(function* () {
+    let claude: SpawnedProcess | undefined
+    const initializing = yield* Deferred.make<void>()
+
+    const starting = yield* startThread((options) => {
+      claude = runScript(options, exitsSoonAfterClose)
+
+      return idleQuery({
+        initializationResult: () => {
+          Deferred.doneUnsafe(initializing, Effect.void)
+
+          return new Promise(() => {})
+        },
+        close: () => claude?.stdin.end(),
+      })
+    }).pipe(Effect.scoped, Effect.forkChild)
+
+    yield* Deferred.await(initializing)
+    yield* Fiber.interrupt(starting)
+
+    assert.equal(claude?.exitCode, 0)
+  }),
+)
+
+it.live.runIf(process.platform === "win32")(
+  "ends a Claude Code process that won't exit by itself, with the commands it runs",
+  () =>
+    Effect.gen(function* () {
+      let commandPid = 0
+
+      yield* startThread((options) => {
+        const claude = runScript(
+          options,
+          `
+            const { spawn } = require("node:child_process")
+            const wait = "setInterval(() => {}, 1000)"
+            console.log(spawn(process.execPath, ["-e", wait], { detached: true, stdio: "ignore" }).pid)
+            eval(wait)
+          `,
+        )
+
+        return idleQuery({
+          initializationResult: async () => {
+            for await (const printed of claude?.stdout ?? []) {
+              commandPid = Number(printed)
+              break
+            }
+
+            return { models: [], commands: [] }
+          },
+        })
+      }).pipe(Effect.scoped)
+
+      assert.isAbove(commandPid, 0)
+      assert.isFalse(isRunning(commandPid))
+    }),
 )
 
 it.live(

@@ -58,6 +58,7 @@ import {
   noBackgroundTasks,
   trackBackgroundTasks,
 } from "./claudeBackgroundTasks"
+import { claudeProcess } from "./claudeProcess"
 import { Input, isFailure, isStamped, isWakeResult, machine } from "./claudeTurn"
 import { agentImages, type DeliveredMessage, type DeliveredTurn } from "./deliveredMessage"
 import {
@@ -234,6 +235,10 @@ const startClaude = (
   Effect.gen(function* () {
     const runFork = yield* FiberSet.makeRuntime()
 
+    const claude = claudeProcess((text) => {
+      if (text.trim() !== "") runFork(warn("claude wrote to stderr", text))
+    })
+
     const session = yield* Effect.acquireRelease(
       Effect.sync(() =>
         sdk.query({
@@ -244,13 +249,11 @@ const startClaude = (
             systemPrompt: { type: "preset", preset: "claude_code" },
             ...options,
             canUseTool,
-            stderr: (data) => {
-              if (data.trim() !== "") runFork(warn("claude wrote to stderr", data))
-            },
+            spawnClaudeCodeProcess: claude.spawn,
           },
         }),
       ),
-      (opened) => Effect.sync(() => opened.close()),
+      (opened) => Effect.sync(() => opened.close()).pipe(Effect.andThen(claude.exitedAfterClose)),
     )
 
     const { initialized, unconnected } = yield* Effect.tryPromise({
