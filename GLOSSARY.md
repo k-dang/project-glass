@@ -461,6 +461,12 @@ What the user has written to a Thread, a new Thread or the Global chat and not s
 kept on this device.
 _Avoid_: Draft (a Draft is a GitHub comment)
 
+**Stash**:
+Messages the user set aside to send later, shared by every Thread and kept only until Glass closes.
+Restoring one adds it to what's written in the message box and takes it out of the Stash. A message
+box that takes no images leaves out those with images.
+_Avoid_: Drafts, saved prompts
+
 **Feedback note**:
 An instruction the user leaves on a line or range of a Thread's or Check-in's changes, or on
 part of a page in a Browser pane, sent to the agent and never published.

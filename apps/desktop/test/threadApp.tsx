@@ -1,5 +1,6 @@
 import { AgentHarness, AgentModels, harnessStatuses, HarnessUsable } from "@glass/contracts"
 import { cleanup, screen, within } from "@testing-library/react"
+import type { UserEvent } from "@testing-library/user-event"
 import { Stream } from "effect"
 import { afterEach } from "vite-plus/test"
 import { thread } from "./thread"
@@ -65,3 +66,11 @@ export const pixel = {
   mediaType: "image/png",
   data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
 } as const
+
+export const pastePixel = (user: UserEvent) => {
+  const bytes = Uint8Array.from(atob(pixel.data), (char) => char.charCodeAt(0))
+  const clipboard = new DataTransfer()
+  clipboard.items.add(new File([bytes], "pixel.png", { type: pixel.mediaType }))
+
+  return user.paste(clipboard)
+}
