@@ -13,6 +13,7 @@ import {
 } from "./piTurn"
 import { permissionRequest } from "./toolCalls"
 import type { StopEnding } from "./turnPhase"
+import { asWritten } from "../prompt"
 
 const now = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -162,7 +163,7 @@ it("goes on with the Steers pi went idle holding, sending each prompt again and 
     message: "Use tabs",
     images: [],
     context: null,
-    prompt: "Use tabs, as To-do 3 says",
+    prompt: asWritten("Use tabs, as To-do 3 says"),
     id: "steer-1",
   }
 
@@ -204,10 +205,22 @@ it("goes on with the Steers pi went idle holding, sending each prompt again and 
   )
 })
 
-const tabs = { message: "/tabs", images: [], context: null, prompt: "/tabs", id: "steer-2" }
+const tabs = {
+  message: "/tabs",
+  images: [],
+  context: null,
+  prompt: asWritten("/tabs"),
+  id: "steer-2",
+}
 
 it("hands back the Steers pi cleared, and its follow-ups as its text", () => {
-  const lint = { message: "Run lint", images: [], context: null, prompt: "Run lint", id: "steer-1" }
+  const lint = {
+    message: "Run lint",
+    images: [],
+    context: null,
+    prompt: asWritten("Run lint"),
+    id: "steer-1",
+  }
 
   assert.deepStrictEqual(
     clearedSteers([lint, tabs], {

@@ -44,6 +44,7 @@ import { useStartThread } from "./threadsArea"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ConnectionMenu } from "./ConnectionMenu"
 import { globalChatOpenAtom, globalUnseenAtom } from "./globalChat"
+import { harnessOutdatedAtom } from "./harnessVersions"
 import { HistoryNav } from "./HistoryNav"
 import { InboxBadge } from "./InboxCount"
 import { inboxCountAtom } from "./inboxArea"
@@ -264,15 +265,25 @@ function AreaRail(props: {
   chatting: boolean
   onToggleChatting: () => void
 }) {
-  const inboxBadgeId = useId()
+  const railId = useId()
   const inboxWaiting = Option.getOrElse(useAtomValue(inboxCountAtom), () => 0)
-  const threadsDotId = useId()
   const threadsNeedYou = useAtomValue(threadsNeedYouAtom)
+  const harnessOutdated = useAtomValue(harnessOutdatedAtom)
   const chatDotId = useId()
   const chatWaiting = useAtomValue(globalChatWaitingAtom)
   const unseen = Option.getOrNull(AsyncResult.value(useAtomValue(globalUnseenAtom)))
   const chatNews = chatWaiting ? waitingLook.label : unseen && "Unread reply"
   const chatDot = props.chatting ? null : chatNews
+
+  const markId = (label: AreaLabel) => `${railId}-${label}`
+
+  const marks: Partial<Record<AreaLabel, ReactNode>> = {
+    Inbox: inboxWaiting > 0 && <InboxBadge id={markId("Inbox")} count={inboxWaiting} />,
+    Threads: threadsNeedYou && <RailDot id={markId("Threads")} label="Needs you" />,
+    Settings: harnessOutdated && (
+      <RailDot id={markId("Settings")} label="Agent harness upgrade available" />
+    ),
+  }
 
   return (
     <>
@@ -283,23 +294,12 @@ function AreaRail(props: {
               {...link}
               activeOptions={{ includeSearch: false }}
               aria-label={label}
-              aria-describedby={
-                label === "Inbox" && inboxWaiting > 0
-                  ? inboxBadgeId
-                  : label === "Threads" && threadsNeedYou
-                    ? threadsDotId
-                    : undefined
-              }
+              aria-describedby={marks[label] ? markId(label) : undefined}
               aria-keyshortcuts={`Meta+${index + 1} Control+${index + 1}`}
               className={cn(railLink, label === "Activity" && "mt-auto")}
             >
               <Icon className="size-4" aria-hidden />
-              {label === "Inbox" && inboxWaiting > 0 && (
-                <InboxBadge id={inboxBadgeId} count={inboxWaiting} />
-              )}
-              {label === "Threads" && threadsNeedYou && (
-                <RailDot id={threadsDotId} label="Needs you" />
-              )}
+              {marks[label]}
             </Link>
           </TooltipHint>
         ))}

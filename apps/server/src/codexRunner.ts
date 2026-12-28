@@ -1,4 +1,9 @@
-import { type EngineSettings, harnessDefinitions } from "@glass/contracts"
+import {
+  type EngineSettings,
+  harnessDefinitions,
+  isOlderVersion,
+  versionIn,
+} from "@glass/contracts"
 import { Deferred, Effect, type FileSystem, Predicate, Schema } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import { type AgentFailure, agentFailure, runnerFailureReason } from "./agentFailure"
@@ -31,10 +36,10 @@ import { warn } from "./diagnosticLog"
 
 const OLDEST_CONFINED_CODEX = "0.177.3"
 
-const versionIn = (userAgent: string) => /\d+\.\d+\.\d+/.exec(userAgent)?.[0] ?? "0.0.0"
+const codexVersion = (userAgent: string) => versionIn(userAgent) ?? "0.0.0"
 
 export const canConfine = (userAgent: string) =>
-  versionIn(userAgent).localeCompare(OLDEST_CONFINED_CODEX, "en", { numeric: true }) >= 0
+  !isOlderVersion(codexVersion(userAgent), OLDEST_CONFINED_CODEX)
 
 const escapes = new Set<ThreadItem["type"]>([
   "commandExecution",
@@ -54,7 +59,7 @@ const connect = Effect.fnUntraced(function* (options: CodexAppServerOptions) {
   if (!canConfine(connected.userAgent))
     return yield* agentFailure(
       "not-ready",
-      `${name} ${versionIn(connected.userAgent)} can't be kept to reading the PR's files. Update it to ${OLDEST_CONFINED_CODEX} or later, then try again.`,
+      `${name} ${codexVersion(connected.userAgent)} can't be kept to reading the PR's files. Update it to ${OLDEST_CONFINED_CODEX} or later, then try again.`,
     )
 
   return connected.server

@@ -460,6 +460,10 @@ A skill, prompt template, or command the Agent harness runs when a message start
 name.
 _Avoid_: Slash command (in UI copy), skill (for the whole list)
 
+**Skill reference**:
+A skill named with `$` anywhere in a message, such as `$review`, for the Agent harness to use in the
+Turn that message starts.
+
 **Steer**:
 A message sent into the running Turn, for the agent to take in before it finishes. The user can
 Steer any Thread, and a Lead the Threads it started.
@@ -469,6 +473,12 @@ _Avoid_: Interrupt, inject
 What the user has written to a Thread, a new Thread or the Global chat and not sent yet,
 kept on this device.
 _Avoid_: Draft (a Draft is a GitHub comment)
+
+**Stash**:
+Messages the user set aside to send later, shared by every Thread and kept only until Glass closes.
+Restoring one adds it to what's written in the message box and takes it out of the Stash. A message
+box that takes no images leaves out those with images.
+_Avoid_: Drafts, saved prompts
 
 **Feedback note**:
 An instruction the user leaves on a line or range of a Thread's or Check-in's changes, or on

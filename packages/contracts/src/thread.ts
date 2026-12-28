@@ -75,6 +75,7 @@ export const startingPermissionMode = (
 export const AgentCommand = Schema.Struct({
   name: Schema.String,
   description: Schema.String,
+  skill: Schema.optionalKey(Schema.String),
 })
 
 export type AgentCommand = typeof AgentCommand.Type

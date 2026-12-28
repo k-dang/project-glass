@@ -101,7 +101,7 @@ import {
   thread,
   threadFields,
 } from "../../test/thread"
-import { modelOption, mount, pixel } from "../../test/threadApp"
+import { modelOption, mount, pastePixel, pixel } from "../../test/threadApp"
 import { shownVisualization } from "../../test/visualization"
 import {
   type Client,
@@ -2861,6 +2861,62 @@ it("recalls the last message with ↑ in an empty composer", async () => {
   expect(composer).toHaveProperty("textContent", "Then docs")
 })
 
+it("stashes messages with Ctrl+S, then restores or deletes them", async () => {
+  const { user } = mount()
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+
+  await user.type(composer, "First idea")
+  await user.keyboard("{Control>}s{/Control}")
+  expect(composer).toHaveProperty("textContent", "")
+
+  await user.keyboard("{Control>}s{/Control}")
+  expect(composer).toHaveProperty("textContent", "First idea")
+  expect(screen.queryByRole("button", { name: /Stashed messages/ })).toBeNull()
+
+  await user.keyboard("{Control>}s{/Control}")
+  await user.type(composer, "Second idea")
+  await user.keyboard("{Control>}s{/Control}{Control>}s{/Control}")
+
+  const menu = await screen.findByRole("menu", { name: "Stashed messages" })
+  await user.keyboard("{ArrowDown}{Delete}")
+  expect(within(menu).queryByRole("menuitem", { name: "First idea" })).toBeNull()
+
+  await user.keyboard("{Enter}")
+  expect(composer).toHaveProperty("textContent", "Second idea")
+  expect(screen.queryByRole("button", { name: /Stashed messages/ })).toBeNull()
+
+  await user.keyboard("{Control>}s{/Control}")
+  await user.click(screen.getByRole("button", { name: "Stashed messages: 1" }))
+  const row = await screen.findByRole("menuitem", { name: "Second idea" })
+  await user.click(row.querySelector("[data-delete-stashed]")!)
+  await waitFor(() => expect(document.activeElement).toBe(composer))
+  expect(screen.queryByRole("button", { name: /Stashed messages/ })).toBeNull()
+})
+
+it("restores a message stashed in another Thread, with its images, after what's written", async () => {
+  const { user } = mount({ seed: seedThreads([otherThread]) })
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.click(composer)
+  await pastePixel(user)
+  await screen.findByRole("button", { name: "Open attachment 1" })
+  await user.type(composer, "Match this")
+  await user.keyboard("{Control>}s{/Control}")
+  expect(screen.queryByRole("button", { name: "Open attachment 1" })).toBeNull()
+
+  await user.click(await screen.findByRole("link", { name: otherThread.name }))
+  await screen.findByRole("heading", { name: otherThread.name })
+  const other = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(other.firstElementChild!, "Already here")
+  await user.click(screen.getByRole("button", { name: "Stashed messages: 1" }))
+  await user.click(await screen.findByRole("menuitem", { name: "Match this" }))
+
+  expect([...other.children].map((line) => line.textContent)).toEqual([
+    "Already here",
+    "Match this",
+  ])
+  expect(screen.getByRole("button", { name: "Open attachment 1" })).toBeTruthy()
+})
+
 it("deletes the word, chip or line break before the cursor with Ctrl+W", async () => {
   const { user } = mount()
 
@@ -2893,11 +2949,8 @@ it("opens a pasted image large and sends it with the message", async () => {
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
-  const bytes = Uint8Array.from(atob(pixel.data), (char) => char.charCodeAt(0))
   await user.click(composer)
-  const clipboard = new DataTransfer()
-  clipboard.items.add(new File([bytes], "pixel.png", { type: "image/png" }))
-  await user.paste(clipboard)
+  await pastePixel(user)
   await user.click(await screen.findByRole("button", { name: "Open attachment 1" }))
   expect(await screen.findByRole("dialog", { name: "Attachment 1" })).toBeTruthy()
   await user.keyboard("{Escape}")
@@ -3241,6 +3294,42 @@ it("offers the harness's commands after a leading /, and only there", async () =
   expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
 })
 
+const optionsIn = async (label: string) =>
+  within(await screen.findByRole("listbox", { name: label }))
+    .getAllByRole("option")
+    .map((option) => option.textContent)
+
+it("offers skills after a $, or a / inside the message, and names them with a $", async () => {
+  const sent: Array<string> = []
+
+  const { user } = mount({
+    handlers: {
+      ListThreadCommands: () =>
+        Effect.succeed([
+          { name: "skill:greet", description: "Greets the user by name.", skill: "greet" },
+          { name: "grow", description: "Grows the diff." },
+        ]),
+      SendMessage: sending(sent),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+
+  await user.type(composer, "Please $gr")
+  expect(await optionsIn("Skills")).toEqual(["$greetGreets the user by name."])
+  await user.keyboard("{Enter}")
+  expect((await within(composer).findByTitle("Greets the user by name.")).textContent).toBe(
+    "$greet",
+  )
+
+  await user.type(composer, "then /gr")
+  expect(await optionsIn("Skills")).toEqual(["$greetGreets the user by name."])
+  await user.keyboard("{Enter}")
+  await user.type(composer, "again{Enter}")
+
+  await waitFor(() => expect(sent).toEqual(["Please $greet then $greet again"]))
+})
+
 it("lets an agent read the open commands picker and choose a command by inserting its value", async () => {
   const sent: Array<string> = []
 
@@ -3581,62 +3670,116 @@ it("refreshes an open text file when a Turn ends and reads ordinary Markdown esc
   await waitFor(() => expect(line()).toBe(contents))
 })
 
-// Flaky: The image was not reread after the Turn ended on Linux CI, then the unchanged shard passed.
-it.skipIf(process.platform === "linux")(
-  "shows a Turn's Markdown images and links to Windows paths in the Thread's folder, rereading images when a Turn ends",
-  async () => {
-    const turn = fileTurn(
-      "![The picker](C:\\work\\.verify\\picker.png)\n\nSee [the log](C:\\work\\.verify\\run.log:12).",
-    )
+it("shows a Turn's Markdown images and links to Windows paths in the Thread's folder, rereading images when a Turn ends", async () => {
+  const turn = fileTurn(
+    "![The picker](C:\\work\\.verify\\picker.png)\n\nSee [the log](C:\\work\\.verify\\run.log:12).",
+  )
 
-    const read: Array<string> = []
+  const read: Array<string> = []
 
-    const { user } = mount({
-      handlers: {
-        FindThreadFiles: ({ paths }) => Effect.succeed(paths),
-        GetThreadFile: ({ path }) =>
-          Effect.sync(() => {
-            read.push(path)
+  const { user } = mount({
+    handlers: {
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      GetThreadFile: ({ path }) =>
+        Effect.sync(() => {
+          read.push(path)
 
-            return path.endsWith(".png")
-              ? ImageFile.make({ mediaType: "image/png", data: `shot${read.length}` })
-              : TextFile.make({ text: "ran 3 tests" })
+          return path.endsWith(".png")
+            ? ImageFile.make({ mediaType: "image/png", data: `shot${read.length}` })
+            : TextFile.make({ text: "ran 3 tests" })
+        }),
+      WatchTranscript: turn.watch,
+    },
+  })
+
+  const transcript = await screen.findByRole("region", { name: "Transcript" })
+  await within(transcript).findByRole("img", { name: "The picker" })
+
+  const shown = () =>
+    within(transcript).getByRole("img", { name: "The picker" }).getAttribute("src")
+
+  expect(shown()).toBe("data:image/png;base64,shot1")
+  expect(within(transcript).queryByText(/\[blocked\]/)).toBeNull()
+
+  turn.finish()
+
+  await waitFor(() => expect(shown()).toBe("data:image/png;base64,shot2"))
+
+  await user.click(within(transcript).getByRole("button", { name: "The picker" }))
+
+  const viewer = await screen.findByRole("dialog", { name: "The picker" })
+  expect(within(viewer).getByRole("img").getAttribute("src")).toBe("data:image/png;base64,shot2")
+  expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull()
+
+  await user.keyboard("{Escape}")
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+  await user.click(await within(transcript).findByRole("button", { name: "the log" }))
+
+  await screen.findByRole("tabpanel", { name: "run.log" })
+  await waitFor(() =>
+    expect(read).toEqual([
+      "C:\\work\\.verify\\picker.png",
+      "C:\\work\\.verify\\picker.png",
+      "C:\\work\\.verify\\run.log",
+    ]),
+  )
+})
+
+const pickerShown = () => screen.getByRole("img", { name: "The picker" }).getAttribute("src")
+
+it("rereads an image shown after some work once its own Turn ends, though the reply is laid out anew", async () => {
+  const ended = Deferred.makeUnsafe<void>()
+  let reads = 0
+
+  mount({
+    handlers: {
+      GetThreadFile: () =>
+        Effect.sync(() => {
+          reads += 1
+
+          return ImageFile.make({ mediaType: "image/png", data: `shot${reads}` })
+        }),
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [
+              {
+                ...runningTurn,
+                parts: [
+                  ThinkingPart.make({ text: "Draw it first." }),
+                  TextPart.make({ text: "![The picker](out/picker.png)" }),
+                ],
+              },
+            ],
+            queued: [],
+            status: null,
           }),
-        WatchTranscript: turn.watch,
-      },
-    })
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(ended).pipe(
+                Effect.as(
+                  TurnEnded.make({
+                    turnId: runningTurn.id,
+                    ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+    },
+  })
 
-    const transcript = await screen.findByRole("region", { name: "Transcript" })
-    const image = await within(transcript).findByRole("img", { name: "The picker" })
+  await screen.findByRole("img", { name: "The picker" })
+  expect(pickerShown()).toBe("data:image/png;base64,shot1")
 
-    expect(image.getAttribute("src")).toBe("data:image/png;base64,shot1")
-    expect(within(transcript).queryByText(/\[blocked\]/)).toBeNull()
+  Deferred.doneUnsafe(ended, Exit.void)
 
-    turn.finish()
-
-    await waitFor(() => expect(image.getAttribute("src")).toBe("data:image/png;base64,shot2"))
-
-    await user.click(within(transcript).getByRole("button", { name: "The picker" }))
-
-    const viewer = await screen.findByRole("dialog", { name: "The picker" })
-    expect(within(viewer).getByRole("img").getAttribute("src")).toBe("data:image/png;base64,shot2")
-    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull()
-
-    await user.keyboard("{Escape}")
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-
-    await user.click(await within(transcript).findByRole("button", { name: "the log" }))
-
-    await screen.findByRole("tabpanel", { name: "run.log" })
-    await waitFor(() =>
-      expect(read).toEqual([
-        "C:\\work\\.verify\\picker.png",
-        "C:\\work\\.verify\\picker.png",
-        "C:\\work\\.verify\\run.log",
-      ]),
-    )
-  },
-)
+  await waitFor(() => expect(pickerShown()).toBe("data:image/png;base64,shot2"))
+  expect(reads).toBe(2)
+})
 
 it("opens an image in the Artifact view, and from there in the image viewer", async () => {
   const { user } = mount({

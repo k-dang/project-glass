@@ -11,7 +11,7 @@ import {
 import { AgentReviewFailure, AgentReviewState, ReviewPrompt } from "./agentReview"
 import { AskAnswer, AskFailure, AskPlace, AskQuestion } from "./ask"
 import { RendererEvent } from "./diagnostics"
-import { AgentHarness, HarnessSettings, PermissionMode } from "./harness"
+import { AgentHarness, HarnessSettings, HarnessVersions, PermissionMode } from "./harness"
 import {
   Thread,
   ThreadGroup,
@@ -196,6 +196,7 @@ export class GlassRpcs extends RpcGroup.make(
     success: AskAnswer,
     error: AskFailure,
   }),
+  Rpc.make("WatchSettingsChanges", { success: Schema.Void, stream: true }),
   Rpc.make("GetReviewPrompt", { success: ReviewPrompt, error: SettingsError }),
   Rpc.make("SetReviewPrompt", {
     payload: { prompt: ReviewPrompt },
@@ -562,6 +563,8 @@ export class GlassRpcs extends RpcGroup.make(
     stream: true,
   }),
   Rpc.make("RefreshHarness", { payload: { harness: AgentHarness, place: ThreadPlace } }),
+  Rpc.make("WatchHarnessVersions", { success: HarnessVersions, stream: true }),
+  Rpc.make("UpgradeHarness", { payload: { harness: AgentHarness } }),
   Rpc.make("GetHarnessSettings", { success: HarnessSettings, error: SettingsError }),
   Rpc.make("SetHarnessSettings", {
     payload: { harnesses: HarnessSettings },

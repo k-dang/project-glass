@@ -1,11 +1,12 @@
 import { Image, MessageWithContext, TurnMessage } from "@glass/contracts"
 import { Schema } from "effect"
+import { Prompt } from "../prompt"
 
 const MentionedImages = Schema.optionalKey(Schema.Array(Image))
 
 export const DeliveredMessage = Schema.Struct({
   ...MessageWithContext.fields,
-  prompt: Schema.String,
+  prompt: Prompt,
   mentionedImages: MentionedImages,
 })
 
@@ -13,7 +14,7 @@ export type DeliveredMessage = typeof DeliveredMessage.Type
 
 export const DeliveredTurn = Schema.Struct({
   ...TurnMessage.fields,
-  prompt: Schema.String,
+  prompt: Prompt,
   mentionedImages: MentionedImages,
 })
 

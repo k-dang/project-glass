@@ -37,6 +37,7 @@ import { displacedReason } from "./turnState"
 import { Transcripts } from "./Transcripts"
 import { wideEvents } from "./wideEvents"
 import { HostThreadError, notRunning } from "./agentHost/protocol"
+import { promptText } from "./prompt"
 
 type StopRequest = Parameters<ThreadHost["StopTurn"]>[0]
 
@@ -1166,7 +1167,7 @@ for (const { when, atStart, copied, afterCopy, told } of [
 
       const client: ThreadHost = {
         ...hostThatStarts(() => Effect.void),
-        StartTurn: (turn) => Deferred.succeed(prompt, turn.prompt).pipe(Effect.asVoid),
+        StartTurn: (turn) => Deferred.succeed(prompt, promptText(turn.prompt)).pipe(Effect.asVoid),
       }
 
       const side: ClaimedThread = {

@@ -85,6 +85,7 @@ import { ReplayedTranscript } from "./replayedThreads"
 import { galleryReplay } from "./galleryReplay"
 import { recordingSessions, sessionTape } from "./sessionTape"
 import { until } from "./until.ts"
+import { asWritten } from "../src/prompt"
 
 export const run = (tool: string, command: string, reply: string) =>
   `Use the ${tool} tool to run exactly \`${command}\` and nothing else, then reply with exactly: ${reply}`
@@ -213,12 +214,17 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
             yield* report(
               TurnStarted.make({ turnId, message, images, context: null, feedback: [], sentAt }),
             )
-            yield* session.startTurn(turnId, { message, images, context: null, prompt: message })
+            yield* session.startTurn(turnId, {
+              message,
+              images,
+              context: null,
+              prompt: asWritten(message),
+            })
 
             return turnId
           }),
         steer: (message: string, images: ReadonlyArray<Image> = []) =>
-          session.steer({ message, images, context: null, prompt: message }),
+          session.steer({ message, images, context: null, prompt: asWritten(message) }),
         answer: (requestId: string, answer: HostAnswer) => session.answer(requestId, answer),
       })),
     )

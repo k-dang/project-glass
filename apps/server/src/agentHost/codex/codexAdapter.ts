@@ -26,9 +26,11 @@ import {
   type ReviewBrief,
   type TurnSettings,
 } from "../protocol"
+import { promptText } from "../../prompt"
 import { waitingRequests } from "../requests"
 import { reviewTools } from "../reviewTools"
 import type { WrittenSkills } from "../sentSkills"
+import { skillWaitsForNextTurn } from "../skillReferences"
 import { GLASS_TOOLS_MCP_SERVER } from "../toolCalls"
 import { runTurns } from "../turnLoop"
 import {
@@ -51,7 +53,7 @@ import {
 } from "./codexRequests"
 import {
   agentModel,
-  invokedSkill,
+  mayNameSkills,
   modelOverrides,
   permissionOverrides,
   skillCommands,
@@ -149,22 +151,23 @@ const userInput = Effect.fnUntraced(function* (
     url: `data:${mediaType};base64,${data}`,
   }))
 
-  const invoked =
-    invokedSkill(sent.prompt) === null
-      ? null
-      : yield* server.request("skills/list", { cwds: [folder] }).pipe(
-          Effect.map((listed) => skillInput(sent.prompt, listed)),
-          Effect.tapError((error) => warn("Codex didn't list its skills", error)),
-          Effect.orElseSucceed(() => null),
-        )
+  const unchanged: ReturnType<typeof skillInput> = { text: promptText(sent.prompt), skills: [] }
 
-  const text: UserInput = { type: "text", text: invoked?.text ?? sent.prompt, text_elements: [] }
+  const { text, skills } = mayNameSkills(sent.prompt)
+    ? yield* server.request("skills/list", { cwds: [folder] }).pipe(
+        Effect.map((listed) => skillInput(sent.prompt, listed)),
+        Effect.tapError((error) => warn("Codex didn't list its skills", error)),
+        Effect.orElseSucceed(() => unchanged),
+      )
+    : unchanged
 
-  return [
-    text,
+  const input: ReadonlyArray<UserInput> = [
+    { type: "text", text, text_elements: [] },
     ...images,
-    ...(invoked === null ? [] : [{ type: "skill" as const, ...invoked.skill }]),
+    ...skills.map((skill) => ({ type: "skill" as const, ...skill })),
   ]
+
+  return { input, invokesSkill: skills.length > 0 }
 })
 
 export const codexAdapter = (command: string, startTimeout: Duration.Input = "30 seconds") =>
@@ -365,7 +368,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
           )
 
           const started = yield* userInput(server, folder, sent).pipe(
-            Effect.flatMap((input) =>
+            Effect.flatMap(({ input }) =>
               server.request("turn/start", {
                 threadId,
                 input,
@@ -400,9 +403,11 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
 
           if (expectedTurnId === null) return yield* starting === null ? notRunning : refusedSteer
 
-          const input = yield* userInput(server, folder, sent).pipe(
+          const { input, invokesSkill } = yield* userInput(server, folder, sent).pipe(
             Effect.mapError(() => refusedSteer),
           )
+
+          if (invokesSkill) return yield* skillWaitsForNextTurn
 
           const steer = { ...sent, id: randomUUID() }
 

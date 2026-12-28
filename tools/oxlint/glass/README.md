@@ -31,7 +31,7 @@ source as in the app's bundler configuration.
 `LocalAgentHost.ts` and `sandboxCalls.ts`, are adapters that services may call; `HostGlassTools` and `GlassToolRelay`
 carry Glass's tool calls between a host's MCP endpoint and the backend's. Other code cannot import
 the entry points or socket implementation directly.
-`github/GitHubClient.ts` may import the named outbound Effect HTTP client modules in
+`github/GitHubClient.ts` and `HarnessReleases.ts` may import the named outbound Effect HTTP client modules in
 `httpClient`, but cannot import inbound routing/server implementations.
 
 External type-only imports remain valid. Runtime RPC schema/error modules (`Rpc`,

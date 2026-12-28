@@ -7,16 +7,17 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Backend, type BackendError, backendRuntime } from "./backend"
 import { ProblemAlert } from "./ProblemAlert"
-import { problemOf, settledProblem } from "./problems"
+import { settledProblem } from "./problems"
+import { readAgain, savedSetting } from "./savedSetting"
 
 interface RepositoryChange {
   readonly target: string
   readonly save: Effect.Effect<ReadonlyArray<FollowedRepository>, BackendError, Backend>
 }
 
-const followedRepositoriesAtom = backendRuntime
-  .atom(Backend.use((backend) => backend.ListFollowedRepositories()))
-  .pipe(Atom.keepAlive)
+export const repositoriesAtom = savedSetting(
+  Backend.use((backend) => backend.ListFollowedRepositories()),
+).pipe(Atom.keepAlive)
 
 const repositoryInputAtom = Atom.make("").pipe(Atom.keepAlive)
 
@@ -26,6 +27,7 @@ const changeAtom = backendRuntime
   .fn((change: RepositoryChange, get) =>
     Effect.sync(() => get.set(changeTargetAtom, change.target)).pipe(
       Effect.andThen(change.save),
+      Effect.tap(() => readAgain(get, repositoriesAtom)),
       Effect.tap(() =>
         Effect.sync(() => {
           if (change.target === "follow") get.set(repositoryInputAtom, "")
@@ -34,13 +36,6 @@ const changeAtom = backendRuntime
     ),
   )
   .pipe(Atom.keepAlive)
-
-export const repositoriesAtom = Atom.make((get) =>
-  Option.match(AsyncResult.value(get(changeAtom)), {
-    onSome: (saved) => AsyncResult.success(saved),
-    onNone: () => get(followedRepositoriesAtom),
-  }),
-)
 
 function useFollowedRepositories() {
   const [input, setInput] = useAtom(repositoryInputAtom)
@@ -79,8 +74,10 @@ type RepositoryConfiguration = ReturnType<typeof useFollowedRepositories>
 
 export function FollowedRepositoriesSettings() {
   const repositories = useAtomValue(repositoriesAtom)
-  const retry = useAtomRefresh(followedRepositoriesAtom)
+  const retry = useAtomRefresh(repositoriesAtom)
   const configuration = useFollowedRepositories()
+  const loaded = AsyncResult.value(repositories)
+  const loadProblem = settledProblem(repositories)
 
   return (
     <section
@@ -96,15 +93,13 @@ export function FollowedRepositoriesSettings() {
           Choose the repositories for your PR lists. You can still open any PR directly.
         </p>
       </div>
-      {AsyncResult.builder(repositories)
-        .onInitialOrWaiting(() => <output aria-busy>Loading followed repositories…</output>)
-        .onFailure((cause) => (
-          <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />
-        ))
-        .onSuccess((value) => (
-          <RepositoryEditor repositories={value} configuration={configuration} />
-        ))
-        .render()}
+      {Option.isSome(loaded) ? (
+        <RepositoryEditor repositories={loaded.value} configuration={configuration} />
+      ) : loadProblem === null ? (
+        <output aria-busy>Loading followed repositories…</output>
+      ) : (
+        <ProblemAlert problem={loadProblem} action={{ label: "Retry", run: retry }} />
+      )}
     </section>
   )
 }

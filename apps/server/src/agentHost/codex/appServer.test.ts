@@ -12,6 +12,7 @@ import type { RunningTurn, SessionCopy } from "../adapter"
 import { refuseAll, startCodexAppServer, type ServerRequestHandlers } from "./appServer"
 import { codexAdapter } from "./codexAdapter"
 import type { Notification } from "./protocol"
+import { asWritten } from "../../prompt"
 
 const start = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
@@ -351,7 +352,12 @@ for (const { when, running, listings, lastTurnId, leftOut } of [
     }),
   )
 
-const message = (text: string) => ({ message: text, prompt: text, images: [], context: null })
+const message = (text: string) => ({
+  message: text,
+  prompt: asWritten(text),
+  images: [],
+  context: null,
+})
 
 const threadId = "session"
 
@@ -423,6 +429,34 @@ it.effect("interrupts a stopped Turn before it withdraws the Turn's Question", (
     assert.isTrue(yield* f.session.stopTurn("glass-turn"))
     yield* f.request("turn/interrupt")
     assert.deepInclude(yield* f.hear, { id: "question" })
+  }),
+)
+
+it.effect("won't Steer Codex with a skill, named by its Command or inside the message", () =>
+  Effect.gen(function* () {
+    const f = yield* running
+
+    const skill = {
+      name: "greet",
+      description: "Greets the user.",
+      path: "/greet/SKILL.md",
+      scope: "user",
+      enabled: true,
+    }
+
+    for (const text of ["/greet Ada", "Now $greet Ada"]) {
+      const steering = yield* Effect.forkChild(Effect.flip(f.session.steer(message(text))))
+
+      yield* f.say({
+        id: yield* f.request("skills/list"),
+        result: { data: [{ cwd: "/", skills: [skill], errors: [] }] },
+      })
+
+      assert.equal(
+        (yield* Fiber.join(steering)).message,
+        "The agent can only use a skill at the start of a Turn.",
+      )
+    }
   }),
 )
 

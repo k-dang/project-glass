@@ -56,6 +56,14 @@ export const globalChatReply = (input: FakeModelRequest): ReadonlyArray<FakeMode
     })
   }
 
+  const asked = /^Call (\w+) with (\{.*\})$/m.exec(words)
+
+  if (asked !== null) {
+    const [, tool = "", args = ""] = asked
+
+    return call(`mcp__glass__${tool}`, JSON.parse(args))
+  }
+
   if (wantsQuestion(words))
     return call(PI_QUESTION_TOOL, {
       question: "Which files should I look at?",

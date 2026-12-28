@@ -5,12 +5,13 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import { Backend, backendRuntime } from "./backend"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
+import { savedSetting } from "./savedSetting"
 import { SwitchSetting } from "./SwitchSetting"
 
 const enabledAtoms = Atom.family((feature: EngineFeature) =>
-  Atom.optimistic(
-    backendRuntime.atom(Backend.use((backend) => backend.GetQueueWork({ feature }))),
-  ).pipe(Atom.keepAlive),
+  Atom.optimistic(savedSetting(Backend.use((backend) => backend.GetQueueWork({ feature })))).pipe(
+    Atom.keepAlive,
+  ),
 )
 
 const setEnabledAtoms = Atom.family((feature: EngineFeature) =>

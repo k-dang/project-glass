@@ -23,6 +23,7 @@ import {
   type TurnMachine,
   turnStateOf,
 } from "./turnPhase"
+import { asWritten } from "../prompt"
 
 const at = DateTime.makeUnsafe("2026-11-30T12:00:00Z")
 
@@ -72,7 +73,13 @@ const machine: TurnMachine<FakeState, FakeInput, never> = {
 
 const message = { message: "Build it", images: [], context: null }
 
-const steer = (id: string): Steer => ({ message: id, images: [], context: null, prompt: id, id })
+const steer = (id: string): Steer => ({
+  message: id,
+  images: [],
+  context: null,
+  prompt: asWritten(id),
+  id,
+})
 
 const byYou: Stop = { by: "you", handedBack: Deferred.makeUnsafe<SteersNotTakenIn>() }
 

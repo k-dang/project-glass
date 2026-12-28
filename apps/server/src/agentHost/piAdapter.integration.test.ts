@@ -32,6 +32,7 @@ import {
   threadStart,
   lastTextOf,
   runningTool,
+  writeGreetSkill,
 } from "../../test/adapterSessions"
 import { glassCalls, settled } from "../../test/threadsFixture"
 import {
@@ -306,6 +307,27 @@ it.live("hands back what pi held when the Turn stops: Steers as written, then pi
       { message: "?quick tabs or spaces?", images: [pixel], context: null },
       { message: "Check the tests", images: [], context: null },
     ])
+  }).pipe(Effect.scoped),
+)
+
+it.live("gives pi the text of a skill named inside a message", () =>
+  Effect.gen(function* () {
+    const f = yield* piSession("pi-skill-reference", {
+      fake: {
+        output: (request) =>
+          lastUserText(request).includes("Say hello.") ? "Read the skill." : "Saw no skill.",
+      },
+    })
+
+    yield* writeGreetSkill(join(f.home, ".pi", "agent", "skills"))
+
+    const session = yield* f.open(threadId)
+    yield* session.send("Please $greet, then stop")
+    const [turn] = yield* f.until(settled(1))
+
+    assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+    assert.equal(turn?.message, "Please $greet, then stop")
+    assert.deepStrictEqual(lastText(turn), TextPart.make({ text: "Read the skill." }))
   }).pipe(Effect.scoped),
 )
 

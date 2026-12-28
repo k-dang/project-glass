@@ -13,7 +13,7 @@ import { Issues } from "../Issues"
 import { ThreadPullRequests } from "../ThreadPullRequests"
 import { Threads } from "../Threads"
 import { acting, callingLead, explained, first, GlassToolFailure } from "./glassTools"
-import { forLeadsAndTheGlobalChat } from "./toolAudience"
+import { forLeads } from "./toolAudience"
 
 const FULL_COMMIT = /^[0-9a-f]{40}$/
 
@@ -21,7 +21,7 @@ const IssueNumber = Schema.Int.annotate({
   description: "The Issue's number among your Issues, from file_issue.",
 })
 
-const actingForLeads = acting.pipe(Context.merge(forLeadsAndTheGlobalChat))
+const actingForLeads = acting.pipe(Context.merge(forLeads))
 
 const ShortTitle = IssueTitle.annotate({
   description: "What the work is, in a few plain words.",

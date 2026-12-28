@@ -36,6 +36,7 @@ import { ClockSource } from "./ClockSource"
 import { GitHubSource } from "./GitHubSource"
 import { GlassSource } from "./GlassSource"
 import { Reports } from "./Reports"
+import { HarnessUpgrades } from "./HarnessUpgrades"
 import { Highlights } from "./Highlights"
 import { GitHubClient } from "./github/GitHubClient"
 import { GlassRpcHandlers } from "./handlers"
@@ -192,7 +193,7 @@ const services = (
           Layer.provideMerge(ThreadPullRequests.layer),
         ),
       ),
-      Layer.provideMerge(ScheduleList.layer),
+      Layer.provideMerge(Layer.merge(ScheduleList.layer, HarnessUpgrades.layer)),
       Layer.provide(PullRequestLists.layer),
       Layer.provide(TrackedRepositories.layer),
       Layer.provide(PullRequestMirror.layer),

@@ -16,9 +16,11 @@ import {
   type ConnectionError,
   FollowedRepository,
   type InvalidLocalCheckout,
+  type InvalidRepositoryInput,
   type NoteChanged,
   type NoteRefused,
   LocalCheckout,
+  type ModelChoice,
   isLocalFolder,
   repositoryKey,
   ThreadRepository,
@@ -457,6 +459,7 @@ type ServiceFailure =
   | ConnectionError
   | DocError
   | InvalidLocalCheckout
+  | InvalidRepositoryInput
   | NoteChanged
   | NoteRefused
   | ReportRefused
@@ -494,6 +497,8 @@ export const explained = (error: ServiceFailure) =>
           "There's no Thread with that id. list_threads names the Threads there are.",
         InvalidLocalCheckout: ({ message }) =>
           `${message} The user links one from New Thread in Threads; a Thread in a Sandbox needs none.`,
+        InvalidRepositoryInput: ({ input }) =>
+          `"${input}" doesn't name a GitHub repository. Name it as owner/repo.`,
         PullRequestAccessDenied: ({ message }) => message,
         GitHubUnavailable: ({ message }) => message,
         ActivityLogError: ({ message }) => message,
@@ -576,6 +581,31 @@ const recordedFor = <A, E, R, E2>(
     return done
   }).pipe(Effect.uninterruptible)
 
+const offered = (ids: ReadonlyArray<string>) =>
+  ids.length === 0 ? "It offers none to choose." : `Choose from: ${ids.join(", ")}.`
+
+export const checkOffered = Effect.fnUntraced(function* (
+  { defaultModel, models }: AgentModels,
+  { model, effort }: ModelChoice,
+) {
+  const chosen =
+    model === null || model === defaultModel?.id
+      ? defaultModel
+      : models.find(({ id }) => id === model)
+
+  if (model !== null && !chosen)
+    yield* new ThreadError({
+      message: `That place has no model "${model}". ${offered(models.map(({ id }) => id))}`,
+    })
+
+  const efforts = chosen?.efforts ?? []
+
+  if (effort !== null && !efforts.includes(effort))
+    yield* new ThreadError({
+      message: `That model has no Effort "${effort}". ${offered(efforts)}`,
+    })
+})
+
 export const GlassToolHandlers = GlassTools.toLayer(
   Effect.gen(function* () {
     const lists = yield* PullRequestLists
@@ -606,7 +636,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
       return yield* threads.readImages(sender, paths)
     })
 
-    const offeredModel = Effect.fnUntraced(function* ({
+    const modelFor = Effect.fnUntraced(function* ({
       harness,
       place,
       model,
@@ -614,21 +644,10 @@ export const GlassToolHandlers = GlassTools.toLayer(
     }: Pick<Tool.Parameters<typeof CreateThread>, "harness" | "place" | "model" | "effort">) {
       if (model === null && effort === null) return null
 
-      const { defaultModel, models } = yield* threads.models(harness, place)
-      const asDefault = model === null || model === defaultModel?.id
-      const chosen = asDefault ? defaultModel : models.find(({ id }) => id === model)
+      const models = yield* threads.models(harness, place)
+      yield* checkOffered(models, { model, effort })
 
-      if (!asDefault && chosen === undefined)
-        yield* new ThreadError({
-          message: `That place has no model "${model}". list_thread_options lists the models a place offers.`,
-        })
-
-      if (effort !== null && !(chosen?.efforts.includes(effort) ?? false))
-        yield* new ThreadError({
-          message: `That model has no Effort "${effort}". list_thread_options lists each model's Efforts.`,
-        })
-
-      return asDefault ? null : model
+      return model === models.defaultModel?.id ? null : model
     })
 
     return GlassTools.of({
@@ -781,7 +800,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
       create_thread: ({ issue, repository, baseBranch, images, ...input }) =>
         Effect.gen(function* () {
           const checkout = yield* startIn(repository, baseBranch)
-          const model = yield* offeredModel(input)
+          const model = yield* modelFor(input)
 
           const created = {
             ...input,

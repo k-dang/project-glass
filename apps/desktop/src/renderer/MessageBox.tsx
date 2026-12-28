@@ -1,4 +1,4 @@
-import { RegistryContext } from "@effect/atom-react"
+import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import { cn } from "cn"
 import {
   type AgentCommand,
@@ -18,6 +18,7 @@ import { Selection, TextSelection } from "@tiptap/pm/state"
 import { type EditorView } from "@tiptap/pm/view"
 import { type Content, Editor, EditorContent, type EditorEvents } from "@tiptap/react"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
+import { createMenuController } from "@ui-sdk/react/menu"
 import { createTriggerMenuController } from "@ui-sdk/react/trigger-menu"
 import { Predicate } from "effect"
 import { ArrowUp, Paperclip, Square, X } from "lucide-react"
@@ -36,7 +37,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/i
 import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { threadColumn } from "./threadColumn"
 import { noCommands, type FileSource } from "./threadsArea"
-import { CommandHighlight, useCommandSource } from "./Commands"
+import { CommandHighlight, useCommandSources } from "./Commands"
 import { mountedComposersAtom } from "./composer"
 import {
   CHIP,
@@ -54,6 +55,8 @@ import { copiedText, useMentionSource } from "./Mentions"
 import { ComposerPicker } from "./composerPicker"
 import { type Problem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
+import { dropStashed, stashAtom, type StashedMessage, stashMessage } from "./messageStash"
+import { StashMenu } from "./StashMenu"
 
 export const Attachment = memo(function Attachment(props: {
   images: ReadonlyArray<Image>
@@ -222,12 +225,12 @@ export function MessageBox(props: MessageBoxProps) {
   return editor !== null && <ComposerBox {...props} editor={editor} />
 }
 
-const putBack = (sent: SentMessage, current: SentMessage): SentMessage =>
-  isNothingUnsent(current)
-    ? sent
+const joined = (first: SentMessage, second: SentMessage): SentMessage =>
+  isNothingUnsent(second)
+    ? first
     : {
-        message: [sent.message, current.message].filter((text) => text !== "").join("\n"),
-        images: [...sent.images, ...current.images],
+        message: [first.message, second.message].filter((text) => text !== "").join("\n"),
+        images: [...first.images, ...second.images],
       }
 
 function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
@@ -238,7 +241,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const blocked = props.blocked || sending
 
   const mentions = useMentionSource(!props.textOnly, props.fileSource)
-  const commands = useCommandSource(editor, props.commands ?? noCommands)
+  const commandSources = useCommandSources(editor, props.commands ?? noCommands)
   const [picker] = useState(createTriggerMenuController)
   const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)
 
@@ -251,6 +254,11 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   useLayoutEffect(() => showMessage(editor, composed.message), [editor, composed.message])
 
   const written = (): SentMessage => ({ ...composed, message: toMessage(editor.state.doc.content) })
+
+  const clear = () => {
+    setComposed(() => nothingUnsent)
+    showMessage(editor, nothingUnsent.message)
+  }
 
   const deliver = async (
     sent: SentMessage,
@@ -270,15 +278,44 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
 
     if (blocked || (sent.message.trim() === "" && !props.allowEmpty)) return
 
-    setComposed(() => nothingUnsent)
-    showMessage(editor, nothingUnsent.message)
+    clear()
 
-    if (!(await deliver(sent, to))) setComposed((current) => putBack(sent, current))
+    if (!(await deliver(sent, to))) setComposed((current) => joined(sent, current))
   }
 
   const { composerKey } = props
   const registry = use(RegistryContext)
   const send = () => void submit(props.send)
+
+  const stash = useAtomValue(stashAtom).filter(
+    ({ content }) => !props.textOnly || content.images.length === 0,
+  )
+
+  const [stashMenu] = useState(() => createMenuController())
+
+  const restoreStashed = ({ id, content }: StashedMessage) => {
+    setComposed((current) => joined(current, content))
+    dropStashed(registry, id)
+  }
+
+  const stashOrRestore = () => {
+    const current = written()
+
+    if (current.message.trim() !== "" || current.images.length > 0) {
+      stashMessage(registry, current)
+      clear()
+
+      return
+    }
+
+    const [newest] = stash
+
+    if (newest === undefined) return
+
+    if (stash.length === 1) restoreStashed(newest)
+    else void stashMenu.open({ focus: "first" })
+  }
+
   const sendWritten = useEffectEvent(send)
 
   useLayoutEffect(() => {
@@ -324,6 +361,15 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
       event.preventDefault()
       const { recall } = props
       setComposed(() => recall)
+    } else if (
+      event.key.toLowerCase() === "s" &&
+      (event.metaKey || event.ctrlKey) &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
+      event.preventDefault()
+
+      if (!event.repeat) stashOrRestore()
     } else if (
       event.key.toLowerCase() === "w" &&
       event.ctrlKey &&
@@ -434,6 +480,15 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
             </Suggestions>
           )}
           <div>
+            {stash.length > 0 && (
+              <StashMenu
+                stash={stash}
+                menu={stashMenu}
+                messageBox={() => editor.view.dom}
+                onRestore={restoreStashed}
+                onDelete={({ id }) => dropStashed(registry, id)}
+              />
+            )}
             {props.dock}
             <form
               ref={setPickerAnchor}
@@ -445,7 +500,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
               <ComposerPicker
                 menu={picker}
                 editor={editor}
-                sources={[mentions, commands]}
+                sources={[mentions, ...commandSources]}
                 anchor={pickerAnchor}
               />
               <InputGroup className="has-[[data-slot=input-group-control]:focus-visible]:border-foreground/25 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
