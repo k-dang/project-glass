@@ -11,6 +11,7 @@ import { bundledPi } from "./demoThread"
 import { type FakeModelSettings, fakeModelProvider } from "./fakeModelProvider"
 import { stubHome } from "./harness"
 import type { PiSettings } from "./piLogin"
+import { asWritten } from "../src/prompt"
 
 export const livePi = Effect.fnUntraced(function* (
   home: string,
@@ -49,7 +50,12 @@ export const livePi = Effect.fnUntraced(function* (
       session,
       ending: Queue.take(ends).pipe(Effect.map(({ ended }) => ended.ending)),
       send: (turnId: string, message: string) =>
-        session.startTurn(turnId, { prompt: message, message, images: [], context: null }),
+        session.startTurn(turnId, {
+          prompt: asWritten(message),
+          message,
+          images: [],
+          context: null,
+        }),
     }
   })
 

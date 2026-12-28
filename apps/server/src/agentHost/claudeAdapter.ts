@@ -72,7 +72,8 @@ import {
 } from "./protocol"
 import { denialReason, waitingRequests } from "./requests"
 import type { WrittenSkills } from "./sentSkills"
-import { block } from "../prompt"
+import { claudeTexts, invokesSkill, skillWaitsForNextTurn } from "./skillReferences"
+import { block, promptText } from "../prompt"
 import type { HostTool } from "./hostTool"
 import { reviewTools } from "./reviewTools"
 import { GLASS_MCP_SERVER, GLASS_TOOLS_MCP_SERVER, permissionRequest, ToolInput } from "./toolCalls"
@@ -297,8 +298,11 @@ const toModel = (info: ModelInfo): AgentModel => ({
   efforts: info.supportedEffortLevels ?? [],
 })
 
-const userMessage = (delivered: DeliveredTurn): SDKUserMessage => {
-  const { prompt } = delivered
+const userMessage = (
+  delivered: DeliveredTurn,
+  texts: ReadonlyArray<string> = [promptText(delivered.prompt)],
+): SDKUserMessage => {
+  const [only, ...more] = texts
   const images = agentImages(delivered)
 
   return {
@@ -306,14 +310,14 @@ const userMessage = (delivered: DeliveredTurn): SDKUserMessage => {
     message: {
       role: "user",
       content:
-        images.length === 0
-          ? prompt
+        images.length === 0 && only !== undefined && more.length === 0
+          ? only
           : [
               ...images.map(({ mediaType, data }) => ({
                 type: "image" as const,
                 source: { type: "base64" as const, media_type: mediaType, data },
               })),
-              { type: "text" as const, text: prompt },
+              ...texts.map((text) => ({ type: "text" as const, text })),
             ],
     },
     parent_tool_use_id: null,
@@ -417,8 +421,15 @@ const unanswered: PermissionResult = {
     "Permission denied: the main agent's turn has ended, so nobody can answer this request. Don't try again: report what you needed, so the main agent can ask for it.",
 }
 
-const agentCommands = (commands: ReadonlyArray<SlashCommand>) =>
-  commands.map(({ name, description }): AgentCommand => ({ name, description }))
+const agentCommands = (commands: ReadonlyArray<SlashCommand>) => {
+  const builtin = new Set(commands.flatMap((command) => (command.builtin ? [command.name] : [])))
+
+  return commands.map(({ name, description }): AgentCommand => ({
+    name,
+    description,
+    ...(!builtin.has(name) && { skill: name }),
+  }))
+}
 
 const startClaudeForDiscovery = (
   sdk: ClaudeSdk,
@@ -613,6 +624,13 @@ const startSession = Effect.fnUntraced(function* (
       : interruptAll(session).pipe(Effect.timeoutOption("1 second"), Effect.asVoid),
   )
 
+  const commands = Effect.tryPromise(() => session.supportedCommands()).pipe(
+    Effect.map(agentCommands),
+    failure("Claude Code didn't list its commands. Try again."),
+  )
+
+  const offered = commands.pipe(Effect.orElseSucceed((): ReadonlyArray<AgentCommand> => []))
+
   return {
     closed: turns.closed,
     stopped: turns.stopped,
@@ -633,6 +651,7 @@ const startSession = Effect.fnUntraced(function* (
         yield* control("Permission mode", () => session.setPermissionMode(permissionMode))
     }),
     startTurn: Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
+      const listed = yield* offered
       const uuid = randomUUID()
       yield* turns.begin(turnId, withContextOf(sent))
       yield* turns.offer(Input.MessageSent({ uuid }))
@@ -642,16 +661,22 @@ const startSession = Effect.fnUntraced(function* (
           ? sent
           : {
               ...sent,
-              prompt: `${sent.prompt}\n\n${block("glass_side_chat", [untold])}`,
+              prompt: {
+                ...sent.prompt,
+                blocks: [...sent.prompt.blocks, block("glass_side_chat", [untold])],
+              },
             }
 
       untold = null
 
-      return yield* Queue.offer(prompts, { ...userMessage(told), uuid }).pipe(
-        Effect.as("taken" as const),
-      )
+      return yield* Queue.offer(prompts, {
+        ...userMessage(told, claudeTexts(told.prompt, listed)),
+        uuid,
+      }).pipe(Effect.as("taken" as const))
     }),
     steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
+      if (invokesSkill(sent.prompt, yield* offered)) return yield* skillWaitsForNextTurn
+
       const uuid = randomUUID()
 
       if (!(yield* turns.steer({ ...sent, id: uuid }))) return yield* notRunning
@@ -669,10 +694,7 @@ const startSession = Effect.fnUntraced(function* (
         ),
       ),
     answer: waiting.answerWhile(turns.isRunning),
-    commands: Effect.tryPromise(() => session.supportedCommands()).pipe(
-      Effect.map(agentCommands),
-      failure("Claude Code didn't list its commands. Try again."),
-    ),
+    commands,
   } satisfies HarnessSession
 })
 

@@ -92,8 +92,8 @@ it.live("lists a running Thread's commands from its own Codex", () =>
     assert.includeDeepMembers(
       [...(yield* session.commands)],
       [
-        { name: "team:greet", description: "Greets the team by name." },
-        { name: "greet", description: "Greets the user by name." },
+        { name: "team:greet", description: "Greets the team by name.", skill: "team:greet" },
+        { name: "greet", description: "Greets the user by name.", skill: "greet" },
       ],
     )
   }).pipe(Effect.scoped),

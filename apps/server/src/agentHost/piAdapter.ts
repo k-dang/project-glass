@@ -79,11 +79,13 @@ import {
 import { copyFlags } from "./piCopy"
 import { piFilesFolder, removeUnusedFiles, storedFile } from "./piFiles"
 import type { WrittenSkills } from "./sentSkills"
+import { type ListedCommand, listedSkill, withSkills } from "./piSkills"
 import { isolatedPiResources, piTools } from "../agentTools"
 import { piSubagentStatusExtension, piSubagentStatusKey } from "./piSubagentStatus"
 import { PI_DIFF_LINES } from "./piReviewTools"
 import { PI_QUESTION_TOOL, piQuestionExtension } from "./piQuestionTool"
 import { SUBMIT_REVIEW_TOOL } from "./reviewTools"
+import { promptText } from "../prompt"
 import { parsePiModelId, piModelId } from "../piModelId"
 import { permissionRequest } from "./toolCalls"
 import { runTurns } from "./turnLoop"
@@ -127,7 +129,7 @@ const inScope = (models: ReadonlyArray<PiModel>) =>
 
 const piMessage = (type: "prompt" | "steer", delivered: DeliveredTurn) => ({
   type,
-  message: delivered.prompt,
+  message: promptText(delivered.prompt),
   images: agentImages(delivered).map(({ mediaType, data }) => ({
     type: "image" as const,
     data,
@@ -263,14 +265,21 @@ const refusedUnlessStopped = (
     ? Effect.void
     : Effect.asVoid(offer(Input.Refused({ turnId })))
 
+const agentCommand = (command: ListedCommand): AgentCommand => {
+  const skill = listedSkill(command)
+
+  return {
+    name: command.name,
+    description: command.description ?? "",
+    ...(skill !== undefined && { skill: skill.name }),
+  }
+}
+
+const availableCommands = (rpc: PiRpc) => rpc.request({ type: "get_commands" }, AvailableCommands)
+
 const listCommands = (rpc: PiRpc) =>
-  rpc.request({ type: "get_commands" }, AvailableCommands).pipe(
-    Effect.map(({ commands }) =>
-      commands.map(({ name, description }): AgentCommand => ({
-        name,
-        description: description ?? "",
-      })),
-    ),
+  availableCommands(rpc).pipe(
+    Effect.map(({ commands }) => commands.map(agentCommand)),
     failure("pi didn't list its commands. Try again."),
   )
 
@@ -491,9 +500,10 @@ export const piAdapter = (command: string) =>
       )).model
 
       const startMessage = Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
+        const loaded = yield* withSkills(availableCommands(rpc), fs, sent)
         yield* turns.begin(turnId, withContextOf(sent))
 
-        return yield* rpc.request(piMessage("prompt", sent), PromptAccepted).pipe(
+        return yield* rpc.request(piMessage("prompt", loaded), PromptAccepted).pipe(
           Effect.tapError((error) => warn("pi refused a message", error)),
           Effect.matchEffect({
             onSuccess: ({ disposition }) => {
@@ -553,11 +563,14 @@ export const piAdapter = (command: string) =>
         startTurn: startMessage,
         answer: dialogs.answerWhile(turns.isRunning),
         steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
-          const steer = { ...sent, id: randomUUID() }
+          const steer = {
+            ...(yield* withSkills(availableCommands(rpc), fs, sent)),
+            id: randomUUID(),
+          }
 
           if (!(yield* turns.steer(steer))) return yield* notRunning
 
-          const accepted = yield* rpc.request(piMessage("steer", sent), PromptAccepted).pipe(
+          const accepted = yield* rpc.request(piMessage("steer", steer), PromptAccepted).pipe(
             Effect.map(({ disposition }) => disposition),
             Effect.tapError((error) => warn("pi refused a Steer", error)),
             Effect.option,

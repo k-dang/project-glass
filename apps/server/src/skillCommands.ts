@@ -15,14 +15,17 @@ const commandBy: Record<
   "claude-code": (source, folder, skill) => ({
     name: `${source}:${folder}`,
     description: `(${source}) ${skill.description}`,
+    skill: `${source}:${folder}`,
   }),
   codex: (source, folder, skill) => ({
     name: `${source}:${folder}`,
     description: skill.description,
+    skill: `${source}:${folder}`,
   }),
   pi: (_source, _folder, skill) => ({
     name: `skill:${skill.name}`,
     description: skill.description,
+    skill: skill.name,
   }),
 }
 

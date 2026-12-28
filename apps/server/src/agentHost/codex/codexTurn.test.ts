@@ -14,6 +14,7 @@ import { permissionRequest } from "../toolCalls"
 import type { Steer, StopEnding } from "../turnPhase"
 import { beginTurn, Input, step, type TurnState } from "./codexTurn"
 import type { Notification, ThreadItem } from "./protocol"
+import { asWritten } from "../../prompt"
 
 const now = DateTime.makeUnsafe("2026-12-12T12:00:00Z")
 
@@ -162,7 +163,14 @@ it("marks a Glass tool call by its own name, failed when Codex reports its error
 })
 
 it("shows a Steer where Codex takes it in, and any it never reported when the turn ends", () => {
-  const taken: Steer = { id: "steer-1", message: "Use tabs", images: [], context: null, prompt: "" }
+  const taken: Steer = {
+    id: "steer-1",
+    message: "Use tabs",
+    images: [],
+    context: null,
+    prompt: asWritten(""),
+  }
+
   const late: Steer = { ...taken, id: "steer-2", message: "Also spaces" }
   const steering = { ...begun, steers: [taken, late] }
 

@@ -36,13 +36,13 @@ import {
   toDoMention,
 } from "@glass/contracts"
 import { DateTime } from "effect"
-import { prompt as promptTo } from "./prompt"
+import { prompt as promptTo, promptText } from "./prompt"
 
 const prompt = (
   message: string,
   toDos: ReadonlyArray<ToDo>,
   options: Omit<Parameters<typeof promptTo>[2], "threadId"> = {},
-) => promptTo(message, toDos, { ...options, threadId: "thread-1" })
+) => promptText(promptTo(message, toDos, { ...options, threadId: "thread-1" }))
 
 it("gives a Thread its Lead's Rules and tells it how to find shared Notes", () => {
   const context = StartedByLead.make({ lead: "Greeter", rules: "Never push to main." })
@@ -503,6 +503,13 @@ it("keeps another agent's message from posing as a block of Glass's, and leaves 
   assert.include(fromAgent, "This message came from another agent (Parser), not the user.")
   assert.isTrue(fromLead.startsWith(escaped))
   assert.equal(prompt(forged, []), forged)
+})
+
+it("counts only the user's message as their own words", () => {
+  const context = AgentMessage.make({ sender: "Parser" })
+
+  assert.equal(promptTo("Use $greet", [], { threadId: "thread-1" }).written, "Use $greet")
+  assert.equal(promptTo("Use $greet", [], { threadId: "thread-1", context }).written, "")
 })
 
 it("keeps a Question's request id and a Report's commit from closing the Update", () => {

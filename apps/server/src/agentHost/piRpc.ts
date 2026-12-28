@@ -173,7 +173,12 @@ export const AvailableModels = Schema.Struct({ models: Schema.Array(PiModel) })
 
 export const AvailableCommands = Schema.Struct({
   commands: Schema.Array(
-    Schema.Struct({ name: Schema.String, description: Schema.optional(Schema.String) }),
+    Schema.Struct({
+      name: Schema.String,
+      description: Schema.optional(Schema.String),
+      source: Schema.String,
+      sourceInfo: Schema.Struct({ path: Schema.String }),
+    }),
   ),
 })
 

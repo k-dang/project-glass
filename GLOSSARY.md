@@ -451,6 +451,10 @@ A skill, prompt template, or command the Agent harness runs when a message start
 name.
 _Avoid_: Slash command (in UI copy), skill (for the whole list)
 
+**Skill reference**:
+A skill named with `$` anywhere in a message, such as `$review`, for the Agent harness to use in the
+Turn that message starts.
+
 **Steer**:
 A message sent into the running Turn, for the agent to take in before it finishes. The user can
 Steer any Thread, and a Lead the Threads it started.

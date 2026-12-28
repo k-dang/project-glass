@@ -3241,6 +3241,42 @@ it("offers the harness's commands after a leading /, and only there", async () =
   expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
 })
 
+const optionsIn = async (label: string) =>
+  within(await screen.findByRole("listbox", { name: label }))
+    .getAllByRole("option")
+    .map((option) => option.textContent)
+
+it("offers skills after a $, or a / inside the message, and names them with a $", async () => {
+  const sent: Array<string> = []
+
+  const { user } = mount({
+    handlers: {
+      ListThreadCommands: () =>
+        Effect.succeed([
+          { name: "skill:greet", description: "Greets the user by name.", skill: "greet" },
+          { name: "grow", description: "Grows the diff." },
+        ]),
+      SendMessage: sending(sent),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+
+  await user.type(composer, "Please $gr")
+  expect(await optionsIn("Skills")).toEqual(["$greetGreets the user by name."])
+  await user.keyboard("{Enter}")
+  expect((await within(composer).findByTitle("Greets the user by name.")).textContent).toBe(
+    "$greet",
+  )
+
+  await user.type(composer, "then /gr")
+  expect(await optionsIn("Skills")).toEqual(["$greetGreets the user by name."])
+  await user.keyboard("{Enter}")
+  await user.type(composer, "again{Enter}")
+
+  await waitFor(() => expect(sent).toEqual(["Please $greet then $greet again"]))
+})
+
 it("lets an agent read the open commands picker and choose a command by inserting its value", async () => {
   const sent: Array<string> = []
 
