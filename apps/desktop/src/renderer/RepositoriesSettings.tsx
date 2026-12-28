@@ -1,4 +1,4 @@
-import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type FollowedRepository,
   type GitRepository,
@@ -116,55 +116,44 @@ const listRepositories = (
 }
 
 export function RepositoryList() {
-  const followed = useAtomValue(repositoriesAtom)
+  const lists = AsyncResult.all([useAtomValue(repositoriesAtom), useAtomValue(localCheckoutsAtom)])
   const retryFollowed = useAtomRefresh(repositoriesAtom)
-  const checkouts = useAtomValue(localCheckoutsAtom)
   const retryCheckouts = useAtomRefresh(localCheckoutsAtom)
-  const [savedCommand, saveCommand] = useAtom(setSetupCommandAtom)
-  const following = useFollowedRepositories()
+  const commandProblem = settledProblem(useAtomValue(setSetupCommandAtom))
 
-  const loadedFollowed = Option.getOrNull(AsyncResult.value(followed))
-  const loadedCheckouts = Option.getOrNull(AsyncResult.value(checkouts))
-  const followedProblem = settledProblem(followed)
-  const checkoutsProblem = settledProblem(checkouts)
-  const commandProblem = settledProblem(savedCommand)
-
-  const listed =
-    loadedFollowed === null ? null : listRepositories(loadedFollowed, loadedCheckouts ?? [])
+  const loaded = Option.getOrNull(AsyncResult.value(lists))
+  const loadProblem = settledProblem(lists)
+  const listed = loaded && listRepositories(...loaded)
 
   return (
     <SettingsGroup
       title="Followed repositories and Local checkouts"
       description="Glass runs a Local checkout's setup command in each new worktree, before the agent starts."
     >
-      {listed !== null && <FollowForm following={following} />}
-      {following.problem !== null && <SettingAlert problem={following.problem} />}
-      {listed === null ? (
-        followedProblem === null ? (
-          <SettingLoading>Loading followed repositories…</SettingLoading>
-        ) : (
-          <SettingAlert problem={followedProblem} action={{ label: "Retry", run: retryFollowed }} />
-        )
-      ) : listed.length === 0 ? (
-        <SettingEmpty>No followed repositories yet.</SettingEmpty>
-      ) : (
+      {listed !== null && <FollowForm />}
+      {listed === null && loadProblem === null && (
+        <SettingLoading>Loading repositories…</SettingLoading>
+      )}
+      {listed?.length === 0 && <SettingEmpty>No followed repositories yet.</SettingEmpty>}
+      {listed !== null && listed.length > 0 && (
         <ul aria-label="Repositories" className="divide-y">
           {listed.map((row) => (
             <li key={repositoryKey(row.repository)}>
-              <RepositoryRow
-                {...row}
-                checkoutsLoaded={loadedCheckouts !== null}
-                following={following}
-                onCommand={(command) => saveCommand({ repository: row.repository, command })}
-              />
+              <RepositoryRow {...row} />
             </li>
           ))}
         </ul>
       )}
-      {checkoutsProblem !== null && (
+      {loadProblem !== null && (
         <SettingAlert
-          problem={checkoutsProblem}
-          action={{ label: "Try again", run: retryCheckouts }}
+          problem={loadProblem}
+          action={{
+            label: "Retry",
+            run: () => {
+              retryFollowed()
+              retryCheckouts()
+            },
+          }}
         />
       )}
       {commandProblem !== null && <SettingAlert problem={commandProblem} />}
@@ -172,47 +161,41 @@ export function RepositoryList() {
   )
 }
 
-type Following = ReturnType<typeof useFollowedRepositories>
-
-function FollowForm({ following }: { following: Following }) {
-  const { input, setInput, saving, savingTyped, followTyped } = following
+function FollowForm() {
+  const { input, setInput, saving, savingTyped, followTyped, problem } = useFollowedRepositories()
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        followTyped()
-      }}
-    >
-      <fieldset disabled={saving}>
-        <SettingField
-          label="Follow a repository"
-          description="It joins your PR lists. You can still open any PR directly."
-          wide
-        >
-          <Input
-            placeholder="owner/repo or GitHub URL"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            spellCheck={false}
-          />
-          <Button type="submit" disabled={saving || input.trim() === ""}>
-            {savingTyped ? "Following…" : "Follow"}
-          </Button>
-        </SettingField>
-      </fieldset>
-    </form>
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          followTyped()
+        }}
+      >
+        <fieldset disabled={saving}>
+          <SettingField
+            label="Follow a repository"
+            description="It joins your PR lists. You can still open any PR directly."
+            wide
+          >
+            <Input
+              placeholder="owner/repo or GitHub URL"
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              spellCheck={false}
+            />
+            <Button type="submit" disabled={saving || input.trim() === ""}>
+              {savingTyped ? "Following…" : "Follow"}
+            </Button>
+          </SettingField>
+        </fieldset>
+      </form>
+      {problem !== null && <SettingAlert problem={problem} />}
+    </>
   )
 }
 
-function RepositoryRow(
-  props: ListedRepository & {
-    checkoutsLoaded: boolean
-    following: Following
-    onCommand: (command: string | null) => void
-  },
-) {
-  const { repository, followed, checkout, following } = props
+function RepositoryRow({ repository, followed, checkout }: ListedRepository) {
   const name = repositoryName(repository)
 
   return (
@@ -221,30 +204,23 @@ function RepositoryRow(
       label={name}
       description={
         checkout === undefined ? (
-          props.checkoutsLoaded ? (
-            "No Local checkout. You link one when you start a Thread."
-          ) : undefined
+          "No Local checkout. You link one when you start a Thread."
         ) : (
           <span className="font-mono text-xs break-all">{checkout.path}</span>
         )
       }
     >
       {checkout !== undefined && (
-        <SetupCommandInput name={name} saved={checkout.setupCommand} onChange={props.onCommand} />
+        <SetupCommandInput repository={repository} saved={checkout.setupCommand} />
       )}
-      {isOnGitHub(repository) && (
-        <FollowButton repository={repository} followed={followed} following={following} />
-      )}
+      {isOnGitHub(repository) && <FollowButton repository={repository} followed={followed} />}
     </SettingRow>
   )
 }
 
-function FollowButton(props: {
-  repository: FollowedRepository
-  followed: boolean
-  following: Following
-}) {
-  const { repository, followed, following } = props
+function FollowButton(props: { repository: FollowedRepository; followed: boolean }) {
+  const { repository, followed } = props
+  const following = useFollowedRepositories()
   const verb = followed ? "Unfollow" : "Follow"
 
   return (
@@ -260,11 +236,9 @@ function FollowButton(props: {
   )
 }
 
-function SetupCommandInput(props: {
-  name: string
-  saved: string | null
-  onChange: (command: string | null) => void
-}) {
+function SetupCommandInput(props: { repository: GitRepository; saved: string | null }) {
+  const { repository, saved } = props
+  const save = useAtomSet(setSetupCommandAtom)
   const [draft, setDraft] = useState<string | null>(null)
 
   const commit = () => {
@@ -274,14 +248,14 @@ function SetupCommandInput(props: {
     const command = trimmed === "" ? null : trimmed
     setDraft(null)
 
-    if (command !== props.saved) props.onChange(command)
+    if (command !== saved) save({ repository, command })
   }
 
   return (
     <Input
-      value={draft ?? props.saved ?? ""}
+      value={draft ?? saved ?? ""}
       placeholder="No setup command"
-      aria-label={`Setup command for ${props.name}`}
+      aria-label={`Setup command for ${repositoryName(repository)}`}
       spellCheck={false}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}

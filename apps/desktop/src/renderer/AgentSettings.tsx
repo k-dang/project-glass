@@ -5,16 +5,24 @@ import {
   type EngineSettings,
   ReviewPrompt,
 } from "@glass/contracts"
+import { FieldControl } from "@ui-sdk/react/field"
 import { Equal, identity, Option, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import type { ReactNode } from "react"
+import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
 import { autosaveSetting } from "./autosaveSetting"
 import { Backend } from "./backend"
 import { EnginePicker } from "./EnginePicker"
 import { problemOf, settledProblem } from "./problems"
 import { QueueWorkSetting } from "./QueueWorkSetting"
-import { SettingAlert, SettingLoading, SettingsGroup, SettingsPage } from "./SettingsPage"
-import { type TextSettingCopy, TextSettingField } from "./TextSettingField"
+import {
+  SettingAlert,
+  SettingField,
+  SettingLoading,
+  SettingsGroup,
+  SettingsPage,
+} from "./SettingsPage"
 
 const engineAtoms = Atom.family((feature: EngineFeature) =>
   autosaveSetting(
@@ -30,25 +38,6 @@ const promptAtoms = autosaveSetting(
   (prompt) => Backend.use((backend) => backend.SetReviewPrompt({ prompt })),
   (prompt) => prompt.trim(),
 )
-
-interface TextSetting {
-  readonly atoms: ReturnType<typeof autosaveSetting<string>>
-  readonly copy: TextSettingCopy
-  readonly isValid: (text: string) => boolean
-  readonly invalid: string
-}
-
-const reviewPrompt: TextSetting = {
-  atoms: promptAtoms,
-  isValid: Schema.is(ReviewPrompt),
-  invalid: "Write a review prompt. Agent reviews need it to know how you review.",
-  copy: {
-    title: "Review prompt",
-    description:
-      "How you review: what to look for and what to skip. Glass wraps it in its own instructions, which fix the answer format.",
-    defaultValue: defaultReviewPrompt,
-  },
-}
 
 function useSetting<A>(atoms: ReturnType<typeof autosaveSetting<A>>, saved: A) {
   const [draft, setDraft] = useAtom(atoms.draft)
@@ -102,7 +91,7 @@ export function AgentReviewSettings() {
         <QueueWorkSetting feature="agentReviews" />
         <EngineSetting feature="agentReviews" />
         <SettingLoader atoms={promptAtoms} label="review prompt">
-          {(saved) => <TextSettingEditor setting={reviewPrompt} saved={saved} />}
+          {(saved) => <ReviewPromptEditor saved={saved} />}
         </SettingLoader>
       </SettingsGroup>
     </SettingsPage>
@@ -132,53 +121,70 @@ function EngineEditor(props: { feature: EngineFeature; saved: EngineSettings }) 
         value={setting.value}
         onChange={setting.commit}
       />
-      <SettingProblems
-        setting={setting}
-        invalid={null}
-        retry={() => setting.commit(setting.value)}
-      />
+      <SaveProblem setting={setting} retry={() => setting.commit(setting.value)} />
     </div>
   )
 }
 
-function TextSettingEditor(props: { setting: TextSetting; saved: string }) {
-  const { atoms, copy, isValid, invalid } = props.setting
-  const setting = useSetting(atoms, props.saved)
+const isReviewPrompt = Schema.is(ReviewPrompt)
 
-  const commit = (value: string) => {
-    if (isValid(value.trim())) setting.commit(value)
+function ReviewPromptEditor(props: { saved: string }) {
+  const setting = useSetting(promptAtoms, props.saved)
+  const text = setting.value.trim()
+  const valid = isReviewPrompt(text)
+
+  const commit = () => {
+    if (valid) setting.commit(setting.value)
   }
 
   return (
-    <div aria-busy={setting.save.waiting}>
-      <TextSettingField
-        copy={copy}
-        value={setting.value}
-        onChange={setting.change}
-        onCommit={commit}
-      />
-      <SettingProblems
-        setting={setting}
-        invalid={isValid(setting.value.trim()) ? null : invalid}
-        retry={() => commit(setting.value)}
-      />
+    <div
+      aria-busy={setting.save.waiting}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) commit()
+      }}
+    >
+      <SettingField
+        label="Review prompt"
+        description="How you review: what to look for and what to skip. Glass wraps it in its own instructions, which fix the answer format."
+        below={
+          <>
+            <FieldControl
+              render={
+                <Textarea className="font-mono text-xs leading-relaxed md:text-xs" rows={7} />
+              }
+              value={setting.value}
+              aria-invalid={!valid || undefined}
+              onChange={(event) => setting.change(event.currentTarget.value)}
+            />
+            {!valid && (
+              <p className="text-sm text-muted-foreground">
+                Write a review prompt. Agent reviews need it to know how you review.
+              </p>
+            )}
+          </>
+        }
+      >
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={text === defaultReviewPrompt}
+          onClick={() => {
+            setting.change(defaultReviewPrompt)
+            setting.commit(defaultReviewPrompt)
+          }}
+        >
+          Restore default
+        </Button>
+      </SettingField>
+      <SaveProblem setting={setting} retry={commit} />
     </div>
   )
 }
 
-function SettingProblems<A>(props: {
-  setting: ReturnType<typeof useSetting<A>>
-  invalid: string | null
-  retry: () => void
-}) {
-  const save = props.setting.save
+function SaveProblem<A>(props: { setting: ReturnType<typeof useSetting<A>>; retry: () => void }) {
+  const problem = props.setting.changed ? settledProblem(props.setting.save) : null
 
-  const problem = props.setting.changed ? settledProblem(save) : null
-
-  return (
-    <>
-      {props.invalid && <p className="pb-3.5 text-sm text-muted-foreground">{props.invalid}</p>}
-      {problem && <SettingAlert problem={problem} action={{ label: "Retry", run: props.retry }} />}
-    </>
-  )
+  return problem && <SettingAlert problem={problem} action={{ label: "Retry", run: props.retry }} />
 }

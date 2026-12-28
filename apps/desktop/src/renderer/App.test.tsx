@@ -177,9 +177,7 @@ it("distinguishes configuration loading and failure from an empty configuration 
     name: "Followed repositories and Local checkouts",
   })
 
-  expect(within(repositories).getByRole("status").textContent).toBe(
-    "Loading followed repositories…",
-  )
+  expect(within(repositories).getByRole("status").textContent).toBe("Loading repositories…")
   expect(screen.queryByText("No followed repositories yet.")).toBeNull()
   first.answer(
     Effect.fail(

@@ -20,7 +20,7 @@ interface SettingsSection {
   readonly searchTerms: string
 }
 
-const sections = {
+export const settingsSections = {
   repositories: {
     title: "Repositories",
     group: "Code",
@@ -83,9 +83,7 @@ const sections = {
   },
 } satisfies Record<string, SettingsSection>
 
-export type SettingsSectionId = keyof typeof sections
-
-export const settingsSections: Record<SettingsSectionId, SettingsSection> = sections
+export type SettingsSectionId = keyof typeof settingsSections
 
 export const isSettingsSection = (id: string): id is SettingsSectionId =>
   Object.hasOwn(settingsSections, id)
