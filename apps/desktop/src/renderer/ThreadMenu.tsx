@@ -1,5 +1,5 @@
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { canShareGroup, type Thread } from "@glass/contracts"
+import { canShareGroup, isStartedByLead, type Thread } from "@glass/contracts"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -110,7 +110,14 @@ function ThreadItems(props: { thread: Thread; settled: boolean }) {
   const { thread, settled } = props
   const registry = useContext(RegistryContext)
   const setRenaming = useAtomSet(renamingThreadAtom)
-  const markable = useAtomValue(standingsAtom, (standingOf) => canMarkUnread(standingOf(thread.id)))
+  const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
+
+  const finishedAndRead = useAtomValue(standingsAtom, (standingOf) =>
+    canMarkUnread(standingOf(thread.id)),
+  )
+
+  const rowShowsUnread = settled || !isStartedByLead(thread, threads)
+  const markable = finishedAndRead && rowShowsUnread
   const pullRequest = currentPullRequest(useThreadPullRequests(thread.id))
   const { branch } = thread
   const settleable = thread.lead === null
@@ -133,7 +140,7 @@ function ThreadItems(props: { thread: Thread; settled: boolean }) {
         <Pencil aria-hidden className="size-4" />
         Rename
       </MenuItem>
-      {!settled && <GroupItems thread={thread} />}
+      {!settled && <GroupItems thread={thread} threads={threads} />}
       <MenuSeparator />
       <MenuItem value="copy-id" onSelect={() => void copyText(thread.id, "Thread ID copied")}>
         <Copy aria-hidden className="size-4" />
@@ -158,11 +165,10 @@ function ThreadItems(props: { thread: Thread; settled: boolean }) {
   )
 }
 
-function GroupItems(props: { thread: Thread }) {
-  const { thread } = props
+function GroupItems(props: { thread: Thread; threads: ReadonlyArray<Thread> }) {
+  const { thread, threads } = props
   const registry = useContext(RegistryContext)
   const askGroup = useAtomSet(threadGroupDialogAtom)
-  const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
 
   if (!canShareGroup(thread, threads)) return null
 

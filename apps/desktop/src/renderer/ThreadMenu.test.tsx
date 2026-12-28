@@ -256,9 +256,9 @@ const pullRequest = (number: number, state: ThreadPullRequest["state"]) =>
 const noBranch = new Thread({ ...threadFields, id: "agent-3", name: "Plain folder", branch: null })
 
 const showing = (target: Thread, standing: ThreadStanding): TestBackend => ({
-  seed: seedThreads([lead, noBranch]),
+  seed: seedThreads([lead, started, noBranch]),
   handlers: {
-    WatchThreadStandings: () => Stream.make([standingOf(target, standing)]),
+    WatchThreadStandings: () => Stream.make([standingOf(lead, idle), standingOf(target, standing)]),
     WatchThreadPullRequests: () => Stream.make([]),
   },
 })
@@ -308,6 +308,12 @@ it.each([
       separator,
       "Remove Thread",
     ],
+  },
+  {
+    what: "a finished Thread under its Lead, whose row never shows it unread",
+    target: started,
+    standing: StandingIdle.make(done),
+    items: ["Settle", separator, "Rename", separator, "Copy Thread ID", "Copy branch name"],
   },
   {
     what: "a Lead with a finished Turn",
