@@ -6,6 +6,7 @@ import type {
   Options,
   SDKMessage,
   SDKUserMessage,
+  SpawnedProcess,
 } from "@anthropic-ai/claude-agent-sdk"
 import {
   applyTranscriptUpdate,
@@ -184,6 +185,67 @@ it.live("says Claude Code isn't installed when the SDK can't find it, and closes
     )
     assert.isTrue(closed)
   }),
+)
+
+it.live.each([
+  ["once it is told to", "process.stdin.on('end', () => setTimeout(process.exit, 300)).resume()"],
+  ["when it won't by itself", "setInterval(() => {}, 1000)"],
+] as const)("a Thread has stopped only when its Claude Code process has exited, %s", ([, script]) =>
+  Effect.gen(function* () {
+    let claude: SpawnedProcess | undefined
+
+    yield* startThread((options) => {
+      claude = options?.spawnClaudeCodeProcess?.({
+        command: process.execPath,
+        args: ["-e", script],
+        env: process.env,
+        signal: new AbortController().signal,
+      })
+
+      return idleQuery({ close: () => claude?.stdin.end() })
+    }).pipe(Effect.scoped)
+
+    assert.isDefined(claude)
+    assert.isTrue(claude.exitCode !== null || claude.signalCode != null)
+  }),
+)
+
+it.live.runIf(process.platform === "win32")(
+  "ends the commands of a Claude Code process that won't exit by itself",
+  () =>
+    Effect.gen(function* () {
+      let commandPid = 0
+
+      const script = `
+        const { spawn } = require("node:child_process")
+        const wait = "setInterval(() => {}, 1000)"
+        console.log(spawn(process.execPath, ["-e", wait], { detached: true, stdio: "ignore" }).pid)
+        eval(wait)
+      `
+
+      yield* startThread((options) => {
+        const claude = options?.spawnClaudeCodeProcess?.({
+          command: process.execPath,
+          args: ["-e", script],
+          env: process.env,
+          signal: new AbortController().signal,
+        })
+
+        return idleQuery({
+          initializationResult: async () => {
+            for await (const printed of claude?.stdout ?? []) {
+              commandPid = Number(printed)
+              break
+            }
+
+            return { models: [], commands: [] }
+          },
+        })
+      }).pipe(Effect.scoped)
+
+      assert.isAbove(commandPid, 0)
+      assert.throws(() => process.kill(commandPid, 0), /ESRCH/)
+    }),
 )
 
 it.live(
