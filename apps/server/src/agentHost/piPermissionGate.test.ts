@@ -3,8 +3,8 @@ import { assert, it } from "@effect/vitest"
 import { Effect, FileSystem } from "effect"
 import { mkdirSync, symlinkSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { fileSystemFailure, wrappedFileSystem } from "../../test/wrappedFileSystem"
-import { isInside } from "./FolderFiles"
+import { networkLinks } from "../../test/networkLinks"
+import { fileSystemFailure } from "../../test/wrappedFileSystem"
 import { rulingOn } from "./piPermissionGate"
 
 it.effect("accepts edits only where pi would really write inside the Thread's folder", () =>
@@ -91,51 +91,16 @@ it.effect("asks before an edit through a link to a network, without opening it",
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const folder = yield* fs.realPath(yield* fs.makeTempDirectoryScoped())
-    const remote = join(folder, "remote")
     mkdirSync(join(folder, ".git"))
-    symlinkSync("remote", join(folder, "hop"), "dir")
     symlinkSync(join(folder, ".git", "missing"), join(folder, "dangling"), "junction")
     symlinkSync(join(folder, "missing"), join(folder, "inner"), "junction")
-    const opened: Array<string> = []
 
-    const leadsAway = (path: string) =>
-      [remote, join(folder, "hop")].some((link) => path === link || isInside(link, path))
-
-    // WARNING: this must stay between the test and the disk, or a failing test signs in to a network host.
-    const guarded = wrappedFileSystem((disk) => {
-      return {
-        lstat: (path) => {
-          if (path === remote)
-            return Effect.map(disk.lstat(folder), (info) => ({ ...info, type: "SymbolicLink" }))
-
-          if (path !== join(folder, "hop") && leadsAway(path)) {
-            opened.push(path)
-
-            return fileSystemFailure("lstat", "NotFound")
-          }
-
-          return disk.lstat(path)
-        },
-        realPath: (path) => {
-          if (!leadsAway(path)) return disk.realPath(path)
-
-          opened.push(path)
-
-          return fileSystemFailure("realPath", "NotFound")
-        },
-        readLink: (path) => {
-          if (path === remote) return Effect.succeed("//evil.example/share")
-
-          if (path !== join(folder, "hop") && leadsAway(path)) {
-            opened.push(path)
-
-            return fileSystemFailure("readLink", "NotFound")
-          }
-
-          return disk.readLink(path)
-        },
-      }
-    })
+    const { opened, guardedFileSystem } = networkLinks(
+      new Map([
+        [join(folder, "remote"), "//evil.example/share"],
+        [join(folder, "hop"), "remote"],
+      ]),
+    )
 
     for (const path of [
       "remote",
@@ -150,7 +115,7 @@ it.effect("asks before an edit through a link to a network, without opening it",
         JSON.stringify({ toolName: "write", source: "builtin:write", input: { path } }),
         "acceptEdits",
         folder,
-      ).pipe(Effect.provide(guarded))
+      ).pipe(Effect.provide(guardedFileSystem))
 
       assert.equal(_tag, "Ask", path)
     }

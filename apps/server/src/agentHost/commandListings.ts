@@ -353,7 +353,6 @@ const stampsUnder = (
 
     const visit = (path: string): Effect.Effect<ReadonlyArray<string>, Unfingerprintable> =>
       Effect.gen(function* () {
-        // WARNING: only a visited parent is known to be free of links, and lstat follows links in a parent.
         const plain = visited.has(dirname(path))
           ? Option.filter(
               yield* Effect.option(fs.lstat(path)),

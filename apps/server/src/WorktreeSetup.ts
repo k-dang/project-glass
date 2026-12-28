@@ -75,7 +75,6 @@ export class WorktreeSetup extends Context.Service<
 
         const code = Number(yield* child.exitCode)
 
-        // WARNING: a program the command left running can hold its output open for good.
         yield* Fiber.join(reading).pipe(Effect.timeoutOption("2 seconds"))
 
         return code === 0 ? null : `failed with exit code ${code}`

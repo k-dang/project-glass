@@ -1,14 +1,14 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, it, vi } from "@effect/vitest"
-import { Effect, FileSystem, type PlatformError } from "effect"
+import { Effect, FileSystem } from "effect"
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
+import { networkLinks } from "../../test/networkLinks"
 import { fileSystemFailure, wrappedFileSystem } from "../../test/wrappedFileSystem"
 import type { HarnessAdapter } from "./adapter"
 import { cachedFreshCommands, commandFingerprint, skillsHash } from "./commandListings"
-import { isInside } from "./FolderFiles"
 import type { SkillSource } from "./protocol"
 
 const skill = (contents: string): SkillSource => ({
@@ -230,62 +230,6 @@ const twoListings = (folder: string, home: string) =>
     return [...(yield* list), ...(yield* list)].map(({ name }) => name)
   })
 
-const guarded =
-  <Args extends ReadonlyArray<unknown>, A>(
-    method: string,
-    refuses: (path: string) => boolean,
-    open: (path: string, ...args: Args) => Effect.Effect<A, PlatformError.PlatformError>,
-  ) =>
-  (path: string, ...args: Args) =>
-    refuses(path) ? fileSystemFailure(method, "NotFound") : open(path, ...args)
-
-// WARNING: this must stay between a test and the disk, or a failing test signs in to a network host or walks a drive.
-const withoutNetwork = (links: ReadonlyMap<string, string | null>, opened: Array<string>) => {
-  const refuse = (path: string, isRefused: boolean) => {
-    if (isRefused) opened.push(path)
-
-    return isRefused
-  }
-
-  const isRemote = (path: string) =>
-    /^[\\/]{2}/.test(path) ||
-    [...links.keys()].some((link) => path === link || isInside(link, path))
-
-  const refuses = (path: string) => refuse(path, isRemote(path))
-
-  return wrappedFileSystem((fs) => {
-    const readLink = guarded("readLink", refuses, fs.readLink)
-    const lstat = guarded("lstat", refuses, fs.lstat)
-
-    return {
-      stat: guarded("stat", refuses, fs.stat),
-      lstat: (path) =>
-        links.has(path)
-          ? Effect.map(fs.lstat(dirname(path)), (info) => ({
-              ...info,
-              type: "SymbolicLink" as const,
-            }))
-          : lstat(path),
-      exists: guarded("exists", refuses, fs.exists),
-      realPath: guarded("realPath", refuses, fs.realPath),
-      readDirectory: guarded(
-        "readDirectory",
-        (path) => refuse(path, isRemote(path) || dirname(path) === path),
-        fs.readDirectory,
-      ),
-      readFile: guarded("readFile", refuses, fs.readFile),
-      readFileString: guarded("readFileString", refuses, fs.readFileString),
-      readLink: (path) => {
-        const target = links.get(path)
-
-        if (target === undefined) return readLink(path)
-
-        return target === null ? fileSystemFailure("readLink", "NotFound") : Effect.succeed(target)
-      },
-    }
-  })
-}
-
 it.live.runIf(process.platform === "win32")(
   "lists a repository's commands without opening the network paths that its files name",
   () =>
@@ -295,13 +239,11 @@ it.live.runIf(process.platform === "win32")(
       const packaged = join(folder, "packaged")
       mkdirSync(packaged)
 
-      const openedFor = (links: ReadonlyMap<string, string | null> = new Map()) =>
+      const openedFor = (links?: ReadonlyMap<string, string | null>) =>
         Effect.gen(function* () {
-          const opened: Array<string> = []
+          const { opened, guardedFileSystem } = networkLinks(links)
 
-          const listings = yield* twoListings(folder, home).pipe(
-            Effect.provide(withoutNetwork(links, opened)),
-          )
+          const listings = yield* twoListings(folder, home).pipe(Effect.provide(guardedFileSystem))
 
           return { opened, listings }
         })

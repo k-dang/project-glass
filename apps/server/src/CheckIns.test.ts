@@ -14,9 +14,8 @@ import {
 import { join, resolve, toNamespacedPath } from "node:path"
 import { vi } from "vite-plus/test"
 import { gitIn } from "../test/gitRepositories"
+import { networkLinks } from "../test/networkLinks"
 import { until } from "../test/until"
-import { wrappedFileSystem } from "../test/wrappedFileSystem"
-import { isInside } from "./agentHost/FolderFiles"
 import { Changes } from "./Changes"
 import { CheckIns } from "./CheckIns"
 import { FeedbackNotes } from "./FeedbackNotes"
@@ -148,26 +147,14 @@ it.effect.runIf(process.platform === "win32")(
       const remote = join(home, "remote")
       const hop = join(home, "hop")
       const dotted = `${hop}.`
-      symlinkSync(remote, hop, "junction")
       mkdirSync(toNamespacedPath(dotted))
 
-      const guarded =
-        <A, E>(open: (path: string) => Effect.Effect<A, E>) =>
-        (path: string) =>
-          [remote, hop].some((link) => isInside(link, path)) || /^[\\/]{2}/.test(path)
-            ? Effect.die(`Opened ${path}`)
-            : open(path)
-
-      const lstat = guarded(fs.lstat)
-      const readLink = guarded(fs.readLink)
-
-      const guardedFileSystem = wrappedFileSystem(() => ({
-        lstat: (path) => lstat(path === remote ? hop : path),
-        readLink: (path) =>
-          path === remote ? Effect.succeed("//evil.example/share") : readLink(path),
-        stat: guarded(fs.stat),
-        realPath: guarded(fs.realPath),
-      }))
+      const { opened, guardedFileSystem } = networkLinks(
+        new Map([
+          [remote, "//evil.example/share"],
+          [hop, remote],
+        ]),
+      )
 
       const guardedCheckIns = CheckIns.layer.pipe(
         Layer.provide(Layer.mock(Git)({ run: (path) => Effect.die(`Started git in ${path}`) })),
@@ -191,6 +178,8 @@ it.effect.runIf(process.platform === "win32")(
           assert.include(message, "is on a network host")
         }
       }).pipe(Effect.provide(guardedCheckIns))
+
+      assert.isEmpty(opened)
     }).pipe(Effect.provide(NodeServices.layer)),
 )
 

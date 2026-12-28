@@ -3,7 +3,7 @@ import type { Turn } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { isRunning } from "../test/agentHostProcesses"
+import { isRunning, killProcess } from "../test/agentHostProcesses"
 import { isolatedHome } from "../test/harness"
 import {
   repository,
@@ -127,6 +127,36 @@ it.live("kills the setup command when the Turn is stopped, and runs it again on 
 
     assert.equal(again.turns[1]?.ended?.ending._tag, "Done")
     assert.deepInclude(again.setup, { turnId: again.turns[1]!.id, output: "installed" })
+  }),
+)
+
+const leavingAProgram = `
+  import { spawn } from "node:child_process"
+  import { dirname } from "node:path"
+  const left = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], {
+    cwd: dirname(process.execPath),
+    detached: true,
+    stdio: ["ignore", "inherit", "inherit"],
+    windowsHide: true,
+  })
+  left.unref()
+  console.log(left.pid)
+`
+
+it.live("starts the agent though a program the setup command left running holds its output", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture
+    yield* f.setUpWith(leavingAProgram)
+
+    const thread = yield* f.start()
+    const { setup } = yield* f.watch(thread.id, (shown) => (shown.setup?.output ?? "") !== "")
+    const pid = Number(setup!.output)
+
+    yield* Effect.addFinalizer(() => killProcess(pid).pipe(Effect.orDie))
+
+    const [first] = yield* f.transcript(thread.id, settled(1))
+    assert.equal(first?.ended?.ending._tag, "Done")
+    assert.isTrue(isRunning(pid))
   }),
 )
 

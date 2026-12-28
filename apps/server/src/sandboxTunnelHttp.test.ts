@@ -12,12 +12,12 @@ import { createServer as createHttpServer } from "node:http"
 import { createServer, type Socket as NetSocket } from "node:net"
 import type { Duplex } from "node:stream"
 import { eventually } from "../test/eventually"
-import { portOf } from "../test/ports"
+import { listenLocally, portOf } from "../test/ports"
 import { threadServicesFixture } from "../test/threadServicesFixture"
 import { nativeSleep } from "../test/until"
 import { Sandboxes } from "./Sandboxes"
 import { SandboxTunnelRoutes } from "./sandboxTunnelHttp"
-import { openTunnelEnd } from "./tunnel"
+import { openTunnelEnd, webSocketTunnel } from "./tunnel"
 
 type Fixture = Effect.Success<typeof threadServicesFixture>
 
@@ -27,7 +27,13 @@ const backendOf = (f: Fixture) =>
   Layer.build(
     HttpRouter.serve(SandboxTunnelRoutes, { disableLogger: true, disableListenLog: true }).pipe(
       Layer.provide(Layer.succeed(Sandboxes, f.sandboxesService)),
-      Layer.provideMerge(NodeHttpServer.layer(createHttpServer, { port: 0, host: "127.0.0.1" })),
+      Layer.provideMerge(
+        NodeHttpServer.layer(createHttpServer, {
+          port: 0,
+          host: "127.0.0.1",
+          websocket: { perMessageDeflate: true },
+        }),
+      ),
     ),
   ).pipe(
     Effect.map((services) =>
@@ -229,5 +235,19 @@ it.live("lets go of the app when the pane goes away while the tunnel is stalled"
       app.once("close", () => resume(Effect.void))
       pane.destroy()
     })
+  }),
+)
+
+it.live("refuses compression from the server at the tunnel's far end", () =>
+  Effect.gen(function* () {
+    const server = createHttpServer()
+    const webSockets = new NodeWS.WebSocketServer({ server, perMessageDeflate: true })
+    const url = yield* listenLocally(server)
+    const connected = Promise.withResolvers<NodeWS.WebSocket>()
+    webSockets.once("connection", connected.resolve)
+
+    yield* Effect.flatMap(webSocketTunnel(url.replace(/^http/, "ws"), {}), openTunnelEnd)
+
+    assert.equal((yield* Effect.promise(() => connected.promise)).extensions, "")
   }),
 )

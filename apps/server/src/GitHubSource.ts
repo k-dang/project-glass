@@ -154,7 +154,6 @@ export class GitHubSource extends Context.Service<
         }),
         standing,
         cursorBeforeStanding: Effect.fnUntraced(function* (pullRequest) {
-          // WARNING: read the latest id first, or an Event logged during the other reads is never told.
           const latest = yield* events.latestId
 
           const stands = ((yield* standing(pullRequest)) ?? []).filter((event) =>
