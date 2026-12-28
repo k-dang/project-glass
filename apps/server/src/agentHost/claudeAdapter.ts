@@ -253,7 +253,7 @@ const startClaude = (
           },
         }),
       ),
-      (opened) => Effect.sync(() => opened.close()).pipe(Effect.andThen(claude.exitedOrKilled)),
+      (opened) => Effect.sync(() => opened.close()).pipe(Effect.andThen(claude.exitedAfterClose)),
     )
 
     const { initialized, unconnected } = yield* Effect.tryPromise({

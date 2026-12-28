@@ -29,6 +29,7 @@ import {
   Redacted,
   Stream,
 } from "effect"
+import { isRunning } from "../../test/agentHostProcesses"
 import { eventually } from "../../test/eventually"
 import { sdkMessage } from "../../test/sdkMessage"
 import { claudeAdapter, type ClaudeQuery } from "./claudeAdapter"
@@ -187,50 +188,47 @@ it.live("says Claude Code isn't installed when the SDK can't find it, and closes
   }),
 )
 
-it.live.each([
-  ["once it is told to", "process.stdin.on('end', () => setTimeout(process.exit, 300)).resume()"],
-  ["when it won't by itself", "setInterval(() => {}, 1000)"],
-  ["when it ignores SIGTERM", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"],
-] as const)("a Thread has stopped only when its Claude Code process has exited, %s", ([, script]) =>
+const runScript = (options: Options | undefined, script: string) =>
+  options?.spawnClaudeCodeProcess?.({
+    command: process.execPath,
+    args: ["-e", script],
+    env: process.env,
+    signal: new AbortController().signal,
+  })
+
+it.live("a Thread has stopped only when its Claude Code process has exited", () =>
   Effect.gen(function* () {
     let claude: SpawnedProcess | undefined
 
     yield* startThread((options) => {
-      claude = options?.spawnClaudeCodeProcess?.({
-        command: process.execPath,
-        args: ["-e", script],
-        env: process.env,
-        signal: new AbortController().signal,
-      })
+      claude = runScript(
+        options,
+        "process.stdin.on('end', () => setTimeout(process.exit, 300)).resume()",
+      )
 
       return idleQuery({ close: () => claude?.stdin.end() })
     }).pipe(Effect.scoped)
 
-    assert.isDefined(claude)
-    assert.isTrue(claude.exitCode !== null || claude.signalCode != null)
+    assert.equal(claude?.exitCode, 0)
   }),
 )
 
 it.live.runIf(process.platform === "win32")(
-  "ends the commands of a Claude Code process that won't exit by itself",
+  "ends a Claude Code process that won't exit by itself, with the commands it runs",
   () =>
     Effect.gen(function* () {
       let commandPid = 0
 
-      const script = `
-        const { spawn } = require("node:child_process")
-        const wait = "setInterval(() => {}, 1000)"
-        console.log(spawn(process.execPath, ["-e", wait], { detached: true, stdio: "ignore" }).pid)
-        eval(wait)
-      `
-
       yield* startThread((options) => {
-        const claude = options?.spawnClaudeCodeProcess?.({
-          command: process.execPath,
-          args: ["-e", script],
-          env: process.env,
-          signal: new AbortController().signal,
-        })
+        const claude = runScript(
+          options,
+          `
+            const { spawn } = require("node:child_process")
+            const wait = "setInterval(() => {}, 1000)"
+            console.log(spawn(process.execPath, ["-e", wait], { detached: true, stdio: "ignore" }).pid)
+            eval(wait)
+          `,
+        )
 
         return idleQuery({
           initializationResult: async () => {
@@ -245,7 +243,7 @@ it.live.runIf(process.platform === "win32")(
       }).pipe(Effect.scoped)
 
       assert.isAbove(commandPid, 0)
-      assert.throws(() => process.kill(commandPid, 0), /ESRCH/)
+      assert.isFalse(isRunning(commandPid))
     }),
 )
 

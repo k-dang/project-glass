@@ -16,35 +16,30 @@ export const claudeProcess = (onStderr: (text: string) => void) => {
     else child.once("exit", () => resume(Effect.void))
   }).pipe(Effect.interruptible)
 
-  const exitedWithinGrace = (orElse: () => Effect.Effect<void>) =>
-    exited.pipe(Effect.timeoutOrElse({ duration: EXIT_GRACE, orElse }))
-
   const killWithCommands = Effect.callback<void>((resume) => {
-    if (process.platform === "win32")
-      execFile("taskkill", ["/pid", String(child?.pid), "/T", "/F"], { windowsHide: true }, () =>
-        resume(Effect.void),
-      )
-    else {
-      child?.kill("SIGTERM")
-      resume(Effect.void)
-    }
+    execFile("taskkill", ["/pid", String(child?.pid), "/T", "/F"], { windowsHide: true }, () =>
+      resume(Effect.void),
+    )
   })
 
   return {
     spawn: (options: SpawnOptions) => {
       child = start(options)
-      child.stderr.setEncoding("utf8").on("data", onStderr)
+      child.stderr
+        .setEncoding("utf8")
+        .on("data", onStderr)
+        .on("error", (error) => onStderr(String(error)))
 
       return child
     },
-    exitedOrKilled: exitedWithinGrace(() =>
-      killWithCommands.pipe(
-        Effect.andThen(
-          exitedWithinGrace(() =>
-            Effect.sync(() => child?.kill("SIGKILL")).pipe(Effect.andThen(exited)),
-          ),
-        ),
-      ),
-    ),
+    exitedAfterClose:
+      process.platform === "win32"
+        ? exited.pipe(
+            Effect.timeoutOrElse({
+              duration: EXIT_GRACE,
+              orElse: () => killWithCommands.pipe(Effect.andThen(exited)),
+            }),
+          )
+        : exited,
   }
 }

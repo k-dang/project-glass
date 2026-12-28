@@ -157,6 +157,7 @@ export class HostThreads extends Context.Service<
         )
 
       const hostScope = yield* Scope.Scope
+      const threadScopes = yield* Scope.fork(hostScope, "parallel")
       const running = new Map<string, Running>()
       const runningTurns = yield* SubscriptionRef.make<ReadonlyMap<string, string>>(new Map())
 
@@ -266,7 +267,7 @@ export class HostThreads extends Context.Service<
             yield* retire(threadId, current)
           }
 
-          const scope = yield* Scope.fork(hostScope)
+          const scope = yield* Scope.fork(threadScopes)
 
           yield* Scope.addFinalizer(
             scope,
