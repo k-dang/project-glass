@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { existsSync, readFileSync } from "node:fs"
+import { readFile } from "node:fs/promises"
 import { removeFolder as removeWithRetries } from "../src/removeFolder.ts"
 import { join } from "node:path"
 import {
@@ -17,11 +17,11 @@ export const shutDownHost = ({ port, token }: Pick<RecordedHost, "port" | "token
   }).catch(() => undefined)
 
 export const stopAgentHost = async (home: string) => {
-  const record = hostRecordPath(join(home, ".project-glass"))
+  const recorded = await readFile(hostRecordPath(join(home, ".project-glass")), "utf8").catch(
+    () => null,
+  )
 
-  if (!existsSync(record)) return
-
-  await shutDownHost(Schema.decodeUnknownSync(RecordedHost)(readFileSync(record, "utf8")))
+  if (recorded !== null) await shutDownHost(Schema.decodeUnknownSync(RecordedHost)(recorded))
 }
 
 export const removeFolder = (folder: string) => removeWithRetries(folder, 20)

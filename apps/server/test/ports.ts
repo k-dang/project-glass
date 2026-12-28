@@ -8,13 +8,13 @@ const decodeAddress = Schema.decodeUnknownSync(Address)
 
 export const portOf = (server: Server) => decodeAddress(server.address()).port
 
-export const listenLocally = (server: HttpServer) =>
+export const listenLocally = (server: HttpServer, port = 0) =>
   Effect.acquireRelease(
     Effect.promise(
       () =>
         new Promise<void>((resolve, reject) => {
           server.once("error", reject)
-          server.listen(0, "127.0.0.1", resolve)
+          server.listen(port, "127.0.0.1", resolve)
         }),
     ),
     () =>

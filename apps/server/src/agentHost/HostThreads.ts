@@ -131,8 +131,19 @@ export class HostThreads extends Context.Service<
       const freshCommands = yield* cachedFreshCommands(written)
 
       const keepPicturesOutOfGit = (folder: string) =>
-        fs.makeDirectory(join(folder, PICTURES), { recursive: true }).pipe(
-          Effect.andThen(fs.writeFileString(join(folder, PICTURES, ".gitignore"), "*\n")),
+        Effect.gen(function* () {
+          const ignore = `${PICTURES}/.gitignore`
+
+          // WARNING: the branch controls these paths, and a write follows a link out of the folder. On Windows even an exclusive create follows one whose target is missing.
+          for (const path of [PICTURES, ignore])
+            if (yield* fs.readLink(join(folder, path)).pipe(Effect.isSuccess))
+              yield* new HostThreadError({
+                message: `${path} in the Thread's folder is a link, and Glass doesn't write through links. Delete it there, then try again.`,
+              })
+
+          yield* fs.makeDirectory(join(folder, PICTURES), { recursive: true })
+          yield* fs.writeFileString(join(folder, ignore), "*\n")
+        }).pipe(
           Effect.catchTag("PlatformError", (cause) =>
             warn("Couldn't make a Thread's picture folder", cause).pipe(
               Effect.andThen(
