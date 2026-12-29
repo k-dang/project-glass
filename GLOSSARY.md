@@ -320,11 +320,12 @@ _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
 **Plan**:
 What a Lead brings the user when an Issue needs them to choose how work goes before it starts: the
-plan it recommends in one sentence, small diagrams, one to four questions, and folded details. Each
-question has two to four options with one recommended. The user can skip a question the Lead marks as
-skippable, which leaves it at the recommended option. The plan shows as a card in the Lead's chat,
-and Needs you links to it. The user answers all the questions on the card in one message, with any
-words they add. The Lead revises the plan by asking again, and Glass folds the earlier card.
+plan it recommends in one sentence, small diagrams, one to four questions, and a fold for any choices
+it settled itself that the user might overrule. Each question has two to four options with one
+recommended. The user can skip a question the Lead marks as skippable, which leaves it at the
+recommended option. The plan shows as a card in the Lead's chat, and Needs you links to it. The user
+answers all the questions on the card in one message, with any words they add. The Lead revises the
+plan by asking again, and Glass folds the earlier card.
 _Avoid_: Proposal, design doc, Brief
 
 **Stalled**:

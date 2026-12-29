@@ -467,15 +467,9 @@ const docsPlan: IssuePlan = {
       options: [{ label: "Skip and list", recommended: true }, { label: "Use a test login" }],
     },
   ],
-  details: [
-    {
-      title: "What the Thread will do",
-      markdown: lines(
-        "1. Add a script that runs each `sh` block in `docs/`.",
-        "2. Call it from the CI workflow.",
-        "3. Fix the commands that already fail.",
-      ),
-    },
+  ownChoices: [
+    "It runs only the shell commands, so other examples stay unchecked.",
+    "The same PR fixes the commands that already fail.",
   ],
 }
 

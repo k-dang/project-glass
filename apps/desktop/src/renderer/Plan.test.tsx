@@ -64,7 +64,7 @@ const plan = IssuePlan.make({
       options: [{ label: "Never" }, { label: "After a day", recommended: true }],
     },
   ],
-  details: [{ title: "What the Thread will do", markdown: "1. Add a `webhook_retry` table." }],
+  ownChoices: ["Retries keep the order the webhooks arrived in."],
 })
 
 const asked = IssueNeedsYou.make({ what: "Choose how failed webhooks retry", plan })
@@ -131,8 +131,8 @@ it("answers a plan's questions together, with the user's words and the default t
   expect(second).toBe(retry.getByRole("radio", { name: /Retry inline.*As it is today/ }))
   expect(retry.queryByRole("radio", { checked: true })).toBeNull()
 
-  await user.click(card.getByRole("button", { name: "What the Thread will do" }))
-  expect(await card.findByText("webhook_retry")).toBeTruthy()
+  await user.click(card.getByRole("button", { name: "What I'd settle myself" }))
+  expect(await card.findByText("Retries keep the order the webhooks arrived in.")).toBeTruthy()
 
   expect(await card.findByRole("button", { name: "Send answers" })).toHaveProperty("disabled", true)
   expect(card.getByText("Question 1 needs your pick")).toBeTruthy()
@@ -156,7 +156,7 @@ it("answers a plan's questions together, with the user's words and the default t
   await waitFor(() => expect(card.queryByRole("radio", { checked: true })).toBeNull())
 })
 
-it("keeps a detail open when the plan becomes answerable", async () => {
+it("keeps the Lead's own choices open when the plan becomes answerable", async () => {
   const needsYou = Effect.runSync(SubscriptionRef.make<ReadonlyArray<NeedsYouIssue>>([]))
   const { seed } = answering([])
 
@@ -166,13 +166,13 @@ it("keeps a detail open when the plan becomes answerable", async () => {
   )
 
   const card = within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
-  await user.click(card.getByRole("button", { name: "What the Thread will do" }))
-  await card.findByText("webhook_retry")
+  await user.click(card.getByRole("button", { name: "What I'd settle myself" }))
+  await card.findByText("Retries keep the order the webhooks arrived in.")
   expect(card.queryByRole("button", { name: "Send answers" })).toBeNull()
 
   Effect.runSync(SubscriptionRef.set(needsYou, [needsYouIssue(lead, issue(asked), asked)]))
   await card.findByRole("button", { name: "Send answers" })
-  expect(card.getByText("webhook_retry")).toBeTruthy()
+  expect(card.getByText("Retries keep the order the webhooks arrived in.")).toBeTruthy()
 })
 
 it("sends the user from Needs you to the plan's card, the one place to answer it", async () => {
