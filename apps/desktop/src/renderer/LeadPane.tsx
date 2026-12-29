@@ -96,7 +96,7 @@ function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) 
       <PullRequestIcon status={status} className="mt-0.5 size-3.5 shrink-0" />
       <TwoLines title={title}>
         {status !== null && (
-          <span className={cn(status === readyLook && ["font-medium", status.tone])}>
+          <span className={cn(status === readyLook && ["status-label font-medium", status.tone])}>
             {status.label}
           </span>
         )}
@@ -175,7 +175,7 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
           <Button
             variant="bare"
             aria-current={key === picked || undefined}
-            className={cn(leadRow, "items-start aria-current:bg-accent")}
+            className={cn(leadRow, "items-start aria-current:bg-accent @max-[22rem]:px-1")}
             onClick={() => {
               pick(key)
               show()
@@ -183,7 +183,7 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
           >
             <StandingIcon look={look} className="mt-0.5" />
             <TwoLines title={title}>
-              <span className={cn("font-medium", look.tone)}>{look.label}</span>
+              <span className={cn("status-label font-medium", look.tone)}>{look.label}</span>
               {about !== undefined && ` · ${about}`}
             </TwoLines>
           </Button>
@@ -291,7 +291,7 @@ function IssueRow(
         </span>
         <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
           <span>Issue {issue.number}</span>
-          {ask !== null && <span className="font-medium text-modified">{ask}</span>}
+          {ask !== null && <span className="status-label font-medium text-modified">{ask}</span>}
           {pullRequests.map(({ ref, status }) => (
             <span key={referenceKey(ref)} className="flex items-center gap-1">
               <PullRequestIcon status={status} className="size-3 shrink-0" />
@@ -405,7 +405,7 @@ function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlac
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground tabular-nums">
           <StandingIcon look={look} />
           <span>
-            <span className={cn("font-medium", look.tone)}>
+            <span className={cn("status-label font-medium", look.tone)}>
               {ask === null ? group : `${group} · ${ask}`}
             </span>
             {` · Issue ${issue.number} · ${ago(DateTime.toDateUtc(issue.changedAt), now)}`}
@@ -571,7 +571,7 @@ export function LeadPane(props: { lead: LeadThread }) {
         <TabsContent
           key={shown?.issue.number ?? place.page}
           value={place.page}
-          className="flex min-h-0 flex-col gap-4 overflow-y-auto p-3"
+          className="flex min-h-0 flex-col gap-4 overflow-y-auto p-3 @max-[22rem]:px-2"
         >
           {content()}
         </TabsContent>

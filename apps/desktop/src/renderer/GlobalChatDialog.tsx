@@ -80,6 +80,7 @@ export function GlobalChatDialog() {
       }}
     >
       <DialogContent
+        data-thread-chat
         showCloseButton={false}
         className="flex h-[min(48rem,calc(100vh-4rem))] flex-col gap-0 p-0 sm:max-w-2xl"
       >

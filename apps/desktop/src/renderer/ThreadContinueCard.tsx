@@ -45,7 +45,7 @@ function LastThread(props: { destination: ThreadDestination }) {
           }}
           name={thread.name}
           icon={Sparkles}
-          subtitle={`Threads · ${repositoryName(workplaceOf(thread))} · ${harnessDefinitions[thread.harness].name} · ${placeNames[thread.place._tag]}`}
+          subtitle={`${repositoryName(workplaceOf(thread))} · ${harnessDefinitions[thread.harness].name} · ${placeNames[thread.place._tag]}`}
         />
       )
     })

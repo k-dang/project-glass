@@ -85,7 +85,7 @@ export function ActivityChart() {
           .orElse(() => (
             <output
               aria-busy
-              className="flex h-56 items-center justify-center text-sm text-muted-foreground"
+              className="flex h-45 items-center justify-center text-sm text-muted-foreground"
             >
               Loading your Activity…
             </output>
@@ -103,7 +103,7 @@ function DailyActivity(props: { rows: Array<ActivityDay>; days: Range }) {
 
   if (totals.every(({ total }) => total === 0)) {
     return (
-      <p className="flex h-56 flex-col items-center justify-center gap-1 text-center text-sm text-muted-foreground">
+      <p className="flex h-45 flex-col items-center justify-center gap-1 text-center text-sm text-muted-foreground">
         <span className="font-medium text-foreground">
           Nothing done in the last {props.days} days
         </span>
@@ -116,7 +116,7 @@ function DailyActivity(props: { rows: Array<ActivityDay>; days: Range }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <ChartContainer className="aspect-auto h-48 w-full">
+      <ChartContainer className="aspect-auto h-38 w-full">
         <BarChart data={props.rows} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} strokeDasharray="3 3" />
           <XAxis

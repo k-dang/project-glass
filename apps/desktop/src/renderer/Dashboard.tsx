@@ -3,7 +3,6 @@ import type { QueuedPullRequest } from "@glass/contracts"
 import { Link, type LinkProps } from "@tanstack/react-router"
 import type { Cause } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Circle } from "lucide-react"
 import { type ReactNode, useId } from "react"
 import { ActivityChart } from "./ActivityChart"
 import { ThreadContinueCard } from "./ThreadContinueCard"
@@ -29,15 +28,15 @@ export function Dashboard() {
     <div
       data-slot="dashboard"
       data-backend-connected={useAtomValue(backendConnectedAtom)}
-      className="page-content @container flex flex-col gap-8 py-6"
+      className="page-content @container flex flex-col gap-6 py-6"
     >
       <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
       <Continue />
-      <ActivityChart />
-      <div className="grid gap-8 @3xl:grid-cols-2">
+      <div className="grid gap-x-8 gap-y-6 @3xl:grid-cols-2">
         <QueuePanel />
         <ToDosPanel />
       </div>
+      <ActivityChart />
     </div>
   )
 }
@@ -47,7 +46,7 @@ function Continue() {
   const retry = useAtomRefresh(loadedPlacesAtom)
 
   return (
-    <section aria-labelledby="continue-heading" className="flex flex-col gap-4">
+    <section aria-labelledby="continue-heading" className="flex flex-col gap-3">
       <h2 id="continue-heading" className="text-base font-semibold">
         Continue where you left off
       </h2>
@@ -175,8 +174,10 @@ function ToDosPanel() {
       {(toDos) => (
         <ul aria-label="Open to-dos">
           {toDos.map((toDo) => (
-            <li key={toDo.id} className="flex h-9 items-center gap-2.5 text-sm">
-              <Circle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <li
+              key={toDo.id}
+              className="flex h-9 items-center gap-3 pl-1 text-sm before:size-1 before:shrink-0 before:rounded-full before:bg-muted-foreground"
+            >
               <span className="truncate">{toDo.title}</span>
             </li>
           ))}

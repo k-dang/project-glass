@@ -88,6 +88,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { Atom, AtomRegistry } from "effect/reactivity"
+import type { Window as TestWindow } from "happy-dom"
 import { Profiler } from "react"
 import { RegistryProvider } from "../../test/registry"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
@@ -1870,6 +1871,44 @@ it("keeps the hidden panel recoverable across Thread navigation", async () => {
   expect(screen.queryByRole("button", { name: "Show Threads panel" })).toBeNull()
 })
 
+declare const happyDOM: TestWindow["happyDOM"]
+
+const resize = (width: number) => happyDOM.setViewport({ width })
+
+it("folds the Threads list for a narrow split without changing the preferred layout", async () => {
+  const initial = window.innerWidth
+  onTestFinished(() => resize(initial))
+  const { user } = mount()
+  const panel = await screen.findByRole("complementary", { name: "Threads panel" })
+  const show = await screen.findByRole("button", { name: "Show side panel" })
+
+  await user.click(show)
+  expect(panel.hidden).toBe(false)
+  resize(720)
+  await waitFor(() => expect(panel.hidden).toBe(true))
+  const composer = screen.getByRole("textbox", { name: "Message" })
+  await user.click(composer)
+  fireEvent.keyDown(composer, { key: "b", code: "KeyB", keyCode: 66, ctrlKey: true })
+  expect(document.activeElement).toBe(
+    within(panel).getByRole("button", { name: "Hide Threads panel" }),
+  )
+  await user.keyboard("{Escape}")
+  expect(panel.hidden).toBe(true)
+  expect(document.activeElement).toBe(composer)
+  await user.click(screen.getByRole("button", { name: "Show Threads panel" }))
+  expect(panel.hidden).toBe(false)
+  await user.click(screen.getByRole("button", { name: "Hide Threads panel" }))
+  resize(1440)
+  await waitFor(() => expect(panel.hidden).toBe(false))
+
+  await user.click(screen.getByRole("button", { name: "Hide Threads panel" }))
+  resize(720)
+  await user.click(screen.getByRole("button", { name: "Hide side panel" }))
+  expect(panel.hidden).toBe(true)
+  resize(1440)
+  expect(panel.hidden).toBe(true)
+})
+
 it("toggles the Threads panel from the message box, keeping focus and the draft", async () => {
   const { user } = mount()
 
@@ -3028,9 +3067,11 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
   expect(composer.getAttribute("aria-placeholder")).toBe(
     "Answer the Permission request above first",
   )
-  expect(screen.getByRole("button", { name: "Show it" })).toBeTruthy()
-
   const card = await screen.findByRole("region", { name: "Allow Bash?" })
+  expect(within(card).getByText("Waiting on you")).toBeTruthy()
+  expect(
+    within(screen.getByRole("region", { name: "Transcript" })).queryByText("Working…"),
+  ).toBeNull()
   expect(within(card).getByText('{ "command": "rm -rf build" }')).toBeTruthy()
   await user.type(
     within(card).getByRole("textbox", { name: "Why not? (optional)" }),
@@ -3084,6 +3125,10 @@ it("answers a Question with an option for one and the user's own words for anoth
   })
 
   const card = await screen.findByRole("region", { name: "The agent asks you a few things" })
+  expect(within(card).getByText("Waiting on you")).toBeTruthy()
+  expect(
+    within(screen.getByRole("region", { name: "Transcript" })).queryByText("Working…"),
+  ).toBeNull()
   const answer = within(card).getByRole("button", { name: "Answer" })
   expect(answer).toHaveProperty("disabled", true)
 

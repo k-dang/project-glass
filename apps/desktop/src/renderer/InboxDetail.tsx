@@ -16,7 +16,7 @@ import {
 } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Match } from "effect"
+import { Match, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { memo, type ReactNode, useId, useState } from "react"
 import { Badge } from "@/components/ui/badge"
@@ -28,7 +28,7 @@ import { AnswerField } from "./AnswerField"
 import { useAnswerDraft, writtenAnswer } from "./answerDraft"
 import { threadColumn } from "./threadColumn"
 import { Backend, backendRuntime } from "./backend"
-import { contextOf, ItemIcon, kindOf, summaryParts, Waited } from "./inboxItem"
+import { contextOf, ItemIcon, kindOf, summaryParts, titleOf, Waited } from "./inboxItem"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem, settledProblem } from "./problems"
 
@@ -39,13 +39,34 @@ interface DetailProps<Item> {
 
 export function InboxDetail({ item: shown, now }: DetailProps<InboxItem>) {
   return Match.valueTags(shown, {
-    AgentInput: (item) => <AgentInputDetail item={item} now={now} />,
+    AgentInput: (item) => <AgentInputDetail item={item} />,
     CheckIn: (item) => <CheckInDetail item={item} now={now} />,
     OutsideAgentRequest: (item) => <OutsideAgentRequestDetail item={item} now={now} />,
   })
 }
 
-const detailWidth = cn(threadColumn, "w-full px-6")
+const detailWidth = cn(threadColumn, "w-full px-4 md:px-6")
+
+export function InboxHeader({
+  item,
+  now,
+  children,
+}: DetailProps<InboxItem> & { children: ReactNode }) {
+  return (
+    <header className="h-12 shrink-0 overflow-hidden border-b [scrollbar-gutter:stable]">
+      <div className={cn(detailWidth, "flex h-full items-center gap-1")}>
+        {Predicate.isTagged(item, "AgentInput") ? (
+          <RequestSource item={item} now={now} />
+        ) : (
+          <h2 className="truncate text-sm font-semibold" title={titleOf(item)}>
+            {titleOf(item)}
+          </h2>
+        )}
+        {children}
+      </div>
+    </header>
+  )
+}
 
 function DetailShell(props: { children: ReactNode; buttons: ReactNode }) {
   return (
@@ -62,16 +83,26 @@ function DetailShell(props: { children: ReactNode; buttons: ReactNode }) {
   )
 }
 
-function DetailHeader(props: { item: InboxItem; now: Date }) {
+function RequestSource({ item, now }: DetailProps<InboxItem>) {
+  const context = contextOf(item)
+
   return (
-    <header className="flex flex-wrap items-center gap-2 text-sm">
-      <ItemIcon item={props.item} className="size-4" />
-      <span className="break-words font-medium">{contextOf(props.item)}</span>
-      <Waited since={props.item.since} now={props.now} />
+    <div className="flex min-w-0 items-center gap-2 text-sm">
+      <ItemIcon item={item} className="size-4 shrink-0" />
+      <span
+        className={cn(
+          "font-medium",
+          Predicate.isTagged(item, "AgentInput") ? "truncate" : "wrap-anywhere",
+        )}
+        title={context}
+      >
+        {context}
+      </span>
+      <Waited since={item.since} now={now} />
       <Badge variant="outline" className="rounded-sm px-1.5 font-normal text-modified">
-        {kindOf(props.item)}
+        {kindOf(item)}
       </Badge>
-    </header>
+    </div>
   )
 }
 
@@ -150,8 +181,7 @@ const InputAttachments = memo(function InputAttachments({
   )
 })
 
-function AgentInputDetail(props: DetailProps<AgentInput>) {
-  const { item } = props
+function AgentInputDetail({ item }: { item: AgentInput }) {
   const answering = answerAgentInputAtom(item.id)
   const sent = useAtomValue(answering)
   const answer = useAtomSet(answering)
@@ -190,10 +220,9 @@ function AgentInputDetail(props: DetailProps<AgentInput>) {
         submit()
       }}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        <div className={cn(detailWidth, "flex flex-col gap-4 py-6")}>
-          <DetailHeader item={item} now={props.now} />
-          <p className="font-semibold whitespace-pre-wrap break-words">{item.title}</p>
+      <div className="min-h-0 overflow-y-auto [scrollbar-gutter:stable]">
+        <div className={cn(detailWidth, "flex flex-col gap-4 pt-6 pb-1")}>
+          <h2 className="font-semibold whitespace-pre-wrap wrap-anywhere">{item.title}</h2>
           {item.message && <p className="whitespace-pre-wrap break-words">{item.message}</p>}
           {item.attachments.length > 0 && <RequestFiles id={item.id} />}
           {item.choices.length > 0 && (
@@ -211,7 +240,7 @@ function AgentInputDetail(props: DetailProps<AgentInput>) {
                   className="flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 font-normal transition-colors duration-150 ease-out hover:bg-muted/50 has-data-checked:border-info has-data-checked:bg-info/10"
                 >
                   <RadioGroupItem value={label} className="mt-px" />
-                  <span className="min-w-0 text-pretty break-words">{label}</span>
+                  <span className="min-w-0 text-pretty wrap-anywhere">{label}</span>
                 </Label>
               ))}
             </RadioGroup>
@@ -235,7 +264,7 @@ function AgentInputDetail(props: DetailProps<AgentInput>) {
               {choice && (
                 <span className="mr-auto truncate text-xs text-muted-foreground">{choice}</span>
               )}
-              <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <p className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                 <Kbd>Enter</Kbd>
                 sends
               </p>
@@ -284,7 +313,7 @@ function OutsideAgentRequestDetail(props: DetailProps<OutsideAgentRequest>) {
         </>
       }
     >
-      <DetailHeader item={item} now={props.now} />
+      <RequestSource item={item} now={props.now} />
       <p className="text-sm text-pretty break-words">
         {item.name} will be able to read your pull requests, to-dos, and agents, start and message
         agents, start a review, and request input in the Inbox. It can send documents and ask you to
@@ -319,7 +348,7 @@ function CheckInDetail(props: DetailProps<CheckIn>) {
         </Link>
       }
     >
-      <DetailHeader item={item} now={props.now} />
+      <RequestSource item={item} now={props.now} />
       {details !== "" && (
         <p className="text-sm whitespace-pre-wrap text-pretty break-words">{details}</p>
       )}

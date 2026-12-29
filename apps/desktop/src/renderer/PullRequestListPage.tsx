@@ -87,22 +87,24 @@ export function PullRequestListPage(props: {
           <h1 className="text-2xl font-semibold tracking-tight">Reviews</h1>
           <span className="ml-auto flex items-center gap-2">
             <PullRequestUrlForm onOpen={props.onOpen} />
-            <ToggleGroup
-              variant="outline"
-              size="sm"
-              spacing={0}
-              value={[props.search.view]}
-              onValueChange={([view]) => {
-                if (view !== undefined) props.onSearch({ ...props.search, view })
-              }}
-              aria-label="Arrange PRs"
-            >
-              {views.map(({ value, label }) => (
-                <ToggleGroupItem key={value} value={value}>
-                  {label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            {props.search.list !== "queue" && (
+              <ToggleGroup
+                variant="outline"
+                size="sm"
+                spacing={0}
+                value={[props.search.view]}
+                onValueChange={([view]) => {
+                  if (view !== undefined) props.onSearch({ ...props.search, view })
+                }}
+                aria-label="Arrange PRs"
+              >
+                {views.map(({ value, label }) => (
+                  <ToggleGroupItem key={value} value={value}>
+                    {label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            )}
             <span className="flex items-center gap-1">
               {props.search.list === "queue" ? (
                 <QueueNotRefreshedNote />

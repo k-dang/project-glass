@@ -67,7 +67,13 @@ import { problemOf } from "./problems"
 import { newThreadComposer, updateComposed, withAdded } from "./composer"
 import { showWhileSending, showWhileSendingQueued } from "./sentMessages"
 
-export const threadsPanelOpenAtom = Atom.make(true)
+export const threadsPanelDockedAtom = Atom.make(true)
+
+export const threadsPanelOverlayAtom = Atom.make<boolean | null>(null)
+
+export const threadsPanelOpenAtom = Atom.make(
+  (get) => get(threadsPanelOverlayAtom) ?? get(threadsPanelDockedAtom),
+)
 
 export const renamingThreadAtom = Atom.make<string | null>(null)
 

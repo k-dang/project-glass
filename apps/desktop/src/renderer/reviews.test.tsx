@@ -1062,6 +1062,28 @@ it("keeps summary text typed during a Reload, and holds Back to PRs until it fin
   )
 })
 
+it("explains when a Comment needs a summary and clears the hint when the Review can be sent", async () => {
+  const { user } = mount()
+  await user.click(await rowFor("Greet the world"))
+  const summary = await openReview(user)
+  const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Submit Review" })
+  const hint = "Add a summary or a Draft."
+
+  expect(submit.disabled).toBe(true)
+  expect(summary.getAttribute("aria-describedby")).toBe(screen.getByText(hint).id)
+  await user.click(screen.getByRole("radio", { name: /^Approve/ }))
+  expect(submit.disabled).toBe(false)
+  expect(screen.queryByText(hint)).toBeNull()
+
+  await user.click(screen.getByRole("radio", { name: /^Comment/ }))
+  await user.type(summary, "  ")
+  expect(submit.disabled).toBe(true)
+  expect(screen.getByText(hint)).toBeTruthy()
+  await user.type(summary, "Looks good")
+  expect(submit.disabled).toBe(false)
+  expect(screen.queryByText(hint)).toBeNull()
+})
+
 it("submits a Review with ⌘↵ from the Changes tab, staying open through a stray click until it lands", async () => {
   const submits: Array<HeldCall<"SubmitReview">> = []
 
@@ -1071,6 +1093,7 @@ it("submits a Review with ⌘↵ from the Changes tab, staying open through a st
   await user.click(await screen.findByRole("tab", { name: "Changes" }))
   const summaryBox = await openReview(user)
   await waitFor(() => expect(document.activeElement).toBe(summaryBox))
+  expect(screen.queryByText("Add a summary or a Draft.")).toBeNull()
   await user.click(screen.getByRole("radio", { name: /^Approve/ }))
   await user.type(summaryBox, "Ship it")
   await user.keyboard("{Meta>}{Enter}{/Meta}")
@@ -1198,6 +1221,18 @@ it("waits for the discard choice before reloading unsaved Drafts and unlocks the
   await screen.findByText("head002")
   expect(screen.queryByText("Couldn't delete")).toBeNull()
   expect(screen.getByText("Private feedback")).toBeTruthy()
+})
+
+it("keeps the list arrangement when passing through the Queue without offering to rearrange it", async () => {
+  const { user } = mount()
+  const byRepository = { name: "By repository" }
+  await user.click(await screen.findByRole("button", byRepository))
+  await user.click(screen.getByRole("tab", { name: /^Queue/ }))
+  expect(screen.queryByRole("button", byRepository)).toBeNull()
+  await user.click(screen.getByRole("tab", { name: "My PRs" }))
+  expect((await screen.findByRole("button", byRepository)).getAttribute("aria-pressed")).toBe(
+    "true",
+  )
 })
 
 it("starts on the Queue, switches between the PR lists, opens a PR from each, and Back to PRs returns to its list", async () => {
