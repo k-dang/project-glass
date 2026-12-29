@@ -175,7 +175,7 @@ function SectionLink(props: { section: SettingsSectionId }) {
     <Link
       to="/settings/$section"
       params={{ section: props.section }}
-      className="flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+      className="flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-selection aria-[current=page]:text-foreground"
     >
       <Icon className="size-4 shrink-0" aria-hidden />
       <span className="truncate">{title}</span>

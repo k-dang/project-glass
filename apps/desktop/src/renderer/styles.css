@@ -81,13 +81,13 @@
   --secondary: light-dark(oklch(0.97 0 0), oklch(0.269 0 0));
   --secondary-foreground: light-dark(oklch(0.205 0 0), oklch(0.985 0 0));
   --muted: light-dark(oklch(0.97 0 0), oklch(0.269 0 0));
-  --muted-foreground: light-dark(oklch(0.556 0 0), oklch(0.708 0 0));
+  --muted-foreground: light-dark(oklch(0.5 0 0), oklch(0.708 0 0));
   --accent: light-dark(oklch(0.97 0 0), oklch(0.269 0 0));
   --accent-foreground: light-dark(oklch(0.205 0 0), oklch(0.985 0 0));
   --destructive: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
   --border: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 10%));
   --input: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 15%));
-  --ring: light-dark(oklch(0.708 0 0), oklch(0.556 0 0));
+  --ring: light-dark(oklch(0.55 0 0), oklch(0.65 0 0));
   --added: light-dark(#1a7f37, #3fb950);
   --modified: light-dark(#9a6700, #d29922);
   --deleted: light-dark(#cf222e, #f85149);
@@ -292,10 +292,15 @@
   --color-prettylights-syntax-markup-heading: light-dark(#1e66f5, #89b4fa);
 }
 
+.ProseMirror p.is-editor-empty:first-child {
+  display: flow-root;
+}
+
 .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   float: left;
-  height: 0;
+  width: 100%;
+  margin-right: -100%;
   pointer-events: none;
   color: var(--muted-foreground);
 }
@@ -479,6 +484,14 @@
   @apply mx-auto w-full max-w-4xl px-6;
 }
 
+@utility bg-selection {
+  @apply bg-info/10 dark:bg-info/15;
+}
+
+@utility text-info-strong {
+  color: light-dark(var(--working-ink, color-mix(in srgb, var(--info) 80%, black)), var(--info));
+}
+
 /* Display utilities override Chromium's default for closed popovers. Once a popup
    leaves the top layer, it must not add scrollbars to its containing block. */
 [popover]:not(:popover-open) {
@@ -652,7 +665,7 @@
   }
 
   &.text-info {
-    color: light-dark(var(--working-ink, color-mix(in srgb, var(--info) 80%, black)), var(--info));
+    @apply text-info-strong;
   }
 
   &.text-added {

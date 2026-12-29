@@ -109,7 +109,7 @@ export function AppearanceSettings() {
             </Option>
           ))}
         </OptionGroup>
-        <OptionGroup setting="theme" className="grid-cols-3 @lg:grid-cols-5">
+        <OptionGroup setting="theme" className="grid-cols-3 @xl:grid-cols-[repeat(5,1fr)]">
           {Theme.literals.map((value) => (
             <Option
               key={value}

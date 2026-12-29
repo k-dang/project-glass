@@ -439,7 +439,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
           "aria-label": label,
           "aria-placeholder": placeholder,
           "data-slot": "input-group-control",
-          class: "max-h-60 w-full flex-1 overflow-y-auto p-3 text-base outline-none md:text-sm",
+          class: "max-h-60 w-full flex-1 overflow-y-auto p-3 text-sm outline-none",
         },
         handleDOMEvents: {
           keydown: (_view, event) => event.key === "Escape" && picker.isOpen(),
