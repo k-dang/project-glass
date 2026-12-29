@@ -10,9 +10,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary-hover",
-        merge: "bg-merge font-semibold text-background hover:bg-merge-hover",
+        merge: "bg-merge text-white hover:bg-merge-hover",
         "merge-when-ready":
-          "border-merge/40 bg-merge/12 font-semibold text-merge hover:bg-merge/20",
+          "border-added/40 bg-added/12 text-merge hover:bg-added/20 dark:text-added",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
