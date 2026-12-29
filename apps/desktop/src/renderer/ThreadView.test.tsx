@@ -2152,6 +2152,38 @@ it("shows a replied Turn still running while its background work runs", async ()
   expect(within(transcript).queryByText(/^Done in/)).toBeNull()
 })
 
+it("shows only the latest Turn as running while an earlier Turn's background work runs", async () => {
+  const turn = { images: [], context: null, feedback: [], sentAt }
+
+  mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            queued: [],
+            status: null,
+            backgroundTasks: [backgroundTask("task-1", "command", "Run the tests", "bash-1")],
+            turns: [
+              {
+                ...turn,
+                id: "turn-1",
+                message: "Test it",
+                ended: { at: sentAt, ending: TurnDone.make({}) },
+                parts: [call("bash-1", "Bash", null), TextPart.make({ text: "Started." })],
+              },
+              { ...turn, id: "turn-2", message: "What is next?", ended: null, parts: [] },
+            ],
+          }),
+        ),
+    },
+  })
+
+  const transcript = await screen.findByRole("region", { name: "Transcript" })
+  expect(await within(transcript).findByText("Working…")).toBeTruthy()
+  expect(within(transcript).getByRole("button", { name: "Worked for 0s" })).toBeTruthy()
+  expect(within(transcript).queryByText(/still running in the background/)).toBeNull()
+})
+
 it("folds background tasks into one line that opens to stop each, and shows the last one left on its own", async () => {
   const stops: Array<{ threadId: string; taskId: string }> = []
   const stopped = Deferred.makeUnsafe<void>()
