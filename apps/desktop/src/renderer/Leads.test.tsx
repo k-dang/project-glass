@@ -20,6 +20,7 @@ import {
   ToolCallPart,
   Thread,
   ThreadError,
+  ThreadFailedEvent,
   ThreadFinishedEvent,
   ThreadPullRequest,
   ThreadPullRequestMergedEvent,
@@ -668,6 +669,17 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
                       }),
                     }),
                     new LoggedEvent({
+                      id: 4,
+                      source: "glass",
+                      occurredAt: since,
+                      event: ThreadFailedEvent.make({
+                        threadId: working.id,
+                        name: working.name,
+                        endedAt: since,
+                        reason: "The login expired.",
+                      }),
+                    }),
+                    new LoggedEvent({
                       id: 2,
                       source: "glass",
                       occurredAt: since,
@@ -697,6 +709,9 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
   await user.click(update.getByRole("button", { name: "finished · Left the draft uncommitted." }))
   expect(await update.findByText("Left the draft uncommitted.")).toBeTruthy()
   expect(update.getByText("The draft")).toBeTruthy()
+
+  await user.click(update.getByRole("button", { name: "failed · The login expired." }))
+  expect(await update.findByText("The login expired.", { selector: "p" })).toBeTruthy()
 
   const card = within(await update.findByRole("article", { name: `Result of ${working.name}` }))
   expect(card.getByRole("link", { name: working.name })).toBeTruthy()

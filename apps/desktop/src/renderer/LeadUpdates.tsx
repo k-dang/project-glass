@@ -9,7 +9,6 @@ import {
   type UpdatedSubscription,
 } from "@glass/contracts"
 import { Array as Arr, Equal, Option, Predicate, Filter } from "effect"
-import { cn } from "cn"
 import { Bell, ChevronRight } from "lucide-react"
 import { callStatus } from "./toolCalls"
 import { FileLinks } from "./ThreadFiles"
@@ -83,7 +82,7 @@ export function LeadUpdate(
       )}
       <ul aria-label="Update from Glass" className="flex flex-col gap-3 text-sm">
         {props.cutOff && (
-          <li className="text-xs text-muted-foreground">
+          <li className="truncate text-xs text-muted-foreground">
             A Turn was cut off, so Glass woke the Lead to pick it up again
           </li>
         )}
@@ -91,11 +90,12 @@ export function LeadUpdate(
           updated.events.map(({ id, event }) => {
             if (!("threadId" in event && "name" in event))
               return (
-                <li key={id} className="text-xs text-muted-foreground">
+                <li key={id} className="truncate text-xs text-muted-foreground">
                   {subjectText(updated)} · {eventText(event)}
                 </li>
               )
             const { report, lastMessage } = Predicate.isTagged(event, "ThreadFinished") ? event : {}
+            const { reason } = Predicate.isTagged(event, "ThreadFailed") ? event : {}
 
             const participant = participants.get(event.threadId)
 
@@ -103,7 +103,7 @@ export function LeadUpdate(
               <Link
                 to="/threads/$threadId"
                 params={{ threadId: event.threadId }}
-                className="font-medium break-words hover:underline"
+                className="font-medium hover:underline"
               >
                 {participant?.name ?? event.name}
                 {participant?.issue != null && (
@@ -115,9 +115,9 @@ export function LeadUpdate(
               </Link>
             )
 
-            const preview = firstParagraph(lastMessage ?? "")
+            const preview = reason ?? firstParagraph(lastMessage ?? "")
 
-            const said = lastMessage && (
+            const said = (lastMessage || reason) && (
               <TraceCollapsible className="text-xs text-muted-foreground">
                 <div className="flex items-center gap-1">
                   <span className="max-w-3/5 shrink-0 truncate">{link}</span>
@@ -132,9 +132,13 @@ export function LeadUpdate(
                   </TraceCollapsibleTrigger>
                 </div>
                 <TraceCollapsibleContent>
-                  <FileLinks value={null}>
-                    <ThreadMarkdown text={lastMessage} leadText />
-                  </FileLinks>
+                  {lastMessage ? (
+                    <FileLinks value={null}>
+                      <ThreadMarkdown text={lastMessage} leadText />
+                    </FileLinks>
+                  ) : (
+                    <p className="whitespace-pre-wrap">{reason}</p>
+                  )}
                 </TraceCollapsibleContent>
               </TraceCollapsible>
             )
@@ -162,17 +166,10 @@ export function LeadUpdate(
             if (said) return <li key={id}>{said}</li>
 
             return (
-              <li
-                key={id}
-                className={cn(
-                  "text-xs text-muted-foreground",
-                  Predicate.isTagged(event, "ThreadAsked") && "truncate",
-                )}
-              >
+              <li key={id} className="truncate text-xs text-muted-foreground">
                 {link} · {eventText(event)}
                 {Predicate.isTagged(event, "ThreadAsked") &&
                   event.questions.map((q) => " · " + q.question)}
-                {Predicate.isTagged(event, "ThreadFailed") && " · " + event.reason}
               </li>
             )
           }),
