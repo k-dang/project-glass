@@ -238,7 +238,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchTranscript: tracingValues(({ threadId }) => threads.transcript(threadId)),
       LoadEarlierTurns: ({ threadId, before }) => threads.loadEarlierTurns(threadId, before),
       ListLocalCheckouts: () => checkouts.list(),
-      LinkLocalCheckout: ({ path }) => checkouts.link(path),
+      LinkLocalCheckout: ({ path, repository }) => checkouts.link(path, repository),
       SetSetupCommand: ({ repository, command }) => checkouts.setSetupCommand(repository, command),
       GetNewThreadDefaultBranch: ({ place, repository }) =>
         threads.newThreadDefaultBranch(place, repository),

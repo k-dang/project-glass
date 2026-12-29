@@ -7,16 +7,17 @@ import {
   LocalCheckout,
   repositoryKey,
 } from "@glass/contracts"
-import { Option } from "effect"
+import { Effect, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Backend } from "./backend"
+import { TooltipHint } from "@/components/ui/tooltip"
+import { Backend, backendRuntime } from "./backend"
 import { useConnection } from "./connection"
 import { repositoriesAtom, useFollowedRepositories } from "./followedRepositories"
 import { describeSource, problemOf, settledProblem } from "./problems"
-import { savingFn } from "./savedSetting"
+import { noteSaved, readAgain, savingFn } from "./savedSetting"
 import {
   SettingAlert,
   SettingEmpty,
@@ -53,6 +54,18 @@ const setSetupCommandAtom = localCheckoutsAtom.pipe(
     ),
   }),
   Atom.keepAlive,
+)
+
+interface FolderChoice {
+  readonly repository: FollowedRepository
+  readonly path: string
+}
+
+const linkFolderAtom = backendRuntime.fn((choice: FolderChoice, get) =>
+  Backend.use((backend) => backend.LinkLocalCheckout(choice)).pipe(
+    Effect.tap(() => readAgain(get, localCheckoutsAtom)),
+    Effect.tap(() => noteSaved(get)),
+  ),
 )
 
 export function RepositoriesSettings() {
@@ -122,6 +135,8 @@ export function RepositoryList() {
   const retryCheckouts = useAtomRefresh(localCheckoutsAtom)
   const commandProblem = settledProblem(useAtomValue(setSetupCommandAtom))
 
+  const linkProblem = settledProblem(useAtomValue(linkFolderAtom))
+
   const loaded = Option.getOrNull(AsyncResult.value(lists))
   const loadProblem = settledProblem(lists)
   const listed = loaded && listRepositories(...loaded)
@@ -158,6 +173,7 @@ export function RepositoryList() {
         />
       )}
       {commandProblem !== null && <SettingAlert problem={commandProblem} />}
+      {linkProblem !== null && <SettingAlert problem={linkProblem} />}
     </SettingsGroup>
   )
 }
@@ -201,21 +217,60 @@ function RepositoryRow({ repository, followed, checkout }: ListedRepository) {
 
   return (
     <SettingRow
-      wide={checkout !== undefined}
+      wide
       label={name}
       description={
         checkout === undefined ? (
-          "No Local checkout. You link one when you start a Thread."
+          "No Local checkout. Choose its folder to run local Threads in it."
         ) : (
-          <span className="font-mono text-xs break-all">{checkout.path}</span>
+          <CheckoutPath path={checkout.path} />
         )
       }
     >
       {checkout !== undefined && (
         <SetupCommandInput repository={repository} saved={checkout.setupCommand} />
       )}
+      {checkout === undefined && isOnGitHub(repository) && (
+        <ChooseFolderButton repository={repository} />
+      )}
       {isOnGitHub(repository) && <FollowButton repository={repository} followed={followed} />}
     </SettingRow>
+  )
+}
+
+function CheckoutPath({ path }: { path: string }) {
+  const folderStart = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"), 0)
+
+  return (
+    <TooltipHint content={<span className="font-mono break-all">{path}</span>}>
+      <span className="flex w-fit max-w-full font-mono text-xs">
+        <span className="truncate">{path.slice(0, folderStart)}</span>
+        <span className="max-w-full shrink-0 truncate">{path.slice(folderStart)}</span>
+      </span>
+    </TooltipHint>
+  )
+}
+
+function ChooseFolderButton({ repository }: { repository: FollowedRepository }) {
+  const linking = useAtomValue(linkFolderAtom)
+  const link = useAtomSet(linkFolderAtom)
+
+  const choose = async () => {
+    const path = await window.glass.chooseFolder()
+
+    if (path !== null) link({ repository, path })
+  }
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-label={`Choose folder for ${repositoryName(repository)}`}
+      disabled={linking.waiting}
+      onClick={() => void choose()}
+    >
+      Choose folder…
+    </Button>
   )
 }
 
