@@ -87,7 +87,7 @@ export function LeadUpdate(
                   {subjectText(updated)} · {eventText(event)}
                 </li>
               )
-            const report = Predicate.isTagged(event, "ThreadFinished") ? event.report : undefined
+            const { report, lastMessage } = Predicate.isTagged(event, "ThreadFinished") ? event : {}
 
             const participant = participants.get(event.threadId)
 
@@ -107,9 +107,19 @@ export function LeadUpdate(
               </Link>
             )
 
+            const said = lastMessage && (
+              <div className="text-xs text-muted-foreground">
+                {link} · {eventText(event)}
+                <p className="line-clamp-4 text-sm whitespace-pre-wrap text-pretty break-words">
+                  {lastMessage}
+                </p>
+              </div>
+            )
+
             if (report)
               return (
-                <li key={id}>
+                <li key={id} className="flex flex-col gap-2">
+                  {said}
                   {participant === undefined ? (
                     <div className="flex flex-col gap-2 rounded-lg border bg-card p-3">
                       <span className="text-xs text-muted-foreground">
@@ -125,6 +135,8 @@ export function LeadUpdate(
                     !cardsCouldWakeSandbox(participant) && <HighlightCards thread={participant} />}
                 </li>
               )
+
+            if (said) return <li key={id}>{said}</li>
 
             return (
               <li key={id} className="text-xs text-muted-foreground">
@@ -168,7 +180,7 @@ const isMerge = Predicate.or(
 )
 
 const routineEvent = (event: Event) =>
-  (Predicate.isTagged(event, "ThreadFinished") && !event.report) ||
+  (Predicate.isTagged(event, "ThreadFinished") && !event.report && !event.lastMessage) ||
   isMerge(event) ||
   Predicate.isTagged(event, "MergeConflictCleared")
 

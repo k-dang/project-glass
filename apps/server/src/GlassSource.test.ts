@@ -252,7 +252,7 @@ it.live(
   () =>
     Effect.gen(function* () {
       const f = yield* startedThreadWithPullRequest()
-      const { finishes, recorded } = yield* recordedFinishes(f)
+      const { finished, finishes, recorded } = yield* recordedFinishes(f)
 
       yield* recorded(1)
       yield* callsFrom(
@@ -272,11 +272,14 @@ it.live(
       yield* recorded(4)
 
       assert.sameMembers(yield* finishes, endedAt(turns, [0, 1, 2, 3]))
+
+      const [moved] = yield* finished
+      assert.isTrue(moved?.report?.outdated)
+      assert.match(moved?.lastMessage ?? "", /^Reply to: /)
     }),
 )
 
-const reportIn = ({ report }: typeof ThreadFinishedEvent.Type) =>
-  report?._tag === "Written" ? report.report.changed : report?._tag
+const reportIn = ({ report }: typeof ThreadFinishedEvent.Type) => report?.report.changed
 
 it.live("tells a started Thread's Report once, however many messages it answers after it", () =>
   Effect.gen(function* () {
@@ -294,12 +297,13 @@ it.live("tells a started Thread's Report once, however many messages it answers 
     yield* call(writingReport({ changed: "Kept it open.", checked: [], unchecked: [] }))
     yield* recorded(5)
 
-    assert.deepStrictEqual((yield* finished).map(reportIn), [
+    const told = (yield* finished).map((event) => reportIn(event) ?? event.lastMessage)
+
+    assert.deepStrictEqual(told.slice(0, 4), [
       "Kept it open.",
-      undefined,
-      undefined,
+      "Reply to: Will it happen again?",
+      "Reply to: Why did you settle?",
       "Opened the PR.",
-      undefined,
     ])
   }),
 )

@@ -39,10 +39,10 @@ const changes = Layer.effect(
   Effect.map(Changes, (git) =>
     Changes.of({
       ...git,
-      readBranch: (folder, baseRef) => {
+      readBranch: (folder) => {
         const branch = syntheticBranch(folder)
 
-        return branch === undefined ? git.readBranch(folder, baseRef) : Effect.succeed(branch)
+        return branch === undefined ? git.readBranch(folder) : Effect.succeed(branch)
       },
       branch: (folder) => {
         const branch = syntheticBranch(folder)

@@ -137,7 +137,7 @@ import { Subscriptions } from "./Subscriptions"
 import { LocalPlacement } from "./LocalPlacement"
 import { WorktreeSetup } from "./WorktreeSetup"
 import { NewId } from "./NewId"
-import { type FilePart, type PlacedFile, ReviewBrief, ThreadHead } from "./agentHost/protocol"
+import { type FilePart, type PlacedFile, ReviewBrief } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { ToDos } from "./ToDos"
 import { Issues } from "./Issues"
@@ -181,7 +181,9 @@ const sameVisited = Schema.toEquivalence(
   Schema.ReadonlyMap(Schema.String, Schema.Array(Schema.String)),
 )
 
-const sameHeads = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.NullOr(ThreadHead)))
+const sameHeads = Schema.toEquivalence(
+  Schema.ReadonlyMap(Schema.String, Schema.NullOr(Schema.String)),
+)
 
 const decodeMoments = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.DateTimeUtcFromString })),
@@ -542,12 +544,12 @@ export class Threads extends Context.Service<
     ) => Effect.Effect<Option.Option<KeptThread["reason"]>, ThreadNotFound>
     readonly followBranch: (
       threadId: string,
-    ) => Effect.Effect<Option.Option<ThreadHead>, ThreadNotFound | ThreadError>
+    ) => Effect.Effect<Option.Option<string>, ThreadNotFound | ThreadError>
     readonly refreshBranch: (
       threadId: string,
-    ) => Effect.Effect<Option.Option<ThreadHead>, ThreadNotFound | ThreadError>
+    ) => Effect.Effect<Option.Option<string>, ThreadNotFound | ThreadError>
     readonly visitedBranches: () => Stream.Stream<ReadonlyMap<string, ReadonlyArray<string>>>
-    readonly heads: () => Stream.Stream<ReadonlyMap<string, ThreadHead | null>>
+    readonly heads: () => Stream.Stream<ReadonlyMap<string, string | null>>
     readonly whenIdle: (typeof ThreadTurns.Service)["whenIdle"]
   }
 >()("@glass/server/Threads") {
@@ -581,7 +583,7 @@ export class Threads extends Context.Service<
           t.group_name AS groupName, t.branch_naming AS branchNaming,
           t.side_chat_of AS sideChatOf,
           EXISTS (SELECT 1 FROM thread_turn WHERE thread_id = t.id) AS used,
-          l.mark AS leadMark, t.removing, t.head, t.changed,
+          l.mark AS leadMark, t.removing, t.head,
           t.visited_branches AS visited
         FROM thread t LEFT JOIN lead l ON l.thread_id = t.id
         ORDER BY t.created_at DESC
@@ -984,11 +986,11 @@ export class Threads extends Context.Service<
           )
         })
 
-      const saveHead = (threadId: string, head: ThreadHead, visited: ReadonlyArray<string>) =>
+      const saveHead = (threadId: string, head: string, visited: ReadonlyArray<string>) =>
         threadRowsLock.step({
           check: find(threadId),
           save: () =>
-            sql`UPDATE thread SET ${sql.update({ head: head.commit, changed: head.changed ? 1 : 0, visited_branches: JSON.stringify(visited) })} WHERE id = ${threadId}`.pipe(
+            sql`UPDATE thread SET ${sql.update({ head, visited_branches: JSON.stringify(visited) })} WHERE id = ${threadId}`.pipe(
               stored("save the head of a Thread's branch"),
             ),
           apply: (found) => replaceRow({ ...found, head, visited }),
@@ -1006,28 +1008,28 @@ export class Threads extends Context.Service<
         const { checkout } = row.thread
 
         if (row.forReview || checkout === null || row.thread.sideChat !== null)
-          return Option.none<ThreadHead>()
+          return Option.none<string>()
 
         const hosting = hostingOf(row)
         const host = yield* hostOf(hosting, row)
 
-        if (Option.isNone(host)) return Option.none<ThreadHead>()
+        if (Option.isNone(host)) return Option.none<string>()
 
         const baseRef = yield* hosting.baseRef(checkout)
 
         return yield* branchLock.exclusive(
           threadId,
           Effect.gen(function* () {
-            const { branch, visited, ...head } = yield* boundHostCall(
+            const { branch, visited, commit } = yield* boundHostCall(
               host.value.ReadBranch({ folder: row.folder, baseRef }),
             ).pipe(Effect.mapError(asThreadError))
 
             if (branch !== (yield* find(threadId)).thread.branch)
               yield* saveNaming(threadId, (naming) => ({ naming, change: { branch } }))
 
-            yield* saveHead(threadId, head, visited)
+            yield* saveHead(threadId, commit, visited)
 
-            return Option.some(head)
+            return Option.some(commit)
           }),
         )
       })

@@ -412,6 +412,10 @@ export class Transcripts extends Context.Service<
       after: DateTime.Utc,
       until: DateTime.Utc,
     ) => Effect.Effect<boolean, ThreadError>
+    readonly lastMessageOf: (
+      threadId: string,
+      endedAt: DateTime.Utc,
+    ) => Effect.Effect<string | null, ThreadError>
     readonly unfinishedTurns: Effect.Effect<
       ReadonlyArray<{ readonly threadId: string; readonly turnId: string }>,
       ThreadError
@@ -1617,6 +1621,21 @@ export class Transcripts extends Context.Service<
             `.pipe(
               Effect.flatMap(decodeTurnIds),
               Effect.map((turns) => turns.length > 0),
+            ),
+          ),
+        lastMessageOf: (threadId, endedAt) =>
+          stored("read a Turn's last message")(
+            sql`
+              SELECT json_extract(p.part, '$.text') AS message
+              FROM thread_turn t JOIN thread_turn_part p ON p.turn_id = t.id
+              WHERE t.thread_id = ${threadId}
+                AND json_extract(t.ended, '$.at') = ${DateTime.formatIso(endedAt)}
+                AND json_extract(p.part, '$._tag') = 'Text'
+                AND trim(json_extract(p.part, '$.text'), char(9, 10, 13, 32)) <> ''
+              ORDER BY t.rowid DESC, p.position DESC LIMIT 1
+            `.pipe(
+              Effect.flatMap(decodeMessages),
+              Effect.map(([last]) => last?.message ?? null),
             ),
           ),
         unfinishedTurns: stored("read the unfinished Turns")(

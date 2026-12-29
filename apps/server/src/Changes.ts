@@ -156,19 +156,12 @@ const visitedBranches = (reflog: string) =>
     .filter((name) => !DETACHED.test(name))
     .toSorted()
 
-const branchOf = (status: string, committed: boolean): Omit<ThreadBranch, "visited"> => {
-  const lines = status.split("\n")
+const HEADS = "refs/heads/"
 
-  const header = (key: string) =>
-    lines.find((line) => line.startsWith(`# branch.${key} `))?.slice(`# branch.${key} `.length)
+const branchOf = (resolved: string): Omit<ThreadBranch, "visited"> => {
+  const [commit = "", ref = ""] = resolved.split("\n")
 
-  const branch = header("head")
-
-  return {
-    branch: branch === undefined || branch === "(detached)" ? null : branch,
-    commit: header("oid") ?? "",
-    changed: committed || lines.some((line) => line !== "" && !line.startsWith("#")),
-  }
+  return { branch: ref.startsWith(HEADS) ? ref.slice(HEADS.length) : null, commit }
 }
 
 export class Changes extends Context.Service<
@@ -181,10 +174,7 @@ export class Changes extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<ChangedFile>, ChangesFailed>
     readonly uncommitted: (folder: string) => Effect.Effect<boolean, ChangesFailed>
     readonly branch: (folder: string) => Effect.Effect<string | null, ChangesFailed>
-    readonly readBranch: (
-      folder: string,
-      baseRef: string,
-    ) => Effect.Effect<ThreadBranch, ChangesFailed>
+    readonly readBranch: (folder: string) => Effect.Effect<ThreadBranch, ChangesFailed>
     readonly useBranch: (
       folder: string,
       from: string,
@@ -311,31 +301,18 @@ export class Changes extends Context.Service<
               failed,
             ),
         branch: currentBranch,
-        readBranch: (folder, baseRef) =>
+        readBranch: (folder) =>
           Effect.all(
             [
-              git.run(folder, ["--no-optional-locks", "status", "--porcelain=v2", "--branch"]),
-              git
-                .run(folder, [
-                  "diff",
-                  "--name-only",
-                  "--no-renames",
-                  "--merge-base",
-                  baseRef,
-                  "HEAD",
-                ])
-                .pipe(
-                  Effect.map((files) => files !== ""),
-                  Effect.orElseSucceed(() => false),
-                ),
+              git.run(folder, ["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"]),
               git
                 .run(folder, ["log", "--walk-reflogs", "--format=%gs", "HEAD", "--"])
                 .pipe(Effect.map(visitedBranches)),
             ],
             { concurrency: "unbounded" },
           ).pipe(
-            Effect.map(([status, committed, visited]) => ({
-              ...branchOf(status, committed),
+            Effect.map(([resolved, visited]) => ({
+              ...branchOf(resolved),
               visited,
             })),
             failed,

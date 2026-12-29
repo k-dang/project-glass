@@ -47,10 +47,8 @@ const lookedAtAtom = Atom.family((threadId: string) =>
   ).pipe(Atom.keepAlive),
 )
 
-const markOf = (report: ThreadReport) =>
-  Predicate.isTagged(report, "Written")
-    ? `${report.report.writtenAt.epochMilliseconds}${report.outdated ? ":outdated" : ""}`
-    : "no-report"
+const markOf = ({ report, outdated }: ThreadReport) =>
+  `${report.writtenAt.epochMilliseconds}${outdated ? ":outdated" : ""}`
 
 const useLooked = (threadId: string, report: ThreadReport) => {
   const [marks, mark] = useAtom(lookedAtAtom(threadId))
@@ -63,8 +61,7 @@ export interface ThreadResult {
   readonly report: ThreadReport
 }
 
-const writtenAt = ({ report }: ThreadResult) =>
-  Predicate.isTagged(report, "Written") ? report.report.writtenAt.epochMilliseconds : 0
+const writtenAt = ({ report }: ThreadResult) => report.report.writtenAt.epochMilliseconds
 
 const resultsOfAtom = Atom.family((ids: string) =>
   Atom.make((get) =>
@@ -341,12 +338,10 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
             />
             {title}
             <div className="ml-auto flex shrink-0 items-center gap-2">
-              {Predicate.isTagged(report, "Written") && (
-                <span className="text-xs text-muted-foreground">
-                  {report.outdated && <span className="text-modified">Outdated · </span>}
-                  <Age at={report.report.writtenAt} className="" />
-                </span>
-              )}
+              <span className="text-xs text-muted-foreground">
+                {report.outdated && <span className="text-modified">Outdated · </span>}
+                <Age at={report.report.writtenAt} className="" />
+              </span>
               {looked && (
                 <CollapsibleTrigger
                   aria-label="Collapse result"
@@ -363,13 +358,7 @@ export function ResultCard(props: { thread: Thread; report: ThreadReport }) {
               )}
             </div>
           </header>
-          {Predicate.isTagged(report, "Written") ? (
-            <ResultBody report={report.report} />
-          ) : (
-            <p className="text-pretty text-muted-foreground">
-              The agent changed files without writing a Report.
-            </p>
-          )}
+          <ResultBody report={report.report} />
           <FailingChecks threadId={thread.id} />
           <div className="flex flex-wrap items-center gap-1.5">
             <ResultPullRequest threadId={thread.id} />
@@ -432,18 +421,55 @@ function Decide(props: { result: ThreadResult }) {
   )
 }
 
+function ResultSteps(props: { result: ThreadResult }) {
+  const {
+    thread,
+    report: { report, outdated },
+  } = props.result
+
+  const [viewer] = useState(createImageViewer)
+
+  return (
+    <>
+      <Step label={`${thread.name} changed`} look="done">
+        {outdated && (
+          <p className="text-xs text-pretty text-modified">
+            Outdated: written before the branch's latest commits, so these checks may not cover
+            them.
+          </p>
+        )}
+        <p className="text-sm whitespace-pre-wrap text-pretty break-words">{report.changed}</p>
+        <Details report={report} />
+      </Step>
+      {report.checked.length > 0 && (
+        <Step label="Checked" look="done">
+          <CheckedList report={report} viewer={viewer} />
+        </Step>
+      )}
+      <Step
+        label={report.unchecked.length === 0 ? "No gaps" : "Gap"}
+        look={report.unchecked.length === 0 ? "done" : "gap"}
+      >
+        {report.unchecked.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            The agent flagged nothing it didn't check.
+          </p>
+        ) : (
+          <GapList report={report} />
+        )}
+      </Step>
+      <Decide result={props.result} />
+      <ImageViewer controller={viewer} />
+    </>
+  )
+}
+
 export function IssueSteps(props: {
   asked: ReactNode
   threads: ReadonlyArray<Thread>
   working: boolean
 }) {
   const result = useLatestResult(props.threads)
-  const [viewer] = useState(createImageViewer)
-
-  const written =
-    result !== undefined && Predicate.isTagged(result.report, "Written")
-      ? result.report.report
-      : null
 
   return (
     <ol aria-label="Steps" className="flex flex-col gap-4 px-2">
@@ -457,42 +483,8 @@ export function IssueSteps(props: {
           </p>
         </Step>
       ) : (
-        <>
-          <Step label={`${result.thread.name} changed`} look="done">
-            {Predicate.isTagged(result.report, "Written") && result.report.outdated && (
-              <p className="text-xs text-pretty text-modified">
-                Outdated: written before the branch's latest commits, so these checks may not cover
-                them.
-              </p>
-            )}
-            <p className="text-sm whitespace-pre-wrap text-pretty break-words">
-              {written?.changed ?? "The agent changed files without writing a Report."}
-            </p>
-            {written !== null && <Details report={written} />}
-          </Step>
-          {written !== null && written.checked.length > 0 && (
-            <Step label="Checked" look="done">
-              <CheckedList report={written} viewer={viewer} />
-            </Step>
-          )}
-          {written !== null && (
-            <Step
-              label={written.unchecked.length === 0 ? "No gaps" : "Gap"}
-              look={written.unchecked.length === 0 ? "done" : "gap"}
-            >
-              {written.unchecked.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  The agent flagged nothing it didn't check.
-                </p>
-              ) : (
-                <GapList report={written} />
-              )}
-            </Step>
-          )}
-          <Decide result={result} />
-        </>
+        <ResultSteps result={result} />
       )}
-      <ImageViewer controller={viewer} />
     </ol>
   )
 }

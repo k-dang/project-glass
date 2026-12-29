@@ -21,6 +21,7 @@ import { Subscriptions } from "./Subscriptions"
 import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { type EndedUpdate, Transcripts } from "./Transcripts"
+import { withoutLongMiddle } from "./turnActivity"
 import { warn } from "./diagnosticLog"
 
 const failureOf = (ending: TurnEnding) =>
@@ -154,7 +155,7 @@ export const GlassSource = Layer.effectDiscard(
       const last = finishes.at(-1)
       const lastReported = finishes.findLast((finish) => finish.report !== undefined)
       const changed = !sameStanding(report, lastReported?.report ?? null)
-      const reportMoved = changed && Predicate.isTagged(report, "Written")
+      const reportMoved = changed && report !== null
       const wroteReport = reportMoved && !report.outdated
 
       const everyoneTold =
@@ -176,12 +177,21 @@ export const GlassSource = Layer.effectDiscard(
         return null
       }
 
+      const told = everyoneTold ? null : report
+
+      const lastMessage =
+        told === null || told.outdated
+          ? yield* transcripts.lastMessageOf(turn.threadId, turn.endedAt)
+          : null
+
       return {
         subject: turn.threadId,
         once,
-        event: ThreadFinishedEvent.make(
-          report === null || everyoneTold ? turn : { ...turn, report },
-        ),
+        event: ThreadFinishedEvent.make({
+          ...turn,
+          ...(told !== null && { report: told }),
+          ...(lastMessage !== null && { lastMessage: withoutLongMiddle(lastMessage) }),
+        }),
       }
     })
 

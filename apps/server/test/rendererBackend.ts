@@ -288,14 +288,10 @@ export const seedSavedPlaces = (destinations: ReadonlyArray<ResumableDestination
     ),
   )
 
-export const seedThreadHead = (
-  threadId: string,
-  head: { readonly commit: string; readonly changed: boolean },
-) =>
+export const seedThreadHead = (threadId: string, head: string) =>
   Effect.flatMap(
     SqlClient.SqlClient,
-    (sql) =>
-      sql`UPDATE thread SET ${sql.update({ head: head.commit, changed: head.changed ? 1 : 0 })} WHERE id = ${threadId}`,
+    (sql) => sql`UPDATE thread SET head = ${head} WHERE id = ${threadId}`,
   )
 
 const encodeReport = Schema.encodeSync(Schema.fromJsonString(Report))
