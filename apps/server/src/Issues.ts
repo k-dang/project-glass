@@ -2,7 +2,10 @@ import {
   Issue,
   IssueDone,
   IssueInProgress,
+  IssueNeedsYou,
   IssueStanding,
+  planAsked,
+  type PresentedPlan,
   type PullRequestRef,
   readyAt,
   sameReference,
@@ -86,6 +89,11 @@ export class Issues extends Context.Service<
       leadId: string,
       number: number,
       standing: IssueStanding,
+    ) => Effect.Effect<Issue, ThreadError>
+    readonly present: (
+      leadId: string,
+      number: number,
+      presented: Omit<PresentedPlan, "presentedAt">,
     ) => Effect.Effect<Issue, ThreadError>
     readonly answered: (
       leadId: string,
@@ -246,6 +254,36 @@ export class Issues extends Context.Service<
               const found = yield* find(leadId, number)
 
               return issueWith(found, { standing, changedAt: yield* DateTime.now })
+            }),
+            save: persist,
+            apply: publish,
+          })
+        }),
+        present: Effect.fn("Issues.present")(function* (leadId, number, presented) {
+          return yield* issuesLock.step({
+            check: Effect.gen(function* () {
+              const found = yield* find(leadId, number)
+
+              if (Predicate.isTagged(found.standing, "Done"))
+                return yield* new ThreadError({ message: `Issue ${number} is already Done.` })
+
+              if (
+                Predicate.isTagged(found.standing, "NeedsYou") &&
+                planAsked(found.standing)?.threadId !== presented.threadId
+              )
+                return yield* new ThreadError({
+                  message: `Issue ${number} already waits on the user for something else, so it can't ask about this plan too. Tell the Lead in your reply.`,
+                })
+
+              const now = yield* DateTime.now
+
+              return issueWith(found, {
+                standing: IssueNeedsYou.make({
+                  what: presented.plan.answer,
+                  presented: { ...presented, presentedAt: now },
+                }),
+                changedAt: now,
+              })
             }),
             save: persist,
             apply: publish,

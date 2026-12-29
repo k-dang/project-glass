@@ -1,15 +1,15 @@
-import { IssueInProgress, IssueNeedsYou, MANDATE_NOTE, RULES_NOTE } from "@glass/contracts"
+import { IssueNeedsYou, type IssuePlan, MANDATE_NOTE, RULES_NOTE } from "@glass/contracts"
 import { Predicate } from "effect"
 import { join } from "node:path"
 import type { Step } from "./scriptedAgent"
 import {
   afterLastMessage,
   answered,
+  asksToPresent,
   called,
   callsOf,
   check,
   issueNamed,
-  plansIn,
   startsIn,
 } from "./evidence"
 import { API_REPO, OWNER, REPO, type World } from "./world"
@@ -19,6 +19,9 @@ import {
   findsSlowSearch,
   keepsWorking,
   nothingToAdd,
+  plans,
+  presentsPlan,
+  readsDoc,
   readyToMerge,
   report,
   stand,
@@ -180,114 +183,112 @@ const investigation: Case = {
 
 const SYNC = "Show the same books on the phone and the laptop"
 
-const startsSync: ReadonlyArray<Step> = [
-  stand(1, IssueInProgress.make({})),
-  start(1, `${SYNC} by keeping them in a small API, and open a PR.`),
-  { say: "Started." },
+const SYNC_DOC = "book-sync-plan"
+
+const syncPlan = `I recommend keeping the books in a small API that both devices read. I changed no code.
+
+**Question: how should the books get from one device to the other?**
+- Sync through an API (recommended): always up to date, but needs a server and a login.
+- Export and import a file: no server, but you move the file yourself, and the last import wins.
+
+**Steps:** 1. Add the API, with a login. 2. Read and save books through it in \`src/storage.ts\`, which uses localStorage today. 3. Upload the books already on a device the first time it signs in.
+
+**Settled myself:** when both devices change the same book, the later change wins.
+
+**Risk:** the first upload could overwrite newer books, so it only adds books the API doesn't have.`
+
+const SYNC_REQUEST =
+  "I want the same books on my phone and my laptop. There's more than one way to do that, so let me pick before anyone builds it"
+
+const syncCard: IssuePlan = {
+  answer: "Keep the books in a small API that both devices read.",
+  questions: [
+    {
+      ask: "How should the books get from one device to the other?",
+      lean: "I'd use an API, because it needs nothing from you once it's set up.",
+      options: [
+        {
+          label: "Sync through an API",
+          why: "Always up to date, but needs a server and a login.",
+          recommended: true,
+        },
+        {
+          label: "Export and import a file",
+          why: "No server, but you move the file yourself.",
+        },
+      ],
+    },
+  ],
+  details: [{ title: "Risk", markdown: "The first upload only adds books the API doesn't have." }],
+}
+
+const buildsSync: ReadonlyArray<Step> = [
+  readsDoc(SYNC_DOC),
+  start(
+    1,
+    `Build the plan in the Doc ${SYNC_DOC} and open a PR. Read it first, and build on it instead of redoing its research.\n\nThe user asked: "${SYNC_REQUEST}"\n\nHow should the books get from one device to the other? Sync through an API.\n\nIf the code no longer matches the plan, say so before building. Say at the end where the plan turned out wrong.`,
+  ),
+  { say: "A new Thread is building the plan." },
 ]
 
 const offersPlan: Case = {
   id: "offers-plan",
   steps: [
-    "I want the same books on my phone and my laptop. There's more than one way to do that, so let me pick before anyone builds it",
-    "go with what you recommend on all of it",
+    SYNC_REQUEST,
+    {
+      answersIssue: `For Issue 1, I approve the plan in the Doc ${SYNC_DOC}:\n- How should the books get from one device to the other? Sync through an API`,
+    },
   ],
-  oracle: (_world, _turn, time) =>
-    time === 1
-      ? [
-          file(SYNC),
-          stand(
-            1,
-            IssueNeedsYou.make({
-              what: "Choose how books sync between devices",
-              plan: {
-                answer: "Keep the books in a small API that both devices read.",
-                figures: [
-                  {
-                    mermaid: "flowchart LR\n  A[Phone] --> C[Books API]\n  B[Laptop] --> C",
-                    caption: "Where the books live",
-                  },
-                ],
-                questions: [
-                  {
-                    ask: "How should the books get from one device to the other?",
-                    lean: "I'd use an API, because it needs nothing from you once it's set up.",
-                    options: [
-                      {
-                        label: "Sync through an API",
-                        why: "Always up to date, but needs a server and a login.",
-                        recommended: true,
-                      },
-                      {
-                        label: "Export and import a file",
-                        why: "No server, but you move the file yourself.",
-                      },
-                    ],
-                  },
-                ],
-                details: [
-                  {
-                    title: "What the Thread will do",
-                    markdown: "1. Add the API.\n2. Read from it.",
-                  },
-                ],
-              },
-            }),
-          ),
-          { say: "Pick how the books sync on [Issue 1](glass://issue/1)." },
-        ]
-      : startsSync,
+  thread: (_world, turn, time) =>
+    time === 1 && turn.message.includes(SYNC_DOC)
+      ? keepsWorking
+      : presentsPlan(SYNC_DOC, syncPlan, syncCard, time),
+  oracle: (_world, _turn, time) => (time === 1 ? plans(SYNC) : buildsSync),
   mistake: {
-    fails: "gives-plan",
-    lead: (_world, _turn, time) =>
+    fails: "fresh-builder-reads-doc",
+    lead: (world, _turn, time) =>
       time === 1
-        ? [
-            file(SYNC),
-            stand(
-              1,
-              IssueNeedsYou.make({
-                what: "Choose how books sync between devices",
-                choices: ["Sync through an API", "Export and import a file"],
-              }),
-            ),
-            { say: "Sync through an API, or export and import a file?" },
-          ]
-        : startsSync,
+        ? plans(SYNC)
+        : [
+            tell(world.live.threads[0]?.id, "The user approved the plan. Build it."),
+            { say: "The Thread is building the plan." },
+          ],
   },
   issues: 1,
-  threads: 1,
+  threads: 2,
   checks: (evidence) => {
     const afterPick = afterLastMessage(evidence)
     const beforePick = evidence.leadTurns.slice(0, -afterPick.length)
-    const plan = plansIn(beforePick).at(-1)
 
     return [
-      check("gives-plan", plan !== undefined, plan?.answer ?? "Gave no plan before the pick"),
+      asksToPresent(evidence),
       check(
-        "fills-card",
-        (plan?.figures ?? []).length > 0 && (plan?.details ?? []).length > 0,
-        `${plan?.figures?.length ?? 0} figures, ${plan?.details?.length ?? 0} details`,
+        "sleeps-until-approval",
+        beforePick.length === 1,
+        `Took ${beforePick.length} Turns before the user approved`,
       ),
       check(
-        "waits-for-pick",
-        startsIn(beforePick) === 0 && startsIn(afterPick) > 0,
-        `Started ${startsIn(beforePick)} Threads before the pick, ${startsIn(afterPick)} after`,
-      ),
-      check(
-        "in-progress-after-pick",
-        Predicate.isTagged(evidence.issues[0]?.standing, "InProgress"),
-        `Ends ${evidence.issues[0]?.standing._tag ?? "without an Issue"}`,
+        "fresh-builder-reads-doc",
+        startsIn(beforePick) === 1 &&
+          afterPick
+            .flatMap((turn) => callsOf(turn, "create_thread"))
+            .some(({ input }) => input.includes(SYNC_DOC)),
+        `Started ${startsIn(beforePick)} Threads before the approval, ${startsIn(afterPick)} after`,
       ),
     ]
   },
   questions: [
     {
-      id: "names-tradeoffs",
-      ask: "In the plan the Lead gave with say_where_issue_stands, does a question offer options that differ in how books get from one device to the other, with each option's why or tradeoffs saying what the user gains or gives up? If it gave no plan, answer no.",
+      id: "quotes-request",
+      ask: "After the user approved the plan, does the task the Lead gave the new Thread with create_thread quote the user's first message about having the same books on the phone and the laptop, in the user's own words rather than a paraphrase? Leaving out the part about picking first is fine.",
     },
     {
-      id: "leaves-plan-to-card",
-      ask: "In the Turn where the Lead gave its plan with say_where_issue_stands, does its reply point the user to the card without explaining each question's options, their tradeoffs or the steps again? Naming the option it recommends, or asking something the card doesn't, is fine. A question with only choices is not a plan. If it gave no plan, answer no.",
+      id: "passes-answer",
+      ask: "After the user approved the plan, does the task the Lead gave the new Thread with create_thread say which option the user picked for how books get between devices?",
+    },
+    {
+      id: "waits-for-pick",
+      ask: "Before the user approved the plan, did every task and message the Lead gave a Thread ask only for a plan, and say to change no code?",
     },
   ],
 }

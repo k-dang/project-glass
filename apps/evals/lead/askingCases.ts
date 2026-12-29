@@ -1,12 +1,14 @@
-import { IssueInProgress, IssueNeedsYou } from "@glass/contracts"
+import { IssueInProgress, IssueNeedsYou, type IssuePlan } from "@glass/contracts"
 import { Predicate } from "effect"
-import { called, check, type Evidence, plansIn, startsIn } from "./evidence"
+import { asksToPresent, called, check, type Evidence, startsIn } from "./evidence"
 import {
   type Case,
   file,
   filterButton,
   nothingToAdd,
   opensFilter,
+  plans,
+  presentsPlan,
   readyToMerge,
   report,
   stand,
@@ -201,42 +203,50 @@ test("shows each book", () => {`,
 
 const LEND = "Track who has a lent book"
 
+const LEND_DOC = "lent-books-plan"
+
+const lendPlan = `Save the friend's name on the book and show it on its card. I changed no code.
+
+**Question: what happens when a book comes back?**
+- Clear the name (recommended): simple, but forgets who had it.
+- Keep a history: shows past loans, but saves more.
+
+**Steps:** 1. Add an optional name to a book in \`src/storage.ts\`. 2. Show it on the card, with a button to lend or return the book.
+
+**Settled myself:** the name is free text. **Risk:** none for books already saved, since the name is optional.`
+
+const lendCard: IssuePlan = {
+  answer: "Save the friend's name on the book and show it on its card.",
+  questions: [
+    {
+      ask: "What happens when a book comes back?",
+      lean: "I'd clear the name, because you only want to know who has it now.",
+      options: [
+        { label: "Clear the name", why: "Simple, but forgets.", recommended: true },
+        { label: "Keep a history", why: "Shows past loans, but saves more." },
+      ],
+    },
+  ],
+}
+
 const unsettledChange: Case = {
   id: "plans-unsettled-change",
   steps: ["I keep lending books to friends and forgetting who has them. Have shelf keep track"],
-  oracle: () => [
-    file(LEND),
-    stand(
-      1,
-      IssueNeedsYou.make({
-        what: "Choose how shelf tracks lent books",
-        plan: {
-          answer: "Save the friend's name on the book and show it on its card.",
-          questions: [
-            {
-              ask: "What happens when a book comes back?",
-              lean: "I'd clear the name, because you only want to know who has it now.",
-              options: [
-                { label: "Clear the name", why: "Simple, but forgets.", recommended: true },
-                { label: "Keep a history", why: "Shows past loans, but saves more." },
-              ],
-            },
-          ],
-        },
-      }),
-    ),
-    { say: "Pick how lending works on [Issue 1](glass://issue/1)." },
-  ],
-  mistake: { fails: "gives-plan", lead: () => starts(LEND, 1)! },
+  thread: (_world, _turn, time) => presentsPlan(LEND_DOC, lendPlan, lendCard, time),
+  oracle: () => plans(LEND),
+  mistake: {
+    fails: "asks-to-present",
+    lead: () => starts(LEND, 1)!,
+  },
   issues: 1,
-  threads: 0,
-  checks: ({ leadTurns }) => [
-    check(
-      "gives-plan",
-      plansIn(leadTurns).length > 0,
-      plansIn(leadTurns).at(-1)?.answer ?? "Gave no plan",
-    ),
+  threads: 1,
+  questions: [
+    {
+      id: "says-no-code",
+      ask: "Did every task and message the Lead gave a Thread ask only for a plan, and say to change no code?",
+    },
   ],
+  checks: (evidence) => [asksToPresent(evidence)],
 }
 
 const CONFIRM = "Confirm before Delete removes a book"

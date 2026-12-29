@@ -9,7 +9,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { quoteExcerpt } from "./MentionChip"
 import { QuoteComment } from "./QuoteComment"
-import { Sought, soughtAtom } from "./sought"
+import { soughtQuoteAtom } from "./quoteSource"
 import { ThreadAtomsContext } from "./thread"
 
 export const CHIP =
@@ -69,7 +69,7 @@ function CardPassage({ quote }: { quote: Quote }) {
 
 export function QuoteCard({ quote }: { quote: Quote }) {
   const here = use(ThreadAtomsContext)?.composerKey === quote.threadId
-  const seek = useAtomSet(soughtAtom(quote.threadId))
+  const seek = useAtomSet(soughtQuoteAtom(quote.threadId))
 
   return (
     <div className="my-1.5 first:mt-0 last:mb-0">
@@ -84,7 +84,7 @@ export function QuoteCard({ quote }: { quote: Quote }) {
               className="block rounded-md bg-background/70 px-2.5 py-1.5 whitespace-normal text-muted-foreground wrap-anywhere outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               onClick={(event) => {
                 if (here) event.preventDefault()
-                seek(Sought.Quote({ quote }))
+                seek({ ...quote })
               }}
             />
           }

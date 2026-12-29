@@ -29,6 +29,7 @@ import {
   glassCall,
   holding,
   issuesWhere,
+  presentingPlan,
   lastSettled,
   leadWithAThread,
   startedWorkTold,
@@ -579,6 +580,57 @@ it.live.each([
         threadEventsTold(turns).map(([, kind]) => kind),
         "ThreadPullRequestMerged",
       )
+    }),
+)
+
+it.live(
+  "leaves a Lead asleep while the user discusses a plan, unless the Lead asks the planner",
+  () =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, thread } = yield* leadWithAThread()
+      const fromThread = callsFrom(f, thread.id)
+      const { events } = yield* eventsTool(f)
+
+      const finishesOnce = (count: number) =>
+        eventually(
+          events().pipe(
+            Effect.map((found) =>
+              found.flatMap((event) =>
+                Predicate.isTagged(event, "ThreadFinished") && event.threadId === thread.id
+                  ? [event.planOnIssueOf ?? null]
+                  : [],
+              ),
+            ),
+            Effect.filterOrFail(
+              (found) => found.length === count,
+              (found) => `Glass has recorded ${found.length} finishes`,
+            ),
+          ),
+        )
+
+      yield* fromThread(glassCall("save_glass_doc", { name: "french-plan", text: "The plan." }))
+      yield* finishesOnce(2)
+      yield* fromThread(presentingPlan("french-plan"))
+      yield* finishesOnce(3)
+      yield* f.send(thread.id, "Why bonjour?")
+      yield* finishesOnce(4)
+      yield* fromLead(
+        glassCall("send_thread_message", { threadId: thread.id, message: "Does it need a test?" }),
+      )
+
+      assert.sameOrderedMembers(yield* finishesOnce(5), [null, lead.id, lead.id, null, null])
+
+      const heard = (turns: Parameters<typeof threadEventsTold>[0]) =>
+        threadEventsTold(turns).filter(
+          ([id, kind]) => id === thread.id && kind === "ThreadFinished",
+        )
+
+      const turns = yield* f.transcript(
+        lead.id,
+        (all) => heard(all).length >= 3 && all.every(({ ended }) => ended !== null),
+      )
+
+      assert.lengthOf(heard(turns), 3)
     }),
 )
 

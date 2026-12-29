@@ -3,6 +3,7 @@ import {
   emptyTranscript,
   type Highlights,
   isWebAddress,
+  type PlannedIssue,
   shownVisualizationOf,
   type Thread,
   type Turn,
@@ -10,7 +11,14 @@ import {
 import { Link, useMatch, useRouter } from "@tanstack/react-router"
 import { Equal, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { ChartNoAxesColumn, ChevronLeft, ChevronRight, MessageSquareText, X } from "lucide-react"
+import {
+  ChartNoAxesColumn,
+  ChevronLeft,
+  ChevronRight,
+  Map as PlanIcon,
+  MessageSquareText,
+  X,
+} from "lucide-react"
 import { useEffect, useState } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -22,6 +30,8 @@ import { isForArtifactView, useOpenTarget } from "./HighlightCards"
 import { highlightItems, placeOf, useHighlights } from "./HighlightsPane"
 import { artifactKey, type Artifact, artifactViewAtom } from "./artifactView"
 import { KeptView } from "./inBackground"
+import { Plan } from "./Plan"
+import { usePlanOf } from "./plannedIssue"
 import { refusedHeldEscape } from "./refusedHeldEscape"
 import { PaneHeader, SidePanel, SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom, useThreadAtoms } from "./thread"
@@ -66,9 +76,19 @@ const visualizationsAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>)
 )
 
 const entriesOf = (
+  plan: PlannedIssue | undefined,
   highlights: Highlights,
   visualizations: ReadonlyArray<Entry>,
 ): ReadonlyArray<Entry> => [
+  ...(plan === undefined
+    ? []
+    : [
+        {
+          artifact: { kind: "plan" } as const,
+          title: `Plan for Issue ${plan.number}`,
+          note: plan.title,
+        },
+      ]),
   ...highlightItems(highlights)
     .filter(({ target }) => isForArtifactView(target))
     .map(({ target, title, note }) => ({
@@ -82,9 +102,21 @@ const entriesOf = (
 const titleOf = (artifact: Artifact) => {
   if (artifact.kind === "visualization") return artifact.title
 
+  if (artifact.kind === "plan") return "Plan"
+
   const { target } = artifact
 
   return isWebAddress(target) ? placeOf(target).shown : fileName(target)
+}
+
+const artifactIcon = "size-4 shrink-0 text-muted-foreground"
+
+function ArtifactIcon({ artifact }: { artifact: Artifact }) {
+  if (artifact.kind === "plan") return <PlanIcon aria-hidden className={artifactIcon} />
+
+  const Icon = artifact.kind === "visualization" ? ChartNoAxesColumn : placeOf(artifact.target).icon
+
+  return <Icon aria-hidden className={artifactIcon} />
 }
 
 export function ArtifactViewDialog() {
@@ -140,7 +172,12 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
   const openTarget = useOpenTarget(thread)
   const fileLinks = useFileLinks(thread.id, endedTurns, loaded, openTarget)
   const visualizations = useAtomValue(visualizationsAtom(transcript))
-  const listed = entriesOf(useHighlights(thread.id), visualizations)
+
+  const listed = entriesOf(
+    usePlanOf(thread.id, transcript)?.planned,
+    useHighlights(thread.id),
+    visualizations,
+  )
 
   const kept = useKeptArtifacts(artifact)
   const key = artifactKey(artifact)
@@ -155,12 +192,10 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
     if (next !== undefined) show({ threadId: thread.id, artifact: next.artifact })
   }
 
-  const Icon = artifact.kind === "visualization" ? ChartNoAxesColumn : placeOf(artifact.target).icon
-
   return (
     <>
       <header className="flex h-12 shrink-0 items-center gap-3 border-b pr-3 pl-5">
-        <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <ArtifactIcon artifact={artifact} />
         <DialogTitle className="max-w-[50%] shrink-0 truncate text-sm leading-normal">
           {title}
         </DialogTitle>
@@ -242,6 +277,12 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
   )
 }
 
+function PlanOf({ threadId }: { threadId: string }) {
+  const plan = usePlanOf(threadId, useActiveTranscriptAtom(useThreadAtoms()))
+
+  return plan === null ? null : <Plan {...plan} />
+}
+
 function ArtifactContent(props: {
   thread: Thread
   artifact: Artifact
@@ -256,6 +297,8 @@ function ArtifactContent(props: {
         <VisualizationFrame id={artifact.id} title={artifact.title} />
       </div>
     )
+
+  if (artifact.kind === "plan") return <PlanOf threadId={thread.id} />
 
   const { target } = artifact
 

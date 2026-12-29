@@ -4,28 +4,35 @@ import {
   IssueInProgress,
   IssueNeedsYou,
   IssuePlan,
+  PlanPresented,
+  PRESENT_PLAN_TOOL,
   type IssueStanding,
-  type NeedsYouIssue,
-  SteerPart,
+  StandingWorking,
   TextPart,
   Thread,
   ToolCallPart,
   TurnDone,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Effect, Schema, SubscriptionRef } from "effect"
-import { afterEach, expect, it, vi } from "vite-plus/test"
+import { DateTime, Effect, Schema, Stream, SubscriptionRef } from "effect"
+import { expect, it } from "vite-plus/test"
 import { seedIssues, seedThreads, seedTranscript } from "../../test/testBackend"
-import { needsYouIssue, threadFields, turnEvents } from "../../test/thread"
+import { needsYouIssue, standingOf, threadFields, turnEvents } from "../../test/thread"
 import { mount } from "../../test/threadApp"
-
-afterEach(() => vi.unstubAllGlobals())
 
 const lead = new Thread({
   ...threadFields,
   id: "lead-1",
   name: "Server",
   lead: { mark: "compass", color: "violet" },
+})
+
+const planner = new Thread({
+  ...threadFields,
+  id: "planner-1",
+  name: "Plan webhook retries",
+  startedBy: lead.id,
+  issue: 5,
 })
 
 const plan = IssuePlan.make({
@@ -64,10 +71,19 @@ const plan = IssuePlan.make({
       options: [{ label: "Never" }, { label: "After a day", recommended: true }],
     },
   ],
-  details: [{ title: "What the Thread will do", markdown: "1. Add a `webhook_retry` table." }],
+  details: [{ title: "The steps", markdown: "1. Add a `webhook_retry` table." }],
 })
 
-const asked = IssueNeedsYou.make({ what: "Choose how failed webhooks retry", plan })
+const presentedAs = (shown: IssuePlan, minutes: number) =>
+  IssueNeedsYou.make({
+    what: shown.answer,
+    presented: {
+      threadId: planner.id,
+      doc: "webhook-retries",
+      plan: shown,
+      presentedAt: DateTime.add(threadFields.createdAt, { minutes }),
+    },
+  })
 
 const issue = (standing: IssueStanding) =>
   new Issue({
@@ -80,293 +96,191 @@ const issue = (standing: IssueStanding) =>
     changedAt: threadFields.createdAt,
   })
 
-const standCall = ToolCallPart.make({
-  toolCallId: "stand",
-  name: "say_where_issue_stands",
-  inputSummary: "",
-  input: "{}",
-  output: Schema.encodeSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))({
-    issue: issue(asked),
-  }),
-  status: "done",
-  parentToolCallId: null,
-})
+const encodePresented = Schema.encodeSync(Schema.fromJsonString(PlanPresented))
 
-const transcript = turnEvents({
-  id: "turn-1",
-  message: "Make failed webhooks retry.",
-  context: null,
-  sentAt: threadFields.createdAt,
-  ended: { at: DateTime.add(threadFields.createdAt, { minutes: 1 }), ending: TurnDone.make({}) },
-  parts: [standCall, TextPart.make({ text: "Here's the plan." })],
-})
-
-const answering = (messages: string[]) => ({
-  seed: Effect.all([
-    seedThreads([lead]),
-    seedIssues([issue(asked)]),
-    seedTranscript(lead.id, transcript),
-  ]),
-  handlers: {
-    AnswerIssue: ({ leadId, message }: { leadId: string; message: string }) =>
-      Effect.sync(() => {
-        messages.push(`${leadId} ${message}`)
-      }),
-  },
-})
-
-it("answers a plan's questions together, with the user's words and the default they skipped", async () => {
-  const messages: string[] = []
-  const { user } = mount(answering(messages), `/threads/${lead.id}`)
-
-  const card = within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
-  expect(card.getByText(asked.what)).toBeTruthy()
-  expect(card.getByText(plan.answer)).toBeTruthy()
-  expect(card.getByText("What happens to a failed webhook")).toBeTruthy()
-  expect(card.getByText("retries are saved")).toBeTruthy()
-
-  const retry = within(card.getByRole("radiogroup", { name: /How should a failed webhook retry/ }))
-  const [first, second] = retry.getAllByRole("radio")
-  expect(first).toBe(retry.getByRole("radio", { name: /Retry from a queue.*Recommended/ }))
-  expect(second).toBe(retry.getByRole("radio", { name: /Retry inline.*As it is today/ }))
-  expect(retry.queryByRole("radio", { checked: true })).toBeNull()
-
-  await user.click(card.getByRole("button", { name: "What the Thread will do" }))
-  expect(await card.findByText("webhook_retry")).toBeTruthy()
-
-  expect(await card.findByRole("button", { name: "Send answers" })).toHaveProperty("disabled", true)
-  expect(card.getByText("Question 1 needs your pick")).toBeTruthy()
-
-  await user.type(card.getByRole("textbox", { name: "Anything to add?" }), "Cap it at five")
-  await user.click(card.getByText("Retry inline"))
-  expect(card.getByText("1 of 2 picked · 1 default")).toBeTruthy()
-
-  await user.click(card.getByRole("button", { name: "Send answers" }))
-  await waitFor(() =>
-    expect(messages).toEqual([
-      [
-        "lead-1 For Issue 5:",
-        "- How should a failed webhook retry? Retry inline",
-        "- When should it give up? After a day (your default)",
-        "",
-        "Cap it at five",
-      ].join("\n"),
-    ]),
-  )
-  await waitFor(() => expect(card.queryByRole("radio", { checked: true })).toBeNull())
-})
-
-it("keeps a detail open when the plan becomes answerable", async () => {
-  const needsYou = Effect.runSync(SubscriptionRef.make<ReadonlyArray<NeedsYouIssue>>([]))
-  const { seed } = answering([])
-
-  const { user } = mount(
-    { seed, handlers: { WatchNeedsYou: () => SubscriptionRef.changes(needsYou) } },
-    `/threads/${lead.id}`,
-  )
-
-  const card = within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
-  await user.click(card.getByRole("button", { name: "What the Thread will do" }))
-  await card.findByText("webhook_retry")
-  expect(card.queryByRole("button", { name: "Send answers" })).toBeNull()
-
-  Effect.runSync(SubscriptionRef.set(needsYou, [needsYouIssue(lead, issue(asked), asked)]))
-  await card.findByRole("button", { name: "Send answers" })
-  expect(card.getByText("webhook_retry")).toBeTruthy()
-})
-
-it("sends the user from Needs you to the plan's card, the one place to answer it", async () => {
-  const { user } = mount(answering([]), `/threads/${lead.id}`)
-
-  const card = await screen.findByRole("article", { name: "Plan for Issue 5" })
-  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
-  expect(dock.getByText(asked.what)).toBeTruthy()
-  expect(dock.queryByRole("textbox")).toBeNull()
-  expect(dock.queryByRole("radio")).toBeNull()
-
-  await user.click(dock.getByRole("button", { name: "Go to plan" }))
-  await waitFor(() => expect(document.activeElement).toBe(card))
-})
-
-it("loads earlier Turns until it reaches the plan the user goes to", async () => {
-  vi.stubGlobal("IntersectionObserver", undefined)
-
-  const later = Array.from({ length: 25 }, (_, index) => {
-    const sentAt = DateTime.add(threadFields.createdAt, { minutes: 2 + index })
-
-    return turnEvents({
-      id: `later-${index}`,
-      message: `Question ${index}`,
-      context: null,
-      sentAt,
-      ended: { at: sentAt, ending: TurnDone.make({}) },
-      parts: [TextPart.make({ text: "Answer." })],
-    })
-  }).flat()
-
-  const { user } = mount(
-    {
-      seed: Effect.all([
-        seedThreads([lead]),
-        seedIssues([issue(asked)]),
-        seedTranscript(lead.id, [...transcript, ...later]),
-      ]),
-    },
-    `/threads/${lead.id}`,
-  )
-
-  const goToPlan = await screen.findByRole("button", { name: "Go to plan" })
-  await screen.findByRole("button", { name: "Show earlier Turns" })
-  expect(screen.queryByRole("article", { name: "Plan for Issue 5" })).toBeNull()
-
-  await user.click(goToPlan)
-  const card = await screen.findByRole("article", { name: "Plan for Issue 5" })
-  await waitFor(() => expect(document.activeElement).toBe(card))
-})
-
-it("replies to a plan in words before the user has picked what it needs", async () => {
-  const messages: string[] = []
-  const { user } = mount(answering(messages), `/threads/${lead.id}`)
-
-  const card = within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
-  await card.findByRole("textbox")
-  await user.click(card.getByRole("radio", { name: /Never/ }))
-  await user.type(card.getByRole("textbox", { name: "Anything to add?" }), "What about a cron?")
-  await user.click(card.getByRole("button", { name: "Just reply" }))
-
-  await waitFor(() =>
-    expect(messages).toEqual([
-      "lead-1 For Issue 5:\n- When should it give up? Never\n\nWhat about a cron?",
-    ]),
-  )
-})
-
-it("shows what the user answered on a plan whose Issue moved on", async () => {
-  const reply = turnEvents({
-    id: "turn-2",
-    message: [
-      "For Issue 5:",
-      "- How should a failed webhook retry? Retry inline",
-      "- When should it give up? After a day (your default)",
-      "",
-      "Cap it at five",
-    ].join("\n"),
+const presenting = (standing: IssueStanding, minutes: number) =>
+  turnEvents({
+    id: `turn-${minutes}`,
+    message: "Plan webhook retries.",
     context: null,
-    sentAt: DateTime.add(threadFields.createdAt, { minutes: 2 }),
-    ended: { at: DateTime.add(threadFields.createdAt, { minutes: 3 }), ending: TurnDone.make({}) },
-    parts: [],
-  })
-
-  const { user } = mount(
-    {
-      seed: Effect.all([
-        seedThreads([lead]),
-        seedIssues([issue(IssueInProgress.make({}))]),
-        seedTranscript(lead.id, [...transcript, ...reply]),
-      ]),
+    sentAt: DateTime.add(threadFields.createdAt, { minutes }),
+    ended: {
+      at: DateTime.add(threadFields.createdAt, { minutes: minutes + 1 }),
+      ending: TurnDone.make({}),
     },
-    `/threads/${lead.id}`,
-  )
-
-  expect(await screen.findByText("You answered")).toBeTruthy()
-  expect(screen.getByText("Retry inline, After a day")).toBeTruthy()
-  await user.click(screen.getByRole("button", { name: "Show plan" }))
-
-  const card = within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
-  expect(card.getByRole("radio", { name: /Retry inline/, checked: true })).toBeTruthy()
-  expect(card.getByText("Cap it at five")).toBeTruthy()
-  await user.click(card.getByRole("radio", { name: /Retry from a queue/ }))
-  expect(card.getByRole("radio", { name: /Retry inline/, checked: true })).toBeTruthy()
-})
-
-it("shows an answer the user steered into the Turn that asked", async () => {
-  mount(
-    {
-      seed: Effect.all([
-        seedThreads([lead]),
-        seedIssues([issue(IssueInProgress.make({}))]),
-        seedTranscript(
-          lead.id,
-          turnEvents({
-            id: "turn-1",
-            message: "Make failed webhooks retry.",
-            context: null,
-            sentAt: threadFields.createdAt,
-            ended: { at: threadFields.createdAt, ending: TurnDone.make({}) },
-            parts: [
-              standCall,
-              SteerPart.make({
-                message:
-                  "For Issue 5:\n- How should a failed webhook retry? Retry inline\n- When should it give up? Never",
-                images: [],
-                context: null,
-              }),
-            ],
-          }),
-        ),
-      ]),
-    },
-    `/threads/${lead.id}`,
-  )
-
-  expect(await screen.findByText("Retry inline, Never")).toBeTruthy()
-})
-
-it("folds a plan once its Issue moved on, and unfolds it on request", async () => {
-  const { user } = mount(
-    {
-      seed: Effect.all([
-        seedThreads([lead]),
-        seedIssues([issue(IssueInProgress.make({}))]),
-        seedTranscript(lead.id, transcript),
-      ]),
-    },
-    `/threads/${lead.id}`,
-  )
-
-  await user.click(await screen.findByRole("button", { name: "Show plan" }))
-
-  const card = within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
-  expect(card.getByText(plan.answer)).toBeTruthy()
-  expect(card.getByText("No longer asking")).toBeTruthy()
-  expect(card.queryByRole("textbox")).toBeNull()
-
-  await user.click(card.getByRole("button", { name: "Fold" }))
-  await waitFor(() =>
-    expect(screen.queryByRole("article", { name: "Plan for Issue 5" })).toBeNull(),
-  )
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show plan" }))
-})
-
-it("keeps only the latest card asking when the Lead asks again with the same plan", async () => {
-  const again = turnEvents({
-    id: "turn-2",
-    message: "Ask me again.",
-    context: null,
-    sentAt: DateTime.add(threadFields.createdAt, { minutes: 2 }),
-    ended: { at: DateTime.add(threadFields.createdAt, { minutes: 3 }), ending: TurnDone.make({}) },
     parts: [
       ToolCallPart.make({
-        ...standCall,
-        toolCallId: "stand-again",
+        toolCallId: `present-${minutes}`,
+        name: PRESENT_PLAN_TOOL,
+        inputSummary: "",
+        input: "{}",
+        output: encodePresented({ issue: issue(standing) }),
+        status: "done",
+        parentToolCallId: null,
       }),
+      TextPart.make({ text: "The plan is ready." }),
     ],
   })
 
-  mount(
+const asked = presentedAs(plan, 0)
+
+const seeded = (standing: IssueStanding, turns = presenting(asked, 0)) =>
+  Effect.all([
+    seedThreads([lead, planner]),
+    seedIssues([issue(standing)]),
+    seedTranscript(planner.id, turns),
+  ])
+
+const planView = async () =>
+  within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
+
+const openFromNeedsYou = async (user: ReturnType<typeof mount>["user"]) => {
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  expect(dock.queryByRole("textbox")).toBeNull()
+  await user.click(await dock.findByRole("button", { name: "Open plan" }))
+
+  return planView()
+}
+
+it("shows a plan beside the chat of the Thread that wrote it, and sends its approval to the Lead", async () => {
+  const messages: Array<string> = []
+  const chatted: Array<string> = []
+
+  const { user } = mount(
     {
-      seed: Effect.all([
-        seedThreads([lead]),
-        seedIssues([issue(asked)]),
-        seedTranscript(lead.id, [...transcript, ...again]),
-      ]),
+      seed: seeded(asked),
+      handlers: {
+        AnswerIssue: ({ leadId, message }) =>
+          Effect.sync(() => void messages.push(`${leadId} ${message}`)),
+        SendMessage: ({ threadId, message }) =>
+          Effect.sync(() => void chatted.push(`${threadId} ${message}`)),
+      },
     },
     `/threads/${lead.id}`,
   )
 
-  await screen.findByRole("article", { name: "Plan for Issue 5" })
-  expect(screen.getAllByRole("article", { name: "Plan for Issue 5" })).toHaveLength(1)
-  expect(screen.getByRole("button", { name: "Show plan" })).toBeTruthy()
+  const view = await openFromNeedsYou(user)
+  expect(view.getByText(plan.answer)).toBeTruthy()
+  expect(view.getByText("What happens to a failed webhook")).toBeTruthy()
+
+  const retry = within(view.getByRole("radiogroup", { name: /How should a failed webhook retry/ }))
+  const [first, second] = retry.getAllByRole("radio")
+  expect(first).toBe(retry.getByRole("radio", { name: /Retry from a queue.*Recommended/ }))
+  expect(second).toBe(retry.getByRole("radio", { name: /Retry inline.*As it is today/ }))
+
+  await user.click(view.getByRole("button", { name: "The steps" }))
+  expect(await view.findByText("webhook_retry")).toBeTruthy()
+
+  const dialog = within(screen.getByRole("dialog"))
+  await user.type(dialog.getByRole("textbox", { name: "Message" }), "Why a queue?{Enter}")
+  await waitFor(() => expect(chatted).toEqual(["planner-1 Why a queue?"]))
+  expect(messages).toEqual([])
+})
+
+it("approves once the questions that need a pick have one, and closes", async () => {
+  const messages: Array<string> = []
+
+  const { user } = mount(
+    {
+      seed: seeded(asked),
+      handlers: {
+        AnswerIssue: ({ leadId, message }) =>
+          Effect.sync(() => void messages.push(`${leadId} ${message}`)),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const view = await openFromNeedsYou(user)
+  expect(view.getByText("Question 1 needs your pick")).toBeTruthy()
+  const approve = view.getByRole("button", { name: "Approve and build" })
+  expect(approve).toHaveProperty("disabled", true)
+
+  await user.click(view.getByText("Retry inline"))
+  expect(view.getByText("1 of 2 picked · 1 default")).toBeTruthy()
+  await user.click(approve)
+
+  await waitFor(() =>
+    expect(messages).toEqual([
+      [
+        "lead-1 For Issue 5, I approve the plan in the Doc webhook-retries:",
+        "- How should a failed webhook retry? Retry inline",
+        "- When should it give up? After a day (the plan's default)",
+      ].join("\n"),
+    ]),
+  )
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+})
+
+it("marks what a revision changed and asks those questions again", async () => {
+  const [retry, giveUp] = plan.questions
+
+  const revised = IssuePlan.make({
+    ...plan,
+    questions: [
+      retry!,
+      {
+        ...giveUp!,
+        options: [{ label: "Never", recommended: true }, { label: "After a day" }],
+      },
+    ],
+  })
+
+  const revision = presentedAs(revised, 2)
+  const reasons = Effect.runSync(SubscriptionRef.make(asked))
+
+  const { user } = mount(
+    {
+      seed: seeded(asked, [...presenting(asked, 0), ...presenting(revision, 2)]),
+      handlers: {
+        WatchNeedsYou: () =>
+          SubscriptionRef.changes(reasons).pipe(
+            Stream.map((reason) => [needsYouIssue(lead, issue(reason), reason)]),
+          ),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const view = await openFromNeedsYou(user)
+  expect(view.queryByText("Changed")).toBeNull()
+  await user.click(view.getByText("Retry inline"))
+  await user.click(view.getByText("After a day"))
+
+  Effect.runSync(SubscriptionRef.set(reasons, revision))
+
+  expect(await view.findByText("Changed")).toBeTruthy()
+  expect(view.getByText(/^Revised/)).toBeTruthy()
+  expect(view.getByRole("radio", { name: /Retry inline/, checked: true })).toBeTruthy()
+  expect(view.getAllByRole("radio", { checked: true })).toHaveLength(1)
+})
+
+it("waits with approval while the Thread is still working on the plan", async () => {
+  const { user } = mount(
+    {
+      seed: seeded(asked),
+      handlers: {
+        WatchThreadStandings: () => Stream.make([standingOf(planner, StandingWorking.make({}))]),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const view = await openFromNeedsYou(user)
+  await user.click(view.getByText("Retry inline"))
+  expect(await view.findByText("The Thread is still working on it")).toBeTruthy()
+  expect(view.getByRole("button", { name: "Approve and build" })).toHaveProperty("disabled", true)
+})
+
+it("opens an answered plan again from the chat of the Thread that wrote it", async () => {
+  const { user } = mount({ seed: seeded(IssueInProgress.make({})) }, `/threads/${planner.id}`)
+
+  await user.click(await screen.findByRole("button", { name: "Open plan" }))
+
+  const view = await planView()
+  expect(view.getByText(plan.answer)).toBeTruthy()
+  expect(view.getByText("No longer asking")).toBeTruthy()
+  expect(view.queryByRole("button", { name: "Approve and build" })).toBeNull()
 })
 
 it("refuses a plan whose questions are inconsistent or all skippable", () => {

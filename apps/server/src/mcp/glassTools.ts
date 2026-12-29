@@ -153,6 +153,7 @@ const LeadIssue = Schema.Struct({
   }),
   plan: Schema.optionalKey(
     Schema.Struct({
+      doc: Schema.String,
       answer: Schema.String,
       questions: Schema.Array(
         Schema.Struct({ ask: Schema.String, options: Schema.Array(Schema.String) }),
@@ -160,7 +161,7 @@ const LeadIssue = Schema.Struct({
     }),
   ).annotate({
     description:
-      "The plan waiting for the user's choice: the one the Lead recommends, and each question it asks with its options' labels.",
+      "The plan waiting for the user's approval, presented by a Thread on the Issue: the Doc that holds it whole, what it recommends, and each question it asks with its options' labels.",
   }),
   readyPullRequest: Schema.optionalKey(PullRequestRef).annotate({
     description:
@@ -198,14 +199,15 @@ const leadIssueOf = (
       ready !== undefined && readyAt(standing, ready.pullRequest, openHead(ready.pullRequest))
         ? { ...fields, readyPullRequest: ready.pullRequest }
         : fields,
-    NeedsYou: ({ what, choices, plan }) => ({
+    NeedsYou: ({ what, choices, presented }) => ({
       ...fields,
       needsYou: what,
       ...(choices !== undefined && { choices }),
-      ...(plan !== undefined && {
+      ...(presented !== undefined && {
         plan: {
-          answer: plan.answer,
-          questions: plan.questions.map(({ ask, options }) => ({
+          doc: presented.doc,
+          answer: presented.plan.answer,
+          questions: presented.plan.questions.map(({ ask, options }) => ({
             ask,
             options: options.map(({ label }) => label),
           })),

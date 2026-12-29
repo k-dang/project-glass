@@ -1,54 +1,27 @@
-import { useAtomValue } from "@effect/atom-react"
-import {
-  Issue,
-  type IssuePlan,
-  IssueStanding,
-  type PlanDetail,
-  type PlanFigure,
-  type ToolCallPart,
-} from "@glass/contracts"
-import { Equal, Option, Predicate, Schema } from "effect"
-import { ChevronRight, CircleCheck, Map as PlanIcon } from "lucide-react"
-import { AsyncResult, Atom } from "effect/reactivity"
-import { use, useState } from "react"
-import { useHoldScrollPosition } from "@/components/message-scroller"
-import { Button } from "@/components/ui/button"
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
+import type { PlanDetail, PlanFigure } from "@glass/contracts"
+import { Exit } from "effect"
+import { Atom } from "effect/reactivity"
+import { ChevronRight } from "lucide-react"
+import { useState } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { IssueLinks } from "./glassLinks"
-import { leadRequestsAtom } from "./leadRequests"
+import { ConfirmationAction } from "@/components/ui/confirmation"
+import { Age } from "./age"
+import { artifactViewAtom } from "./artifactView"
+import { answerIssueFn } from "./issueReply"
 import { MermaidDiagram } from "./MermaidDiagram"
-import { type PlanAnswer, planAsked, readPlanAnswer } from "./planAnswer"
-import { PlanPicker, PlanQuestions, PlanSend } from "./PlanQuestions"
-import { leadIssuesAtom, transcriptAtom } from "./threadsArea"
+import { planApproval, questionKey, revisedQuestions, unanswered } from "./planAnswer"
+import type { usePlanOf } from "./plannedIssue"
+import { PlanQuestions, progress } from "./PlanQuestions"
+import { problemText, settledProblem } from "./problems"
+import { isBusy, standingsAtom } from "./standing"
 import { ThreadMarkdown } from "./TurnParts"
 
-export const SAY_WHERE_ISSUE_STANDS_TOOL = "say_where_issue_stands"
+const picksAtom = Atom.family((_threadId: string) =>
+  Atom.make<Readonly<Record<string, string>>>({}).pipe(Atom.keepAlive),
+)
 
-const StoodIssue = Schema.fromJsonString(Schema.Struct({ issue: Issue }))
-
-const decodeStood = Schema.decodeUnknownOption(StoodIssue)
-
-export interface PlannedIssue {
-  readonly issue: Issue
-  readonly what: string
-  readonly plan: IssuePlan
-}
-
-export const plannedIssueOf = (call: typeof ToolCallPart.Type): PlannedIssue | null => {
-  if (call.name !== SAY_WHERE_ISSUE_STANDS_TOOL || call.status !== "done" || call.output === null)
-    return null
-
-  return Option.match(decodeStood(call.output), {
-    onNone: () => null,
-    onSome: ({ issue }) => {
-      const { standing } = issue
-
-      return Predicate.isTagged(standing, "NeedsYou") && standing.plan !== undefined
-        ? { issue, what: standing.what, plan: standing.plan }
-        : null
-    },
-  })
-}
+const approveAtom = Atom.family((_threadId: string) => answerIssueFn().pipe(Atom.keepAlive))
 
 function Figure({ figure }: { figure: PlanFigure }) {
   const [invalid, setInvalid] = useState(false)
@@ -72,12 +45,10 @@ function Figure({ figure }: { figure: PlanFigure }) {
 }
 
 function PlanDetails({ details }: { details: ReadonlyArray<PlanDetail> }) {
-  const holdScrollPosition = useHoldScrollPosition()
-
   return (
     <div className="flex flex-col">
       {details.map((detail) => (
-        <Collapsible key={detail.title} onOpenChange={holdScrollPosition}>
+        <Collapsible key={detail.title}>
           <CollapsibleTrigger className="group flex w-full items-center gap-1.5 py-1 text-left text-sm font-medium">
             <ChevronRight
               aria-hidden
@@ -96,179 +67,81 @@ function PlanDetails({ details }: { details: ReadonlyArray<PlanDetail> }) {
   )
 }
 
-const sameStanding = (one: Issue, other: Issue) =>
-  JSON.stringify(Schema.encodeSync(IssueStanding)(one.standing)) ===
-  JSON.stringify(Schema.encodeSync(IssueStanding)(other.standing))
+export function Plan(props: NonNullable<ReturnType<typeof usePlanOf>>) {
+  const { planned, earlier, asking } = props
+  const { threadId, doc, plan, presentedAt } = planned.presented
+  const [picked, setPicked] = useAtom(picksAtom(threadId))
+  const approving = useAtomValue(approveAtom(threadId))
+  const approve = useAtomSet(approveAtom(threadId), { mode: "promiseExit" })
+  const show = useAtomSet(artifactViewAtom)
+  const busy = isBusy(useAtomValue(standingsAtom)(threadId))
+  const problem = settledProblem(approving)
 
-interface PlanCall {
-  readonly toolCallId: string
-  readonly answer: PlanAnswer | null
-}
+  const picks = plan.questions.map((question) => picked[questionKey(question)])
 
-const planCallsAtom = Atom.family((key: string) =>
-  Atom.make((get): ReadonlyArray<PlanCall> => {
-    const [leadId = "", number = ""] = key.split("#")
-    const transcript = AsyncResult.value(get(transcriptAtom(leadId)))
+  const send = async () => {
+    if (asking === null) return
 
-    if (Option.isNone(transcript)) return []
+    const exit = await approve({ issue: asking, message: planApproval(planned, picks) })
 
-    const calls: Array<{ toolCallId: string; plan: IssuePlan; answer: PlanAnswer | null }> = []
-
-    const hear = (message: string) => {
-      const latest = calls.at(-1)
-
-      if (latest) latest.answer ??= readPlanAnswer(Number(number), latest.plan, message)
-    }
-
-    for (const turn of transcript.value.turns) {
-      hear(turn.message)
-
-      for (const part of turn.parts) {
-        if (Predicate.isTagged(part, "Steer")) hear(part.message)
-
-        if (!Predicate.isTagged(part, "ToolCall")) continue
-
-        const planned = plannedIssueOf(part)
-
-        if (planned !== null && String(planned.issue.number) === number)
-          calls.push({ toolCallId: part.toolCallId, plan: planned.plan, answer: null })
-      }
-    }
-
-    return calls.map(({ toolCallId, answer }) => ({ toolCallId, answer }))
-  }).pipe(Atom.withEquality(Equal.equals)),
-)
-
-const statusOf = (live: boolean, revised: boolean, answer: PlanAnswer | null) => {
-  if (live) return "Needs your call"
-
-  if (revised) return "Revised"
-
-  if (answer === null) return "No longer asking"
-
-  return answer.picks.some((pick) => pick !== undefined) ? "You answered" : "You replied"
-}
-
-export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string }) {
-  const { issue: asked, what, plan } = props.planned
-  const { leadId, number } = asked
-  const current = useAtomValue(leadIssuesAtom(leadId)).find((one) => one.number === number)
-  const calls = useAtomValue(planCallsAtom(`${leadId}#${number}`))
-  const latest = calls.at(-1)?.toolCallId ?? null
-  const answer = calls.find((call) => call.toolCallId === props.toolCallId)?.answer ?? null
-  const picks = answer?.picks ?? []
-  const { issues } = useAtomValue(leadRequestsAtom(leadId))
-  const listed = issues.find(({ issue }) => issue.number === number)
-  const openIssue = use(IssueLinks)
-  const [unfolded, setUnfolded] = useState(false)
-
-  const live =
-    current !== undefined &&
-    sameStanding(current, asked) &&
-    (latest === null || latest === props.toolCallId)
-
-  const title = current?.title ?? asked.title
-
-  const heading = (
-    <span className="flex min-w-0 items-center gap-1 truncate">
-      <span className="shrink-0 font-medium">Plan</span>
-      <span className="text-muted-foreground">·</span>
-      {openIssue === null ? (
-        <span className="text-muted-foreground">Issue {number}</span>
-      ) : (
-        <Button
-          variant="link"
-          size="xs"
-          className="h-auto shrink-0 px-0 text-sm font-normal text-muted-foreground"
-          onClick={() => openIssue(number)}
-        >
-          Issue {number}
-        </Button>
-      )}
-      <span className="text-muted-foreground">·</span>
-      <span className="min-w-0 truncate text-muted-foreground">{title}</span>
-    </span>
-  )
-
-  const revised = !live && current !== undefined && planAsked(current.standing) !== null
-
-  const status = statusOf(live, revised, answer)
-  const picked = picks.filter((pick) => pick !== undefined).join(", ")
-
-  const open = live || unfolded
-
-  const answerable = (live && listed?.issue) || null
+    if (Exit.isSuccess(exit)) show(null)
+  }
 
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={setUnfolded}
-      className="grid grid-cols-1 *:col-start-1 *:row-start-1"
+    <article
+      aria-label={`Plan for Issue ${planned.number}`}
+      className="flex h-full min-h-0 flex-col text-sm"
     >
-      <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-200 ease-out data-starting-style:h-6 data-starting-style:opacity-0 data-ending-style:h-6 data-ending-style:opacity-0 motion-reduce:transition-opacity">
-        <article
-          aria-label={`Plan for Issue ${number}`}
-          data-live-plan={live ? number : undefined}
-          tabIndex={live ? -1 : undefined}
-          className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm outline-none focus-visible:border-ring"
-        >
-          <header className="flex items-center gap-2">
-            <PlanIcon aria-hidden className="size-4 shrink-0 text-info" />
-            {heading}
-            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{status}</span>
-          </header>
-          <div className="flex flex-col gap-0.5">
-            <p className="text-xs text-pretty text-muted-foreground">{what}</p>
-            <p className="text-base leading-snug font-medium text-pretty">{plan.answer}</p>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
+          <div className="flex flex-col gap-1">
+            <p className="text-xs text-muted-foreground">
+              {earlier === undefined ? "Presented " : "Revised "}
+              <Age at={presentedAt} className="tabular-nums" />
+              {` · Saved whole in the Doc ${doc}`}
+            </p>
+            <p className="text-lg leading-snug font-medium text-pretty">{plan.answer}</p>
           </div>
-          {plan.figures?.map((figure, index) => (
-            <Figure key={index} figure={figure} />
+          {plan.figures?.map((figure) => (
+            <Figure key={figure.mermaid} figure={figure} />
           ))}
-          {answerable === null ? (
-            <PlanQuestions plan={plan} picks={picks} onPick={null} />
-          ) : (
-            <PlanPicker issue={answerable} plan={plan} />
-          )}
+          <PlanQuestions
+            plan={plan}
+            revised={revisedQuestions(plan, earlier?.presented.plan)}
+            picks={picks}
+            onPick={
+              asking === null || approving.waiting
+                ? null
+                : (question, label) => setPicked({ ...picked, [questionKey(question)]: label })
+            }
+          />
           {plan.details !== undefined && plan.details.length > 0 && (
             <PlanDetails details={plan.details} />
           )}
-          {answerable !== null && <PlanSend issue={answerable} plan={plan} />}
-          {!live && (
-            <>
-              {answer !== null && answer.added !== "" && (
-                <p className="whitespace-pre-wrap">
-                  <span className="text-muted-foreground">You added: </span>
-                  {answer.added}
-                </p>
-              )}
-              <div className="flex flex-wrap gap-1.5">
-                <CollapsibleTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="aria-expanded:bg-transparent aria-expanded:hover:bg-muted"
-                    />
-                  }
-                >
-                  Fold
-                </CollapsibleTrigger>
-              </div>
-            </>
-          )}
-        </article>
-      </CollapsibleContent>
-      {!open && (
-        <div className="flex h-6 items-center gap-1.5 text-xs text-muted-foreground transition-opacity delay-75 duration-150 ease-out starting:opacity-0">
-          <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
-          <span className="shrink-0">{status}</span>
-          {heading}
-          {picked !== "" && <span className="min-w-0 truncate text-foreground">{picked}</span>}
-          <CollapsibleTrigger render={<Button variant="link" size="xs" className="px-0" />}>
-            Show plan
-          </CollapsibleTrigger>
         </div>
-      )}
-    </Collapsible>
+      </div>
+      <footer className="flex shrink-0 flex-col items-end gap-2 border-t px-6 py-3">
+        {asking === null ? (
+          <p className="text-xs text-muted-foreground">No longer asking</p>
+        ) : (
+          <div className="flex items-center gap-3">
+            <span aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
+              {busy ? "The Thread is still working on it" : progress(plan, picks)}
+            </span>
+            <ConfirmationAction
+              disabled={busy || approving.waiting || unanswered(plan, picks) !== -1}
+              onClick={send}
+            >
+              Approve and build
+            </ConfirmationAction>
+          </div>
+        )}
+        {problem !== null && asking !== null && (
+          <p role="alert" className="text-xs text-destructive">
+            {problemText(problem)}
+          </p>
+        )}
+      </footer>
+    </article>
   )
 }

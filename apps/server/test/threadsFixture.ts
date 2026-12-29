@@ -414,6 +414,21 @@ const standingJson = Schema.encodeSync(Schema.toCodecJson(IssueStanding))
 export const sayingWhereIssueStands = (number: number, standing: IssueStanding) =>
   glassCall("say_where_issue_stands", { number, standing: standingJson(standing) })
 
+export const presentingPlan = (doc: string, answer = "Say bonjour.") =>
+  glassCall("present_plan", {
+    doc,
+    plan: {
+      answer,
+      questions: [
+        {
+          ask: "Which greeting?",
+          lean: "I'd say bonjour.",
+          options: [{ label: "Bonjour", recommended: true }, { label: "Salut" }],
+        },
+      ],
+    },
+  })
+
 export const issuesWhere = (f: Fixture, arrived: (issues: ReadonlyArray<Issue>) => boolean) =>
   until(f.client.WatchIssues().pipe(listValues), arrived)
 

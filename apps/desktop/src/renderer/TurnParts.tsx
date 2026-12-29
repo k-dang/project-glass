@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
   parsePullRequestReference,
+  presentedPlanOf,
   shownVisualizationOf,
   SUBAGENT_TOOL,
   type ToolCallPart,
@@ -56,7 +57,7 @@ import {
 } from "./ThreadFiles"
 import { InlineVideo } from "./ThreadVideo"
 import { Visualization } from "./Visualization"
-import { PlanInChat, plannedIssueOf } from "./Plan"
+import { PlanLine } from "./PlanLine"
 import { BackgroundReply } from "./BackgroundWorkEnded"
 import {
   BackgroundToolCalls,
@@ -69,9 +70,9 @@ import {
 } from "./toolCalls"
 
 const builtInView = (call: typeof ToolCallPart.Type) => {
-  const planned = plannedIssueOf(call)
+  const planned = presentedPlanOf(call)
 
-  if (planned !== null) return <PlanInChat planned={planned} toolCallId={call.toolCallId} />
+  if (planned !== null) return <PlanLine planned={planned} />
 
   const visualization = shownVisualizationOf(call)
 

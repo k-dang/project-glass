@@ -1,5 +1,6 @@
 import {
   type Event,
+  planAsked,
   referenceKey,
   ThreadFailedEvent,
   ThreadAskedEvent,
@@ -140,6 +141,23 @@ export const GlassSource = Layer.effectDiscard(
           ),
         )
 
+    const leadOfPlanBy = Effect.fnUntraced(function* (
+      threadId: string,
+      presentedAfter: DateTime.Utc | null,
+    ) {
+      const on = yield* threads.issueOf(threadId)
+
+      if (on === null) return null
+
+      const issue = yield* issues.lookup(on.leadId, on.number)
+      const plan = issue === undefined ? null : planAsked(issue.standing)
+
+      return plan?.threadId === threadId &&
+        (presentedAfter === null || DateTime.isGreaterThan(plan.presentedAt, presentedAfter))
+        ? on.leadId
+        : null
+    })
+
     const passedOver = new Map<string, string>()
 
     const finishWithNews = Effect.fnUntraced(function* (
@@ -180,6 +198,11 @@ export const GlassSource = Layer.effectDiscard(
 
       const told = everyoneTold ? null : report
 
+      const planOnIssueOf = yield* leadOfPlanBy(
+        turn.threadId,
+        sender === "user" ? null : (last?.endedAt ?? null),
+      )
+
       const lastMessage =
         told === null || told.outdated
           ? yield* transcripts.lastMessageOf(turn.threadId, turn.endedAt)
@@ -193,6 +216,7 @@ export const GlassSource = Layer.effectDiscard(
           ...(told !== null && { report: told }),
           ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
           ...(sender === "user" && { askedByUser: true as const }),
+          ...(planOnIssueOf !== null && { planOnIssueOf }),
         }),
       }
     })

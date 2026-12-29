@@ -333,6 +333,31 @@ it("passes over a merge into the subscriber's own Done Issue, but tells anyone e
   assert.strictEqual(standingAfter("another-lead"), "Tells")
 })
 
+it("passes over a finish while its plan waits on the user, but tells once it doesn't", () => {
+  const thread = ThreadSubject.make({ threadId: "planner" })
+
+  const following: SubscriptionState = {
+    ...common,
+    source: "glass",
+    subject: thread,
+    subjectKey: subjectKey(thread),
+    kinds: ["ThreadFinished"],
+    dueAfter: null,
+  }
+
+  const finish = ThreadFinishedEvent.make({ threadId: "planner", name: "Plan it", endedAt: NOW })
+
+  const standingAfter = (event: Event) =>
+    pendingFor(following, [logged(2, thread, event)], "message-turn", NOW, false).standing._tag
+
+  assert.strictEqual(
+    standingAfter({ ...finish, planOnIssueOf: following.subscriber }),
+    "PassesOver",
+  )
+  assert.strictEqual(standingAfter({ ...finish, planOnIssueOf: "another-lead" }), "Tells")
+  assert.strictEqual(standingAfter(finish), "Tells")
+})
+
 it("ends a Subscription until a reply once the Thread finishes after the message, but not when it only asks", () => {
   const lead = ThreadSubject.make({ threadId: "lead" })
 

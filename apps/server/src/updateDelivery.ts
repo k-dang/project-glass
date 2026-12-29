@@ -87,8 +87,9 @@ const repliesAfter =
   ({ event }: LoggedEvent): boolean =>
     replyKinds.has(event._tag) && "endedAt" in event && DateTime.isGreaterThan(event.endedAt, since)
 
-const mergedIntoDoneIssue = (event: Event, subscriber: string) =>
-  Predicate.isTagged(event, "ThreadPullRequestMerged") && event.doneIssueOf === subscriber
+const needsNothingFrom = (subscriber: string, event: Event) =>
+  (Predicate.isTagged(event, "ThreadPullRequestMerged") && event.doneIssueOf === subscriber) ||
+  (Predicate.isTagged(event, "ThreadFinished") && event.planOnIssueOf === subscriber)
 
 const standingOf = (
   state: SubscriptionState,
@@ -106,7 +107,7 @@ const standingOf = (
     (logged) =>
       state.kinds.includes(logged.event._tag) &&
       (!settled || endsPullRequest(logged)) &&
-      !mergedIntoDoneIssue(logged.event, state.subscriber),
+      !needsNothingFrom(state.subscriber, logged.event),
   )
 
   const ends =

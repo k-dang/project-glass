@@ -430,6 +430,9 @@ export class Threads extends Context.Service<
       paths: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<Image>, ThreadNotFound | ThreadError>
     readonly startedBy: (threadId: string) => Effect.Effect<string | null>
+    readonly issueOf: (
+      threadId: string,
+    ) => Effect.Effect<{ readonly leadId: string; readonly number: number } | null>
     readonly workThreadOf: (threadId: string) => Effect.Effect<string>
     readonly leadOf: (threadId: string) => Effect.Effect<Option.Option<string>>
     readonly rename: (
@@ -2139,6 +2142,16 @@ export class Threads extends Context.Service<
         readImages,
         startedBy: (threadId) =>
           rowFor(threadId).pipe(Effect.map((row) => row?.thread.startedBy ?? null)),
+        issueOf: (threadId) =>
+          rowFor(threadId).pipe(
+            Effect.map((row) => {
+              const { startedBy = null, issue = null } = row?.thread ?? {}
+
+              return startedBy === null || issue === null
+                ? null
+                : { leadId: startedBy, number: issue }
+            }),
+          ),
         workThreadOf: (threadId) =>
           rowFor(threadId).pipe(Effect.map((row) => row?.thread.sideChat?.of ?? threadId)),
         leadOf,

@@ -2,18 +2,29 @@ import {
   Issue,
   IssueDescription,
   type IssueReadyPullRequest,
-  IssueStanding,
+  IssuePlan,
   IssueTitle,
+  LeadSaidStanding,
+  PlanPresented,
+  PRESENT_PLAN_TOOL,
   referenceText,
   sameReference,
 } from "@glass/contracts"
 import { Context, Effect, Predicate, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
+import { GlassDocs } from "../GlassDocs"
 import { Issues } from "../Issues"
 import { ThreadPullRequests } from "../ThreadPullRequests"
 import { Threads } from "../Threads"
-import { acting, callingLead, explained, first, GlassToolFailure } from "./glassTools"
-import { forLeads } from "./toolAudience"
+import {
+  acting,
+  callingLead,
+  callingThread,
+  explained,
+  first,
+  GlassToolFailure,
+} from "./glassTools"
+import { forLeads, forThreads } from "./toolAudience"
 
 const FULL_COMMIT = /^[0-9a-f]{40}$/
 
@@ -57,12 +68,12 @@ const ChangeIssue = Tool.make("change_issue", {
 
 const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   description:
-    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue. When the user must choose how work goes before you start it, give a plan in NeedsYou instead of choices: the one-sentence plan you recommend, a small Mermaid figure or two, one to four questions with two to four options each, and folded details. Glass shows it as a card in your chat, where the user picks an option for each question, can add words, and sends it all as one message. In that message, '(your default)' marks a skippable question they left to you. To revise it after the user replies, call this again with the new plan.",
+    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue. When a Thread of yours presents a plan on the Issue, Glass moves it to NeedsYou itself, and back to InProgress once the user answers.",
   parameters: Schema.Struct({
     number: IssueNumber,
-    standing: IssueStanding.annotate({
+    standing: LeadSaidStanding.annotate({
       description:
-        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"InProgress","ready":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"head":"<revision.head>","mergeFinishesIssue":true}}, {"_tag":"NeedsYou","what":"Pick a name for the setting"}, {"_tag":"NeedsYou","what":"Choose how failed webhooks retry","plan":{"answer":"Save failed webhooks to a queue and retry them with backoff.","figures":[{"mermaid":"flowchart LR\\n  A[Webhook fails] --> B[Saved to queue] --> C[Retried with backoff] --> D[Inbox]","caption":"What happens to a failed webhook"}],"questions":[{"ask":"How should a failed webhook retry?","lean":"I would use a queue, because Glass restarts often.","options":[{"label":"Retry from a queue","recommended":true,"tradeoffs":[{"quality":"Survives a restart","level":"High","because":"retries are saved"},{"quality":"Small change","level":"Low","because":"a table and two PRs"}]},{"label":"Retry inline","tradeoffs":[{"quality":"Survives a restart","level":"Low","because":"a restart loses retries"},{"quality":"Small change","level":"High","because":"one small PR"}]}]},{"ask":"When should it give up?","lean":"I would stop after a day, because a late webhook helps nobody.","skippable":true,"options":[{"label":"After a day","recommended":true},{"label":"Never"}]}],"details":[{"title":"What the Thread will do","markdown":"1. Add a table.\\n2. Retry what is due on a Schedule."}]}} or {"_tag":"Done"}.',
+        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"InProgress","ready":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"head":"<revision.head>","mergeFinishesIssue":true}}, {"_tag":"NeedsYou","what":"Pick a name for the setting"} or {"_tag":"Done"}.',
     }),
   }),
   success: Schema.Struct({
@@ -74,11 +85,31 @@ const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   failure: GlassToolFailure,
 }).annotateMerge(actingForLeads)
 
-export const IssueTools = Toolkit.make(FileIssue, ChangeIssue, SayWhereIssueStands)
+const PresentPlan = Tool.make(PRESENT_PLAN_TOOL, {
+  description:
+    "For a Thread a Lead started on an Issue: shows the user the plan you wrote for that Issue, for them to answer its questions and approve it. Use it only when the Lead asked you for a plan. Save the whole plan with save_glass_doc first and name that Doc here. The user sees the short plan you give here beside your chat and can write to you about it. The Lead isn't told, and a new Thread builds the plan from the Doc once the user approves it, so don't build it yourself. Then end your Turn. When the user asks for a change, first replace the Doc, then call this again with the new plan, and only then say it's changed. When they only ask a question, just answer it.",
+  parameters: Schema.Struct({
+    doc: Schema.String.annotate({
+      description: "The name of the Doc that holds the whole plan, without .md.",
+    }),
+    plan: IssuePlan.annotate({
+      description:
+        'The short plan the user decides from, such as {"answer":"Save failed webhooks to a queue and retry them with backoff.","figures":[{"mermaid":"flowchart LR\\n  A[Webhook fails] --> B[Saved to queue] --> C[Retried with backoff] --> D[Inbox]","caption":"What happens to a failed webhook"}],"questions":[{"ask":"How should a failed webhook retry?","lean":"I would use a queue, because Glass restarts often.","options":[{"label":"Retry from a queue","recommended":true,"tradeoffs":[{"quality":"Survives a restart","level":"High","because":"retries are saved"},{"quality":"Small change","level":"Low","because":"a table and two PRs"}]},{"label":"Retry inline","tradeoffs":[{"quality":"Survives a restart","level":"Low","because":"a restart loses retries"},{"quality":"Small change","level":"High","because":"one small PR"}]}]},{"ask":"When should it give up?","lean":"I would stop after a day, because a late webhook helps nobody.","skippable":true,"options":[{"label":"After a day","recommended":true},{"label":"Never"}]}],"details":[{"title":"The steps","markdown":"1. Add a table.\\n2. Retry what is due on a Schedule."}]}.',
+    }),
+  }),
+  success: PlanPresented,
+  failure: GlassToolFailure,
+}).annotateMerge(acting.pipe(Context.merge(forThreads)))
+
+export const IssueTools = Toolkit.make(FileIssue, ChangeIssue, SayWhereIssueStands, PresentPlan)
 
 const notALead = new GlassToolFailure({
   message:
     "Only a Lead has Issues, and you aren't one. A Lead is a Thread the user starts as one from Threads.",
+})
+
+const notOnAnIssue = new GlassToolFailure({
+  message: "Only a Thread that a Lead started on an Issue can present a plan, and you aren't one.",
 })
 
 export const IssueToolHandlers = IssueTools.toLayer(
@@ -86,6 +117,7 @@ export const IssueToolHandlers = IssueTools.toLayer(
     const issues = yield* Issues
     const threads = yield* Threads
     const threadPullRequests = yield* ThreadPullRequests
+    const docs = yield* GlassDocs
 
     const asLead = <A>(work: (leadId: string) => Effect.Effect<A, GlassToolFailure>) =>
       callingLead(threads, notALead).pipe(Effect.flatMap((lead) => work(lead.id)))
@@ -147,11 +179,6 @@ export const IssueToolHandlers = IssueTools.toLayer(
           Effect.fnUntraced(function* (leadId) {
             const ready = Predicate.isTagged(standing, "InProgress") ? standing.ready : undefined
 
-            if (Predicate.isTagged(standing, "NeedsYou") && standing.plan && standing.choices)
-              return yield* new GlassToolFailure({
-                message:
-                  "A plan's questions hold the user's choices. Leave out choices when you give a plan.",
-              })
             const checked = ready === undefined ? {} : yield* checkReady(leadId, number, ready)
 
             const issue = yield* issues
@@ -161,6 +188,21 @@ export const IssueToolHandlers = IssueTools.toLayer(
             return { issue, ...checked }
           }),
         ),
+      present_plan: ({ doc, plan }) =>
+        Effect.gen(function* () {
+          const threadId = yield* callingThread(notOnAnIssue)
+          const on = yield* threads.issueOf(threadId)
+
+          if (on === null) return yield* notOnAnIssue
+
+          const { name } = yield* docs.read(doc).pipe(Effect.mapError(explained))
+
+          const issue = yield* issues
+            .present(on.leadId, on.number, { threadId, doc: name, plan })
+            .pipe(Effect.mapError(explained))
+
+          return { issue }
+        }),
     })
   }),
 )

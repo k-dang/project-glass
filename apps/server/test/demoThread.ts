@@ -11,7 +11,8 @@ import {
   IssueInProgress,
   IssueNeedsYou,
   type IssuePlan,
-  type IssueStanding,
+  type LeadSaidStanding,
+  PRESENT_PLAN_TOOL,
   type NewLead,
   MANDATE_NOTE,
   RULES_NOTE,
@@ -469,7 +470,7 @@ const docsPlan: IssuePlan = {
   ],
   details: [
     {
-      title: "What the Thread will do",
+      title: "The steps",
       markdown: lines(
         "1. Add a script that runs each `sh` block in `docs/`.",
         "2. Call it from the CI workflow.",
@@ -508,8 +509,51 @@ const revisedDocsPlan: IssuePlan = {
   ),
 }
 
-const planDocs = (plan: IssuePlan) =>
-  IssueNeedsYou.make({ what: "Choose how to keep the docs from going stale", plan })
+const planDocs = "Plan how to keep the docs from going stale. Change no code."
+
+const DOCS_PLAN = "docs-freshness-plan"
+
+const presentsDocsPlan = (plan: IssuePlan, replace: boolean, text: string): ScriptedTurn[1] => [
+  {
+    tools: [
+      glassTool("save_glass_doc", {
+        name: DOCS_PLAN,
+        text: lines(
+          plan.answer,
+          "",
+          ...(plan.details ?? []).flatMap(({ title, markdown }) => [`## ${title}`, "", markdown]),
+        ),
+        ...(replace && { replace }),
+      }),
+    ],
+  },
+  { tools: [glassTool(PRESENT_PLAN_TOOL, { doc: DOCS_PLAN, plan })] },
+  { text },
+]
+
+const docsPlanner = scriptedThread({
+  name: "Plan how to keep the docs fresh",
+  turns: [
+    [
+      planDocs,
+      presentsDocsPlan(
+        docsPlan,
+        false,
+        "The plan is ready. Ask me anything about it, or tell me what to change.",
+      ),
+    ],
+  ],
+  startingWith: [
+    [
+      "",
+      presentsDocsPlan(
+        revisedDocsPlan,
+        true,
+        "I changed the plan so a broken doc warns instead of blocking the PR.",
+      ),
+    ],
+  ],
+})
 
 const rememberGreeter = "Save the entry point and CI details for the next Thread."
 
@@ -518,6 +562,7 @@ const draftRunningLocally = "Draft docs/running-locally.md from what you can fin
 const scriptedReply = (showcase: DemoShowcase) => {
   const scripts = [
     mapGreeterCode,
+    docsPlanner,
     ...showcase.seeded,
     ...showcase.ready.map(({ thread }) => thread),
   ]
@@ -1055,7 +1100,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
   interface Filed {
     readonly title: string
     readonly description: string
-    readonly standing: IssueStanding
+    readonly standing: typeof LeadSaidStanding.Type
   }
 
   const fileIssue = ({ title, description }: Filed) =>
@@ -1225,7 +1270,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       name: "Docs",
       brief: docsBrief,
       reply:
-        "The [setup guide](glass://issue/1) is underway. For [Issue 2](glass://issue/2), should we put future guides in docs/ or guides/? Reply with either folder. My plan for [Issue 3](glass://issue/3) is in the card above.",
+        "The [setup guide](glass://issue/1) is underway. For [Issue 2](glass://issue/2), should we put future guides in docs/ or guides/? Reply with either folder. A Thread is planning [Issue 3](glass://issue/3) and will show you the plan.",
       lead: { mark: "leaf", color: "emerald" },
       mandate: "The docs folder: keep it accurate and short.",
       rules: "- Plain words; no marketing.",
@@ -1249,10 +1294,13 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
         title: "Keep the docs from going stale",
         description:
           "Commands in the docs break without anyone noticing. Choose how to catch that before starting work.",
-        standing: planDocs(docsPlan),
+        standing: IssueInProgress.make({}),
       },
     ],
-    [{ name: "Draft the local setup guide", message: draftRunningLocally, issue: 1 }],
+    [
+      { name: "Draft the local setup guide", message: draftRunningLocally, issue: 1 },
+      { name: docsPlanner.name, message: docsPlanner.opening, issue: DOCS_PLAN_ISSUE },
+    ],
   )
 
   yield* Effect.forEach(standalone, ([name, harness, message]) => thread(name, harness, message), {
@@ -1294,7 +1342,9 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
           yield* untilLeadHears(
             client,
             { id, name },
-            listed.flatMap((one) => (one.startedBy === id ? [one.id] : [])),
+            listed.flatMap((one) =>
+              one.startedBy === id && one.name !== docsPlanner.name ? [one.id] : [],
+            ),
           )
       }),
     {
@@ -1309,16 +1359,8 @@ class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: s
 class DemoTurnFailed extends Data.TaggedError("DemoTurnFailed")<{ message: string }> {}
 
 const pickDocsPlan = (label: string, message: string): ScriptedTurn => [
-  `For Issue ${DOCS_PLAN_ISSUE}:\n- ${whenDocBreaks} ${label}\n`,
+  `For Issue ${DOCS_PLAN_ISSUE}, I approve the plan in the Doc ${DOCS_PLAN}:\n- ${whenDocBreaks} ${label}\n`,
   [
-    {
-      tools: [
-        glassTool("say_where_issue_stands", {
-          number: DOCS_PLAN_ISSUE,
-          standing: standingJson(IssueInProgress.make({})),
-        }),
-      ],
-    },
     { tools: [createThread({ name: label, message, issue: DOCS_PLAN_ISSUE })] },
     {
       text: `Started a Thread for [Issue ${DOCS_PLAN_ISSUE}](glass://issue/${DOCS_PLAN_ISSUE}): ${label}.`,
@@ -1360,22 +1402,6 @@ export const scriptDocsChoices = (showcase: DemoShowcase) => {
         pickDocsPlan(failThePr, "Add a CI check that fails when a command in docs/ breaks."),
         pickDocsPlan(warnOnPr, "Add a CI check that comments when a command in docs/ breaks."),
         pickDocsPlan(reviewDocsMonthly, "Write a monthly checklist for reviewing docs/."),
-        [
-          `For Issue ${DOCS_PLAN_ISSUE}:`,
-          [
-            {
-              tools: [
-                glassTool("say_where_issue_stands", {
-                  number: DOCS_PLAN_ISSUE,
-                  standing: planDocs(revisedDocsPlan),
-                }),
-              ],
-            },
-            {
-              text: "I revised the plan so a broken doc warns instead of blocking. See the card above.",
-            },
-          ],
-        ],
       ],
     }),
   )

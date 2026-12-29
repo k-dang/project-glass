@@ -1,20 +1,11 @@
-import {
-  type IssuePlan,
-  type NeedsYouIssue,
-  PlanLevel,
-  type PlanOption,
-  type PlanQuestion,
-} from "@glass/contracts"
+import { type IssuePlan, PlanLevel, type PlanOption, type PlanQuestion } from "@glass/contracts"
 import { cn } from "cn"
 import { useId } from "react"
 import { Badge } from "@/components/ui/badge"
-import { ConfirmationAction } from "@/components/ui/confirmation"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { AnswerField } from "./AnswerField"
-import { useIssueReply } from "./issueReply"
 import { counted } from "./plural"
-import { optionsInOrder, type PlanPicks, unanswered, writePlanAnswer } from "./planAnswer"
+import { optionsInOrder, type PlanPicks, unanswered } from "./planAnswer"
 
 const pickable =
   "transition-colors in-data-readonly:cursor-default has-data-checked:border-info has-data-checked:bg-info/10"
@@ -179,31 +170,40 @@ function QuestionOptions(props: {
 
 export function PlanQuestions(props: {
   plan: IssuePlan
+  revised: ReadonlySet<string>
   picks: PlanPicks
-  onPick: ((index: number, label: string) => void) | null
+  onPick: ((question: PlanQuestion, label: string) => void) | null
 }) {
-  const { plan, picks, onPick } = props
+  const { plan, revised, picks, onPick } = props
   const id = useId()
 
   return (
     <div className="@container flex flex-col divide-y border-y">
       {plan.questions.map((question, index) => {
+        const { ask, lean } = question
         const labelledBy = `${id}-${index}`
 
         return (
-          <div key={question.ask} className="flex flex-col gap-2.5 py-3">
+          <div
+            key={ask}
+            className={cn(
+              "flex flex-col gap-2.5 py-3",
+              revised.has(ask) && "border-l-2 border-l-info pl-3",
+            )}
+          >
             <div className="flex flex-col gap-0.5">
               <p id={labelledBy} className="font-medium text-pretty">
                 {plan.questions.length > 1 && `${index + 1}. `}
-                {question.ask}
+                {ask}
               </p>
-              <p className="text-xs text-pretty text-muted-foreground">{question.lean}</p>
+              {revised.has(ask) && <p className="text-xs text-info">Changed</p>}
+              <p className="text-xs text-pretty text-muted-foreground">{lean}</p>
             </div>
             <QuestionOptions
               question={question}
               labelledBy={labelledBy}
               picked={picks[index]}
-              onPick={onPick === null ? null : (label) => onPick(index, label)}
+              onPick={onPick === null ? null : (label) => onPick(question, label)}
             />
           </div>
         )
@@ -212,7 +212,7 @@ export function PlanQuestions(props: {
   )
 }
 
-const progress = (plan: IssuePlan, picks: PlanPicks) => {
+export const progress = (plan: IssuePlan, picks: PlanPicks) => {
   const { questions } = plan
   const open = unanswered(plan, picks)
 
@@ -224,70 +224,4 @@ const progress = (plan: IssuePlan, picks: PlanPicks) => {
   return [`${picked} of ${questions.length} picked`, counted(questions.length - picked, "default")]
     .filter((part) => part !== null)
     .join(" · ")
-}
-
-const usePlanReply = (issue: NeedsYouIssue, plan: IssuePlan) => {
-  const { draft, ...rest } = useIssueReply(issue)
-
-  return { ...rest, draft, picks: plan.questions.map((_, index) => draft.chosen[index]?.[0]) }
-}
-
-export function PlanPicker({ issue, plan }: { issue: NeedsYouIssue; plan: IssuePlan }) {
-  const { draft, picks, update, sending } = usePlanReply(issue, plan)
-
-  return (
-    <PlanQuestions
-      plan={plan}
-      picks={picks}
-      onPick={
-        sending
-          ? null
-          : (index, label) =>
-              update({
-                ...draft,
-                chosen: plan.questions.map((_, at) =>
-                  at === index ? [label] : (draft.chosen[at] ?? []),
-                ),
-              })
-      }
-    />
-  )
-}
-
-export function PlanSend({ issue, plan }: { issue: NeedsYouIssue; plan: IssuePlan }) {
-  const { draft, picks, update, sending, problem, reply } = usePlanReply(issue, plan)
-  const typed = draft.text[0] ?? ""
-  const added = typed.trim()
-  const complete = unanswered(plan, picks) === -1
-
-  return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void reply(writePlanAnswer(issue.number, plan, { picks, added }))
-      }}
-    >
-      <AnswerField
-        aria-label="Anything to add?"
-        placeholder="Anything to add?"
-        value={typed}
-        readOnly={sending}
-        onChange={(event) => update({ ...draft, text: [event.target.value] })}
-      />
-      <div className="flex items-center justify-end gap-3">
-        <span aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
-          {progress(plan, picks)}
-        </span>
-        <ConfirmationAction type="submit" disabled={sending || (!complete && added === "")}>
-          {complete || added === "" ? "Send answers" : "Just reply"}
-        </ConfirmationAction>
-      </div>
-      {problem !== null && (
-        <p role="alert" className="text-xs text-destructive">
-          {problem}
-        </p>
-      )}
-    </form>
-  )
 }
