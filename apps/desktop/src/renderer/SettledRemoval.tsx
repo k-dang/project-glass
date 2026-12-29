@@ -9,7 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { removeSettledThreads } from "./threadsArea"
 
-function useLeaveIfRemoved() {
+export function useLeaveIfRemoved() {
   const router = useRouter()
 
   return (removed: ReadonlyArray<string>) => {

@@ -3446,7 +3446,7 @@ it("dims a Sandbox Thread Glass can't reach, and makes one whose Sandbox expired
 
   expect(
     await screen.findByText(
-      "This Thread's Sandbox expired, so it can't take messages. Its transcript stays until you settle it and remove the Settled Threads.",
+      "This Thread's Sandbox expired, so it can't take messages. Its transcript stays until you settle and remove it.",
     ),
   ).toBeTruthy()
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()

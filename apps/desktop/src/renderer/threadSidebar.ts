@@ -65,8 +65,9 @@ export const sidebarGroups = (
   workingIds: ReadonlySet<string>,
   settledIds: ReadonlySet<string>,
 ) => {
-  const leads = shown.filter(isLead)
-  const leadsById = new Map(leads.map((lead) => [lead.id, lead]))
+  const allLeads = shown.filter(isLead)
+  const leads = allLeads.filter(({ id }) => !settledIds.has(id))
+  const leadsById = new Map(allLeads.map((lead) => [lead.id, lead]))
   const startedByLead = new Map(leads.map(({ id }) => [id, new Array<Thread>()]))
   const grouped: Array<Thread> = []
   const ordinary: Array<Thread> = []
@@ -89,6 +90,7 @@ export const sidebarGroups = (
 
   return {
     leads,
+    settledLeads: allLeads.filter(({ id }) => settledIds.has(id)),
     leadsById,
     startedByLead,
     groups: [...groups.values()],

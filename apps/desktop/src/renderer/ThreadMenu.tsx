@@ -1,5 +1,5 @@
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { canShareGroup, isStartedByLead, type Thread } from "@glass/contracts"
+import { canShareGroup, type Thread } from "@glass/contracts"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -32,8 +32,10 @@ import {
   MenuSeparator,
 } from "@/components/ui/menu"
 import { copyText } from "./clipboard"
+import { isLead } from "./Leads"
+import { RemoveLeadItem, settle } from "./LeadSettling"
 import { RemoveThreadsItem } from "./SettledRemoval"
-import { canMarkUnread, standingsAtom } from "./standing"
+import { canMarkUnread, settledThreadsAtom, standingsAtom } from "./standing"
 import { ThreadName } from "./ThreadName"
 import { threadGroupDialogAtom } from "./ThreadGroupDialog"
 import { currentPullRequest, useThreadPullRequests } from "./ThreadPullRequest"
@@ -43,7 +45,6 @@ import {
   renameThread,
   renamingThreadAtom,
   setThreadGroup,
-  settleThread,
   threadsAtom,
 } from "./threadsArea"
 
@@ -75,7 +76,11 @@ export function ThreadMenu(props: { children: ReactNode }) {
                   <MenuSeparator />
                 </>
               )}
-              <RemoveThreadsItem threads={settled} />
+              {isLead(thread) ? (
+                <RemoveLeadItem lead={thread} />
+              ) : (
+                <RemoveThreadsItem threads={settled} />
+              )}
             </>
           )
         }}
@@ -91,7 +96,7 @@ export function SettleItem(props: {
 }) {
   const registry = useContext(RegistryContext)
   const Icon = props.settled ? Undo2 : Check
-  const change = props.settled ? bringBackThread : settleThread
+  const change = props.settled ? bringBackThread : settle
 
   return (
     <MenuItem
@@ -116,26 +121,27 @@ function ThreadItems(props: { thread: Thread; settled: boolean }) {
     canMarkUnread(standingOf(thread.id)),
   )
 
-  const rowShowsUnread = settled || !isStartedByLead(thread, threads)
+  const underLead = useAtomValue(settledThreadsAtom, (ids) =>
+    threads.some(({ id, lead }) => id === thread.startedBy && lead !== null && !ids.has(id)),
+  )
+
+  const rowShowsUnread = settled || !underLead
   const markable = finishedAndRead && rowShowsUnread
   const pullRequest = currentPullRequest(useThreadPullRequests(thread.id))
   const { branch } = thread
-  const settleable = thread.lead === null
 
   return (
     <>
-      {settleable && (
-        <SettleItem threads={[thread]} settled={settled}>
-          {settled ? "Bring back" : "Settle"}
-        </SettleItem>
-      )}
+      <SettleItem threads={[thread]} settled={settled}>
+        {settled ? "Bring back" : "Settle"}
+      </SettleItem>
       {markable && (
         <MenuItem value="mark-unread" onSelect={() => void markThreadUnread(registry, thread)}>
           <Mail aria-hidden className="size-4" />
           Mark unread
         </MenuItem>
       )}
-      {(settleable || markable) && <MenuSeparator />}
+      <MenuSeparator />
       <MenuItem value="rename" onSelect={() => setRenaming(thread.id)}>
         <Pencil aria-hidden className="size-4" />
         Rename

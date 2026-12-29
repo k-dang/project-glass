@@ -567,23 +567,14 @@ it("leaves a Lead's branch and Changes out of its Details", async () => {
   expect(details.queryByRole("button", { name: /^Changes/ })).toBeNull()
 })
 
-it("changes a Lead's mark and color, and retires it", async () => {
+it("changes a Lead's mark and color", async () => {
   const { user } = mount({ seed: seedThreads([lead]) }, `/threads/${lead.id}`)
 
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-
-  await user.click(screen.getByRole("button", { name: "Change Desktop's mark" }))
+  await user.click(await screen.findByRole("button", { name: "Change Desktop's mark" }))
   await user.click(await screen.findByRole("button", { name: "Anchor" }))
   await user.click(screen.getByRole("button", { name: "Rose" }))
-  await screen.findByRole("button", { name: "Rose", pressed: true })
-  await screen.findByRole("button", { name: "Anchor", pressed: true })
-  await user.keyboard("{Escape}")
-
-  await user.click(within(pane).getByRole("button", { name: "Retire Desktop" }))
-  await user.click(await screen.findByRole("button", { name: "Retire Lead" }))
-
-  await waitFor(() => expect(screen.queryByRole("link", { name: "Desktop" })).toBeNull())
-  await waitFor(() => expect(window.location.hash).not.toContain(lead.id))
+  expect(await screen.findByRole("button", { name: "Rose", pressed: true })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "Anchor", pressed: true })).toBeTruthy()
 })
 
 it("names its Lead and the Issue in a started Thread's title, linking to the Lead", async () => {

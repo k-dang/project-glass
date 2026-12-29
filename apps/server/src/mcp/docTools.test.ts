@@ -19,7 +19,7 @@ import {
 
 const decodeDoc = decodeCall(Schema.Struct({ path: Schema.String, text: Schema.String }))
 
-it.live("a Doc from a Sandbox Thread reaches another Lead once its own retires", () =>
+it.live("a Doc from a Sandbox Thread reaches another Lead once its own is removed", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
     const lead = yield* f.startLead()

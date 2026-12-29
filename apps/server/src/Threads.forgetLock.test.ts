@@ -1,7 +1,8 @@
 import { assert, it } from "@effect/vitest"
-import { FollowedRepository, localPlace, PullRequestOpen, PullRequestRef } from "@glass/contracts"
+import { PullRequestOpen, PullRequestRef } from "@glass/contracts"
 import { Deferred, Effect, Exit, Fiber, Ref } from "effect"
 import {
+  newLead,
   SqlStepGate,
   SqlTransactionGate,
   TranscriptRemoveProbe,
@@ -87,20 +88,7 @@ it.live("only the committed removal survives cancellation while another waits on
 const leadWithIssue = Effect.gen(function* () {
   const { threads, sql, issues } = yield* threadServicesFixture
 
-  const lead = yield* threads.createLead({
-    checkout: {
-      repository: new FollowedRepository({ owner: "glass-test", repo: "greeter" }),
-      baseBranch: "main",
-    },
-    harness: "pi",
-    model: null,
-    effort: null,
-    permissionMode: null,
-    place: localPlace,
-    localSkills: false,
-    name: "Greeter",
-    lead: { mark: "compass", color: "violet" },
-  })
+  const lead = yield* threads.createLead({ ...newLead, harness: "pi" })
 
   const issue = yield* issues.file(lead.id, { title: "Greet", description: "Say hello." })
 

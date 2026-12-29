@@ -6,6 +6,7 @@
   "WakePassesOverHeldEvents": "NoneLost",
   "SettledHearsNothing": "NoneLost",
   "SettledHearsEverything": "SettledHearsOnlyItsPullRequestEnd",
+  "WakeSettledLead": "SettledHearsOnlyItsPullRequestEnd",
   "UnaskedEventKeepsSubscription": "SettledEndsAtNextEvent",
   "IgnoreLimit": "RunsAtMostTheLimit",
   "CountRunningInMemory": "RunsAtMostTheLimit",

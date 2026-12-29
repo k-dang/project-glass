@@ -3,6 +3,7 @@ import { Context, Effect, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { Queue } from "../Queue"
 import { Threads } from "../Threads"
+import { ThreadStandings } from "../ThreadStandings"
 import { ToDos } from "../ToDos"
 import { acting, explained, GlassToolFailure } from "./glassTools"
 import { asGlobalChat } from "./globalChatCaller"
@@ -66,7 +67,7 @@ const RenameThread = Tool.make("rename_thread", {
 
 const SettleThread = Tool.make("settle_thread", {
   description:
-    "Settles a Thread, moving it out of the Threads still going. This stops its running Turn and background tasks and ends its Subscriptions, so if it is working, ask the user first. Its branch and transcript stay. A Lead can't be Settled.",
+    "Settles a Thread, moving it out of the Threads still going. This stops its running Turn and background tasks and ends its Subscriptions, so if it is working, ask the user first. Its branch and transcript stay. Settling a Lead also settles every Thread it started and ends its Schedules, so ask first if any of them is working or it has a Schedule. Its Issues and Notes stay.",
   parameters: Schema.Struct({ threadId }),
   success: Schema.Struct({ settled: Schema.Boolean }),
   failure: GlassToolFailure,
@@ -74,7 +75,7 @@ const SettleThread = Tool.make("settle_thread", {
 
 const BringBackThread = Tool.make("bring_back_thread", {
   description:
-    "Brings a Settled Thread back among the Threads still going. It starts no Turn and restores no Subscriptions.",
+    "Brings a Settled Thread back among the Threads still going. It starts no Turn and restores no Subscriptions. Bringing back a Lead leaves the Threads it started Settled.",
   parameters: Schema.Struct({ threadId }),
   success: Schema.Struct({ settled: Schema.Boolean }),
   failure: GlassToolFailure,
@@ -96,6 +97,7 @@ export const ChoreToolHandlers = ChoreTools.toLayer(
     const toDos = yield* ToDos
     const queue = yield* Queue
     const threads = yield* Threads
+    const standings = yield* ThreadStandings
 
     const toDoNow = Effect.fnUntraced(function* (id: number) {
       const listed = yield* toDos.list().pipe(Effect.mapError(explained))
@@ -124,7 +126,7 @@ export const ChoreToolHandlers = ChoreTools.toLayer(
       rename_thread: ({ threadId: id, name }) =>
         asGlobalChat(threads.rename(id, name)).pipe(Effect.as({ name })),
       settle_thread: ({ threadId: id }) =>
-        asGlobalChat(threads.settle(id)).pipe(Effect.as({ settled: true })),
+        asGlobalChat(standings.settle(id)).pipe(Effect.as({ settled: true })),
       bring_back_thread: ({ threadId: id }) =>
         asGlobalChat(threads.bringBack(id)).pipe(Effect.as({ settled: false })),
     })

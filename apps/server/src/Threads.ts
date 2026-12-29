@@ -81,6 +81,7 @@ import {
   Predicate,
   Result,
   Schema,
+  Scope,
   Stream,
   SubscriptionRef,
   RcMap,
@@ -122,6 +123,7 @@ import {
   type ThreadRow,
 } from "./threadRows"
 import { threadRemovals } from "./threadRemoval"
+import { threadSettling } from "./threadSettling"
 import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
@@ -134,7 +136,6 @@ import {
   type Placement,
 } from "./Placement"
 import { Sandboxes } from "./Sandboxes"
-import { Subscriptions } from "./Subscriptions"
 import { LocalPlacement } from "./LocalPlacement"
 import { WorktreeSetup } from "./WorktreeSetup"
 import { NewId } from "./NewId"
@@ -165,8 +166,6 @@ const inGroup = (groupId: string) => (thread: Thread) => thread.group?.id === gr
 const threadRowsLock = WriteLock.single("ThreadRows")
 
 const NEW_THREAD_UNSENT = "new-thread"
-
-const STOPS_AT_ONCE = 4
 
 const NAMES_AT_ONCE = 4
 
@@ -233,7 +232,9 @@ const messageFrom = ({ id, name }: { readonly id?: string; readonly name: string
 
 const isThread = Schema.is(Thread)
 
-export type AgentSender = { readonly threadId: string } | { readonly name: string }
+export type AgentSender =
+  | { readonly threadId: string }
+  | { readonly name: string; readonly outside: boolean }
 
 const writtenByAgent = <Context extends typeof AgentMessage.Type | typeof StartedByLead.Type>(
   { message, images }: SentMessage,
@@ -333,7 +334,11 @@ export class Threads extends Context.Service<
     readonly bringBack: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly settledByHand: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
     readonly settlementHistory: (threadId: string) => Effect.Effect<SettlementHistory | undefined>
-    readonly settle: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly settle: (
+      threadId: string,
+      isSettled: (startedId: string) => Effect.Effect<boolean>,
+    ) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly isSettledLead: (threadId: string) => Effect.Effect<boolean>
     readonly saveFor: (
       threadId: string,
       write: {
@@ -568,11 +573,11 @@ export class Threads extends Context.Service<
       const leadNotes = yield* LeadNotes
       const toDos = yield* ToDos
       const issues = yield* Issues
-      const subscriptions = yield* Subscriptions
       const localSkills = yield* LocalSkills
       const fs = yield* FileSystem.FileSystem
       const checkouts = yield* Checkouts
       const newId = yield* NewId
+      const scope = yield* Scope.Scope
 
       const savedThreads = yield* sql`
         SELECT t.id, t.name, t.sandbox_provider AS sandboxProvider, t.owner, t.repo,
@@ -613,22 +618,15 @@ export class Threads extends Context.Service<
       const setKeptGoing = (threadId: string, at: DateTime.Utc) =>
         SubscriptionRef.update(keptGoing, (current) => new Map(current).set(threadId, at))
 
-      const recordSettled = (threadId: string, at: DateTime.Utc) =>
-        Effect.gen(function* () {
-          yield* threadWriteLock.held
-
-          yield* SubscriptionRef.update(settledByHand, (current) =>
-            new Map(current).set(threadId, at),
-          )
-        })
-
       const keepGoing = Effect.fnUntraced(function* (threadId: string) {
         const now = yield* DateTime.now
+        const settled = (yield* SubscriptionRef.get(settledByHand)).get(threadId)
+        const at = settled === undefined ? now : DateTime.max(now, settled)
 
         yield* sql`
-          UPDATE thread SET kept_going_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
+          UPDATE thread SET kept_going_at = ${DateTime.formatIso(at)} WHERE id = ${threadId}
         `.pipe(stored("save a Thread"))
-        yield* setKeptGoing(threadId, now)
+        yield* setKeptGoing(threadId, at)
       })
 
       const writeTo = <A, E, B, E2>(
@@ -950,6 +948,18 @@ export class Threads extends Context.Service<
         }
       }
 
+      const settling = yield* threadSettling({
+        sql,
+        lock: threadWriteLock,
+        rows,
+        settledByHand,
+        keptGoing,
+        find,
+        hostingOf,
+        threadOf,
+        stored,
+      })
+
       yield* turns.serve({
         claim: (threadId) =>
           find(threadId).pipe(
@@ -1165,7 +1175,14 @@ export class Threads extends Context.Service<
           apply: (_, saved) => Effect.succeed(saved),
         })
 
-        return yield* operation.pipe(Effect.onError(() => (committed ? Effect.void : discard)))
+        const starter = startedBy === null ? undefined : yield* rowFor(startedBy)
+
+        const guarded =
+          starter === undefined || starter.thread.lead === null
+            ? operation
+            : settling.whileLeadGoes(starter.thread.id, operation)
+
+        return yield* guarded.pipe(Effect.onError(() => (committed ? Effect.void : discard)))
       })
 
       const createForReview = Effect.fn("Threads.createForReview")(function* (
@@ -1496,6 +1513,17 @@ export class Threads extends Context.Service<
           .pipe(Effect.catch((cause) => warn("Couldn't mark an Issue answered", cause)))
       })
 
+      const refuseSettledLead = (threadId: string) =>
+        settling.isSettledLead(threadId).pipe(
+          Effect.filterOrFail(
+            (isSettled) => !isSettled,
+            () =>
+              new ThreadError({
+                message: "The user settled that Lead, so only they can bring it back.",
+              }),
+          ),
+        )
+
       const sendFrom = Effect.fn("Threads.sendFrom")(function* (
         source: AgentSender,
         threadId: string,
@@ -1503,18 +1531,35 @@ export class Threads extends Context.Service<
       ) {
         const sender = "name" in source ? source : (yield* find(source.threadId)).thread
 
-        if (isThread(sender)) {
-          if (sender.id === threadId)
-            return yield* new ThreadError({
-              message: "A Thread can't send a message to itself.",
-            })
+        const deliver = () => turns.send(threadId, writtenByAgent(input, messageFrom(sender)))
 
-          yield* refuseMessage(sender, (yield* find(threadId)).thread)
-        }
-
-        return yield* writeTo(threadId, findWritable(threadId), () =>
-          turns.send(threadId, writtenByAgent(input, messageFrom(sender))),
+        const sendToGoing = writeTo(
+          threadId,
+          refuseSettledLead(threadId).pipe(Effect.andThen(findWritable(threadId))),
+          deliver,
         )
+
+        if (!isThread(sender))
+          return yield* sender.outside
+            ? sendToGoing
+            : writeTo(threadId, findWritable(threadId), deliver)
+
+        if (sender.id === threadId)
+          return yield* new ThreadError({
+            message: "A Thread can't send a message to itself.",
+          })
+
+        const { thread: target } = yield* find(threadId)
+
+        yield* refuseMessage(sender, target)
+
+        if (target.startedBy === sender.id && sender.lead !== null)
+          return yield* settling.whileLeadGoes(sender.id, sendToGoing)
+
+        // WARNING: Don't hold the sender's lock here. Two Leads that message each other would deadlock.
+        yield* settling.refuseFromSettledLead(sender.id)
+
+        return yield* sendToGoing
       })
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {
@@ -1538,71 +1583,16 @@ export class Threads extends Context.Service<
 
         yield* refuseMessage(lead, target)
 
-        return yield* writeTo(threadId, findWritable(threadId), (row) =>
-          turns.steer(threadOf(row), writtenByAgent(input, messageFrom(lead))),
+        return yield* settling.whileLeadGoes(
+          lead.id,
+          writeTo(threadId, findWritable(threadId), (row) =>
+            turns.steer(threadOf(row), writtenByAgent(input, messageFrom(lead))),
+          ),
         )
       })
 
       const bringBack = Effect.fn("Threads.bringBack")(function* (threadId: string) {
         yield* writeTo(threadId, find(threadId), () => Effect.void)
-      })
-
-      const stopWork = Effect.fnUntraced(function* (row: PlacedThread) {
-        const thread = threadOf(row)
-
-        yield* turns.stop(thread)
-
-        yield* Effect.forEach(
-          yield* transcripts.backgroundTasks(thread.id),
-          ({ taskId }) =>
-            turns
-              .stopBackgroundTask(thread, taskId)
-              .pipe(
-                Effect.catch((cause) =>
-                  warn("Couldn't stop a background task while settling", cause),
-                ),
-              ),
-          { concurrency: STOPS_AT_ONCE, discard: true },
-        )
-      })
-
-      const settle = Effect.fn("Threads.settle")(function* (threadId: string) {
-        yield* threadWriteLock.step(threadId, {
-          check: Effect.gen(function* () {
-            const found = yield* find(threadId)
-
-            if (found.thread.lead !== null)
-              return yield* new ThreadError({
-                message: "A Lead isn't settled. Retire it instead.",
-              })
-
-            if (found.thread.sideChat !== null)
-              return yield* new ThreadError({ message: "A side chat isn't settled." })
-
-            return found
-          }),
-          save: () =>
-            Effect.gen(function* () {
-              const now = yield* DateTime.now
-
-              yield* subscriptions.endAll(threadId)
-              yield* sql`
-                UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
-              `.pipe(stored("save a Thread"))
-
-              return now
-            }),
-          apply: (found, now) => recordSettled(threadId, now).pipe(Effect.as(found)),
-          after: (found) =>
-            sideChatsOf(threadId).pipe(
-              Effect.flatMap((sideChats) =>
-                Effect.forEach([found, ...sideChats], stopWork, {
-                  concurrency: STOPS_AT_ONCE,
-                  discard: true,
-                }),
-              ),
-            ),
-        })
       })
 
       const sendQueued = Effect.fn("Threads.sendQueued")(function* (
@@ -2048,6 +2038,7 @@ export class Threads extends Context.Service<
       )
 
       yield* removals.resume
+      yield* settling.stopPutAwayWork.pipe(Effect.forkIn(scope))
       yield* Effect.forEach(
         active.flatMap(({ thread, branchNaming: state }) =>
           Predicate.isTagged(state, "Named") ? [] : [thread.id],
@@ -2072,7 +2063,8 @@ export class Threads extends Context.Service<
             sideChats: (yield* sideChatsOf(threadId)).map(({ thread }) => thread.id),
           }
         }),
-        settle,
+        settle: settling.settle,
+        isSettledLead: settling.isSettledLead,
         saveFor: (threadId, { check, save }) =>
           threadWriteLock.step(threadId, {
             check: find(threadId).pipe(
