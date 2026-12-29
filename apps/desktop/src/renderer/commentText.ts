@@ -14,10 +14,12 @@ const htmlText = (html: string) => {
 
   for (const image of body.querySelectorAll("img")) image.replaceWith(altText(image.alt))
 
-  for (const lineBreak of body.querySelectorAll("br")) lineBreak.replaceWith(" ")
+  for (const ending of body.querySelectorAll("br, p, li, td, th, summary")) ending.after(" ")
 
   return body.textContent
 }
+
+const CHARACTER_REFERENCE = /(?<!\\)&(?:#\d+|#x[\da-f]+|[a-z][\da-z]*);/gi
 
 const showsNoWords = (node: PhrasingContent) =>
   node.type === "html" ||
@@ -34,6 +36,14 @@ export const commentText = (body: string) => {
     const to = node.position?.end.offset ?? from
 
     if (node.type === "html") edits.push({ from, to, text: htmlText(node.value) })
+    else if (node.type === "definition") edits.push({ from, to, text: "" })
+    else if (node.type === "text")
+      for (const { 0: reference, index } of body.slice(from, to).matchAll(CHARACTER_REFERENCE))
+        edits.push({
+          from: from + index,
+          to: from + index + reference.length,
+          text: htmlText(reference),
+        })
     else if (node.type === "image" || node.type === "imageReference")
       edits.push({ from, to, text: altText(node.alt) })
     else if ("children" in node) {

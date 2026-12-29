@@ -35,6 +35,24 @@ it("reads a badge as its alt text, in HTML or Markdown", () => {
   ).toBe("Retry now")
 })
 
+it("reads characters written as HTML entities, except in code", () => {
+  expect(commentText("Drop Retire&#39;s &lt;div&gt;, not `&lt;b&gt;`")).toBe(
+    "Drop Retire's <div>, not `&lt;b&gt;`",
+  )
+})
+
+it("leaves out the link of a badge written by reference", () => {
+  expect(
+    commentText(
+      "[![Retry][img]][go] now\n\n[img]: https://bot.example/r.svg\n[go]: https://bot.example/retry?sig=made-up",
+    ),
+  ).toBe("Retry now")
+})
+
+it("keeps apart the words of HTML written on one line", () => {
+  expect(commentText("<table><tr><td>a.ts</td><td>Safe</td></tr></table>")).toBe("a.ts Safe")
+})
+
 it("keeps code as written, even when it looks like a tag, an image or a hidden comment", () => {
   const body = [
     "Wrap `<div>` and ``a `<b>` c``, not `![after](a.png)`.",
