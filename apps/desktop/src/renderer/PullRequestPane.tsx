@@ -23,9 +23,10 @@ import { preloadAtom, reloadPreloaded } from "./reviewsArea"
 import { PaneHeader } from "./SidePanel"
 import { Timeline } from "./Timeline"
 import { useFullFiles } from "./useFullFiles"
+import { QuoteInChat } from "./QuoteInChat"
 import type { Reactions } from "./workspaceFeedback"
 
-export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
+export function PullRequestPane(props: { pullRequest: PullRequestRef; canWrite: boolean }) {
   const { owner, repo, number } = props.pullRequest
   const result = useAtomValue(preloadAtom(props.pullRequest))
   const registry = useContext(RegistryContext)
@@ -93,6 +94,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
           workspace={loaded.workspace}
           reactions={loaded.reactions}
           pullRequest={pullRequest}
+          canWrite={props.canWrite}
           onReload={reload}
         />
       ) : problem !== null ? (
@@ -118,6 +120,7 @@ function LoadedPullRequest(props: {
   workspace: PullRequestWorkspace
   reactions: Reactions
   pullRequest: PullRequest
+  canWrite: boolean
   onReload: () => void
 }) {
   const { pullRequest } = props
@@ -164,7 +167,13 @@ function LoadedPullRequest(props: {
             reactions={props.reactions}
             onReload={props.onReload}
           />
-          <Timeline items={timeline} reactions={props.reactions} />
+          <Timeline
+            items={timeline}
+            reactions={props.reactions}
+            renderAside={(item) =>
+              props.canWrite && <QuoteInChat pullRequest={pullRequest.ref} item={item} />
+            }
+          />
         </TabsContent>
         <TabsContent value="code" className="flex min-h-0 min-w-0 flex-col">
           <PaneChanges workspace={props.workspace} />

@@ -3,6 +3,7 @@ import { RegistryContext } from "@effect/atom-react"
 import { createAgent } from "@ui-sdk/react/agent"
 import {
   type BackgroundTask,
+  mentionsIn,
   Thread,
   NeedsYouThread,
   AnswerQuestion,
@@ -1263,6 +1264,80 @@ it("opens a PR the agent links to in a pane beside the chat, with its comments, 
   await user.click(within(pane).getByRole("button", { name: "Open review" }))
 
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/hello-world/42"))
+})
+
+it("attaches a PR comment or review to the message, keeping what is written there, and sends nothing", async () => {
+  const sent: Array<string> = []
+
+  const { user } = mount({
+    seed: Effect.andThen(
+      Effect.map(seedGreeting(), (greeting) => {
+        greeting.addComment({
+          author: "hubot",
+          bodyHtml: "<p>Ship it after the rename.</p>",
+        })
+
+        greeting.addReview({
+          author: "monalisa",
+          state: "CHANGES_REQUESTED",
+          bodyHtml: "<p>Greet by name.</p>",
+        })
+
+        greeting.addReview({ author: "alice", state: "APPROVED", bodyHtml: "<p>Nice.</p>" })
+        greeting.addReview({ author: "bob", state: "APPROVED" })
+      }),
+      filedPullRequest,
+    ),
+    handlers: { SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)) },
+  })
+
+  const box = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(box, "Before you merge")
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = await screen.findByRole("tabpanel", { name: /^#\d+$/ })
+  await within(pane).findByText("Ship it after the rename.")
+
+  const named = (name: RegExp) =>
+    within(pane)
+      .getAllByRole("button", { name })
+      .map((button) => button.getAttribute("aria-label"))
+
+  expect(named(/^Add to chat/)).toEqual([
+    "Add to chat: hubot's comment",
+    "Add to chat: monalisa's review",
+    "Add to chat: alice's review",
+  ])
+
+  expect(named(/^Fix/)).toEqual(["Fix: monalisa's review"])
+
+  await user.click(within(pane).getByRole("button", { name: "Add to chat: hubot's comment" }))
+  const chip = "Comment by hubot: Ship it after the rename."
+  await within(box).findByRole("button", { name: chip })
+  await waitFor(() => expect(document.activeElement).toBe(box))
+
+  await user.click(within(pane).getByRole("button", { name: "Fix: monalisa's review" }))
+  await within(box).findByRole("button", { name: "Comment by monalisa: Greet by name." })
+
+  await user.click(within(box).getByRole("button", { name: chip }))
+  await user.click(await screen.findByRole("button", { name: "Remove" }))
+  await waitFor(() => expect(within(box).queryByRole("button", { name: chip })).toBeNull())
+  expect(sent).toEqual([])
+
+  await waitFor(() => expect(document.activeElement).toBe(box))
+  await user.keyboard("{Enter}")
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatch(/^Before you merge\s+Check \[Comment\]\S+ against the code\./)
+
+  expect(mentionsIn(sent[0]!)).toMatchObject([
+    {
+      kind: "comment",
+      quoted: {
+        pullRequest: pullRequestRef,
+        place: null,
+        comments: [{ author: "monalisa", text: "Greet by name." }],
+      },
+    },
+  ])
 })
 
 const conflicting = new PullRequestStatus({

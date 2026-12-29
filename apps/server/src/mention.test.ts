@@ -5,6 +5,7 @@ import {
   mentionLink,
   mentionsIn,
   plainMessage,
+  PullRequestRef,
   toDoMention,
   withoutMentions,
 } from "@glass/contracts"
@@ -49,6 +50,23 @@ const quote = {
 
 it("reads back a quote, whatever characters its text and comment hold", () => {
   assert.deepStrictEqual(mentionsIn(`Look: ${mentionLink(quote)}.`), [quote])
+})
+
+const comment = {
+  kind: "comment" as const,
+  quoted: {
+    pullRequest: new PullRequestRef({ owner: "octo-org", repo: "hello-world", number: 42 }),
+    url: "https://github.com/octo-org/hello-world/pull/42#issuecomment-1",
+    place: { path: "src/[id]/my (copy).ts", line: 12 },
+    comments: [{ author: "hubot", text: "Retries (at most) 100%\n\n[x](y)" }] as const,
+  },
+}
+
+it("reads back a quoted comment, and leaves one whose link isn't a web address as text", () => {
+  assert.deepStrictEqual(mentionsIn(`Look: ${mentionLink(comment)}.`), [comment])
+
+  const forged = mentionLink(comment).replace("https", "javascript")
+  assert.deepStrictEqual(mentionsIn(forged), [])
 })
 
 it("writes a message without links where only plain text can be shown", () => {

@@ -9,7 +9,9 @@ import {
 } from "@glass/contracts"
 import { DateTime, Effect } from "effect"
 import { reviewAnchor } from "./comments"
+import { commentUrl } from "../../test/fakeGitHub"
 import { avatarUrl } from "../../test/fakeNodes"
+import { text } from "../../test/fakePullRequestListing"
 import type { FakeComment, FakeReview } from "../../test/fakePullRequest"
 import { startSignedInBackend } from "../../test/harness"
 
@@ -32,7 +34,9 @@ const published = (comment: FakeComment) =>
     id: comment.id,
     author: comment.author ?? "ghost",
     avatarUrl: comment.author === null ? null : avatarUrl(comment.author),
+    body: text(comment.bodyHtml),
     bodyHtml: comment.bodyHtml,
+    url: commentUrl(comment.id),
     createdAt: DateTime.makeUnsafe(comment.createdAt),
     reactions: [],
   })
@@ -43,7 +47,9 @@ const review = (fake: FakeReview, state: ReviewState) =>
     author: fake.author ?? "ghost",
     avatarUrl: fake.author === null ? null : avatarUrl(fake.author),
     state,
+    body: text(fake.bodyHtml),
     bodyHtml: fake.bodyHtml,
+    url: commentUrl(fake.id),
     submittedAt: DateTime.makeUnsafe(fake.submittedAt),
   })
 

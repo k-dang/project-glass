@@ -12,7 +12,7 @@ import { QuoteComment } from "./QuoteComment"
 import { Sought, soughtAtom } from "./sought"
 import { ThreadAtomsContext } from "./thread"
 
-const CHIP =
+export const CHIP =
   "inline-flex max-w-full items-baseline gap-1 rounded-sm px-1 align-bottom font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 const chipName = ({ text, comment }: Quote) =>
@@ -37,7 +37,7 @@ function ChipContent({ quote }: { quote: Quote }) {
   )
 }
 
-function QuotedText(props: { text: string; className?: string }) {
+export function QuotedText(props: { text: string; className?: string }) {
   return (
     <blockquote
       className={cn(

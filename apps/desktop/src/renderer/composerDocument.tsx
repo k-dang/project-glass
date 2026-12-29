@@ -2,6 +2,7 @@ import { mapMentions, mentionLink, mentionsIn } from "@glass/contracts"
 import { type Editor, type JSONContent, Node } from "@tiptap/core"
 import { type Fragment, type Node as ProseMirrorNode, type Schema, Slice } from "@tiptap/pm/model"
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react"
+import { WrittenComment } from "./CommentChip"
 import type { Range } from "./composerPicker"
 import { MentionChip, mentionLabel } from "./MentionChip"
 import { WrittenQuote } from "./QuoteChip"
@@ -42,7 +43,7 @@ export const Mention = Node.create({
   addNodeView: () => ReactNodeViewRenderer(MentionView, { as: "span" }),
 })
 
-function MentionView({ node, editor, updateAttributes }: ReactNodeViewProps) {
+function MentionView({ node, editor, updateAttributes, deleteNode }: ReactNodeViewProps) {
   const mentioned = mentionsIn(node.attrs.link)[0]
 
   if (mentioned?.kind === "quote")
@@ -53,6 +54,17 @@ function MentionView({ node, editor, updateAttributes }: ReactNodeViewProps) {
           onComment={(comment) =>
             updateAttributes({ link: mentionLink({ ...mentioned, comment }) })
           }
+          messageBox={() => editor.view.dom}
+        />
+      </NodeViewWrapper>
+    )
+
+  if (mentioned?.kind === "comment")
+    return (
+      <NodeViewWrapper as="span">
+        <WrittenComment
+          quoted={mentioned.quoted}
+          onRemove={deleteNode}
           messageBox={() => editor.view.dom}
         />
       </NodeViewWrapper>

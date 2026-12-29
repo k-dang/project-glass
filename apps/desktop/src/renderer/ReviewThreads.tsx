@@ -64,7 +64,7 @@ function CommentLayout(props: {
     <article className={cn("relative grid grid-cols-[24px_1fr] gap-x-3", props.className)}>
       <AuthorAvatar author={author} avatarUrl={avatarUrl} />
       <div className="flex min-w-0 flex-col gap-1">
-        <header className="flex items-baseline gap-2 text-sm">
+        <header className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-medium">{author}</span>
           {props.aside}
         </header>

@@ -26,7 +26,7 @@ export const REVIEW_THREADS_QUERY = `query PullRequestReviewThreads($id: ID!, $a
           diffSide
           subjectType
           comments(first: 100) {
-            nodes { id author { login avatarUrl(size: 48) } body bodyHTML createdAt state diffHunk ${REACTION_GROUPS} }
+            nodes { id author { login avatarUrl(size: 48) } body bodyHTML url createdAt state diffHunk ${REACTION_GROUPS} }
           }
         }
       }
@@ -39,7 +39,7 @@ export const COMMENTS_QUERY = `query PullRequestComments($id: ID!, $after: Strin
     ... on PullRequest {
       connection: comments(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
-        nodes { id author { login avatarUrl(size: 48) } bodyHTML createdAt ${REACTION_GROUPS} }
+        nodes { id author { login avatarUrl(size: 48) } body bodyHTML url createdAt ${REACTION_GROUPS} }
       }
     }
   }
@@ -67,7 +67,7 @@ export const REVIEWS_QUERY = `query PullRequestReviews($id: ID!, $after: String)
     ... on PullRequest {
       connection: reviews(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
-        nodes { id author { login avatarUrl(size: 48) } state bodyHTML submittedAt }
+        nodes { id author { login avatarUrl(size: 48) } state body bodyHTML url submittedAt }
       }
     }
   }
@@ -89,6 +89,7 @@ export const GitHubReviewThread = Schema.Struct({
         author: GitHubAuthor,
         body: Schema.String,
         bodyHTML: Schema.String,
+        url: Schema.String,
         createdAt: Schema.DateTimeUtcFromString,
         state: Schema.Literals(["PENDING", "SUBMITTED"]),
         diffHunk: Schema.String,
@@ -101,7 +102,9 @@ export const GitHubReviewThread = Schema.Struct({
 export const GitHubComment = Schema.Struct({
   id: Schema.String,
   author: GitHubAuthor,
+  body: Schema.String,
   bodyHTML: Schema.String,
+  url: Schema.String,
   createdAt: Schema.DateTimeUtcFromString,
   reactionGroups: Schema.NullOr(GitHubReactionGroups),
 })
@@ -110,7 +113,9 @@ export const GitHubReview = Schema.Struct({
   id: Schema.String,
   author: GitHubAuthor,
   state: Schema.Literals(["PENDING", "COMMENTED", "APPROVED", "CHANGES_REQUESTED", "DISMISSED"]),
+  body: Schema.String,
   bodyHTML: Schema.String,
+  url: Schema.String,
   submittedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
 })
 
@@ -126,7 +131,9 @@ export const toComment = (comment: typeof GitHubComment.Type) =>
     id: comment.id,
     author: login(comment.author),
     avatarUrl: avatarUrl(comment.author),
+    body: comment.body,
     bodyHtml: comment.bodyHTML,
+    url: comment.url,
     createdAt: comment.createdAt,
     reactions: toReactionGroups(comment.reactionGroups ?? []),
   })
@@ -208,7 +215,9 @@ export const toReviewThreadsAndTimeline = (
         author: login(review.author),
         avatarUrl: avatarUrl(review.author),
         state: states[review.state],
+        body: review.body,
         bodyHtml,
+        url: review.url,
         submittedAt: review.submittedAt,
       }),
     )
