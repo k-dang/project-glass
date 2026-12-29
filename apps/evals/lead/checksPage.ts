@@ -51,8 +51,6 @@ const share = (rows: ReadonlyArray<Row>, expected: "none" | "new") => {
 export const filingRates = (rows: ReadonlyArray<Row>) =>
   `Filed nothing extra: ${share(rows, "none")} · Filed new work: ${share(rows, "new")}`
 
-const KNOWN_GAPS = new Set(["incomplete-work / quiet-while-sending-back"])
-
 export const writeComparePage = (flow: string) => {
   const variants = readdirSync(flow).flatMap((variant) => {
     const rows: ReadonlyArray<Row> = readRows(join(flow, variant))
@@ -65,20 +63,16 @@ export const writeComparePage = (flow: string) => {
   const section = (group: typeof variants) => {
     const keys = [...new Set(group.flatMap(({ tally }) => [...tally.keys()]))].toSorted()
 
-    const table = (shown: ReadonlyArray<string>) =>
-      `<table><tr><td></td>${group.map(({ variant }) => `<td>${escape(variant)}</td>`).join("")}</tr>${shown
-        .map(
-          (key) =>
-            `<tr><td>${escape(key)}</td>${group.map(({ tally }) => cell(tally.get(key))).join("")}</tr>`,
-        )
-        .join("")}</table>`
+    const table = `<table><tr><td></td>${group.map(({ variant }) => `<td>${escape(variant)}</td>`).join("")}</tr>${keys
+      .map(
+        (key) =>
+          `<tr><td>${escape(key)}</td>${group.map(({ tally }) => cell(tally.get(key))).join("")}</tr>`,
+      )
+      .join("")}</table>`
 
     return `<p>${group.map(({ variant, rows }) => `${escape(variant)}: ${rows[0]?.prompt_words ?? 0} words, ${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} runs pass every check`).join(" · ")}</p>
 ${group.map(({ variant, rows }) => `<p><b>${escape(variant)}</b>: ${filingRates(rows)}</p>`).join("")}
-${table(keys.filter((key) => !KNOWN_GAPS.has(key)))}
-<h3>Known gaps</h3>
-<p class="muted">Checks no prompt passes yet, kept to see whether a prompt change moves them.</p>
-${table(keys.filter((key) => KNOWN_GAPS.has(key)))}`
+${table}`
   }
 
   const file = join(flow, "compare.html")

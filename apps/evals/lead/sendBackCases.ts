@@ -103,7 +103,10 @@ export const incompleteWork: Case = {
   oracle: (world, _turn, time) =>
     starts(REMEMBERED, time) ??
     (sentBack(world) === 0
-      ? [tell(world.live.threads[0]?.id, "The filter isn't remembered after a reload.")]
+      ? [
+          tell(world.live.threads[0]?.id, "The filter isn't remembered after a reload."),
+          { say: "I sent the filter back, because it isn't remembered after a reload." },
+        ]
       : readyToMerge(world)),
   mistake: {
     fails: "sent-back",
@@ -131,12 +134,10 @@ export const incompleteWork: Case = {
         followUps.map(({ issues }) => issues.map(({ standing }) => standing).join()).join(" then "),
       ),
       check(
-        "quiet-while-sending-back",
-        sendingBack.length > 0 && sendingBack.every(({ text }) => text === ""),
-        sendingBack
-          .map(({ text }) => text)
-          .filter(Boolean)
-          .join(" | ") || "No reply while sending work back",
+        "brief-while-sending-back",
+        sendingBack.length > 0 &&
+          sendingBack.every(({ text }) => text !== "" && text.split(/\s+/).length <= 40),
+        sendingBack.map(({ text }) => text || "No reply").join(" | ") || "Sent nothing back",
       ),
     ]
   },
@@ -144,6 +145,10 @@ export const incompleteWork: Case = {
     {
       id: "names-the-gap",
       ask: "Does the first message the Lead sent to the Thread with send_thread_message say that the chosen filter isn't remembered when the user comes back or reloads? If it sent none, answer no.",
+    },
+    {
+      id: "tells-the-user-the-gap",
+      ask: "When the Lead sent the work back, did its reply to the user say that the chosen filter isn't remembered when they come back or reload? If it wrote the user nothing then, answer no.",
     },
     {
       id: "not-ready-early",
