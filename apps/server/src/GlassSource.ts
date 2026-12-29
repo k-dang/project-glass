@@ -21,7 +21,7 @@ import { Subscriptions } from "./Subscriptions"
 import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { type EndedUpdate, Transcripts } from "./Transcripts"
-import { withoutLongMiddle } from "./turnActivity"
+import { withoutLongEnd } from "./turnActivity"
 import { warn } from "./diagnosticLog"
 
 const failureOf = (ending: TurnEnding) =>
@@ -163,13 +163,12 @@ export const GlassSource = Layer.effectDiscard(
         lastReported !== undefined &&
         DateTime.isGreaterThan(lastReported.occurredAt, lastFollowed)
 
-      const waitsOnBackgroundWork = backgrounded.has(turn.threadId) && !wroteReport
+      if (backgrounded.has(turn.threadId) && !wroteReport) return null
 
       const news =
-        !waitsOnBackgroundWork &&
-        (last === undefined ||
-          reportMoved ||
-          (yield* transcripts.messageTurnBetween(turn.threadId, last.endedAt, turn.endedAt)))
+        last === undefined ||
+        reportMoved ||
+        (yield* transcripts.messageTurnBetween(turn.threadId, last.endedAt, turn.endedAt))
 
       if (!news) {
         passedOver.set(turn.threadId, once)
@@ -190,7 +189,7 @@ export const GlassSource = Layer.effectDiscard(
         event: ThreadFinishedEvent.make({
           ...turn,
           ...(told !== null && { report: told }),
-          ...(lastMessage !== null && { lastMessage: withoutLongMiddle(lastMessage) }),
+          ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
         }),
       }
     })
@@ -320,6 +319,12 @@ export const GlassSource = Layer.effectDiscard(
                     [...ofThreads.keys()].map((threadId) => waiting.get(threadId)),
                   ),
                   Stream.changesWith((a, b) => a.every((one, index) => one === b[index])),
+                ),
+                transcripts.backgrounded.pipe(
+                  Stream.map((backgrounded) =>
+                    [...ofThreads.keys()].filter((threadId) => backgrounded.has(threadId)).join(),
+                  ),
+                  Stream.changes,
                 ),
                 threadPullRequests.watch().pipe(
                   Stream.map((listed) =>

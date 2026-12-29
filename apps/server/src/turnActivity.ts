@@ -8,11 +8,26 @@ export const withoutLongMiddle = (text: string) =>
     ? `${text.slice(0, MAX_TEXT_CHARS / 2)}… (cut short) …${text.slice(-MAX_TEXT_CHARS / 2)}`
     : text
 
-export const activityOf = (parts: Turn["parts"]) =>
-  parts.map((part) =>
+const MAX_LAST_MESSAGE_CHARS = 10_000
+
+const CUT_SHORT = "… (cut short)"
+
+export const withoutLongEnd = (message: string) =>
+  message.length > MAX_LAST_MESSAGE_CHARS
+    ? `${message.slice(0, MAX_LAST_MESSAGE_CHARS)}${CUT_SHORT}`
+    : message
+
+export const isCutShort = (message: string) => message.endsWith(CUT_SHORT)
+
+export const activityOf = (parts: Turn["parts"], lastMessageWhole = false) => {
+  const whole = lastMessageWhole
+    ? parts.findLast((part) => Predicate.isTagged(part, "Text") && part.text.trim() !== "")
+    : undefined
+
+  return parts.map((part) =>
     Match.value(part).pipe(
       Match.tagsExhaustive({
-        Text: ({ text }) => withoutLongMiddle(text),
+        Text: ({ text }) => (part === whole ? text : withoutLongMiddle(text)),
         Thinking: () => "(thought)",
         ToolCall: ({ name, inputSummary, status }) =>
           `Tool ${name} ${status}${inputSummary === "" ? "" : `: ${inputSummary}`}`,
@@ -26,3 +41,4 @@ export const activityOf = (parts: Turn["parts"]) =>
       }),
     ),
   )
+}

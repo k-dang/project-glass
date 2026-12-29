@@ -8,6 +8,7 @@ import { useContext, useMemo, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TooltipHint } from "@/components/ui/tooltip"
 import { defaultDisplay, DiffView, useOpenedFiles, type ViewHandle } from "./ChangedFilesView"
 import { layOut, noneCollapsedWhenSuggested, pullRequestCacheScope } from "./changesView"
 import { useRetainDiffCache } from "./diffCache"
@@ -18,10 +19,10 @@ import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
 import { LineCounts, lineCountsOf } from "./LineCounts"
 import { useLivePullRequest } from "./liveStatus"
+import { useNoteMerged } from "./mergedPullRequests"
 import { plural } from "./plural"
 import { InlineStatusChips, PullRequestStateIcon } from "./PullRequestStatus"
 import { currentWorkspaceAtom, preloadAtom, reloadPreloaded } from "./reviewsArea"
-import { PaneHeader } from "./SidePanel"
 import { useFullFiles } from "./useFullFiles"
 import type { WorkspaceFeedback } from "./workspaceFeedback"
 
@@ -37,59 +38,67 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; canWrite: 
   const loaded = preloaded === null ? null : (current ?? preloaded)
   const { pullRequest } = useLivePullRequest(loaded?.workspace ?? null)
 
+  useNoteMerged(props.pullRequest, pullRequest?.state === "merged")
+
   return (
     <>
-      <PaneHeader
-        heading={
-          <span className="text-sm font-normal text-muted-foreground">
-            {owner}/{repo}{" "}
+      <header className="flex shrink-0 flex-col gap-1 border-b px-5 pt-2.5 pb-3 text-sm">
+        <div className="flex h-7 min-w-0 items-center gap-1">
+          <h2 className="mr-auto flex min-w-0 items-center gap-1.5 font-semibold">
             {pullRequest === null ? (
-              `#${number}`
+              <span className="truncate font-normal text-muted-foreground">
+                {owner}/{repo} #{number}
+              </span>
             ) : (
-              <a
-                href={pullRequest.url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-added hover:underline"
-              >
-                #{number}
-              </a>
+              <>
+                <TooltipHint content={`${owner}/${repo} on GitHub`}>
+                  <a
+                    href={pullRequest.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shrink-0 text-added hover:underline"
+                  >
+                    #{number}
+                  </a>
+                </TooltipHint>
+                <span className="truncate">{pullRequest.title}</span>
+              </>
             )}
-          </span>
-        }
-        actions={
-          <>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Reload"
-              onClick={reload}
-              disabled={result.waiting}
-            >
-              <RotateCw className={result.waiting ? "animate-spin" : undefined} aria-hidden />
-            </Button>
-            {loaded !== null && pullRequest !== null && (
-              <MergePullRequest
-                key={pullRequest.id}
-                pullRequest={pullRequest}
-                revision={loaded.workspace.revision}
-                onReload={reload}
-              />
-            )}
-            <Button
-              title="Open review"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Open review"
-              onClick={() =>
-                void navigate({ to: "/reviews/$owner/$repo/$number", params: props.pullRequest })
-              }
-            >
-              <Maximize2 aria-hidden />
-            </Button>
-          </>
-        }
-      />
+          </h2>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Reload"
+            onClick={reload}
+            disabled={result.waiting}
+          >
+            <RotateCw className={result.waiting ? "animate-spin" : undefined} aria-hidden />
+          </Button>
+          <Button
+            title="Open review"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Open review"
+            onClick={() =>
+              void navigate({ to: "/reviews/$owner/$repo/$number", params: props.pullRequest })
+            }
+          >
+            <Maximize2 aria-hidden />
+          </Button>
+          {loaded !== null && pullRequest !== null && (
+            <MergePullRequest
+              key={pullRequest.id}
+              pullRequest={pullRequest}
+              size="sm"
+              revision={loaded.workspace.revision}
+              onReload={reload}
+            />
+          )}
+        </div>
+        {loaded !== null && pullRequest !== null && (
+          <PullRequestDetails pullRequest={pullRequest} files={loaded.workspace.files} />
+        )}
+      </header>
       {loaded !== null && pullRequest !== null ? (
         <LoadedPullRequest
           workspace={loaded.workspace}
@@ -117,6 +126,31 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; canWrite: 
   )
 }
 
+function PullRequestDetails(props: {
+  pullRequest: PullRequest
+  files: PullRequestWorkspace["files"]
+}) {
+  const { pullRequest, files } = props
+
+  return (
+    <div className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <PullRequestStateIcon pullRequest={pullRequest} className="size-4" />
+        <span className="shrink-0">{pullRequest.author}</span>
+        <span aria-hidden>·</span>
+        <span className="min-w-0 truncate font-mono">
+          {pullRequest.baseBranch} ← {pullRequest.headBranch}
+        </span>
+      </span>
+      <span className="ml-auto flex shrink-0 items-center gap-2 tabular-nums">
+        <FileDiff aria-hidden className="size-3.5" />
+        {plural(files.length, "file")}
+        <LineCounts {...lineCountsOf(files)} />
+      </span>
+    </div>
+  )
+}
+
 function LoadedPullRequest(props: {
   workspace: PullRequestWorkspace
   feedback: WorkspaceFeedback
@@ -125,61 +159,38 @@ function LoadedPullRequest(props: {
   onReload: () => void
 }) {
   const { pullRequest } = props
-  const { files } = props.workspace
 
   return (
-    <>
-      <div className="flex flex-col gap-2 border-b px-5 py-3 text-sm">
-        <div className="flex min-w-0 items-center gap-2">
-          <PullRequestStateIcon pullRequest={pullRequest} />
-          <h3 className="truncate text-base font-semibold">{pullRequest.title}</h3>
-        </div>
-        <div className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="min-w-0 truncate font-mono">
-              {pullRequest.baseBranch} ← {pullRequest.headBranch}
-            </span>
-            <span aria-hidden>·</span>
-            <span className="shrink-0">by {pullRequest.author}</span>
-          </span>
-          <span className="ml-auto flex shrink-0 items-center gap-2 tabular-nums">
-            <FileDiff aria-hidden className="size-3.5" />
-            {plural(files.length, "file")}
-            <LineCounts {...lineCountsOf(files)} />
-          </span>
-        </div>
+    <Tabs defaultValue="summary" className="min-h-0 flex-1 gap-0">
+      <div className="flex shrink-0 items-center gap-2 border-b px-5 py-2">
+        <TabsList aria-label="Pull request">
+          <TabsTrigger value="summary">Summary</TabsTrigger>
+          <TabsTrigger value="code">Code</TabsTrigger>
+        </TabsList>
+        <InlineStatusChips pullRequest={pullRequest} />
       </div>
-      <Tabs defaultValue="summary" className="min-h-0 flex-1 gap-0">
-        <div className="flex shrink-0 items-center gap-2 border-b px-5 py-2">
-          <TabsList aria-label="Pull request">
-            <TabsTrigger value="summary">Summary</TabsTrigger>
-            <TabsTrigger value="code">Code</TabsTrigger>
-          </TabsList>
-          <InlineStatusChips pullRequest={pullRequest} />
-        </div>
-        <TabsContent
-          value="summary"
-          data-pr-pane
-          className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4"
-        >
-          <EditableDescription
-            key={pullRequest.id}
-            workspace={props.workspace}
-            pullRequest={pullRequest}
-            reactions={props.feedback.reactions}
-            onReload={props.onReload}
-          />
-          <PullRequestFeedback
-            workspace={props.workspace}
-            feedback={props.feedback}
-            canWrite={props.canWrite}
-          />
-        </TabsContent>
-        <TabsContent value="code" className="flex min-h-0 min-w-0 flex-col">
-          <PaneChanges workspace={props.workspace} />
-        </TabsContent>
-      </Tabs>
-    </>
+      <TabsContent
+        value="summary"
+        data-pr-pane
+        className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4"
+      >
+        <EditableDescription
+          key={pullRequest.id}
+          workspace={props.workspace}
+          pullRequest={pullRequest}
+          reactions={props.feedback.reactions}
+          onReload={props.onReload}
+        />
+        <PullRequestFeedback
+          workspace={props.workspace}
+          feedback={props.feedback}
+          canWrite={props.canWrite}
+        />
+      </TabsContent>
+      <TabsContent value="code" className="flex min-h-0 min-w-0 flex-col">
+        <PaneChanges workspace={props.workspace} />
+      </TabsContent>
+    </Tabs>
   )
 }
 

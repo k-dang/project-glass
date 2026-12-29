@@ -98,14 +98,18 @@ const states: Record<
   merged: { label: "Merged", icon: GitMerge, className: "bg-viewed text-background" },
 }
 
-export function PullRequestStateIcon(props: { pullRequest: PullRequest }) {
+export function PullRequestStateIcon(props: { pullRequest: PullRequest; className?: string }) {
   const { label, icon: Icon, className } = states[props.pullRequest.state]
 
   return (
     <span
-      className={cn("flex size-5 shrink-0 items-center justify-center rounded-full", className)}
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded-full",
+        className,
+        props.className,
+      )}
     >
-      <Icon aria-label={label} className="size-3" />
+      <Icon aria-label={label} className="size-3/5" />
     </span>
   )
 }
@@ -119,7 +123,7 @@ export function StatusChips(props: { pullRequest: PullRequest }) {
       <ChecksChip pullRequest={pullRequest} look="chip" />
       <ConflictsChip pullRequest={pullRequest} look="chip" />
       {pullRequest.mergeUnderWay !== null && (
-        <MergeUnderWayChip underWay={pullRequest.mergeUnderWay} />
+        <MergeUnderWayChip underWay={pullRequest.mergeUnderWay} look="chip" />
       )}
     </>
   )
@@ -133,6 +137,9 @@ export function InlineStatusChips(props: { pullRequest: PullRequest }) {
       <ReviewersChip pullRequest={pullRequest} look="inline" />
       <ConflictsChip pullRequest={pullRequest} look="inline" />
       <ChecksChip pullRequest={pullRequest} look="inline" />
+      {pullRequest.mergeUnderWay !== null && (
+        <MergeUnderWayChip underWay={pullRequest.mergeUnderWay} look="inline" />
+      )}
     </span>
   )
 }
@@ -307,8 +314,8 @@ const mergesUnderWay: Record<MergeUnderWay, HintedSummary> = {
   },
 }
 
-function MergeUnderWayChip(props: { underWay: MergeUnderWay }) {
-  return <HintChip summary={mergesUnderWay[props.underWay]} look="chip" />
+function MergeUnderWayChip(props: { underWay: MergeUnderWay; look: Look }) {
+  return <HintChip summary={mergesUnderWay[props.underWay]} look={props.look} />
 }
 
 interface HintedSummary extends StatusLabel {

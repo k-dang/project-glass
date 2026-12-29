@@ -476,7 +476,7 @@ it("keeps the New Lead dialog open with why a Lead couldn't start, and forgets i
   expect(within(reopened).queryByRole("alert")).toBeNull()
 })
 
-it("opens a Lead beside its pane, answering its Thread's Question above the composer and opening a PR in the PR workspace", async () => {
+it("opens a Lead beside its pane, answering its Thread's Question above the composer and opening a PR in a tab beside the Lead", async () => {
   const answers: Array<{ threadId: string; answer: RequestAnswer }> = []
 
   const { user } = mount(
@@ -508,13 +508,26 @@ it("opens a Lead beside its pane, answering its Thread's Question above the comp
     ]),
   )
 
-  const pullRequests = await openPage(user, pane, "Pull requests")
-  await user.click(
-    await within(pullRequests).findByRole("link", {
-      name: /^#512 List every Schedule in Settings, Thread still working$/,
-    }),
+  const openListing = async () =>
+    user.click(
+      await screen.findByRole("link", {
+        name: /^#512 List every Schedule in Settings, Thread still working$/,
+      }),
+    )
+
+  await openPage(user, pane, "Pull requests")
+  await openListing()
+  const preview = await screen.findByRole("tabpanel", { name: "#512" })
+  expect(await within(preview).findByText("List every Schedule in Settings")).toBeTruthy()
+  expect(window.location.hash).toBe(`#/threads/${lead.id}`)
+
+  await user.click(screen.getByRole("tab", { name: "Lead" }))
+  expect(await screen.findByRole("tab", { name: /^Pull requests/, selected: true })).toBeTruthy()
+
+  await openListing()
+  expect(await screen.findByRole("tab", { name: "#512", selected: true })).toBe(
+    screen.getByRole("tab", { name: "#512" }),
   )
-  await waitFor(() => expect(window.location.hash).toBe("#/reviews/glass-demo/greeter/512"))
 })
 
 it("names the repository of each PR of a Lead without one", async () => {
@@ -1084,9 +1097,6 @@ it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", a
     "#512 List every Schedule, Thread still working",
     "#510 Drop the old list, Merged",
   ])
-
-  await user.click(within(page).getByRole("link", { name: /^#511/ }))
-  await waitFor(() => expect(window.location.hash).toBe("#/reviews/glass-demo/greeter/511"))
 })
 
 it("lists a Thread still running in the background as Working even when its last Turn failed", async () => {
@@ -1257,8 +1267,8 @@ it("keeps the PRs of an Issue whose Threads are gone, on its page and among the 
       .map((link) => [link.getAttribute("aria-label"), link.getAttribute("href")])
 
   const kept = [
-    ["#513 List every Schedule", "/#/reviews/glass-demo/greeter/513"],
-    ["#512 List every Schedule", "/#/reviews/glass-demo/greeter/512"],
+    ["#513 List every Schedule", "https://github.com/glass-demo/greeter/pull/513"],
+    ["#512 List every Schedule", "https://github.com/glass-demo/greeter/pull/512"],
   ]
 
   await openPage(user, pane, "Pull requests")

@@ -30,7 +30,6 @@ import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPul
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { issueName, type LeadThread, leadRow, ThreadLines } from "./Leads"
 import { planAsked } from "./planAnswer"
-import { usePreloadOnHover } from "./preloadPullRequest"
 import { IssueSteps, ResultRow, useResultsToLookAt } from "./Results"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { Sought, soughtAtom } from "./sought"
@@ -46,7 +45,7 @@ import {
   workingLook,
 } from "./standing"
 import { StatusIcon, type StatusLabel } from "./status"
-import { isOpen } from "./ThreadPullRequest"
+import { isOpen, PullRequestLink } from "./ThreadPullRequest"
 import {
   leadIssuesAtom,
   type LeadPage,
@@ -85,15 +84,13 @@ function PullRequestIcon(props: { status: StatusLabel | null; className: string 
 
 function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) {
   const { ref, title, status } = props.pullRequest
-  const preloadOnHover = usePreloadOnHover(ref)
 
   return (
-    <Link
-      to="/reviews/$owner/$repo/$number"
-      params={ref}
+    <PullRequestLink
+      href={`https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`}
+      pullRequest={ref}
       aria-label={`${props.name} ${title}${status === null ? "" : `, ${status.label}`}`}
       className={cn(leadRow, "items-start")}
-      {...preloadOnHover}
     >
       <PullRequestIcon status={status} className="mt-0.5 size-3.5 shrink-0" />
       <TwoLines title={title}>
@@ -104,7 +101,7 @@ function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) 
         )}
       </TwoLines>
       <span className="shrink-0 text-xs/5 text-muted-foreground tabular-nums">{props.name}</span>
-    </Link>
+    </PullRequestLink>
   )
 }
 
