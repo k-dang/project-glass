@@ -12,6 +12,7 @@ import { Array as Arr, Result } from "effect"
 import {
   ChevronDown,
   ChevronUp,
+  FolderGit2,
   GitBranch,
   PanelRightClose,
   PanelRightOpen,
@@ -32,7 +33,6 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Toggle } from "@/components/ui/toggle"
-import { TooltipHint } from "@/components/ui/tooltip"
 import { ChatArea } from "./ChatArea"
 import { InBackground } from "./inBackground"
 import {
@@ -359,18 +359,20 @@ function DetailsSection(props: { children: ReactNode }) {
 
 function ThreadDetails(props: Details) {
   const PlaceIcon = placeIcons[props.place._tag]
-  const placeName = placeNames[props.place._tag]
 
   return (
     <>
       <DetailsSection>
-        <TooltipHint type="label" content={placeName} side="left">
-          <div className={cn(fact, "text-muted-foreground")}>
-            <PlaceIcon aria-hidden />
-            <span className="sr-only">{placeName}</span>
-            <span className="truncate">{repositoryName(workplaceOf(props))}</span>
-          </div>
-        </TooltipHint>
+        <div className={cn(fact, "text-muted-foreground")}>
+          <PlaceIcon aria-hidden />
+          {placeNames[props.place._tag]}
+        </div>
+        <div className={cn(fact, "text-muted-foreground")}>
+          <FolderGit2 aria-hidden />
+          <span className="truncate">{repositoryName(workplaceOf(props))}</span>
+        </div>
+      </DetailsSection>
+      <DetailsSection>
         {props.checkout !== null && (
           <>
             {!props.isLead && (
