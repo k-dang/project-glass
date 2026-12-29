@@ -13,21 +13,21 @@ import { layOut, noneCollapsedWhenSuggested, pullRequestCacheScope } from "./cha
 import { useRetainDiffCache } from "./diffCache"
 import { EditableDescription } from "./EditableDescription"
 import { MergePullRequest } from "./MergePullRequest"
+import { PullRequestFeedback } from "./PullRequestFeedback"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
 import { LineCounts, lineCountsOf } from "./LineCounts"
 import { useLivePullRequest } from "./liveStatus"
 import { plural } from "./plural"
 import { InlineStatusChips, PullRequestStateIcon } from "./PullRequestStatus"
-import { preloadAtom, reloadPreloaded } from "./reviewsArea"
+import { preloadedAtom, reloadPreloaded } from "./reviewsArea"
 import { PaneHeader } from "./SidePanel"
-import { Timeline } from "./Timeline"
 import { useFullFiles } from "./useFullFiles"
-import type { Reactions } from "./workspaceFeedback"
+import type { WorkspaceFeedback } from "./workspaceFeedback"
 
 export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
   const { owner, repo, number } = props.pullRequest
-  const result = useAtomValue(preloadAtom(props.pullRequest))
+  const result = useAtomValue(preloadedAtom(props.pullRequest))
   const registry = useContext(RegistryContext)
   const reload = () => void reloadPreloaded(registry, props.pullRequest)
   const navigate = useNavigate()
@@ -91,7 +91,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
       {loaded !== null && pullRequest !== null ? (
         <LoadedPullRequest
           workspace={loaded.workspace}
-          reactions={loaded.reactions}
+          feedback={loaded.feedback}
           pullRequest={pullRequest}
           onReload={reload}
         />
@@ -116,12 +116,12 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
 
 function LoadedPullRequest(props: {
   workspace: PullRequestWorkspace
-  reactions: Reactions
+  feedback: WorkspaceFeedback
   pullRequest: PullRequest
   onReload: () => void
 }) {
   const { pullRequest } = props
-  const { files, timeline } = props.workspace
+  const { files } = props.workspace
 
   return (
     <>
@@ -155,16 +155,17 @@ function LoadedPullRequest(props: {
         </div>
         <TabsContent
           value="summary"
+          data-pr-pane
           className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4"
         >
           <EditableDescription
             key={pullRequest.id}
             workspace={props.workspace}
             pullRequest={pullRequest}
-            reactions={props.reactions}
+            reactions={props.feedback.reactions}
             onReload={props.onReload}
           />
-          <Timeline items={timeline} reactions={props.reactions} />
+          <PullRequestFeedback workspace={props.workspace} feedback={props.feedback} />
         </TabsContent>
         <TabsContent value="code" className="flex min-h-0 min-w-0 flex-col">
           <PaneChanges workspace={props.workspace} />
