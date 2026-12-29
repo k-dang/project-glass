@@ -68,14 +68,6 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
             >
               <RotateCw className={result.waiting ? "animate-spin" : undefined} aria-hidden />
             </Button>
-            {loaded !== null && pullRequest !== null && (
-              <MergePullRequest
-                key={pullRequest.id}
-                pullRequest={pullRequest}
-                revision={loaded.workspace.revision}
-                onReload={reload}
-              />
-            )}
             <Button
               title="Open review"
               variant="ghost"
@@ -87,6 +79,14 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
             >
               <Maximize2 aria-hidden />
             </Button>
+            {loaded !== null && pullRequest !== null && (
+              <MergePullRequest
+                key={pullRequest.id}
+                pullRequest={pullRequest}
+                revision={loaded.workspace.revision}
+                onReload={reload}
+              />
+            )}
           </>
         }
       />

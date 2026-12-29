@@ -18,21 +18,25 @@ const mergeAtom = Atom.family((pullRequestId: string) =>
 )
 
 const autoMerge = {
+  variant: "merge-when-ready",
   label: "Merge when ready",
   sending: "Turning on auto-merge…",
   done: "Auto-merge on",
-}
+} as const
 
 const copy = (action: MergeAction) =>
   Match.value(action).pipe(
     Match.tagsExhaustive({
-      Merge: () => ({ label: "Merge", sending: "Merging…", done: "Merged" }),
+      Merge: () =>
+        ({ variant: "merge", label: "Merge", sending: "Merging…", done: "Merged" }) as const,
       MergeWhenReady: () => autoMerge,
-      AddToMergeQueue: () => ({
-        label: "Add to merge queue",
-        sending: "Adding to merge queue…",
-        done: "Added to merge queue",
-      }),
+      AddToMergeQueue: () =>
+        ({
+          variant: "merge",
+          label: "Add to merge queue",
+          sending: "Adding to merge queue…",
+          done: "Added to merge queue",
+        }) as const,
       AddToMergeQueueWhenReady: () => autoMerge,
     }),
   )
@@ -55,6 +59,7 @@ export function MergePullRequest(props: {
   if (action === null || sent === actionKey) return null
 
   const { label, done } = copy(action)
+  const shown = copy(sending ? (pressed ?? action) : action)
 
   const merge = async () => {
     setPressed(action)
@@ -84,13 +89,13 @@ export function MergePullRequest(props: {
   }
 
   return (
-    <Button variant="outline" disabled={sending} onClick={() => void merge()}>
+    <Button variant={shown.variant} disabled={sending} onClick={() => void merge()}>
       {sending ? (
         <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />
       ) : (
         <GitMerge data-icon="inline-start" aria-hidden />
       )}
-      {sending ? copy(pressed ?? action).sending : label}
+      {sending ? shown.sending : label}
     </Button>
   )
 }

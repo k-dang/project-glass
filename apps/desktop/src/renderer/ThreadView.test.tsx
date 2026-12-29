@@ -1445,6 +1445,36 @@ it("stops watching a PR's status behind another tab, and still shows the last on
   expect(within(screen.getByRole("tabpanel", { name: "#42" })).getByText("Conflicts")).toBeTruthy()
 })
 
+it("shows in the pane that auto-merge is on, where Merge would be missing without a reason", async () => {
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting(), filedPullRequest),
+    handlers: {
+      WatchPullRequestStatus: () =>
+        Stream.concat(
+          Stream.make({
+            status: new PullRequestStatus({
+              state: "open",
+              approval: null,
+              reviewers: [],
+              checks: [],
+              mergeable: "mergeable",
+              mergeAction: null,
+              mergeUnderWay: "auto-merge",
+            }),
+            changed: false,
+          }),
+          Stream.never,
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = await screen.findByRole("tabpanel", { name: "#42" })
+
+  expect(await within(pane).findByText("Auto-merge on")).toBeTruthy()
+  expect(within(pane).queryByRole("button", { name: /merge/i })).toBeNull()
+})
+
 it("shows the PR as merged after merging it from the pane", async () => {
   const { user } = mount({
     seed: Effect.andThen(seedGreeting({ mergeMethods: ["SQUASH"] }), filedPullRequest),

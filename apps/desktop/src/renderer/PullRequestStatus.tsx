@@ -119,7 +119,7 @@ export function StatusChips(props: { pullRequest: PullRequest }) {
       <ChecksChip pullRequest={pullRequest} look="chip" />
       <ConflictsChip pullRequest={pullRequest} look="chip" />
       {pullRequest.mergeUnderWay !== null && (
-        <MergeUnderWayChip underWay={pullRequest.mergeUnderWay} />
+        <MergeUnderWayChip underWay={pullRequest.mergeUnderWay} look="chip" />
       )}
     </>
   )
@@ -133,6 +133,9 @@ export function InlineStatusChips(props: { pullRequest: PullRequest }) {
       <ReviewersChip pullRequest={pullRequest} look="inline" />
       <ConflictsChip pullRequest={pullRequest} look="inline" />
       <ChecksChip pullRequest={pullRequest} look="inline" />
+      {pullRequest.mergeUnderWay !== null && (
+        <MergeUnderWayChip underWay={pullRequest.mergeUnderWay} look="inline" />
+      )}
     </span>
   )
 }
@@ -307,8 +310,8 @@ const mergesUnderWay: Record<MergeUnderWay, HintedSummary> = {
   },
 }
 
-function MergeUnderWayChip(props: { underWay: MergeUnderWay }) {
-  return <HintChip summary={mergesUnderWay[props.underWay]} look="chip" />
+function MergeUnderWayChip(props: { underWay: MergeUnderWay; look: Look }) {
+  return <HintChip summary={mergesUnderWay[props.underWay]} look={props.look} />
 }
 
 interface HintedSummary extends StatusLabel {
