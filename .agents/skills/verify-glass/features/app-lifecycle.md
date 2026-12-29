@@ -4,7 +4,7 @@ Opening Glass shows one "Glass" window while its backend starts; the backend's o
 
 ## Sub-features
 
-- `life-open` opens a 1280×820 window titled "Glass", or "Glass (test)" with an orange icon and mark for a Glass on its own `GLASS_HOME`, as every run here is, showing an app icon rail ending in the connection avatar, and Dashboard.
+- `life-open` opens a 1280×820 window titled "Glass", or "Glass (test)" with an orange icon and mark for a Glass on its own `GLASS_HOME`, as every run here is, showing an app icon rail ending in Global chat, and Dashboard.
 - `life-backend` starts the backend on a localhost port (the last one, while it is free) behind a per-launch secret while the window loads; the window reaches it once it is up.
 - `life-logs` appends structured backend diagnostics and Glass's start, restart, and give-up notes, one JSON line each, to `~/.project-glass/backend.log` across launches, moving it to `backend.previous.log` at launch once it passes 5 MB.
 - `life-tray` on Windows, closing the window shows a tray icon named like the window and keeps the backend running; clicking the icon, choosing Open Glass, or launching Glass again opens a new window and removes the icon.
@@ -42,7 +42,7 @@ Preconditions:
 - `launch` waits up to 60s for the backend before reporting Ready, and stops early with the failure if the window reports one; read `.verify/<id>/state/electron.log` and the backend log before running `stop`.
 - While Glass relaunches there is briefly no window. `wait` keeps looking for the new one; other commands fail until it is back, so `wait` first. `stop` follows a relaunch in progress to the new window.
 - `doctor` fails "Backend health" while the error screen shows; that is expected there.
-- The window's avatar names the login (`@octocat` on fake GitHub) only in its accessible name until its menu opens; wait for page text such as "Continue where you left off" instead.
+- The login (`@octocat` on fake GitHub) shows only in Settings; wait for page text such as "Continue where you left off" instead.
 - `kill-backend` fails with "nothing is listening" or "the backend is not up" while a restart is in progress; retry it once the banner clears.
 - Relaunch opens Dashboard.
 - The helper sets `GLASS_HOME` per run so it never touches the user's real `~/.project-glass`. `HOME` stays the user's, so `gh` still finds their login.

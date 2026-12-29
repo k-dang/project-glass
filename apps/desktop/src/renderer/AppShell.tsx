@@ -42,7 +42,6 @@ import { type Action, useActions } from "./actions"
 import { CommandMenu } from "./CommandMenu"
 import { useStartThread } from "./threadsArea"
 import { ConfirmationDialog } from "./ConfirmationDialog"
-import { ConnectionMenu } from "./ConnectionMenu"
 import { globalChatOpenAtom, globalUnseenAtom } from "./globalChat"
 import { harnessOutdatedAtom } from "./harnessVersions"
 import { HistoryNav } from "./HistoryNav"
@@ -318,7 +317,6 @@ function AreaRail(props: {
           {chatDot && <RailDot id={chatDotId} label={chatDot} />}
         </Toggle>
       </TooltipHint>
-      <ConnectionMenu />
     </>
   )
 }

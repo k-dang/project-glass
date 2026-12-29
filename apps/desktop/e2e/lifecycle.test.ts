@@ -4,10 +4,11 @@ import { once } from "node:events"
 import { createServer } from "node:net"
 import { PAGE_POLICY_HEADERS } from "../../server/src/visualizationPage"
 import { dashboardPainted } from "../../server/test/demoHome"
-import { VIEWER } from "../../server/test/fakePullRequest"
 import { portOf } from "../../server/test/ports"
 import type { ElectronApplication } from "@playwright/test"
 import { expect, openPullRequest, test } from "./glass"
+
+const loadedFromBackend = "Your Queue is empty."
 
 const serveVisualization = (app: ElectronApplication, html: string) =>
   app.evaluate(
@@ -36,7 +37,7 @@ test("restarts a crashed backend and works again", async ({ app, github, window 
     head: { sha: "h1", files: {} },
   })
 
-  await expect(window.getByRole("button", { name: new RegExp(`^@${VIEWER.login}`) })).toBeVisible()
+  await expect(window.getByText(loadedFromBackend)).toBeVisible()
 
   const backend = await backendPid(app)
 
@@ -56,8 +57,7 @@ test("keeps its backend while its window is closed, and opens the window again",
 }) => {
   test.skip(process.platform !== "win32", "Glass runs in the tray only on Windows")
 
-  const viewer = { name: new RegExp(`^@${VIEWER.login}`) }
-  await expect(window.getByRole("button", viewer)).toBeVisible()
+  await expect(window.getByText(loadedFromBackend)).toBeVisible()
   const backend = await backendPid(app)
 
   for (const launchDuring of ["close", "closed"]) {
@@ -73,7 +73,7 @@ test("keeps its backend while its window is closed, and opens the window again",
 
       closing.close()
     }, launchDuring)
-    await expect((await opened).getByRole("button", viewer)).toBeVisible()
+    await expect((await opened).getByText(loadedFromBackend)).toBeVisible()
   }
 
   const windows = await app.evaluate(({ app: electron, BrowserWindow }) => {
