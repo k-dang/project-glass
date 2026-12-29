@@ -99,16 +99,16 @@ it("answers Issues in the user's own words, with or without choices, keeping a d
   const open = dock.getByRole("textbox", { name: "Your answer" })
   await user.type(open, " {Enter}")
   expect(dock.getByRole("button", { name: "Answer" })).toHaveProperty("disabled", true)
-  await user.type(open, "Hoi{Enter}")
+  await user.type(open, "Hoi{Shift>}{Enter}{/Shift}hey{Enter}")
   expect((await dock.findByRole("alert")).textContent).toContain("The disk is full.")
   expect(screen.getAllByText(/The disk is full/)).toHaveLength(1)
-  expect(open).toHaveProperty("value", " Hoi")
+  expect(open).toHaveProperty("value", " Hoi\nhey")
 
   offline = false
   await user.type(open, "{Enter}")
   await waitFor(() => expect(messages).toHaveLength(1))
   await user.type(open, " Hallo")
-  expect(open).toHaveProperty("value", " Hoi")
+  expect(open).toHaveProperty("value", " Hoi\nhey")
   Effect.runSync(Deferred.succeed(arrived, undefined))
   await waitFor(() => expect(open).toHaveProperty("value", ""))
 
@@ -121,7 +121,7 @@ it("answers Issues in the user's own words, with or without choices, keeping a d
   expect(await again.findByRole("textbox", orOwnWords)).toHaveProperty("value", "Coucou")
   await user.click(again.getByRole("button", { name: "Answer" }))
   await waitFor(() =>
-    expect(messages).toEqual(["lead-1 For Issue 2: Hoi", "lead-1 For Issue 1: Coucou"]),
+    expect(messages).toEqual(["lead-1 For Issue 2: Hoi\nhey", "lead-1 For Issue 1: Coucou"]),
   )
 })
 

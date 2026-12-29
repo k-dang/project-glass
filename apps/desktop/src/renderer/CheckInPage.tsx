@@ -6,8 +6,8 @@ import { AsyncResult } from "effect/reactivity"
 import { useId, useState } from "react"
 import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { AnswerField } from "./AnswerField"
 import { Backend, useBackendRuntime } from "./backend"
 import {
   ChangesWithFeedback,
@@ -173,7 +173,7 @@ function AnswerBar(props: { checkInId: string; noteCount: number; onAnswered: ()
         <Label htmlFor={messageId} className="sr-only">
           Message to the agent
         </Label>
-        <Input
+        <AnswerField
           id={messageId}
           className="min-w-0 flex-1 basis-48"
           placeholder="Message to the agent (optional)"

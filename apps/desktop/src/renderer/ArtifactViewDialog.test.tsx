@@ -4,7 +4,6 @@ import {
   ImageFile,
   LoggedEvent,
   Report,
-  ReportWritten,
   SandboxPlace,
   SandboxStatus,
   TextFile,
@@ -17,6 +16,7 @@ import {
   TurnDone,
   Update,
   VisualizationLinkOpened,
+  ThreadReport,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
@@ -223,7 +223,7 @@ const finished = (id: number, started: Thread) =>
                 threadId: started.id,
                 name: started.name,
                 endedAt: since,
-                report: ReportWritten.make({
+                report: ThreadReport.make({
                   report: new Report({
                     changed: "Listed every Schedule.",
                     checked: [],

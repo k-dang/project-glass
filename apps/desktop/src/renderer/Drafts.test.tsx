@@ -160,9 +160,7 @@ it("offers Comment only while it's the only Draft, publishing it without the Rev
   expect(screen.queryByText("Saved privately")).toBeNull()
 })
 
-it("saves on Enter, adds a line on Option+Enter, and comments on Shift+Enter", async () => {
-  let reloads = 0
-
+it("saves on Enter, and adds a line on Shift+Enter or Option+Enter", async () => {
   const {
     registry,
     store,
@@ -172,7 +170,7 @@ it("saves on Enter, adds a line on Option+Enter, and comments on Shift+Enter", a
 
   render(
     <RegistryContext.Provider value={registry}>
-      <LineDraft store={store} draftKey={id!} onReload={() => (reloads += 1)} onAsk={() => {}} />
+      <LineDraft store={store} draftKey={id!} onReload={() => {}} onAsk={() => {}} />
     </RegistryContext.Provider>,
   )
   const user = userEvent.setup()
@@ -185,7 +183,7 @@ it("saves on Enter, adds a line on Option+Enter, and comments on Shift+Enter", a
   await screen.findByText("Saved privately")
   expect(pullRequest.pendingReview?.drafts.map(({ body }) => body)).toEqual(["Hi!\nmore"])
 
-  await user.keyboard("{Shift>}{Enter}{/Shift}")
-  await waitFor(() => expect(reloads).toBe(1))
-  expect(pullRequest.reviews).toMatchObject([{ state: "COMMENTED" }])
+  await user.keyboard("{Shift>}{Enter}{/Shift}again")
+  expect(screen.getByRole("textbox")).toHaveProperty("value", "Hi!\nmore\nagain")
+  expect(pullRequest.reviews).toEqual([])
 })

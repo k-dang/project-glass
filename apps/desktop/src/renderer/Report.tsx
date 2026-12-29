@@ -7,10 +7,10 @@ import {
 } from "@glass/contracts"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { cn } from "cn"
-import { Match, Option, Predicate } from "effect"
+import { Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { ChevronRight, CircleCheck, CircleDashed, FileQuestion } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { ChevronRight, CircleCheck, CircleDashed } from "lucide-react"
+import { useState } from "react"
 import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -30,14 +30,10 @@ const pictureAtom = Atom.family((id: string) =>
 
 const SIDES = { before: "Before", after: "After" } as const
 
-export const verdictOf = (report: ThreadReport) =>
-  Match.valueTags(report, {
-    NoReport: () => ({ text: "No Report", warns: true, icon: FileQuestion }),
-    Written: ({ report: { unchecked } }) =>
-      unchecked.length === 0
-        ? { text: "No gaps flagged", warns: false, icon: CircleCheck }
-        : { text: `${unchecked.length} not checked`, warns: true, icon: CircleDashed },
-  })
+export const verdictOf = ({ report: { unchecked } }: ThreadReport) =>
+  unchecked.length === 0
+    ? { text: "No gaps flagged", warns: false, icon: CircleCheck }
+    : { text: `${unchecked.length} not checked`, warns: true, icon: CircleDashed }
 
 export function Details(props: { report: WrittenReport }) {
   const { details = [] } = props.report
@@ -174,55 +170,34 @@ function Claims(props: { report: WrittenReport }) {
   )
 }
 
-function Verdict(props: { report: ThreadReport; children?: ReactNode }) {
+export function ReportSummary(props: { report: ThreadReport }) {
+  const { report, outdated } = props.report
   const verdict = verdictOf(props.report)
 
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-      <h3
-        className={cn(
-          "flex items-center gap-1.5 font-medium",
-          verdict.warns ? "text-modified" : "text-added",
-        )}
-      >
-        <verdict.icon aria-hidden className="size-4 shrink-0" />
-        {verdict.text}
-      </h3>
-      {props.children}
-    </div>
-  )
-}
-
-export function ReportSummary(props: { report: ThreadReport }) {
-  const { report } = props
-
-  return (
     <section aria-label="Report" className="flex flex-col gap-3 text-sm">
-      {Predicate.isTagged(report, "Written") ? (
-        <>
-          {report.outdated && (
-            <p className="text-xs text-pretty text-modified">
-              Outdated: written before the branch's latest commits.
-            </p>
-          )}
-          <p className="whitespace-pre-wrap text-pretty break-words">{report.report.changed}</p>
-          <Details report={report.report} />
-          <Verdict report={report}>
-            <span className="text-xs text-muted-foreground">
-              Report at <ShortSha sha={report.report.commit} /> ·{" "}
-              <Age at={report.report.writtenAt} className="" />
-            </span>
-          </Verdict>
-          <Claims report={report.report} />
-        </>
-      ) : (
-        <>
-          <Verdict report={report} />
-          <p className="text-pretty text-muted-foreground">
-            The agent changed files without writing one.
-          </p>
-        </>
+      {outdated && (
+        <p className="text-xs text-pretty text-modified">
+          Outdated: written before the branch's latest commits.
+        </p>
       )}
+      <p className="whitespace-pre-wrap text-pretty break-words">{report.changed}</p>
+      <Details report={report} />
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3
+          className={cn(
+            "flex items-center gap-1.5 font-medium",
+            verdict.warns ? "text-modified" : "text-added",
+          )}
+        >
+          <verdict.icon aria-hidden className="size-4 shrink-0" />
+          {verdict.text}
+        </h3>
+        <span className="text-xs text-muted-foreground">
+          Report at <ShortSha sha={report.commit} /> · <Age at={report.writtenAt} className="" />
+        </span>
+      </div>
+      <Claims report={report} />
     </section>
   )
 }
@@ -236,16 +211,15 @@ export function ThreadReportChip(props: { threadId: string }) {
   if (report === null) return null
 
   const verdict = verdictOf(report)
-  const written = Predicate.isTagged(report, "Written")
-  const label = written && report.outdated ? `${verdict.text} · Outdated` : verdict.text
+  const label = report.outdated ? `${verdict.text} · Outdated` : verdict.text
 
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={written ? `Report: ${label}` : label}
+        aria-label={`Report: ${label}`}
         className={cn(
           "flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs hover:bg-muted/60 @max-sm/title:px-1.5 @max-sm/title:py-1",
-          verdict.warns || (written && report.outdated)
+          verdict.warns || report.outdated
             ? "text-modified"
             : "text-muted-foreground hover:text-foreground",
         )}

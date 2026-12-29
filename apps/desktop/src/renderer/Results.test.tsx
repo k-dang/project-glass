@@ -5,7 +5,6 @@ import {
   LoggedEvent,
   PullRequestRef,
   Report,
-  ReportWritten,
   TextPart,
   Thread,
   ThreadFinishedEvent,
@@ -13,6 +12,7 @@ import {
   ThreadSubject,
   TurnDone,
   Update,
+  ThreadReport,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
@@ -80,7 +80,7 @@ const finished = Update.make({
             threadId: writer.id,
             name: writer.name,
             endedAt: since,
-            report: ReportWritten.make({ report, outdated: false }),
+            report: ThreadReport.make({ report, outdated: false }),
           }),
         }),
       ],
@@ -234,7 +234,7 @@ it("opens the Thread behind an Issue's result with its Highlights showing", asyn
 
 it("warns on the Issue page when the result was written before the Thread's latest commits", async () => {
   const { user } = mount(
-    { seed: Effect.andThen(seed, seedThreadHead(writer.id, { commit: "f00ba12", changed: true })) },
+    { seed: Effect.andThen(seed, seedThreadHead(writer.id, "f00ba12")) },
     `/threads/${lead.id}`,
   )
 
@@ -291,7 +291,7 @@ it("keeps each of a Thread's results folded on its own", async () => {
         threadId: writer.id,
         name: writer.name,
         endedAt: written.writtenAt,
-        report: ReportWritten.make({ report: written, outdated: false }),
+        report: ThreadReport.make({ report: written, outdated: false }),
       }),
     })
 

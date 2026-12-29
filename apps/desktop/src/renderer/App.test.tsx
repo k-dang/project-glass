@@ -150,6 +150,10 @@ it("shows pending saves and actionable errors without claiming failed changes we
   const unfollow = await screen.findByRole("button", { name: "Unfollow octo-org/glass" })
   await user.click(input)
   await user.tab()
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Choose folder for octo-org/glass" }),
+  )
+  await user.tab()
   expect(document.activeElement).toBe(unfollow)
   await user.keyboard("{Enter}")
   const removal = await next(unfollows)

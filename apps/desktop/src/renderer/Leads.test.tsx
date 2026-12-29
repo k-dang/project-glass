@@ -15,7 +15,6 @@ import {
   PullRequestRef,
   QuestionPart,
   Report,
-  ReportWritten,
   type RequestAnswer,
   TextPart,
   ToolCallPart,
@@ -24,7 +23,6 @@ import {
   ThreadFinishedEvent,
   ThreadPullRequest,
   ThreadPullRequestMergedEvent,
-  NoReport,
   StandingBackgrounded,
   StandingIdle,
   StandingWaiting,
@@ -33,6 +31,8 @@ import {
   Update,
   TurnDone,
   TurnFailed,
+  ThreadReport,
+  ImageFile,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
@@ -535,6 +535,18 @@ it("names the repository of each PR of a Lead without one", async () => {
   ).toBeTruthy()
 })
 
+it("leaves a Lead's branch and Changes out of its Details", async () => {
+  const { user } = mount({ seed: leadThreads }, `/threads/${lead.id}`)
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  const details = within(await screen.findByRole("dialog", { name: "Details" }))
+
+  expect(details.getByText("glass-demo/greeter")).toBeTruthy()
+  expect(details.getByRole("button", { name: "Browser" })).toBeTruthy()
+  expect(details.queryByText("from main")).toBeNull()
+  expect(details.queryByRole("button", { name: /^Changes/ })).toBeNull()
+})
+
 it("changes a Lead's mark, and retires it", async () => {
   const { user } = mount({ seed: seedThreads([lead]) }, `/threads/${lead.id}`)
 
@@ -615,11 +627,15 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
     threadId: working.id,
     name: "agent/temporary",
     endedAt: since,
-    report: ReportWritten.make({ report, outdated: true }),
+    report: ThreadReport.make({ report, outdated: true }),
   })
 
   mount(
     {
+      handlers: {
+        GetThreadFile: () =>
+          Effect.succeed(ImageFile.make({ mediaType: "image/png", data: "wrong" })),
+      },
       seed: Effect.andThen(
         leadThreads,
         seedTranscript(
@@ -646,7 +662,8 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
                         threadId: working.id,
                         name: working.name,
                         endedAt: since,
-                        report: NoReport.make({}),
+                        lastMessage:
+                          "Left the draft uncommitted.\n\n![The draft](.glass/draft.png)",
                       }),
                     }),
                     new LoggedEvent({
@@ -673,21 +690,17 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
   const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
   expect(screen.getByText("Check the timezone first.")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /background update/ })).toBeNull()
-  expect(update.queryByText(/finished/)).toBeNull()
+  expect(update.getAllByText(/finished/)).toHaveLength(1)
+  expect(update.getByText("Left the draft uncommitted.")).toBeTruthy()
+  expect(update.getByText("The draft")).toBeTruthy()
 
-  const [written, unwritten] = await update.findAllByRole("article", {
-    name: `Result of ${working.name}`,
-  })
-
-  const card = within(written!)
+  const card = within(await update.findByRole("article", { name: `Result of ${working.name}` }))
   expect(card.getByRole("link", { name: working.name })).toBeTruthy()
   expect(card.getByRole("button", { name: "Issue 1" })).toBeTruthy()
   expect(card.getByText(report.changed)).toBeTruthy()
   expect(card.getByText(/Outdated/)).toBeTruthy()
   expect(card.getByText("The fixture uses UTC.", { exact: false })).toBeTruthy()
-  expect(
-    within(unwritten!).getByText("The agent changed files without writing a Report."),
-  ).toBeTruthy()
+  expect(update.queryByRole("img", { name: "The draft" })).toBeNull()
 })
 
 it("says in the transcript why a Lead started working again after a cut-off Turn", async () => {

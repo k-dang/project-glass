@@ -23,7 +23,7 @@ const writeBranch = (folder: string, branch: ThreadBranch) => {
 export const syntheticCheckout = (folder: string, branch: string) => {
   mkdirSync(folder, { recursive: true })
   writeFileSync(join(folder, "README.md"), "# greeter\n")
-  writeBranch(folder, { branch, visited: [], commit: newCommit(), changed: false })
+  writeBranch(folder, { branch, visited: [], commit: newCommit() })
 }
 
 export const syntheticBranch = (folder: string) =>
@@ -40,7 +40,7 @@ export const moveBranch = (folder: string, moved: Partial<ThreadBranch>) => {
 
 export const commitIn = (folder: string) => {
   const commit = newCommit()
-  moveBranch(folder, { commit, changed: true })
+  moveBranch(folder, { commit })
 
   return commit
 }

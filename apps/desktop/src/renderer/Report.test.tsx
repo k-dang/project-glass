@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Report, TextPart, Thread, TurnFailed } from "@glass/contracts"
-import { cleanup, screen, within } from "@testing-library/react"
+import { screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DateTime, Effect } from "effect"
 import { expect, it } from "vite-plus/test"
@@ -31,15 +31,8 @@ const failedTurn: TestBackend = {
   ),
 }
 
-const reported = (
-  reporter: Thread,
-  head: { readonly commit: string; readonly changed: boolean },
-  report: Report | null,
-): TestBackend => ({
-  seed: Effect.andThen(
-    seedThreadHead(reporter.id, head),
-    report === null ? Effect.void : seedReport(reporter.id, report),
-  ),
+const reported = (reporter: Thread, head: string, report: Report): TestBackend => ({
+  seed: Effect.andThen(seedThreadHead(reporter.id, head), seedReport(reporter.id, report)),
 })
 
 const greetingReport = (
@@ -55,10 +48,10 @@ const greetingReport = (
     writtenAt: ago({ minutes: 3 }),
   })
 
-const reportOf = async (head: string, report: Report | null) => {
-  mount(combined(failedTurn, reported(thread, { commit: head, changed: true }, report)))
+const reportOf = async (head: string, report: Report) => {
+  mount(combined(failedTurn, reported(thread, head, report)))
 
-  await userEvent.click(await screen.findByRole("button", { name: /Report|No Report/ }))
+  await userEvent.click(await screen.findByRole("button", { name: /^Report/ }))
 
   return within(await screen.findByRole("region", { name: "Report" }))
 }
@@ -103,16 +96,4 @@ it("folds away what the agent checked until you open it", async () => {
   expect(report.getByRole("list", { name: "Checked" }).textContent).toBe(
     "It greets Ada by name.Ran the greeter.",
   )
-})
-
-it("says when a Thread with changes finished without a Report, and shows none for a Thread without changes", async () => {
-  const report = await reportOf("a1b2c3d4e5", null)
-
-  expect(report.getByRole("heading").textContent).toBe("No Report")
-  expect(report.getByText("The agent changed files without writing one.")).toBeTruthy()
-
-  cleanup()
-  mount(combined(failedTurn, reported(thread, { commit: "a1b2c3d4e5", changed: false }, null)))
-  expect(await screen.findByText("Fixed and tested.")).toBeTruthy()
-  expect(screen.queryByRole("button", { name: /Report/ })).toBeNull()
 })
