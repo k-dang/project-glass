@@ -1291,6 +1291,8 @@ it("collapses and expands every file on a PR pane's Code tab, and still folds si
   await user.click(pane.getByRole("tab", { name: "Summary" }))
   expect(pane.queryByRole("button", { name: "Expand all files" })).toBeNull()
   await user.click(pane.getByRole("tab", { name: "Code" }))
+  await pane.findByRole("button", { name: "Hide farewell.ts" })
+  expect(pane.getByRole("button", { name: "Show greet.ts" })).toBeTruthy()
 
   await user.click(pane.getByRole("button", { name: "Expand all files" }))
   await pane.findByRole("button", { name: "Hide greet.ts" })
