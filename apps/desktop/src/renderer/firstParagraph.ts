@@ -1,16 +1,19 @@
-import { Lexer, type Token } from "marked"
+import { fromMarkdown } from "mdast-util-from-markdown"
 
-const wordsOf = (tokens: ReadonlyArray<Token>): string =>
-  tokens
-    .map((token) => {
-      if ("tokens" in token && token.tokens !== undefined) return wordsOf(token.tokens)
+type Node = ReturnType<typeof fromMarkdown>["children"][number]
 
-      return "text" in token ? token.text : " "
-    })
-    .join("")
+const wordsOf = (node: Node): string => {
+  if ("children" in node) return node.children.map(wordsOf).join("")
+
+  if ("value" in node) return node.value
+
+  if ("alt" in node) return node.alt ?? ""
+
+  return " "
+}
 
 export const firstParagraph = (markdown: string) => {
-  const paragraph = new Lexer().lex(markdown).find(({ type }) => type === "paragraph")
+  const paragraph = fromMarkdown(markdown).children.find(({ type }) => type === "paragraph")
 
-  return paragraph === undefined ? "" : wordsOf([paragraph]).replaceAll(/\s+/g, " ").trim()
+  return paragraph === undefined ? "" : wordsOf(paragraph).replaceAll(/\s+/g, " ").trim()
 }
