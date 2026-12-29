@@ -134,7 +134,7 @@ export function ThreadPullRequestLink(props: {
       <StatusIcon status={{ ...status, icon }} className="size-3.5" />
       <PullRequestNumber name={`#${current.ref.number}`} others={others} />
       {props.look !== undefined && (
-        <span aria-hidden className={cn(capCentered, props.look.tone)}>
+        <span aria-hidden className={cn(capCentered, "text-muted-foreground")}>
           {props.look.label}
         </span>
       )}
