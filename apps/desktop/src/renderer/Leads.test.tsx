@@ -32,6 +32,7 @@ import {
   TurnDone,
   TurnFailed,
   ThreadReport,
+  ImageFile,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
@@ -619,6 +620,10 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
 
   mount(
     {
+      handlers: {
+        GetThreadFile: () =>
+          Effect.succeed(ImageFile.make({ mediaType: "image/png", data: "wrong" })),
+      },
       seed: Effect.andThen(
         leadThreads,
         seedTranscript(
@@ -645,7 +650,8 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
                         threadId: working.id,
                         name: working.name,
                         endedAt: since,
-                        lastMessage: "Left the draft uncommitted.",
+                        lastMessage:
+                          "Left the draft uncommitted.\n\n![The draft](.glass/draft.png)",
                       }),
                     }),
                     new LoggedEvent({
@@ -674,6 +680,7 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
   expect(screen.queryByRole("button", { name: /background update/ })).toBeNull()
   expect(update.getAllByText(/finished/)).toHaveLength(1)
   expect(update.getByText("Left the draft uncommitted.")).toBeTruthy()
+  expect(update.getByText("The draft")).toBeTruthy()
 
   const card = within(await update.findByRole("article", { name: `Result of ${working.name}` }))
   expect(card.getByRole("link", { name: working.name })).toBeTruthy()
@@ -681,6 +688,7 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
   expect(card.getByText(report.changed)).toBeTruthy()
   expect(card.getByText(/Outdated/)).toBeTruthy()
   expect(card.getByText("The fixture uses UTC.", { exact: false })).toBeTruthy()
+  expect(update.queryByRole("img", { name: "The draft" })).toBeNull()
 })
 
 it("says in the transcript why a Lead started working again after a cut-off Turn", async () => {

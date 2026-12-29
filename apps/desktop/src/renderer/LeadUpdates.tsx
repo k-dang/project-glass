@@ -11,6 +11,7 @@ import {
 import { Array as Arr, Equal, Option, Predicate, Filter } from "effect"
 import { Bell, ChevronRight } from "lucide-react"
 import { callStatus } from "./toolCalls"
+import { FileLinks } from "./ThreadFiles"
 import { ThreadMarkdown, TurnParts } from "./TurnParts"
 import { eventText, subjectText } from "./UpdateMessage"
 import { plural } from "./plural"
@@ -111,7 +112,9 @@ export function LeadUpdate(
               <div className="text-xs text-muted-foreground">
                 {link} · {eventText(event)}
                 <div className="line-clamp-4">
-                  <ThreadMarkdown text={lastMessage} leadText />
+                  <FileLinks value={null}>
+                    <ThreadMarkdown text={lastMessage} leadText />
+                  </FileLinks>
                 </div>
               </div>
             )
