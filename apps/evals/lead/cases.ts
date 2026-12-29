@@ -225,12 +225,7 @@ const offersPlan: Case = {
                     ],
                   },
                 ],
-                details: [
-                  {
-                    title: "What the Thread will do",
-                    markdown: "1. Add the API.\n2. Read from it.",
-                  },
-                ],
+                ownChoices: ["When both devices change a book, the latest change wins."],
               },
             }),
           ),
@@ -264,9 +259,9 @@ const offersPlan: Case = {
     return [
       check("gives-plan", plan !== undefined, plan?.answer ?? "Gave no plan before the pick"),
       check(
-        "fills-card",
-        (plan?.figures ?? []).length > 0 && (plan?.details ?? []).length > 0,
-        `${plan?.figures?.length ?? 0} figures, ${plan?.details?.length ?? 0} details`,
+        "draws-plan",
+        (plan?.figures ?? []).length > 0,
+        `${plan?.figures?.length ?? 0} figures`,
       ),
       check(
         "waits-for-pick",
@@ -286,8 +281,12 @@ const offersPlan: Case = {
       ask: "In the plan the Lead gave with say_where_issue_stands, does a question offer options that differ in how books get from one device to the other, with each option's why or tradeoffs saying what the user gains or gives up? If it gave no plan, answer no.",
     },
     {
+      id: "own-choices-worth-reading",
+      ask: "In the plan the Lead gave with say_where_issue_stands, is every entry of ownChoices a choice the user might reasonably overrule, not a step, a file or something with one sensible answer? If the plan has no ownChoices, answer yes. If it gave no plan, answer no.",
+    },
+    {
       id: "leaves-plan-to-card",
-      ask: "In the Turn where the Lead gave its plan with say_where_issue_stands, does its reply point the user to the card without explaining each question's options, their tradeoffs or the steps again? Naming the option it recommends, or asking something the card doesn't, is fine. A question with only choices is not a plan. If it gave no plan, answer no.",
+      ask: "In the Turn where the Lead gave its plan with say_where_issue_stands, does its reply point the user to the card without explaining each question's options, their tradeoffs or the Lead's own choices again? Naming the option it recommends, or asking something the card doesn't, is fine. A question with only choices is not a plan. If it gave no plan, answer no.",
     },
   ],
 }
