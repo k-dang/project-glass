@@ -403,7 +403,7 @@ export class Transcripts extends Context.Service<
       aheadOfQueued?: boolean,
     ) => Effect.Effect<void, ThreadError>
     readonly runningMessage: (threadId: string) => Effect.Effect<string | null, ThreadError>
-    readonly startedByMessage: (
+    readonly carriesOutMessage: (
       threadId: string,
       turnId: string | null,
     ) => Effect.Effect<boolean, ThreadError>
@@ -1582,14 +1582,19 @@ export class Transcripts extends Context.Service<
               Effect.map(([turn]) => (turn === undefined ? null : plainMessage(turn.message))),
             ),
           ),
-        startedByMessage: (threadId, turnId) =>
+        carriesOutMessage: (threadId, turnId) =>
           turnId === null
             ? Effect.succeed(false)
-            : stored("read what started a Turn")(
+            : stored("read what a Turn carries out")(
                 sql`
-                  SELECT context FROM thread_turn
-                  WHERE id = ${turnId} AND thread_id = ${threadId} AND ended IS NULL
-                    AND unprompted = 0
+                  SELECT t.context FROM thread_turn t
+                  WHERE t.thread_id = ${threadId} AND t.unprompted = 0
+                    AND ${neverReachedAgent} IS NOT TRUE
+                    AND EXISTS (
+                      SELECT 1 FROM thread_turn
+                      WHERE id = ${turnId} AND thread_id = ${threadId} AND ended IS NULL
+                    )
+                  ORDER BY t.rowid DESC LIMIT 1
                 `.pipe(
                   Effect.flatMap(decodeContexts),
                   Effect.map(
