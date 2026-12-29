@@ -10,7 +10,7 @@ import {
   type Turn,
   threadLists,
 } from "@glass/contracts"
-import { Effect, Predicate, Schema } from "effect"
+import { DateTime, Effect, Predicate, Schema } from "effect"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { vi } from "vite-plus/test"
@@ -67,7 +67,15 @@ const decodeCreated = decodeStructured(Schema.Struct({ thread: Thread }))
 const decodeStarted = decodeStructured(Schema.Struct({ items: Schema.Array(StartedItem) }))
 
 const decodeActivity = decodeStructured(
-  Schema.Struct({ turns: Schema.Array(Schema.Struct({ activity: Schema.Array(Schema.String) })) }),
+  Schema.Struct({
+    turns: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        endedAt: Schema.NullOr(Schema.String),
+        activity: Schema.Array(Schema.String),
+      }),
+    ),
+  }),
 )
 
 const decodePage = decodeStructured(
@@ -256,6 +264,23 @@ describe("Glass's Thread tools over MCP", () => {
       const cut = yield* replyAmong(2)
       assert.include(cut, "(cut short)")
       assert.isTrue(cut?.endsWith("Seed the fixtures first."))
+
+      yield* f.call("send_thread_message", { threadId: thread.id, message: "Next" })
+      const [finished] = yield* f.transcript(thread.id, settled(2))
+
+      const readOne = (before?: string) =>
+        f
+          .call("read_thread_transcript", {
+            threadId: thread.id,
+            turns: 1,
+            ...(before !== undefined && { before }),
+          })
+          .pipe(Effect.map((read) => decodeActivity(read).turns[0]!))
+
+      const newer = yield* readOne()
+      const reported = yield* readOne(newer.id)
+      assert.strictEqual(reported.endedAt, DateTime.formatIso(finished!.ended!.at))
+      assert.include(reported.activity, `Reply to: ${message}`)
     }),
   )
 

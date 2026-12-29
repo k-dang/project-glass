@@ -237,6 +237,7 @@ const TurnSummary = Schema.Struct({
   ending: Schema.NullOr(TurnEnding).annotate({
     description: "How the Turn ended, or null while it runs.",
   }),
+  endedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   activity: Schema.Array(Schema.String).annotate({
     description:
       "What its agent wrote and did in the Turn, in order, with long text cut short. Reading 1 Turn gives the last message its agent wrote whole.",
@@ -763,6 +764,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
               message: withoutLongMiddle(plainMessage(turn.message)),
               sentAt: turn.sentAt,
               ending: turn.ended?.ending ?? null,
+              endedAt: turn.ended?.at ?? null,
               activity: activityOf(turn.parts, turns === 1),
             })),
             earlierTurns: transcript.earlierTurns,

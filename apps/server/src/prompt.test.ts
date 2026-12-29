@@ -502,7 +502,8 @@ it("tells a Lead what a finished Thread's Report or last message says, in the sa
 })
 
 it("tells a Lead how to read a last message that was cut short or left out, and only then", () => {
-  const howToRead = "call read_thread_transcript with threadId t1 and turns 1"
+  const howToRead =
+    "call read_thread_transcript with threadId t1 and turns 1. It is in the Turn whose endedAt is 2026-12-03T00:00:00.000Z: if you get a newer Turn, call it again with that Turn's id as before."
 
   const report = ThreadReport.make({
     report: new Report({
