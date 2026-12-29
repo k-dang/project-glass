@@ -13,6 +13,7 @@ import { Bell, ChevronRight } from "lucide-react"
 import { callStatus } from "./toolCalls"
 import { FileLinks } from "./ThreadFiles"
 import { ThreadMarkdown, TurnParts } from "./TurnParts"
+import { firstParagraph } from "./firstParagraph"
 import { eventText, subjectText } from "./UpdateMessage"
 import { plural } from "./plural"
 import { usePullRequestLabel } from "./pullRequestLabel"
@@ -25,6 +26,11 @@ import { Mark } from "./leadMark"
 import { Link } from "@tanstack/react-router"
 import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible"
+import {
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+} from "@/components/ui/trace"
 import { cardsCouldWakeSandbox, HighlightCards } from "./HighlightCards"
 import { ReportSummary } from "./Report"
 import { ResultCard } from "./Results"
@@ -108,15 +114,28 @@ export function LeadUpdate(
               </Link>
             )
 
+            const preview = firstParagraph(lastMessage ?? "")
+
             const said = lastMessage && (
-              <div className="text-xs text-muted-foreground">
-                {link} · {eventText(event)}
-                <div className="line-clamp-4">
+              <TraceCollapsible className="text-xs text-muted-foreground">
+                <div className="flex items-center gap-1">
+                  <span className="max-w-3/5 shrink-0 truncate">{link}</span>
+                  <span className="shrink-0">·</span>
+                  <TraceCollapsibleTrigger>
+                    <span className="shrink-0">{eventText(event)}</span>
+                    {preview !== "" && (
+                      <span className="truncate group-aria-expanded/trace-collapsible-trigger:hidden">
+                        · {preview}
+                      </span>
+                    )}
+                  </TraceCollapsibleTrigger>
+                </div>
+                <TraceCollapsibleContent>
                   <FileLinks value={null}>
                     <ThreadMarkdown text={lastMessage} leadText />
                   </FileLinks>
-                </div>
-              </div>
+                </TraceCollapsibleContent>
+              </TraceCollapsible>
             )
 
             if (report)

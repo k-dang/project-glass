@@ -631,7 +631,7 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
     report: ThreadReport.make({ report, outdated: true }),
   })
 
-  mount(
+  const { user } = mount(
     {
       handlers: {
         GetThreadFile: () =>
@@ -692,7 +692,10 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
   expect(screen.getByText("Check the timezone first.")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /background update/ })).toBeNull()
   expect(update.getAllByText(/finished/)).toHaveLength(1)
-  expect(update.getByText("Left the draft uncommitted.")).toBeTruthy()
+  expect(update.queryByText("The draft")).toBeNull()
+
+  await user.click(update.getByRole("button", { name: "finished · Left the draft uncommitted." }))
+  expect(await update.findByText("Left the draft uncommitted.")).toBeTruthy()
   expect(update.getByText("The draft")).toBeTruthy()
 
   const card = within(await update.findByRole("article", { name: `Result of ${working.name}` }))
