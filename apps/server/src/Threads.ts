@@ -65,6 +65,7 @@ import {
   StartedByLead,
   withoutMentions,
   canShareGroup,
+  planAsked,
 } from "@glass/contracts"
 import {
   Array as Arr,
@@ -1509,6 +1510,17 @@ export class Threads extends Context.Service<
         messageId,
         message,
       }: typeof AnswerIssueInput.Type) {
+        const issue = yield* issues.lookup(leadId, number)
+
+        if (
+          issue !== undefined &&
+          planAsked(issue.standing) !== null &&
+          !DateTime.Equivalence(issue.changedAt, askedAt)
+        )
+          yield* new ThreadError({
+            message: "The plan changed before your answer arrived. Look at it again.",
+          })
+
         yield* reply({ threadId: leadId, messageId, message, images: [], feedback: [] })
 
         yield* issues

@@ -405,7 +405,7 @@ describe("A Lead's Issues", () => {
 
   it.live("take a plan only from a Thread on the Issue, and never over another question", () =>
     Effect.gen(function* () {
-      const { f, fromLead, thread } = yield* leadWithAThread()
+      const { f, lead, fromLead, thread } = yield* leadWithAThread()
       const fromThread = callsFrom(f, thread.id)
 
       const missing = yield* fromThread(presentingPlan("french-plan"))
@@ -428,6 +428,18 @@ describe("A Lead's Issues", () => {
 
       const asksMore = yield* fromThread(presentingPlan("french-plan", "Say salut.", "Hello?"))
       assert.include(asksMore.text, '"changed":["Hello?"]')
+
+      const stale = yield* f.client
+        .AnswerIssue({
+          leadId: lead.id,
+          number: 1,
+          askedAt: presented!.changedAt,
+          messageId: crypto.randomUUID(),
+          message: "I approve the plan.",
+        })
+        .pipe(Effect.flip)
+
+      assert.include(stale.message, "The plan changed")
 
       yield* fromLead(sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "Pick a greeting" })))
       const overLead = yield* fromThread(presentingPlan("french-plan"))
