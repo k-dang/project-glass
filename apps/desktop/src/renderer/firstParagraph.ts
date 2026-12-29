@@ -3,6 +3,10 @@ import { fromMarkdown } from "mdast-util-from-markdown"
 type Node = ReturnType<typeof fromMarkdown>["children"][number]
 
 const wordsOf = (node: Node): string => {
+  if (node.type === "list" || node.type === "listItem" || node.type === "blockquote") {
+    return node.children.map(wordsOf).join(" ")
+  }
+
   if ("children" in node) return node.children.map(wordsOf).join("")
 
   if ("value" in node) return node.value
@@ -12,8 +16,12 @@ const wordsOf = (node: Node): string => {
   return " "
 }
 
-export const firstParagraph = (markdown: string) => {
-  const paragraph = fromMarkdown(markdown).children.find(({ type }) => type === "paragraph")
+export const firstParagraph = (markdown: string, fallback?: "first-block") => {
+  const { children } = fromMarkdown(markdown)
 
-  return paragraph === undefined ? "" : wordsOf(paragraph).replaceAll(/\s+/g, " ").trim()
+  const block =
+    children.find(({ type }) => type === "paragraph") ??
+    (fallback === "first-block" ? children[0] : undefined)
+
+  return block === undefined ? "" : wordsOf(block).replaceAll(/\s+/g, " ").trim()
 }

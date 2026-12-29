@@ -83,7 +83,7 @@ export const TurnRail = memo(
     const [previewed, setPreviewed] = useState<string | null>(null)
     const shown = props.turns.find((turn) => turn.id === previewed)
     const reply = shown?.reply
-    const previewText = useMemo(() => (reply ? firstParagraph(reply) || reply : null), [reply])
+    const previewText = useMemo(() => (reply ? firstParagraph(reply, "first-block") : ""), [reply])
     const activeIndex = props.turns.findIndex((turn) => turn.id === active)
 
     const show = useCallback((id: string) => {
@@ -151,7 +151,7 @@ export const TurnRail = memo(
               {shown !== undefined && (
                 <>
                   <span className="truncate font-medium">{shown.label}</span>
-                  {previewText !== null && (
+                  {previewText && (
                     <span className="line-clamp-3 text-muted-foreground">{previewText}</span>
                   )}
                   <span className="text-xs text-muted-foreground">{shown.ending}</span>
