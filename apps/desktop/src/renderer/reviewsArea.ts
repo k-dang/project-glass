@@ -300,11 +300,7 @@ export const preloadAtom = Atom.family((ref: PullRequestRef) =>
 )
 
 export const currentWorkspaceAtom = Atom.family((ref: PullRequestRef) =>
-  Atom.make((get) => {
-    const current = get(loadedAtom).get(referenceKey(ref))?.open
-
-    return AsyncResult.map(get(preloadAtom(ref)), (open) => current ?? open)
-  }),
+  Atom.make((get) => get(loadedAtom).get(referenceKey(ref))?.open),
 )
 
 const markStale = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) =>

@@ -20,19 +20,21 @@ import { LineCounts, lineCountsOf } from "./LineCounts"
 import { useLivePullRequest } from "./liveStatus"
 import { plural } from "./plural"
 import { InlineStatusChips, PullRequestStateIcon } from "./PullRequestStatus"
-import { currentWorkspaceAtom, reloadPreloaded } from "./reviewsArea"
+import { currentWorkspaceAtom, preloadAtom, reloadPreloaded } from "./reviewsArea"
 import { PaneHeader } from "./SidePanel"
 import { useFullFiles } from "./useFullFiles"
 import type { WorkspaceFeedback } from "./workspaceFeedback"
 
 export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
   const { owner, repo, number } = props.pullRequest
-  const result = useAtomValue(currentWorkspaceAtom(props.pullRequest))
+  const result = useAtomValue(preloadAtom(props.pullRequest))
+  const current = useAtomValue(currentWorkspaceAtom(props.pullRequest))
   const registry = useContext(RegistryContext)
   const reload = () => void reloadPreloaded(registry, props.pullRequest)
   const navigate = useNavigate()
   const problem = settledProblem(result)
-  const loaded = Option.getOrNull(AsyncResult.value(result))
+  const preloaded = Option.getOrNull(AsyncResult.value(result))
+  const loaded = preloaded === null ? null : (current ?? preloaded)
   const { pullRequest } = useLivePullRequest(loaded?.workspace ?? null)
 
   return (
