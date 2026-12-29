@@ -8,7 +8,7 @@ import {
   type Thread,
 } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
-import { Match, Option, Predicate } from "effect"
+import { Array as Arr, Match, Option, Predicate, Result } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   FileDiff,
@@ -86,6 +86,14 @@ function useKeptThreads(shown: string | null, listed: ReadonlyArray<Thread>) {
 
   return kept
 }
+
+const detailsAction = ({ id, label, icon: Icon, detail, open }: PaneChoice) => (
+  <ThreadDetailsAction key={id} onNavigate={open}>
+    <Icon aria-hidden className="text-muted-foreground" />
+    <span className="truncate font-medium">{label}</span>
+    {detail}
+  </ThreadDetailsAction>
+)
 
 export function ThreadViews(props: { threadId: string | null }) {
   const threads = useAtomValue(threadsAtom)
@@ -309,6 +317,14 @@ const OpenThread = memo(function OpenThread(props: {
 
   const availableChoices = paneChoices.filter(({ unavailable }) => unavailable === undefined)
 
+  const detailsChoices = availableChoices.filter(({ id }) => id !== "pull-request")
+
+  const [changesAction, actions] = Arr.partition(detailsChoices, (choice) =>
+    choice.id === "changes"
+      ? Result.succeed(detailsAction(choice))
+      : Result.fail(detailsAction(choice)),
+  )
+
   const earlierSideChats = sideChats
     .filter((listed) => listed.thread.sideChat?.used)
     .map((listed): PaneChoice => {
@@ -468,14 +484,8 @@ const OpenThread = memo(function OpenThread(props: {
             branch: thread.branch ?? undefined,
             pullRequests,
             subscriptions: <ThreadSubscriptions threadId={thread.id} pullRequests={pullRequests} />,
-            localSkills: thread.localSkills,
-            actions: availableChoices.map(({ id, label, icon: Icon, detail, open }) => (
-              <ThreadDetailsAction key={id} onNavigate={open}>
-                <Icon aria-hidden className="text-muted-foreground" />
-                <span className="truncate">{label}</span>
-                {detail}
-              </ThreadDetailsAction>
-            )),
+            changesAction,
+            actions,
           }}
         >
           <TranscriptProblem />
