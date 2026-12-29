@@ -13,6 +13,7 @@ export interface PaneTab {
   readonly label: string
   readonly hint?: string
   readonly icon: LucideIcon
+  readonly tone?: string
   readonly content: ReactNode
 }
 
@@ -67,7 +68,7 @@ export function TabbedSidePanel(props: {
 
 function Tab(props: { tab: PaneTab; selected: boolean; onClose: () => void }) {
   const { selected } = props
-  const { id, label, hint, icon: Icon } = props.tab
+  const { id, label, hint, icon: Icon, tone } = props.tab
   const element = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -94,7 +95,7 @@ function Tab(props: { tab: PaneTab; selected: boolean; onClose: () => void }) {
         title={hint}
         className="flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md pr-7 pl-2 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <Icon aria-hidden className="size-3.5 shrink-0" />
+        <Icon aria-hidden className={cn("size-3.5 shrink-0", tone)} />
         <span className="truncate">{label}</span>
       </TabsTab>
       <Button

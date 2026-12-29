@@ -50,6 +50,8 @@ import { type PaneTab, TabbedSidePanel } from "./TabbedSidePanel"
 import { fileName } from "./fileName"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
+import { useIsMerged } from "./mergedPullRequests"
+import { mergedLabel } from "./status"
 import { type PaneChoice, PanePicker } from "./PanePicker"
 import { PreloadPullRequest } from "./preloadPullRequest"
 import { pendingChanges, threadChangesAtom, ThreadChangesKey, threadsAtom } from "./threadsArea"
@@ -227,6 +229,7 @@ const OpenThread = memo(function OpenThread(props: {
 
   const pullRequests = useThreadPullRequests(thread.id)
   const pullRequest = currentPullRequest(pullRequests)
+  const isMerged = useIsMerged()
 
   const sideChats = useAtomValue(sideChatsAtom(thread.id))
 
@@ -427,8 +430,13 @@ const OpenThread = memo(function OpenThread(props: {
         }),
         pullRequest: (tab) => ({
           label: `#${tab.pullRequest.number}`,
-          hint: referenceText(tab.pullRequest),
-          icon: GitPullRequest,
+          ...(isMerged(tab.pullRequest)
+            ? {
+                hint: `${referenceText(tab.pullRequest)}, merged`,
+                icon: mergedLabel.icon,
+                tone: mergedLabel.tone,
+              }
+            : { hint: referenceText(tab.pullRequest), icon: GitPullRequest }),
           content: (
             <PullRequestPane
               pullRequest={tab.pullRequest}

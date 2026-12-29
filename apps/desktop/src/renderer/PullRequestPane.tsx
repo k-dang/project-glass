@@ -18,6 +18,7 @@ import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
 import { LineCounts, lineCountsOf } from "./LineCounts"
 import { useLivePullRequest } from "./liveStatus"
+import { useNoteMerged } from "./mergedPullRequests"
 import { plural } from "./plural"
 import { InlineStatusChips, PullRequestStateIcon } from "./PullRequestStatus"
 import { currentWorkspaceAtom, preloadAtom, reloadPreloaded } from "./reviewsArea"
@@ -36,6 +37,8 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; canWrite: 
   const preloaded = Option.getOrNull(AsyncResult.value(result))
   const loaded = preloaded === null ? null : (current ?? preloaded)
   const { pullRequest } = useLivePullRequest(loaded?.workspace ?? null)
+
+  useNoteMerged(props.pullRequest, pullRequest?.state === "merged")
 
   return (
     <>

@@ -1617,6 +1617,7 @@ it("shows the PR as merged after merging it from the pane", async () => {
 
   await waitFor(() => expect(within(pane).queryByText("No conflicts")).toBeNull())
   expect(within(pane).getByText("Greet the world")).toBeTruthy()
+  await screen.findByRole("tab", { name: "#42", description: /merged$/ })
 })
 
 it("edits the PR's description from the pane, keeping the text while you look at the code", async () => {
@@ -2027,6 +2028,38 @@ it("shows each open PR of a Thread, and folds the ended ones", async () => {
   await user.click(screen.getByRole("button", { name: "Show 2 more" }))
   await screen.findByRole("link", { name: "Add contracts, PR #264, merged" })
   screen.getByRole("link", { name: "Try it, PR #267, closed" })
+})
+
+it("marks a PR's tab as merged when another Thread's PR list says so", async () => {
+  const merged = PullRequestMerged.make({ mergedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z") })
+  const listMerged = Deferred.makeUnsafe<void>()
+
+  const listed = (state: ThreadPullRequest["state"]) =>
+    new ThreadPullRequest({
+      threadId: otherThread.id,
+      ref: new PullRequestRef({ owner: "octo-org", repo: "hello-world", number: 42 }),
+      url: pullRequestUrl,
+      title: "Greet the world",
+      state,
+    })
+
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting(), filedPullRequest),
+    handlers: {
+      WatchThreadPullRequests: () =>
+        Stream.make([listed(openWith("passing"))]).pipe(
+          Stream.concat(Stream.fromEffect(Effect.as(Deferred.await(listMerged), [listed(merged)]))),
+          Stream.concat(Stream.never),
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const tab = await screen.findByRole("tab", { name: "#42" })
+  expect(tab.title).not.toContain("merged")
+
+  Deferred.doneUnsafe(listMerged, Effect.void)
+  await waitFor(() => expect(tab.title).toContain("merged"))
 })
 
 it("loads the Thread's PR again when its pane opens after the early load failed", async () => {
