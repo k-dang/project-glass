@@ -10,6 +10,8 @@ import {
   ThreadSubject,
   TurnDone,
   TurnEnded,
+  TurnStarted,
+  Update,
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Predicate } from "effect"
 import {
@@ -222,7 +224,7 @@ it.live(
 
 const refusal = {
   status: "failed" as const,
-  text: "Only a running Turn a message started can subscribe. This one ended, Glass started it, or it began by itself.",
+  text: "Only a running Turn that a message started, or that began by itself after one, can subscribe. This one ended, or it follows an Update.",
 }
 
 const newThread = (message: string) => ({
@@ -257,7 +259,7 @@ it.live("refuses a Subscription asked for in a Turn Glass started", () =>
   }),
 )
 
-it.live("refuses a Subscription asked for in a Turn the Agent harness started by itself", () =>
+it.live("subscribes in a Turn that began by itself after one a message started", () =>
   Effect.gen(function* () {
     const f = yield* followingGreeter
 
@@ -267,8 +269,9 @@ it.live("refuses a Subscription asked for in a Turn the Agent harness started by
 
     const [, unprompted] = yield* f.transcript(thread.id, settled(2))
 
-    assert.deepStrictEqual(calledBy(unprompted), refusal)
-    assert.deepStrictEqual(yield* subscriptionsOf(f, thread.id, () => true), [])
+    assert.strictEqual(calledBy(unprompted).status, "done")
+    const [subscription] = yield* subscriptionsOf(f, thread.id, (all) => all.length === 1)
+    assert.strictEqual(subscription?.note, "Keep it green")
   }),
 )
 
@@ -283,6 +286,35 @@ const storeInAUsersTurn = Effect.gen(function* () {
     transcripts: Context.get(context, Transcripts),
     usersTurn: (yield* startUsersTurn.pipe(Effect.provide(context)))!,
   }
+})
+
+const endTurn = Effect.fnUntraced(function* (transcripts: Transcripts["Service"], turnId: string) {
+  yield* transcripts.save("thread", [
+    TurnEnded.make({ turnId, ended: { at: yield* DateTime.now, ending: TurnDone.make({}) } }),
+  ])
+})
+
+const startUpdate = Effect.fnUntraced(function* (transcripts: Transcripts["Service"]) {
+  yield* transcripts.startIfIdle(
+    "thread",
+    { message: "", images: [], feedback: [], context: Update.make({ subscriptions: [] }) },
+    () => Effect.void,
+  )
+
+  return (yield* transcripts.runningTurn("thread"))!
+})
+
+const beginByItself = Effect.fnUntraced(function* (transcripts: Transcripts["Service"]) {
+  yield* transcripts.save("thread", [
+    TurnStarted.make({
+      turnId: "began-by-itself",
+      message: "",
+      images: [],
+      context: null,
+      feedback: [],
+      sentAt: yield* DateTime.now,
+    }),
+  ])
 })
 
 const askedIn = (turnId: string | null) => ({ threadId: "thread", turnId })
@@ -318,12 +350,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { subscriptions, transcripts, usersTurn } = yield* storeInAUsersTurn
-      yield* transcripts.save("thread", [
-        TurnEnded.make({
-          turnId: usersTurn,
-          ended: { at: yield* DateTime.now, ending: TurnDone.make({}) },
-        }),
-      ])
+      yield* endTurn(transcripts, usersTurn)
 
       const late = yield* subscriptions
         .subscribe(askedIn(usersTurn), greeterSeven)
@@ -332,6 +359,34 @@ it.effect(
       assert.strictEqual(late.message, refusal.text)
       assert.deepStrictEqual(yield* subscriptions.list("thread"), [])
     }),
+)
+
+it.effect("refuses a Subscription asked for by a Turn that began by itself after an Update", () =>
+  Effect.gen(function* () {
+    const { subscriptions, transcripts, usersTurn } = yield* storeInAUsersTurn
+    yield* endTurn(transcripts, usersTurn)
+    yield* endTurn(transcripts, yield* startUpdate(transcripts))
+    yield* beginByItself(transcripts)
+
+    const refused = yield* subscriptions
+      .subscribe(askedIn("began-by-itself"), greeterSeven)
+      .pipe(Effect.flip)
+
+    assert.strictEqual(refused.message, refusal.text)
+  }),
+)
+
+it.effect("subscribes in a Turn that began by itself before the agent got an Update", () =>
+  Effect.gen(function* () {
+    const { subscriptions, transcripts, usersTurn } = yield* storeInAUsersTurn
+    yield* endTurn(transcripts, usersTurn)
+    yield* startUpdate(transcripts)
+    yield* beginByItself(transcripts)
+
+    const { note } = yield* subscriptions.subscribe(askedIn("began-by-itself"), greeterSeven)
+
+    assert.strictEqual(note, "Keep it green")
+  }),
 )
 
 it.effect("refuses to record an Update for a Subscription the user has ended", () =>
