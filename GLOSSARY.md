@@ -242,8 +242,8 @@ Settled. A Thread also counts as Waiting while a Side chat of its waits, and as 
 works. All but Waiting and Working also say how its last Turn ended and whether that is unseen. A
 Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
 Threads list folds Working Threads, those still starting, and Backgrounded ones into a Working
-section, but not a Backgrounded one with an unseen Failed, Cut off or Interrupted ending; Leads and
-the Threads they started stay under Leads, and grouped Threads in their Thread group. An Issue has a
+section, but not a Backgrounded one with an unseen Failed, Cut off or Interrupted ending; Leads that
+aren't Settled and the Threads they started stay under Leads, and grouped Threads in their Thread group. An Issue has a
 standing of its own.
 _Avoid_: Status, state, activity
 
@@ -253,9 +253,11 @@ with no Turn or background task running and nothing waiting on the user. A Threa
 that has no PR is Settled once its Issue is done, and the user can settle any other Thread by hand,
 which stops its Turn and background tasks and ends its Subscriptions, dropping any Update still to
 tell. A Thread that settles on its own hears only that a PR it follows merged or closed: each
-Subscription ends at its next Event, telling the Thread only that news. A Lead is never Settled.
-Glass lists it apart from the Threads still going, and it stops being Settled when the user writes
-to it again or brings it back.
+Subscription ends at its next Event, telling the Thread only that news. Glass lists it apart from the
+Threads still going, and it stops being Settled when the user writes to it again or brings it back.
+A Lead is Settled only when the user says so. That settles every Thread it started too, and until the
+user brings the Lead back, nothing wakes it and its Issues need nothing from the user. Bringing it
+back leaves its Threads Settled.
 _Avoid_: Archived, done, finished, closed
 
 **Thread group**:
@@ -292,8 +294,8 @@ A Thread the user keeps for one area of their work, such as a product surface or
 repositories, with a name, a mark and a color of its own. It can start without a repository, and its Threads can
 work in any that its Mandate covers. It takes what the user asks for within its Mandate, files an
 Issue for each piece, starts Threads to do the work, and tells the user only what needs them. A
-Thread is a Lead from its start, by the user's choice alone, and stays until the user retires
-it, which removes it with its Issues and Notes.
+Thread is a Lead from its start, by the user's choice alone. The user can settle it, which keeps
+its chat, Issues and Notes, and once it is Settled remove it, which deletes them.
 _Avoid_: Captain, orchestrator, manager, parent Thread
 
 **Mandate**:

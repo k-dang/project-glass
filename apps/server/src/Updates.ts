@@ -100,6 +100,8 @@ export const Updates = Layer.effectDiscard(
     const sendUpdate = (threadId: string, waits: Effect.Effect<void>) =>
       threads.whenIdle(threadId, (start, owed) =>
         Effect.gen(function* () {
+          if (yield* threads.isSettledLead(threadId)) return yield* subscriptions.endAll([threadId])
+
           const lastMessageTurn = yield* transcripts.lastMessageTurn(threadId)
 
           const settled = yield* standings.isSettled(threadId)

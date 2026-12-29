@@ -71,6 +71,14 @@ const engine = (model: string) =>
 
 const decodeAdded = decodeStructured(Schema.Struct({ id: Schema.Int }))
 
+const decodeListed = decodeStructured(
+  Schema.Struct({
+    threads: Schema.Array(
+      Schema.Struct({ thread: Schema.Struct({ id: Schema.String }), settled: Schema.Boolean }),
+    ),
+  }),
+)
+
 const decodeToDo = decodeStructured(Schema.Struct({ toDo: ToDo }))
 
 describe("The Global chat's own tools", () => {
@@ -223,29 +231,37 @@ describe("The Global chat's own tools", () => {
     }),
   )
 
-  it.live("rename a Thread, Settle it with its Turn stopped, and bring it back, but no Lead", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const { call } = yield* connectGlobalChat(f)
-      const thread = yield* f.start("hold:busy")
-      const lead = yield* f.startLead()
-      yield* f.transcript(thread.id, holding)
+  it.live(
+    "rename a Thread, Settle it with its Turn stopped, and bring it back, and a Lead too",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadsFixture
+        const { call } = yield* connectGlobalChat(f)
+        const thread = yield* f.start("hold:busy")
+        const lead = yield* f.startLead()
+        yield* f.transcript(thread.id, holding)
 
-      yield* call("rename_thread", { threadId: thread.id, name: "Greeter" })
-      const settling = yield* call("settle_thread", { threadId: thread.id })
-      assert.isFalse(settling.isError, toolText(settling))
+        yield* call("rename_thread", { threadId: thread.id, name: "Greeter" })
+        const settling = yield* call("settle_thread", { threadId: thread.id })
+        assert.isFalse(settling.isError, toolText(settling))
 
-      const [turn] = yield* f.transcript(thread.id, settled(1))
-      assert.equal(turn?.ended?.ending._tag, "Stopped")
-      yield* until(watchSettledIds(f.client), (ids) => ids.includes(thread.id))
-      assert.equal((yield* f.threads).find(({ id }) => id === thread.id)?.name, "Greeter")
+        const [turn] = yield* f.transcript(thread.id, settled(1))
+        assert.equal(turn?.ended?.ending._tag, "Stopped")
+        yield* until(watchSettledIds(f.client), (ids) => ids.includes(thread.id))
+        assert.equal((yield* f.threads).find(({ id }) => id === thread.id)?.name, "Greeter")
 
-      yield* call("bring_back_thread", { threadId: thread.id })
-      yield* until(watchSettledIds(f.client), (ids) => !ids.includes(thread.id))
+        yield* call("bring_back_thread", { threadId: thread.id })
+        yield* until(watchSettledIds(f.client), (ids) => !ids.includes(thread.id))
 
-      const refused = yield* call("settle_thread", { threadId: lead.id })
-      assert.isTrue(refused.isError)
-      assert.include(toolText(refused), "A Lead isn't settled.")
-    }),
+        yield* call("settle_thread", { threadId: lead.id })
+        yield* until(watchSettledIds(f.client), (ids) => ids.includes(lead.id))
+        const { threads } = decodeListed(yield* call("list_threads", {}))
+        assert.deepStrictEqual(
+          threads.filter((listed) => listed.settled).map((listed) => listed.thread.id),
+          [lead.id],
+        )
+        yield* call("bring_back_thread", { threadId: lead.id })
+        yield* until(watchSettledIds(f.client), (ids) => !ids.includes(lead.id))
+      }),
   )
 })

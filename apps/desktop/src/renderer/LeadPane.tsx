@@ -11,12 +11,11 @@ import { TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { cn } from "cn"
 import { DateTime, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Archive, CircleDot, GitPullRequest, House } from "lucide-react"
+import { Check, CircleDot, GitPullRequest, House, Undo2 } from "lucide-react"
 import { type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TooltipHint } from "@/components/ui/tooltip"
-import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ago, useMinuteClock } from "./age"
 import {
   type GroupedIssue,
@@ -28,6 +27,7 @@ import {
 } from "./leadRequests"
 import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
+import { settle } from "./LeadSettling"
 import { issueName, type LeadThread, leadRow, ThreadLines } from "./Leads"
 import { planAsked } from "./planAnswer"
 import { IssueSteps, ResultRow, useResultsToLookAt } from "./Results"
@@ -38,6 +38,7 @@ import {
   isBusy,
   issueLook,
   requestNames,
+  settledThreadsAtom,
   stalledLook,
   StandingIcon,
   standingsAtom,
@@ -47,11 +48,11 @@ import {
 import { StatusIcon, type StatusLabel } from "./status"
 import { isOpen, PullRequestLink } from "./ThreadPullRequest"
 import {
+  bringBackThread,
   leadIssuesAtom,
   type LeadPage,
   type LeadPlace,
   leadPlaceAtom,
-  removeThread,
   threadsAtom,
 } from "./threadsArea"
 import { ThreadMarkdown } from "./TurnParts"
@@ -261,7 +262,7 @@ function Home(
             : "Nothing needs you and nothing is running."}
         </Empty>
       )}
-      <Retire thread={lead} />
+      <SettleRow lead={lead} />
     </>
   )
 }
@@ -499,49 +500,24 @@ function PageTabs(props: {
   )
 }
 
-function Retire(props: { thread: Thread }) {
-  const { thread } = props
-  const navigate = useNavigate()
+function SettleRow(props: { lead: LeadThread }) {
+  const { lead } = props
   const registry = useContext(RegistryContext)
-  const [confirming, setConfirming] = useState(false)
-
-  const retireNow = () => {
-    setConfirming(false)
-    void navigate({ to: "/threads" })
-    void removeThread(registry, thread)
-  }
+  const settled = useAtomValue(settledThreadsAtom, (ids) => ids.has(lead.id))
+  const Icon = settled ? Undo2 : Check
 
   return (
-    <>
-      <Button
-        variant="bare"
-        className={cn(
-          leadRow,
-          "mt-auto cursor-pointer text-muted-foreground hover:text-foreground",
-        )}
-        onClick={() => setConfirming(true)}
-      >
-        <Archive aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0 truncate">Retire {thread.name}</span>
-      </Button>
-      <ConfirmationDialog
-        open={confirming}
-        title={`Retire ${thread.name}?`}
-        description={`Glass removes its transcript and ${removedWith(thread)}. The Threads it started stay as they are.`}
-        confirmLabel="Retire Lead"
-        onConfirm={retireNow}
-        onCancel={() => setConfirming(false)}
-      />
-    </>
+    <Button
+      variant="bare"
+      className={cn(leadRow, "mt-auto cursor-pointer text-muted-foreground hover:text-foreground")}
+      onClick={() => void (settled ? bringBackThread : settle)(registry, lead)}
+    >
+      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">
+        {settled ? "Bring back" : "Settle"} {lead.name}
+      </span>
+    </Button>
   )
-}
-
-const removedWith = ({ checkout, usersFolder }: Thread) => {
-  if (usersFolder !== null) return `leaves ${usersFolder.path} as it is`
-
-  return checkout === null
-    ? "its folder, with any files it left there"
-    : "its copy of the repository, with any work there that isn't pushed"
 }
 
 export function LeadPane(props: { lead: LeadThread }) {

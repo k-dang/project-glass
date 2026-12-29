@@ -692,7 +692,7 @@ describe("A Lead", () => {
     }),
   )
 
-  it.live("ends its Subscriptions and Issues once retired, while its Threads stay", () =>
+  it.live("ends its Subscriptions and Issues once removed, while its Threads stay", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
 

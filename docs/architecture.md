@@ -91,7 +91,7 @@ Code: [`glassTools.ts`](../apps/server/src/mcp/glassTools.ts), [`toolAudience.ts
 | A set time       | The agent, in a Turn that a message started             | It comes due once, or someone ends it |
 
 An agent or the user can end any of them early. Only a PR's Events are held after too many Updates in a row. A Settled Thread
-hears only that a PR it follows merged or closed. The Global chat has no Subscriptions: it works only when the user
+hears only that a PR it follows merged or closed, and a Settled Lead hears nothing. The Global chat has no Subscriptions: it works only when the user
 writes to it.
 
 Code: [`event.ts`](../packages/contracts/src/event.ts), [`updateDelivery.ts`](../apps/server/src/updateDelivery.ts),
@@ -107,6 +107,10 @@ The Lead says where an Issue stands. Glass moves one itself in only two cases:
 - **You answer it.** It goes back in progress.
 - **You merge a PR the Lead named as finishing it**, at the commit the Lead checked. It becomes done, and the Lead isn't
   woken. A new commit needs a new check, and any other merge goes to the Lead as an Update.
+
+You settle a Lead by hand. One transaction saves the Lead and every Thread it started as Settled and ends their
+Subscriptions, and then Glass stops their work, or finishes stopping it when it opens again. The Lead can't start or
+message a Thread meanwhile. Its Issues leave Needs you until you bring it back.
 
 Code: [`Issues.ts`](../apps/server/src/Issues.ts), [`issue.ts`](../packages/contracts/src/issue.ts),
 [`cutOffTurns.ts`](../apps/server/src/cutOffTurns.ts),

@@ -56,8 +56,21 @@ export const activityWithSideChats = (
 const finishedOnItsOwnAt = ({ pullRequests, issueDoneAt }: SettlementFacts) =>
   pullRequests.length === 0 ? issueDoneAt : pullRequestsFinishedAt(pullRequests)
 
+const isAfterKeptGoing = (
+  settledAt: DateTime.Utc | undefined,
+  keptGoing: DateTime.Utc | undefined,
+) =>
+  settledAt !== undefined &&
+  (keptGoing === undefined || DateTime.isGreaterThan(settledAt, keptGoing))
+
+export const isPutAway = ({
+  settledByHand,
+  keptGoing,
+}: Pick<SettlementFacts, "settledByHand" | "keptGoing">) =>
+  isAfterKeptGoing(settledByHand, keptGoing)
+
 const finishedAt = (facts: SettlementFacts) => {
-  const onItsOwn = finishedOnItsOwnAt(facts)
+  const onItsOwn = facts.thread.lead === null ? finishedOnItsOwnAt(facts) : undefined
   const byHand = facts.settledByHand
 
   if (onItsOwn === undefined || byHand === undefined) return onItsOwn ?? byHand
@@ -66,17 +79,10 @@ const finishedAt = (facts: SettlementFacts) => {
 }
 
 export const isSettledBy = (facts: SettlementFacts) => {
-  const { lead, sideChat } = facts.thread
-
-  if (facts.waiting || facts.running || facts.backgrounded || lead !== null || sideChat !== null)
+  if (facts.waiting || facts.running || facts.backgrounded || facts.thread.sideChat !== null)
     return false
 
-  const at = finishedAt(facts)
-
-  return (
-    at !== undefined &&
-    (facts.keptGoing === undefined || DateTime.isGreaterThan(at, facts.keptGoing))
-  )
+  return isAfterKeptGoing(finishedAt(facts), facts.keptGoing)
 }
 
 export const shownEnd = (thread: Pick<Thread, "forReview">, end: TurnEnd | undefined) =>

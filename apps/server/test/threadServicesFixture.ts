@@ -146,6 +146,15 @@ export const newThread = (message: string) => ({
   place: localPlace,
 })
 
+export const newLead = {
+  ...newThread(""),
+  permissionMode: null,
+  name: "Greeter",
+  lead: { mark: "compass" as const, color: "violet" as const },
+}
+
+export const noneSettled = () => Effect.succeed(false)
+
 export const sendTo = (threads: Threads["Service"], threadId: string, message: SentMessage) =>
   threads.reply({ threadId, messageId: randomUUID(), ...message, feedback: [] })
 
@@ -195,6 +204,7 @@ export const threadServicesFixture = Effect.gen(function* () {
   const started = yield* Queue.unbounded<Started>()
   const answers: Array<{ readonly requestId: string; readonly answer: HostAnswer }> = []
   const stops: Array<string> = []
+  const stopsRefused = new Set<string>()
   const discarded: Array<string> = []
   const taskStops: Array<{ readonly threadId: string; readonly taskId: string }> = []
   const steers: Array<{ readonly threadId: string; readonly message: string }> = []
@@ -210,6 +220,8 @@ export const threadServicesFixture = Effect.gen(function* () {
     readonly reached: Deferred.Deferred<void>
     readonly done: Deferred.Deferred<void>
   } | null = null
+
+  let placing: Effect.Effect<void> = Effect.void
 
   let nextAnswer: Effect.Effect<void, HostThreadError | RequestNotWaiting> = Effect.void
   let suggestion: Effect.Effect<Option.Option<ThreadNameAnswer>> = Effect.succeedNone
@@ -258,10 +270,12 @@ export const threadServicesFixture = Effect.gen(function* () {
             taskStops.push({ threadId: thread, taskId })
           }),
         stopTurn: () =>
-          Effect.sync(() => {
+          Effect.suspend(() => {
+            if (stopsRefused.has(thread)) return Effect.die(`${thread} won't stop`)
+
             stops.push(thread)
 
-            return true
+            return Effect.succeed(true)
           }),
         answer: (requestId, answer) =>
           Effect.suspend(() => {
@@ -355,12 +369,14 @@ export const threadServicesFixture = Effect.gen(function* () {
         branches: () => Effect.succeed([]),
         files: () => Effect.succeed([]),
         place: (_threadId, _checkout, branch) =>
-          Effect.succeed({
-            folder: join(home, branch),
-            discard: Effect.sync(() => {
-              discarded.push(branch)
+          Effect.suspend(() => placing).pipe(
+            Effect.as({
+              folder: join(home, branch),
+              discard: Effect.sync(() => {
+                discarded.push(branch)
+              }),
             }),
-          }),
+          ),
         takenBranches: () => Effect.succeed([]),
         prepareHost: () => Effect.succeed(client),
         hostIfPrepared: () => Effect.succeedSome(client),
@@ -509,6 +525,10 @@ export const threadServicesFixture = Effect.gen(function* () {
       Effect.sync(() => {
         suggestion = next
       }),
+    refuseStop: (threadId: string) =>
+      Effect.sync(() => {
+        stopsRefused.add(threadId)
+      }),
     takeBranches: (taken: ReadonlyArray<string>) =>
       Effect.sync(() => {
         takenBranches = taken
@@ -522,6 +542,10 @@ export const threadServicesFixture = Effect.gen(function* () {
         starting = gate
       }),
     ),
+    whilePlacing: (effect: Effect.Effect<void>) =>
+      Effect.sync(() => {
+        placing = effect
+      }),
     holdLocalSkills: Effect.gen(function* () {
       const held = { reached: yield* Deferred.make<void>(), done: yield* Deferred.make<void>() }
       readingSkills = held
