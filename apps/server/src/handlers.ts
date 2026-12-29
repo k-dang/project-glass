@@ -20,6 +20,7 @@ import { Highlights } from "./Highlights"
 import { Threads } from "./Threads"
 import { Issues } from "./Issues"
 import { GitHubClient } from "./github/GitHubClient"
+import { mergePullRequest } from "./mergePullRequest"
 import { GlobalChat } from "./GlobalChat"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { FollowedRepositories } from "./FollowedRepositories"
@@ -132,6 +133,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const highlights = yield* Highlights
     const standings = yield* ThreadStandings
     const subscriptions = yield* Subscriptions
+    const merge = yield* mergePullRequest
     const subscribeToPullRequest = yield* subscribeThreadToPullRequest
     const scheduleList = yield* ScheduleList
     const agentInputs = yield* AgentInputs
@@ -201,10 +203,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ReplyToReviewThread: ({ reviewThreadId, body }) =>
         github.replyToReviewThread(reviewThreadId, body),
       MergePullRequest: ({ pullRequestId, revision, action }) =>
-        github.mergePullRequest(pullRequestId, revision, action).pipe(
-          Effect.tap(() => status.merged(pullRequestId)),
-          Effect.ensuring(lists.refreshSoon),
-        ),
+        merge(pullRequestId, revision, action),
       UpdatePullRequestDescription: ({ pullRequestId, previous, description }) =>
         github.updateDescription(pullRequestId, previous, description),
       SetReviewThreadResolved: ({ reviewThreadId, resolved }) =>

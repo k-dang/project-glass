@@ -106,7 +106,7 @@ import {
   toReviewRequestsPage,
   toSubscribedDetails,
 } from "./repositoryPullRequests"
-import { HEAD_MOVED, mergeOperation } from "./merging"
+import { HEAD_MOVED, type MergedPullRequest, mergedIn, mergeOperation } from "./merging"
 import { toPullRequestStatus } from "./pullRequestStatus"
 import { type LookedUpPullRequest, QueuedPullRequests } from "./queuedPullRequests"
 import {
@@ -157,6 +157,7 @@ import {
   AddReplyResponse,
   DescriptionResponse,
   UpdateDescriptionResponse,
+  MergeResponse,
   MutationResponse,
   ReviewThreadResolutionResponse,
   ReactionMutationResponse,
@@ -385,7 +386,7 @@ export class GitHubClient extends Context.Service<
       pullRequestId: string,
       revision: Revision,
       action: MergeAction,
-    ) => Effect.Effect<void, StaleRevision | MergeRejected | ConnectionError>
+    ) => Effect.Effect<MergedPullRequest | null, StaleRevision | MergeRejected | ConnectionError>
     readonly updateDescription: (
       pullRequestId: string,
       previous: string,
@@ -1245,12 +1246,14 @@ export class GitHubClient extends Context.Service<
       ) {
         yield* requireRevision(pullRequestId, revision)
 
-        yield* graphql({
+        const answer = yield* graphql({
           ...mergeOperation(pullRequestId, revision.head, action),
-          response: MutationResponse,
+          response: MergeResponse,
           domainError: ({ message }) =>
             HEAD_MOVED.test(message) ? new StaleRevision() : new MergeRejected({ message }),
         })
+
+        return mergedIn(answer)
       })
 
       const updateDescription = Effect.fn("GitHubClient.updateDescription")(function* (
