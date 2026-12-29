@@ -9,6 +9,7 @@ import {
   type UpdatedSubscription,
 } from "@glass/contracts"
 import { Array as Arr, Equal, Option, Predicate, Filter } from "effect"
+import { cn } from "cn"
 import { Bell, ChevronRight } from "lucide-react"
 import { callStatus } from "./toolCalls"
 import { FileLinks } from "./ThreadFiles"
@@ -161,7 +162,13 @@ export function LeadUpdate(
             if (said) return <li key={id}>{said}</li>
 
             return (
-              <li key={id} className="text-xs text-muted-foreground">
+              <li
+                key={id}
+                className={cn(
+                  "text-xs text-muted-foreground",
+                  Predicate.isTagged(event, "ThreadAsked") && "truncate",
+                )}
+              >
                 {link} · {eventText(event)}
                 {Predicate.isTagged(event, "ThreadAsked") &&
                   event.questions.map((q) => " · " + q.question)}
