@@ -43,10 +43,10 @@ export function QuoteInChat(props: {
   }
 
   return (
-    <div className="ml-auto flex shrink-0 items-center gap-1 self-center">
+    <div className="ml-auto flex shrink-0 items-center gap-2 self-center">
       <Button
-        variant="ghost"
-        size="xs"
+        variant="outline"
+        size="sm"
         aria-label={`Add to chat: ${name}`}
         onClick={() => add((link) => link)}
       >
@@ -55,8 +55,8 @@ export function QuoteInChat(props: {
       </Button>
       {props.canFix && (
         <Button
-          variant="ghost"
-          size="xs"
+          variant="outline"
+          size="sm"
           aria-label={`Fix: ${name}`}
           onClick={() =>
             add(
