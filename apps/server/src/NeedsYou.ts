@@ -102,9 +102,15 @@ interface Waiting {
 }
 
 const needsYouOf = (waiting: Waiting): NeedsYouItems => {
+  const settled = new Set(
+    waiting.standings.flatMap(({ threadId, standing }) =>
+      Predicate.isTagged(standing, "Settled") ? [threadId] : [],
+    ),
+  )
+
   const leads = new Map(
     waiting.threads.flatMap(({ id, name, lead }): ReadonlyArray<[string, IssueLead]> =>
-      lead === null ? [] : [[id, { id, name }]],
+      lead === null || settled.has(id) ? [] : [[id, { id, name }]],
     ),
   )
 

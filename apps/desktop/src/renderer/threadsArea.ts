@@ -163,6 +163,8 @@ export const leadIssuesAtom = Atom.family((leadId: string) =>
   ),
 )
 
+export const schedulesAtom = watchBackend((backend) => backend.WatchSchedules())
+
 export const bringBackThread = (registry: AtomRegistry.AtomRegistry, thread: Thread) =>
   changeOrToast(
     registry,

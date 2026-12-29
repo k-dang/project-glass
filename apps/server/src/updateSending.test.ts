@@ -32,9 +32,18 @@ import { Updates } from "./Updates"
 
 const settled = new Set<string>()
 
+const settledLeads = new Set<string>()
+
 const services = Updates.pipe(
   Layer.provide(
-    Layer.unwrap(Effect.map(ThreadTurns, ({ whenIdle }) => Layer.mock(Threads)({ whenIdle }))),
+    Layer.unwrap(
+      Effect.map(ThreadTurns, ({ whenIdle }) =>
+        Layer.mock(Threads)({
+          whenIdle,
+          isSettledLead: (threadId) => Effect.sync(() => settledLeads.has(threadId)),
+        }),
+      ),
+    ),
   ),
   Layer.provide(
     Layer.mock(ThreadStandings)({

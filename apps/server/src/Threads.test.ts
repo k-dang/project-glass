@@ -71,6 +71,8 @@ import {
 import { eventsTool, minutesFromNow, subscribe } from "../test/pullRequestUpdates"
 import { until } from "../test/until"
 
+const noneSettled = () => Effect.succeed(false)
+
 const settledIds = (
   f: Effect.Success<typeof threadsFixture>,
   arrived: (ids: ReadonlyArray<string>) => boolean,
@@ -1650,7 +1652,7 @@ it.live("names a Lead's branch but keeps the Lead's own name", () =>
   }),
 )
 
-it.live("runs a Lead without a repository in a folder of its own, deleted once retired", () =>
+it.live("runs a Lead without a repository in a folder of its own, deleted once removed", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
     const lead = yield* f.startLead("The greeting.", undefined, null)
@@ -1678,7 +1680,7 @@ it.live("runs a Lead without a repository in a folder of its own, deleted once r
   }),
 )
 
-it.live("never settles a Lead, though its PR merged", () =>
+it.live("never settles a Lead on its own, though its PR merged", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
     yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
@@ -1878,7 +1880,7 @@ it.live(
   () =>
     Effect.gen(function* () {
       const { f, thread, held, release, recorded } = yield* settleGate
-      const settling = yield* Effect.forkChild(f.threads.settle(thread.id))
+      const settling = yield* Effect.forkChild(f.threads.settle(thread.id, noneSettled))
 
       yield* Deferred.await(held)
 
@@ -1900,7 +1902,7 @@ it.live(
       `
 
       assert.isString(row?.at)
-      yield* f.threads.settle(thread.id)
+      yield* f.threads.settle(thread.id, noneSettled)
       yield* recorded
     }),
 )
@@ -1908,13 +1910,15 @@ it.live(
 it.live("a second Settle waits while the first still holds the Thread", () =>
   Effect.gen(function* () {
     const { f, thread, held, release, writes } = yield* settleGate
-    const first = yield* Effect.forkChild(f.threads.settle(thread.id))
+    const first = yield* Effect.forkChild(f.threads.settle(thread.id, noneSettled))
 
     yield* Deferred.await(held)
 
-    const second = yield* Effect.forkChild(f.threads.settle(thread.id), { startImmediately: true })
+    const second = yield* Effect.forkChild(f.threads.settle(thread.id, noneSettled), {
+      startImmediately: true,
+    })
 
-    yield* f.sql`SELECT 1 AS ok`
+    yield* Effect.yieldNow
     assert.strictEqual(yield* Ref.get(writes), 1)
     yield* Deferred.succeed(release, undefined)
     yield* Fiber.join(first)

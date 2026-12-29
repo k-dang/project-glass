@@ -1,13 +1,15 @@
 import { assert, it } from "@effect/vitest"
 import { ThreadError, TurnDone, TurnEnded } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Predicate, Stream, SubscriptionRef } from "effect"
-import { threadServicesFixture } from "../test/threadServicesFixture"
+import { newThread, threadServicesFixture } from "../test/threadServicesFixture"
 import { until } from "../test/until"
 import { Issues } from "./Issues"
 import { ThreadStandings } from "./ThreadStandings"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
+
+const noneSettled = () => Effect.succeed(false)
 
 it.live(
   "continues after a failed removal and skips a Thread brought back before the locked check",
@@ -26,7 +28,7 @@ it.live(
           }),
         )
         yield* f.transcript(id, ({ turns }) => turns.some((item) => item.ended !== null))
-        yield* f.threads.settle(id)
+        yield* f.threads.settle(id, noneSettled)
 
         return id
       })
@@ -34,6 +36,15 @@ it.live(
       const failed = yield* createSettled()
       const id = yield* createSettled()
       const removed = yield* createSettled()
+
+      const lead = yield* f.threads.createLead({
+        ...newThread(""),
+        permissionMode: null,
+        name: "Greeter",
+        lead: { mark: "compass", color: "violet" },
+      })
+
+      yield* f.threads.settle(lead.id, noneSettled)
 
       let subscriptions = 0
 
@@ -76,10 +87,10 @@ it.live(
       assert.isTrue(yield* settled.isSettled(id))
       assert.strictEqual(subscriptions, 0)
 
-      const result = yield* settled.removeSettled([failed, id, removed], true)
+      const result = yield* settled.removeSettled([failed, id, removed, lead.id], true)
 
       assert.deepStrictEqual(result.failed, [failed])
-      assert.deepStrictEqual(result.skipped, [id])
+      assert.sameMembers([...result.skipped], [id, lead.id])
       assert.deepStrictEqual(result.removed, [removed])
       assert.strictEqual(subscriptions, 1)
       assert.isFalse(yield* settled.isSettled(id))

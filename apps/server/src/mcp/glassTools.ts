@@ -67,6 +67,7 @@ import { NeedsYou } from "../NeedsYou"
 import { ThreadPullRequests } from "../ThreadPullRequests"
 import { issueKey } from "../stalledIssues"
 import { type AgentSender, Threads } from "../Threads"
+import { ThreadStandings } from "../ThreadStandings"
 import type { DocError } from "../GlassDocs"
 import { GitHubClient } from "../github/GitHubClient"
 import { BackgroundGitHubRequest } from "../github/GitHubRequestPolicy"
@@ -176,6 +177,10 @@ const LeadIssue = Schema.Struct({
 
 const ListedThread = Schema.Struct({
   thread: Thread,
+  settled: Schema.Boolean.annotate({
+    description:
+      "Whether the Thread is Settled: put away as finished, by Glass or by the user. A Settled Lead's Issues need nothing from the user until they bring it back.",
+  }),
   waiting: Schema.Boolean.annotate({
     description:
       "Whether the Thread's agent is waiting for the user to answer a Question or Permission request.",
@@ -218,7 +223,7 @@ const leadIssueOf = (
 
 const ListThreads = Tool.make("list_threads", {
   description:
-    "Lists the user's Threads, each with its repository, base branch, harness, and whether it waits for the user's answer. Each Lead comes with its Issues and where each stands, so one call answers where all the user's Leads stand; read a Lead's transcript for more on one.",
+    "Lists the user's Threads, each with its repository, base branch, harness, whether it is Settled, and whether it waits for the user's answer. Each Lead comes with its Issues and where each stands, so one call answers where all the user's Leads stand; read a Lead's transcript for more on one.",
   success: Schema.Struct({ threads: Schema.Array(ListedThread) }),
   failure: GlassToolFailure,
 }).annotateMerge(readOnly)
@@ -627,6 +632,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
     const activityLog = yield* ActivityLog
     const github = yield* GitHubClient
     const threads = yield* Threads
+    const standings = yield* ThreadStandings
     const followed = yield* FollowedRepositories
     const checkouts = yield* LocalCheckouts
     const sandboxes = yield* Sandboxes
@@ -691,6 +697,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
         Effect.gen(function* () {
           const listed = yield* first(threads.watch())
           const waiting = yield* first(threads.watchWaiting())
+          const settled = new Set(yield* first(standings.watchSettled()))
           const filed = yield* first(issues.watch())
           const needs = yield* first(needsYou.watch())
           const threadPullRequests = yield* first(pullRequestsOfThreads.watch())
@@ -726,6 +733,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           return {
             threads: listed.filter(isListed).map((thread) => ({
               thread,
+              settled: settled.has(thread.id),
               waiting: waiting.some((found) => found.thread.id === thread.id),
               ...(thread.lead !== null && { issues: issuesOf(thread.id) }),
             })),

@@ -3,6 +3,7 @@ import { Match, Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
 import { needsYouItemsAtom } from "./needsYou"
+import { settledThreadsAtom } from "./standing"
 import { leadIssuesAtom, threadsAtom } from "./threadsArea"
 
 export const pickedRequestAtom = Atom.family((_leadId: string) =>
@@ -73,6 +74,7 @@ export interface GroupedIssue {
 export const groupedIssuesAtom = Atom.family((leadId: string) =>
   Atom.make((get): ReadonlyArray<GroupedIssue> => {
     const { requests, stalled } = get(leadRequestsAtom(leadId))
+    const settled = get(settledThreadsAtom).has(leadId)
 
     const progressAsk = (number: number) => {
       const asking = new Set(
@@ -86,7 +88,10 @@ export const groupedIssuesAtom = Atom.family((leadId: string) =>
 
     return get(leadIssuesAtom(leadId)).map((issue) =>
       Match.valueTags(issue.standing, {
-        NeedsYou: ({ what }): GroupedIssue => ({ issue, group: "Needs you", ask: what }),
+        NeedsYou: ({ what }): GroupedIssue =>
+          settled
+            ? { issue, group: "In progress", ask: null }
+            : { issue, group: "Needs you", ask: what },
         InProgress: (): GroupedIssue => {
           if (stalled.some((asked) => asked.issue.number === issue.number))
             return { issue, group: "Stalled", ask: null }

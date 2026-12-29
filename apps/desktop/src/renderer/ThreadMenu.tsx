@@ -32,8 +32,10 @@ import {
   MenuSeparator,
 } from "@/components/ui/menu"
 import { copyText } from "./clipboard"
+import { isLead } from "./Leads"
+import { RemoveLeadItem, settleLead } from "./LeadSettling"
 import { RemoveThreadsItem } from "./SettledRemoval"
-import { canMarkUnread, standingsAtom } from "./standing"
+import { canMarkUnread, settledThreadsAtom, standingsAtom } from "./standing"
 import { ThreadName } from "./ThreadName"
 import { threadGroupDialogAtom } from "./ThreadGroupDialog"
 import { currentPullRequest, useThreadPullRequests } from "./ThreadPullRequest"
@@ -75,7 +77,11 @@ export function ThreadMenu(props: { children: ReactNode }) {
                   <MenuSeparator />
                 </>
               )}
-              <RemoveThreadsItem threads={settled} />
+              {isLead(thread) ? (
+                <RemoveLeadItem lead={thread} />
+              ) : (
+                <RemoveThreadsItem threads={settled} />
+              )}
             </>
           )
         }}
@@ -91,13 +97,18 @@ export function SettleItem(props: {
 }) {
   const registry = useContext(RegistryContext)
   const Icon = props.settled ? Undo2 : Check
-  const change = props.settled ? bringBackThread : settleThread
+
+  const change = (thread: Thread) => {
+    if (props.settled) return bringBackThread(registry, thread)
+
+    return isLead(thread) ? settleLead(registry, thread) : settleThread(registry, thread)
+  }
 
   return (
     <MenuItem
       value="settle"
       onSelect={() => {
-        for (const thread of props.threads) void change(registry, thread)
+        for (const thread of props.threads) void change(thread)
       }}
     >
       <Icon aria-hidden className="size-4" />
@@ -116,26 +127,29 @@ function ThreadItems(props: { thread: Thread; settled: boolean }) {
     canMarkUnread(standingOf(thread.id)),
   )
 
-  const rowShowsUnread = settled || !isStartedByLead(thread, threads)
+  const underLead = useAtomValue(
+    settledThreadsAtom,
+    (ids) =>
+      isStartedByLead(thread, threads) && thread.startedBy !== null && !ids.has(thread.startedBy),
+  )
+
+  const rowShowsUnread = settled || !underLead
   const markable = finishedAndRead && rowShowsUnread
   const pullRequest = currentPullRequest(useThreadPullRequests(thread.id))
   const { branch } = thread
-  const settleable = thread.lead === null
 
   return (
     <>
-      {settleable && (
-        <SettleItem threads={[thread]} settled={settled}>
-          {settled ? "Bring back" : "Settle"}
-        </SettleItem>
-      )}
+      <SettleItem threads={[thread]} settled={settled}>
+        {settled ? "Bring back" : "Settle"}
+      </SettleItem>
       {markable && (
         <MenuItem value="mark-unread" onSelect={() => void markThreadUnread(registry, thread)}>
           <Mail aria-hidden className="size-4" />
           Mark unread
         </MenuItem>
       )}
-      {(settleable || markable) && <MenuSeparator />}
+      <MenuSeparator />
       <MenuItem value="rename" onSelect={() => setRenaming(thread.id)}>
         <Pencil aria-hidden className="size-4" />
         Rename
