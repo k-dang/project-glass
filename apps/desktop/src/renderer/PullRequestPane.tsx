@@ -3,7 +3,7 @@ import type { PullRequest, PullRequestRef, PullRequestWorkspace } from "@glass/c
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { FileDiff, Maximize2, RotateCw } from "lucide-react"
+import { FileDiff, Maximize2 } from "lucide-react"
 import { type RefObject, useContext, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -33,7 +33,7 @@ import { LineCounts, lineCountsOf } from "./LineCounts"
 import { useLivePullRequest } from "./liveStatus"
 import { useNoteMerged } from "./mergedPullRequests"
 import { plural } from "./plural"
-import { InlineStatusChips, PullRequestStateIcon } from "./PullRequestStatus"
+import { PullRequestStateIcon, ReloadPullRequest, StatusChips } from "./PullRequestStatus"
 import { currentWorkspaceAtom, preloadAtom, reloadPreloaded } from "./reviewsArea"
 import { useFullFiles } from "./useFullFiles"
 import type { WorkspaceFeedback } from "./workspaceFeedback"
@@ -48,7 +48,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; canWrite: 
   const problem = settledProblem(result)
   const preloaded = Option.getOrNull(AsyncResult.value(result))
   const loaded = preloaded === null ? null : (current ?? preloaded)
-  const { pullRequest } = useLivePullRequest(loaded?.workspace ?? null)
+  const { pullRequest, changed } = useLivePullRequest(loaded?.workspace ?? null)
 
   useNoteMerged(props.pullRequest, pullRequest?.state === "merged")
 
@@ -73,19 +73,18 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; canWrite: 
                     #{number}
                   </a>
                 </TooltipHint>
-                <span className="truncate">{pullRequest.title}</span>
+                <span className="truncate" title={pullRequest.title}>
+                  {pullRequest.title}
+                </span>
               </>
             )}
           </h2>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Reload"
-            onClick={reload}
+          <ReloadPullRequest
+            changed={changed}
+            reloading={result.waiting}
             disabled={result.waiting}
-          >
-            <RotateCw className={result.waiting ? "animate-spin" : undefined} aria-hidden />
-          </Button>
+            onReload={reload}
+          />
           <Button
             title="Open review"
             variant="ghost"
@@ -143,15 +142,18 @@ function PullRequestDetails(props: {
   files: PullRequestWorkspace["files"]
 }) {
   const { pullRequest, files } = props
+  const branches = `${pullRequest.baseBranch} ← ${pullRequest.headBranch}`
 
   return (
     <div className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
       <span className="flex min-w-0 items-center gap-1.5">
         <PullRequestStateIcon pullRequest={pullRequest} className="size-4" />
-        <span className="shrink-0">{pullRequest.author}</span>
+        <span className="max-w-1/2 shrink-0 truncate" title={pullRequest.author}>
+          {pullRequest.author}
+        </span>
         <span aria-hidden>·</span>
-        <span className="min-w-0 truncate font-mono">
-          {pullRequest.baseBranch} ← {pullRequest.headBranch}
+        <span className="min-w-0 truncate font-mono" title={branches}>
+          {branches}
         </span>
       </span>
       <span className="ml-auto flex shrink-0 items-center gap-2 tabular-nums">
@@ -188,7 +190,9 @@ function LoadedPullRequest(props: {
             onAllChange={(next) => changeAllInPlace(view.current, showAll, next)}
           />
         )}
-        <InlineStatusChips pullRequest={pullRequest} />
+        <span className="@container -mr-1 flex min-w-0 flex-1 items-center justify-end gap-0.5">
+          <StatusChips pullRequest={pullRequest} look="inline" />
+        </span>
       </div>
       <TabsContent
         value="summary"

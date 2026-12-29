@@ -282,9 +282,12 @@ export function ChapterHotspots(props: {
 
 export function LowAttentionMark(props: { className?: string }) {
   return (
-    <span className={cn("flex items-center gap-1 text-info", props.className)}>
+    <span
+      className={cn("flex items-center gap-1 status-label text-info", props.className)}
+      title="Low attention"
+    >
       <EyeOff aria-hidden className="size-3" />
-      Low attention
+      <span className="@max-lg/diff:sr-only">Low attention</span>
     </span>
   )
 }

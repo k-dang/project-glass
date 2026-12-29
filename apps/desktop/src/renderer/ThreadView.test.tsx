@@ -1614,7 +1614,7 @@ it("stops watching a PR's status behind another tab, and still shows the last on
             watches += 1
 
             return watches === 1
-              ? Stream.make({ status: conflicting, changed: false }).pipe(
+              ? Stream.make({ status: conflicting, changed: true }).pipe(
                   Stream.concat(Stream.never),
                 )
               : Stream.never
@@ -1632,6 +1632,9 @@ it("stops watching a PR's status behind another tab, and still shows the last on
   await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
   const pane = await screen.findByRole("tabpanel", { name: "#42" })
   await within(pane).findByText("Conflicts")
+  expect(
+    within(pane).getByRole("button", { name: "Reload", description: /Changed on GitHub/ }),
+  ).toBeTruthy()
   expect(watching).toBe(1)
 
   await user.click(screen.getByRole("button", { name: "New tab" }))
