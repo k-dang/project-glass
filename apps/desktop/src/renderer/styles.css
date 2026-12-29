@@ -632,6 +632,10 @@
   );
 }
 
+::highlight(cited-passage) {
+  background-color: color-mix(in oklab, var(--modified) 40%, transparent);
+}
+
 @utility clear-of-details {
   --details-room: calc(var(--details-beside) * clamp(0rem, 84.5rem - 100cqw, 16.75rem));
 

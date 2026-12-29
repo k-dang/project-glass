@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent } from "@/components/ui/popover"
 import { mountedComposersAtom } from "./composer"
 import { InBackground } from "./inBackground"
+import { keepHighlighted } from "./citedHighlight"
 import { QuoteComment } from "./QuoteComment"
 import { type Passage, surroundingsOf } from "./replySelection"
 import { type OfferedPassage, useReplySelection } from "./useReplySelection"
@@ -51,6 +52,17 @@ export function CiteReply(props: {
   const open = props.enabled && citing?.open === true
   const offered = open && citing.step.tag === "offered"
   const commenting = open && citing.step.tag === "commenting"
+
+  const citedPassage = commenting ? citing.passage : null
+  const citedSource = commenting ? citing.step.source : null
+
+  useEffect(() => {
+    const row = citedPassage?.reply.closest("[data-message-id]")
+
+    if (!row || citedPassage === null || citedSource === null) return undefined
+
+    return keepHighlighted(row, { ...citedSource, text: citedPassage.text })
+  }, [citedPassage, citedSource])
 
   const { forget } = useReplySelection({
     root,
@@ -177,10 +189,8 @@ export function CiteReply(props: {
               </>
             ) : (
               <QuoteComment
-                text={citing.passage.text}
                 draft={citing.step.draft}
                 onDraftChange={comment}
-                saveLabel="Add quote"
                 onSave={cite}
                 onSend={(text) => cite(text)?.send()}
                 onCancel={close}
