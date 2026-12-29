@@ -53,7 +53,8 @@ export const pullRequestLabel = (
   { ref, state }: ThreadPullRequest,
   others = 0,
   name = `#${ref.number}`,
-) => `PR ${name}, ${pullRequestStatus(state).label}${others === 0 ? "" : `, and ${others} more`}`
+  status = pullRequestStatus(state),
+) => `PR ${name}, ${status.label}${others === 0 ? "" : `, and ${others} more`}`
 
 const capCentered = "[text-box:trim-both_cap_alphabetic]"
 
@@ -122,7 +123,7 @@ export function ThreadPullRequestLink(props: {
     <PullRequestLink
       href={current.url}
       pullRequest={current.ref}
-      aria-label={`Open ${pullRequestLabel(current, others)}`}
+      aria-label={`Open ${pullRequestLabel(current, others, undefined, props.look)}`}
       className={cn(
         buttonVariants(
           props.onResult ? { variant: "outline", size: "xs" } : { variant: "ghost", size: "sm" },

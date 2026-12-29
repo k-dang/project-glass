@@ -140,7 +140,7 @@ it("shows a finished Thread's result as a card in the Lead's chat, opening its I
   expect(page.getByRole("region", { name: "Threads" })).toBeTruthy()
 })
 
-it("names the PR on a result's card, and opens it beside the chat", async () => {
+it("names the PR on a result's card and its CI on the Issue's page, and opens it beside the chat", async () => {
   const pullRequest = new ThreadPullRequest({
     threadId: writer.id,
     ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 264 }),
@@ -158,6 +158,13 @@ it("names the PR on a result's card, and opens it beside the chat", async () => 
   const link = await card.findByRole("link", { name: "Open PR #264, checks passing" })
   expect(link.textContent).toBe("#264")
   expect(link.querySelector(".lucide-git-pull-request")).not.toBeNull()
+
+  await user.click(card.getByRole("button", { name: "Issue 1" }))
+
+  const steps = within(await screen.findByRole("list", { name: "Steps" }))
+  expect(steps.getByRole("link", { name: "Open PR #264, CI passing" }).textContent).toBe(
+    "#264CI passing",
+  )
 
   await user.click(link)
   expect(await screen.findByRole("tabpanel", { name: "#264" })).toBeTruthy()
