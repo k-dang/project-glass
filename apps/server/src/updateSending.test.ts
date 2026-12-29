@@ -402,6 +402,25 @@ it.effect(
 )
 
 it.effect(
+  "wakes a Settled Lead for neither a lost Turn nor an Event, and ends what it follows",
+  () =>
+    Effect.gen(function* () {
+      const s = yield* (yield* withALead).launch
+      yield* s.subscribedThread("thread", [[7, "PullRequestMerged"]])
+      yield* s.send("thread", "Ship the parser")
+      yield* Effect.acquireRelease(
+        Effect.sync(() => settledLeads.add("thread")),
+        () => Effect.sync(() => settledLeads.delete("thread")),
+      )
+      yield* s.lose("thread")
+      yield* s.record(mergedPullRequest(7))
+      yield* s.allEnded
+
+      assert.lengthOf(yield* s.turns("thread"), 2)
+    }),
+)
+
+it.effect(
   "gives a Lead back the message Glass quit before handing over, ahead of the Queued messages",
   () =>
     Effect.gen(function* () {

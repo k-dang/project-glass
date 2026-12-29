@@ -146,6 +146,15 @@ export const newThread = (message: string) => ({
   place: localPlace,
 })
 
+export const newLead = {
+  ...newThread(""),
+  permissionMode: null,
+  name: "Greeter",
+  lead: { mark: "compass" as const, color: "violet" as const },
+}
+
+export const noneSettled = () => Effect.succeed(false)
+
 export const sendTo = (threads: Threads["Service"], threadId: string, message: SentMessage) =>
   threads.reply({ threadId, messageId: randomUUID(), ...message, feedback: [] })
 

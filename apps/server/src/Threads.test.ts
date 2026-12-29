@@ -52,7 +52,7 @@ import {
   scriptedHost,
   settled,
 } from "../test/threadsFixture"
-import { SqlStepGate, threadServicesFixture } from "../test/threadServicesFixture"
+import { noneSettled, SqlStepGate, threadServicesFixture } from "../test/threadServicesFixture"
 import { AgentRunners } from "./agentRunners"
 import { placeholderBranch, type ThreadNameAnswer } from "./ThreadNames"
 import { fakeAgentRunners } from "../test/fakeAgentRunners"
@@ -60,7 +60,7 @@ import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
 import { gitIn } from "../test/gitRepositories"
 import { isolatedHome } from "../test/harness"
 import { pullRequestFor } from "../test/threadWithPullRequest"
-import { watchSettledIds, watchWorkingIds } from "../test/standings"
+import { settledWhen, watchSettledIds, watchWorkingIds } from "../test/standings"
 import { moveBranch } from "../test/syntheticCheckout"
 import { eventually } from "../test/eventually"
 import {
@@ -70,13 +70,6 @@ import {
 } from "../test/threadWithPullRequest"
 import { eventsTool, minutesFromNow, subscribe } from "../test/pullRequestUpdates"
 import { until } from "../test/until"
-
-const noneSettled = () => Effect.succeed(false)
-
-const settledIds = (
-  f: Effect.Success<typeof threadsFixture>,
-  arrived: (ids: ReadonlyArray<string>) => boolean,
-) => until(watchSettledIds(f.client), arrived)
 
 const committed = (folder: string) => {
   gitIn(folder, "init", "--quiet", "--initial-branch=trunk")
@@ -1007,7 +1000,7 @@ it.live(
       second.edit({ state: "CLOSED" })
       yield* f.client.ListPullRequests()
       yield* states(f.client, "7 Merged", "8 Closed", "9 Merged", "10 Merged")
-      yield* settledIds(f, (ids) => ids.includes(thread.id))
+      yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
 
       yield* states(yield* f.restart, "7 Merged", "8 Closed", "9 Merged", "10 Merged")
     }),
@@ -1018,7 +1011,7 @@ it.live("keeps a branch's merged PR beside the next one opened from it", () =>
     const f = yield* threadWithPullRequest
     f.pullRequest.edit({ state: "MERGED" })
     yield* f.client.ListPullRequests()
-    yield* settledIds(f, (ids) => ids.includes(f.thread.id))
+    yield* settledWhen(f.client, (ids) => ids.includes(f.thread.id))
 
     f.github.seedPullRequest(greeterPullRequest(8, f.thread.branch!))
     yield* f.client.ListPullRequests()
@@ -1035,7 +1028,7 @@ it.live("keeps a branch's merged PR beside the next one opened from it", () =>
         [8, "Open"],
       ],
     )
-    yield* settledIds(f, (ids) => !ids.includes(f.thread.id))
+    yield* settledWhen(f.client, (ids) => !ids.includes(f.thread.id))
   }),
 )
 
@@ -1190,7 +1183,7 @@ it.live("settles a Thread whose PR merged after its branch was renamed", () =>
 
     f.pullRequest.edit({ state: "MERGED" })
     yield* f.client.ListPullRequests()
-    yield* settledIds(f, (ids) => ids.includes(f.thread.id))
+    yield* settledWhen(f.client, (ids) => ids.includes(f.thread.id))
   }),
 )
 
@@ -1382,7 +1375,7 @@ it.live("settles a Thread merged from Glass while a refresh still waits on GitHu
 
     yield* refreshUntilLookUp
     yield* pressMerge(f.client, pullRequest)
-    yield* settledIds(f, (ids) => ids.includes(thread.id))
+    yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
 
     assert.deepStrictEqual(
       (yield* listedOnceMerged(f, 7)).map(({ state }) => state),
@@ -1439,7 +1432,9 @@ it.live("keeps a Thread open when its merge waits or GitHub refuses it", () =>
     )
     yield* pressMerge(f.client, merged.pullRequest)
 
-    assert.deepStrictEqual(yield* settledIds(f, (ids) => ids.length > 0), [merged.thread.id])
+    assert.deepStrictEqual(yield* settledWhen(f.client, (ids) => ids.length > 0), [
+      merged.thread.id,
+    ])
   }),
 )
 
@@ -1472,7 +1467,7 @@ it.live("keeps a PR merged from Glass merged when an older refresh lands, and te
     yield* Deferred.await(reading)
 
     yield* pressMerge(f.client, pullRequest)
-    yield* settledIds(f, (ids) => ids.includes(thread.id))
+    yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
     older = false
     yield* Deferred.succeed(landing, undefined)
 
@@ -1523,10 +1518,10 @@ it.live(
       assert.deepStrictEqual(yield* working, [[]])
 
       yield* f.client.SettleThread({ threadId: thread.id })
-      yield* settledIds(f, (ids) => ids.includes(thread.id))
+      yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
 
       yield* f.client.BringBackThread({ threadId: thread.id })
-      yield* settledIds(f, (ids) => !ids.includes(thread.id))
+      yield* settledWhen(f.client, (ids) => !ids.includes(thread.id))
     }),
 )
 
@@ -1545,7 +1540,7 @@ it.live(
 
       yield* f.client.SettleThread({ threadId: running.id })
       yield* f.client.SettleThread({ threadId: asking.id })
-      yield* settledIds(f, (ids) => ids.includes(running.id) && ids.includes(asking.id))
+      yield* settledWhen(f.client, (ids) => ids.includes(running.id) && ids.includes(asking.id))
 
       const [stopped] = yield* f.transcript(running.id, settled(1))
       assert.strictEqual(stopped?.ended?.ending._tag, "Stopped")
@@ -1567,7 +1562,7 @@ it.live("settles a Thread with a background task once settling stops the task", 
     yield* f.transcript(thread.id, settled(1))
 
     yield* f.client.SettleThread({ threadId: thread.id })
-    yield* settledIds(f, (ids) => ids.includes(thread.id))
+    yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
   }),
 )
 
@@ -1770,10 +1765,10 @@ it.live(
 
       const written = yield* onPullRequest("written", 7)
       yield* merge(written.pr)
-      yield* settledIds(f, (ids) => ids.includes(written.threadId))
+      yield* settledWhen(f.client, (ids) => ids.includes(written.threadId))
 
       yield* f.send(written.threadId, "hold:again")
-      yield* settledIds(f, (ids) => !ids.includes(written.threadId))
+      yield* settledWhen(f.client, (ids) => !ids.includes(written.threadId))
       yield* f.release("again")
       yield* f.transcript(written.threadId, settled(2))
 
@@ -1791,7 +1786,7 @@ it.live(
 
       const broughtBack = yield* onPullRequest("brought-back", 9)
       yield* merge(broughtBack.pr)
-      yield* settledIds(f, (ids) => ids.includes(broughtBack.threadId))
+      yield* settledWhen(f.client, (ids) => ids.includes(broughtBack.threadId))
 
       const settledAfterRestart = Effect.gen(function* () {
         const restarted = yield* f.restart

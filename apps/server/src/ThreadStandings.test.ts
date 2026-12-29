@@ -1,15 +1,13 @@
 import { assert, it } from "@effect/vitest"
 import { ThreadError, TurnDone, TurnEnded } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Predicate, Stream, SubscriptionRef } from "effect"
-import { newThread, threadServicesFixture } from "../test/threadServicesFixture"
+import { newLead, noneSettled, threadServicesFixture } from "../test/threadServicesFixture"
 import { until } from "../test/until"
 import { Issues } from "./Issues"
 import { ThreadStandings } from "./ThreadStandings"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
-
-const noneSettled = () => Effect.succeed(false)
 
 it.live(
   "continues after a failed removal and skips a Thread brought back before the locked check",
@@ -37,12 +35,7 @@ it.live(
       const id = yield* createSettled()
       const removed = yield* createSettled()
 
-      const lead = yield* f.threads.createLead({
-        ...newThread(""),
-        permissionMode: null,
-        name: "Greeter",
-        lead: { mark: "compass", color: "violet" },
-      })
+      const lead = yield* f.threads.createLead(newLead)
 
       yield* f.threads.settle(lead.id, noneSettled)
 

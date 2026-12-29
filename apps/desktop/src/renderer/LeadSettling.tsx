@@ -6,7 +6,7 @@ import { AlarmClock, Trash2 } from "lucide-react"
 import { useContext, useState } from "react"
 import { MenuItem } from "@/components/ui/menu"
 import { ConfirmationDialog } from "./ConfirmationDialog"
-import type { LeadThread } from "./Leads"
+import { isLead, type LeadThread } from "./Leads"
 import { useLeaveIfRemoved } from "./SettledRemoval"
 import { scheduleText } from "./scheduleText"
 import {
@@ -27,10 +27,16 @@ interface Stopping {
 }
 
 type Asked =
-  | { readonly settle: LeadThread; readonly stopping: ReadonlyArray<Stopping> }
+  | { readonly settle: Thread; readonly stopping: ReadonlyArray<Stopping> }
   | { readonly remove: LeadThread }
 
 const askedAtom = Atom.make<Asked | null>(null).pipe(Atom.keepAlive)
+
+const scheduleLook = (label: string): StatusLabel => ({
+  label,
+  icon: AlarmClock,
+  tone: "text-muted-foreground",
+})
 
 const stoppedWith = async (
   registry: AtomRegistry.AtomRegistry,
@@ -61,26 +67,28 @@ const stoppedWith = async (
       return isBusy(standing) ? [{ id, name, look: workingLook }] : []
     })
 
-  const schedules = Option.getOrElse(listed, () => [])
-    .filter(({ thread }) => settling.has(thread.id))
-    .map(({ id, note, schedule, nextDue }): Stopping => {
-      const { label, details } = scheduleText(schedule, note, nextDue)
+  const schedules = Option.match(listed, {
+    onNone: (): ReadonlyArray<Stopping> => [
+      { id: "schedules", name: "Any Schedules", look: scheduleLook("Couldn't check") },
+    ],
+    onSome: (all) =>
+      all
+        .filter(({ thread }) => settling.has(thread.id))
+        .map(({ id, note, schedule, nextDue }) => {
+          const { label, details } = scheduleText(schedule, note, nextDue)
 
-      return {
-        id,
-        name: label,
-        look: { label: details.join(" · "), icon: AlarmClock, tone: "text-muted-foreground" },
-      }
-    })
+          return { id, name: label, look: scheduleLook(details.join(" · ")) }
+        }),
+  })
 
   return [...working, ...schedules]
 }
 
-export const settleLead = async (registry: AtomRegistry.AtomRegistry, lead: LeadThread) => {
-  const stopping = await stoppedWith(registry, lead)
+export const settle = async (registry: AtomRegistry.AtomRegistry, thread: Thread) => {
+  const stopping = isLead(thread) ? await stoppedWith(registry, thread) : []
 
-  if (stopping.length === 0) await settleThread(registry, lead)
-  else registry.set(askedAtom, { settle: lead, stopping })
+  if (stopping.length === 0) await settleThread(registry, thread)
+  else registry.set(askedAtom, { settle: thread, stopping })
 }
 
 export function RemoveLeadItem(props: { lead: LeadThread }) {

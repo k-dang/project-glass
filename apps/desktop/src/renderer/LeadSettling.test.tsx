@@ -9,6 +9,7 @@ import {
   StandingWaiting,
   StandingWorking,
   Thread,
+  ThreadError,
   type ThreadStanding,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
@@ -133,6 +134,21 @@ it("settles a Lead with nothing going right away", async () => {
   await settleFromHome(user)
   expect((await next(settles)).payload).toEqual({ threadId: lead.id })
   expect(screen.queryByRole("alertdialog")).toBeNull()
+})
+
+it("still asks when it can't read the Schedules", async () => {
+  const settles: Array<HeldCall<"SettleThread">> = []
+
+  const { user } = mountLead({
+    SettleThread: hold(settles),
+    WatchThreadStandings: standings({}),
+    WatchSchedules: () => Stream.fail(new ThreadError({ message: "No Schedules" })),
+  })
+
+  await settleFromHome(user)
+  const dialog = await screen.findByRole("alertdialog", { name: "Settle Greeter?" })
+  expect(within(dialog).getByRole("listitem").textContent).toBe("Any SchedulesCouldn't check")
+  expect(settles).toHaveLength(0)
 })
 
 const settledLead: TestBackend = {

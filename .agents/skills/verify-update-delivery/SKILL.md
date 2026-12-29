@@ -1,6 +1,6 @@
 ---
 name: verify-update-delivery
-description: Model-check how a Thread is sent Updates - only when idle, each Event once, none lost, giving up on a PR after three in a row, three at a time, what a Settled Thread still hears, across a Glass restart, a Lead woken after it lost a Turn, an Update its agent never got told again - and how told started work is marked seen (subscription.delivered_through, updates_in_a_row, after_message, RUN_AT_ONCE, GIVES_UP_AFTER, turn_seen_at). Use when a change touches Updates, cutOffTurns, owedWork or owedSubscribers in Transcripts, updateDelivery, deliver, follow or endAll in Subscriptions, settle or isSettledLead in Threads, isSettled in ThreadStandings, EventLog.after, GlassSource, lastMessageTurn, lastEndedUpdate, runningUpdates, startedByMessage or startIfIdle in Transcripts, or thread_turn.unprompted.
+description: Model-check how a Thread is sent Updates - only when idle, each Event once, none lost, giving up on a PR after three in a row, three at a time, what a Settled Thread still hears, across a Glass restart, a Lead woken after it lost a Turn, an Update its agent never got told again - and how told started work is marked seen (subscription.delivered_through, updates_in_a_row, after_message, RUN_AT_ONCE, GIVES_UP_AFTER, turn_seen_at). Use when a change touches Updates, cutOffTurns, owedWork or owedSubscribers in Transcripts, updateDelivery, deliver, follow or endAll in Subscriptions, settle or isSettledLead in threadSettling, isSettled in ThreadStandings, EventLog.after, GlassSource, lastMessageTurn, lastEndedUpdate, runningUpdates, startedByMessage or startIfIdle in Transcripts, or thread_turn.unprompted.
 ---
 
 # Verify Update delivery
@@ -64,8 +64,8 @@ Synced with the code at commit `bd3b0ba7`. Before you trust a result, run `git d
 | `Decide` | One `whenIdle` transaction in `sendUpdate` in `apps/server/src/Updates.ts`; `whenIdle` in `apps/server/src/ThreadTurns.ts`; `idle` in `apps/server/src/Transcripts.ts` |
 | `Pending`, `Asked`, `GaveUp`, `SubscribedAfter` | `pendingFor` and `standingOf` in `apps/server/src/updateDelivery.ts`, over `EventLog.after` |
 | `settled` in `Decide` | `isSettled` in `apps/server/src/ThreadStandings.ts`, which `sendUpdate` reads for each decision. The model lets it change between any two |
-| `YouSettle` | `settle` in `apps/server/src/Threads.ts`, calling `endAll` in `apps/server/src/Subscriptions.ts` for the Thread and, for a Lead, for each Thread it started that isn't Settled |
-| `YouSettle` in `Decide` | `isSettledLead` in `Threads.ts`, which `sendUpdate` reads before anything else |
+| `YouSettle` | `settle` in `apps/server/src/threadSettling.ts`, calling `endAll` in `apps/server/src/Subscriptions.ts` for the Thread and, for a Lead, for each Thread it started that isn't Settled |
+| `YouSettle` in `Decide` | `isSettledLead` in `threadSettling.ts`, which `sendUpdate` reads before anything else |
 | `DecideQuiet` | `deliveredOf` in `updateDelivery.ts` for the Subscriptions that tell nothing, recorded with `deliver` in `Subscriptions.ts`, which moves the cursor or ends the Subscription; a Subscription that gave up keeps its Events until a message reaches the subscriber |
 | `SlotFree` | `runningUpdates` in `Transcripts.ts`, counted in `sendUpdate` against `RUN_AT_ONCE` |
 | `StartUpdate` in both | `startIfIdle` in `Transcripts.ts`, with `deliver` in the same transaction; a `deliver` whose Subscription is already gone rolls the Turn back |

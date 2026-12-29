@@ -27,7 +27,7 @@ import {
 } from "./leadRequests"
 import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
-import { settleLead } from "./LeadSettling"
+import { settle } from "./LeadSettling"
 import { issueName, type LeadThread, leadRow, ThreadLines } from "./Leads"
 import { planAsked } from "./planAnswer"
 import { IssueSteps, ResultRow, useResultsToLookAt } from "./Results"
@@ -510,7 +510,7 @@ function SettleRow(props: { lead: LeadThread }) {
     <Button
       variant="bare"
       className={cn(leadRow, "mt-auto cursor-pointer text-muted-foreground hover:text-foreground")}
-      onClick={() => void (settled ? bringBackThread : settleLead)(registry, lead)}
+      onClick={() => void (settled ? bringBackThread : settle)(registry, lead)}
     >
       <Icon aria-hidden className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">

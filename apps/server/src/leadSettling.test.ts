@@ -1,10 +1,8 @@
 import { assert, it } from "@effect/vitest"
 import {
-  FollowedRepository,
   IssueDone,
   IssueInProgress,
   IssueNeedsYou,
-  localPlace,
   PullRequestRef,
   type Turn,
 } from "@glass/contracts"
@@ -14,7 +12,7 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { issuePullRequestFor } from "../test/threadWithPullRequest"
 import { needsYouWhen } from "../test/needsYouWhen"
-import { watchSettledIds, watchWorkingIds } from "../test/standings"
+import { settledWhen, watchWorkingIds } from "../test/standings"
 import {
   callsFrom,
   createdBy,
@@ -31,31 +29,17 @@ import {
   settled,
   threadsFixture,
 } from "../test/threadsFixture"
-import { newThread, SqlStepGate, threadServicesFixture } from "../test/threadServicesFixture"
+import {
+  newLead,
+  newThread,
+  noneSettled,
+  SqlStepGate,
+  threadServicesFixture,
+} from "../test/threadServicesFixture"
 import { until } from "../test/until"
 
 const allEnded = (turns: ReadonlyArray<Turn>) =>
   turns.length > 0 && turns.every(({ ended }) => ended !== null)
-
-const noneSettled = () => Effect.succeed(false)
-
-const newLead = {
-  checkout: {
-    repository: new FollowedRepository({ owner: "glass-test", repo: "greeter" }),
-    baseBranch: "main",
-  },
-  harness: "claude-code" as const,
-  model: null,
-  effort: null,
-  permissionMode: null,
-  place: localPlace,
-  localSkills: false,
-  name: "Greeter",
-  lead: { mark: "compass" as const, color: "violet" as const },
-}
-
-const settledWhen = (client: Fixture["client"], arrived: (ids: ReadonlyArray<string>) => boolean) =>
-  until(watchSettledIds(client), arrived)
 
 const issueItems = (client: Fixture["client"], count: number) =>
   needsYouWhen(client, (items) => items.filter(Predicate.isTagged("Issue")).length === count)
@@ -118,6 +102,9 @@ it.live(
 it.live("finishes stopping a Lead and its Threads that Glass had only saved as Settled", () =>
   Effect.gen(function* () {
     const { f, lead, thread, other } = yield* busyLead
+    const side = yield* f.client.OpenSideChat({ threadId: lead.id })
+    yield* f.send(side.id, "hold:side")
+    yield* f.transcript(side.id, holding)
     yield* f.quit
 
     const database = new DatabaseSync(join(f.home, ".project-glass", "glass.db"))
@@ -132,6 +119,7 @@ it.live("finishes stopping a Lead and its Threads that Glass had only saved as S
 
     assert.sameMembers([...ids], [lead.id, thread.id])
     assert.isUndefined(cutOffIn(turns.at(-1)))
+    yield* f.transcript(side.id, allEnded, relaunched)
     assert.deepStrictEqual(yield* until(watchWorkingIds(relaunched)), [other.id])
   }),
 )

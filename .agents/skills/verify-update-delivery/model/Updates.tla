@@ -187,7 +187,7 @@ StartUpdate(t, settled, wake) ==
     /\ keptSettled' = (keptSettled \/ (settled /\ Pending(t) # {} /\ subscribed'[t]))
     /\ UNCHANGED <<log, queued, bounds>>
 
-\* settle in apps/server/src/Threads.ts: settling a Thread by hand ends its Subscriptions, dropping
+\* settle in apps/server/src/threadSettling.ts: settling a Thread by hand ends its Subscriptions, dropping
 \* what they still had to tell. sendUpdate ends the ones a Settled Lead still has, and wakes it for
 \* nothing.
 YouSettle(t) ==

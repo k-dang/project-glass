@@ -119,7 +119,7 @@ import {
   waitingLook,
   workingLook,
 } from "./standing"
-import { turnEndingLooks } from "./status"
+import { type StatusLabel, turnEndingLooks } from "./status"
 import { ThreadGroupDialog } from "./ThreadGroupDialog"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 
@@ -694,6 +694,7 @@ function SettledLeadRow(props: { lead: LeadThread }) {
   const { lead } = props
   const arrival = useArrival<HTMLLIElement>(true, lead.id)
   const renaming = useIsRenaming(lead.id)
+  const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
   const placeId = useId()
   const markerId = useId()
 
@@ -707,7 +708,7 @@ function SettledLeadRow(props: { lead: LeadThread }) {
     >
       <RowLink
         thread={lead}
-        aria-describedby={`${placeId} ${markerId}`}
+        aria-describedby={marker === null ? placeId : `${placeId} ${markerId}`}
         className="flex-row items-center gap-2.5 p-2"
       >
         <Mark lead={lead.lead} className="size-8 rounded-lg [&>svg]:size-4" />
@@ -721,17 +722,20 @@ function SettledLeadRow(props: { lead: LeadThread }) {
             {repositoryName(workplaceOf(lead))}
           </span>
         </span>
-        <RowStanding thread={lead} markerId={markerId} />
+        <RowStanding thread={lead} marker={marker} markerId={markerId} renaming={renaming} />
       </RowLink>
       {!renaming && <BringBackButton thread={lead} />}
     </ThreadMenuTrigger>
   )
 }
 
-function RowStanding(props: { thread: Thread; markerId: string }) {
-  const { thread } = props
-  const renaming = useIsRenaming(thread.id)
-  const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(thread.id)))
+function RowStanding(props: {
+  thread: Thread
+  marker: StatusLabel | null
+  markerId: string
+  renaming: boolean
+}) {
+  const { thread, marker, renaming } = props
 
   return (
     <span
@@ -1069,7 +1073,7 @@ const ThreadRow = memo(function ThreadRow(
             {selected && <span className="sr-only">Selected </span>}
             {repositoryName(workplaceOf(thread))}
           </span>
-          <RowStanding thread={thread} markerId={markerId} />
+          <RowStanding thread={thread} marker={marker} markerId={markerId} renaming={renaming} />
         </span>
         <EditableThreadName
           thread={thread}

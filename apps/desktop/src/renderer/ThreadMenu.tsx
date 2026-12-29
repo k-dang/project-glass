@@ -1,5 +1,5 @@
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { canShareGroup, isStartedByLead, type Thread } from "@glass/contracts"
+import { canShareGroup, type Thread } from "@glass/contracts"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/menu"
 import { copyText } from "./clipboard"
 import { isLead } from "./Leads"
-import { RemoveLeadItem, settleLead } from "./LeadSettling"
+import { RemoveLeadItem, settle } from "./LeadSettling"
 import { RemoveThreadsItem } from "./SettledRemoval"
 import { canMarkUnread, settledThreadsAtom, standingsAtom } from "./standing"
 import { ThreadName } from "./ThreadName"
@@ -45,7 +45,6 @@ import {
   renameThread,
   renamingThreadAtom,
   setThreadGroup,
-  settleThread,
   threadsAtom,
 } from "./threadsArea"
 
@@ -97,18 +96,13 @@ export function SettleItem(props: {
 }) {
   const registry = useContext(RegistryContext)
   const Icon = props.settled ? Undo2 : Check
-
-  const change = (thread: Thread) => {
-    if (props.settled) return bringBackThread(registry, thread)
-
-    return isLead(thread) ? settleLead(registry, thread) : settleThread(registry, thread)
-  }
+  const change = props.settled ? bringBackThread : settle
 
   return (
     <MenuItem
       value="settle"
       onSelect={() => {
-        for (const thread of props.threads) void change(thread)
+        for (const thread of props.threads) void change(registry, thread)
       }}
     >
       <Icon aria-hidden className="size-4" />
@@ -127,10 +121,8 @@ function ThreadItems(props: { thread: Thread; settled: boolean }) {
     canMarkUnread(standingOf(thread.id)),
   )
 
-  const underLead = useAtomValue(
-    settledThreadsAtom,
-    (ids) =>
-      isStartedByLead(thread, threads) && thread.startedBy !== null && !ids.has(thread.startedBy),
+  const underLead = useAtomValue(settledThreadsAtom, (ids) =>
+    threads.some(({ id, lead }) => id === thread.startedBy && lead !== null && !ids.has(id)),
   )
 
   const rowShowsUnread = settled || !underLead
