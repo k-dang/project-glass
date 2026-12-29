@@ -107,6 +107,7 @@ export function MarkPicker(props: {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+        <div className="border-t" />
         <ToggleGroup<LeadColor>
           aria-label="Colors"
           variant="bare"
@@ -114,7 +115,7 @@ export function MarkPicker(props: {
           onValueChange={([color]) => {
             if (color !== undefined) onChange({ ...lead, color })
           }}
-          className="grid grid-cols-4 gap-1 rounded-none border-t pt-2"
+          className="grid grid-cols-4 gap-1"
         >
           {LeadColor.literals.map((color) => (
             <ToggleGroupItem

@@ -78,6 +78,9 @@ export function NewLeadDialog() {
   )
 }
 
+const firstFree = <A,>(all: readonly [A, ...ReadonlyArray<A>], used: ReadonlyArray<A>) =>
+  all.find((one) => !used.includes(one)) ?? all[0]
+
 function Fields(props: {
   setup: Setup
   start: Start
@@ -95,12 +98,14 @@ function Fields(props: {
   )
 
   const look = chosenLook ?? {
-    mark:
-      LeadMark.literals.find((free) => !used.some(({ mark }) => mark === free)) ??
-      LeadMark.literals[0],
-    color:
-      LeadColor.literals.find((free) => !used.some(({ color }) => color === free)) ??
-      LeadColor.literals[0],
+    mark: firstFree(
+      LeadMark.literals,
+      used.map(({ mark }) => mark),
+    ),
+    color: firstFree(
+      LeadColor.literals,
+      used.map(({ color }) => color),
+    ),
   }
 
   const startLead = async () => {
@@ -111,7 +116,7 @@ function Fields(props: {
     const exit = await createLead(registry, {
       ...setup.input,
       name: name.trim(),
-      ...look,
+      lead: look,
     })
 
     if (Exit.isFailure(exit)) {

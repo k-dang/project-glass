@@ -172,8 +172,7 @@ const run = Effect.gen(function* () {
     place: localPlace,
     localSkills: false,
     name: "Shelf",
-    mark: "compass",
-    color: "violet",
+    lead: { mark: "compass", color: "violet" },
   })
 
   for (const [name, body] of [

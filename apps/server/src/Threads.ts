@@ -264,7 +264,7 @@ type Purpose = Data.TaggedEnum<{
   }
 }>
 
-type ThreadSetup = Omit<NewLead, "permissionMode" | "name" | keyof Lead>
+type ThreadSetup = Omit<NewLead, "permissionMode" | "name" | "lead">
 
 type FirstMessage = MessageInput & {
   readonly context: typeof StartedByLead.Type | typeof AgentMessage.Type | null
@@ -1065,7 +1065,7 @@ export class Threads extends Context.Service<
             startLead:
               lead === null
                 ? Effect.void
-                : sql`INSERT INTO lead ${sql.insert({ thread_id: id, mark: lead.mark, color: lead.color })}`.pipe(
+                : sql`INSERT INTO lead ${sql.insert({ thread_id: id, ...lead })}`.pipe(
                     Effect.andThen(leadNotes.start(id, placed.thread.createdAt)),
                   ),
             columns: { review_brief: null, reviewed_revision: null },
@@ -1217,13 +1217,15 @@ export class Threads extends Context.Service<
         permissionMode: PermissionMode,
         {
           first,
+          name,
           lead,
           startedBy,
           issue,
           about,
         }: {
           readonly first: FirstMessage | null
-          readonly lead: Pick<NewLead, "name" | keyof Lead> | null
+          readonly name: string | null
+          readonly lead: Lead | null
           readonly startedBy: string | null
           readonly issue: number | null
           readonly about: string
@@ -1247,7 +1249,7 @@ export class Threads extends Context.Service<
 
         const thread = new Thread({
           id,
-          name: lead?.name ?? (usersFolder === null ? placeholder : folderName(usersFolder)),
+          name: name ?? (usersFolder === null ? placeholder : folderName(usersFolder)),
           place,
           checkout,
           usersFolder,
@@ -1259,7 +1261,7 @@ export class Threads extends Context.Service<
           localSkills: sendsLocalSkills(place, input.localSkills),
           createdAt: yield* DateTime.now,
           sandbox: null,
-          lead: lead === null ? null : { mark: lead.mark, color: lead.color },
+          lead,
           startedBy,
           issue,
         })
@@ -1301,6 +1303,7 @@ export class Threads extends Context.Service<
           startingPermissionMode(input.place, input.harness, input.permissionMode),
           {
             first: { ...input, context: null },
+            name: null,
             lead: null,
             startedBy: null,
             issue: null,
@@ -1315,7 +1318,8 @@ export class Threads extends Context.Service<
           startingPermissionMode(input.place, input.harness, input.permissionMode),
           {
             first: null,
-            lead: input,
+            name: input.name,
+            lead: input.lead,
             startedBy: null,
             issue: null,
             about: input.name,
@@ -1358,6 +1362,7 @@ export class Threads extends Context.Service<
 
         return yield* createWith(input, permissionMode, {
           first,
+          name: null,
           lead: null,
           startedBy: parent?.id ?? null,
           issue: forIssue,

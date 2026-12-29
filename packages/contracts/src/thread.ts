@@ -1024,7 +1024,7 @@ export const NewLead = Schema.Struct({
   checkout: Schema.NullOr(ThreadStart),
   ...threadSetupFields,
   name: MessageText,
-  ...Lead.fields,
+  lead: Lead,
 })
 
 export type NewLead = typeof NewLead.Type

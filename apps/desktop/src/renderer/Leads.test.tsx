@@ -357,8 +357,7 @@ it("starts a Lead with a name and asks what to look after in the ordinary compos
   const created = await next(creating)
   expect(created.payload).toMatchObject({
     name: "Greeter",
-    mark: "anchor",
-    color: "teal",
+    lead: { mark: "anchor", color: "teal" },
     checkout: null,
   })
   expect(created.payload).not.toHaveProperty("message")
@@ -552,24 +551,18 @@ it("leaves a Lead's branch and Changes out of its Details", async () => {
   expect(details.queryByRole("button", { name: /^Changes/ })).toBeNull()
 })
 
-const pressed = (name: string) =>
-  waitFor(() =>
-    expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true"),
-  )
-
 it("changes a Lead's mark and color, and retires it", async () => {
   const { user } = mount({ seed: seedThreads([lead]) }, `/threads/${lead.id}`)
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
 
   await user.click(screen.getByRole("button", { name: "Change Desktop's mark" }))
-
   await user.click(await screen.findByRole("button", { name: "Anchor" }))
-  await pressed("Anchor")
-  await pressed("Violet")
+  await screen.findByRole("button", { name: "Anchor", pressed: true })
+  await screen.findByRole("button", { name: "Violet", pressed: true })
   await user.click(screen.getByRole("button", { name: "Rose" }))
-  await pressed("Rose")
-  await pressed("Anchor")
+  await screen.findByRole("button", { name: "Rose", pressed: true })
+  await screen.findByRole("button", { name: "Anchor", pressed: true })
   await user.keyboard("{Escape}")
 
   await user.click(within(pane).getByRole("button", { name: "Retire Desktop" }))
