@@ -238,6 +238,26 @@ export const itemVersion = (text: string) => {
   return value >>> 0
 }
 
+export const itemAt = <T extends { readonly id: string }>(
+  items: ReadonlyArray<T>,
+  offset: number,
+  topOf: (id: string) => number | undefined,
+) => {
+  let low = 0
+  let high = items.length - 1
+
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2)
+    const item = items[middle]
+    const top = (item && topOf(item.id)) ?? Infinity
+
+    if (top <= offset) low = middle
+    else high = middle - 1
+  }
+
+  return items[low]
+}
+
 export const toItems = <M>(
   files: ReadonlyArray<ParsedFile>,
   annotationsFor: (path: string) => Array<DiffLineAnnotation<M>>,

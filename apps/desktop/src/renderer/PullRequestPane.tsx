@@ -9,7 +9,13 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TooltipHint } from "@/components/ui/tooltip"
-import { defaultDisplay, DiffView, useOpenedFiles, type ViewHandle } from "./ChangedFilesView"
+import {
+  changeAllInPlace,
+  defaultDisplay,
+  DiffView,
+  useOpenedFiles,
+  type ViewHandle,
+} from "./ChangedFilesView"
 import {
   type CollapseChoices,
   layOut,
@@ -169,20 +175,6 @@ function LoadedPullRequest(props: {
   const view = useRef<ViewHandle<undefined>>(null)
   const { all, showAll, opened, setFilesOpen } = useOpenedFiles(() => view.current, "expanded")
 
-  const changeAll = (next: CollapseChoices["all"]) => {
-    const viewer = view.current?.getInstance()
-    const scrollTop = viewer?.getScrollTop() ?? 0
-
-    const current = viewer
-      ?.getRenderedItems()
-      .findLast(({ id }) => (viewer.getTopForItem(id) ?? Infinity) <= scrollTop)
-
-    showAll(next)
-
-    if (next === "collapsed" && current !== undefined)
-      view.current?.scrollTo({ type: "item", id: current.id, align: "start" })
-  }
-
   return (
     <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
       <div className="flex shrink-0 items-center gap-1 border-b px-5 py-2">
@@ -191,7 +183,10 @@ function LoadedPullRequest(props: {
           <TabsTrigger value="code">Code</TabsTrigger>
         </TabsList>
         {tab === "code" && props.workspace.files.length > 0 && (
-          <CollapseAllButton all={all} onAllChange={changeAll} />
+          <CollapseAllButton
+            all={all}
+            onAllChange={(next) => changeAllInPlace(view.current, showAll, next)}
+          />
         )}
         <InlineStatusChips pullRequest={pullRequest} />
       </div>

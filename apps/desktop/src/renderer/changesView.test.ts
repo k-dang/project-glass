@@ -15,6 +15,7 @@ import { describe, expect, it } from "vite-plus/test"
 import {
   type CollapseChoices,
   inHunk,
+  itemAt,
   layOut,
   type LineNotes,
   lineNoteAnnotations,
@@ -324,5 +325,28 @@ describe("toNoteSections", () => {
       ["a.ts", ["T7", "D:2"]],
       ["gone.ts", ["D:1"]],
     ])
+  })
+})
+
+describe("itemAt", () => {
+  const tops = new Map([
+    ["a", 0],
+    ["b", 100],
+    ["c", 250],
+  ])
+
+  const at = (offset: number) =>
+    itemAt(
+      [...tops.keys()].map((id) => ({ id })),
+      offset,
+      (id) => tops.get(id),
+    )?.id
+
+  it("finds the item an offset falls in, from its first pixel on", () => {
+    expect([0, 99, 100, 180, 250, 9000].map(at)).toEqual(["a", "a", "b", "b", "c", "c"])
+  })
+
+  it("finds nothing in an empty list", () => {
+    expect(itemAt([], 0, () => undefined)).toBeUndefined()
   })
 })

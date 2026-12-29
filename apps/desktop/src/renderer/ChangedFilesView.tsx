@@ -29,6 +29,7 @@ import { LineDraft } from "./Drafts"
 import {
   type CollapseChoices,
   inHunk,
+  itemAt,
   type LineNote,
   type LineNotes,
   lineNoteAnnotations,
@@ -105,6 +106,23 @@ export function useOpenedFiles<M>(
     })
 
   return { all, showAll, opened, setOpened, setFilesOpen }
+}
+
+export const changeAllInPlace = <M,>(
+  view: ViewHandle<M> | null,
+  showAll: (all: CollapseChoices["all"]) => void,
+  next: CollapseChoices["all"],
+) => {
+  const viewer = view?.getInstance()
+
+  const current =
+    viewer &&
+    itemAt(viewer.getRenderedItems(), viewer.getScrollTop() + 1, (id) => viewer.getTopForItem(id))
+
+  showAll(next)
+
+  if (next === "collapsed" && current !== undefined)
+    view?.scrollTo({ type: "item", id: current.id, align: "start" })
 }
 
 const hideHeaderCounts = "[data-additions-count], [data-deletions-count] { display: none; }"
@@ -304,19 +322,8 @@ export function DiffView<M>(props: DiffViewProps<M>) {
   ) => {
     if (!ready.current || items.length === 0) return
 
-    let low = 0
-    let high = items.length - 1
-
-    while (low < high) {
-      const middle = Math.ceil((low + high) / 2)
-      const item = items[middle]
-      const top = (item && viewer.getTopForItem(item.id)) ?? Infinity
-
-      if (top <= scrollTop + (inTour ? viewer.getHeight() / 4 : 1)) low = middle
-      else high = middle - 1
-    }
-
-    const current = items[low]
+    const offset = scrollTop + (inTour ? viewer.getHeight() / 4 : 1)
+    const current = itemAt(items, offset, (id) => viewer.getTopForItem(id))
 
     if (current !== undefined) onCurrentPathChange?.(current.id)
   }

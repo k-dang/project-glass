@@ -13,6 +13,7 @@ import {
   type Display,
   defaultDisplay,
   DiffView,
+  changeAllInPlace,
   useOpenedFiles,
   type ViewHandle,
 } from "./ChangedFilesView"
@@ -161,7 +162,7 @@ export function ChangesWithFeedback(props: {
           display={display}
           onDisplayChange={setDisplay}
           all={all === "suggested" && withoutNotes.size === layout.files.length ? "collapsed" : all}
-          onAllChange={showAll}
+          onAllChange={(next) => changeAllInPlace(view.current, showAll, next)}
           tourOrder={null}
           expand={props.wide && { label: "Full width", ...props.wide }}
           agentWork={null}
