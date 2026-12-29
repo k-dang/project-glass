@@ -68,7 +68,11 @@ interface HoveredLine {
 
 export type ViewHandle<M = LineNote> = CodeViewHandle<M, undefined>
 
-export function useOpenedFiles<M>(viewOf: (path: string) => ViewHandle<M> | null) {
+export function useOpenedFiles<M>(
+  viewOf: (path: string) => ViewHandle<M> | null,
+  initialAll: CollapseChoices["all"],
+) {
+  const [all, setAll] = useState(initialAll)
   const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(new Map())
 
   const setFilesOpen = (paths: ReadonlyArray<string>, open: boolean) => {
@@ -94,7 +98,13 @@ export function useOpenedFiles<M>(viewOf: (path: string) => ViewHandle<M> | null
     if (above !== undefined) viewOf(above)?.scrollTo({ type: "item", id: above, align: "start" })
   }
 
-  return { opened, setOpened, setFilesOpen }
+  const showAll = (next: CollapseChoices["all"]) =>
+    flushSync(() => {
+      setAll(next)
+      setOpened(new Map())
+    })
+
+  return { all, showAll, opened, setOpened, setFilesOpen }
 }
 
 const hideHeaderCounts = "[data-additions-count], [data-deletions-count] { display: none; }"

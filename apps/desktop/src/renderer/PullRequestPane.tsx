@@ -4,13 +4,19 @@ import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FileDiff, Maximize2, RotateCw } from "lucide-react"
-import { useContext, useMemo, useRef } from "react"
+import { type RefObject, useContext, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TooltipHint } from "@/components/ui/tooltip"
 import { defaultDisplay, DiffView, useOpenedFiles, type ViewHandle } from "./ChangedFilesView"
-import { layOut, noneCollapsedWhenSuggested, pullRequestCacheScope } from "./changesView"
+import {
+  type CollapseChoices,
+  layOut,
+  noneCollapsedWhenSuggested,
+  pullRequestCacheScope,
+} from "./changesView"
+import { CollapseAllButton } from "./ChangesToolbar"
 import { useRetainDiffCache } from "./diffCache"
 import { EditableDescription } from "./EditableDescription"
 import { MergePullRequest } from "./MergePullRequest"
@@ -159,14 +165,34 @@ function LoadedPullRequest(props: {
   onReload: () => void
 }) {
   const { pullRequest } = props
+  const [tab, setTab] = useState<"summary" | "code">("summary")
+  const view = useRef<ViewHandle<undefined>>(null)
+  const { all, showAll, opened, setFilesOpen } = useOpenedFiles(() => view.current, "expanded")
+
+  const changeAll = (next: CollapseChoices["all"]) => {
+    const viewer = view.current?.getInstance()
+    const scrollTop = viewer?.getScrollTop() ?? 0
+
+    const current = viewer
+      ?.getRenderedItems()
+      .findLast(({ id }) => (viewer.getTopForItem(id) ?? Infinity) <= scrollTop)
+
+    showAll(next)
+
+    if (next === "collapsed" && current !== undefined)
+      view.current?.scrollTo({ type: "item", id: current.id, align: "start" })
+  }
 
   return (
-    <Tabs defaultValue="summary" className="min-h-0 flex-1 gap-0">
-      <div className="flex shrink-0 items-center gap-2 border-b px-5 py-2">
+    <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
+      <div className="flex shrink-0 items-center gap-1 border-b px-5 py-2">
         <TabsList aria-label="Pull request">
           <TabsTrigger value="summary">Summary</TabsTrigger>
           <TabsTrigger value="code">Code</TabsTrigger>
         </TabsList>
+        {tab === "code" && props.workspace.files.length > 0 && (
+          <CollapseAllButton all={all} onAllChange={changeAll} />
+        )}
         <InlineStatusChips pullRequest={pullRequest} />
       </div>
       <TabsContent
@@ -188,13 +214,25 @@ function LoadedPullRequest(props: {
         />
       </TabsContent>
       <TabsContent value="code" className="flex min-h-0 min-w-0 flex-col">
-        <PaneChanges workspace={props.workspace} />
+        <PaneChanges
+          workspace={props.workspace}
+          view={view}
+          all={all}
+          opened={opened}
+          onOpenChange={(path, open) => setFilesOpen([path], open)}
+        />
       </TabsContent>
     </Tabs>
   )
 }
 
-function PaneChanges(props: { workspace: PullRequestWorkspace }) {
+function PaneChanges(props: {
+  workspace: PullRequestWorkspace
+  view: RefObject<ViewHandle<undefined> | null>
+  all: CollapseChoices["all"]
+  opened: CollapseChoices["opened"]
+  onOpenChange: (path: string, open: boolean) => void
+}) {
   const { pullRequest, revision } = props.workspace
   const cacheScope = pullRequestCacheScope(pullRequest.ref, revision)
 
@@ -205,8 +243,6 @@ function PaneChanges(props: { workspace: PullRequestWorkspace }) {
 
   useRetainDiffCache(files)
   const fullFiles = useFullFiles(pullRequest.ref, revision)
-  const view = useRef<ViewHandle<undefined>>(null)
-  const { opened, setFilesOpen } = useOpenedFiles(() => view.current)
 
   if (files.length === 0)
     return <p className="px-5 py-4 text-sm text-muted-foreground">No files changed.</p>
@@ -219,14 +255,14 @@ function PaneChanges(props: { workspace: PullRequestWorkspace }) {
         </div>
       )}
       <DiffView
-        ref={view}
+        ref={props.view}
         initialPath={null}
         files={files}
         display={defaultDisplay}
-        opened={opened}
-        all="expanded"
+        opened={props.opened}
+        all={props.all}
         collapsedWhenSuggested={noneCollapsedWhenSuggested}
-        onOpenChange={(path, open) => setFilesOpen([path], open)}
+        onOpenChange={props.onOpenChange}
         summaries={null}
         renderGutterUtility={null}
         loadDiffFiles={fullFiles.loadDiffFiles}

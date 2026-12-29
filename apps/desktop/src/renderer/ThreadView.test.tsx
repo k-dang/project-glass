@@ -75,7 +75,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
-import userEvent, { type UserEvent } from "@testing-library/user-event"
+import userEvent, { PointerEventsCheckLevel, type UserEvent } from "@testing-library/user-event"
 import {
   DateTime,
   Deferred,
@@ -1264,6 +1264,40 @@ it("opens a PR the agent links to in a pane beside the chat, with its comments, 
   await user.click(within(pane).getByRole("button", { name: "Open review" }))
 
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/hello-world/42"))
+})
+
+it("collapses and expands every file on a PR pane's Code tab, and still folds single files", async () => {
+  mount({
+    seed: Effect.andThen(
+      Effect.map(seedGreeting(), (greeting) =>
+        greeting.push(diff("h2", ["greet.ts", "farewell.ts"])),
+      ),
+      filedPullRequest,
+    ),
+  })
+
+  const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = within(await screen.findByRole("tabpanel", { name: /^#\d+$/ }))
+  await user.click(await pane.findByRole("tab", { name: "Code" }))
+  await pane.findByRole("button", { name: "Hide greet.ts" })
+
+  await user.click(pane.getByRole("button", { name: "Collapse all files" }))
+  await pane.findByRole("button", { name: "Show greet.ts" })
+  await user.click(await pane.findByRole("button", { name: "Show farewell.ts" }))
+  await pane.findByRole("button", { name: "Hide farewell.ts" })
+  expect(pane.getByRole("button", { name: "Show greet.ts" })).toBeTruthy()
+
+  await user.click(pane.getByRole("tab", { name: "Summary" }))
+  expect(pane.queryByRole("button", { name: "Expand all files" })).toBeNull()
+  await user.click(pane.getByRole("tab", { name: "Code" }))
+
+  await user.click(pane.getByRole("button", { name: "Expand all files" }))
+  await pane.findByRole("button", { name: "Hide greet.ts" })
+  await user.click(await pane.findByRole("button", { name: "Hide farewell.ts" }))
+  await pane.findByRole("button", { name: "Show farewell.ts" })
+  expect(pane.getByRole("button", { name: "Hide greet.ts" })).toBeTruthy()
+  expect(pane.getByRole("button", { name: "Collapse all files" })).toBeTruthy()
 })
 
 it("attaches a PR comment or review to the message, keeping what is written there, and sends nothing", async () => {

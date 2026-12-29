@@ -4,7 +4,6 @@ import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { FolderTree, History, MessageSquareText, PanelLeft } from "lucide-react"
 import { createContext, type ReactNode, useContext, useId, useMemo, useRef, useState } from "react"
-import { flushSync } from "react-dom"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -17,7 +16,7 @@ import {
   useOpenedFiles,
   type ViewHandle,
 } from "./ChangedFilesView"
-import { type CollapseChoices, layOut } from "./changesView"
+import { layOut } from "./changesView"
 import { useRetainDiffCache } from "./diffCache"
 import { ChangesToolbar } from "./ChangesToolbar"
 import { type FeedbackAnnotation, isOlder } from "./feedbackLines"
@@ -54,13 +53,14 @@ export function ChangesWithFeedback(props: {
   const filePanelId = useId()
   const [display, setDisplay] = useState<Display>(defaultDisplay)
 
-  const [all, setAll] = useState<CollapseChoices["all"]>(
+  const view = useRef<ViewHandle<FeedbackAnnotation>>(null)
+  const viewOf = () => view.current
+
+  const { all, showAll, opened, setFilesOpen } = useOpenedFiles(
+    viewOf,
     sidebar === null ? "suggested" : "expanded",
   )
 
-  const view = useRef<ViewHandle<FeedbackAnnotation>>(null)
-  const viewOf = () => view.current
-  const { opened, setOpened, setFilesOpen } = useOpenedFiles(viewOf)
   const older = store.notes.filter((note) => isOlder(note, changesId)).length
 
   const withoutNotes = useMemo(() => {
@@ -91,13 +91,6 @@ export function ChangesWithFeedback(props: {
   }
 
   const feedback = useFeedbackComposer({ changesId, store, layout, reveal })
-
-  const showAll = (next: CollapseChoices["all"]) => {
-    flushSync(() => {
-      setAll(next)
-      setOpened(new Map())
-    })
-  }
 
   const filePanelLabel = filePanelOpen ? "Hide file panel" : "Show file panel"
 
