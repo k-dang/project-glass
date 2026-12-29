@@ -11,7 +11,7 @@ import {
 import { Array as Arr, Equal, Option, Predicate, Filter } from "effect"
 import { Bell, ChevronRight } from "lucide-react"
 import { callStatus } from "./toolCalls"
-import { TurnParts } from "./TurnParts"
+import { ThreadMarkdown, TurnParts } from "./TurnParts"
 import { eventText, subjectText } from "./UpdateMessage"
 import { plural } from "./plural"
 import { usePullRequestLabel } from "./pullRequestLabel"
@@ -110,9 +110,9 @@ export function LeadUpdate(
             const said = lastMessage && (
               <div className="text-xs text-muted-foreground">
                 {link} · {eventText(event)}
-                <p className="line-clamp-4 text-sm whitespace-pre-wrap text-pretty break-words">
-                  {lastMessage}
-                </p>
+                <div className="line-clamp-4">
+                  <ThreadMarkdown text={lastMessage} leadText />
+                </div>
               </div>
             )
 
