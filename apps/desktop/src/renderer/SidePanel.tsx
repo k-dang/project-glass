@@ -97,7 +97,7 @@ export function SidePanel(props: {
       {!mainHidden && (
         <ResizableHandle
           aria-label={`Resize the ${props.name}`}
-          className="relative z-10 -mr-px w-px outline-none focus-visible:bg-ring data-dragging:bg-ring data-hovering:bg-ring"
+          className="relative z-10 -mr-px w-px outline-none before:absolute before:inset-y-0 before:right-0 before:-left-[4.5px] focus-visible:bg-ring data-dragging:bg-ring data-hovering:bg-ring"
         />
       )}
       <ResizablePanel
