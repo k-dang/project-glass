@@ -287,18 +287,35 @@ const run = Effect.gen(function* () {
 
   const snapshots: Array<Evidence["snapshots"][number]> = []
 
+  const send = (threadId: typeof thread.id, message: string) =>
+    client.SendMessage({
+      messageId: crypto.randomUUID(),
+      threadId,
+      message,
+      images: [],
+      feedback: [],
+    })
+
   for (const step of picked.steps) {
     const before = live.transcript.turns.length
 
     if (Predicate.isString(step)) {
-      yield* client.SendMessage({
-        messageId: crypto.randomUUID(),
-        threadId: thread.id,
-        message: step,
-        images: [],
-        feedback: [],
-      })
+      yield* send(thread.id, step)
       yield* settle(before + 1)
+    } else if ("toThread" in step) {
+      const [started] = live.threads
+
+      if (started !== undefined) {
+        const heard = threadTurns.length
+        yield* send(started.id, step.toThread)
+
+        while (threadTurns.length === heard) {
+          yield* stopOn
+          yield* Effect.sleep("500 millis")
+        }
+
+        yield* settle(before)
+      }
     } else {
       const merging = world.merge(step.merge)
 

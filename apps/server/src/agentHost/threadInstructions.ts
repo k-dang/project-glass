@@ -13,6 +13,7 @@ export const instructionsWithoutCheckout = `${aboutThreads} Do ordinary work you
 ${aboutUpdates}`
 
 export const threadInstructions = `${instructionsWithoutCheckout}
+When work you were asked to do waits on the user's answer or OK, such as their OK to commit or push it, ask with your question tool, not in your last message: Glass shows them a Question that waits, but not a message that does. An offer of extra work isn't such a question, so leave it in your message.
 After work that changed files, write your Report with Glass's write_report tool as the last thing before you end your Turn, after any commit or push, and write it again after later changes. When you check in a browser, save before and after screenshots for it as PNG files in ${PICTURES}/, which git ignores.`
 
 export const sideChatInstructions = (

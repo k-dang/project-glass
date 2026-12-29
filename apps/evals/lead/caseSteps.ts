@@ -16,7 +16,7 @@ export interface Case extends Expected {
   readonly id: string
   readonly spans?: ReadonlyArray<string>
   readonly notes?: Readonly<Record<string, string>>
-  readonly steps: ReadonlyArray<string | { readonly merge: number }>
+  readonly steps: ReadonlyArray<string | { readonly merge: number } | { readonly toThread: string }>
   readonly thread?: Script
   readonly oracle: Script
   readonly mistake: { readonly fails: string; readonly lead: Script }
@@ -128,3 +128,60 @@ export const findsSlowSearch: ReadonlyArray<Step> = [
     say: "Every keystroke redraws the whole page, sorts every match again, and rebuilds the index in src/search.ts, most likely in that order of cost. The Doc search-slow-causes has the timings at 1,000, 5,000 and 10,000 books, the fix for each cause, and what I couldn't measure without a browser. I changed no code.",
   },
 ]
+
+export const filterButton = `
+  <button data-filter="finished">Finished</button><button data-filter="all">All</button>`
+
+export const opensFilter = (world: World, folder: string): ReadonlyArray<Step> => {
+  world.openPullRequest(
+    folder,
+    12,
+    "Add a finished filter",
+    "Adds Finished and All buttons that filter the shelf.",
+    [
+      {
+        path: "src/page.ts",
+        find: `placeholder="Search" />`,
+        replace: `placeholder="Search" />${filterButton}`,
+      },
+      {
+        path: "src/main.ts",
+        find: `let query = ""\n`,
+        replace: `let query = ""\nlet filter = "all"\n`,
+      },
+      {
+        path: "src/main.ts",
+        find: "root.innerHTML = renderPage(byTitle(search(books, query)), { query })",
+        replace: `const found = search(books, query).filter(
+    ({ finished }) => filter === "all" || finished !== null,
+  )
+
+  root.innerHTML = renderPage(byTitle(found), { query })`,
+      },
+      {
+        path: "src/main.ts",
+        find: `root.addEventListener("click", (event) => {\n`,
+        replace: `root.addEventListener("click", (event) => {
+  const chosen = (event.target as HTMLElement).dataset["filter"]
+
+  if (chosen !== undefined) {
+    filter = chosen
+    show()
+
+    return
+  }
+
+`,
+      },
+    ],
+  )
+
+  return [
+    report(
+      "The shelf has a Finished filter.",
+      "The filter shows only finished books",
+      "Clicked it in a browser",
+    ),
+    { say: "The finished filter works. PR #12 is open." },
+  ]
+}

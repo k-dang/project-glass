@@ -127,7 +127,7 @@ const tryMatch = (recorded: Json, actual: Json, ids: Map<string, string>) => {
 }
 
 const personal =
-  /email|organization|account|subscription|serverName|installationId|rate_limit_info|username|team[_-]?id|(?:access|refresh|auth)[_-]?token|api[_-]?key|^sections$/i
+  /email|organization|account|subscription|serverName|installationId|rate_limit_info|username|user[_-]?id|team[_-]?id|(?:access|refresh|auth)[_-]?token|api[_-]?key|^sections$/i
 
 const machine = /^pid$|^output_style$|^baseUrl$|^powershell_path$/
 

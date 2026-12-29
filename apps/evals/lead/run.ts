@@ -103,10 +103,12 @@ const hash = (text: string) => createHash("sha256").update(text).digest("hex")
 
 const evalHash = hash(
   [
+    "askingCases.ts",
     "caseSteps.ts",
     "cases.ts",
     "filingCases.ts",
     "learningCases.ts",
+    "offlineFixture.ts",
     "sendBackCases.ts",
     "evidence.ts",
     "judge.ts",

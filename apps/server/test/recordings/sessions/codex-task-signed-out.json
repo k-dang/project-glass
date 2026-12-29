@@ -1,6 +1,6 @@
 {
   "scenario": "codex-task-signed-out",
-  "program": "codex-cli 0.177.3",
+  "program": "codex-cli 0.180.0",
   "processes": [
     {
       "args": ["app-server"],
@@ -27,7 +27,7 @@
           "in": {
             "id": 1,
             "result": {
-              "userAgent": "glass/0.177.3 (Windows 10.0.26300; x86_64) xterm-256color (glass; 1)",
+              "userAgent": "glass/0.180.0 (Windows 10.0.26300; x86_64) xterm-256color (glass; 1)",
               "codexHome": "<codex-home>",
               "platformFamily": "windows",
               "platformOs": "windows"
@@ -55,7 +55,7 @@
               "installationId": "<redacted>",
               "environmentId": null
             },
-            "emittedAtMs": 1798411974414
+            "emittedAtMs": 1798530126192
           }
         },
         {
