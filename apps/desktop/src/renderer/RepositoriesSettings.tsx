@@ -220,11 +220,7 @@ function RepositoryRow({ repository, followed, checkout }: ListedRepository) {
       wide
       label={name}
       description={
-        checkout === undefined ? (
-          "No Local checkout. Choose its folder to run local Threads in it."
-        ) : (
-          <CheckoutPath path={checkout.path} />
-        )
+        checkout === undefined ? "No Local checkout yet." : <CheckoutPath path={checkout.path} />
       }
     >
       {checkout !== undefined && (
