@@ -10,7 +10,7 @@ import {
   type Turn,
   threadLists,
 } from "@glass/contracts"
-import { Effect, Predicate, Schema } from "effect"
+import { DateTime, Effect, Predicate, Schema } from "effect"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { vi } from "vite-plus/test"
@@ -67,7 +67,15 @@ const decodeCreated = decodeStructured(Schema.Struct({ thread: Thread }))
 const decodeStarted = decodeStructured(Schema.Struct({ items: Schema.Array(StartedItem) }))
 
 const decodeActivity = decodeStructured(
-  Schema.Struct({ turns: Schema.Array(Schema.Struct({ activity: Schema.Array(Schema.String) })) }),
+  Schema.Struct({
+    turns: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        endedAt: Schema.NullOr(Schema.String),
+        activity: Schema.Array(Schema.String),
+      }),
+    ),
+  }),
 )
 
 const decodePage = decodeStructured(
@@ -235,18 +243,44 @@ describe("Glass's Thread tools over MCP", () => {
       }),
   )
 
-  it.live("keeps the end of a long reply in the transcript it reads", () =>
+  it.live("reads a long reply whole on its own, and cut short among other Turns", () =>
     Effect.gen(function* () {
       const f = yield* startGlass()
-      const thread = yield* f.start(`${"Long answer. ".repeat(500)}Seed the fixtures first.`)
+      const message = `${"Long answer. ".repeat(500)}Seed the fixtures first.`
+      const thread = yield* f.start(message)
       yield* f.transcript(thread.id, settled(1))
 
-      const read = yield* f.call("read_thread_transcript", { threadId: thread.id, turns: 1 })
+      const replyAmong = (turns: number) =>
+        f
+          .call("read_thread_transcript", { threadId: thread.id, turns })
+          .pipe(
+            Effect.map((read) =>
+              decodeActivity(read).turns[0]!.activity.find((text) => text.startsWith("Reply to: ")),
+            ),
+          )
 
-      const [turn] = decodeActivity(read).turns
-      const reply = turn!.activity.find((text) => text.startsWith("Reply to: "))!
-      assert.include(reply, "(cut short)")
-      assert.isTrue(reply.endsWith("Seed the fixtures first."))
+      assert.strictEqual(yield* replyAmong(1), `Reply to: ${message}`)
+
+      const cut = yield* replyAmong(2)
+      assert.include(cut, "(cut short)")
+      assert.isTrue(cut?.endsWith("Seed the fixtures first."))
+
+      yield* f.call("send_thread_message", { threadId: thread.id, message: "Next" })
+      const [finished] = yield* f.transcript(thread.id, settled(2))
+
+      const readOne = (before?: string) =>
+        f
+          .call("read_thread_transcript", {
+            threadId: thread.id,
+            turns: 1,
+            ...(before !== undefined && { before }),
+          })
+          .pipe(Effect.map((read) => decodeActivity(read).turns[0]!))
+
+      const newer = yield* readOne()
+      const reported = yield* readOne(newer.id)
+      assert.strictEqual(reported.endedAt, DateTime.formatIso(finished!.ended!.at))
+      assert.include(reported.activity, `Reply to: ${message}`)
     }),
   )
 
