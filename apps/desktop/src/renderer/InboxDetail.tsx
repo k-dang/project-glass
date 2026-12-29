@@ -21,10 +21,10 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import { memo, type ReactNode, useId, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { AnswerField } from "./AnswerField"
 import { useAnswerDraft, writtenAnswer } from "./answerDraft"
 import { threadColumn } from "./threadColumn"
 import { Backend, backendRuntime } from "./backend"
@@ -224,7 +224,7 @@ function AgentInputDetail(props: DetailProps<AgentInput>) {
             <Label htmlFor={textId} className="sr-only">
               {textLabel}
             </Label>
-            <Input
+            <AnswerField
               className="border-0 shadow-none dark:bg-transparent"
               id={textId}
               placeholder={choice && isQuestion ? "Add context…" : textLabel}

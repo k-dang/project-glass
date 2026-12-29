@@ -154,6 +154,7 @@ export function ChatBesideDetails(props: { children: ReactNode }) {
 }
 
 export interface Details {
+  isLead: boolean
   place: ThreadPlace
   checkout: ThreadCheckout | null
   usersFolder: LocalFolder | null
@@ -372,19 +373,21 @@ function ThreadDetails(props: Details) {
         </TooltipHint>
         {props.checkout !== null && (
           <>
-            <div className={fact}>
-              <GitBranch aria-hidden className="text-muted-foreground" />
-              {props.branch !== undefined && (
-                <span className="truncate font-medium">{props.branch}</span>
-              )}
-              <span className="ml-auto shrink-0 text-muted-foreground">
-                from {props.checkout.baseBranch}
-              </span>
-            </div>
+            {!props.isLead && (
+              <div className={fact}>
+                <GitBranch aria-hidden className="text-muted-foreground" />
+                {props.branch !== undefined && (
+                  <span className="truncate font-medium">{props.branch}</span>
+                )}
+                <span className="ml-auto shrink-0 text-muted-foreground">
+                  from {props.checkout.baseBranch}
+                </span>
+              </div>
+            )}
             <DetailsPullRequests pullRequests={props.pullRequests} />
           </>
         )}
-        {props.changesAction}
+        {!props.isLead && props.changesAction}
       </DetailsSection>
       <DetailsSection>{props.subscriptions}</DetailsSection>
       <DetailsSection>{props.actions}</DetailsSection>

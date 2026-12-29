@@ -57,7 +57,7 @@ const comment = {
   quoted: {
     pullRequest: new PullRequestRef({ owner: "octo-org", repo: "hello-world", number: 42 }),
     url: "https://github.com/octo-org/hello-world/pull/42#issuecomment-1",
-    place: { path: "src/[id]/my (copy).ts", line: 12 },
+    place: { path: "src/[id]/my (copy).ts", line: 12, lineIn: "new" as const },
     comments: [{ author: "hubot", text: "Retries (at most) 100%\n\n[x](y)" }] as const,
   },
 }

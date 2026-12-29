@@ -20,9 +20,9 @@ import {
   ConfirmationActions,
   ConfirmationTitle,
 } from "@/components/ui/confirmation"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { AnswerField } from "./AnswerField"
 import { useAnswerDraft, writtenAnswer } from "./answerDraft"
 import { useThreadAtoms } from "./thread"
 import { settledProblem } from "./problems"
@@ -51,7 +51,7 @@ function Outcome(props: { icon: ReactNode; children: ReactNode }) {
   return (
     <p className="flex items-start gap-2 text-muted-foreground [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0">
       {props.icon}
-      <span className="min-w-0">{props.children}</span>
+      <span className="min-w-0 whitespace-pre-line">{props.children}</span>
     </p>
   )
 }
@@ -109,7 +109,7 @@ function Permission(props: {
             <Label htmlFor={reasonId} className="sr-only">
               Why not? (optional)
             </Label>
-            <Input
+            <AnswerField
               id={reasonId}
               className="shrink-0"
               placeholder="Why not? Tells the agent what to do instead (optional)"
@@ -269,7 +269,7 @@ export function OwnAnswer(props: {
       <Label htmlFor={textId} className="sr-only">
         {label}
       </Label>
-      <Input
+      <AnswerField
         id={textId}
         placeholder={props.chosen?.length ? "Add context…" : label}
         value={props.typed}

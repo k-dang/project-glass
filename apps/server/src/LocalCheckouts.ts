@@ -69,6 +69,7 @@ export class LocalCheckouts extends Context.Service<
     readonly list: () => Effect.Effect<ReadonlyArray<LocalCheckout>, ThreadError>
     readonly link: (
       path: string,
+      expected?: FollowedRepository,
     ) => Effect.Effect<LocalCheckout, InvalidLocalCheckout | ThreadError>
     readonly setSetupCommand: (
       repository: ThreadRepository,
@@ -144,8 +145,17 @@ export class LocalCheckouts extends Context.Service<
         return { repository, path, remote: null }
       })
 
-      const link = Effect.fn("LocalCheckouts.link")(function* (chosen: string) {
+      const link = Effect.fn("LocalCheckouts.link")(function* (
+        chosen: string,
+        expected?: FollowedRepository,
+      ) {
         const { repository, path, remote } = yield* identify(chosen)
+
+        if (expected !== undefined && repositoryKey(repository) !== repositoryKey(expected))
+          return yield* new InvalidLocalCheckout({
+            message: `It isn't a clone of ${expected.owner}/${expected.repo}. Choose a folder whose GitHub remote is that repository.`,
+          })
+
         const { owner, repo } = repositoryColumns(repository)
 
         const [{ setupCommand }] = yield* checkoutLock

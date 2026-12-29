@@ -548,7 +548,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("LinkLocalCheckout", {
-    payload: { path: Schema.String },
+    payload: { path: Schema.String, repository: Schema.optionalKey(FollowedRepository) },
     success: LocalCheckout,
     error: Schema.Union([InvalidLocalCheckout, ThreadError]),
   }),

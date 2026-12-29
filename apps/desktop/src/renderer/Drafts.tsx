@@ -188,7 +188,6 @@ function DraftActions(props: {
               <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />
             )}
             Comment
-            <Kbd>⇧↵</Kbd>
           </Button>
         )}
       </div>
@@ -249,7 +248,7 @@ export function LineDraft(props: {
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || readOnly) return
 
-            if (event.key === "Enter") {
+            if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault()
 
               if ((event.metaKey || event.ctrlKey) && canAsk && !empty) {
@@ -258,10 +257,8 @@ export function LineDraft(props: {
                 const field = event.currentTarget
                 field.setRangeText("\n", field.selectionStart, field.selectionEnd, "end")
                 props.store.edit(draft.key, field.value)
-              } else if (!event.shiftKey) {
+              } else {
                 props.store.save(draft.key)
-              } else if (canComment && !empty) {
-                void comment()
               }
             }
 

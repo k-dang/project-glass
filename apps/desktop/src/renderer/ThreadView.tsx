@@ -484,6 +484,7 @@ const OpenThread = memo(function OpenThread(props: {
             chatHidden,
           }}
           details={{
+            isLead: isLead(thread),
             place: thread.place,
             checkout: thread.checkout,
             usersFolder: thread.usersFolder,

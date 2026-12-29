@@ -12,7 +12,7 @@ A Thread's composer keeps working while its Turn runs. Sending then Queues the m
 - `composer-quote-comment` puts a comment or Review from the PR pane into the message, with Add to chat or Fix.
 - `composer-stash` sets the message aside with ⌘S (Ctrl+S too) and restores it in any Thread.
 - `composer-ask-in-side-chat` opens a side chat with text selected in an agent's reply as a quote in its unsent message.
-- `composer-cite` puts text selected in an agent's reply into the message as a quote chip, with an optional comment. A click on the chip edits the comment; once sent, a click shows where the quote came from.
+- `composer-cite` puts text selected in an agent's reply into the message as a quote chip, with an optional comment. A click on the chip edits the comment; once sent, the quote is a card with the text around it and the comment below, and a click shows where it came from.
 
 ## How to get to it (user POV)
 

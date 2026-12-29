@@ -142,7 +142,7 @@ export const TurnRail = memo(
               data-agent-hidden
               side="right"
               arrow={false}
-              className="w-80 max-w-80 flex-col items-stretch gap-1 rounded-xl bg-popover p-3 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/10"
+              className="w-80 max-w-80 flex-col items-stretch gap-1 rounded-xl p-3 text-sm shadow-xl"
             >
               {shown !== undefined && (
                 <>

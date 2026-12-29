@@ -186,7 +186,10 @@ const comment = (text: string, place: QuotedComment["place"] = null) =>
 
 it("sends a quoted PR comment with its author, PR, link and line, as data and not instructions", () => {
   assert.equal(
-    prompt(`Is ${comment("Rename this.", { path: "greet.ts", line: 2 })} right?`, []),
+    prompt(
+      `Is ${comment("Rename this.", { path: "greet.ts", line: 2, lineIn: "new" })} right?`,
+      [],
+    ),
     [
       "Is [quote 1] right?",
       "",
@@ -198,6 +201,36 @@ it("sends a quoted PR comment with its author, PR, link and line, as data and no
       "</review_comment>",
       "</quote>",
       "</glass_quotes>",
+    ].join("\n"),
+  )
+})
+
+it("sends a whole Review thread as one quote, and says when its line is outdated", () => {
+  const conversation = mentionLink({
+    kind: "comment",
+    quoted: {
+      pullRequest: new PullRequestRef({ owner: "octo-org", repo: "hello-world", number: 42 }),
+      url: "https://github.com/octo-org/hello-world/pull/42#discussion_r1",
+      place: { path: "greet.ts", line: 3, lineIn: "outdated" },
+      comments: [
+        { author: "hubot", text: "Why there?" },
+        { author: "octocat", text: "On purpose." },
+      ],
+    },
+  })
+
+  assert.include(
+    prompt(conversation, []),
+    [
+      'path="greet.ts" line="3">',
+      "The line is outdated: its number may be from an earlier commit of the PR.",
+      '<review_comment author="hubot">',
+      "Why there?",
+      "</review_comment>",
+      '<review_comment author="octocat">',
+      "On purpose.",
+      "</review_comment>",
+      "</quote>",
     ].join("\n"),
   )
 })

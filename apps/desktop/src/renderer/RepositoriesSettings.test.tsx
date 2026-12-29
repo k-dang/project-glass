@@ -1,9 +1,15 @@
 // @vitest-environment happy-dom
-import { FollowedRepository, LocalCheckout, LocalRepository, ThreadError } from "@glass/contracts"
+import {
+  FollowedRepository,
+  InvalidLocalCheckout,
+  LocalCheckout,
+  LocalRepository,
+  ThreadError,
+} from "@glass/contracts"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Effect } from "effect"
-import { afterEach, expect, it } from "vite-plus/test"
+import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
 import { RegistryProvider } from "../../test/registry"
 import { type HeldCall, hold, next, testLayer } from "../../test/testBackend"
 import { backendLayerAtom } from "./backend"
@@ -83,7 +89,7 @@ it("lists a repository once when it is both followed and checked out, and offers
     ),
   ).toEqual([
     ["Unfollow glass-demo/greeter"],
-    ["Unfollow glass-demo/remote"],
+    ["Choose folder for glass-demo/remote", "Unfollow glass-demo/remote"],
     ["Follow glass-demo/scratch"],
     [],
   ])
@@ -119,4 +125,77 @@ it("shows the problem instead of half a list when Local checkouts can't be read,
   await userEvent.click(screen.getByRole("button", { name: "Retry" }))
   await screen.findByRole("textbox", { name: "Setup command for glass-demo/greeter" })
   expect(screen.queryByRole("alert")).toBeNull()
+})
+
+it("links the folder chosen for a followed repository, after saying why another can't be used", async () => {
+  const links: Array<HeldCall<"LinkLocalCheckout">> = []
+  const repository = new FollowedRepository({ owner: "glass-demo", repo: "greeter" })
+  const linked = new LocalCheckout({ repository, path: "/code/greeter" })
+  let checkouts: ReadonlyArray<LocalCheckout> = []
+
+  const chooseFolder = vi
+    .fn<typeof window.glass.chooseFolder>()
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce("/code/other")
+    .mockResolvedValueOnce("/code/greeter")
+
+  vi.stubGlobal("glass", { ...window.glass, chooseFolder })
+  onTestFinished(() => void vi.unstubAllGlobals())
+
+  const backend = testLayer({
+    handlers: {
+      ListFollowedRepositories: () => Effect.succeed([repository]),
+      ListLocalCheckouts: () => Effect.sync(() => checkouts),
+      LinkLocalCheckout: hold(links),
+    },
+  })
+
+  render(
+    <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
+      <RepositoryList />
+    </RegistryProvider>,
+  )
+
+  const user = userEvent.setup()
+  const choose = await screen.findByRole("button", { name: "Choose folder for glass-demo/greeter" })
+
+  await user.click(choose)
+  await user.click(choose)
+  const refused = await next(links)
+  expect(refused.payload).toEqual({ repository, path: "/code/other" })
+  refused.answer(Effect.fail(new InvalidLocalCheckout({ message: "Not a clone." })))
+  expect((await screen.findByRole("alert")).textContent).toContain("Not a clone.")
+
+  await user.click(choose)
+  const accepted = await next(links)
+  expect(accepted.payload.path).toBe("/code/greeter")
+  checkouts = [linked]
+  accepted.answer(Effect.succeed(linked))
+
+  await screen.findByRole("textbox", { name: "Setup command for glass-demo/greeter" })
+  expect(screen.queryByRole("button", { name: "Choose folder for glass-demo/greeter" })).toBeNull()
+  expect(screen.queryByRole("alert")).toBeNull()
+})
+
+it("shows a Local checkout's whole path on hover, and always its folder", async () => {
+  const repository = new FollowedRepository({ owner: "glass-demo", repo: "greeter" })
+  const path = "C:\\Users\\kevin\\dev\\greeter"
+
+  const backend = testLayer({
+    handlers: {
+      ListLocalCheckouts: () => Effect.succeed([new LocalCheckout({ repository, path })]),
+    },
+  })
+
+  render(
+    <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
+      <RepositoryList />
+    </RegistryProvider>,
+  )
+
+  const folder = await screen.findByText("\\greeter")
+  expect(screen.queryByRole("tooltip")).toBeNull()
+
+  await userEvent.hover(folder)
+  expect((await screen.findByRole("tooltip")).textContent).toBe(path)
 })

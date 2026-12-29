@@ -5,6 +5,7 @@ import {
   type OriginalLine,
   type OutdatedReviewThread,
   type PublishedComment,
+  type PullRequestRef,
 } from "@glass/contracts"
 import { cn } from "cn"
 import { DateTime, Schema } from "effect"
@@ -20,6 +21,7 @@ import { GitHubHtml } from "./GitHubHtml"
 import { plural } from "./plural"
 import { submitOnShortcut } from "./submitShortcut"
 import { problemText } from "./problems"
+import { QuoteReviewThread } from "./QuoteInChat"
 import { ReactionsRow } from "./Reactions"
 import { type ReplyStore, usePublishedReplies, useRepliesLocked, useReply } from "./useReplies"
 import type { WriteView } from "./keyedWrites"
@@ -64,7 +66,7 @@ function CommentLayout(props: {
     <article className={cn("relative grid grid-cols-[24px_1fr] gap-x-3", props.className)}>
       <AuthorAvatar author={author} avatarUrl={avatarUrl} />
       <div className="flex min-w-0 flex-col gap-1">
-        <header className="flex flex-wrap items-baseline gap-x-2 text-sm">
+        <header className="flex items-baseline gap-2 text-sm in-data-pr-pane:flex-wrap in-data-pr-pane:gap-y-0">
           <span className="font-medium">{author}</span>
           {props.aside}
         </header>
@@ -116,24 +118,9 @@ function Published() {
 
 const reviewThreadCard = "overflow-hidden rounded-lg border bg-card font-sans"
 
-const reviewThreadHeader = "flex items-center gap-2 px-3 py-2 text-sm"
+const reviewThreadHeader = "flex items-center gap-2 px-3 py-2 text-sm in-data-pr-pane:flex-wrap"
 
 const reviewThreadComments = "flex flex-col gap-4 px-4 py-3"
-
-function ReviewThreadTitle(props: { resolved: boolean; location: ReactNode }) {
-  return (
-    <>
-      {props.resolved ? (
-        <CircleCheck className="size-4 text-viewed" aria-hidden />
-      ) : (
-        <CircleDot className="size-4 text-modified" aria-hidden />
-      )}
-      <span className="min-w-0 truncate">
-        {props.resolved ? "Resolved" : "Unresolved"} Review thread on {props.location}
-      </span>
-    </>
-  )
-}
 
 const isLineReviewThread = Schema.is(LineReviewThread)
 
@@ -173,6 +160,8 @@ export function ReviewThread(props: {
   replies: ReplyStore
   resolutions: Resolutions
   reactions: Reactions
+  showPath?: boolean
+  quoteFrom?: PullRequestRef | undefined
 }) {
   const { id, comments } = props.reviewThread
   const resolution = useAtomValue(props.resolutions.viewAtom(id))
@@ -186,7 +175,19 @@ export function ReviewThread(props: {
 
   const title = (
     <>
-      <ReviewThreadTitle resolved={resolved} location={location} />
+      {resolved ? (
+        <CircleCheck className="size-4 text-viewed" aria-hidden />
+      ) : (
+        <CircleDot className="size-4 text-modified" aria-hidden />
+      )}
+      <span className="min-w-0 truncate">
+        {resolved ? "Resolved" : "Unresolved"}
+        {props.showPath ? (
+          <span className="sr-only"> Review thread on {name}</span>
+        ) : (
+          <> Review thread on {location}</>
+        )}
+      </span>
       {!open && (
         <span className="shrink-0 text-muted-foreground">· {plural(count, "comment")}</span>
       )}
@@ -201,10 +202,11 @@ export function ReviewThread(props: {
       className={reviewThreadCard}
     >
       <header className={reviewThreadHeader}>
+        {props.showPath && <p className="w-full font-mono text-xs wrap-anywhere">{name}</p>}
         {resolved ? (
           <CollapsibleTrigger
             render={<Button type="button" variant="ghost" />}
-            className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 py-0 text-left font-normal aria-expanded:bg-transparent motion-safe:active:not-focus-visible:scale-100"
+            className="h-auto min-w-0 flex-auto justify-start gap-2 px-0 py-0 text-left font-normal aria-expanded:bg-transparent motion-safe:active:not-focus-visible:scale-100"
           >
             <ChevronRight
               className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-data-open/button:rotate-90 motion-reduce:transition-none"
@@ -213,16 +215,27 @@ export function ReviewThread(props: {
             {title}
           </CollapsibleTrigger>
         ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-2">{title}</div>
+          <div className="flex min-w-0 flex-auto items-center gap-2">{title}</div>
         )}
-        {aside}
-        <ResolutionControl
-          store={props.resolutions}
-          reviewThreadId={id}
-          name={name}
-          resolved={resolved}
-          view={resolution}
-        />
+        {props.quoteFrom !== undefined && (
+          <QuoteReviewThread
+            pullRequest={props.quoteFrom}
+            reviewThread={props.reviewThread}
+            published={published}
+            name={name}
+            resolved={resolved}
+          />
+        )}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {aside}
+          <ResolutionControl
+            store={props.resolutions}
+            reviewThreadId={id}
+            name={name}
+            resolved={resolved}
+            view={resolution}
+          />
+        </div>
       </header>
       {failed !== null && (
         <p className="border-t px-3 py-2 text-sm text-destructive">

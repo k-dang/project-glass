@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { quoteExcerpt } from "./MentionChip"
+import { pathLineName } from "./ReviewThreads"
 import { CHIP, QuotedText } from "./QuoteChip"
 
 const chipName = ({ comments: [{ author, text }] }: QuotedComment) =>
@@ -26,6 +27,14 @@ function ChipContent({ quoted }: { quoted: QuotedComment }) {
   )
 }
 
+const placeText = (place: NonNullable<QuotedComment["place"]>) => {
+  if (place.line === null) return place.path
+
+  return place.lineIn === "outdated"
+    ? `${place.path}:${place.line} (outdated)`
+    : pathLineName(place.path, place.lineIn, place.line)
+}
+
 function CommentDetails({ quoted }: { quoted: QuotedComment }) {
   const { pullRequest, place, comments } = quoted
 
@@ -33,7 +42,7 @@ function CommentDetails({ quoted }: { quoted: QuotedComment }) {
     <>
       <p className="text-xs text-muted-foreground wrap-anywhere">
         {referenceText(pullRequest)}
-        {place !== null && ` · ${place.path}${place.line === null ? "" : `:${place.line}`}`}
+        {place !== null && ` · ${placeText(place)}`}
       </p>
       {comments.map(({ author, text }, index) => (
         <div key={index} className="flex flex-col gap-1">

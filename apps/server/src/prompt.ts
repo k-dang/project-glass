@@ -419,12 +419,19 @@ const reviewComment = (author: string, text: string) =>
     closing("review_comment"),
   ].join("\n")
 
+const lineNotes = {
+  new: [],
+  old: ["The line is on the old side of the PR's diff, numbered as before the PR's changes."],
+  outdated: ["The line is outdated: its number may be from an earlier commit of the PR."],
+}
+
 const commentEntry = ({ pullRequest, url, place, comments }: QuotedComment, number: number) =>
   [
     opening(
       "quote",
       `number="${number}" from="PR ${referenceText(pullRequest)}" url="${attribute(url)}"${place === null ? "" : ` ${placeOf(place)}`}`,
     ),
+    ...(place === null || place.line === null ? [] : lineNotes[place.lineIn]),
     ...comments.map(({ author, text }) => reviewComment(author, text)),
     closing("quote"),
   ].join("\n")

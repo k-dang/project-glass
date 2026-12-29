@@ -15,7 +15,16 @@ export interface Quote {
 export const QuotedComment = Schema.Struct({
   pullRequest: PullRequestRef,
   url: Schema.String.check(Schema.isPattern(/^https:\/\//)),
-  place: Schema.NullOr(Schema.Struct({ path: Schema.String, line: Schema.NullOr(Schema.Int) })),
+  place: Schema.NullOr(
+    Schema.Union([
+      Schema.Struct({
+        path: Schema.String,
+        line: Schema.Int,
+        lineIn: Schema.Literals(["new", "old", "outdated"]),
+      }),
+      Schema.Struct({ path: Schema.String, line: Schema.Null }),
+    ]),
+  ),
   comments: Schema.NonEmptyArray(Schema.Struct({ author: Schema.String, text: Schema.String })),
 })
 

@@ -535,6 +535,18 @@ it("names the repository of each PR of a Lead without one", async () => {
   ).toBeTruthy()
 })
 
+it("leaves a Lead's branch and Changes out of its Details", async () => {
+  const { user } = mount({ seed: leadThreads }, `/threads/${lead.id}`)
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  const details = within(await screen.findByRole("dialog", { name: "Details" }))
+
+  expect(details.getByText("glass-demo/greeter")).toBeTruthy()
+  expect(details.getByRole("button", { name: "Browser" })).toBeTruthy()
+  expect(details.queryByText("from main")).toBeNull()
+  expect(details.queryByRole("button", { name: /^Changes/ })).toBeNull()
+})
+
 it("changes a Lead's mark, and retires it", async () => {
   const { user } = mount({ seed: seedThreads([lead]) }, `/threads/${lead.id}`)
 

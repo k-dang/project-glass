@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import {
+  FollowedRepository,
   ThreadStarted,
   isLocalFolder,
   LineNote,
@@ -270,9 +271,21 @@ it.live("links a clone as the Local checkout of the GitHub repository it names, 
       assert.equal(refused._tag, "InvalidLocalCheckout")
     }
 
+    const another = new FollowedRepository({ owner: "glass-demo", repo: "another" })
+
+    const mismatched = yield* f.client
+      .LinkLocalCheckout({ path: f.clone.checkout, repository: another })
+      .pipe(Effect.flip)
+
+    assert.equal(mismatched._tag, "InvalidLocalCheckout")
+    assert.deepStrictEqual(yield* f.client.ListLocalCheckouts(), [])
+
     yield* Effect.promise(() => mkdir(join(f.clone.checkout, "src")))
 
-    const linked = yield* f.client.LinkLocalCheckout({ path: join(f.clone.checkout, "src") })
+    const linked = yield* f.client.LinkLocalCheckout({
+      path: join(f.clone.checkout, "src"),
+      repository,
+    })
 
     assert.deepStrictEqual(linked.repository, repository)
     assert.equal(linked.path, resolve(gitIn(f.clone.checkout, "rev-parse", "--show-toplevel")))
