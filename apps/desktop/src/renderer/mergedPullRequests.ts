@@ -7,7 +7,7 @@ import { threadPullRequestsAtom } from "./threadsArea"
 
 const seenMergedAtom = Atom.make(HashSet.empty<string>()).pipe(Atom.keepAlive)
 
-const mergedAtom = Atom.make((get) => {
+const mergedAtom = Atom.make((get): HashSet.HashSet<string> => {
   const listed = Option.getOrUndefined(AsyncResult.value(get(threadPullRequestsAtom)))
 
   const merged = Array.from(listed?.values() ?? [])
@@ -15,8 +15,10 @@ const mergedAtom = Atom.make((get) => {
     .filter(({ state }) => Predicate.isTagged(state, "Merged"))
     .map(({ ref }) => referenceKey(ref))
 
-  return HashSet.union(get(seenMergedAtom), HashSet.fromIterable(merged))
-}).pipe(Atom.withEquality(Equal.asEquivalence()))
+  const known = Option.getOrElse(get.self<HashSet.HashSet<string>>(), () => HashSet.empty<string>())
+
+  return HashSet.union(known, HashSet.union(get(seenMergedAtom), HashSet.fromIterable(merged)))
+}).pipe(Atom.withEquality(Equal.asEquivalence()), Atom.keepAlive)
 
 export const useIsMerged = () => {
   const merged = useAtomValue(mergedAtom)

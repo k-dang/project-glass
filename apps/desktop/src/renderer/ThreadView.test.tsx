@@ -2030,9 +2030,10 @@ it("shows each open PR of a Thread, and folds the ended ones", async () => {
   screen.getByRole("link", { name: "Try it, PR #267, closed" })
 })
 
-it("marks a PR's tab as merged when another Thread's PR list says so", async () => {
+it("marks a PR's tab as merged when another Thread's PR list says so, and keeps it after that Thread is removed", async () => {
   const merged = PullRequestMerged.make({ mergedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z") })
   const listMerged = Deferred.makeUnsafe<void>()
+  const removeThread = Deferred.makeUnsafe<void>()
 
   const listed = (state: ThreadPullRequest["state"]) =>
     new ThreadPullRequest({
@@ -2049,6 +2050,13 @@ it("marks a PR's tab as merged when another Thread's PR list says so", async () 
       WatchThreadPullRequests: () =>
         Stream.make([listed(openWith("passing"))]).pipe(
           Stream.concat(Stream.fromEffect(Effect.as(Deferred.await(listMerged), [listed(merged)]))),
+          Stream.concat(
+            Stream.fromEffect(
+              Effect.as(Deferred.await(removeThread), [
+                listedPullRequest(264, "Add contracts", openWith("passing")),
+              ]),
+            ),
+          ),
           Stream.concat(Stream.never),
         ),
     },
@@ -2060,6 +2068,10 @@ it("marks a PR's tab as merged when another Thread's PR list says so", async () 
 
   Deferred.doneUnsafe(listMerged, Effect.void)
   await waitFor(() => expect(tab.title).toContain("merged"))
+
+  Deferred.doneUnsafe(removeThread, Effect.void)
+  await screen.findByRole("link", { name: "Open PR #264, checks passing" })
+  expect(tab.title).toContain("merged")
 })
 
 it("loads the Thread's PR again when its pane opens after the early load failed", async () => {
