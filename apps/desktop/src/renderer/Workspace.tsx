@@ -133,7 +133,6 @@ export function Workspace(props: {
 
   const filePanelId = useId()
   const [display, setDisplay] = useState<Display>(defaultDisplay)
-  const [all, setAll] = useState<CollapseChoices["all"]>("suggested")
   const [hotspotFocus, setHotspotFocus] = useState<HotspotFocus | null>(null)
   const view = useRef<ViewHandle>(null)
   const tourView = useRef<TourViewHandle>(null)
@@ -192,7 +191,7 @@ export function Workspace(props: {
   const viewOf = (path: string) =>
     tourView.current === null ? view.current : tourView.current.viewOf(path)
 
-  const { opened, setOpened, setFilesOpen } = useOpenedFiles(viewOf)
+  const { all, showAll, opened, setOpened, setFilesOpen } = useOpenedFiles(viewOf, "suggested")
 
   const setFileOpen = (path: string, open: boolean) => setFilesOpen([path], open)
 
@@ -316,11 +315,8 @@ export function Workspace(props: {
     setReviewOpen(true)
   }
 
-  const showAll = (next: CollapseChoices["all"]) => {
-    flushSync(() => {
-      setAll(next)
-      setOpened(new Map())
-    })
+  const changeAll = (next: CollapseChoices["all"]) => {
+    showAll(next)
 
     if (next === "collapsed") returnToCurrent(tourShown !== null)
   }
@@ -555,7 +551,7 @@ export function Workspace(props: {
                   display={display}
                   onDisplayChange={setDisplay}
                   all={all}
-                  onAllChange={showAll}
+                  onAllChange={changeAll}
                   tourOrder={
                     reading === null ? null : { current: chosenOrder, onChange: showOrder }
                   }
