@@ -74,6 +74,7 @@ import { readableText } from "./Mentions"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { ThreadPullRequestBadge, useThreadPullRequests } from "./ThreadPullRequest"
 import { Age } from "./age"
+import { LeadSettlingDialog } from "./LeadSettling"
 import { SettledRemovalDialog, settledRemovalAtom } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
 import { EditableThreadName, ThreadMenu, ThreadMenuTrigger, useIsRenaming } from "./ThreadMenu"
@@ -118,7 +119,7 @@ import {
   waitingLook,
   workingLook,
 } from "./standing"
-import { turnEndingLooks } from "./status"
+import { type StatusLabel, turnEndingLooks } from "./status"
 import { ThreadGroupDialog } from "./ThreadGroupDialog"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 
@@ -223,6 +224,7 @@ export function ThreadsLayout() {
         <Outlet />
       </div>
       <NewLeadDialog />
+      <LeadSettlingDialog />
       <SettledRemovalDialog />
       <ThreadGroupDialog />
     </main>
@@ -364,7 +366,7 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
   useShift(nav, useAtomValue(threadsListFoldsAtom))
   useRevealOpenThread(nav)
 
-  const { leads, leadsById, startedByLead, groups, ordinary, working, settled } =
+  const { leads, settledLeads, leadsById, startedByLead, groups, ordinary, working, settled } =
     useSidebarGroups(shown)
 
   return (
@@ -410,7 +412,9 @@ function ThreadNav(props: { list: ReadonlyArray<Thread>; failed: ReadonlyArray<F
               <ThreadRows section="working" rows={working} leads={leadsById} />
             </FoldedSection>
           )}
-          {settled.length > 0 && <SettledSection rows={settled} leads={leadsById} />}
+          {settledLeads.length + settled.length > 0 && (
+            <SettledSection settledLeads={settledLeads} rows={settled} leads={leadsById} />
+          )}
         </div>
       </nav>
     </Arrivals>
@@ -590,7 +594,7 @@ function SettledRows(props: {
 
 function FoldedSection(props: {
   name: string
-  count: number
+  count: number | null
   threads: ReadonlyArray<Thread>
   openAtom: Atom.Writable<boolean>
   action?: ReactNode
@@ -635,42 +639,127 @@ function FoldedSection(props: {
 }
 
 function SettledSection(props: {
+  settledLeads: ReadonlyArray<LeadThread>
   rows: ReadonlyArray<SidebarRow>
   leads: ReadonlyMap<string, LeadThread>
 }) {
   const [removal, setRemoval] = useAtom(settledRemovalAtom)
   const removing = removal === "removing"
+  const { settledLeads } = props
   const threads = useMemo(() => threadsIn(props.rows), [props.rows])
+  const listed = useMemo(() => [...settledLeads, ...threads], [settledLeads, threads])
 
   return (
     <FoldedSection
       name="Settled"
-      count={threads.length}
-      threads={threads}
+      count={threads.length === 0 ? null : threads.length}
+      threads={listed}
       openAtom={settledOpenAtom}
       action={
-        <Button
-          data-section-action
-          variant="ghost"
-          size="icon-xs"
-          aria-label={removing ? "Removing Settled Threads" : "Remove Settled Threads"}
-          disabled={removing}
-          onClick={() => setRemoval({ threads })}
-          className={cn(
-            "absolute inset-y-0 right-5.5 my-auto group-hover/section:opacity-100 focus-visible:opacity-100",
-            removing ? "disabled:opacity-100" : "opacity-0",
-          )}
-        >
-          {removing ? (
-            <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
-          ) : (
-            <Trash2 aria-hidden />
-          )}
-        </Button>
+        threads.length > 0 && (
+          <Button
+            data-section-action
+            variant="ghost"
+            size="icon-xs"
+            aria-label={removing ? "Removing Settled Threads" : "Remove Settled Threads"}
+            disabled={removing}
+            onClick={() => setRemoval({ threads })}
+            className={cn(
+              "absolute inset-y-0 right-5.5 my-auto group-hover/section:opacity-100 focus-visible:opacity-100",
+              removing ? "disabled:opacity-100" : "opacity-0",
+            )}
+          >
+            {removing ? (
+              <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+            ) : (
+              <Trash2 aria-hidden />
+            )}
+          </Button>
+        )
       }
     >
-      <SettledRows rows={props.rows} leads={props.leads} />
+      {settledLeads.length > 0 && (
+        <ul aria-label="Settled Leads" className="flex flex-col gap-0.5">
+          {settledLeads.map((lead) => (
+            <SettledLeadRow key={lead.id} lead={lead} />
+          ))}
+        </ul>
+      )}
+      {threads.length > 0 && <SettledRows rows={props.rows} leads={props.leads} />}
     </FoldedSection>
+  )
+}
+
+function SettledLeadRow(props: { lead: LeadThread }) {
+  const { lead } = props
+  const arrival = useArrival<HTMLLIElement>(true, lead.id)
+  const renaming = useIsRenaming(lead.id)
+  const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
+  const placeId = useId()
+  const markerId = useId()
+
+  return (
+    <ThreadMenuTrigger
+      thread={lead}
+      settled={[lead]}
+      render={
+        <li ref={arrival} data-shift-key={`settled:${lead.id}`} className="group/row relative" />
+      }
+    >
+      <RowLink
+        thread={lead}
+        aria-describedby={marker === null ? placeId : `${placeId} ${markerId}`}
+        className="flex-row items-center gap-2.5 p-2"
+      >
+        <Mark lead={lead.lead} className="size-8 rounded-lg [&>svg]:size-4" />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <EditableThreadName
+            thread={lead}
+            inputClassName="font-semibold"
+            className="truncate text-sm font-semibold"
+          />
+          <span id={placeId} className="truncate text-xs text-muted-foreground">
+            {repositoryName(workplaceOf(lead))}
+          </span>
+        </span>
+        <RowStanding thread={lead} marker={marker} markerId={markerId} renaming={renaming} />
+      </RowLink>
+      {!renaming && <BringBackButton thread={lead} />}
+    </ThreadMenuTrigger>
+  )
+}
+
+function RowStanding(props: {
+  thread: Thread
+  marker: StatusLabel | null
+  markerId: string
+  renaming: boolean
+}) {
+  const { thread, marker, renaming } = props
+
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 text-xs text-muted-foreground",
+        !renaming && hiddenUnderRowAction,
+      )}
+    >
+      {marker === null ? (
+        <Age at={thread.createdAt} className="tabular-nums" />
+      ) : (
+        <span
+          key={marker.label}
+          id={props.markerId}
+          className={cn(
+            "flex items-center gap-1 font-medium transition-[opacity,filter] duration-200 ease-out starting:opacity-0 starting:blur-[2px]",
+            marker.tone,
+          )}
+        >
+          <StandingIcon look={marker} />
+          {marker.label}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -984,23 +1073,7 @@ const ThreadRow = memo(function ThreadRow(
             {selected && <span className="sr-only">Selected </span>}
             {repositoryName(workplaceOf(thread))}
           </span>
-          <span className={cn("flex shrink-0", !renaming && hiddenUnderRowAction)}>
-            {marker === null ? (
-              <Age at={thread.createdAt} className="tabular-nums" />
-            ) : (
-              <span
-                key={marker.label}
-                id={markerId}
-                className={cn(
-                  "flex items-center gap-1 font-medium transition-[opacity,filter] duration-200 ease-out starting:opacity-0 starting:blur-[2px]",
-                  marker.tone,
-                )}
-              >
-                <StandingIcon look={marker} />
-                {marker.label}
-              </span>
-            )}
-          </span>
+          <RowStanding thread={thread} marker={marker} markerId={markerId} renaming={renaming} />
         </span>
         <EditableThreadName
           thread={thread}

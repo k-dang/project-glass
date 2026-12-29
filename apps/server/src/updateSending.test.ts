@@ -32,9 +32,18 @@ import { Updates } from "./Updates"
 
 const settled = new Set<string>()
 
+const settledLeads = new Set<string>()
+
 const services = Updates.pipe(
   Layer.provide(
-    Layer.unwrap(Effect.map(ThreadTurns, ({ whenIdle }) => Layer.mock(Threads)({ whenIdle }))),
+    Layer.unwrap(
+      Effect.map(ThreadTurns, ({ whenIdle }) =>
+        Layer.mock(Threads)({
+          whenIdle,
+          isSettledLead: (threadId) => Effect.sync(() => settledLeads.has(threadId)),
+        }),
+      ),
+    ),
   ),
   Layer.provide(
     Layer.mock(ThreadStandings)({
@@ -389,6 +398,25 @@ it.effect(
         ["PR 8", merged],
       ])
       assert.strictEqual(after.at(-1)?.id, woken.id)
+    }),
+)
+
+it.effect(
+  "wakes a Settled Lead for neither a lost Turn nor an Event, and ends what it follows",
+  () =>
+    Effect.gen(function* () {
+      const s = yield* (yield* withALead).launch
+      yield* s.subscribedThread("thread", [[7, "PullRequestMerged"]])
+      yield* s.send("thread", "Ship the parser")
+      yield* Effect.acquireRelease(
+        Effect.sync(() => settledLeads.add("thread")),
+        () => Effect.sync(() => settledLeads.delete("thread")),
+      )
+      yield* s.lose("thread")
+      yield* s.record(mergedPullRequest(7))
+      yield* s.allEnded
+
+      assert.lengthOf(yield* s.turns("thread"), 2)
     }),
 )
 

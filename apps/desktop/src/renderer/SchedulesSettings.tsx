@@ -3,7 +3,6 @@ import type { ListedSchedule } from "@glass/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { useContext } from "react"
 import { Button } from "@/components/ui/button"
-import { watchBackend } from "./backend"
 import { streamProblem } from "./problems"
 import { scheduleText } from "./scheduleText"
 import {
@@ -14,9 +13,7 @@ import {
   SettingsGroup,
   SettingsPage,
 } from "./SettingsPage"
-import { endSubscription } from "./threadsArea"
-
-const schedulesAtom = watchBackend((backend) => backend.WatchSchedules())
+import { endSubscription, schedulesAtom } from "./threadsArea"
 
 function ScheduleRow({ schedule }: { schedule: ListedSchedule }) {
   const registry = useContext(RegistryContext)

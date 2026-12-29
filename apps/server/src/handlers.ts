@@ -294,7 +294,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         subscriptions.end(subscriber, subscriptionId).pipe(Effect.asVoid),
       WatchSchedules: tracingValues(() => scheduleList.watch),
       BringBackThread: ({ threadId }) => threads.bringBack(threadId),
-      SettleThread: ({ threadId }) => threads.settle(threadId),
+      SettleThread: ({ threadId }) => standings.settle(threadId),
       RenameThread: ({ threadId, name }) => threads.rename(threadId, name),
       SetThreadGroup: ({ threadId, group }) => threads.setGroup(threadId, group),
       UngroupThreads: ({ groupId }) => threads.ungroup(groupId),

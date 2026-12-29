@@ -258,7 +258,11 @@ const noBranch = new Thread({ ...threadFields, id: "agent-3", name: "Plain folde
 const showing = (target: Thread, standing: ThreadStanding): TestBackend => ({
   seed: seedThreads([lead, started, noBranch]),
   handlers: {
-    WatchThreadStandings: () => Stream.make([standingOf(lead, idle), standingOf(target, standing)]),
+    WatchThreadStandings: () =>
+      Stream.make([
+        ...(target === lead ? [] : [standingOf(lead, idle)]),
+        standingOf(target, standing),
+      ]),
     WatchThreadPullRequests: () => Stream.make([]),
   },
 })
@@ -319,13 +323,37 @@ it.each([
     what: "a Lead with a finished Turn",
     target: lead,
     standing: StandingIdle.make(done),
-    items: ["Mark unread", separator, "Rename", separator, "Copy Thread ID", "Copy branch name"],
+    items: [
+      "Settle",
+      "Mark unread",
+      separator,
+      "Rename",
+      separator,
+      "Copy Thread ID",
+      "Copy branch name",
+    ],
   },
   {
     what: "a Lead with nothing to mark",
     target: lead,
     standing: idle,
-    items: ["Rename", separator, "Copy Thread ID", "Copy branch name"],
+    items: ["Settle", separator, "Rename", separator, "Copy Thread ID", "Copy branch name"],
+  },
+  {
+    what: "a Settled Lead",
+    target: lead,
+    standing: StandingSettled.make({ ended: null, unseen: false }),
+    foldedUnder: "Settled",
+    items: [
+      "Bring back",
+      separator,
+      "Rename",
+      separator,
+      "Copy Thread ID",
+      "Copy branch name",
+      separator,
+      "Remove Lead",
+    ],
   },
 ])("offers $what what applies to it", async ({ target, standing, foldedUnder, items }) => {
   const { user } = mount(showing(target, standing), "/threads")

@@ -91,14 +91,19 @@ it("settles a Thread once all its PRs ended and at least one merged", () => {
   assert.deepStrictEqual(withPullRequests(merged, closed), settled)
 })
 
-it("never settles a Lead", () => {
+it("settles a Lead only by hand", () => {
   const lead = {
     lead: { mark: "compass" as const, color: "violet" as const },
     forReview: false,
     sideChat: null,
   }
 
-  assert.deepStrictEqual(standingOf({ ...resting, thread: lead, settledByHand: at("12:00") }), idle)
+  assert.deepStrictEqual(standingOf({ ...resting, thread: lead, pullRequests: [merged] }), idle)
+  assert.deepStrictEqual(standingOf({ ...resting, thread: lead, issueDoneAt: at("11:00") }), idle)
+  assert.deepStrictEqual(
+    standingOf({ ...resting, thread: lead, settledByHand: at("12:00") }),
+    settled,
+  )
 })
 
 it("keeps how the last Turn ended once seen, but hides a Turn the user stopped and every Turn of an Agent review Thread", () => {

@@ -20,7 +20,6 @@ import {
   createdBy,
   decodeCall,
   filing,
-  type Fixture,
   forIssue,
   glassCall,
   holding,
@@ -32,7 +31,7 @@ import {
   thisDevice,
   threadsFixture,
 } from "../../test/threadsFixture"
-import { watchSettledIds } from "../../test/standings"
+import { settledWhen } from "../../test/standings"
 import { until } from "../../test/until"
 
 const decodeIssue = decodeCall(Schema.Struct({ issue: Issue }))
@@ -63,9 +62,6 @@ const decodeListed = decodeCall(
     ),
   }),
 )
-
-const settledIds = (f: Fixture, arrived: (ids: ReadonlyArray<string>) => boolean) =>
-  until(watchSettledIds(f.client), arrived)
 
 const kept = (issues: ReadonlyArray<Issue>) =>
   issues
@@ -183,15 +179,15 @@ describe("A Lead's Issues", () => {
 
       yield* f.transcript(thread.id, settled(1))
 
-      assert.notInclude(yield* settledIds(f, () => true), thread.id)
+      assert.notInclude(yield* settledWhen(f.client, () => true), thread.id)
 
       yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
 
-      assert.include(yield* settledIds(f, (ids) => ids.includes(thread.id)), thread.id)
+      assert.include(yield* settledWhen(f.client, (ids) => ids.includes(thread.id)), thread.id)
 
       yield* f.client.BringBackThread({ threadId: thread.id })
 
-      assert.notInclude(yield* settledIds(f, (ids) => !ids.includes(thread.id)), thread.id)
+      assert.notInclude(yield* settledWhen(f.client, (ids) => !ids.includes(thread.id)), thread.id)
     }),
   )
 
@@ -234,7 +230,7 @@ describe("A Lead's Issues", () => {
           listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
       )
 
-      yield* settledIds(f, (ids) => ids.includes(thread.id))
+      yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
       assert.deepStrictEqual(
         (yield* issuesWhere(f, () => true)).map(({ standing }) => standing),
         [IssueInProgress.make({})],
@@ -257,7 +253,7 @@ describe("A Lead's Issues", () => {
 
       pullRequest.edit({ state: "MERGED" })
       yield* f.client.ListPullRequests()
-      yield* settledIds(f, (ids) => ids.includes(thread.id))
+      yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
 
       const { removed } = yield* f.client.RemoveSettledThreads({
         threadIds: [thread.id],

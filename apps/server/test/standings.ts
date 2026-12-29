@@ -1,6 +1,7 @@
 import { listValues, type GlassRpcs, type ThreadStanding } from "@glass/contracts"
 import { Predicate, Schema, Stream } from "effect"
 import type { RpcClient } from "effect/rpc"
+import { until } from "./until"
 
 type Client = Pick<RpcClient.FromGroup<typeof GlassRpcs, unknown>, "WatchThreadStandings">
 
@@ -18,6 +19,9 @@ const idsWhere = (client: Client, tags: ReadonlyArray<ThreadStanding["_tag"]>) =
   )
 
 export const watchSettledIds = (client: Client) => idsWhere(client, ["Settled"])
+
+export const settledWhen = (client: Client, arrived: (ids: ReadonlyArray<string>) => boolean) =>
+  until(watchSettledIds(client), arrived)
 
 export const watchWorkingIds = (client: Client) => idsWhere(client, ["Working", "Backgrounded"])
 

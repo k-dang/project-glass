@@ -36,8 +36,8 @@ it("reads a badge as its alt text, in HTML or Markdown", () => {
 })
 
 it("reads characters written as HTML entities, except in code", () => {
-  expect(commentText("Drop Retire&#39;s &lt;div&gt;, not `&lt;b&gt;`")).toBe(
-    "Drop Retire's <div>, not `&lt;b&gt;`",
+  expect(commentText("Drop Settle&#39;s &lt;div&gt;, not `&lt;b&gt;`")).toBe(
+    "Drop Settle's <div>, not `&lt;b&gt;`",
   )
 })
 

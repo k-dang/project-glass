@@ -183,29 +183,31 @@ StartUpdate(t, settled, wake) ==
     /\ lost' = (lost \/ (delivers /\ ~(Owed(t, settled) \subseteq carried)))
     /\ cutIn' = (cutIn \/ ~Idle(t))
     /\ streak' = [streak EXCEPT ![t] = (IF CommentWaits(t) /\ delivers THEN 0 ELSE @) + more]
-    /\ wokenSettled' = (wokenSettled \/ (settled /\ ~(carried \subseteq ends[t])))
+    /\ wokenSettled' = (wokenSettled \/ (settled /\ (t \in Leads \/ ~(carried \subseteq ends[t]))))
     /\ keptSettled' = (keptSettled \/ (settled /\ Pending(t) # {} /\ subscribed'[t]))
     /\ UNCHANGED <<log, queued, bounds>>
 
-\* A Thread can become Settled by itself, or stop being Settled, between any two decisions. A
-\* Lead never is.
-Decide(t) ==
-    /\ Idle(t) \/ Mutant("SkipIdleCheck")
-    /\ \E settled \in IF t \in Leads THEN {FALSE} ELSE BOOLEAN :
-           \/ DecideQuiet(t, settled)
-           \/ DecidePassOverWhileGivenUp(t, settled)
-           \/ DecidePassOverWhileWaiting(t, settled)
-           \/ StartUpdate(t, settled, FALSE)
-           \/ StartUpdate(t, settled, TRUE)
-
-\* settle in apps/server/src/Threads.ts: settling a Thread by hand ends its Subscriptions, dropping
-\* what they still had to tell.
+\* settle in apps/server/src/threadSettling.ts: settling a Thread by hand ends its Subscriptions, dropping
+\* what they still had to tell. sendUpdate ends the ones a Settled Lead still has, and wakes it for
+\* nothing.
 YouSettle(t) ==
-    /\ t \notin Leads
     /\ subscribed[t]
     /\ subscribed' = [subscribed EXCEPT ![t] = FALSE]
     /\ UNCHANGED <<log, cursor, count, afterNewMessage, turn, queued, unsaved, tracked, bounds,
                    ghosts>>
+
+\* A Thread can become Settled by itself, or stop being Settled, between any two decisions. A Lead
+\* only by hand.
+Decide(t) ==
+    /\ Idle(t) \/ Mutant("SkipIdleCheck")
+    /\ \E settled \in BOOLEAN :
+           IF settled /\ t \in Leads /\ ~Mutant("WakeSettledLead")
+           THEN YouSettle(t)
+           ELSE \/ DecideQuiet(t, settled)
+                \/ DecidePassOverWhileGivenUp(t, settled)
+                \/ DecidePassOverWhileWaiting(t, settled)
+                \/ StartUpdate(t, settled, FALSE)
+                \/ StartUpdate(t, settled, TRUE)
 
 RecordCursorLate(t) ==
     /\ unsaved[t] # 0

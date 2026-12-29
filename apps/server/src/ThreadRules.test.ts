@@ -324,7 +324,7 @@ it.live("reads To-do and quote links in an agent's message as plain text, howeve
     const queued = yield* f.started
     yield* end(queued)
 
-    yield* f.threads.sendFrom({ name: "Global chat" }, target.id, say(message))
+    yield* f.threads.sendFrom({ name: "Global chat", outside: false }, target.id, say(message))
     const started = yield* f.started
     yield* end(started)
 
@@ -332,7 +332,7 @@ it.live("reads To-do and quote links in an agent's message as plain text, howeve
     const first = yield* f.started
     yield* end(first)
 
-    yield* f.threads.createFrom({ name: "Outside" }, task, null)
+    yield* f.threads.createFrom({ name: "Outside", outside: true }, task, null)
     const outside = yield* f.started
     yield* end(outside)
 

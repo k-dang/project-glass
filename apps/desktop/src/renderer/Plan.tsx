@@ -1,5 +1,5 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { PlanDetail, PlanFigure } from "@glass/contracts"
+import type { PlanFigure } from "@glass/contracts"
 import { Exit } from "effect"
 import { Atom } from "effect/reactivity"
 import { ChevronRight } from "lucide-react"
@@ -15,7 +15,6 @@ import type { usePlanOf } from "./plannedIssue"
 import { PlanQuestions, progress } from "./PlanQuestions"
 import { problemText, settledProblem } from "./problems"
 import { isBusy, standingsAtom } from "./standing"
-import { ThreadMarkdown } from "./TurnParts"
 
 const picksAtom = Atom.family((_threadId: string) =>
   Atom.make<Readonly<Record<string, string>>>({}).pipe(Atom.keepAlive),
@@ -44,26 +43,26 @@ function Figure({ figure }: { figure: PlanFigure }) {
   )
 }
 
-function PlanDetails({ details }: { details: ReadonlyArray<PlanDetail> }) {
+function OwnChoices({ choices }: { choices: ReadonlyArray<string> }) {
   return (
-    <div className="flex flex-col">
-      {details.map((detail) => (
-        <Collapsible key={detail.title}>
-          <CollapsibleTrigger className="group flex w-full items-center gap-1.5 py-1 text-left text-sm font-medium">
-            <ChevronRight
-              aria-hidden
-              className="size-3.5 shrink-0 transition-transform duration-150 ease-out group-data-open:rotate-90 motion-reduce:transition-none"
-            />
-            {detail.title}
-          </CollapsibleTrigger>
-          <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
-            <div className="pb-2 pl-5 text-sm">
-              <ThreadMarkdown text={detail.markdown} />
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-      ))}
-    </div>
+    <Collapsible>
+      <CollapsibleTrigger className="group flex w-full items-center gap-1.5 py-1 text-left text-sm font-medium">
+        <ChevronRight
+          aria-hidden
+          className="size-3.5 shrink-0 transition-transform duration-150 ease-out group-data-open:rotate-90 motion-reduce:transition-none"
+        />
+        What I'd settle myself
+      </CollapsibleTrigger>
+      <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
+        <ul className="flex list-disc flex-col gap-1 pb-2 pl-9 text-sm">
+          {choices.map((choice, index) => (
+            <li key={index} className="text-pretty break-words">
+              {choice}
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -115,9 +114,7 @@ export function Plan(props: NonNullable<ReturnType<typeof usePlanOf>>) {
                 : (question, label) => setPicked({ ...picked, [questionKey(question)]: label })
             }
           />
-          {plan.details !== undefined && plan.details.length > 0 && (
-            <PlanDetails details={plan.details} />
-          )}
+          {plan.ownChoices !== undefined && <OwnChoices choices={plan.ownChoices} />}
         </div>
       </div>
       <footer className="flex shrink-0 flex-col items-end gap-2 border-t px-6 py-3">

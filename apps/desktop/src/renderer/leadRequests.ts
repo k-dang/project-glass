@@ -51,6 +51,7 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
     return {
       requests,
       issues,
+      needing,
       stalled,
       asks: [...requests, ...issues],
       waiting: requests.length + needing.length,
@@ -72,7 +73,10 @@ export interface GroupedIssue {
 
 export const groupedIssuesAtom = Atom.family((leadId: string) =>
   Atom.make((get): ReadonlyArray<GroupedIssue> => {
-    const { requests, stalled } = get(leadRequestsAtom(leadId))
+    const { requests, needing, stalled } = get(leadRequestsAtom(leadId))
+
+    const isIn = (asked: typeof needing, { number }: Issue) =>
+      asked.some(({ issue }) => issue.number === number)
 
     const progressAsk = (number: number) => {
       const asking = new Set(
@@ -86,10 +90,12 @@ export const groupedIssuesAtom = Atom.family((leadId: string) =>
 
     return get(leadIssuesAtom(leadId)).map((issue) =>
       Match.valueTags(issue.standing, {
-        NeedsYou: ({ what }): GroupedIssue => ({ issue, group: "Needs you", ask: what }),
+        NeedsYou: ({ what }): GroupedIssue =>
+          isIn(needing, issue)
+            ? { issue, group: "Needs you", ask: what }
+            : { issue, group: "In progress", ask: null },
         InProgress: (): GroupedIssue => {
-          if (stalled.some((asked) => asked.issue.number === issue.number))
-            return { issue, group: "Stalled", ask: null }
+          if (isIn(stalled, issue)) return { issue, group: "Stalled", ask: null }
 
           const ask = progressAsk(issue.number)
 

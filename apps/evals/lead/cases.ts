@@ -219,7 +219,7 @@ const syncCard: IssuePlan = {
       ],
     },
   ],
-  details: [{ title: "Risk", markdown: "The first upload only adds books the API doesn't have." }],
+  ownChoices: ["When both devices change a book, the later change wins."],
 }
 
 const buildsSync: ReadonlyArray<Step> = [

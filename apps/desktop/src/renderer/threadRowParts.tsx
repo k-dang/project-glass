@@ -7,6 +7,7 @@ import { type ComponentProps, type ReactNode, useContext, useId } from "react"
 import { Button } from "@/components/ui/button"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { Age } from "./age"
+import { settle } from "./LeadSettling"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import {
   activeLookOf,
@@ -18,7 +19,7 @@ import {
 } from "./standing"
 import { EditableThreadName, ThreadMenuTrigger, useIsRenaming } from "./ThreadMenu"
 import { ThreadPullRequestBadge, useThreadPullRequests } from "./ThreadPullRequest"
-import { bringBackThread, placeIcons, placeNames, settleThread } from "./threadsArea"
+import { bringBackThread, placeIcons, placeNames } from "./threadsArea"
 import { rowAttributes, type ThreadPosition } from "./threadSidebar"
 
 const threadLink =
@@ -81,7 +82,7 @@ export function SettleButton(props: { thread: Thread }) {
       text="Settle"
       threadName={props.thread.name}
       icon={Check}
-      onClick={() => void settleThread(registry, props.thread)}
+      onClick={() => void settle(registry, props.thread)}
     />
   )
 }

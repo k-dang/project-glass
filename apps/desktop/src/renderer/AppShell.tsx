@@ -228,7 +228,6 @@ function Frame(props: { rail: ReactNode }) {
           </span>
         </div>
         {props.rail}
-        {showsResourceUsage && <RailResourceUsage />}
       </aside>
       <div ref={attachPanelSlot} className="contents" />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -236,7 +235,12 @@ function Frame(props: { rail: ReactNode }) {
           <HistoryNav />
           <div ref={attachTitleSlot} className="contents" />
         </div>
-        <div className="mr-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-background shadow-sm">
+        <div
+          className={cn(
+            "mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-background shadow-sm",
+            !showsResourceUsage && "mb-2",
+          )}
+        >
           <ShellPanelSlot value={panelSlot}>
             <ShellTitleSlot value={titleSlot}>
               <Reconnecting />
@@ -246,6 +250,7 @@ function Frame(props: { rail: ReactNode }) {
             </ShellTitleSlot>
           </ShellPanelSlot>
         </div>
+        {showsResourceUsage && <RailResourceUsage />}
       </div>
     </div>
   )

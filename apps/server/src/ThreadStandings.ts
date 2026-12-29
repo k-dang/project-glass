@@ -2,6 +2,8 @@ import {
   type Issue,
   KeptThread,
   type Thread,
+  type ThreadError,
+  type ThreadNotFound,
   type ThreadPullRequest,
   ThreadPullRequestState,
   ThreadsRemoved,
@@ -76,6 +78,7 @@ export class ThreadStandings extends Context.Service<
     readonly watch: () => Stream.Stream<ThreadStandingList>
     readonly watchSettled: () => Stream.Stream<ReadonlyArray<string>>
     readonly isSettled: (threadId: string) => Effect.Effect<boolean>
+    readonly settle: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly removeSettled: (
       threadIds: ReadonlyArray<string>,
       force: boolean,
@@ -214,7 +217,7 @@ export class ThreadStandings extends Context.Service<
         for (const id of new Set(threadIds)) {
           const thread = settled.get(id)
 
-          if (!thread) {
+          if (!thread || thread.lead !== null) {
             skipped.push(id)
             continue
           }
@@ -240,6 +243,7 @@ export class ThreadStandings extends Context.Service<
             Stream.changesWith(sameIds),
           ),
         isSettled: settledById,
+        settle: (threadId) => threads.settle(threadId, settledById),
         removeSettled,
       })
     }),

@@ -71,7 +71,7 @@ const plan = IssuePlan.make({
       options: [{ label: "Never" }, { label: "After a day", recommended: true }],
     },
   ],
-  details: [{ title: "The steps", markdown: "1. Add a `webhook_retry` table." }],
+  ownChoices: ["Retries keep the order the webhooks arrived in."],
 })
 
 const presentedAs = (shown: IssuePlan, minutes: number) =>
@@ -168,8 +168,8 @@ it("shows a plan beside the chat of the Thread that wrote it, and sends its appr
   expect(first).toBe(retry.getByRole("radio", { name: /Retry from a queue.*Recommended/ }))
   expect(second).toBe(retry.getByRole("radio", { name: /Retry inline.*As it is today/ }))
 
-  await user.click(view.getByRole("button", { name: "The steps" }))
-  expect(await view.findByText("webhook_retry")).toBeTruthy()
+  await user.click(view.getByRole("button", { name: "What I'd settle myself" }))
+  expect(await view.findByText("Retries keep the order the webhooks arrived in.")).toBeTruthy()
 
   const dialog = within(screen.getByRole("dialog"))
   await user.type(dialog.getByRole("textbox", { name: "Message" }), "Why a queue?{Enter}")

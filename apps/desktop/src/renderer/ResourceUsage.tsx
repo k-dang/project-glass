@@ -1,7 +1,7 @@
 import type { ResourceUsage as Usage } from "@glass/contracts/desktop"
 import { cn } from "cn"
 import { Cpu, MemoryStick } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import {
   Popover,
   PopoverContent,
@@ -149,44 +149,13 @@ function RailReading(props: { kind: Kind; usage: Usage | null; trend: ReadonlyAr
   const { icon: Icon, color, of, format, minSpan } = readings[kind]
 
   return (
-    <span className="flex flex-col items-center gap-1">
+    <span className="flex items-center gap-1.5">
       <Icon className={cn("size-3 shrink-0", color)} strokeWidth={1.65} aria-hidden />
       <span className={color}>
         <Sparkline values={trend.map((point) => point[kind])} minSpan={minSpan} />
       </span>
-      <span className="text-foreground">{format(usage && of(usage))}</span>
+      <span className="min-w-11 text-right text-foreground">{format(usage && of(usage))}</span>
     </span>
-  )
-}
-
-function ResourceUsagePopover(props: {
-  usage: Usage | null
-  side: "top" | "right"
-  sideOffset: number
-  className: string
-  children: ReactNode
-}) {
-  return (
-    <Popover>
-      <PopoverTrigger
-        aria-label="Show Glass resource usage"
-        aria-description={describe(props.usage)}
-        className={cn(
-          "flex items-center text-2xs text-muted-foreground tabular-nums",
-          props.className,
-        )}
-      >
-        {props.children}
-      </PopoverTrigger>
-      <PopoverContent
-        side={props.side}
-        align="end"
-        sideOffset={props.sideOffset}
-        className="w-72 gap-3 p-4"
-      >
-        <ResourceUsagePanel usage={props.usage} />
-      </PopoverContent>
-    </Popover>
   )
 }
 
@@ -194,15 +163,21 @@ export function RailResourceUsage() {
   const { usage, trend } = useResourceUsage()
 
   return (
-    <ResourceUsagePopover
-      usage={usage}
-      side="right"
-      sideOffset={8}
-      className="w-12 flex-col gap-2.5 rounded-md py-2 text-2xs outline-none hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-white/5"
-    >
-      <RailReading kind="cpu" usage={usage} trend={trend} />
-      <RailReading kind="ram" usage={usage} trend={trend} />
-    </ResourceUsagePopover>
+    <div className="mr-2 flex h-7 shrink-0 items-center justify-end">
+      <Popover>
+        <PopoverTrigger
+          aria-label="Show Glass resource usage"
+          aria-description={describe(usage)}
+          className="flex h-5.5 items-center gap-4 rounded-md px-2 text-2xs whitespace-nowrap text-muted-foreground tabular-nums outline-none hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-black/5 dark:hover:bg-white/5 dark:aria-expanded:bg-white/5"
+        >
+          <RailReading kind="cpu" usage={usage} trend={trend} />
+          <RailReading kind="ram" usage={usage} trend={trend} />
+        </PopoverTrigger>
+        <PopoverContent side="top" align="end" sideOffset={8} className="w-72 gap-3 p-4">
+          <ResourceUsagePanel usage={usage} />
+        </PopoverContent>
+      </Popover>
+    </div>
   )
 }
 
