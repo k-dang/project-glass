@@ -64,19 +64,20 @@ export const threadSettling = Effect.fnUntraced(function* <Row extends PlacedThr
     return leads.length > 0 && (yield* putAwayNow)(threadId)
   })
 
-  const whileLeadGoes = <A, E, R>(leadId: string, effect: Effect.Effect<A, E, R>) =>
-    lock.exclusive(
-      leadId,
-      Effect.gen(function* () {
-        if (yield* isSettledLead(leadId))
-          return yield* new ThreadError({
+  const refuseFromSettledLead = (leadId: string) =>
+    isSettledLead(leadId).pipe(
+      Effect.filterOrFail(
+        (isSettled) => !isSettled,
+        () =>
+          new ThreadError({
             message:
-              "The user settled you, so you can't start or message your Threads until they write to you.",
-          })
-
-        return yield* effect
-      }),
+              "The user settled you, so you can't start or message Threads until they write to you.",
+          }),
+      ),
     )
+
+  const whileLeadGoes = <A, E, R>(leadId: string, effect: Effect.Effect<A, E, R>) =>
+    lock.exclusive(leadId, refuseFromSettledLead(leadId).pipe(Effect.andThen(effect)))
 
   const stopWork = Effect.fnUntraced(function* (row: PlacedThread) {
     const thread = threadOf(row)
@@ -199,5 +200,5 @@ export const threadSettling = Effect.fnUntraced(function* <Row extends PlacedThr
     ),
   )
 
-  return { isSettledLead, whileLeadGoes, settle, stopPutAwayWork }
+  return { isSettledLead, refuseFromSettledLead, whileLeadGoes, settle, stopPutAwayWork }
 })

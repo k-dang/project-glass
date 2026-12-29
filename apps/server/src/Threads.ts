@@ -1553,9 +1553,13 @@ export class Threads extends Context.Service<
 
         yield* refuseMessage(sender, target)
 
-        return yield* target.startedBy === sender.id && sender.lead !== null
-          ? settling.whileLeadGoes(sender.id, sendToGoing)
-          : sendToGoing
+        if (target.startedBy === sender.id && sender.lead !== null)
+          return yield* settling.whileLeadGoes(sender.id, sendToGoing)
+
+        // WARNING: Don't hold the sender's lock here. Two Leads that message each other would deadlock.
+        yield* settling.refuseFromSettledLead(sender.id)
+
+        return yield* sendToGoing
       })
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {

@@ -222,6 +222,20 @@ it.live("lets the Global chat's message bring back a Settled Lead, but no Outsid
   }),
 )
 
+it.live("lets a Settled Lead message no Thread, even one it didn't start", () =>
+  Effect.gen(function* () {
+    const { f, lead } = yield* servicesWithALead
+    const other = yield* f.create()
+    yield* f.threads.settle(lead.id, noneSettled)
+
+    const refused = yield* f.threads
+      .sendFrom({ threadId: lead.id }, other.id, { message: "Go on", images: [] })
+      .pipe(Effect.flip)
+
+    assert.include(String(refused), "The user settled you")
+  }),
+)
+
 it.live("leaves a Thread of the Lead that is already Settled as it was", () =>
   Effect.gen(function* () {
     const { f, lead, start, settledAt } = yield* servicesWithALead
