@@ -495,9 +495,11 @@ function CompactNotes(props: { readonly notes: string }) {
     const measure = () => {
       const bottom = preview.getBoundingClientRect().bottom
 
-      const clipped = Array.from(preview.children).findIndex(
-        (link) => link.getBoundingClientRect().bottom > bottom,
-      )
+      const clipped = Array.from(preview.children).findIndex((link) => {
+        const firstLine = link.getClientRects()[0]
+
+        return firstLine !== undefined && firstLine.bottom > bottom
+      })
 
       setVisible(clipped < 0 ? Infinity : clipped)
     }
@@ -513,7 +515,10 @@ function CompactNotes(props: { readonly notes: string }) {
 
   return (
     <div className="mt-1 flex flex-col gap-1 text-sm wrap-anywhere">
-      <p ref={paragraph} className="line-clamp-3 whitespace-pre-line text-muted-foreground">
+      <p
+        ref={paragraph}
+        className="line-clamp-3 overflow-clip whitespace-pre-line text-muted-foreground"
+      >
         {parts.map((part, index) =>
           part.kind === "text" ? (
             part.value

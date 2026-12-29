@@ -9,7 +9,7 @@ import {
   type ReviewDecision,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { DateTime, Effect, Match, Predicate } from "effect"
+import { DateTime, Effect, Match } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
   CircleCheck,
@@ -24,6 +24,7 @@ import {
   Sparkles,
   SquareCheck,
 } from "lucide-react"
+import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Backend, backendRuntime } from "./backend"
 import { Empty, LoadMore } from "./Lists"
@@ -80,11 +81,45 @@ interface Verb {
   readonly tone?: string
 }
 
-interface Described extends Verb {
-  readonly path?: string
-  readonly subject: string
-  readonly where?: string
-  readonly written?: string | undefined
+interface Described {
+  readonly icon: LucideIcon
+  readonly tone?: string | undefined
+  readonly content: ReactNode
+}
+
+function entry({
+  icon,
+  tone,
+  verb,
+  subject,
+  path,
+  where,
+  written,
+}: Verb & {
+  subject: string
+  path?: string
+  where?: string
+  written?: string | undefined
+}) {
+  return {
+    icon,
+    tone,
+    content: (
+      <>
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="shrink-0 font-medium">{verb}</span>
+          {path !== undefined && <span className="min-w-0 truncate font-mono text-xs">{path}</span>}
+          <span className="min-w-12 truncate text-muted-foreground">{subject}</span>
+          {where !== undefined && (
+            <span className="shrink-0 text-xs text-muted-foreground">{where}</span>
+          )}
+        </span>
+        {written !== undefined && (
+          <span className="line-clamp-2 whitespace-pre-line text-muted-foreground">{written}</span>
+        )}
+      </>
+    ),
+  }
 }
 
 const decisions: Record<ReviewDecision, Verb> = {
@@ -102,21 +137,23 @@ const onPullRequest = ({ ref, title }: ActivityPullRequest) => ({
 
 const describe = (activity: Activity): Described =>
   Match.valueTags(activity, {
-    PullRequestOpened: ({ pullRequest }) => ({
-      verb: "Opened",
-      icon: GitPullRequest,
-      ...onPullRequest(pullRequest),
-    }),
-    FileViewed: ({ pullRequest, path }) => ({
-      verb: "Viewed",
-      icon: Eye,
-      path,
-      ...onPullRequest(pullRequest),
-    }),
+    PullRequestOpened: ({ pullRequest }) =>
+      entry({
+        verb: "Opened",
+        icon: GitPullRequest,
+        ...onPullRequest(pullRequest),
+      }),
+    FileViewed: ({ pullRequest, path }) =>
+      entry({
+        verb: "Viewed",
+        icon: Eye,
+        path,
+        ...onPullRequest(pullRequest),
+      }),
     ReviewSubmitted: ({ pullRequest, decision, summary, drafts }) => {
       const described = decisions[decision]
 
-      return {
+      return entry({
         ...described,
         verb:
           drafts.length === 0
@@ -124,28 +161,54 @@ const describe = (activity: Activity): Described =>
             : `${described.verb} with ${plural(drafts.length, "Draft")}`,
         written: unlessBlank(summary),
         ...onPullRequest(pullRequest),
+      })
+    },
+    ReplySent: ({ pullRequest, body }) =>
+      entry({
+        verb: "Replied",
+        icon: Reply,
+        written: unlessBlank(body),
+        ...onPullRequest(pullRequest),
+      }),
+    ToDoAdded: ({ toDo }) => entry({ verb: "Added to-do", icon: CirclePlus, subject: toDo.title }),
+    ToDoDone: ({ toDo }) =>
+      entry({
+        verb: "Marked done",
+        icon: SquareCheck,
+        tone: "text-added",
+        subject: toDo.title,
+      }),
+    ThreadStarted: ({ name, repository, machine, message }) => {
+      const written = unlessBlank(readableText(message).trim())
+      const where = `${repositoryName(repository)} on ${placeNames[machine]}`
+      const verb = "Started Thread"
+
+      return {
+        icon: Sparkles,
+        content: (
+          <>
+            <span className="truncate font-medium" title={written}>
+              {written ?? verb}
+            </span>
+            <span className="flex min-w-0 items-baseline gap-1.5 text-xs text-muted-foreground">
+              {written !== undefined && (
+                <>
+                  <span className="shrink-0">{verb}</span>
+                  <span>·</span>
+                </>
+              )}
+              <span className="truncate" title={where}>
+                {where}
+              </span>
+              <span>·</span>
+              <span className="truncate font-mono" title={name}>
+                {name}
+              </span>
+            </span>
+          </>
+        ),
       }
     },
-    ReplySent: ({ pullRequest, body }) => ({
-      verb: "Replied",
-      icon: Reply,
-      written: unlessBlank(body),
-      ...onPullRequest(pullRequest),
-    }),
-    ToDoAdded: ({ toDo }) => ({ verb: "Added to-do", icon: CirclePlus, subject: toDo.title }),
-    ToDoDone: ({ toDo }) => ({
-      verb: "Marked done",
-      icon: SquareCheck,
-      tone: "text-added",
-      subject: toDo.title,
-    }),
-    ThreadStarted: ({ name, repository, machine, message }) => ({
-      verb: "Started Thread",
-      icon: Sparkles,
-      subject: name,
-      where: `${repositoryName(repository)} on ${placeNames[machine]}`,
-      written: unlessBlank(readableText(message).trim()),
-    }),
   })
 
 export function ActivityLogPage() {
@@ -254,63 +317,14 @@ function ActivityDays(props: { activities: ReadonlyArray<LoggedActivity> }) {
 function ActivityRow(props: { logged: LoggedActivity }) {
   const { activity, occurredAt } = props.logged
 
-  const {
-    verb,
-    icon: Icon,
-    tone = "text-muted-foreground",
-    path,
-    subject,
-    where,
-    written,
-  } = describe(activity)
+  const { icon: Icon, tone = "text-muted-foreground", content } = describe(activity)
 
   const at = DateTime.toDateUtc(occurredAt)
 
   return (
     <li className="flex items-start gap-2.5 px-2.5 py-2 text-sm">
       <Icon className={cn("mt-0.5 size-4 shrink-0", tone)} aria-hidden />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {Predicate.isTagged(activity, "ThreadStarted") ? (
-          <>
-            <span className="truncate font-medium" title={written}>
-              {written ?? verb}
-            </span>
-            <span className="flex min-w-0 items-baseline gap-1.5 text-xs text-muted-foreground">
-              {written !== undefined && (
-                <>
-                  <span className="shrink-0">{verb}</span>
-                  <span>·</span>
-                </>
-              )}
-              <span className="truncate" title={where}>
-                {where}
-              </span>
-              <span>·</span>
-              <span className="truncate font-mono" title={subject}>
-                {subject}
-              </span>
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="flex min-w-0 items-baseline gap-1.5">
-              <span className="shrink-0 font-medium">{verb}</span>
-              {path !== undefined && (
-                <span className="min-w-0 truncate font-mono text-xs">{path}</span>
-              )}
-              <span className="min-w-12 truncate text-muted-foreground">{subject}</span>
-              {where !== undefined && (
-                <span className="shrink-0 text-xs text-muted-foreground">{where}</span>
-              )}
-            </span>
-            {written !== undefined && (
-              <span className="line-clamp-2 whitespace-pre-line text-muted-foreground">
-                {written}
-              </span>
-            )}
-          </>
-        )}
-      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">{content}</span>
       <TooltipHint type="label" content={at.toLocaleString()}>
         <time
           dateTime={at.toISOString()}

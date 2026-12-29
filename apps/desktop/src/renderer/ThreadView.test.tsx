@@ -1886,6 +1886,15 @@ it("folds the Threads list for a narrow split without changing the preferred lay
   expect(panel.hidden).toBe(false)
   resize(720)
   await waitFor(() => expect(panel.hidden).toBe(true))
+  const composer = screen.getByRole("textbox", { name: "Message" })
+  await user.click(composer)
+  fireEvent.keyDown(composer, { key: "b", code: "KeyB", keyCode: 66, ctrlKey: true })
+  expect(document.activeElement).toBe(
+    within(panel).getByRole("button", { name: "Hide Threads panel" }),
+  )
+  await user.keyboard("{Escape}")
+  expect(panel.hidden).toBe(true)
+  expect(document.activeElement).toBe(composer)
   await user.click(screen.getByRole("button", { name: "Show Threads panel" }))
   expect(panel.hidden).toBe(false)
   await user.click(screen.getByRole("button", { name: "Hide Threads panel" }))
