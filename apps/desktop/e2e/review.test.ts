@@ -80,3 +80,47 @@ test("reopens a selected file and retries a failed expansion without losing the 
   await expect(changes.getByText("line 5", { exact: true })).toBeVisible()
   await expect(failure).toHaveCount(0)
 })
+
+test("shows the whole last file at the end of a unified and a split diff", async ({
+  github,
+  window,
+}) => {
+  const lines = Array.from({ length: 15 }, (_, index) => `line ${index + 1}`)
+  const [context, ...added] = lines
+  const paths = ["a.md", "b.md", "c.md"]
+  const files = (contents: string) => Object.fromEntries(paths.map((path) => [path, contents]))
+
+  const pr = github.seedPullRequest({
+    base: { sha: "b0", files: files(`${context}\n`) },
+    head: { sha: "h1", files: files(`${lines.join("\n")}\n`) },
+    changedFiles: paths.map((path) => ({
+      path,
+      status: "modified",
+      additions: added.length,
+      patch: `@@ -1 +1,${lines.length} @@\n ${context}\n${added.map((line) => `+${line}`).join("\n")}`,
+    })),
+  })
+
+  await openPullRequest(window, pr)
+  await window.getByRole("tab", { name: "Changes" }).click()
+  const changes = window.getByRole("tabpanel", { name: "Changes" })
+
+  const hiddenBelowTheEnd = async () => {
+    await changes.hover()
+    await window.mouse.wheel(0, 10_000)
+    const view = await changes.boundingBox()
+    const lastFile = await changes.locator("diffs-container").last().boundingBox()
+
+    if (view === null || lastFile === null) throw new Error("The diff isn't showing")
+
+    return Math.round(lastFile.y + lastFile.height - view.y - view.height)
+  }
+
+  await expect(changes.getByText("line 15", { exact: true })).toHaveCount(paths.length)
+  await expect(changes.getByText("line 1", { exact: true })).toHaveCount(paths.length)
+  await expect.poll(hiddenBelowTheEnd).toBe(0)
+
+  await changes.getByRole("button", { name: "Show split diffs" }).click()
+  await expect(changes.getByText("line 1", { exact: true })).toHaveCount(paths.length * 2)
+  await expect.poll(hiddenBelowTheEnd).toBe(0)
+})

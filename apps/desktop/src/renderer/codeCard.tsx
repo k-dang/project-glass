@@ -24,7 +24,7 @@ export const lineOptions = (
     ? { diffHeaderHeight: HEADER_HEIGHT, paddingBottom: WRAPPED_PADDING_BOTTOM }
     : { diffHeaderHeight: HEADER_HEIGHT },
   unsafeCSS: wrap
-    ? `[data-code] { scrollbar-width: none; } [data-diff] { padding-bottom: ${WRAPPED_PADDING_BOTTOM}px; }`
+    ? `[data-code] { scrollbar-width: none; } [data-code], [data-diff] { padding-bottom: ${WRAPPED_PADDING_BOTTOM}px; }`
     : diffScrollbarCSS,
 })
 
