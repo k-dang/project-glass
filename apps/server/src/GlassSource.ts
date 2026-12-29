@@ -163,13 +163,12 @@ export const GlassSource = Layer.effectDiscard(
         lastReported !== undefined &&
         DateTime.isGreaterThan(lastReported.occurredAt, lastFollowed)
 
-      const waitsOnBackgroundWork = backgrounded.has(turn.threadId) && !wroteReport
+      if (backgrounded.has(turn.threadId) && !wroteReport) return null
 
       const news =
-        !waitsOnBackgroundWork &&
-        (last === undefined ||
-          reportMoved ||
-          (yield* transcripts.messageTurnBetween(turn.threadId, last.endedAt, turn.endedAt)))
+        last === undefined ||
+        reportMoved ||
+        (yield* transcripts.messageTurnBetween(turn.threadId, last.endedAt, turn.endedAt))
 
       if (!news) {
         passedOver.set(turn.threadId, once)
@@ -320,6 +319,12 @@ export const GlassSource = Layer.effectDiscard(
                     [...ofThreads.keys()].map((threadId) => waiting.get(threadId)),
                   ),
                   Stream.changesWith((a, b) => a.every((one, index) => one === b[index])),
+                ),
+                transcripts.backgrounded.pipe(
+                  Stream.map((backgrounded) =>
+                    [...ofThreads.keys()].filter((threadId) => backgrounded.has(threadId)).join(),
+                  ),
+                  Stream.changes,
                 ),
                 threadPullRequests.watch().pipe(
                   Stream.map((listed) =>

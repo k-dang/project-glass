@@ -222,6 +222,17 @@ const recordedFinishes = Effect.fnUntraced(function* (f: Fixture) {
 const endedAt = (turns: ReadonlyArray<Turn>, at: ReadonlyArray<number>) =>
   at.map((index) => DateTime.formatIso(turns[index]!.ended!.at))
 
+const anotherFinishes = Effect.fnUntraced(function* (
+  f: Effect.Success<ReturnType<typeof startedThreadWithPullRequest>>,
+) {
+  yield* f.send(f.starter.id, createThread("Finish after it"))
+  yield* f.transcript(f.starter.id, (turns) => turns.length > 1 && settled(turns.length)(turns))
+  const other = (yield* f.threads).find(({ id }) => id !== f.thread.id && id !== f.starter.id)
+  assert.isDefined(other)
+
+  return endedAt(yield* f.transcript(other.id, settled(1)), [0])
+})
+
 it.live(
   "passes over a started Thread's finish that only an Update woke and that left its report as it was",
   () =>
@@ -349,11 +360,7 @@ it.live(
       yield* f.send(f.thread.id, "start a background task")
       yield* f.transcript(f.thread.id, settled(2))
 
-      yield* f.send(f.starter.id, createThread("Finish after it"))
-      yield* f.transcript(f.starter.id, (turns) => turns.length > 1 && settled(turns.length)(turns))
-      const other = (yield* f.threads).find(({ id }) => id !== f.thread.id && id !== f.starter.id)
-      assert.isDefined(other)
-      const otherFinish = endedAt(yield* f.transcript(other.id, settled(1)), [0])
+      const otherFinish = yield* anotherFinishes(f)
       yield* recorded(2)
 
       yield* callsFrom(
@@ -365,6 +372,45 @@ it.live(
 
       assert.sameMembers(yield* finishes, [...endedAt(turns, [0, 2]), ...otherFinish])
     }),
+)
+
+it.live("tells a started Thread's finish once the background work it waited on is stopped", () =>
+  Effect.gen(function* () {
+    const f = yield* startedThreadWithPullRequest()
+    const { finishes, recorded } = yield* recordedFinishes(f)
+
+    yield* recorded(1)
+    yield* f.send(f.thread.id, "start a background task")
+    const turns = yield* f.transcript(f.thread.id, settled(2))
+    const otherFinish = yield* anotherFinishes(f)
+    yield* recorded(2)
+
+    yield* f.client.StopBackgroundTask({ threadId: f.thread.id, taskId: "background-1" })
+    yield* recorded(3)
+
+    assert.sameMembers(yield* finishes, [...endedAt(turns, [0, 1]), ...otherFinish])
+  }),
+)
+
+it.live("tells only the finish of the Turn that a started Thread's background work woke", () =>
+  Effect.gen(function* () {
+    const f = yield* startedThreadWithPullRequest()
+    const { finishes, recorded } = yield* recordedFinishes(f)
+
+    yield* recorded(1)
+    yield* f.send(f.thread.id, "start a background task\nthen-hold:woken")
+    yield* f.transcript(f.thread.id, (turns) => turns.length === 3 && holding(turns))
+    yield* f.client.StopBackgroundTask({ threadId: f.thread.id, taskId: "background-1" })
+
+    const otherFinish = yield* anotherFinishes(f)
+    yield* recorded(2)
+
+    yield* f.release("woken")
+    const turns = yield* f.transcript(f.thread.id, settled(3))
+    yield* recorded(3)
+
+    assert.sameMembers(yield* finishes, [...endedAt(turns, [0, 2]), ...otherFinish])
+  }),
 )
 
 it.live(
