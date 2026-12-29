@@ -459,6 +459,7 @@ export class Transcripts extends Context.Service<
     readonly backgroundedNow: Effect.Effect<ReadonlySet<string>>
     readonly backgroundTasks: (threadId: string) => Effect.Effect<ReadonlyArray<BackgroundTask>>
     readonly markSeen: (threadId: string, endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
+    readonly markUnseen: (threadId: string) => Effect.Effect<void, ThreadError>
     readonly setStatus: (threadId: string, status: string | null) => Effect.Effect<void>
     readonly turnOver: (threadId: string, turnId: string) => Effect.Effect<void, ThreadError>
     readonly setup: (
@@ -1038,6 +1039,13 @@ export class Transcripts extends Context.Service<
           ),
         ),
       )
+
+      const changeSeen = <A, E>(threadId: string, write: Effect.Effect<A, E>) =>
+        threadLock.step(threadId, {
+          check: Effect.void,
+          save: () => write.pipe(writing, Effect.andThen(unseenEnds(threadId))),
+          apply: (_, [end]) => setUnseen(threadId, end?.ended),
+        })
 
       const undeliveredTo = idsIn(sql`
         SELECT DISTINCT t.thread_id AS id FROM thread_turn t
@@ -1845,26 +1853,28 @@ export class Transcripts extends Context.Service<
           const at = DateTime.formatIso(endedAt)
 
           return stored("mark a Turn seen")(
-            threadLock.step(threadId, {
-              check: Effect.void,
-              save: () =>
-                Effect.all(
-                  [
-                    sql`
-                      UPDATE thread SET turn_seen_at = ${at}
-                      WHERE id = ${threadId} AND (turn_seen_at IS NULL OR turn_seen_at < ${at})
-                    `,
-                    sql`
-                      UPDATE global_chat_session SET turn_seen_at = ${at}
-                      WHERE id = ${threadId} AND (turn_seen_at IS NULL OR turn_seen_at < ${at})
-                    `,
-                  ],
-                  { concurrency: 1, discard: true },
-                ).pipe(writing, Effect.andThen(unseenEnds(threadId))),
-              apply: (_, [end]) => setUnseen(threadId, end?.ended),
-            }),
+            changeSeen(
+              threadId,
+              Effect.all(
+                [
+                  sql`
+                    UPDATE thread SET turn_seen_at = ${at}
+                    WHERE id = ${threadId} AND (turn_seen_at IS NULL OR turn_seen_at < ${at})
+                  `,
+                  sql`
+                    UPDATE global_chat_session SET turn_seen_at = ${at}
+                    WHERE id = ${threadId} AND (turn_seen_at IS NULL OR turn_seen_at < ${at})
+                  `,
+                ],
+                { concurrency: 1, discard: true },
+              ),
+            ),
           )
         },
+        markUnseen: (threadId) =>
+          stored("mark a Turn unseen")(
+            changeSeen(threadId, sql`UPDATE thread SET turn_seen_at = NULL WHERE id = ${threadId}`),
+          ),
         setStatus,
         setup: (threadId) => stored("read a worktree's setup")(savedSetup(threadId)),
         showSetup: (threadId, running) =>

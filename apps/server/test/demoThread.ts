@@ -27,7 +27,7 @@ import {
   threadLists,
   listValues,
 } from "@glass/contracts"
-import { Data, DateTime, Effect, Predicate, Schema, type Scope, Stream } from "effect"
+import { Data, DateTime, Effect, Predicate, Schema, type Scope, Stream, Struct } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
@@ -395,7 +395,11 @@ const docsBrief =
 
 const DOCS_PLAN_ISSUE = 3
 
-const checkDocsInCi = "Check docs in CI"
+const whenDocBreaks = "What happens when a command in the docs breaks?"
+
+const failThePr = "Fail the PR"
+
+const warnOnPr = "Warn on the PR"
 
 const reviewDocsMonthly = "Review docs monthly"
 
@@ -412,23 +416,55 @@ const docsPlan: IssuePlan = {
       caption: "What happens when a PR breaks a doc",
     },
   ],
-  options: [
+  questions: [
     {
-      label: reviewDocsMonthly,
-      why: "Nothing to build, but a broken command can stay for weeks.",
-      tradeoffs: [
-        { quality: "Catches breaks early", score: 2 },
-        { quality: "Little to maintain", score: 4 },
+      ask: whenDocBreaks,
+      lean: "I'd fail the PR, because a warning is easy to skip.",
+      options: [
+        {
+          label: warnOnPr,
+          tradeoffs: [
+            { quality: "Catches breaks early", level: "Medium", because: "if someone reads it" },
+            {
+              quality: "Stays out of your way",
+              level: "Medium",
+              because: "one more comment to read",
+            },
+          ],
+        },
+        {
+          label: reviewDocsMonthly,
+          current: true,
+          tradeoffs: [
+            { quality: "Catches breaks early", level: "Low", because: "can take weeks" },
+            { quality: "Stays out of your way", level: "High", because: "nothing runs on PRs" },
+          ],
+        },
+        {
+          label: failThePr,
+          recommended: true,
+          tradeoffs: [
+            { quality: "Catches breaks early", level: "High", because: "before it merges" },
+            {
+              quality: "Stays out of your way",
+              level: "Low",
+              because: "a broken doc stops your merge",
+            },
+          ],
+        },
       ],
     },
     {
-      label: checkDocsInCi,
-      why: "Catches a broken command before it merges, for about a minute more of CI.",
-      recommended: true,
-      tradeoffs: [
-        { quality: "Catches breaks early", score: 5 },
-        { quality: "Little to maintain", score: 3 },
-      ],
+      ask: "Which docs should it check?",
+      lean: "I'd start with setup, where the breaks have been.",
+      skippable: true,
+      options: [{ label: "Setup only", recommended: true }, { label: "All of docs/" }],
+    },
+    {
+      ask: "What about commands that need a login?",
+      lean: "I'd skip them and list them in the PR.",
+      skippable: true,
+      options: [{ label: "Skip and list", recommended: true }, { label: "Use a test login" }],
     },
   ],
   details: [
@@ -439,10 +475,6 @@ const docsPlan: IssuePlan = {
         "2. Call it from the CI workflow.",
         "3. Fix the commands that already fail.",
       ),
-    },
-    {
-      title: "Still open",
-      markdown: "Commands that need a login are skipped. I'd list them in the PR.",
     },
   ],
 }
@@ -462,10 +494,17 @@ const revisedDocsPlan: IssuePlan = {
       caption: "A broken doc no longer blocks the PR",
     },
   ],
-  options: docsPlan.options.map((option) =>
-    option.recommended
-      ? { ...option, why: "Names a broken command on the PR, but someone still has to fix it." }
-      : option,
+  questions: docsPlan.questions.map((question) =>
+    question.ask === whenDocBreaks
+      ? {
+          ...question,
+          lean: "I'd warn, since you don't want a doc to hold up a merge.",
+          options: question.options.map((option) => ({
+            ...Struct.omit(option, ["recommended"]),
+            ...(option.label === warnOnPr && { recommended: true as const }),
+          })),
+        }
+      : question,
   ),
 }
 
@@ -1270,7 +1309,7 @@ class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: s
 class DemoTurnFailed extends Data.TaggedError("DemoTurnFailed")<{ message: string }> {}
 
 const pickDocsPlan = (label: string, message: string): ScriptedTurn => [
-  `For Issue ${DOCS_PLAN_ISSUE}, go with ${label}.`,
+  `For Issue ${DOCS_PLAN_ISSUE}:\n- ${whenDocBreaks} ${label}\n`,
   [
     {
       tools: [
@@ -1316,23 +1355,26 @@ export const scriptDocsChoices = (showcase: DemoShowcase) => {
             },
           ),
         ),
-        pickDocsPlan(checkDocsInCi, "Add a CI check that runs the commands in docs/."),
-        pickDocsPlan(reviewDocsMonthly, "Write a monthly checklist for reviewing docs/."),
       ],
       startingWith: [
-        `For Issue ${DOCS_PLAN_ISSUE}: `,
+        pickDocsPlan(failThePr, "Add a CI check that fails when a command in docs/ breaks."),
+        pickDocsPlan(warnOnPr, "Add a CI check that comments when a command in docs/ breaks."),
+        pickDocsPlan(reviewDocsMonthly, "Write a monthly checklist for reviewing docs/."),
         [
-          {
-            tools: [
-              glassTool("say_where_issue_stands", {
-                number: DOCS_PLAN_ISSUE,
-                standing: planDocs(revisedDocsPlan),
-              }),
-            ],
-          },
-          {
-            text: "I revised the plan so a broken doc warns instead of blocking. See the card above.",
-          },
+          `For Issue ${DOCS_PLAN_ISSUE}:`,
+          [
+            {
+              tools: [
+                glassTool("say_where_issue_stands", {
+                  number: DOCS_PLAN_ISSUE,
+                  standing: planDocs(revisedDocsPlan),
+                }),
+              ],
+            },
+            {
+              text: "I revised the plan so a broken doc warns instead of blocking. See the card above.",
+            },
+          ],
         ],
       ],
     }),

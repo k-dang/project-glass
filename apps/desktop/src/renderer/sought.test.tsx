@@ -5,7 +5,7 @@ import { cleanup, render, waitFor } from "@testing-library/react"
 import { DateTime } from "effect"
 import { AtomRegistry } from "effect/reactivity"
 import { afterEach, expect, it, vi } from "vite-plus/test"
-import { soughtQuoteAtom } from "./quoteSource"
+import { Sought, soughtAtom } from "./sought"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { Transcript } from "./Transcript"
 
@@ -58,7 +58,7 @@ it("loads a quote's Turn again when the live transcript drops it just after the 
     comment: "",
   }
 
-  registry.set(soughtQuoteAtom("agent-1"), quote)
+  registry.set(soughtAtom("agent-1"), Sought.Quote({ quote }))
 
   const [first, second] = [turn("turn-1", "Retries wait 2 s."), turn("turn-2", "Done.")]
   const { rerender } = render(transcript([first, second], 0))
@@ -68,6 +68,6 @@ it("loads a quote's Turn again when the live transcript drops it just after the 
   rerender(transcript([second], 1))
   await waitFor(() => expect(onShowEarlier).toHaveBeenCalledWith("turn-2"))
 
-  registry.set(soughtQuoteAtom("agent-1"), { ...quote })
+  registry.set(soughtAtom("agent-1"), Sought.Quote({ quote }))
   await waitFor(() => expect(onShowEarlier).toHaveBeenCalledTimes(2))
 })

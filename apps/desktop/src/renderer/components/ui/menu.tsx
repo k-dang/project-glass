@@ -3,6 +3,7 @@ import {
   MenuContextTrigger,
   MenuContent as Content,
   MenuItem as Item,
+  MenuSeparator as Separator,
   MenuTrigger,
 } from "@ui-sdk/react/menu"
 import { cn } from "cn"
@@ -32,4 +33,13 @@ function MenuItem({ className, ...props }: Styled<typeof Item>) {
   )
 }
 
-export { Menu, MenuContent, MenuContextTrigger, MenuItem, MenuTrigger }
+function MenuSeparator({ className, ...props }: Styled<typeof Separator>) {
+  return (
+    <Separator
+      className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}
+      {...props}
+    />
+  )
+}
+
+export { Menu, MenuContent, MenuContextTrigger, MenuItem, MenuSeparator, MenuTrigger }

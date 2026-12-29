@@ -29,9 +29,11 @@ import {
 import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { issueName, type LeadThread, leadRow, ThreadLines } from "./Leads"
+import { planAsked } from "./planAnswer"
 import { usePreloadOnHover } from "./preloadPullRequest"
 import { IssueSteps, ResultRow, useResultsToLookAt } from "./Results"
 import { usePullRequestLabel } from "./pullRequestLabel"
+import { Sought, soughtAtom } from "./sought"
 import {
   finishedLook,
   isBusy,
@@ -142,8 +144,11 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(lead.id))
   const [picked, pick] = useAtom(pickedRequestAtom(lead.id))
   const setMinimised = useAtomSet(minimisedAtom(lead.id))
+  const seek = useAtomSet(soughtAtom(lead.id))
 
   if (asks.length === 0) return null
+
+  const openDock = () => setMinimised(false)
 
   const rows = [
     ...requests.map(({ key, thread, part }) => ({
@@ -151,18 +156,23 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
       look: { ...waitingLook, label: requestNames[part._tag] },
       title: thread.name,
       about: props.titleOf(thread.issue),
+      show: openDock,
     })),
     ...issues.map(({ key, issue }) => ({
       key,
       look: issueLook(issue.reason),
       title: issue.title,
       about: `Issue ${issue.number}`,
+      show:
+        planAsked(issue.reason) === null
+          ? openDock
+          : () => seek(Sought.Plan({ issue: issue.number })),
     })),
   ]
 
   return (
     <Group label="Needs you" count={asks.length}>
-      {rows.map(({ key, look, title, about }) => (
+      {rows.map(({ key, look, title, about, show }) => (
         <li key={key}>
           <Button
             variant="bare"
@@ -170,7 +180,7 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
             className={cn(leadRow, "items-start aria-current:bg-accent")}
             onClick={() => {
               pick(key)
-              setMinimised(false)
+              show()
             }}
           >
             <StandingIcon look={look} className="mt-0.5" />
@@ -509,6 +519,7 @@ function Retire(props: { thread: Thread }) {
       <Button
         variant="bare"
         className={cn(leadRow, "mt-auto text-muted-foreground hover:text-foreground")}
+        title="Removes this Lead and its transcript"
         onClick={() => setConfirming(true)}
       >
         <Archive aria-hidden className="size-3.5 shrink-0" />

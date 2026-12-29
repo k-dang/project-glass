@@ -119,45 +119,42 @@ export function ThreadSubscriptions(props: {
   if (shown.length === 0) return null
 
   return (
-    <>
-      <div className="-mx-1 my-1 border-t" />
-      <ul aria-label="Subscriptions">
-        {shown.map(({ subscription, label, detail, fullName, icon: Icon }) => (
-          <li
-            key={subscription.id}
+    <ul aria-label="Subscriptions">
+      {shown.map(({ subscription, label, detail, fullName, icon: Icon }) => (
+        <li
+          key={subscription.id}
+          className={cn(
+            "flex gap-2.5 px-2 text-xs",
+            detail === undefined ? "h-8 items-center" : "items-start py-1",
+          )}
+        >
+          <Icon
+            aria-hidden
             className={cn(
-              "flex gap-2 px-2 text-xs",
-              detail === undefined ? "h-7 items-center" : "items-start py-1",
+              "size-3.5 shrink-0 text-muted-foreground",
+              detail !== undefined && "mt-0.5",
             )}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="truncate">{label}</div>
+            {detail !== undefined && <div className="text-muted-foreground">{detail}</div>}
+          </div>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`End ${fullName}`}
+            onClick={() =>
+              void endSubscription(
+                registry,
+                { subscriber: props.threadId, subscriptionId: subscription.id },
+                fullName,
+              )
+            }
           >
-            <Icon
-              aria-hidden
-              className={cn(
-                "size-3.5 shrink-0 text-muted-foreground",
-                detail !== undefined && "mt-0.5",
-              )}
-            />
-            <div className="min-w-0 flex-1">
-              <div className="truncate">{label}</div>
-              {detail !== undefined && <div className="text-muted-foreground">{detail}</div>}
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`End ${fullName}`}
-              onClick={() =>
-                void endSubscription(
-                  registry,
-                  { subscriber: props.threadId, subscriptionId: subscription.id },
-                  fullName,
-                )
-              }
-            >
-              <X aria-hidden />
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </>
+            <X aria-hidden />
+          </Button>
+        </li>
+      ))}
+    </ul>
   )
 }

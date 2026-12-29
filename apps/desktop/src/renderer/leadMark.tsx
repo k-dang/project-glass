@@ -9,6 +9,7 @@ import {
   Leaf,
   type LucideIcon,
   Mountain,
+  Pencil,
   Rocket,
 } from "lucide-react"
 import { useState } from "react"
@@ -62,11 +63,20 @@ export function MarkPicker(props: {
           <Button
             variant="bare"
             aria-label={props.label}
-            className="shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group/mark relative shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         }
       >
         <Mark mark={props.mark} className={props.className} />
+        <span
+          aria-hidden
+          className={cn(
+            "absolute inset-0 flex items-center justify-center rounded-md bg-linear-to-b from-black/35 to-black/35 text-white opacity-0 transition-opacity duration-150 ease-out group-hover/mark:opacity-100 group-focus-visible/mark:opacity-100 group-data-open/mark:opacity-100 motion-reduce:transition-none",
+            leadMarks[props.mark].tone,
+          )}
+        >
+          <Pencil className="size-3/5" />
+        </span>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-2">
         <ToggleGroup<LeadMark>

@@ -303,6 +303,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchInbox: tracingValues(() => inbox.watch()),
       WatchNeedsYou: tracingValues(() => needsYou.watch()),
       MarkTurnSeen: ({ threadId, endedAt }) => threads.markTurnSeen(threadId, endedAt),
+      MarkTurnUnseen: ({ threadId }) => threads.markTurnUnseen(threadId),
       GetInputAttachments: ({ id }) => agentInputs.attachments(id),
       AnswerAgentInput: ({ id, answer }) => agentInputs.answer(id, answer),
       GetCheckInChanges: ({ checkInId }) => checkIns.changes(checkInId),
