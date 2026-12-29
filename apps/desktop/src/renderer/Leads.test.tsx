@@ -558,8 +558,6 @@ it("changes a Lead's mark and color, and retires it", async () => {
 
   await user.click(screen.getByRole("button", { name: "Change Desktop's mark" }))
   await user.click(await screen.findByRole("button", { name: "Anchor" }))
-  await screen.findByRole("button", { name: "Anchor", pressed: true })
-  await screen.findByRole("button", { name: "Violet", pressed: true })
   await user.click(screen.getByRole("button", { name: "Rose" }))
   await screen.findByRole("button", { name: "Rose", pressed: true })
   await screen.findByRole("button", { name: "Anchor", pressed: true })

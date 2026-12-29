@@ -38,6 +38,7 @@ import {
   type ThreadRepository,
   type InvalidLocalCheckout,
   type Lead,
+  type LeadChange,
   MANDATE_NOTE,
   RULES_NOTE,
   type MessageDelivery,
@@ -443,7 +444,7 @@ export class Threads extends Context.Service<
     readonly renameGroup: (group: ThreadGroup) => Effect.Effect<void, ThreadError>
     readonly changeLead: (
       threadId: string,
-      lead: Lead,
+      change: LeadChange,
     ) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
     readonly createForReview: (input: NewReviewThread) => Effect.Effect<Thread, ThreadError>
     readonly reviewThreads: Effect.Effect<
@@ -1267,12 +1268,12 @@ export class Threads extends Context.Service<
         })
 
         const naming =
-          checkout === null && lead !== null
+          checkout === null && name !== null
             ? Named.make({})
             : Naming.make({
                 placeholder: thread.branch,
                 request: about,
-                nameChosen: lead !== null,
+                nameChosen: name !== null,
               })
 
         const created = yield* insert(
@@ -1824,12 +1825,20 @@ export class Threads extends Context.Service<
         (found) => Effect.option(found),
       )
 
-      const changeLead = Effect.fn("Threads.changeLead")(function* (threadId: string, lead: Lead) {
+      const changeLead = Effect.fn("Threads.changeLead")(function* (
+        threadId: string,
+        change: LeadChange,
+      ) {
         const saved = yield* threadRowsLock.step({
-          check: findLead(threadId).pipe(Effect.map((found) => threadWith(found, { lead }))),
+          check: findLead(threadId).pipe(
+            Effect.map((found) =>
+              threadWith(found, { lead: found.lead && { ...found.lead, ...change } }),
+            ),
+          ),
           save: (next) =>
             sql`
-              UPDATE lead SET mark = ${lead.mark}, color = ${lead.color}
+              UPDATE lead SET mark = coalesce(${change.mark ?? null}, mark),
+                color = coalesce(${change.color ?? null}, color)
               WHERE thread_id = ${next.id}
             `.pipe(stored("save a Lead")),
           apply: (next) => replace(next).pipe(Effect.as(next)),

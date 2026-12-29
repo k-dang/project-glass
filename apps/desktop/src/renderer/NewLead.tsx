@@ -139,7 +139,7 @@ function Fields(props: {
           <MarkPicker
             lead={look}
             label="Choose a mark"
-            onChange={setChosenLook}
+            onChange={(change) => setChosenLook({ ...look, ...change })}
             className="size-9 [&>svg]:size-5"
           />
           <Input

@@ -197,6 +197,13 @@ export const Lead = Schema.Struct({ mark: LeadMark, color: LeadColor })
 
 export type Lead = typeof Lead.Type
 
+export const LeadChange = Schema.Struct({
+  mark: Schema.optionalKey(LeadMark),
+  color: Schema.optionalKey(LeadColor),
+})
+
+export type LeadChange = typeof LeadChange.Type
+
 export const ThreadCheckout = Schema.Struct({
   repository: GitRepository,
   baseBranch: Schema.String,

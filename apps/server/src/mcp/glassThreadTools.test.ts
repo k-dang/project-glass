@@ -612,7 +612,8 @@ describe("A Lead", () => {
       yield* f.send(lead.id, "Say hello")
       yield* f.transcript(lead.id, settled(1))
 
-      yield* f.client.ChangeLead({ threadId: lead.id, lead: { mark: "anchor", color: "rose" } })
+      yield* f.client.ChangeLead({ threadId: lead.id, change: { mark: "anchor" } })
+      yield* f.client.ChangeLead({ threadId: lead.id, change: { color: "rose" } })
       yield* f.client.WriteNote({
         threadId: lead.id,
         name: "Mandate",

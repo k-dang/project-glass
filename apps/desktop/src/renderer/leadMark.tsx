@@ -1,4 +1,4 @@
-import { type Lead, LeadColor, LeadMark } from "@glass/contracts"
+import { type Lead, type LeadChange, LeadColor, LeadMark } from "@glass/contracts"
 import { cn } from "cn"
 import {
   Anchor,
@@ -59,7 +59,7 @@ export function Mark(props: { lead: Lead; className?: string | undefined }) {
 export function MarkPicker(props: {
   lead: Lead
   label: string
-  onChange: (lead: Lead) => void
+  onChange: (change: LeadChange) => void
   className?: string
 }) {
   const { lead, onChange } = props
@@ -92,7 +92,7 @@ export function MarkPicker(props: {
           variant="bare"
           value={[lead.mark]}
           onValueChange={([mark]) => {
-            if (mark !== undefined) onChange({ ...lead, mark })
+            if (mark !== undefined) onChange({ mark })
           }}
           className="grid grid-cols-4 gap-1"
         >
@@ -113,7 +113,7 @@ export function MarkPicker(props: {
           variant="bare"
           value={[lead.color]}
           onValueChange={([color]) => {
-            if (color !== undefined) onChange({ ...lead, color })
+            if (color !== undefined) onChange({ color })
           }}
           className="grid grid-cols-4 gap-1"
         >

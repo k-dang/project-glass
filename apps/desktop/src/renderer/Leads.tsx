@@ -29,7 +29,7 @@ export function LeadTitle(props: { thread: LeadThread }) {
       <MarkPicker
         lead={lead}
         label={`Change ${thread.name}'s mark`}
-        onChange={(next) => void changeLead(registry, thread, next)}
+        onChange={(change) => void changeLead(registry, thread, change)}
       />
       <span className="truncate font-medium">{thread.name}</span>
       <span className="flex min-w-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">
