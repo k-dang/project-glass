@@ -51,6 +51,8 @@ import {
 import { createPortal, flushSync } from "react-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { TooltipHint } from "@/components/ui/tooltip"
+import { shortcutLabel } from "./shortcutLabel"
 import {
   failedRemovalsAtom,
   foldedLeadsAtom,
@@ -255,29 +257,35 @@ function ThreadsPanelToggle({ open: panelOpen, onClick }: { open: boolean; onCli
   const PanelIcon = panelOpen ? PanelLeftClose : PanelLeftOpen
 
   return (
-    <Button
-      id={panelToggleId}
-      variant="ghost"
-      size="icon-sm"
-      aria-label={panelLabel}
-      aria-expanded={panelOpen}
-      aria-controls={panelId}
-      onClick={onClick}
-    >
-      <PanelIcon aria-hidden />
-    </Button>
+    <TooltipHint content={panelLabel} shortcut={shortcutLabel("B")} side="bottom">
+      <Button
+        id={panelToggleId}
+        variant="ghost"
+        size="icon-sm"
+        aria-label={panelLabel}
+        aria-keyshortcuts="Meta+B Control+B"
+        aria-expanded={panelOpen}
+        aria-controls={panelId}
+        onClick={onClick}
+      >
+        <PanelIcon aria-hidden />
+      </Button>
+    </TooltipHint>
   )
 }
 
 function NewThreadLink() {
   return (
-    <Link
-      to="/threads/new"
-      aria-label="New Thread"
-      className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-    >
-      <SquarePen aria-hidden />
-    </Link>
+    <TooltipHint content="New Thread" shortcut={shortcutLabel("N")} side="bottom">
+      <Link
+        to="/threads/new"
+        aria-label="New Thread"
+        aria-keyshortcuts="Meta+N Control+N"
+        className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+      >
+        <SquarePen aria-hidden />
+      </Link>
+    </TooltipHint>
   )
 }
 

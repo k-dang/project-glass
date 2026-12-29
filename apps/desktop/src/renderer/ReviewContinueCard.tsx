@@ -18,7 +18,7 @@ const positionLabel = (position: ReviewPosition) => {
 function ReviewInvitation(props: { title: string }) {
   return (
     <ContinueInvitation
-      link={{ to: "/reviews", search: defaultListSearch }}
+      link={{ to: "/reviews", search: { ...defaultListSearch, list: "needs-review" } }}
       icon={GitPullRequest}
       title={props.title}
       hint="Open a pull request and Glass will remember your place."

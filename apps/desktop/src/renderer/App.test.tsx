@@ -84,6 +84,20 @@ const followed = () =>
 
 type Follow = HeldCall<"FollowRepository">
 
+it("opens Keyboard shortcuts from the rail's Command menu and returns focus on Escape", async () => {
+  const { user } = mount()
+  const opener = await screen.findByRole("button", { name: "Command menu" })
+  await user.click(opener)
+  const search = await screen.findByRole("combobox", { name: "Search actions, or paste a PR" })
+  await user.type(search, "shortcuts")
+  await user.click(await screen.findByRole("option", { name: /Keyboard shortcuts/ }))
+
+  const shortcuts = await screen.findByRole("textbox", { name: "Search keyboard shortcuts" })
+  await waitFor(() => expect(document.activeElement).toBe(shortcuts))
+  await user.keyboard("{Escape}")
+  await waitFor(() => expect(document.activeElement).toBe(opener))
+})
+
 it("turns Tours for the Queue on from Settings, and back off if saving fails", async () => {
   const saves: Array<HeldCall<"SetQueueWork">> = []
   const { user } = mount({ handlers: { SetQueueWork: hold(saves) } })

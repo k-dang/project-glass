@@ -7,6 +7,7 @@ import {
 } from "@ui-sdk/react/tooltip"
 import { cn } from "cn"
 import { type ReactElement, type ReactNode, useState } from "react"
+import { Kbd } from "./kbd"
 import type { Styled } from "./styled"
 
 type ContentProps = Styled<typeof TooltipContentPrimitive, "children"> & {
@@ -17,11 +18,13 @@ type ContentProps = Styled<typeof TooltipContentPrimitive, "children"> & {
 function TooltipHint({
   children,
   content,
+  shortcut,
   side = "top",
   type,
 }: {
   children: ReactElement<object>
   content: ReactNode
+  shortcut?: string
   side?: ContentProps["side"]
   type?: TooltipProps["type"]
 }) {
@@ -42,7 +45,10 @@ function TooltipHint({
           if (event.nativeEvent.relatedTarget === null) setOpen(false)
         }}
       />
-      <TooltipContent side={side}>{content}</TooltipContent>
+      <TooltipContent side={side}>
+        {content}
+        {shortcut && <Kbd aria-hidden>{shortcut}</Kbd>}
+      </TooltipContent>
     </Tooltip>
   )
 }

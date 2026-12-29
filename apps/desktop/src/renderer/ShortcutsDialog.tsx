@@ -4,6 +4,7 @@ import {
   Bot,
   Copy,
   FileDiff,
+  Keyboard,
   type LucideIcon,
   Route,
   Search,
@@ -21,7 +22,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import { refusedHeldEscape } from "./refusedHeldEscape"
-import { useShortcuts } from "./useShortcuts"
+import { useActions } from "./actions"
 
 interface ShortcutGroup {
   readonly title: string
@@ -63,6 +64,9 @@ const groups: ReadonlyArray<ShortcutGroup> = [
     shortcuts: [
       { label: "Show or hide the Threads panel", keys: ["Mod", "B"] },
       { label: "Show or hide the side panel", keys: ["Mod", "D"] },
+      { label: "Send a message, or queue it while the agent works", keys: ["Enter"] },
+      { label: "Steer a working agent without Feedback notes", keys: ["Mod", "Enter"] },
+      { label: "Start a new line in a message", keys: ["Shift", "Enter"] },
       { label: "Cite the selected text of a reply", keys: ["Mod", "Shift", "C"] },
       { label: "Delete the previous word in a message", keys: ["Ctrl", "W"] },
       { label: "Stash the message, or restore one when empty", keys: ["Mod", "S"] },
@@ -118,13 +122,18 @@ export function ShortcutsDialog() {
   const search = useRef<HTMLInputElement>(null)
   const modifier = navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl"
   const term = query.trim().toLowerCase()
+  const combination = term.replace(/[+\s]/g, "")
 
   const matches = groups.flatMap((group) => {
-    const shortcuts = group.shortcuts.filter((shortcut) =>
-      `${group.title} ${shortcut.label} ${shortcut.keys.join(" ").replace("Mod", "Ctrl Control Cmd Command ⌘")}`
-        .toLowerCase()
-        .includes(term),
-    )
+    const shortcuts = group.shortcuts.filter((shortcut) => {
+      if (`${group.title} ${shortcut.label}`.toLowerCase().includes(term)) return true
+
+      const keys = shortcut.keys.join("").toLowerCase()
+
+      return ["ctrl", "control", "cmd", "command", "⌘"].some((mod) =>
+        keys.replace("mod", mod).includes(combination),
+      )
+    })
 
     return shortcuts.length === 0 ? [] : [{ ...group, shortcuts }]
   })
@@ -137,7 +146,16 @@ export function ShortcutsDialog() {
     return key === "Escape" ? "Esc" : key
   }
 
-  useShortcuts([{ key: "?", shift: "any", run: () => void shortcutsDialog.open() }])
+  useActions([
+    {
+      id: "keyboard-shortcuts",
+      title: "Keyboard shortcuts",
+      group: "Glass",
+      icon: Keyboard,
+      shortcut: { key: "?", shift: "any" },
+      run: () => void shortcutsDialog.open(),
+    },
+  ])
 
   return (
     <Dialog
@@ -150,7 +168,7 @@ export function ShortcutsDialog() {
         instant
         initialFocus={() => search.current}
         showCloseButton={false}
-        className="flex max-h-[min(48rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+        className="top-[max(1rem,calc(50dvh-24rem))] flex max-h-[min(48rem,calc(100dvh-2rem))] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
       >
         <header className="flex items-start justify-between gap-4 px-5 pt-5 pb-4">
           <DialogTitle className="text-sm">Keyboard shortcuts</DialogTitle>
@@ -199,9 +217,9 @@ export function ShortcutsDialog() {
               </Button>
             </div>
           ) : (
-            <div className="grid gap-x-7 gap-y-6 sm:grid-cols-2">
+            <div className={matches.length > 1 ? "space-y-6 sm:columns-2 sm:gap-7" : undefined}>
               {matches.map((group) => (
-                <section key={group.title} aria-label={group.title}>
+                <section key={group.title} aria-label={group.title} className="break-inside-avoid">
                   <h3 className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
                     <group.icon className="size-3.5" aria-hidden />
                     {group.title}

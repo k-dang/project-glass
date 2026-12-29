@@ -2,6 +2,8 @@ import { useCanGoBack, useRouter, useRouterState } from "@tanstack/react-router"
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import { useEffect, useEffectEvent } from "react"
 import { Button } from "@/components/ui/button"
+import { TooltipHint } from "@/components/ui/tooltip"
+import { shortcutLabel } from "./shortcutLabel"
 import { useShortcuts } from "./useShortcuts"
 
 const BACK_BUTTON = 3
@@ -43,26 +45,32 @@ export function HistoryNav() {
 
   return (
     <nav aria-label="History" className="flex items-center gap-0.5">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Back"
-        aria-keyshortcuts="Meta+ArrowLeft Control+ArrowLeft"
-        disabled={!canGoBack}
-        onClick={back}
-      >
-        <ArrowLeft className="size-3.5" aria-hidden />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Forward"
-        aria-keyshortcuts="Meta+ArrowRight Control+ArrowRight"
-        disabled={!canGoForward}
-        onClick={forward}
-      >
-        <ArrowRight className="size-3.5" aria-hidden />
-      </Button>
+      <TooltipHint content="Back" shortcut={shortcutLabel("←")} side="bottom">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Back"
+          aria-keyshortcuts="Meta+ArrowLeft Control+ArrowLeft"
+          focusableWhenDisabled
+          disabled={!canGoBack}
+          onClick={back}
+        >
+          <ArrowLeft className="size-3.5" aria-hidden />
+        </Button>
+      </TooltipHint>
+      <TooltipHint content="Forward" shortcut={shortcutLabel("→")} side="bottom">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Forward"
+          aria-keyshortcuts="Meta+ArrowRight Control+ArrowRight"
+          focusableWhenDisabled
+          disabled={!canGoForward}
+          onClick={forward}
+        >
+          <ArrowRight className="size-3.5" aria-hidden />
+        </Button>
+      </TooltipHint>
     </nav>
   )
 }
