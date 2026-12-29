@@ -303,13 +303,13 @@ export function FileImage(props: { path: string; alt: string | undefined }) {
   const alt = props.alt || fileName(props.path)
 
   return links === null ? (
-    <ImageAlt text={alt} />
+    <MediaAlt text={alt} />
   ) : (
     <LoadedImage links={links} path={props.path} alt={alt} />
   )
 }
 
-function ImageAlt(props: { text: string }) {
+export function MediaAlt(props: { text: string }) {
   return <span className="text-muted-foreground">{props.text}</span>
 }
 
@@ -334,7 +334,7 @@ function LoadedImage(props: { links: FileLinksValue; path: string; alt: string }
   const insideLink = useContext(InsideFileLink)
   const src = useThreadImage(links.threadId, path, links.lastEnded)
 
-  if (src === null) return <ImageAlt text={props.alt} />
+  if (src === null) return <MediaAlt text={props.alt} />
 
   const className = "max-h-96 max-w-full rounded-md border"
 
@@ -363,7 +363,7 @@ function ZoomableImage(props: { src: string; name: string; title: string; classN
   )
 }
 
-const InsideFileLink = createContext(false)
+export const InsideFileLink = createContext(false)
 
 export function FileLink(props: { text: string; children: ReactNode }) {
   const links = useContext(FileLinks)

@@ -120,6 +120,8 @@ export const artifactsThread = scriptedThread({
             "",
             "![Requests per minute](chart.svg)",
             "",
+            "![The bucket emptying and refilling](recording.webm)",
+            "",
             "Here's the message flow:",
             "",
             "```mermaid",

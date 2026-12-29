@@ -49,10 +49,12 @@ import { GlassLink, glassLinkOf, remarkGlassLinks } from "./glassLinks"
 import {
   FileImage,
   FileLink,
+  isVideoFile,
   localFilePath,
   remarkLocalFiles,
   remarkShowFilePaths,
 } from "./ThreadFiles"
+import { InlineVideo } from "./ThreadVideo"
 import { Visualization } from "./Visualization"
 import { PlanInChat, plannedIssueOf } from "./Plan"
 import { BackgroundReply } from "./BackgroundWorkEnded"
@@ -450,8 +452,10 @@ function MarkdownLink(props: ComponentProps<typeof defaultComponents.a>) {
 function MarkdownImage(props: ComponentProps<typeof defaultComponents.img>) {
   const localPath = localFilePath(props.src)
 
-  return localPath === null ? (
-    <defaultComponents.img {...props} />
+  if (localPath === null) return <defaultComponents.img {...props} />
+
+  return isVideoFile(localPath) ? (
+    <InlineVideo path={localPath} alt={props.alt} />
   ) : (
     <FileImage path={localPath} alt={props.alt} />
   )

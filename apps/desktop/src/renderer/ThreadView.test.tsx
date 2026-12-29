@@ -4310,6 +4310,43 @@ it("plays a video in the Artifact view, pausing it on another Artifact and picki
   expect(view.getByRole("button", { name: "Open in its default app" })).toBeTruthy()
 })
 
+it("plays an embedded video in the reply, one at a time, and pauses it to expand it into the Artifact view", async () => {
+  vi.stubGlobal("glass", {
+    backendEndpoint: async () => ({ url: "ws://127.0.0.1:4000/rpc", token: "secret" }),
+  })
+  const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue()
+
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    pause.mockRestore()
+  })
+
+  const { user } = mount({
+    handlers: {
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      WatchTranscript: fileTurn(
+        "![How it works](C:\\work\\.glass\\demo.mp4)\n\n![The old way](out/old.webm)",
+      ).watch,
+    },
+  })
+
+  const transcript = within(await screen.findByRole("region", { name: "Transcript" }))
+  const video = await transcript.findByLabelText<HTMLVideoElement>("How it works")
+  const other = await transcript.findByLabelText<HTMLVideoElement>("The old way")
+  expect(video.src).toContain(
+    `/thread-files/local/${thread.id}/${encodeURIComponent("C:\\work\\.glass\\demo.mp4")}?`,
+  )
+
+  fireEvent.play(video)
+  expect(pause.mock.contexts).toEqual([other])
+
+  await user.click(transcript.getByRole("button", { name: "Expand How it works" }))
+  expect(pause.mock.contexts).toEqual([other, video])
+
+  const view = within(await screen.findByRole("dialog"))
+  expect(await view.findByLabelText("demo.mp4")).toBeTruthy()
+})
+
 it("tries a Sandbox's video again from where it stopped playing", async () => {
   vi.stubGlobal("glass", {
     backendEndpoint: async () => ({ url: "ws://127.0.0.1:4000/rpc", token: "secret" }),
