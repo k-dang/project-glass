@@ -49,8 +49,17 @@ it("leaves out the link of a badge written by reference", () => {
   ).toBe("Retry now")
 })
 
+it("keeps the address of a link in words written by reference", () => {
+  const body =
+    "[See commit][change]\n\n[change]: https://github.com/octo-org/hello-world/commit/a1b2c3"
+
+  expect(commentText(body)).toBe(body)
+})
+
 it("keeps apart the words of HTML written on one line", () => {
-  expect(commentText("<table><tr><td>a.ts</td><td>Safe</td></tr></table>")).toBe("a.ts Safe")
+  expect(commentText("<h2>Summary</h2><table><tr><td>a.ts</td><td>Safe</td></tr></table>")).toBe(
+    "Summary a.ts Safe",
+  )
 })
 
 it("keeps code as written, even when it looks like a tag, an image or a hidden comment", () => {
