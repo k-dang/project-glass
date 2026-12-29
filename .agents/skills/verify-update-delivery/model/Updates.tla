@@ -80,7 +80,12 @@ Asked(t, settled) ==
     IF settled /\ Mutant("SettledHearsNothing") THEN {}
     ELSE Owed(t, settled /\ ~Mutant("SettledHearsEverything"))
 
-GaveUp(t, settled) == ~settled /\ Asked(t, settled) # {} /\ Count(t) >= GivesUpAfter
+\* A Lead here follows a Thread it started, and only a Subscription to a PR gives up.
+GaveUp(t, settled) ==
+    /\ ~settled
+    /\ t \notin Leads \/ Mutant("GiveUpOnThreads")
+    /\ Asked(t, settled) # {}
+    /\ Count(t) >= GivesUpAfter
 
 \* deliver in apps/server/src/Subscriptions.ts deletes a Subscription that Ends.
 SubscribedAfter(t, settled) ==
@@ -95,8 +100,8 @@ SlotFree ==
 
 \* A read of the PR mirror records an Event: of a kind the Subscription didn't ask for, of one it
 \* did, or the PR merging or closing, which it asked for. Events after the
-\* Subscription ended are before the cursor of any new one. To keep the model small, a Lead's PR
-\* doesn't merge or close here.
+\* Subscription ended are before the cursor of any new one. A Lead follows a Thread, whose
+\* Subscription no Event ends.
 RecordEvent(t) ==
     /\ subscribed[t]
     /\ logged[t] < MaxEvents
@@ -111,6 +116,7 @@ RecordEvent(t) ==
 \* The user comments on the PR on GitHub, and a read of the mirror records it, whether or not the
 \* Subscription asked for comments.
 RecordUserComment(t) ==
+    /\ t \notin Leads
     /\ subscribed[t]
     /\ logged[t] < MaxEvents
     /\ messages < MaxMessages
@@ -306,7 +312,9 @@ NoneLost == ~lost
 
 RunsAtMostTheLimit == Cardinality(Running) <= RunAtOnce
 
-StopsAtTheLimit == \A t \in Subscribers : streak[t] <= GivesUpAfter
+StopsAtTheLimit == \A t \in Subscribers \ Leads : streak[t] <= GivesUpAfter
+
+ThreadNewsNeverHeld == \A t \in Leads : ~GaveUp(t, FALSE)
 
 SettledHearsOnlyItsPullRequestEnd == ~wokenSettled
 

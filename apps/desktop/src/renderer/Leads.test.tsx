@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import {
   AnswerQuestion,
+  type Event,
   NeedsYouThread,
   Issue,
   IssueDone,
@@ -31,6 +32,7 @@ import {
   ThreadSubject,
   Update,
   TurnDone,
+  type TurnPart,
   TurnFailed,
   ThreadReport,
   ImageFile,
@@ -763,6 +765,25 @@ it("says in the transcript why a Lead started working again after a cut-off Turn
   expect(update.getByText(/A Turn was cut off, so Glass woke the Lead/)).toBeTruthy()
 })
 
+const toldTurn = (id: string, event: Event, parts: ReadonlyArray<TurnPart> = []) =>
+  turnEvents({
+    id,
+    message: "",
+    sentAt: since,
+    ended: { at: since, ending: TurnDone.make({}) },
+    parts,
+    context: Update.make({
+      subscriptions: [
+        {
+          subscriptionId: "sub",
+          subject: ThreadSubject.make({ threadId: working.id }),
+          note: "",
+          events: [new LoggedEvent({ id: 1, source: "glass", occurredAt: since, event })],
+        },
+      ],
+    }),
+  })
+
 it("folds adjacent routine Lead turns, keeping merges and substantive replies visible", async () => {
   const finished = ThreadFinishedEvent.make({
     threadId: working.id,
@@ -778,23 +799,7 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
   })
 
   const events = [finished, merged, finished, finished].flatMap((event, i) =>
-    turnEvents({
-      id: "turn-" + i,
-      message: "",
-      sentAt: since,
-      ended: { at: since, ending: TurnDone.make({}) },
-      parts: i === 2 ? [TextPart.make({ text: "No action needed." })] : [],
-      context: Update.make({
-        subscriptions: [
-          {
-            subscriptionId: "sub",
-            subject: ThreadSubject.make({ threadId: working.id }),
-            note: "",
-            events: [new LoggedEvent({ id: i + 1, source: "glass", occurredAt: since, event })],
-          },
-        ],
-      }),
-    }),
+    toldTurn("turn-" + i, event, i === 2 ? [TextPart.make({ text: "No action needed." })] : []),
   )
 
   const { user } = mount(
@@ -808,6 +813,46 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
 
   await user.click(first)
   expect(await screen.findByText(/glass-demo\/greeter#512 merged/)).toBeTruthy()
+})
+
+const askedFinish = ThreadFinishedEvent.make({
+  threadId: working.id,
+  name: working.name,
+  endedAt: since,
+  lastMessage: "No, they share the idea.",
+  askedByUser: true,
+})
+
+it("folds a finish the user asked for", async () => {
+  const { user } = mount(
+    {
+      seed: Effect.andThen(leadThreads, seedTranscript(lead.id, toldTurn("asked", askedFinish))),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const fold = await screen.findByRole("button", { name: "1 background update" })
+  expect(screen.queryByText(/No, they share the idea/)).toBeNull()
+
+  await user.click(fold)
+  expect(await screen.findByText(/No, they share the idea/)).toBeTruthy()
+})
+
+it("shows only the Lead's reply to a finish the user asked for", async () => {
+  const reply = [TextPart.make({ text: "The PR is ready." })]
+
+  mount(
+    {
+      seed: Effect.andThen(
+        leadThreads,
+        seedTranscript(lead.id, toldTurn("asked", askedFinish, reply)),
+      ),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  expect(await screen.findByText("The PR is ready.")).toBeTruthy()
+  expect(screen.queryByText(/No, they share the idea/)).toBeNull()
 })
 
 it("keeps every saved Turn visible when its Update holds no Events", async () => {
@@ -861,23 +906,10 @@ it.each([
     pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 512 }),
   })
 
-  const events = turnEvents({
-    id: "merged",
-    message: "",
-    sentAt: since,
-    ended: { at: since, ending: TurnDone.make({}) },
-    parts: [...calls, TextPart.make({ text: "That completes the work." })],
-    context: Update.make({
-      subscriptions: [
-        {
-          subscriptionId: "sub",
-          subject: ThreadSubject.make({ threadId: working.id }),
-          note: "",
-          events: [new LoggedEvent({ id: 1, source: "glass", occurredAt: since, event })],
-        },
-      ],
-    }),
-  })
+  const events = toldTurn("merged", event, [
+    ...calls,
+    TextPart.make({ text: "That completes the work." }),
+  ])
 
   const { user } = mount(
     { seed: Effect.andThen(leadThreads, seedTranscript(lead.id, events)) },

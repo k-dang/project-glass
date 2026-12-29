@@ -24,7 +24,7 @@ import { Subscriptions } from "./Subscriptions"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
-import { deliveredOf, GIVES_UP_AFTER } from "./updateDelivery"
+import { deliveredOf } from "./updateDelivery"
 import { pendingOf } from "./Updates"
 import { openWith } from "../test/openWith"
 
@@ -220,25 +220,6 @@ describe("an Issue in progress", () => {
 
       const ended = yield* f.endTurn(LEAD)
       assert.deepStrictEqual(yield* f.becomesStalled, ended.at)
-    }),
-  )
-
-  it.effect("is Stalled once Glass gives up on the Updates for its Thread", () =>
-    Effect.gen(function* () {
-      const f = yield* issueFiledInALeadsTurn
-      yield* f.startWorker
-      yield* f.endTurn(LEAD)
-
-      for (let update = 0; update < GIVES_UP_AFTER; update++) {
-        yield* f.recordFinish(yield* f.endTurn(WORKER))
-        assert.isFalse(yield* f.stalledNow)
-        yield* f.startLeadsUpdate
-        yield* f.endTurn(LEAD)
-        yield* f.startTurn(WORKER)
-      }
-
-      yield* f.recordFinish(yield* f.endTurn(WORKER))
-      assert.isTrue(yield* f.stalledNow)
     }),
   )
 

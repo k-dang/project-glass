@@ -206,7 +206,8 @@ const isMerge = Predicate.or(
 )
 
 const routineEvent = (event: Event) =>
-  (Predicate.isTagged(event, "ThreadFinished") && !event.report && !event.lastMessage) ||
+  (Predicate.isTagged(event, "ThreadFinished") &&
+    (event.askedByUser || (!event.report && !event.lastMessage))) ||
   isMerge(event) ||
   Predicate.isTagged(event, "MergeConflictCleared")
 
