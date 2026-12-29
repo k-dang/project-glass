@@ -29,6 +29,7 @@ import {
   glassCall,
   holding,
   issuesWhere,
+  presentingPlan,
   lastSettled,
   leadWithAThread,
   startedWorkTold,
@@ -194,12 +195,17 @@ it("marks finished work seen only once an Update that told it reached the agent"
   assert.deepStrictEqual(toldIn(null), [])
 })
 
-const recordedFinishes = Effect.fnUntraced(function* (f: Fixture) {
+const recordedFinishes = Effect.fnUntraced(function* (f: Fixture, threadId?: string) {
   const { events } = yield* eventsTool(f)
 
   const finished = events().pipe(
     Effect.map((found) =>
-      found.flatMap((event) => (Predicate.isTagged(event, "ThreadFinished") ? [event] : [])),
+      found.flatMap((event) =>
+        Predicate.isTagged(event, "ThreadFinished") &&
+        (threadId === undefined || event.threadId === threadId)
+          ? [event]
+          : [],
+      ),
     ),
   )
 
@@ -579,6 +585,44 @@ it.live.each([
         threadEventsTold(turns).map(([, kind]) => kind),
         "ThreadPullRequestMerged",
       )
+    }),
+)
+
+it.live(
+  "leaves a Lead asleep while the user discusses a plan, unless the Lead asks the planner",
+  () =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, thread } = yield* leadWithAThread()
+      const fromThread = callsFrom(f, thread.id)
+      const { finished, recorded } = yield* recordedFinishes(f, thread.id)
+
+      yield* fromThread(glassCall("save_glass_doc", { name: "french-plan", text: "The plan." }))
+      yield* recorded(2)
+      yield* fromThread(presentingPlan("french-plan"))
+      yield* recorded(3)
+      yield* f.send(thread.id, "Why bonjour?")
+      yield* recorded(4)
+      yield* fromLead(
+        glassCall("send_thread_message", { threadId: thread.id, message: "Does it need a test?" }),
+      )
+
+      yield* recorded(5)
+      assert.sameOrderedMembers(
+        (yield* finished).map(({ planOnIssueOf }) => planOnIssueOf ?? null),
+        [null, lead.id, lead.id, null, null],
+      )
+
+      const heard = (turns: Parameters<typeof threadEventsTold>[0]) =>
+        threadEventsTold(turns).filter(
+          ([id, kind]) => id === thread.id && kind === "ThreadFinished",
+        )
+
+      const turns = yield* f.transcript(
+        lead.id,
+        (all) => heard(all).length >= 3 && all.every(({ ended }) => ended !== null),
+      )
+
+      assert.lengthOf(heard(turns), 3)
     }),
 )
 

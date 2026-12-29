@@ -1,5 +1,6 @@
-import { Predicate, Schema } from "effect"
+import { Option, Predicate, Schema } from "effect"
 import { PullRequestRef, sameReference } from "./pullRequest"
+import type { ToolCallPart } from "./thread"
 
 const OneLine = Schema.Trimmed.check(
   Schema.isNonEmpty(),
@@ -171,7 +172,7 @@ export const IssuePlan = Schema.Struct({
 
 export type IssuePlan = typeof IssuePlan.Type
 
-export const IssueNeedsYou = Schema.TaggedStruct("NeedsYou", {
+const needsYou = {
   what: OneLine.annotate({
     description:
       'What the Issue needs from the user, in one line, such as "Pick a name for the setting".',
@@ -182,12 +183,21 @@ export const IssueNeedsYou = Schema.TaggedStruct("NeedsYou", {
         "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for open-ended requests.",
     }),
   ),
-  plan: Schema.optionalKey(
-    IssuePlan.annotate({
-      description:
-        "When the user must choose how work goes before it starts: the plan you recommend and the questions it leaves to them. Leave out choices when you give a plan.",
-    }),
-  ),
+}
+
+export const PresentedPlan = Schema.Struct({
+  threadId: Schema.String,
+  doc: Schema.String,
+  plan: IssuePlan,
+  presentedAt: Schema.DateTimeUtcFromString,
+  changed: Schema.optionalKey(Schema.Array(Schema.String)),
+})
+
+export type PresentedPlan = typeof PresentedPlan.Type
+
+export const IssueNeedsYou = Schema.TaggedStruct("NeedsYou", {
+  ...needsYou,
+  presented: Schema.optionalKey(PresentedPlan),
 })
 
 export const IssueDone = Schema.TaggedStruct("Done", {})
@@ -195,6 +205,16 @@ export const IssueDone = Schema.TaggedStruct("Done", {})
 export const IssueStanding = Schema.Union([IssueInProgress, IssueNeedsYou, IssueDone])
 
 export type IssueStanding = typeof IssueStanding.Type
+
+export const LeadSaidStanding = Schema.Union([
+  IssueInProgress,
+  Schema.TaggedStruct("NeedsYou", needsYou),
+  IssueDone,
+])
+
+export const planAsked = (
+  standing: IssueStanding | { readonly _tag: "Stalled" },
+): PresentedPlan | null => (Predicate.isTagged(standing, "NeedsYou") && standing.presented) || null
 
 export const readyAt = (
   standing: IssueStanding,
@@ -221,3 +241,20 @@ export class Issue extends Schema.Class<Issue>("Issue")({
   pullRequests: Schema.Array(PullRequestRef),
   changedAt: Schema.DateTimeUtcFromString,
 }) {}
+
+export const PRESENT_PLAN_TOOL = "present_plan"
+
+export const PlannedIssue = Schema.Struct({
+  number: Schema.Int,
+  title: IssueTitle,
+  presented: PresentedPlan,
+})
+
+export type PlannedIssue = typeof PlannedIssue.Type
+
+const decodePlanned = Schema.decodeUnknownOption(Schema.fromJsonString(PlannedIssue))
+
+export const presentedPlanOf = (call: typeof ToolCallPart.Type): PlannedIssue | null =>
+  call.name === PRESENT_PLAN_TOOL && call.status === "done"
+    ? Option.getOrNull(decodePlanned(call.output))
+    : null

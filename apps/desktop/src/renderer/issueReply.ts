@@ -9,7 +9,7 @@ import { problemText, settledProblem } from "./problems"
 
 const draftEditsAtom = Atom.family((_askKey: string) => Atom.make(0).pipe(Atom.keepAlive))
 
-const answerIssueAtom = Atom.family((_askKey: string) =>
+export const answerIssueFn = () =>
   backendRuntime.fn(({ issue, message }: { issue: NeedsYouIssue; message: string }) =>
     Backend.use((backend) =>
       backend.AnswerIssue({
@@ -20,8 +20,9 @@ const answerIssueAtom = Atom.family((_askKey: string) =>
         message,
       }),
     ),
-  ),
-)
+  )
+
+const answerIssueAtom = Atom.family((_askKey: string) => answerIssueFn())
 
 const emptyDraft: AnswerDraft = { chosen: [], text: [] }
 

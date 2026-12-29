@@ -1,5 +1,7 @@
 import {
   type Event,
+  type Issue,
+  planAsked,
   referenceKey,
   ThreadFailedEvent,
   ThreadAskedEvent,
@@ -146,6 +148,7 @@ export const GlassSource = Layer.effectDiscard(
       once: string,
       turn: { readonly threadId: string; readonly name: string; readonly endedAt: DateTime.Utc },
       lastFollowed: DateTime.Utc,
+      issue: Issue | undefined,
     ) {
       const [backgrounded, report, finishes] = yield* Effect.all(
         [transcripts.backgroundedNow, reportAfter(turn.threadId), finishesOf(turn.threadId)],
@@ -180,6 +183,14 @@ export const GlassSource = Layer.effectDiscard(
 
       const told = everyoneTold ? null : report
 
+      const plan = issue === undefined ? null : planAsked(issue.standing)
+
+      const planAnswersTurn =
+        plan?.threadId === turn.threadId &&
+        (sender === "user" ||
+          last === undefined ||
+          DateTime.isGreaterThan(plan.presentedAt, last.endedAt))
+
       const lastMessage =
         told === null || told.outdated
           ? yield* transcripts.lastMessageOf(turn.threadId, turn.endedAt)
@@ -193,6 +204,7 @@ export const GlassSource = Layer.effectDiscard(
           ...(told !== null && { report: told }),
           ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
           ...(sender === "user" && { askedByUser: true as const }),
+          ...(issue !== undefined && planAnswersTurn && { planOnIssueOf: issue.leadId }),
         }),
       }
     })
@@ -212,18 +224,19 @@ export const GlassSource = Layer.effectDiscard(
         { concurrency: "unbounded" },
       )
 
-      const doneIssues = new Set<string>()
+      const issueOf = new Map<string, Issue>()
 
       for (const { id, startedBy, issue } of listed) {
         if (startedBy === null || issue === null) continue
 
         const found = yield* issues.lookup(startedBy, issue)
 
-        if (Predicate.isTagged(found?.standing, "Done")) doneIssues.add(id)
+        if (found !== undefined) issueOf.set(id, found)
       }
 
-      const parts = listed.flatMap(({ id: threadId, name, startedBy }) => {
+      const parts = listed.flatMap(({ id: threadId, name }) => {
         const found = ofThreads.get(threadId)
+        const issue = issueOf.get(threadId)
 
         if (found === undefined) return []
 
@@ -254,7 +267,7 @@ export const GlassSource = Layer.effectDiscard(
             endedPullRequestEvents(
               pullRequest,
               name,
-              doneIssues.has(threadId) ? startedBy : null,
+              Predicate.isTagged(issue?.standing, "Done") ? issue.leadId : null,
               DateTime.max(found.since, kept),
             ),
           )
@@ -292,7 +305,8 @@ export const GlassSource = Layer.effectDiscard(
         finished.filter(
           ({ once, turn }) => !told.has(once) && passedOver.get(turn.threadId) !== once,
         ),
-        ({ once, turn, lastFollowed }) => finishWithNews(once, turn, lastFollowed),
+        ({ once, turn, lastFollowed }) =>
+          finishWithNews(once, turn, lastFollowed, issueOf.get(turn.threadId)),
         { concurrency: "unbounded" },
       )
 

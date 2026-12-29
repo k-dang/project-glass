@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
   parsePullRequestReference,
+  presentedPlanOf,
   shownVisualizationOf,
   SUBAGENT_TOOL,
   type ToolCallPart,
@@ -39,7 +40,7 @@ import {
 } from "@/components/ui/trace"
 import { useWhenVisible } from "./useWhenVisible"
 import { counted } from "./plural"
-import { sentFrom } from "./UserMessage"
+import { sentFrom, UserMessage } from "./UserMessage"
 import { PullRequestLink } from "./ThreadPullRequest"
 import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
@@ -56,7 +57,7 @@ import {
 } from "./ThreadFiles"
 import { InlineVideo } from "./ThreadVideo"
 import { Visualization } from "./Visualization"
-import { PlanInChat, plannedIssueOf, SentMessage } from "./Plan"
+import { PlanLine } from "./PlanLine"
 import { BackgroundReply } from "./BackgroundWorkEnded"
 import {
   BackgroundToolCalls,
@@ -69,9 +70,9 @@ import {
 } from "./toolCalls"
 
 const builtInView = (call: typeof ToolCallPart.Type) => {
-  const planned = plannedIssueOf(call)
+  const planned = presentedPlanOf(call)
 
-  if (planned !== null) return <PlanInChat planned={planned} toolCallId={call.toolCallId} />
+  if (planned !== null) return <PlanLine planned={planned} />
 
   const visualization = shownVisualizationOf(call)
 
@@ -624,8 +625,7 @@ export const PartView = memo(
           </div>
         ),
         Steer: ({ message, images, context }) => (
-          <SentMessage
-            answerKey={message}
+          <UserMessage
             label={["Steered", sentFrom(context)].filter(Predicate.isString).join(" · ")}
             message={message}
             images={images}

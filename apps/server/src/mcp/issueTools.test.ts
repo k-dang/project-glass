@@ -24,6 +24,8 @@ import {
   glassCall,
   holding,
   issuesWhere,
+  leadWithAThread,
+  presentingPlan,
   sayingWhereIssueStands,
   settled,
   thisDevice,
@@ -398,6 +400,61 @@ describe("A Lead's Issues", () => {
         ],
       )
       assert.isUndefined(issuesOf(ordinary.id))
+    }),
+  )
+
+  it.live("take a plan only from a Thread on the Issue, and never over another question", () =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, thread } = yield* leadWithAThread()
+      const fromThread = callsFrom(f, thread.id)
+
+      const missing = yield* fromThread(presentingPlan("french-plan"))
+      assert.include(missing.text, 'There\'s no Doc named "french-plan"')
+
+      yield* fromThread(glassCall("save_glass_doc", { name: "french-plan", text: "The plan." }))
+      yield* fromThread(presentingPlan("french-plan"))
+
+      const [presented] = yield* issuesWhere(f, ([issue]) => issue?.standing._tag === "NeedsYou")
+
+      const asked = Predicate.isTagged(presented?.standing, "NeedsYou")
+        ? presented.standing.presented
+        : undefined
+
+      assert.deepInclude(asked, { threadId: thread.id, doc: "french-plan" })
+
+      const again = yield* fromThread(presentingPlan("french-plan", "Say salut."))
+      assert.equal(again.status, "done", again.text)
+      assert.include(again.text, '"changed":[]')
+
+      const asksMore = yield* fromThread(presentingPlan("french-plan", "Say salut.", "Hello?"))
+      assert.include(asksMore.text, '"changed":["Hello?"]')
+
+      const stale = yield* f.client
+        .AnswerIssue({
+          leadId: lead.id,
+          number: 1,
+          askedAt: presented!.changedAt,
+          messageId: crypto.randomUUID(),
+          message: "I approve the plan.",
+        })
+        .pipe(Effect.flip)
+
+      assert.include(stale.message, "The plan changed")
+
+      yield* fromLead(sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "Pick a greeting" })))
+      const overLead = yield* fromThread(presentingPlan("french-plan"))
+      assert.include(overLead.text, "already waits on the user for something else")
+
+      yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
+      const overDone = yield* fromThread(presentingPlan("french-plan"))
+      assert.include(overDone.text, "Issue 1 is already Done")
+
+      const fromTheLead = yield* callsFrom(
+        f,
+        (yield* f.startLead("The docs.")).id,
+      )(presentingPlan("french-plan"))
+
+      assert.include(fromTheLead.text, "Only a Thread that a Lead started on an Issue")
     }),
   )
 })

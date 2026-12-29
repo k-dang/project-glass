@@ -147,21 +147,22 @@ const LeadIssue = Schema.Struct({
   title: Schema.String,
   standing: Schema.Literals(["InProgress", "NeedsYou", "Done"]),
   needsYou: Schema.optionalKey(Schema.String).annotate({
-    description: "When it needs the user: what they must decide or answer, in the Lead's words.",
+    description:
+      "When it needs the user: what they must decide or answer, in the Lead's words, or what the plan recommends.",
   }),
   choices: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
     description: "The replies the Lead offered the user for that decision.",
   }),
   plan: Schema.optionalKey(
     Schema.Struct({
-      answer: Schema.String,
+      doc: Schema.String,
       questions: Schema.Array(
         Schema.Struct({ ask: Schema.String, options: Schema.Array(Schema.String) }),
       ),
     }),
   ).annotate({
     description:
-      "The plan waiting for the user's choice: the one the Lead recommends, and each question it asks with its options' labels.",
+      "The plan waiting for the user's approval, presented by a Thread on the Issue: the Doc that holds it whole, and each question it asks with its options' labels.",
   }),
   readyPullRequest: Schema.optionalKey(PullRequestRef).annotate({
     description:
@@ -203,14 +204,14 @@ const leadIssueOf = (
       ready !== undefined && readyAt(standing, ready.pullRequest, openHead(ready.pullRequest))
         ? { ...fields, readyPullRequest: ready.pullRequest }
         : fields,
-    NeedsYou: ({ what, choices, plan }) => ({
+    NeedsYou: ({ what, choices, presented }) => ({
       ...fields,
       needsYou: what,
       ...(choices !== undefined && { choices }),
-      ...(plan !== undefined && {
+      ...(presented !== undefined && {
         plan: {
-          answer: plan.answer,
-          questions: plan.questions.map(({ ask, options }) => ({
+          doc: presented.doc,
+          questions: presented.plan.questions.map(({ ask, options }) => ({
             ask,
             options: options.map(({ label }) => label),
           })),

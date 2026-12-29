@@ -69,8 +69,8 @@ export const scriptedThread = ({
 
     const steps =
       scripts.get(askedText) ??
-      startingWith.find(([start]) => askedText.startsWith(start))?.[1] ??
-      (askedText.includes(opening) ? scripts.get(opening) : undefined)
+      (askedText.includes(opening) ? scripts.get(opening) : undefined) ??
+      startingWith.find(([start]) => askedText.startsWith(start))?.[1]
 
     if (!firstUserText(input).includes(opening) || steps === undefined) return undefined
 

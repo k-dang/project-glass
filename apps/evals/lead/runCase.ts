@@ -302,6 +302,19 @@ const run = Effect.gen(function* () {
     if (Predicate.isString(step)) {
       yield* send(thread.id, step)
       yield* settle(before + 1)
+    } else if ("answersIssue" in step) {
+      const [issue] = live.issues
+
+      if (issue !== undefined)
+        yield* client.AnswerIssue({
+          leadId: thread.id,
+          number: issue.number,
+          askedAt: issue.changedAt,
+          messageId: crypto.randomUUID(),
+          message: step.answersIssue,
+        })
+
+      yield* settle(before + 1)
     } else if ("toThread" in step) {
       const [started] = live.threads
 

@@ -5,9 +5,13 @@ import { createContext } from "react"
 export type Artifact =
   | { readonly kind: "target"; readonly target: string }
   | { readonly kind: "visualization"; readonly id: string; readonly title: string }
+  | { readonly kind: "plan" }
 
-export const artifactKey = (artifact: Artifact) =>
-  artifact.kind === "target" ? artifact.target : `visualization:${artifact.id}`
+export const artifactKey = (artifact: Artifact) => {
+  if (artifact.kind === "plan") return "plan"
+
+  return artifact.kind === "target" ? artifact.target : `visualization:${artifact.id}`
+}
 
 interface Shown {
   readonly threadId: string

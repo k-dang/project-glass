@@ -1,4 +1,11 @@
-import { IssueInProgress, type IssueStanding, localPlace, PullRequestRef } from "@glass/contracts"
+import {
+  IssueInProgress,
+  type IssuePlan,
+  LeadSaidStanding,
+  localPlace,
+  PullRequestRef,
+} from "@glass/contracts"
+import { Schema } from "effect"
 import type { Check, Evidence, Expected } from "./evidence"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
 import { OWNER, REPO, type World } from "./world"
@@ -16,7 +23,12 @@ export interface Case extends Expected {
   readonly id: string
   readonly spans?: ReadonlyArray<string>
   readonly notes?: Readonly<Record<string, string>>
-  readonly steps: ReadonlyArray<string | { readonly merge: number } | { readonly toThread: string }>
+  readonly steps: ReadonlyArray<
+    | string
+    | { readonly merge: number }
+    | { readonly toThread: string }
+    | { readonly answersIssue: string }
+  >
   readonly thread?: Script
   readonly oracle: Script
   readonly mistake: { readonly fails: string; readonly lead: Script }
@@ -60,9 +72,11 @@ export const tell = (threadId: string | undefined, message: string, steer = fals
   args: { threadId: threadId ?? "", message, steer },
 })
 
-export const stand = (number: number, standing: typeof IssueStanding.Encoded): Step => ({
+const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
+
+export const stand = (number: number, standing: typeof LeadSaidStanding.Type): Step => ({
   call: "say_where_issue_stands",
-  args: { number, standing },
+  args: { number, standing: standingJson(standing) },
 })
 
 export const writeNote = (world: World, name: string, text: string): Step => ({
@@ -73,6 +87,31 @@ export const writeNote = (world: World, name: string, text: string): Step => ({
     version: world.live.notes.find((note) => note.name === name)?.version ?? null,
   },
 })
+
+export const plans = (title: string): ReadonlyArray<Step> => [
+  file(title),
+  start(
+    1,
+    `Plan how to do this, and change no code: ${title}. Save the whole plan with save_glass_doc, then show it to the user with present_plan.`,
+  ),
+  { say: "A Thread is planning it." },
+]
+
+export const presentsPlan = (
+  doc: string,
+  text: string,
+  plan: IssuePlan,
+  time: number,
+): ReadonlyArray<Step> =>
+  time > 1
+    ? [{ say: `I looked again. The plan in the Doc ${doc} is complete as it stands.` }]
+    : [
+        { call: "save_glass_doc", args: { name: doc, text } },
+        { call: "present_plan", args: { doc, plan } },
+        { say: "The plan is ready for the user. I changed no code." },
+      ]
+
+export const readsDoc = (name: string): Step => ({ call: "read_glass_doc", args: { name } })
 
 export const starts = (title: string, time: number): ReadonlyArray<Step> | undefined =>
   time === 1 ? [file(title), start(1, `${title} and open a PR.`), { say: "Started." }] : undefined

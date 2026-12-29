@@ -1,4 +1,4 @@
-import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtom, useAtomValue } from "@effect/atom-react"
 import type { NeedsYouIssue } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
@@ -14,9 +14,8 @@ import { IssueLinks } from "./glassLinks"
 import { useIssueReply } from "./issueReply"
 import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
 import { issueAskKey, needsYouDraftsAtom } from "./needsYou"
-import { issueAnswer, planAsked } from "./planAnswer"
+import { useOpenPlan } from "./plannedIssue"
 import { OwnAnswer, RequestCard } from "./RequestCard"
-import { Sought, soughtAtom } from "./sought"
 import { StandingIcon, stalledLook, waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
@@ -64,7 +63,7 @@ function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            void reply(issueAnswer(number, answer))
+            void reply(`For Issue ${number}: ${answer}`)
           }}
         >
           <ConfirmationActions>
@@ -91,8 +90,8 @@ function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
 
 function IssueAsk({ issue }: { issue: NeedsYouIssue }) {
   const open = use(IssueLinks)
-  const { number, title, reason, lead } = issue
-  const seek = useAtomSet(soughtAtom(lead.id))
+  const { number, title, reason } = issue
+  const openPlan = useOpenPlan()(reason)
   const name = `Issue ${number} · ${title}`
 
   return (
@@ -121,9 +120,9 @@ function IssueAsk({ issue }: { issue: NeedsYouIssue }) {
           </>
         )}
       </p>
-      {planAsked(reason) !== null ? (
-        <Button size="sm" className="mt-2" onClick={() => seek(Sought.Plan({ issue: number }))}>
-          Go to plan
+      {openPlan !== null ? (
+        <Button size="sm" className="mt-2" onClick={openPlan}>
+          Open plan
         </Button>
       ) : (
         <IssueReplies key={issueAskKey(issue)} issue={issue} />

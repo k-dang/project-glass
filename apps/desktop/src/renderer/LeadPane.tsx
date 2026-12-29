@@ -29,10 +29,9 @@ import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPul
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { settle } from "./LeadSettling"
 import { issueName, type LeadThread, leadRow, ThreadLines } from "./Leads"
-import { planAsked } from "./planAnswer"
+import { useOpenPlan } from "./plannedIssue"
 import { IssueSteps, ResultRow, useResultsToLookAt } from "./Results"
 import { usePullRequestLabel } from "./pullRequestLabel"
-import { Sought, soughtAtom } from "./sought"
 import {
   finishedLook,
   isBusy,
@@ -142,7 +141,7 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(lead.id))
   const [picked, pick] = useAtom(pickedRequestAtom(lead.id))
   const setMinimised = useAtomSet(minimisedAtom(lead.id))
-  const seek = useAtomSet(soughtAtom(lead.id))
+  const openerOf = useOpenPlan()
 
   if (asks.length === 0) return null
 
@@ -161,10 +160,7 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
       look: issueLook(issue.reason),
       title: issue.title,
       about: `Issue ${issue.number}`,
-      show:
-        planAsked(issue.reason) === null
-          ? openDock
-          : () => seek(Sought.Plan({ issue: issue.number })),
+      show: openerOf(issue.reason) ?? openDock,
     })),
   ]
 
