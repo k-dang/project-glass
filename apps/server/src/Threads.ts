@@ -232,7 +232,9 @@ const messageFrom = ({ id, name }: { readonly id?: string; readonly name: string
 
 const isThread = Schema.is(Thread)
 
-export type AgentSender = { readonly threadId: string } | { readonly name: string }
+export type AgentSender =
+  | { readonly threadId: string }
+  | { readonly name: string; readonly outside: boolean }
 
 const writtenByAgent = <Context extends typeof AgentMessage.Type | typeof StartedByLead.Type>(
   { message, images }: SentMessage,
@@ -1531,7 +1533,16 @@ export class Threads extends Context.Service<
 
         const deliver = () => turns.send(threadId, writtenByAgent(input, messageFrom(sender)))
 
-        if (!isThread(sender)) return yield* writeTo(threadId, findWritable(threadId), deliver)
+        const sendToGoing = writeTo(
+          threadId,
+          refuseSettledLead(threadId).pipe(Effect.andThen(findWritable(threadId))),
+          deliver,
+        )
+
+        if (!isThread(sender))
+          return yield* sender.outside
+            ? sendToGoing
+            : writeTo(threadId, findWritable(threadId), deliver)
 
         if (sender.id === threadId)
           return yield* new ThreadError({
@@ -1541,12 +1552,6 @@ export class Threads extends Context.Service<
         const { thread: target } = yield* find(threadId)
 
         yield* refuseMessage(sender, target)
-
-        const sendToGoing = writeTo(
-          threadId,
-          refuseSettledLead(threadId).pipe(Effect.andThen(findWritable(threadId))),
-          deliver,
-        )
 
         return yield* target.startedBy === sender.id && sender.lead !== null
           ? settling.whileLeadGoes(sender.id, sendToGoing)

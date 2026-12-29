@@ -176,6 +176,19 @@ it.live("doesn't let a Thread's message bring back its Settled Lead", () =>
   }),
 )
 
+it.live("keeps a Settled Lead's Issues out of Needs you while its side chat works", () =>
+  Effect.gen(function* () {
+    const { f, lead } = yield* busyLead
+    yield* f.client.SettleThread({ threadId: lead.id })
+    const side = yield* f.client.OpenSideChat({ threadId: lead.id })
+    yield* f.send(side.id, "hold:side")
+    yield* f.transcript(side.id, holding)
+    yield* settledWhen(f.client, (all) => !all.includes(lead.id))
+
+    yield* issueItems(f.client, 0)
+  }),
+)
+
 const servicesWithALead = Effect.gen(function* () {
   const f = yield* threadServicesFixture
   const lead = yield* f.threads.createLead(newLead)
@@ -191,6 +204,23 @@ const servicesWithALead = Effect.gen(function* () {
 
   return { f, lead, start, settledAt }
 })
+
+it.live("lets the Global chat's message bring back a Settled Lead, but no Outside agent's", () =>
+  Effect.gen(function* () {
+    const { f, lead } = yield* servicesWithALead
+    yield* f.threads.settle(lead.id, noneSettled)
+
+    const sendAs = (name: string, outside: boolean) =>
+      f.threads.sendFrom({ name, outside }, lead.id, { message: "Go on", images: [] })
+
+    const refused = yield* Effect.flip(sendAs("Claude Code", true))
+    assert.include(String(refused), "only they can bring it back")
+    assert.isTrue(yield* f.threads.isSettledLead(lead.id))
+
+    yield* sendAs("Global chat", false)
+    assert.isFalse(yield* f.threads.isSettledLead(lead.id))
+  }),
+)
 
 it.live("leaves a Thread of the Lead that is already Settled as it was", () =>
   Effect.gen(function* () {

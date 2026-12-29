@@ -24,6 +24,7 @@ import {
 } from "effect"
 import { Issues } from "./Issues"
 import { Threads, type WaitingThread } from "./Threads"
+import { isPutAway } from "./threadStanding"
 import { ThreadStandings } from "./ThreadStandings"
 import { GlobalChat } from "./GlobalChat"
 import { issueKey, type Stalled, stalledIssues } from "./stalledIssues"
@@ -99,18 +100,13 @@ interface Waiting {
   readonly issues: ReadonlyArray<Issue>
   readonly stalled: Stalled
   readonly globalChat: boolean
+  readonly isPutAway: (threadId: string) => boolean
 }
 
 const needsYouOf = (waiting: Waiting): NeedsYouItems => {
-  const settled = new Set(
-    waiting.standings.flatMap(({ threadId, standing }) =>
-      Predicate.isTagged(standing, "Settled") ? [threadId] : [],
-    ),
-  )
-
   const leads = new Map(
     waiting.threads.flatMap(({ id, name, lead }): ReadonlyArray<[string, IssueLead]> =>
-      lead === null || settled.has(id) ? [] : [[id, { id, name }]],
+      lead === null || waiting.isPutAway(id) ? [] : [[id, { id, name }]],
     ),
   )
 
@@ -151,8 +147,10 @@ export class NeedsYou extends Context.Service<
             issues.watch(),
             stalledIssueTimes,
             globalChat.waiting,
+            threads.settledByHand,
+            threads.keptGoing,
           ).pipe(
-            Stream.map(([all, standing, asking, filed, stalled, chatWaiting]) =>
+            Stream.map(([all, standing, asking, filed, stalled, chatWaiting, settled, kept]) =>
               needsYouOf({
                 threads: all,
                 standings: standing,
@@ -160,6 +158,8 @@ export class NeedsYou extends Context.Service<
                 issues: filed,
                 stalled,
                 globalChat: chatWaiting,
+                isPutAway: (id) =>
+                  isPutAway({ settledByHand: settled.get(id), keptGoing: kept.get(id) }),
               }),
             ),
             Stream.changesWith(Schema.toEquivalence(NeedsYouItems)),

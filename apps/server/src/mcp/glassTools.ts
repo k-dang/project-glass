@@ -581,8 +581,8 @@ const starterOf = (caller: McpCallerIdentity): Option.Option<Starter> =>
 const senderOf = (caller: McpCallerIdentity): AgentSender =>
   Match.valueTags(caller, {
     Thread: ({ threadId }) => ({ threadId }),
-    GlobalChat: () => ({ name: "Global chat" }),
-    OutsideAgent: ({ name }) => ({ name }),
+    GlobalChat: () => ({ name: "Global chat", outside: false }),
+    OutsideAgent: ({ name }) => ({ name, outside: true }),
   })
 
 const recordedFor = <A, E, R, E2>(
