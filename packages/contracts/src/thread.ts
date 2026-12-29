@@ -457,6 +457,9 @@ const AcceptedMessage = Schema.Struct({
 
 type AcceptedMessage = typeof AcceptedMessage.Type
 
+export const isFromAgent = (context: TurnContext | null) =>
+  Predicate.isTagged(context, "AgentMessage") || Predicate.isTagged(context, "StartedByLead")
+
 export const startedOnItsOwn = ({
   message,
   images,

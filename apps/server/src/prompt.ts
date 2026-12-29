@@ -1,4 +1,5 @@
 import {
+  isFromAgent,
   type AskedQuestion,
   type CapturedContext,
   type CutOffWork,
@@ -308,9 +309,6 @@ const updateBlock = ({ subscriptions, cutOff }: Update) =>
 
 const viewingBlock = (context: CapturedContext) =>
   block("glass_context", [`The user sent this while viewing ${viewing(context)}.`])
-
-const isFromAgent = (context: TurnContext | null) =>
-  Predicate.isTagged(context, "AgentMessage") || Predicate.isTagged(context, "StartedByLead")
 
 const contextBlock = (context: TurnContext) =>
   Match.valueTags(context, {

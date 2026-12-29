@@ -12,7 +12,9 @@ Thread had woken. With one log, delivery doesn't care where Events come from.
   Events are told again when the agent never got them, and when a Lead lost the Turn that told it, even if it had
   started on them.
 - **Glass doesn't judge whether an Event still holds.** The agent reads what happened and decides.
-- **Updates give up after a few in a row** until the user writes, so agents can't wake each other forever.
+- **Updates about a PR give up after a few in a row** until the user writes, so a fix that keeps failing can't run
+  forever. Updates about a Thread never do: its finish is news only after someone sent it a message or it did new
+  work, so holding one back hides work the subscriber or the user asked for.
 - **Glass doesn't follow every PR a Thread opens**, since each Update costs a Turn. The user or the agent asks.
 - **Only people with write access, and bots, count as review feedback**, since anyone can comment on a public
   PR and an Update puts their words before an agent.

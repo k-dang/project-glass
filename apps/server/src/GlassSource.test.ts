@@ -320,6 +320,31 @@ it.live("tells a started Thread's Report once, however many messages it answers 
   }),
 )
 
+it.live("says when only the user wrote to a started Thread since its last finish", () =>
+  Effect.gen(function* () {
+    const f = yield* startedThreadWithPullRequest()
+    const { finished, recorded } = yield* recordedFinishes(f)
+
+    const starterSends = (message: string) =>
+      f.send(f.starter.id, glassCall("send_thread_message", { threadId: f.thread.id, message }))
+
+    yield* recorded(1)
+    yield* f.send(f.thread.id, "Why did you settle?")
+    yield* recorded(2)
+    yield* starterSends("Go on")
+    yield* recorded(3)
+    yield* starterSends("hold:both")
+    yield* f.transcript(f.thread.id, (turns) => holding(turns.slice(3)))
+    yield* f.client.Steer({ threadId: f.thread.id, message: "And this", images: [] })
+    yield* f.release("both")
+    yield* recorded(4)
+
+    const asked = (yield* finished).map(({ askedByUser }) => askedByUser === true)
+
+    assert.deepStrictEqual(asked, [false, false, true, false])
+  }),
+)
+
 it.live("tells a Report again once another Thread follows the Thread that wrote it", () =>
   Effect.gen(function* () {
     const f = yield* startedThreadWithPullRequest()
