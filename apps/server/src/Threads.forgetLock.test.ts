@@ -99,7 +99,7 @@ const leadWithIssue = Effect.gen(function* () {
     place: localPlace,
     localSkills: false,
     name: "Greeter",
-    mark: "compass",
+    lead: { mark: "compass", color: "violet" },
   })
 
   const issue = yield* issues.file(lead.id, { title: "Greet", description: "Say hello." })

@@ -100,7 +100,7 @@ export const seedThreads = (threads: ReadonlyArray<Thread>) =>
       })}`
 
       if (thread.lead !== null)
-        yield* sql`INSERT INTO lead ${sql.insert({ thread_id: thread.id, mark: thread.lead.mark })}`
+        yield* sql`INSERT INTO lead ${sql.insert({ thread_id: thread.id, mark: thread.lead.mark, color: thread.lead.color })}`
     }
   })
 

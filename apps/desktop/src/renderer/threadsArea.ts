@@ -14,7 +14,7 @@ import {
   applyTranscriptUpdate,
   emptyTranscript,
   type Issue,
-  type Lead,
+  type LeadChange,
   type MessageInput,
   type ModelChoice,
   type NewLead,
@@ -559,11 +559,15 @@ export const permissionModeNames: Record<PermissionMode, string> = {
   bypassPermissions: "Bypass",
 }
 
-export const changeLead = (registry: AtomRegistry.AtomRegistry, thread: Thread, lead: Lead) =>
+export const changeLead = (
+  registry: AtomRegistry.AtomRegistry,
+  thread: Thread,
+  change: LeadChange,
+) =>
   changeOrToast(
     registry,
-    (backend) => backend.ChangeLead({ threadId: thread.id, lead }),
-    `Couldn't change ${thread.name}'s mark`,
+    (backend) => backend.ChangeLead({ threadId: thread.id, change }),
+    `Couldn't change ${thread.name}'s mark or color`,
   )
 
 export const leadNotesAtom = Atom.family((leadId: string) =>

@@ -27,9 +27,9 @@ export function LeadTitle(props: { thread: LeadThread }) {
   return (
     <h1 className="flex min-w-0 items-center gap-2">
       <MarkPicker
-        mark={lead.mark}
+        lead={lead}
         label={`Change ${thread.name}'s mark`}
-        onChange={(mark) => void changeLead(registry, thread, { ...lead, mark })}
+        onChange={(change) => void changeLead(registry, thread, change)}
       />
       <span className="truncate font-medium">{thread.name}</span>
       <span className="flex min-w-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">
@@ -63,7 +63,7 @@ function StartedByLead(props: { lead: LeadThread; issue: number | null }) {
 
   return (
     <Link to="/threads/$threadId" params={{ threadId: lead.id }} className={startedByLink}>
-      <Mark mark={lead.lead.mark} className="size-4" />
+      <Mark lead={lead.lead} className="size-4" />
       <span className="truncate">
         {lead.name}
         {issue !== undefined && ` · ${issueName(issue)}`}

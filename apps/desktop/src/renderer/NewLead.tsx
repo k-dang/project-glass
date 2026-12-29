@@ -1,5 +1,5 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { isLocalFolder, LeadMark } from "@glass/contracts"
+import { isLocalFolder, type Lead, LeadColor, LeadMark } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { Data, Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -78,6 +78,9 @@ export function NewLeadDialog() {
   )
 }
 
+const firstFree = <A,>(all: readonly [A, ...ReadonlyArray<A>], used: ReadonlyArray<A>) =>
+  all.find((one) => !used.includes(one)) ?? all[0]
+
 function Fields(props: {
   setup: Setup
   start: Start
@@ -88,14 +91,22 @@ function Fields(props: {
   const navigate = useNavigate()
   const registry = useContext(RegistryContext)
   const [name, setName] = useState("")
-  const [chosenMark, setChosenMark] = useState<LeadMark | null>(null)
+  const [chosenLook, setChosenLook] = useState<Lead | null>(null)
 
   const used = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).flatMap(
-    ({ lead }) => (lead === null ? [] : [lead.mark]),
+    ({ lead }) => (lead === null ? [] : [lead]),
   )
 
-  const mark =
-    chosenMark ?? LeadMark.literals.find((free) => !used.includes(free)) ?? LeadMark.literals[0]
+  const look = chosenLook ?? {
+    mark: firstFree(
+      LeadMark.literals,
+      used.map(({ mark }) => mark),
+    ),
+    color: firstFree(
+      LeadColor.literals,
+      used.map(({ color }) => color),
+    ),
+  }
 
   const startLead = async () => {
     if (setup.input === null) return
@@ -105,7 +116,7 @@ function Fields(props: {
     const exit = await createLead(registry, {
       ...setup.input,
       name: name.trim(),
-      mark,
+      lead: look,
     })
 
     if (Exit.isFailure(exit)) {
@@ -126,9 +137,9 @@ function Fields(props: {
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2.5">
           <MarkPicker
-            mark={mark}
+            lead={look}
             label="Choose a mark"
-            onChange={setChosenMark}
+            onChange={(change) => setChosenLook({ ...look, ...change })}
             className="size-9 [&>svg]:size-5"
           />
           <Input

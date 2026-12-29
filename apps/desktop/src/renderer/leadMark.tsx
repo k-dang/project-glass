@@ -1,8 +1,9 @@
-import { LeadMark } from "@glass/contracts"
+import { type Lead, type LeadChange, LeadColor, LeadMark } from "@glass/contracts"
 import { cn } from "cn"
 import {
   Anchor,
   Bird,
+  Check,
   Compass,
   Flame,
   Gem,
@@ -12,34 +13,41 @@ import {
   Pencil,
   Rocket,
 } from "lucide-react"
-import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
-const leadMarks: Record<
-  LeadMark,
-  { readonly label: string; readonly icon: LucideIcon; readonly tone: string }
-> = {
-  compass: { label: "Compass", icon: Compass, tone: "bg-violet-500" },
-  anchor: { label: "Anchor", icon: Anchor, tone: "bg-teal-500" },
-  flame: { label: "Flame", icon: Flame, tone: "bg-orange-500" },
-  leaf: { label: "Leaf", icon: Leaf, tone: "bg-emerald-500" },
-  mountain: { label: "Mountain", icon: Mountain, tone: "bg-sky-500" },
-  rocket: { label: "Rocket", icon: Rocket, tone: "bg-rose-500" },
-  gem: { label: "Gem", icon: Gem, tone: "bg-indigo-500" },
-  bird: { label: "Bird", icon: Bird, tone: "bg-amber-500" },
+const leadMarks: Record<LeadMark, { readonly label: string; readonly icon: LucideIcon }> = {
+  compass: { label: "Compass", icon: Compass },
+  anchor: { label: "Anchor", icon: Anchor },
+  flame: { label: "Flame", icon: Flame },
+  leaf: { label: "Leaf", icon: Leaf },
+  mountain: { label: "Mountain", icon: Mountain },
+  rocket: { label: "Rocket", icon: Rocket },
+  gem: { label: "Gem", icon: Gem },
+  bird: { label: "Bird", icon: Bird },
 }
 
-export function Mark(props: { mark: LeadMark; className?: string | undefined }) {
-  const { icon: Icon, tone } = leadMarks[props.mark]
+const leadColors: Record<LeadColor, { readonly label: string; readonly tone: string }> = {
+  violet: { label: "Violet", tone: "bg-violet-500" },
+  teal: { label: "Teal", tone: "bg-teal-500" },
+  orange: { label: "Orange", tone: "bg-orange-500" },
+  emerald: { label: "Emerald", tone: "bg-emerald-500" },
+  sky: { label: "Sky", tone: "bg-sky-500" },
+  rose: { label: "Rose", tone: "bg-rose-500" },
+  indigo: { label: "Indigo", tone: "bg-indigo-500" },
+  amber: { label: "Amber", tone: "bg-amber-500" },
+}
+
+export function Mark(props: { lead: Lead; className?: string | undefined }) {
+  const { icon: Icon } = leadMarks[props.lead.mark]
 
   return (
     <span
       aria-hidden
       className={cn(
         "flex size-5 shrink-0 items-center justify-center rounded-md text-white",
-        tone,
+        leadColors[props.lead.color].tone,
         props.className,
       )}
     >
@@ -49,15 +57,15 @@ export function Mark(props: { mark: LeadMark; className?: string | undefined }) 
 }
 
 export function MarkPicker(props: {
-  mark: LeadMark
+  lead: Lead
   label: string
-  onChange: (mark: LeadMark) => void
+  onChange: (change: LeadChange) => void
   className?: string
 }) {
-  const [open, setOpen] = useState(false)
+  const { lead, onChange } = props
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover>
       <PopoverTrigger
         render={
           <Button
@@ -67,12 +75,12 @@ export function MarkPicker(props: {
           />
         }
       >
-        <Mark mark={props.mark} className={props.className} />
+        <Mark lead={lead} className={props.className} />
         <span
           aria-hidden
           className={cn(
             "absolute inset-0 flex items-center justify-center rounded-md bg-linear-to-b from-black/35 to-black/35 text-white opacity-0 transition-opacity duration-150 ease-out group-hover/mark:opacity-100 group-focus-visible/mark:opacity-100 group-data-open/mark:opacity-100 motion-reduce:transition-none",
-            leadMarks[props.mark].tone,
+            leadColors[lead.color].tone,
           )}
         >
           <Pencil className="size-3/5" />
@@ -82,9 +90,9 @@ export function MarkPicker(props: {
         <ToggleGroup<LeadMark>
           aria-label="Marks"
           variant="bare"
-          value={[props.mark]}
+          value={[lead.mark]}
           onValueChange={([mark]) => {
-            if (mark !== undefined) props.onChange(mark)
+            if (mark !== undefined) onChange({ mark })
           }}
           className="grid grid-cols-4 gap-1"
         >
@@ -93,10 +101,38 @@ export function MarkPicker(props: {
               key={mark}
               value={mark}
               aria-label={leadMarks[mark].label}
-              onClick={() => setOpen(false)}
               className="cursor-pointer rounded-md p-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent"
             >
-              <Mark mark={mark} className="size-6" />
+              <Mark lead={{ ...lead, mark }} className="size-6" />
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <div className="border-t" />
+        <ToggleGroup<LeadColor>
+          aria-label="Colors"
+          variant="bare"
+          value={[lead.color]}
+          onValueChange={([color]) => {
+            if (color !== undefined) onChange({ color })
+          }}
+          className="grid grid-cols-4 gap-1"
+        >
+          {LeadColor.literals.map((color) => (
+            <ToggleGroupItem
+              key={color}
+              value={color}
+              aria-label={leadColors[color].label}
+              className="group/color flex size-8 cursor-pointer items-center justify-center rounded-md outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent"
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "flex size-5 items-center justify-center rounded-full text-white",
+                  leadColors[color].tone,
+                )}
+              >
+                <Check className="size-3 opacity-0 group-aria-pressed/color:opacity-100" />
+              </span>
             </ToggleGroupItem>
           ))}
         </ToggleGroup>

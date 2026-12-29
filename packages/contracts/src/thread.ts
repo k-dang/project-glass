@@ -180,9 +180,29 @@ export const LeadMark = Schema.Literals([
 
 export type LeadMark = typeof LeadMark.Type
 
-export const Lead = Schema.Struct({ mark: LeadMark })
+export const LeadColor = Schema.Literals([
+  "violet",
+  "teal",
+  "orange",
+  "emerald",
+  "sky",
+  "rose",
+  "indigo",
+  "amber",
+])
+
+export type LeadColor = typeof LeadColor.Type
+
+export const Lead = Schema.Struct({ mark: LeadMark, color: LeadColor })
 
 export type Lead = typeof Lead.Type
+
+export const LeadChange = Schema.Struct({
+  mark: Schema.optionalKey(LeadMark),
+  color: Schema.optionalKey(LeadColor),
+})
+
+export type LeadChange = typeof LeadChange.Type
 
 export const ThreadCheckout = Schema.Struct({
   repository: GitRepository,
@@ -1011,7 +1031,7 @@ export const NewLead = Schema.Struct({
   checkout: Schema.NullOr(ThreadStart),
   ...threadSetupFields,
   name: MessageText,
-  ...Lead.fields,
+  lead: Lead,
 })
 
 export type NewLead = typeof NewLead.Type

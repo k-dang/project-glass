@@ -340,7 +340,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListFeedbackNotes: ({ threadId }) => threads.feedbackNotes(threadId),
       SaveFeedbackNote: ({ threadId, note }) => threads.saveFeedbackNote(threadId, note),
       RemoveFeedbackNote: ({ threadId, noteId }) => threads.removeFeedbackNote(threadId, noteId),
-      ChangeLead: ({ threadId, lead }) => threads.changeLead(threadId, lead),
+      ChangeLead: ({ threadId, change }) => threads.changeLead(threadId, change),
       WatchNotes: tracingValues(({ threadId }) => leadNotes.watch(threadId)),
       WriteNote: ({ threadId, name, text, version }) =>
         leadNotes.write(threadId, { name, text, version, writer: null }),

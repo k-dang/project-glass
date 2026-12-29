@@ -38,6 +38,7 @@ import {
   type ThreadRepository,
   type InvalidLocalCheckout,
   type Lead,
+  type LeadChange,
   MANDATE_NOTE,
   RULES_NOTE,
   type MessageDelivery,
@@ -264,7 +265,7 @@ type Purpose = Data.TaggedEnum<{
   }
 }>
 
-type ThreadSetup = Omit<NewLead, "permissionMode" | "name" | "mark">
+type ThreadSetup = Omit<NewLead, "permissionMode" | "name" | "lead">
 
 type FirstMessage = MessageInput & {
   readonly context: typeof StartedByLead.Type | typeof AgentMessage.Type | null
@@ -443,7 +444,7 @@ export class Threads extends Context.Service<
     readonly renameGroup: (group: ThreadGroup) => Effect.Effect<void, ThreadError>
     readonly changeLead: (
       threadId: string,
-      lead: Lead,
+      change: LeadChange,
     ) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
     readonly createForReview: (input: NewReviewThread) => Effect.Effect<Thread, ThreadError>
     readonly reviewThreads: Effect.Effect<
@@ -583,7 +584,7 @@ export class Threads extends Context.Service<
           t.group_name AS groupName, t.branch_naming AS branchNaming,
           t.side_chat_of AS sideChatOf,
           EXISTS (SELECT 1 FROM thread_turn WHERE thread_id = t.id) AS used,
-          l.mark AS leadMark, t.removing, t.head,
+          l.mark AS leadMark, l.color AS leadColor, t.removing, t.head,
           t.visited_branches AS visited
         FROM thread t LEFT JOIN lead l ON l.thread_id = t.id
         ORDER BY t.created_at DESC
@@ -1065,7 +1066,7 @@ export class Threads extends Context.Service<
             startLead:
               lead === null
                 ? Effect.void
-                : sql`INSERT INTO lead ${sql.insert({ thread_id: id, mark: lead.mark })}`.pipe(
+                : sql`INSERT INTO lead ${sql.insert({ thread_id: id, ...lead })}`.pipe(
                     Effect.andThen(leadNotes.start(id, placed.thread.createdAt)),
                   ),
             columns: { review_brief: null, reviewed_revision: null },
@@ -1217,13 +1218,15 @@ export class Threads extends Context.Service<
         permissionMode: PermissionMode,
         {
           first,
+          name,
           lead,
           startedBy,
           issue,
           about,
         }: {
           readonly first: FirstMessage | null
-          readonly lead: Pick<NewLead, "name" | "mark"> | null
+          readonly name: string | null
+          readonly lead: Lead | null
           readonly startedBy: string | null
           readonly issue: number | null
           readonly about: string
@@ -1247,7 +1250,7 @@ export class Threads extends Context.Service<
 
         const thread = new Thread({
           id,
-          name: lead?.name ?? (usersFolder === null ? placeholder : folderName(usersFolder)),
+          name: name ?? (usersFolder === null ? placeholder : folderName(usersFolder)),
           place,
           checkout,
           usersFolder,
@@ -1259,18 +1262,18 @@ export class Threads extends Context.Service<
           localSkills: sendsLocalSkills(place, input.localSkills),
           createdAt: yield* DateTime.now,
           sandbox: null,
-          lead: lead === null ? null : { mark: lead.mark },
+          lead,
           startedBy,
           issue,
         })
 
         const naming =
-          checkout === null && lead !== null
+          checkout === null && name !== null
             ? Named.make({})
             : Naming.make({
                 placeholder: thread.branch,
                 request: about,
-                nameChosen: lead !== null,
+                nameChosen: name !== null,
               })
 
         const created = yield* insert(
@@ -1301,6 +1304,7 @@ export class Threads extends Context.Service<
           startingPermissionMode(input.place, input.harness, input.permissionMode),
           {
             first: { ...input, context: null },
+            name: null,
             lead: null,
             startedBy: null,
             issue: null,
@@ -1315,7 +1319,8 @@ export class Threads extends Context.Service<
           startingPermissionMode(input.place, input.harness, input.permissionMode),
           {
             first: null,
-            lead: input,
+            name: input.name,
+            lead: input.lead,
             startedBy: null,
             issue: null,
             about: input.name,
@@ -1358,6 +1363,7 @@ export class Threads extends Context.Service<
 
         return yield* createWith(input, permissionMode, {
           first,
+          name: null,
           lead: null,
           startedBy: parent?.id ?? null,
           issue: forIssue,
@@ -1819,12 +1825,21 @@ export class Threads extends Context.Service<
         (found) => Effect.option(found),
       )
 
-      const changeLead = Effect.fn("Threads.changeLead")(function* (threadId: string, lead: Lead) {
+      const changeLead = Effect.fn("Threads.changeLead")(function* (
+        threadId: string,
+        change: LeadChange,
+      ) {
         const saved = yield* threadRowsLock.step({
-          check: findLead(threadId).pipe(Effect.map((found) => threadWith(found, { lead }))),
+          check: findLead(threadId).pipe(
+            Effect.map((found) =>
+              threadWith(found, { lead: found.lead && { ...found.lead, ...change } }),
+            ),
+          ),
           save: (next) =>
             sql`
-              UPDATE lead SET mark = ${lead.mark} WHERE thread_id = ${next.id}
+              UPDATE lead SET mark = coalesce(${change.mark ?? null}, mark),
+                color = coalesce(${change.color ?? null}, color)
+              WHERE thread_id = ${next.id}
             `.pipe(stored("save a Lead")),
           apply: (next) => replace(next).pipe(Effect.as(next)),
         })

@@ -1,4 +1,5 @@
 import {
+  LeadColor,
   LeadMark,
   repositoryKey,
   Thread,
@@ -41,6 +42,7 @@ const StoredThread = Schema.Struct({
   createdAt: Thread.fields.createdAt,
   forReview: Schema.BooleanFromBit,
   leadMark: Schema.NullOr(LeadMark),
+  leadColor: Schema.NullOr(LeadColor),
   startedBy: Schema.NullOr(Schema.String),
   sideChatOf: Schema.NullOr(Schema.String),
   used: Schema.BooleanFromBit,
@@ -90,6 +92,7 @@ export const toRow = ({
   sandboxProvider,
   forReview,
   leadMark,
+  leadColor,
   sideChatOf,
   used,
   groupId,
@@ -105,7 +108,7 @@ export const toRow = ({
     thread: new Thread({
       ...thread,
       forReview,
-      lead: leadMark === null ? null : { mark: leadMark },
+      lead: leadMark === null || leadColor === null ? null : { mark: leadMark, color: leadColor },
       group: groupId === null || groupName === null ? null : { id: groupId, name: groupName },
       sideChat: sideChatOf === null ? null : { of: sideChatOf, used },
       place:

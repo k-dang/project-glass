@@ -184,8 +184,8 @@ Those colors stay the same in every theme, so a status drawn with one ignores ca
 linear's own colors. Use the tokens in `styles.css` (`added`, `modified`, `deleted`, `viewed`,
 `info`, `destructive`, …), or add a token to every theme and expose it through `@theme inline`.
 
-`components/ui/` (vendored components) and `leadMark.tsx` are exempt: lead mark hues only tell
-marks apart and mean nothing about status. `white` and `black` overlays are allowed. Arbitrary
+`components/ui/` (vendored components) and `leadMark.tsx` are exempt: lead colors only tell
+Leads apart and mean nothing about status. `white` and `black` overlays are allowed. Arbitrary
 values such as `text-[#6251b7]` are outside the rule, so review them by hand.
 
 ## Review still required

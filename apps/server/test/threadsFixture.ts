@@ -244,7 +244,7 @@ export const threadsFixtureWith = ({
         localSkills: false,
         ...agent,
         name: "Greeter",
-        mark: "compass",
+        lead: { mark: "compass", color: "violet" },
       })
 
       if (mandate !== undefined)

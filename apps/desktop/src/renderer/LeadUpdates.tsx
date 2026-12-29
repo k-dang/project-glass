@@ -275,7 +275,7 @@ export function transcriptRows(
 export function LeadName({ lead }: { lead: LeadThread }) {
   return (
     <div className="flex items-center gap-2 text-sm font-medium">
-      <Mark mark={lead.lead.mark} className="size-5" />
+      <Mark lead={lead.lead} className="size-5" />
       {lead.name}
     </div>
   )

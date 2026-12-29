@@ -33,7 +33,7 @@ import {
   MessageInput,
   MessageInputWithContext,
   SendGlobalMessage,
-  Lead,
+  LeadChange,
   ModelChoice,
   MessageText,
   NewLead,
@@ -701,7 +701,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
   Rpc.make("ChangeLead", {
-    payload: { threadId: Schema.String, lead: Lead },
+    payload: { threadId: Schema.String, change: LeadChange },
     success: Thread,
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
