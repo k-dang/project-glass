@@ -19,7 +19,7 @@ import { removeGlassHome } from "../../server/test/glassHome"
 import { pinnedClaude } from "../../server/test/pinnedClaude"
 import { claudeLoginEnvironment } from "../../server/test/recordClaudeLogin"
 import { cases } from "./cases"
-import type { Case } from "./caseSteps"
+import { type Case, LEAD_MODEL } from "./caseSteps"
 import { commonChecks, type Evidence, filedRight } from "./evidence"
 import { judge } from "./judge"
 import { readTrace } from "./trace"
@@ -34,7 +34,8 @@ oracle, null and mistakes replace the Lead with a scripted one: good, useless, o
 mistake each case's checks must catch. They check the eval itself; mistakes asks the judge, for
 about $1. Naming a variant runs the real Lead on the prompt in src/agentHost/leadInstructions.ts
 and the tools in src/mcp/issueTools.ts, or on those files at --ref, with your Claude Code login,
-and costs money. Finished runs are kept, so a second call continues. Run one at a time.
+and costs money. The text shared with Threads, in threadInstructions.ts, is always the working
+tree's, even with --ref. Finished runs are kept, so a second call continues. Run one at a time.
 --filing runs only the cases on whether the Lead files an Issue when it should, and no more.`
 
 const { values } = parseArgs({
@@ -88,6 +89,8 @@ const repository = join(evals, "../..")
 
 const promptPath = "apps/server/src/agentHost/leadInstructions.ts"
 
+const sharedPromptFile = join(repository, "apps/server/src/agentHost/threadInstructions.ts")
+
 const toolsPath = "apps/server/src/mcp/issueTools.ts"
 
 const TOOLS_IMPORT = "./issueTools"
@@ -104,6 +107,7 @@ const evalHash = hash(
     "cases.ts",
     "filingCases.ts",
     "learningCases.ts",
+    "sendBackCases.ts",
     "evidence.ts",
     "judge.ts",
     "runCase.ts",
@@ -221,7 +225,7 @@ const attempt = async (picked: Case, rep: number) => {
     if (trace !== undefined)
       writeFileSync(join(folder, "traces", `${name}.json`), JSON.stringify(trace.turns, null, 2))
 
-    const wrongModel = trace?.models.filter((model) => !model.startsWith("claude-opus-5-6")) ?? []
+    const wrongModel = trace?.models.filter((model) => !model.startsWith(LEAD_MODEL)) ?? []
 
     if (wrongModel.length > 0) throw new Error(`The Lead ran on ${wrongModel.join(", ")}`)
 
@@ -322,7 +326,9 @@ const measuredPrompt = measured(promptPath)
 
 const measuredTools = measured(toolsPath)
 
-const promptHash = hash(`${measuredPrompt}\n${measuredTools}`)
+const promptHash = hash(
+  `${measuredPrompt}\n${readFileSync(sharedPromptFile, "utf8")}\n${measuredTools}`,
+)
 
 if (values.ref !== undefined) {
   if (
@@ -342,7 +348,8 @@ let prompt: string
 
 try {
   const { leadInstructions, leadNotesInstructions } = await import(promptFile)
-  prompt = `${leadInstructions} ${leadNotesInstructions}`
+  const { instructionsForLeads } = await import(sharedPromptFile)
+  prompt = `${instructionsForLeads} ${leadInstructions} ${leadNotesInstructions}`
 
   if (
     rows().some(

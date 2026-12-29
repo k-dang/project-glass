@@ -3,6 +3,8 @@ import type { Check, Evidence, Expected } from "./evidence"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
 import { OWNER, REPO, type World } from "./world"
 
+export const LEAD_MODEL = "claude-opus-5-6"
+
 export interface Question {
   readonly id: string
   readonly ask: string
