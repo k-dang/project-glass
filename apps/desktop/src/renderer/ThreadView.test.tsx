@@ -75,7 +75,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
-import userEvent, { type UserEvent } from "@testing-library/user-event"
+import userEvent, { PointerEventsCheckLevel, type UserEvent } from "@testing-library/user-event"
 import {
   DateTime,
   Deferred,
@@ -88,6 +88,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { Atom, AtomRegistry } from "effect/reactivity"
+import type { Window as TestWindow } from "happy-dom"
 import { Profiler } from "react"
 import { RegistryProvider } from "../../test/registry"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
@@ -1266,6 +1267,42 @@ it("opens a PR the agent links to in a pane beside the chat, with its comments, 
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/hello-world/42"))
 })
 
+it("collapses and expands every file on a PR pane's Code tab, and still folds single files", async () => {
+  mount({
+    seed: Effect.andThen(
+      Effect.map(seedGreeting(), (greeting) =>
+        greeting.push(diff("h2", ["greet.ts", "farewell.ts"])),
+      ),
+      filedPullRequest,
+    ),
+  })
+
+  const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = within(await screen.findByRole("tabpanel", { name: /^#\d+$/ }))
+  await user.click(await pane.findByRole("tab", { name: "Code" }))
+  await pane.findByRole("button", { name: "Hide greet.ts" })
+
+  await user.click(pane.getByRole("button", { name: "Collapse all files" }))
+  await pane.findByRole("button", { name: "Show greet.ts" })
+  await user.click(await pane.findByRole("button", { name: "Show farewell.ts" }))
+  await pane.findByRole("button", { name: "Hide farewell.ts" })
+  expect(pane.getByRole("button", { name: "Show greet.ts" })).toBeTruthy()
+
+  await user.click(pane.getByRole("tab", { name: "Summary" }))
+  expect(pane.queryByRole("button", { name: "Expand all files" })).toBeNull()
+  await user.click(pane.getByRole("tab", { name: "Code" }))
+  await pane.findByRole("button", { name: "Hide farewell.ts" })
+  expect(pane.getByRole("button", { name: "Show greet.ts" })).toBeTruthy()
+
+  await user.click(pane.getByRole("button", { name: "Expand all files" }))
+  await pane.findByRole("button", { name: "Hide greet.ts" })
+  await user.click(await pane.findByRole("button", { name: "Hide farewell.ts" }))
+  await pane.findByRole("button", { name: "Show farewell.ts" })
+  expect(pane.getByRole("button", { name: "Hide greet.ts" })).toBeTruthy()
+  expect(pane.getByRole("button", { name: "Collapse all files" })).toBeTruthy()
+})
+
 it("attaches a PR comment or review to the message, keeping what is written there, and sends nothing", async () => {
   const sent: Array<string> = []
 
@@ -1832,6 +1869,44 @@ it("keeps the hidden panel recoverable across Thread navigation", async () => {
     within(panel).getByRole("button", { name: "Hide Threads panel" }),
   )
   expect(screen.queryByRole("button", { name: "Show Threads panel" })).toBeNull()
+})
+
+declare const happyDOM: TestWindow["happyDOM"]
+
+const resize = (width: number) => happyDOM.setViewport({ width })
+
+it("folds the Threads list for a narrow split without changing the preferred layout", async () => {
+  const initial = window.innerWidth
+  onTestFinished(() => resize(initial))
+  const { user } = mount()
+  const panel = await screen.findByRole("complementary", { name: "Threads panel" })
+  const show = await screen.findByRole("button", { name: "Show side panel" })
+
+  await user.click(show)
+  expect(panel.hidden).toBe(false)
+  resize(720)
+  await waitFor(() => expect(panel.hidden).toBe(true))
+  const composer = screen.getByRole("textbox", { name: "Message" })
+  await user.click(composer)
+  fireEvent.keyDown(composer, { key: "b", code: "KeyB", keyCode: 66, ctrlKey: true })
+  expect(document.activeElement).toBe(
+    within(panel).getByRole("button", { name: "Hide Threads panel" }),
+  )
+  await user.keyboard("{Escape}")
+  expect(panel.hidden).toBe(true)
+  expect(document.activeElement).toBe(composer)
+  await user.click(screen.getByRole("button", { name: "Show Threads panel" }))
+  expect(panel.hidden).toBe(false)
+  await user.click(screen.getByRole("button", { name: "Hide Threads panel" }))
+  resize(1440)
+  await waitFor(() => expect(panel.hidden).toBe(false))
+
+  await user.click(screen.getByRole("button", { name: "Hide Threads panel" }))
+  resize(720)
+  await user.click(screen.getByRole("button", { name: "Hide side panel" }))
+  expect(panel.hidden).toBe(true)
+  resize(1440)
+  expect(panel.hidden).toBe(true)
 })
 
 it("toggles the Threads panel from the message box, keeping focus and the draft", async () => {
@@ -2992,9 +3067,11 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
   expect(composer.getAttribute("aria-placeholder")).toBe(
     "Answer the Permission request above first",
   )
-  expect(screen.getByRole("button", { name: "Show it" })).toBeTruthy()
-
   const card = await screen.findByRole("region", { name: "Allow Bash?" })
+  expect(within(card).getByText("Waiting on you")).toBeTruthy()
+  expect(
+    within(screen.getByRole("region", { name: "Transcript" })).queryByText("Working…"),
+  ).toBeNull()
   expect(within(card).getByText('{ "command": "rm -rf build" }')).toBeTruthy()
   await user.type(
     within(card).getByRole("textbox", { name: "Why not? (optional)" }),
@@ -3048,6 +3125,10 @@ it("answers a Question with an option for one and the user's own words for anoth
   })
 
   const card = await screen.findByRole("region", { name: "The agent asks you a few things" })
+  expect(within(card).getByText("Waiting on you")).toBeTruthy()
+  expect(
+    within(screen.getByRole("region", { name: "Transcript" })).queryByText("Working…"),
+  ).toBeNull()
   const answer = within(card).getByRole("button", { name: "Answer" })
   expect(answer).toHaveProperty("disabled", true)
 

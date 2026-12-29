@@ -21,6 +21,7 @@ import {
   Revision,
   SettingsError,
   TextPart,
+  ThreadStarted,
   TurnDone,
   Update,
 } from "@glass/contracts"
@@ -29,7 +30,7 @@ import { DateTime, Effect, SubscriptionRef } from "effect"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 import { RECENT_TURNS } from "../../../server/test/desktopTests"
 import { openReview } from "../../test/finishReview"
-import { thread, turnEvents } from "../../test/thread"
+import { thread, threadFields, turnEvents } from "../../test/thread"
 import { usableHarnesses } from "../../test/threadApp"
 import { base, diff } from "../../test/pullRequests"
 import {
@@ -405,6 +406,37 @@ const recorded = new ActivityPullRequest({
   ref: pullRequest,
   title: "Greet the world",
   revision: new Revision({ base: "base000", head: "head001" }),
+})
+
+const startedThread = (message: string) =>
+  ThreadStarted.make({
+    threadId: thread.id,
+    name: thread.name,
+    repository: threadFields.checkout.repository,
+    machine: thread.place._tag,
+    harness: thread.harness,
+    message,
+  })
+
+it("leads Thread Activity with the message and falls back to the event for an empty message", async () => {
+  const { user } = mount({
+    seed: Effect.andThen(
+      seedActivity(new Date(), startedThread("   ")),
+      seedActivity(new Date(), startedThread("Check the health endpoint")),
+    ),
+  })
+
+  await user.click(await screen.findByRole("link", { name: "Activity" }))
+  const today = await screen.findByRole("region", { name: "Today" })
+  const [withMessage, blank] = within(today).getAllByRole("listitem")
+  expect(withMessage?.textContent).toMatch(/^Check the health endpoint/)
+  expect(withMessage?.textContent).toContain("Started Thread")
+  expect(blank?.textContent).toMatch(/^Started Thread/)
+
+  for (const row of [withMessage, blank]) {
+    expect(row?.textContent).toContain("glass-demo/greeter on Local")
+    expect(row?.textContent).toContain(thread.name)
+  }
 })
 
 it("lists Activity by day, pages older Activity, and keeps the log on return", async () => {

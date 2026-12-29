@@ -56,7 +56,9 @@ import {
   foldedLeadsAtom,
   threadPullRequestsAtom,
   threadsAtom,
+  threadsPanelDockedAtom,
   threadsPanelOpenAtom,
+  threadsPanelOverlayAtom,
   groupThreads,
   placeNames,
   removeThread,
@@ -104,6 +106,7 @@ import { useShift } from "./useShift"
 import { streamProblem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
+import { useShortcuts } from "./useShortcuts"
 import { ShellPanelSlot, ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
 import type { LeadThread } from "./Leads"
@@ -149,30 +152,39 @@ const panelId = "threads-panel"
 const panelToggleId = "threads-panel-toggle"
 
 function useThreadsPanel() {
-  const [panelOpen, setPanelOpen] = useAtom(threadsPanelOpenAtom)
+  const panelOpen = useAtomValue(threadsPanelOpenAtom)
+  const setDocked = useAtomSet(threadsPanelDockedAtom)
+  const [overlay, setOverlay] = useAtom(threadsPanelOverlayAtom)
+  const returnFocus = useRef<HTMLElement | null>(null)
 
   const togglePanel = () => {
     const focused = document.activeElement
 
+    if (overlay === false) returnFocus.current = focused instanceof HTMLElement ? focused : null
+
     const movesFocus =
       focused?.id === panelToggleId || document.getElementById(panelId)?.contains(focused)
 
-    flushSync(() => setPanelOpen((open) => !open))
+    const setOpen = overlay === null ? setDocked : setOverlay
+    flushSync(() => setOpen(!panelOpen))
 
-    if (movesFocus) document.getElementById(panelToggleId)?.focus()
+    if (overlay && returnFocus.current?.isConnected) returnFocus.current.focus()
+    else if (movesFocus || overlay === false) document.getElementById(panelToggleId)?.focus()
   }
 
-  return { panelOpen, togglePanel }
+  return { panelOpen, togglePanel, overlay, closeOverlay: () => setOverlay(false) }
 }
 
 export function ThreadsLayout() {
-  const { panelOpen, togglePanel } = useThreadsPanel()
+  const { panelOpen, togglePanel, overlay, closeOverlay } = useThreadsPanel()
   const threadId = useParams({ from: "/threads/$threadId", shouldThrow: false })?.threadId ?? null
 
   const panelSlot = useShellSlotHost(ShellPanelSlot)
   const titleSlot = useShellSlotHost(ShellTitleSlot)
 
   const setNewLeadOpen = useAtomSet(newLeadOpenAtom)
+
+  useShortcuts(overlay ? [{ key: "Escape", run: togglePanel }] : [])
 
   useActions([
     {
@@ -197,10 +209,13 @@ export function ThreadsLayout() {
       id={panelId}
       aria-label="Threads panel"
       hidden={!panelOpen}
-      className="flex w-64 shrink-0 flex-col gap-2 pr-2 pb-2"
+      className={cn(
+        "flex w-64 shrink-0 flex-col gap-2 pr-2 pb-2",
+        overlay && "absolute inset-y-0 left-14 z-20 bg-chrome shadow-lg",
+      )}
     >
       <div className="title-strip flex shrink-0 items-center gap-1 pl-[max(0.5rem,calc(env(titlebar-area-x,0px)-3rem))]">
-        {panelOpen && <ThreadsPanelToggle />}
+        {panelOpen && <ThreadsPanelToggle open onClick={togglePanel} />}
         <h2 className="flex-1 text-base font-semibold">Threads</h2>
         <NewThreadLink />
       </div>
@@ -215,11 +230,15 @@ export function ThreadsLayout() {
       {createPortal(panel, panelSlot)}
       {createPortal(
         <div className="flex shrink-0 items-center pl-2 empty:hidden">
-          {!panelOpen && <ThreadsPanelToggle />}
+          {!panelOpen && <ThreadsPanelToggle open={false} onClick={togglePanel} />}
         </div>,
         titleSlot,
       )}
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div
+        className="relative flex min-w-0 flex-1 flex-col"
+        onPointerDownCapture={overlay ? closeOverlay : undefined}
+        onFocusCapture={overlay ? closeOverlay : undefined}
+      >
         <ThreadViews threadId={threadId} />
         <Outlet />
       </div>
@@ -231,8 +250,7 @@ export function ThreadsLayout() {
   )
 }
 
-function ThreadsPanelToggle() {
-  const { panelOpen, togglePanel } = useThreadsPanel()
+function ThreadsPanelToggle({ open: panelOpen, onClick }: { open: boolean; onClick: () => void }) {
   const panelLabel = panelOpen ? "Hide Threads panel" : "Show Threads panel"
   const PanelIcon = panelOpen ? PanelLeftClose : PanelLeftOpen
 
@@ -244,7 +262,7 @@ function ThreadsPanelToggle() {
       aria-label={panelLabel}
       aria-expanded={panelOpen}
       aria-controls={panelId}
-      onClick={togglePanel}
+      onClick={onClick}
     >
       <PanelIcon aria-hidden />
     </Button>
@@ -751,7 +769,7 @@ function RowStanding(props: {
           key={marker.label}
           id={props.markerId}
           className={cn(
-            "flex items-center gap-1 font-medium transition-[opacity,filter] duration-200 ease-out starting:opacity-0 starting:blur-[2px]",
+            "status-label flex items-center gap-1 font-medium transition-[opacity,filter] duration-200 ease-out starting:opacity-0 starting:blur-[2px]",
             marker.tone,
           )}
         >
@@ -888,7 +906,7 @@ function LeadRow(
               <Fragment key={label}>
                 {index > 0 && " · "}
                 <span
-                  className={cn(counted === stalledLook && counted.tone)}
+                  className={cn(counted === stalledLook && ["status-label", counted.tone])}
                 >{`${count} ${label}`}</span>
               </Fragment>
             ))}
@@ -958,10 +976,15 @@ function StartingRow(props: { starting: StartingThread }) {
             isLocalFolder(input.checkout) ? input.checkout : input.checkout.repository,
           )}
         </span>
-        <span className={cn("flex shrink-0 items-center gap-1 font-medium", workingLook.tone)}>
+        <span
+          className={cn(
+            "status-label flex shrink-0 items-center gap-1 font-medium",
+            workingLook.tone,
+          )}
+        >
           <LoaderCircle
             aria-hidden
-            className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+            className="size-3.5 shrink-0 animate-spin text-info motion-reduce:animate-none"
           />
           Starting
         </span>

@@ -21,6 +21,7 @@ import {
   ConfirmationTitle,
 } from "@/components/ui/confirmation"
 import { Label } from "@/components/ui/label"
+import { waitingLook } from "./standing"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { AnswerField } from "./AnswerField"
 import { useAnswerDraft, writtenAnswer } from "./answerDraft"
@@ -57,7 +58,21 @@ function Outcome(props: { icon: ReactNode; children: ReactNode }) {
 }
 
 const flatFrame =
-  "group-data-flat/request:border-0 group-data-flat/request:bg-transparent group-data-flat/request:p-0"
+  "group-data-flat/request:border-0 group-data-flat/request:bg-transparent group-data-flat/request:p-0 group-data-waiting/request:border-modified/50"
+
+function RequestHeading(props: { waiting: boolean; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      {props.children}
+      {props.waiting && (
+        <span className="status-label inline-flex items-center gap-1.5 text-xs font-medium text-modified">
+          <CircleHelp aria-hidden className="size-4 text-modified" />
+          {waitingLook.label}
+        </span>
+      )}
+    </div>
+  )
+}
 
 export function RequestCard(props: { part: RequestPart; flat?: boolean; className?: string }) {
   const { part, flat = false } = props
@@ -66,6 +81,7 @@ export function RequestCard(props: { part: RequestPart; flat?: boolean; classNam
     <div
       data-request-id={part.requestId}
       data-flat={flat || undefined}
+      data-waiting={part.status === "waiting" || undefined}
       className={cn(
         "group/request flex scroll-mt-4 flex-col",
         part.status === "waiting" &&
@@ -76,7 +92,7 @@ export function RequestCard(props: { part: RequestPart; flat?: boolean; classNam
       {Predicate.isTagged(part, "Question") ? (
         <Questions question={part} flat={flat} />
       ) : (
-        <Permission request={part} />
+        <Permission request={part} flat={flat} />
       )}
     </div>
   )
@@ -84,6 +100,7 @@ export function RequestCard(props: { part: RequestPart; flat?: boolean; classNam
 
 function Permission(props: {
   request: Extract<RequestPart, { readonly _tag: "PermissionRequest" }>
+  flat: boolean
 }) {
   const { request } = props
   const { answer, sending, problem } = useAnswer(request.requestId)
@@ -94,10 +111,12 @@ function Permission(props: {
 
   return (
     <Confirmation aria-labelledby={titleId} className={flatFrame}>
-      <ConfirmationTitle id={titleId}>
-        <ShieldAlert aria-hidden />
-        Allow {request.toolName}?
-      </ConfirmationTitle>
+      <RequestHeading waiting={!props.flat && request.status === "waiting"}>
+        <ConfirmationTitle id={titleId}>
+          <ShieldAlert aria-hidden />
+          Allow {request.toolName}?
+        </ConfirmationTitle>
+      </RequestHeading>
       <CodeBlock size="sm">
         <CodeBlockContent wrap className="max-h-64">
           {request.input}
@@ -210,10 +229,12 @@ function Questions(props: {
   return (
     <Confirmation aria-label={title} className={flatFrame}>
       {!flat && (
-        <ConfirmationTitle>
-          <CircleHelp aria-hidden />
-          {title}
-        </ConfirmationTitle>
+        <RequestHeading waiting={question.status === "waiting"}>
+          <ConfirmationTitle>
+            <CircleHelp aria-hidden />
+            {title}
+          </ConfirmationTitle>
+        </RequestHeading>
       )}
       <div className="-m-1 flex min-h-0 flex-col gap-3 overflow-y-auto p-1">
         {question.questions.map((asked, index) => (

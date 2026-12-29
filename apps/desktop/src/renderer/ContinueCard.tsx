@@ -2,13 +2,15 @@ import { Link, type LinkProps } from "@tanstack/react-router"
 import { ArrowRight, type LucideIcon } from "lucide-react"
 import { type ReactNode, useId } from "react"
 
-const slot = "flex min-h-33 min-w-0 items-center gap-4 rounded-xl border p-5"
+const slot = "flex min-w-0 items-center rounded-xl border"
+
+const compact = "min-h-22 gap-3 p-4"
 
 const linkSlot = `${slot} outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring`
 
 export function ContinueCardLoading(props: { label: string }) {
   return (
-    <output aria-busy className={`${slot} text-sm text-muted-foreground`}>
+    <output aria-busy className={`${slot} ${compact} text-sm text-muted-foreground`}>
       {props.label}
     </output>
   )
@@ -28,7 +30,7 @@ export function ContinueCard(props: {
     <Link
       {...props.link}
       aria-label={`Continue ${props.name}`}
-      className={`${linkSlot} bg-muted/20`}
+      className={`${linkSlot} ${compact} bg-muted/20`}
     >
       <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
       <div className="min-w-0 flex-1">
@@ -38,9 +40,7 @@ export function ContinueCard(props: {
         <p className="mt-1 truncate text-sm text-muted-foreground">{props.subtitle}</p>
         {props.children}
       </div>
-      <span className="flex shrink-0 items-center gap-2 text-sm font-medium">
-        Continue <ArrowRight className="size-4" aria-hidden />
-      </span>
+      <ArrowRight className="size-4 shrink-0" aria-hidden />
     </Link>
   )
 }
@@ -60,7 +60,7 @@ export function ContinueInvitation(props: {
       {...props.link}
       aria-label={props.action}
       aria-describedby={titleId}
-      className={`group ${linkSlot} border-dashed`}
+      className={`group ${linkSlot} min-h-33 gap-4 border-dashed p-5`}
     >
       <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
       <div className="min-w-0 flex-1">

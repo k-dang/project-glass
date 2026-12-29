@@ -58,6 +58,12 @@ it("lists the Queue and the open To-dos", async () => {
   ).toEqual(["/#/reviews/octo-org/glass/42", "/#/reviews/octo-org/glass/7"])
 
   const toDos = await screen.findByRole("list", { name: "Open to-dos" })
+  const dashboard = screen.getByRole("main", { name: "Dashboard" })
+  expect(
+    within(dashboard)
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent),
+  ).toEqual(["Continue where you left off", "Queue", "To-dos", "Activity"])
   expect(
     within(toDos)
       .getAllByRole("listitem")

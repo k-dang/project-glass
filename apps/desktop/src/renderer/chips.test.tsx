@@ -51,7 +51,7 @@ it("lets an agent read a ChipSelect and pick an option by its label", async () =
   )
 })
 
-it("reaches the action by keyboard when there are no items", async () => {
+it("offers the only action directly when there are no items", async () => {
   const user = userEvent.setup()
   const onSelect = vi.fn<() => void>()
   render(
@@ -65,9 +65,11 @@ it("reaches the action by keyboard when there are no items", async () => {
     />,
   )
 
-  screen.getByRole("combobox", { name: "Repository" }).focus()
-  await user.keyboard("{Enter}")
-  await screen.findByRole("listbox")
+  const choose = screen.getByRole("button", { name: "Choose folder…" })
+  expect(agent.snapshot()).toContainEqual(
+    expect.objectContaining({ component: "button", label: "Choose folder…" }),
+  )
+  choose.focus()
   await user.keyboard("{Enter}")
 
   await waitFor(() => expect(onSelect).toHaveBeenCalledOnce())

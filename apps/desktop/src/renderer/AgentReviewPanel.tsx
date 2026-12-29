@@ -271,7 +271,9 @@ export function AgentReviewSidePanel(props: { onClose: () => void; children: Rea
           </Button>
         }
       />
-      {props.children}
+      <div data-thread-chat className="contents">
+        {props.children}
+      </div>
     </SidePanel>
   )
 }

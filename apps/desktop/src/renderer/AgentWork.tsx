@@ -158,8 +158,9 @@ function Summary(props: { jobs: ReadonlyArray<AgentJob> }) {
     return (
       <>
         <Spinner className="size-3.5" />
-        {shortNames[only.job.name]}
-        <Elapsed startedAt={only.startedAt} />
+        <span className="max-lg:sr-only">
+          {shortNames[only.job.name]} <Elapsed startedAt={only.startedAt} />
+        </span>
       </>
     )
 
@@ -167,7 +168,7 @@ function Summary(props: { jobs: ReadonlyArray<AgentJob> }) {
     return (
       <>
         <Spinner className="size-3.5" />
-        {running.length} running
+        <span className="max-lg:sr-only">{running.length} running</span>
       </>
     )
 
@@ -175,7 +176,7 @@ function Summary(props: { jobs: ReadonlyArray<AgentJob> }) {
     return (
       <span className="flex items-center gap-1.5 text-destructive">
         <TriangleAlert aria-hidden className="size-3.5" />
-        {shortNames[failed.name]} failed
+        <span className="max-lg:sr-only">{shortNames[failed.name]} failed</span>
       </span>
     )
 
@@ -183,14 +184,14 @@ function Summary(props: { jobs: ReadonlyArray<AgentJob> }) {
     return (
       <>
         <Clock aria-hidden className="size-3.5" />
-        Queued
+        <span className="max-lg:sr-only">Queued</span>
       </>
     )
 
   return (
     <>
       <Sparkles aria-hidden className="size-3.5" />
-      Agent work
+      <span className="max-lg:sr-only">Agent work</span>
       {props.jobs.some((job) => job.saved?.outdatedHead != null) && (
         <span aria-hidden className="size-1.5 rounded-full bg-modified" />
       )}
@@ -313,7 +314,7 @@ export function AgentWork(props: {
             variant="ghost"
             size="sm"
             aria-label="Agent work"
-            className="gap-1.5 font-normal text-muted-foreground tabular-nums aria-expanded:bg-muted aria-expanded:text-foreground"
+            className="gap-1.5 font-normal text-muted-foreground tabular-nums aria-expanded:bg-muted aria-expanded:text-foreground max-lg:px-1.5"
           />
         }
       >

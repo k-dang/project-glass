@@ -31,7 +31,9 @@ export function LeadTitle(props: { thread: LeadThread }) {
         label={`Change ${thread.name}'s mark`}
         onChange={(change) => void changeLead(registry, thread, change)}
       />
-      <span className="truncate font-medium">{thread.name}</span>
+      <span className="max-w-1/2 shrink-0 truncate font-medium" title={thread.name}>
+        {thread.name}
+      </span>
       <span className="flex min-w-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">
         <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
         <span className="truncate">{repositoryName(workplaceOf(thread))}</span>

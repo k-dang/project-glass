@@ -31,11 +31,14 @@ export const reviewsList = async (window: Page, list: string, arrangement = "Rec
   const back = window.getByRole("button", { name: "Back to PRs" })
 
   if (await back.isVisible()) await back.click()
+  await window.getByRole("tab", { name: list }).click()
+
+  if (list === "Queue") return
+
   await window
     .getByRole("group", { name: "Arrange PRs" })
     .getByRole("button", { name: arrangement })
     .click()
-  await window.getByRole("tab", { name: list }).click()
 }
 
 export const pullRequest = async (window: Page, title: string, list = "Needs review") => {

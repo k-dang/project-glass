@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
+  isWaiting,
   type SetupRun,
   startedOnItsOwn,
   type Turn,
@@ -48,6 +49,7 @@ import {
 } from "./toolCalls"
 import { TurnParts, useIsShown } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
+import { waitingLook } from "./standing"
 import { threadColumn } from "./threadColumn"
 import type { LeadThread } from "./Leads"
 import {
@@ -170,7 +172,7 @@ export function Transcript(props: {
           <MessageScrollerViewport
             className={cn(
               "flex scroll-pb-[var(--composer-inset,0px)] pt-4 pb-[calc(1rem+var(--composer-inset,0px))]",
-              props.narrow ? "px-3.5" : "px-9",
+              props.narrow ? "px-3.5" : "px-9 @max-md/chat:px-5",
             )}
           >
             <MessageScrollerContent
@@ -381,6 +383,8 @@ const replyOf = (parts: ReadonlyArray<TurnPart>) => {
   return reply === undefined || reply === "" ? null : reply
 }
 
+const awaitingInput = (turn: Turn) => turn.ended === null && turn.parts.some(isWaiting)
+
 const railTurnsOf = (
   rows: ReadonlyArray<Row>,
   status: string | null,
@@ -403,7 +407,9 @@ const railTurnsOf = (
     const first = Arr.headNonEmpty(chain)
     const parts = chain.flatMap((turn) => turn.parts)
 
-    const ended = Arr.lastNonEmpty(chain).ended
+    const last = Arr.lastNonEmpty(chain)
+    const { ended } = last
+    const waiting = awaitingInput(last)
 
     const latest = index === rows.length - 1
 
@@ -418,9 +424,10 @@ const railTurnsOf = (
       id: first.id,
       label: turnLabel(first),
       reply: replyOf(parts),
-      ending: ending.title,
-      endingKey:
-        ended === null
+      ending: waiting ? waitingLook.label : ending.title,
+      endingKey: waiting
+        ? "waiting"
+        : ended === null
           ? `working:${rowStatus ?? ""}`
           : `${ending.look}:${DateTime.toEpochMillis(ended.at)}`,
     }
@@ -526,7 +533,9 @@ const TurnChain = memo(
                       latest={props.latest}
                     />
                   ))}
-                  {!settingUp && <LatestEnding ending={ending} justSent={props.justSent} />}
+                  {!settingUp && !awaitingInput(last) && (
+                    <LatestEnding ending={ending} justSent={props.justSent} />
+                  )}
                 </>
               ) : (
                 <>

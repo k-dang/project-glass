@@ -44,6 +44,26 @@ function DisplaySwitch(props: {
   )
 }
 
+export function CollapseAllButton(props: {
+  all: CollapseChoices["all"]
+  onAllChange: (all: CollapseChoices["all"]) => void
+}) {
+  const collapsing = props.all !== "collapsed"
+  const label = collapsing ? "Collapse all files" : "Expand all files"
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      onClick={() => props.onAllChange(collapsing ? "collapsed" : "expanded")}
+    >
+      {collapsing ? <ChevronsDownUp aria-hidden /> : <ChevronsUpDown aria-hidden />}
+    </Button>
+  )
+}
+
 export function ChangesToolbar(props: {
   filePanelToggle: ReactNode
   fileCount: number | "loading"
@@ -65,8 +85,6 @@ export function ChangesToolbar(props: {
 }) {
   const { display, onDisplayChange, tourOrder, expand } = props
   const set = (change: Partial<Display>) => onDisplayChange({ ...display, ...change })
-  const collapsing = props.all !== "collapsed"
-  const allLabel = collapsing ? "Collapse all files" : "Expand all files"
   const split = display.diffStyle === "split"
   const styleLabel = split ? "Show unified diffs" : "Show split diffs"
 
@@ -100,15 +118,7 @@ export function ChangesToolbar(props: {
           {expand.on ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
         </Button>
       )}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={allLabel}
-        title={allLabel}
-        onClick={() => props.onAllChange(collapsing ? "collapsed" : "expanded")}
-      >
-        {collapsing ? <ChevronsDownUp aria-hidden /> : <ChevronsUpDown aria-hidden />}
-      </Button>
+      <CollapseAllButton all={props.all} onAllChange={props.onAllChange} />
       <Button
         variant="ghost"
         size="icon-sm"
