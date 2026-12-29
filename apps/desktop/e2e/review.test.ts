@@ -81,7 +81,7 @@ test("reopens a selected file and retries a failed expansion without losing the 
   await expect(failure).toHaveCount(0)
 })
 
-test("shows the whole last file at the end of a unified and a split diff", async ({
+test("shows the whole last file at the end of a wrapped unified and split diff", async ({
   github,
   window,
 }) => {
@@ -113,14 +113,14 @@ test("shows the whole last file at the end of a unified and a split diff", async
 
     if (view === null || lastFile === null) throw new Error("The diff isn't showing")
 
-    return Math.round(lastFile.y + lastFile.height - view.y - view.height)
+    return lastFile.y + lastFile.height - (view.y + view.height)
   }
 
   await expect(changes.getByText("line 15", { exact: true })).toHaveCount(paths.length)
   await expect(changes.getByText("line 1", { exact: true })).toHaveCount(paths.length)
-  await expect.poll(hiddenBelowTheEnd).toBe(0)
+  await expect.poll(hiddenBelowTheEnd).toBeCloseTo(0, 0)
 
   await changes.getByRole("button", { name: "Show split diffs" }).click()
   await expect(changes.getByText("line 1", { exact: true })).toHaveCount(paths.length * 2)
-  await expect.poll(hiddenBelowTheEnd).toBe(0)
+  await expect.poll(hiddenBelowTheEnd).toBeCloseTo(0, 0)
 })
