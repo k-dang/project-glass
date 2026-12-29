@@ -1,12 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import {
-  NoReport,
-  picturesOf,
-  type ReportInput,
-  type Thread,
-  type ThreadReport,
-  type Turn,
-} from "@glass/contracts"
+import { picturesOf, type ReportInput, type Thread, type Turn } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -27,7 +20,7 @@ import {
   threadsFixture,
   writingReport,
 } from "../test/threadsFixture"
-import { commitIn, moveBranch } from "../test/syntheticCheckout"
+import { commitIn } from "../test/syntheticCheckout"
 import { until } from "../test/until"
 
 const greeted: ReportInput = {
@@ -35,9 +28,6 @@ const greeted: ReportInput = {
   checked: [{ claim: "The greeting names the user.", how: "Ran the greeter with a name." }],
   unchecked: [{ claim: "Names with accents.", why: "No test data has one." }],
 }
-
-const written = (report: ThreadReport | null | undefined) =>
-  report != null && Predicate.isTagged(report, "Written") ? report : undefined
 
 const replied = (message: string) => JSON.stringify({ message })
 
@@ -52,7 +42,7 @@ const finishedTold = (turns: ReadonlyArray<Turn>) =>
   )
 
 const lastTold = (turns: ReadonlyArray<Turn>, thread: Thread) =>
-  finishedTold(turns).findLast(({ threadId }) => threadId === thread.id)?.report
+  finishedTold(turns).findLast(({ threadId }) => threadId === thread.id)
 
 const calling = (f: Fixture, threadId: string) => {
   let made = 0
@@ -74,8 +64,8 @@ const picturedClaims = (f: Fixture, threadId: string, pictures: number) =>
   reportWhen(
     f,
     threadId,
-    (report) => (written(report)?.report.checked.flatMap(picturesOf) ?? []).length === pictures,
-  ).pipe(Effect.map((report) => written(report)?.report.checked ?? []))
+    (report) => (report?.report.checked.flatMap(picturesOf) ?? []).length === pictures,
+  ).pipe(Effect.map((report) => report?.report.checked ?? []))
 
 const pictureRead = (f: Fixture, id: string) =>
   f.client
@@ -98,7 +88,7 @@ describe("A Thread's Report", () => {
           text: replied(`Glass keeps your Report, written at commit ${head}.`),
         })
 
-        const first = written(yield* reportWhen(f, thread.id, (report) => !!written(report)))
+        const first = yield* reportWhen(f, thread.id, (report) => report !== null)
         assert.deepStrictEqual(
           [first?.outdated, first?.report.commit, first?.report.changed, first?.report.unchecked],
           [false, head, greeted.changed, greeted.unchecked],
@@ -113,39 +103,16 @@ describe("A Thread's Report", () => {
           ),
         )
 
-        const second = written(
-          yield* reportWhen(f, thread.id, (report) => written(report)?.report.changed === twice),
-        )
+        const second = yield* reportWhen(f, thread.id, (report) => report?.report.changed === twice)
 
         assert.deepStrictEqual([second?.outdated, second?.report.unchecked], [false, []])
 
         commitIn(f.worktree(thread.id))
         yield* finishTurn(f, thread, 4)
 
-        const outdated = yield* reportWhen(f, thread.id, (report) => !!written(report)?.outdated)
-        assert.strictEqual(written(outdated)?.report.changed, twice)
+        const outdated = yield* reportWhen(f, thread.id, (report) => report?.outdated === true)
+        assert.strictEqual(outdated?.report.changed, twice)
       }),
-  )
-
-  it.live("says a Thread with changes has none, and shows nothing once they are gone", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const thread = yield* f.start("Say hello")
-      yield* f.transcript(thread.id, settled(1))
-
-      moveBranch(f.worktree(thread.id), { changed: true })
-      yield* finishTurn(f, thread, 2)
-
-      assert.deepStrictEqual(
-        yield* reportWhen(f, thread.id, (report) => report !== null),
-        NoReport.make({}),
-      )
-
-      moveBranch(f.worktree(thread.id), { changed: false })
-      yield* finishTurn(f, thread, 3)
-
-      assert.isNull(yield* reportWhen(f, thread.id, (report) => report === null))
-    }),
   )
 
   it.live(
@@ -192,8 +159,7 @@ describe("A Thread's Report", () => {
         yield* reportWhen(
           f,
           thread.id,
-          (report) =>
-            written(report)?.report.checked.every(({ after }) => after === undefined) ?? false,
+          (report) => report?.report.checked.every(({ after }) => after === undefined) ?? false,
         )
 
         assert.deepStrictEqual(
@@ -208,15 +174,13 @@ describe("A Thread's Report", () => {
       const f = yield* threadsFixture
       const thread = yield* f.start("Say hello")
       yield* f.transcript(thread.id, settled(1))
+      yield* callsFrom(f, thread.id)(writingReport(greeted))
       const restarted = yield* f.restart
-      moveBranch(f.worktree(thread.id), { changed: true })
+      commitIn(f.worktree(thread.id))
 
-      assert.deepStrictEqual(
-        yield* until(
-          restarted.WatchThreadReport({ threadId: thread.id }),
-          (report) => report !== null,
-        ),
-        NoReport.make({}),
+      yield* until(
+        restarted.WatchThreadReport({ threadId: thread.id }),
+        (report) => report?.outdated === true,
       )
     }),
   )
@@ -237,7 +201,7 @@ describe("A Thread's Report", () => {
           thread.id,
         )(writingReport({ ...greeted, checked: [{ ...greeted.checked[0]!, after: "after.png" }] }))
 
-        const report = written(yield* reportWhen(f, thread.id, (shown) => !!written(shown)))
+        const report = yield* reportWhen(f, thread.id, (shown) => shown !== null)
         const after = report?.report.checked[0]?.after
 
         assert.deepStrictEqual(
@@ -248,7 +212,7 @@ describe("A Thread's Report", () => {
   )
 
   it.live(
-    "reaches the Lead in the Update for a Thread it started, or the Update says there is none",
+    "reaches the Lead in the Update for a Thread it started, or the Update carries its last message",
     () =>
       Effect.gen(function* () {
         const f = yield* threadsFixture
@@ -284,15 +248,20 @@ describe("A Thread's Report", () => {
         const turns = yield* f.transcript(
           lead.id,
           (all) =>
-            written(lastTold(all, reporting)) !== undefined && lastTold(all, silent) !== undefined,
+            lastTold(all, reporting)?.report !== undefined && lastTold(all, silent) !== undefined,
         )
 
         assert.deepStrictEqual(
-          [written(lastTold(turns, reporting))?.report.changed, lastTold(turns, silent)],
-          [greeted.changed, NoReport.make({})],
+          [
+            lastTold(turns, reporting)?.report?.report.changed,
+            lastTold(turns, reporting)?.lastMessage,
+            lastTold(turns, silent)?.report,
+            lastTold(turns, silent)?.lastMessage,
+          ],
+          [greeted.changed, undefined, undefined, "Reply to: hold:silent"],
         )
 
-        const picture = written(lastTold(turns, reporting))?.report.checked[0]?.after
+        const picture = lastTold(turns, reporting)?.report?.report.checked[0]?.after
         assert.isDefined(picture)
         yield* fromReporting(writingReport(greeted))
         yield* picturedClaims(f, reporting.id, 0)

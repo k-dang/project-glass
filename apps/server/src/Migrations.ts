@@ -10,6 +10,7 @@ import eventIdsStartAgain from "./migrations/0073_event_ids_start_again"
 import queueByNodeId from "./migrations/0074_queue_by_node_id"
 import globalChatJournal from "./migrations/0075_global_chat_journal"
 import threadGroups from "./migrations/0076_thread_groups"
+import lastMessageForNoReport from "./migrations/0077_last_message_for_no_report"
 
 const migrations = {
   "0066_baseline": baseline,
@@ -23,6 +24,7 @@ const migrations = {
   "0074_queue_by_node_id": queueByNodeId,
   "0075_global_chat_journal": globalChatJournal,
   "0076_thread_groups": threadGroups,
+  "0077_last_message_for_no_report": lastMessageForNoReport,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

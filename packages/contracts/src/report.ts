@@ -84,13 +84,9 @@ export class Report extends Schema.Class<Report>("Report")({
   writtenAt: Schema.DateTimeUtcFromString,
 }) {}
 
-export const ReportWritten = Schema.TaggedStruct("Written", {
+export const ThreadReport = Schema.TaggedStruct("Written", {
   report: Report,
   outdated: Schema.Boolean,
 })
-
-export const NoReport = Schema.TaggedStruct("NoReport", {})
-
-export const ThreadReport = Schema.Union([ReportWritten, NoReport])
 
 export type ThreadReport = typeof ThreadReport.Type

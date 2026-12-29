@@ -209,7 +209,7 @@ it.effect("runs neither the monitor nor the hooks that a folder's git config nam
 
     yield* changes.since(folder, "main")
     yield* changes.uncommitted(folder)
-    yield* changes.readBranch(folder, "main")
+    yield* changes.readBranch(folder)
     yield* changes.searchFiles(folder, "")
 
     assert.isFalse(existsSync(marker))
@@ -241,7 +241,7 @@ it.effect("lists a file in a merge conflict once", () =>
   }).pipe(Effect.provide(ChangesLive)),
 )
 
-it.effect("reads a folder's branch, its head, and whether it changed anything since its base", () =>
+it.effect("reads a folder's branch, its head and the branches it visited", () =>
   Effect.gen(function* () {
     const folder = yield* temporaryFolder
     const changes = yield* Changes
@@ -249,23 +249,18 @@ it.effect("reads a folder's branch, its head, and whether it changed anything si
     gitIn(folder, "commit", "--quiet", "--allow-empty", "-m", "Start")
     gitIn(folder, "switch", "--quiet", "-c", "work")
     gitIn(folder, "commit", "--quiet", "--allow-empty", "-m", "Nothing")
-    const read = changes.readBranch(folder, "main")
+    const read = changes.readBranch(folder)
     const commit = gitIn(folder, "rev-parse", "HEAD")
     const visited = ["main", "work"]
 
-    assert.deepStrictEqual(yield* read, { branch: "work", visited, commit, changed: false })
+    assert.deepStrictEqual(yield* read, { branch: "work", visited, commit })
 
-    writeFileSync(join(folder, "draft.md"), "draft\n")
-    assert.deepStrictEqual(yield* read, { branch: "work", visited, commit, changed: true })
-
-    gitIn(folder, "add", ".")
-    gitIn(folder, "commit", "--quiet", "-m", "Draft")
+    gitIn(folder, "commit", "--quiet", "--allow-empty", "-m", "More")
     gitIn(folder, "switch", "--quiet", "--detach")
     assert.deepStrictEqual(yield* read, {
       branch: null,
       visited,
       commit: gitIn(folder, "rev-parse", "HEAD"),
-      changed: true,
     })
   }).pipe(Effect.provide(ChangesLive)),
 )
@@ -298,7 +293,7 @@ it.effect("lists each branch a worktree had checked out, but not the main checko
     gitIn(worktree, "switch", "--quiet", "--detach")
     gitIn(worktree, "switch", "--quiet", "-c", "part-3")
 
-    const { visited } = yield* changes.readBranch(worktree, "main")
+    const { visited } = yield* changes.readBranch(worktree)
 
     assert.deepStrictEqual(visited, ["part-1", "part-2", "part-3"])
   }).pipe(Effect.provide(ChangesLive)),
@@ -315,7 +310,7 @@ it.effect("lets Git finish reading a branch nobody waits for any more", () => {
   return Effect.gen(function* () {
     const changes = yield* Changes
 
-    const reading = yield* Effect.forkChild(changes.readBranch("folder", "main"), {
+    const reading = yield* Effect.forkChild(changes.readBranch("folder"), {
       startImmediately: true,
     })
 
@@ -324,7 +319,7 @@ it.effect("lets Git finish reading a branch nobody waits for any more", () => {
     yield* Deferred.succeed(exiting, "")
     yield* Fiber.join(stopping)
 
-    assert.equal(finished, 3)
+    assert.equal(finished, 2)
   }).pipe(Effect.provide(Changes.layer.pipe(Layer.provide(git), Layer.provide(NodeServices.layer))))
 })
 

@@ -1,11 +1,9 @@
 import {
   type CheckedClaim,
   type Image,
-  NoReport,
   PictureId,
   Report,
   type ReportInput,
-  ReportWritten,
   ThreadError,
   type ThreadNotFound,
   ThreadReport,
@@ -25,7 +23,6 @@ import {
 import type { Mutable } from "effect/Types"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
-import type { ThreadHead } from "./agentHost/protocol"
 import { storedOr } from "./storedOr"
 import { Threads } from "./Threads"
 import { warn } from "./diagnosticLog"
@@ -49,18 +46,10 @@ const withPictureIds = (
   return withIds
 }
 
-export const standingOf = (
-  report: Report | undefined,
-  head: ThreadHead | null,
-): ThreadReport | null => {
-  if (report !== undefined)
-    return ReportWritten.make({
-      report,
-      outdated: head !== null && head.commit !== report.commit,
-    })
-
-  return head?.changed === true ? NoReport.make({}) : null
-}
+export const standingOf = (report: Report | undefined, head: string | null): ThreadReport | null =>
+  report === undefined
+    ? null
+    : ThreadReport.make({ report, outdated: head !== null && head !== report.commit })
 
 export const sameStanding = Schema.toEquivalence(Schema.NullOr(ThreadReport))
 
@@ -201,7 +190,7 @@ export class Reports extends Context.Service<
         const report = new Report({
           ...input,
           checked: input.checked.map((claim) => withPictureIds(claim, idOf)),
-          commit: head.value.commit,
+          commit: head.value,
           writtenAt: yield* DateTime.now,
         })
 

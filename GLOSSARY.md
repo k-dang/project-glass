@@ -390,8 +390,8 @@ and the gaps you might act on. Its last detail can be a learning for the Lead th
 Thread has at most one, replaced by the next and outdated once its branch moves on. The Thread shows it in a chip in its header.
 The Lead's chat shows it as a result card when the Thread finishes, its Issue's page lays the latest one out as steps for you to
 decide on, and the Lead's Home lists results you haven't said look good. It is kept on this device
-and never published. A
-Thread with changes can finish without one, and Glass says so.
+and never published. When a Thread finishes without a current one to tell, its starter is sent its
+agent's last message.
 _Avoid_: Evidence, handover, summary
 
 **Agent status**:

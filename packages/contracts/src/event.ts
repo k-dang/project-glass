@@ -90,6 +90,7 @@ const endedTurn = {
 export const ThreadFinishedEvent = Schema.TaggedStruct("ThreadFinished", {
   ...endedTurn,
   report: Schema.optionalKey(ThreadReport),
+  lastMessage: Schema.optionalKey(Schema.String),
 })
 
 export const ThreadFailedEvent = Schema.TaggedStruct("ThreadFailed", {

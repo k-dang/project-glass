@@ -191,14 +191,10 @@ export class HostThreadError extends Schema.TaggedError<HostThreadError>()("Host
   agentBusy: Schema.optional(Schema.Literal(true)),
 }) {}
 
-export const ThreadHead = Schema.Struct({ commit: Schema.String, changed: Schema.Boolean })
-
-export type ThreadHead = typeof ThreadHead.Type
-
 export const ThreadBranch = Schema.Struct({
   branch: Schema.NullOr(Schema.String),
   visited: Schema.Array(Schema.String),
-  ...ThreadHead.fields,
+  commit: Schema.String,
 })
 
 export type ThreadBranch = typeof ThreadBranch.Type
