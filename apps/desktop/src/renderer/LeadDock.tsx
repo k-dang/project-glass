@@ -2,81 +2,42 @@ import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { NeedsYouIssue } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Exit, Match, Predicate } from "effect"
-import { Atom } from "effect/reactivity"
+import { Match, Predicate } from "effect"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { use } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
 import { Age } from "./age"
-import { AnswerDraftsContext } from "./answerDraft"
-import { Backend, backendRuntime } from "./backend"
+import { AnswerDraftsContext, writtenAnswer } from "./answerDraft"
 import { IssueLinks } from "./glassLinks"
+import { useIssueReply } from "./issueReply"
 import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
 import { issueAskKey, needsYouDraftsAtom } from "./needsYou"
-import { planReplies } from "./Plan"
-import { problemText, settledProblem } from "./problems"
+import { issueAnswer, planAsked } from "./planAnswer"
 import { OwnAnswer, RequestCard } from "./RequestCard"
+import { Sought, soughtAtom } from "./sought"
 import { StandingIcon, stalledLook, waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { useSelectedKey } from "./useSelectedKey"
 
-const draftEditsAtom = Atom.family((_askKey: string) => Atom.make(0).pipe(Atom.keepAlive))
-
-const answerIssueAtom = Atom.family((_askKey: string) =>
-  backendRuntime.fn(({ issue, message }: { issue: NeedsYouIssue; message: string }) =>
-    Backend.use((backend) =>
-      backend.AnswerIssue({
-        leadId: issue.lead.id,
-        number: issue.number,
-        askedAt: issue.since,
-        messageId: crypto.randomUUID(),
-        message,
-      }),
-    ),
-  ),
-)
-
-export function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
+function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
   const { number, reason } = issue
-  const askKey = issueAskKey(issue)
-  const atom = answerIssueAtom(askKey)
-  const result = useAtomValue(atom)
-  const problem = settledProblem(result)
-  const send = useAtomSet(atom, { mode: "promiseExit" })
-  const drafts = useAtomValue(needsYouDraftsAtom)
-  const [, bump] = useAtom(draftEditsAtom(askKey))
-  const typed = drafts.get(askKey)?.text[0] ?? ""
-
-  const type = (text: string) => {
-    drafts.set(askKey, { chosen: [], text: [text] })
-    bump((n) => n + 1)
-  }
-
+  const { draft, update, sending, problem, reply } = useIssueReply(issue)
+  const typed = draft.text[0] ?? ""
   const answer = typed.trim()
 
-  const reply = async (message: string) => {
-    const exit = await send({ issue, message })
-
-    if (Exit.isSuccess(exit)) type("")
-  }
-
   const replies = Match.valueTags(reason, {
-    NeedsYou: ({ choices, plan }) =>
-      plan
-        ? planReplies(number, plan)
-        : [...new Set(choices)].map((label) => ({
-            label,
-            message: `For Issue ${number}, I choose ${label}`,
-            recommended: false,
-          })),
+    NeedsYou: ({ choices }) =>
+      [...new Set(choices)].map((label) => ({
+        label,
+        message: writtenAnswer([`For Issue ${number}, I choose ${label}`], answer),
+      })),
     Stalled: () => [
       {
         label: "Ask again",
         message: `Please revisit Issue ${number} and update where it stands.`,
-        recommended: false,
       },
     ],
   })
@@ -85,13 +46,13 @@ export function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
     <div className="mt-2 flex flex-col gap-2">
       {replies.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {replies.map(({ label, message, recommended }) => (
+          {replies.map(({ label, message }) => (
             <Button
               key={label}
               size="sm"
-              variant={recommended ? "default" : "outline"}
+              variant="outline"
               className="h-auto min-h-7 whitespace-normal break-words"
-              disabled={result.waiting}
+              disabled={sending}
               onClick={() => reply(message)}
             >
               {label}
@@ -103,17 +64,17 @@ export function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            void reply(`For Issue ${number}: ${answer}`)
+            void reply(issueAnswer(number, answer))
           }}
         >
           <ConfirmationActions>
             <OwnAnswer
               hasChoices={replies.length > 0}
               typed={typed}
-              readOnly={result.waiting}
-              onType={type}
+              readOnly={sending}
+              onType={(text) => update({ ...draft, text: [text] })}
             />
-            <ConfirmationAction type="submit" disabled={result.waiting || answer === ""}>
+            <ConfirmationAction type="submit" disabled={sending || answer === ""}>
               Answer
             </ConfirmationAction>
           </ConfirmationActions>
@@ -121,7 +82,7 @@ export function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
       )}
       {problem !== null && (
         <p role="alert" className="text-xs text-destructive">
-          {problemText(problem)}
+          {problem}
         </p>
       )}
     </div>
@@ -130,7 +91,8 @@ export function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
 
 function IssueAsk({ issue }: { issue: NeedsYouIssue }) {
   const open = use(IssueLinks)
-  const { number, title, reason } = issue
+  const { number, title, reason, lead } = issue
+  const seek = useAtomSet(soughtAtom(lead.id))
   const name = `Issue ${number} · ${title}`
 
   return (
@@ -159,7 +121,13 @@ function IssueAsk({ issue }: { issue: NeedsYouIssue }) {
           </>
         )}
       </p>
-      <IssueReplies key={issueAskKey(issue)} issue={issue} />
+      {planAsked(reason) !== null ? (
+        <Button size="sm" className="mt-2" onClick={() => seek(Sought.Plan({ issue: number }))}>
+          Go to plan
+        </Button>
+      ) : (
+        <IssueReplies key={issueAskKey(issue)} issue={issue} />
+      )}
     </div>
   )
 }

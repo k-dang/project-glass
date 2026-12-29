@@ -9,7 +9,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { quoteExcerpt } from "./MentionChip"
 import { QuoteComment } from "./QuoteComment"
-import { soughtQuoteAtom } from "./quoteSource"
+import { Sought, soughtAtom } from "./sought"
 import { ThreadAtomsContext } from "./thread"
 
 const CHIP =
@@ -52,7 +52,7 @@ function QuotedText(props: { text: string; className?: string }) {
 
 export function QuoteChip({ quote }: { quote: Quote }) {
   const here = use(ThreadAtomsContext)?.composerKey === quote.threadId
-  const seek = useAtomSet(soughtQuoteAtom(quote.threadId))
+  const seek = useAtomSet(soughtAtom(quote.threadId))
 
   return (
     <HoverCard delay={400}>
@@ -66,7 +66,7 @@ export function QuoteChip({ quote }: { quote: Quote }) {
             className={cn(CHIP, "bg-background/70 hover:underline")}
             onClick={(event) => {
               if (here) event.preventDefault()
-              seek({ ...quote })
+              seek(Sought.Quote({ quote }))
             }}
           />
         }

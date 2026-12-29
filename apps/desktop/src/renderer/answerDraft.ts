@@ -1,7 +1,7 @@
 import { AsyncResult, Atom } from "effect/reactivity"
 import { createContext, use, useState } from "react"
 
-interface AnswerDraft {
+export interface AnswerDraft {
   readonly chosen: ReadonlyArray<ReadonlyArray<string>>
   readonly text: ReadonlyArray<string>
 }
@@ -51,4 +51,4 @@ export function useAnswerDraft(requestId: string) {
 }
 
 export const writtenAnswer = (chosen: readonly string[], text: string) =>
-  [...chosen, text.trim()].join("\n")
+  [...chosen, text.trim()].filter((line) => line !== "").join("\n")
