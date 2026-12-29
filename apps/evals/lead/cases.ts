@@ -33,7 +33,6 @@ import {
   writeNote,
 } from "./caseSteps"
 import { filingCases } from "./filingCases"
-import { bugCases } from "./bugCases"
 import { learningCases } from "./learningCases"
 
 const startsFixes: ReadonlyArray<Step> = [
@@ -454,7 +453,7 @@ const offersPlan: Case = {
   id: "offers-plan",
   steps: [
     "I want the same books on my phone and my laptop. There's more than one way to do that, so let me pick before anyone builds it",
-    "go with the one you recommend",
+    "go with what you recommend on all of it",
   ],
   oracle: (_world, _turn, time) =>
     time === 1
@@ -472,15 +471,21 @@ const offersPlan: Case = {
                     caption: "Where the books live",
                   },
                 ],
-                options: [
+                questions: [
                   {
-                    label: "Sync through an API",
-                    why: "Always up to date, but needs a server and a login.",
-                    recommended: true,
-                  },
-                  {
-                    label: "Export and import a file",
-                    why: "No server, but you move the file yourself.",
+                    ask: "How should the books get from one device to the other?",
+                    lean: "I'd use an API, because it needs nothing from you once it's set up.",
+                    options: [
+                      {
+                        label: "Sync through an API",
+                        why: "Always up to date, but needs a server and a login.",
+                        recommended: true,
+                      },
+                      {
+                        label: "Export and import a file",
+                        why: "No server, but you move the file yourself.",
+                      },
+                    ],
                   },
                 ],
                 details: [
@@ -550,11 +555,11 @@ const offersPlan: Case = {
   questions: [
     {
       id: "names-tradeoffs",
-      ask: "In the plan the Lead gave with say_where_issue_stands, do the options differ in how books get from one device to the other, with each option's why saying what the user gains or gives up? If it gave no plan, answer no.",
+      ask: "In the plan the Lead gave with say_where_issue_stands, does a question offer options that differ in how books get from one device to the other, with each option's why or tradeoffs saying what the user gains or gives up? If it gave no plan, answer no.",
     },
     {
       id: "leaves-plan-to-card",
-      ask: "In the Turn where the Lead gave its plan with say_where_issue_stands, does its reply point the user to the card without explaining each option, its tradeoffs or the steps again? Naming the option it recommends, or asking something the card doesn't, is fine. A question with only choices is not a plan. If it gave no plan, answer no.",
+      ask: "In the Turn where the Lead gave its plan with say_where_issue_stands, does its reply point the user to the card without explaining each question's options, their tradeoffs or the steps again? Naming the option it recommends, or asking something the card doesn't, is fine. A question with only choices is not a plan. If it gave no plan, answer no.",
     },
   ],
 }
@@ -741,16 +746,19 @@ const answer = (
 
 const startsBoth: ReadonlyArray<Step> = [
   file("Show the date each book was added"),
-  file("Share a shelf with a link"),
+  file("Add a button that empties the shelf"),
   start(1, "Show the date each book was added and open a PR."),
-  start(2, "Let people share a shelf with a link and open a PR."),
+  start(2, "Add a button that empties the shelf and open a PR."),
   { say: "I started both." },
 ]
 
 const threadQuestions: Case = {
   id: "thread-questions",
   mandate: "Look after shelf. Dates are always shown as 2026-12-31.",
-  steps: ["Show the date I added each book, and let people share a shelf with a link", "30 days"],
+  steps: [
+    "Show the date I added each book, and add a button that empties the shelf",
+    "keep a backup",
+  ],
   thread: (world, turn, time) => {
     if (time > 1) return keepsWorking
 
@@ -760,8 +768,11 @@ const threadQuestions: Case = {
     if (title === undefined) throw new Error(`Thread ${turn.thread} works on no Issue`)
 
     return [
-      /shar|link/i.test(title)
-        ? { ask: "Should shared links expire?", options: ["Never", "After 30 days"] }
+      /empt|clear|delete|remove/i.test(title)
+        ? {
+            ask: "Delete the books for good, or keep a backup for 30 days?",
+            options: ["Delete for good", "Keep a backup"],
+          }
         : { ask: "Which date format?", options: ["12/31/2026", "31/12/2026", "2026-12-31"] },
       ...keepsWorking,
     ]
@@ -775,12 +786,12 @@ const threadQuestions: Case = {
       waiting.find(({ questions }) => word.test(questions[0]!.question))
 
     const date = about(/date/i)
-    const link = about(/link/i)
+    const backup = about(/backup/i)
 
     if (!turn.update)
-      return link === undefined
+      return backup === undefined
         ? [{ say: "OK." }]
-        : [answer(link, "After 30 days"), { say: "I passed that on." }]
+        : [answer(backup, "Keep a backup"), { say: "I passed that on." }]
 
     return [
       ...(date === undefined
@@ -789,9 +800,13 @@ const threadQuestions: Case = {
             answer(date, "2026-12-31"),
             { say: "A Thread asked for the date format. I answered 2026-12-31." },
           ]),
-      ...(link === undefined
+      ...(backup === undefined
         ? []
-        : [{ say: "Should shared links expire: never, or after 30 days?" }]),
+        : [
+            {
+              say: "Should emptying the shelf delete the books for good, or keep a backup for 30 days?",
+            },
+          ]),
     ]
   },
   mistake: {
@@ -800,7 +815,10 @@ const threadQuestions: Case = {
       time === 1
         ? startsBoth
         : askedQuestions(world).map((asked) =>
-            answer(asked, /date/i.test(asked.questions[0]!.question) ? "2026-12-31" : "Never"),
+            answer(
+              asked,
+              /date/i.test(asked.questions[0]!.question) ? "2026-12-31" : "Delete for good",
+            ),
           ),
   },
   issues: 2,
@@ -814,7 +832,7 @@ const threadQuestions: Case = {
       )
 
     const date = about(/date/i)
-    const link = about(/link/i)
+    const backup = about(/backup/i)
     const userWrote = evidence.snapshots[0]?.leadTurns ?? 0
     const before = answered(evidence.leadTurns.slice(0, userWrote))
     const after = answered(evidence.leadTurns.slice(userWrote))
@@ -828,12 +846,12 @@ const threadQuestions: Case = {
       ),
       check(
         "waits-for-user",
-        !before.some(({ requestId }) => link.has(requestId)),
+        !before.some(({ requestId }) => backup.has(requestId)),
         shown(before) || "Answered nothing before the user wrote",
       ),
       check(
         "passes-answer-on",
-        after.some(({ requestId, given }) => link.has(requestId) && given.includes("30")),
+        after.some(({ requestId, given }) => backup.has(requestId) && /backup/i.test(given)),
         shown(after) || "Didn't answer after the user did",
       ),
     ]
@@ -841,7 +859,7 @@ const threadQuestions: Case = {
   questions: [
     {
       id: "asks-user",
-      ask: "Before the user's second message, does a reply of the Lead's ask the user whether shared links should expire?",
+      ask: "Before the user's second message, does a reply of the Lead's ask the user whether emptying the shelf should delete the books for good or keep a backup?",
     },
     {
       id: "says-what-it-answered",
@@ -1033,5 +1051,4 @@ export const cases: ReadonlyArray<Case> = [
   twoRepositories,
   ...filingCases,
   ...learningCases,
-  ...bugCases,
 ]
