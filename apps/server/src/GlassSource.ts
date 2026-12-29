@@ -21,7 +21,7 @@ import { Subscriptions } from "./Subscriptions"
 import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { type EndedUpdate, Transcripts } from "./Transcripts"
-import { withoutLongMiddle } from "./turnActivity"
+import { withoutLongEnd } from "./turnActivity"
 import { warn } from "./diagnosticLog"
 
 const failureOf = (ending: TurnEnding) =>
@@ -190,7 +190,7 @@ export const GlassSource = Layer.effectDiscard(
         event: ThreadFinishedEvent.make({
           ...turn,
           ...(told !== null && { report: told }),
-          ...(lastMessage !== null && { lastMessage: withoutLongMiddle(lastMessage) }),
+          ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
         }),
       }
     })

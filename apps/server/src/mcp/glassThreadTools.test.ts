@@ -235,18 +235,27 @@ describe("Glass's Thread tools over MCP", () => {
       }),
   )
 
-  it.live("keeps the end of a long reply in the transcript it reads", () =>
+  it.live("reads a long reply whole on its own, and cut short among other Turns", () =>
     Effect.gen(function* () {
       const f = yield* startGlass()
-      const thread = yield* f.start(`${"Long answer. ".repeat(500)}Seed the fixtures first.`)
+      const message = `${"Long answer. ".repeat(500)}Seed the fixtures first.`
+      const thread = yield* f.start(message)
       yield* f.transcript(thread.id, settled(1))
 
-      const read = yield* f.call("read_thread_transcript", { threadId: thread.id, turns: 1 })
+      const replyAmong = (turns: number) =>
+        f
+          .call("read_thread_transcript", { threadId: thread.id, turns })
+          .pipe(
+            Effect.map((read) =>
+              decodeActivity(read).turns[0]!.activity.find((text) => text.startsWith("Reply to: ")),
+            ),
+          )
 
-      const [turn] = decodeActivity(read).turns
-      const reply = turn!.activity.find((text) => text.startsWith("Reply to: "))!
-      assert.include(reply, "(cut short)")
-      assert.isTrue(reply.endsWith("Seed the fixtures first."))
+      assert.strictEqual(yield* replyAmong(1), `Reply to: ${message}`)
+
+      const cut = yield* replyAmong(2)
+      assert.include(cut, "(cut short)")
+      assert.isTrue(cut?.endsWith("Seed the fixtures first."))
     }),
   )
 

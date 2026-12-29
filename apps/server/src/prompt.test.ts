@@ -36,6 +36,7 @@ import {
 } from "@glass/contracts"
 import { DateTime } from "effect"
 import { prompt as promptTo, promptText } from "./prompt"
+import { withoutLongEnd } from "./turnActivity"
 
 const prompt = (
   message: string,
@@ -498,6 +499,31 @@ it("tells a Lead what a finished Thread's Report or last message says, in the sa
       "</last_message>",
     ].join("\n"),
   )
+})
+
+it("tells a Lead how to read a last message that was cut short or left out, and only then", () => {
+  const howToRead = "call read_thread_transcript with threadId t1 and turns 1"
+
+  const report = ThreadReport.make({
+    report: new Report({
+      changed: "The greeting is in French.",
+      checked: [],
+      unchecked: [],
+      commit: "abc123",
+      writtenAt: finished.endedAt,
+    }),
+    outdated: false,
+  })
+
+  const told = (rest: { lastMessage?: string; report?: ThreadReport }) =>
+    finishedUpdate(ThreadFinishedEvent.make({ ...finished, ...rest }))
+
+  const long = `${"a".repeat(10_000)}b`
+
+  assert.include(told({ lastMessage: withoutLongEnd(long) }), howToRead)
+  assert.include(told({ report }), howToRead)
+  assert.notInclude(told({ lastMessage: withoutLongEnd(long.slice(1)) }), howToRead)
+  assert.notInclude(told({ report, lastMessage: "Done." }), howToRead)
 })
 
 it("gives a Lead back the message a cut-off Turn was working on, without letting it end the Update", () => {
