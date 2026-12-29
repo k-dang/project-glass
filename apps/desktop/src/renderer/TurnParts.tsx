@@ -625,6 +625,7 @@ export const PartView = memo(
         ),
         Steer: ({ message, images, context }) => (
           <SentMessage
+            answerKey={message}
             label={["Steered", sentFrom(context)].filter(Predicate.isString).join(" · ")}
             message={message}
             images={images}

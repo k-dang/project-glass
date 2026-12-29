@@ -330,6 +330,7 @@ function TurnMessage(props: { turn: Turn; lead: LeadThread | null }) {
 
   return (
     <SentMessage
+      answerKey={turn.id}
       message={turn.message}
       images={turn.images}
       feedback={turn.feedback}
@@ -458,7 +459,7 @@ const railTurnsOf = (
 
     return {
       id: first.id,
-      label: turnLabel(first, planAnswers.get(first.message)),
+      label: turnLabel(first, planAnswers.get(first.id)),
       reply: replyOf(parts),
       ending: ending.title,
       endingKey:

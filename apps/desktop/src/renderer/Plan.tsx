@@ -3,7 +3,6 @@ import {
   Issue,
   type IssuePlan,
   IssueStanding,
-  type PlanDetail,
   type PlanFigure,
   type ToolCallPart,
 } from "@glass/contracts"
@@ -20,7 +19,6 @@ import { MermaidDiagram } from "./MermaidDiagram"
 import { planAsked, readPlanAnswer, type SentPlanAnswer } from "./planAnswer"
 import { PlanPicker, PlanQuestions, PlanSend } from "./PlanQuestions"
 import { leadIssuesAtom, transcriptAtom } from "./threadsArea"
-import { ThreadMarkdown } from "./TurnParts"
 import { UserMessage } from "./UserMessage"
 
 export const SAY_WHERE_ISSUE_STANDS_TOOL = "say_where_issue_stands"
@@ -90,28 +88,28 @@ function Figure({ figure }: { figure: PlanFigure }) {
   )
 }
 
-function PlanDetails({ details }: { details: ReadonlyArray<PlanDetail> }) {
+function OwnChoices({ choices }: { choices: ReadonlyArray<string> }) {
   const holdScrollPosition = useHoldScrollPosition()
 
   return (
-    <div className="flex flex-col">
-      {details.map((detail) => (
-        <Collapsible key={detail.title} onOpenChange={holdScrollPosition}>
-          <CollapsibleTrigger className="group flex w-full items-center gap-1.5 py-1 text-left text-sm font-medium">
-            <ChevronRight
-              aria-hidden
-              className="size-3.5 shrink-0 transition-transform duration-150 ease-out group-data-open:rotate-90 motion-reduce:transition-none"
-            />
-            {detail.title}
-          </CollapsibleTrigger>
-          <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
-            <div className="pb-2 pl-5 text-sm">
-              <ThreadMarkdown text={detail.markdown} />
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-      ))}
-    </div>
+    <Collapsible onOpenChange={holdScrollPosition}>
+      <CollapsibleTrigger className="group flex w-full items-center gap-1.5 py-1 text-left text-sm font-medium">
+        <ChevronRight
+          aria-hidden
+          className="size-3.5 shrink-0 transition-transform duration-150 ease-out group-data-open:rotate-90 motion-reduce:transition-none"
+        />
+        What I'd settle myself
+      </CollapsibleTrigger>
+      <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
+        <ul className="flex list-disc flex-col gap-1 pb-2 pl-9 text-sm">
+          {choices.map((choice, index) => (
+            <li key={index} className="text-pretty break-words">
+              {choice}
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -134,23 +132,23 @@ const plansAskedAtom = Atom.family((leadId: string) =>
     const answers = new Map<string, SentPlanAnswer>()
     const waiting = new Map<number, { call: PlanCall; plan: IssuePlan }>()
 
-    const hear = (message: string) => {
+    const hear = (key: string, message: string) => {
       for (const [number, { call, plan }] of waiting) {
         const answer = readPlanAnswer(number, plan, message)
 
         if (answer === null) continue
 
         call.answer = answer
-        answers.set(message, answer)
+        answers.set(key, answer)
         waiting.delete(number)
       }
     }
 
     for (const turn of Option.isSome(transcript) ? transcript.value.turns : []) {
-      hear(turn.message)
+      hear(turn.id, turn.message)
 
       for (const part of turn.parts) {
-        if (Predicate.isTagged(part, "Steer")) hear(part.message)
+        if (Predicate.isTagged(part, "Steer")) hear(part.message, part.message)
 
         if (!Predicate.isTagged(part, "ToolCall")) continue
 
@@ -187,8 +185,11 @@ export const planAnswersAtom = Atom.family((leadId: string) =>
 
 export const PlanAnswersContext = createContext(noPlanAnswers)
 
-export function SentMessage(props: ComponentProps<typeof UserMessage>) {
-  const answer = use(PlanAnswersContext).get(props.message)
+export function SentMessage({
+  answerKey,
+  ...props
+}: ComponentProps<typeof UserMessage> & { answerKey: string }) {
+  const answer = use(PlanAnswersContext).get(answerKey)
 
   if (answer === undefined) return <UserMessage {...props} />
 
@@ -291,9 +292,7 @@ export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string })
           ) : (
             <PlanPicker issue={answerable} plan={plan} />
           )}
-          {plan.details !== undefined && plan.details.length > 0 && (
-            <PlanDetails details={plan.details} />
-          )}
+          {plan.ownChoices !== undefined && <OwnChoices choices={plan.ownChoices} />}
           {answerable !== null && <PlanSend issue={answerable} plan={plan} />}
           {!live && (
             <>
