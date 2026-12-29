@@ -173,7 +173,7 @@ export const IssuePlan = Schema.Struct({
   details: Schema.optionalKey(
     Schema.Array(PlanDetail).check(Schema.isMaxLength(4)).annotate({
       description:
-        "Folded sections for what the user may want to open: the steps, the files it touches. Never fold something the user must decide.",
+        "Folded sections for what the user may want to open: the steps, the files it touches, what you settled yourself. Never fold something the user must decide.",
     }),
   ),
 }).check(consistentQuestions)
