@@ -44,6 +44,7 @@ const copy = (action: MergeAction) =>
 export function MergePullRequest(props: {
   pullRequest: Pick<PullRequest, "id" | "ref" | "mergeAction">
   revision: Revision
+  size?: "default" | "sm"
   onReload: (reason: "stale" | "merged") => void
 }) {
   const { pullRequest } = props
@@ -89,7 +90,12 @@ export function MergePullRequest(props: {
   }
 
   return (
-    <Button variant={shown.variant} disabled={sending} onClick={() => void merge()}>
+    <Button
+      variant={shown.variant}
+      size={props.size}
+      disabled={sending}
+      onClick={() => void merge()}
+    >
       {sending ? (
         <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />
       ) : (

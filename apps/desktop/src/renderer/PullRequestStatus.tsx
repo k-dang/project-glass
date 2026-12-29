@@ -98,14 +98,18 @@ const states: Record<
   merged: { label: "Merged", icon: GitMerge, className: "bg-viewed text-background" },
 }
 
-export function PullRequestStateIcon(props: { pullRequest: PullRequest }) {
+export function PullRequestStateIcon(props: { pullRequest: PullRequest; className?: string }) {
   const { label, icon: Icon, className } = states[props.pullRequest.state]
 
   return (
     <span
-      className={cn("flex size-5 shrink-0 items-center justify-center rounded-full", className)}
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded-full",
+        className,
+        props.className,
+      )}
     >
-      <Icon aria-label={label} className="size-3" />
+      <Icon aria-label={label} className="size-3/5" />
     </span>
   )
 }

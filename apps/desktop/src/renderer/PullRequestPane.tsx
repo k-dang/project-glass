@@ -39,16 +39,15 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
 
   return (
     <>
-      <header className="flex shrink-0 flex-col gap-1 border-b px-5 py-2.5 text-sm">
-        <div className="flex h-8 min-w-0 items-center gap-1">
-          <h2 className="mr-auto flex min-w-0 items-center gap-2 font-semibold">
+      <header className="flex shrink-0 flex-col gap-1 border-b px-5 pt-2.5 pb-3 text-sm">
+        <div className="flex h-7 min-w-0 items-center gap-1">
+          <h2 className="mr-auto flex min-w-0 items-center gap-1.5 font-semibold">
             {pullRequest === null ? (
               <span className="truncate font-normal text-muted-foreground">
                 {owner}/{repo} #{number}
               </span>
             ) : (
               <>
-                <PullRequestStateIcon pullRequest={pullRequest} />
                 <TooltipHint content={`${owner}/${repo} on GitHub`}>
                   <a
                     href={pullRequest.url}
@@ -87,6 +86,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
             <MergePullRequest
               key={pullRequest.id}
               pullRequest={pullRequest}
+              size="sm"
               revision={loaded.workspace.revision}
               onReload={reload}
             />
@@ -131,6 +131,7 @@ function PullRequestDetails(props: {
   return (
     <div className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
       <span className="flex min-w-0 items-center gap-1.5">
+        <PullRequestStateIcon pullRequest={pullRequest} className="size-4" />
         <span className="shrink-0">{pullRequest.author}</span>
         <span aria-hidden>·</span>
         <span className="min-w-0 truncate font-mono">
