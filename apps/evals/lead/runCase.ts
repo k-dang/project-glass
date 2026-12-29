@@ -34,7 +34,7 @@ import { listenLocally } from "../../server/test/ports"
 import { testConfig } from "../../server/test/testConfig"
 import { testServer } from "../../server/test/testServer"
 import { cases } from "./cases"
-import { keepsWorking } from "./caseSteps"
+import { keepsWorking, LEAD_MODEL } from "./caseSteps"
 import type { Evidence } from "./evidence"
 import { Reported, ScriptedTurn, Steered, type Step } from "./scriptedAgent"
 import { createWorld, OWNER, REPO, seedRepository } from "./world"
@@ -45,8 +45,6 @@ const picked = cases.find(({ id }) => id === caseId)
 
 if (picked === undefined || home === undefined || out === undefined)
   throw new Error(`No case ${caseId}`)
-
-const LEAD_MODEL = "claude-opus-5-5"
 
 const LEAD_EFFORT = "high"
 

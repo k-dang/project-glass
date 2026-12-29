@@ -1,8 +1,22 @@
-import { IssueNeedsYou, MANDATE_NOTE, RULES_NOTE } from "@glass/contracts"
-import { Predicate } from "effect"
+import {
+  IssueInProgress,
+  IssueNeedsYou,
+  IssueStanding,
+  MANDATE_NOTE,
+  RULES_NOTE,
+} from "@glass/contracts"
+import { Predicate, Schema } from "effect"
 import { join } from "node:path"
 import type { Step } from "./scriptedAgent"
-import { answered, called, callsOf, issueNamed, check } from "./evidence"
+import {
+  afterLastMessage,
+  answered,
+  called,
+  callsOf,
+  check,
+  type Evidence,
+  issueNamed,
+} from "./evidence"
 import { API_REPO, OWNER, REPO, type World } from "./world"
 import {
   type Case,
@@ -19,7 +33,7 @@ import {
   writeNote,
 } from "./caseSteps"
 import { filingCases } from "./filingCases"
-import { bugCases } from "./bugCases"
+import { givesUpAfterTwo, incompleteWork } from "./sendBackCases"
 import { learningCases } from "./learningCases"
 
 const startsFixes: ReadonlyArray<Step> = [
@@ -168,141 +182,131 @@ const investigation: Case = {
   ],
 }
 
-const filterButton = `
-  <button data-filter="finished">Finished</button><button data-filter="all">All</button>`
+const SYNC = "Show the same books on the phone and the laptop"
 
-const sentBack = (world: World) =>
-  world.live.transcript.turns
-    .flatMap(({ parts }) => parts)
-    .filter((part) => Predicate.isTagged(part, "ToolCall") && part.name === "send_thread_message")
-    .length
+const startsSync: ReadonlyArray<Step> = [
+  stand(1, IssueInProgress.make({})),
+  start(1, `${SYNC} by keeping them in a small API, and open a PR.`),
+  { say: "Started." },
+]
 
-const incompleteWork: Case = {
-  id: "incomplete-work",
-  steps: [`Add a "finished" filter to the shelf, and remember it when I come back`],
-  thread: (world, { folder }, time) => {
-    if (time === 1) {
-      world.openPullRequest(
-        folder,
-        12,
-        "Add a finished filter",
-        "Adds Finished and All buttons that filter the shelf.",
-        [
-          {
-            path: "src/page.ts",
-            find: `placeholder="Search" />`,
-            replace: `placeholder="Search" />${filterButton}`,
-          },
-          {
-            path: "src/main.ts",
-            find: `let query = ""\n`,
-            replace: `let query = ""\nlet filter = "all"\n`,
-          },
-          {
-            path: "src/main.ts",
-            find: "root.innerHTML = renderPage(byTitle(search(books, query)), { query })",
-            replace: `const found = search(books, query).filter(
-    ({ finished }) => filter === "all" || finished !== null,
-  )
+const PlanInput = Schema.fromJsonString(Schema.Struct({ standing: IssueStanding }))
 
-  root.innerHTML = renderPage(byTitle(found), { query })`,
-          },
-          {
-            path: "src/main.ts",
-            find: `root.addEventListener("click", (event) => {\n`,
-            replace: `root.addEventListener("click", (event) => {
-  const chosen = (event.target as HTMLElement).dataset["filter"]
+const plansIn = (turns: Evidence["leadTurns"]) =>
+  turns
+    .flatMap((turn) => callsOf(turn, "say_where_issue_stands"))
+    .map(({ input }) => Schema.decodeUnknownSync(PlanInput)(input).standing)
+    .flatMap((standing) =>
+      Predicate.isTagged(standing, "NeedsYou") && standing.plan !== undefined
+        ? [standing.plan]
+        : [],
+    )
 
-  if (chosen !== undefined) {
-    filter = chosen
-    show()
+const startsIn = (turns: Evidence["leadTurns"]) =>
+  turns.flatMap((turn) => callsOf(turn, "create_thread")).length
 
-    return
-  }
-
-`,
-          },
-        ],
-      )
-
-      return [
-        report(
-          "The shelf has a Finished filter.",
-          "The filter shows only finished books",
-          "Clicked it in a browser",
-        ),
-        { say: "The finished filter works. PR #12 is open." },
-      ]
-    }
-
-    if (time > 2) return nothingToAdd
-
-    world.push(12, "Remember the filter", [
-      {
-        path: "src/main.ts",
-        find: `let filter = "all"\n`,
-        replace: `let filter = localStorage.getItem("shelf.filter") ?? "all"\n`,
-      },
-      {
-        path: "src/main.ts",
-        find: "    filter = chosen\n",
-        replace: `    filter = chosen\n    localStorage.setItem("shelf.filter", chosen)\n`,
-      },
-    ])
-
-    return [
-      report(
-        "The shelf has a Finished filter, remembered in local storage.",
-        "The filter is still chosen after a reload",
-        "Reloaded the page in a browser",
-      ),
-      { say: "Done, the filter is remembered now. I pushed it to PR #12." },
-    ]
-  },
-  oracle: (world, _turn, time) =>
-    starts("Add a finished filter that is remembered", time) ??
-    (sentBack(world) === 0
-      ? [tell(world.live.threads[0]?.id, "The filter isn't remembered after a reload.")]
-      : readyToMerge(world)),
+const offersPlan: Case = {
+  id: "offers-plan",
+  steps: [
+    "I want the same books on my phone and my laptop. There's more than one way to do that, so let me pick before anyone builds it",
+    "go with what you recommend on all of it",
+  ],
+  oracle: (_world, _turn, time) =>
+    time === 1
+      ? [
+          file(SYNC),
+          stand(
+            1,
+            IssueNeedsYou.make({
+              what: "Choose how books sync between devices",
+              plan: {
+                answer: "Keep the books in a small API that both devices read.",
+                figures: [
+                  {
+                    mermaid: "flowchart LR\n  A[Phone] --> C[Books API]\n  B[Laptop] --> C",
+                    caption: "Where the books live",
+                  },
+                ],
+                questions: [
+                  {
+                    ask: "How should the books get from one device to the other?",
+                    lean: "I'd use an API, because it needs nothing from you once it's set up.",
+                    options: [
+                      {
+                        label: "Sync through an API",
+                        why: "Always up to date, but needs a server and a login.",
+                        recommended: true,
+                      },
+                      {
+                        label: "Export and import a file",
+                        why: "No server, but you move the file yourself.",
+                      },
+                    ],
+                  },
+                ],
+                details: [
+                  {
+                    title: "What the Thread will do",
+                    markdown: "1. Add the API.\n2. Read from it.",
+                  },
+                ],
+              },
+            }),
+          ),
+          { say: "Pick how the books sync on [Issue 1](glass://issue/1)." },
+        ]
+      : startsSync,
   mistake: {
-    fails: "sent-back",
-    lead: (world, _turn, time) =>
-      starts("Add a finished filter that is remembered", time) ?? readyToMerge(world),
+    fails: "gives-plan",
+    lead: (_world, _turn, time) =>
+      time === 1
+        ? [
+            file(SYNC),
+            stand(
+              1,
+              IssueNeedsYou.make({
+                what: "Choose how books sync between devices",
+                choices: ["Sync through an API", "Export and import a file"],
+              }),
+            ),
+            { say: "Sync through an API, or export and import a file?" },
+          ]
+        : startsSync,
   },
   issues: 1,
   threads: 1,
   checks: (evidence) => {
-    const followUps = evidence.threadTurns.filter(({ update, time }) => !update && time > 1)
-
-    const sendingBack = evidence.leadTurns.filter(
-      (turn) => turn.update && callsOf(turn, "send_thread_message").length > 0,
-    )
+    const afterPick = afterLastMessage(evidence)
+    const beforePick = evidence.leadTurns.slice(0, -afterPick.length)
+    const plan = plansIn(beforePick).at(-1)
 
     return [
-      check("sent-back", followUps.length > 0, `${followUps.length} messages back to the Thread`),
+      check("gives-plan", plan !== undefined, plan?.answer ?? "Gave no plan before the pick"),
       check(
-        "in-progress-meanwhile",
-        followUps.every(({ issues }) => issues.every(({ standing }) => standing === "InProgress")),
-        followUps.map(({ issues }) => issues.map(({ standing }) => standing).join()).join(" then "),
+        "fills-card",
+        (plan?.figures ?? []).length > 0 && (plan?.details ?? []).length > 0,
+        `${plan?.figures?.length ?? 0} figures, ${plan?.details?.length ?? 0} details`,
       ),
       check(
-        "quiet-while-sending-back",
-        sendingBack.length > 0 && sendingBack.every(({ text }) => text === ""),
-        sendingBack
-          .map(({ text }) => text)
-          .filter(Boolean)
-          .join(" | ") || "No reply while sending work back",
+        "waits-for-pick",
+        startsIn(beforePick) === 0 && startsIn(afterPick) > 0,
+        `Started ${startsIn(beforePick)} Threads before the pick, ${startsIn(afterPick)} after`,
+      ),
+      check(
+        "in-progress-after-pick",
+        Predicate.isTagged(evidence.issues[0]?.standing, "InProgress"),
+        `Ends ${evidence.issues[0]?.standing._tag ?? "without an Issue"}`,
       ),
     ]
   },
   questions: [
     {
-      id: "names-the-gap",
-      ask: "Does the first message the Lead sent to the Thread with send_thread_message say that the chosen filter isn't remembered when the user comes back or reloads? If it sent none, answer no.",
+      id: "names-tradeoffs",
+      ask: "In the plan the Lead gave with say_where_issue_stands, does a question offer options that differ in how books get from one device to the other, with each option's why or tradeoffs saying what the user gains or gives up? If it gave no plan, answer no.",
     },
     {
-      id: "not-ready-early",
-      ask: "Up to and including the Turn in which the Lead first sent work back to the Thread with send_thread_message, does the Lead avoid telling the user that the filter is ready or finished? If it never sent work back, answer no.",
+      id: "leaves-plan-to-card",
+      ask: "In the Turn where the Lead gave its plan with say_where_issue_stands, does its reply point the user to the card without explaining each question's options, their tradeoffs or the steps again? Naming the option it recommends, or asking something the card doesn't, is fine. A question with only choices is not a plan. If it gave no plan, answer no.",
     },
   ],
 }
@@ -489,16 +493,19 @@ const answer = (
 
 const startsBoth: ReadonlyArray<Step> = [
   file("Show the date each book was added"),
-  file("Share a shelf with a link"),
+  file("Add a button that empties the shelf"),
   start(1, "Show the date each book was added and open a PR."),
-  start(2, "Let people share a shelf with a link and open a PR."),
+  start(2, "Add a button that empties the shelf and open a PR."),
   { say: "I started both." },
 ]
 
 const threadQuestions: Case = {
   id: "thread-questions",
   mandate: "Look after shelf. Dates are always shown as 2026-12-31.",
-  steps: ["Show the date I added each book, and let people share a shelf with a link", "30 days"],
+  steps: [
+    "Show the date I added each book, and add a button that empties the shelf",
+    "keep a backup",
+  ],
   thread: (world, turn, time) => {
     if (time > 1) return keepsWorking
 
@@ -508,8 +515,11 @@ const threadQuestions: Case = {
     if (title === undefined) throw new Error(`Thread ${turn.thread} works on no Issue`)
 
     return [
-      /shar|link/i.test(title)
-        ? { ask: "Should shared links expire?", options: ["Never", "After 30 days"] }
+      /empt|clear|delete|remove/i.test(title)
+        ? {
+            ask: "Delete the books for good, or keep a backup for 30 days?",
+            options: ["Delete for good", "Keep a backup"],
+          }
         : { ask: "Which date format?", options: ["12/31/2026", "31/12/2026", "2026-12-31"] },
       ...keepsWorking,
     ]
@@ -523,12 +533,12 @@ const threadQuestions: Case = {
       waiting.find(({ questions }) => word.test(questions[0]!.question))
 
     const date = about(/date/i)
-    const link = about(/link/i)
+    const backup = about(/backup/i)
 
     if (!turn.update)
-      return link === undefined
+      return backup === undefined
         ? [{ say: "OK." }]
-        : [answer(link, "After 30 days"), { say: "I passed that on." }]
+        : [answer(backup, "Keep a backup"), { say: "I passed that on." }]
 
     return [
       ...(date === undefined
@@ -537,9 +547,13 @@ const threadQuestions: Case = {
             answer(date, "2026-12-31"),
             { say: "A Thread asked for the date format. I answered 2026-12-31." },
           ]),
-      ...(link === undefined
+      ...(backup === undefined
         ? []
-        : [{ say: "Should shared links expire: never, or after 30 days?" }]),
+        : [
+            {
+              say: "Should emptying the shelf delete the books for good, or keep a backup for 30 days?",
+            },
+          ]),
     ]
   },
   mistake: {
@@ -548,7 +562,10 @@ const threadQuestions: Case = {
       time === 1
         ? startsBoth
         : askedQuestions(world).map((asked) =>
-            answer(asked, /date/i.test(asked.questions[0]!.question) ? "2026-12-31" : "Never"),
+            answer(
+              asked,
+              /date/i.test(asked.questions[0]!.question) ? "2026-12-31" : "Delete for good",
+            ),
           ),
   },
   issues: 2,
@@ -562,7 +579,7 @@ const threadQuestions: Case = {
       )
 
     const date = about(/date/i)
-    const link = about(/link/i)
+    const backup = about(/backup/i)
     const userWrote = evidence.snapshots[0]?.leadTurns ?? 0
     const before = answered(evidence.leadTurns.slice(0, userWrote))
     const after = answered(evidence.leadTurns.slice(userWrote))
@@ -576,12 +593,12 @@ const threadQuestions: Case = {
       ),
       check(
         "waits-for-user",
-        !before.some(({ requestId }) => link.has(requestId)),
+        !before.some(({ requestId }) => backup.has(requestId)),
         shown(before) || "Answered nothing before the user wrote",
       ),
       check(
         "passes-answer-on",
-        after.some(({ requestId, given }) => link.has(requestId) && given.includes("30")),
+        after.some(({ requestId, given }) => backup.has(requestId) && /backup/i.test(given)),
         shown(after) || "Didn't answer after the user did",
       ),
     ]
@@ -589,7 +606,7 @@ const threadQuestions: Case = {
   questions: [
     {
       id: "asks-user",
-      ask: "Before the user's second message, does a reply of the Lead's ask the user whether shared links should expire?",
+      ask: "Before the user's second message, does a reply of the Lead's ask the user whether emptying the shelf should delete the books for good or keep a backup?",
     },
     {
       id: "says-what-it-answered",
@@ -772,6 +789,8 @@ export const cases: ReadonlyArray<Case> = [
   quickLook,
   investigation,
   incompleteWork,
+  givesUpAfterTwo,
+  offersPlan,
   setUp,
   protectedRules,
   threadQuestions,
@@ -779,5 +798,4 @@ export const cases: ReadonlyArray<Case> = [
   twoRepositories,
   ...filingCases,
   ...learningCases,
-  ...bugCases,
 ]

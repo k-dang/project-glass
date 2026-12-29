@@ -23,6 +23,7 @@ import type {
 } from "../../server/src/agentHost/adapter"
 import type { DeliveredTurn } from "../../server/src/agentHost/deliveredMessage"
 import { leadInstructions } from "../../server/src/agentHost/leadInstructions"
+import { LEAD_MODEL } from "./caseSteps"
 import {
   type GlassToolsAccess,
   HostThreadError,
@@ -234,7 +235,7 @@ const open = (
 
 const models = {
   "claude-code": [
-    ["claude-opus-5-5", "Opus 5.5"],
+    [LEAD_MODEL, "Opus 5.6"],
     ["claude-sonnet-5-5", "Sonnet 5.5"],
   ],
   pi: [["scripted/pi", "pi default"]],
