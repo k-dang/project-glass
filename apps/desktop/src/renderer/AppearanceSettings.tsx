@@ -70,7 +70,7 @@ function RailResourceUsageSetting() {
   return (
     <SwitchSetting
       setting="resource-usage"
-      description="Live readings at the bottom of the rail."
+      description="Live readings along the bottom of the window."
       checked={shown}
       onCheckedChange={setShown}
     />
