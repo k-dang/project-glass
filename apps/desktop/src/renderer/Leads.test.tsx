@@ -70,7 +70,7 @@ const lead = new Thread({
   ...threadFields,
   id: "lead-1",
   name: "Desktop",
-  lead: { mark: "compass" },
+  lead: { mark: "compass", color: "violet" },
 })
 
 const homeless = new Thread({
@@ -224,14 +224,14 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
     ...threadFields,
     id: "lead-working",
     name: "Server",
-    lead: { mark: "anchor" },
+    lead: { mark: "anchor", color: "teal" },
   })
 
   const finished = new Thread({
     ...threadFields,
     id: "lead-finished",
     name: "Docs",
-    lead: { mark: "compass" },
+    lead: { mark: "compass", color: "violet" },
   })
 
   mount(
@@ -355,7 +355,12 @@ it("starts a Lead with a name and asks what to look after in the ordinary compos
   await user.click(start)
 
   const created = await next(creating)
-  expect(created.payload).toMatchObject({ name: "Greeter", mark: "anchor", checkout: null })
+  expect(created.payload).toMatchObject({
+    name: "Greeter",
+    mark: "anchor",
+    color: "teal",
+    checkout: null,
+  })
   expect(created.payload).not.toHaveProperty("message")
   expect(created.payload).not.toHaveProperty("mandate")
   created.proceed()
@@ -547,19 +552,24 @@ it("leaves a Lead's branch and Changes out of its Details", async () => {
   expect(details.queryByRole("button", { name: /^Changes/ })).toBeNull()
 })
 
-it("changes a Lead's mark, and retires it", async () => {
+const pressed = (name: string) =>
+  waitFor(() =>
+    expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true"),
+  )
+
+it("changes a Lead's mark and color, and retires it", async () => {
   const { user } = mount({ seed: seedThreads([lead]) }, `/threads/${lead.id}`)
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
 
   await user.click(screen.getByRole("button", { name: "Change Desktop's mark" }))
+
   await user.click(await screen.findByRole("button", { name: "Anchor" }))
-  await user.click(screen.getByRole("button", { name: "Change Desktop's mark" }))
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Anchor" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    ),
-  )
+  await pressed("Anchor")
+  await pressed("Violet")
+  await user.click(screen.getByRole("button", { name: "Rose" }))
+  await pressed("Rose")
+  await pressed("Anchor")
   await user.keyboard("{Escape}")
 
   await user.click(within(pane).getByRole("button", { name: "Retire Desktop" }))

@@ -81,7 +81,7 @@ export interface Setup {
   readonly harness: AgentHarness
   readonly localSkills: boolean
   readonly problem: Problem | null
-  readonly input: Omit<NewLead, "name" | "mark"> | null
+  readonly input: Omit<NewLead, "name" | "mark" | "color"> | null
   readonly pickers: ReactNode
   readonly chips: ReactNode
 }

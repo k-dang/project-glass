@@ -612,7 +612,7 @@ describe("A Lead", () => {
       yield* f.send(lead.id, "Say hello")
       yield* f.transcript(lead.id, settled(1))
 
-      yield* f.client.ChangeLead({ threadId: lead.id, lead: { mark: "anchor" } })
+      yield* f.client.ChangeLead({ threadId: lead.id, lead: { mark: "anchor", color: "rose" } })
       yield* f.client.WriteNote({
         threadId: lead.id,
         name: "Mandate",
@@ -626,8 +626,8 @@ describe("A Lead", () => {
       assert.include(promptOf(second), "Only the greeting's wording.")
       assert.notInclude(promptOf(second), "The greeting and its tests.")
       assert.deepStrictEqual(
-        (yield* f.threads).map((listed) => [listed.name, listed.lead?.mark]),
-        [["Greeter", "anchor"]],
+        (yield* f.threads).map((listed) => [listed.name, listed.lead]),
+        [["Greeter", { mark: "anchor", color: "rose" }]],
       )
     }),
   )

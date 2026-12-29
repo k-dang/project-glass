@@ -92,7 +92,11 @@ it("settles a Thread once all its PRs ended and at least one merged", () => {
 })
 
 it("never settles a Lead", () => {
-  const lead = { lead: { mark: "compass" as const }, forReview: false, sideChat: null }
+  const lead = {
+    lead: { mark: "compass" as const, color: "violet" as const },
+    forReview: false,
+    sideChat: null,
+  }
 
   assert.deepStrictEqual(standingOf({ ...resting, thread: lead, settledByHand: at("12:00") }), idle)
 })

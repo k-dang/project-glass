@@ -264,7 +264,7 @@ type Purpose = Data.TaggedEnum<{
   }
 }>
 
-type ThreadSetup = Omit<NewLead, "permissionMode" | "name" | "mark">
+type ThreadSetup = Omit<NewLead, "permissionMode" | "name" | keyof Lead>
 
 type FirstMessage = MessageInput & {
   readonly context: typeof StartedByLead.Type | typeof AgentMessage.Type | null
@@ -583,7 +583,7 @@ export class Threads extends Context.Service<
           t.group_name AS groupName, t.branch_naming AS branchNaming,
           t.side_chat_of AS sideChatOf,
           EXISTS (SELECT 1 FROM thread_turn WHERE thread_id = t.id) AS used,
-          l.mark AS leadMark, t.removing, t.head,
+          l.mark AS leadMark, l.color AS leadColor, t.removing, t.head,
           t.visited_branches AS visited
         FROM thread t LEFT JOIN lead l ON l.thread_id = t.id
         ORDER BY t.created_at DESC
@@ -1065,7 +1065,7 @@ export class Threads extends Context.Service<
             startLead:
               lead === null
                 ? Effect.void
-                : sql`INSERT INTO lead ${sql.insert({ thread_id: id, mark: lead.mark })}`.pipe(
+                : sql`INSERT INTO lead ${sql.insert({ thread_id: id, mark: lead.mark, color: lead.color })}`.pipe(
                     Effect.andThen(leadNotes.start(id, placed.thread.createdAt)),
                   ),
             columns: { review_brief: null, reviewed_revision: null },
@@ -1223,7 +1223,7 @@ export class Threads extends Context.Service<
           about,
         }: {
           readonly first: FirstMessage | null
-          readonly lead: Pick<NewLead, "name" | "mark"> | null
+          readonly lead: Pick<NewLead, "name" | keyof Lead> | null
           readonly startedBy: string | null
           readonly issue: number | null
           readonly about: string
@@ -1259,7 +1259,7 @@ export class Threads extends Context.Service<
           localSkills: sendsLocalSkills(place, input.localSkills),
           createdAt: yield* DateTime.now,
           sandbox: null,
-          lead: lead === null ? null : { mark: lead.mark },
+          lead: lead === null ? null : { mark: lead.mark, color: lead.color },
           startedBy,
           issue,
         })
@@ -1824,7 +1824,8 @@ export class Threads extends Context.Service<
           check: findLead(threadId).pipe(Effect.map((found) => threadWith(found, { lead }))),
           save: (next) =>
             sql`
-              UPDATE lead SET mark = ${lead.mark} WHERE thread_id = ${next.id}
+              UPDATE lead SET mark = ${lead.mark}, color = ${lead.color}
+              WHERE thread_id = ${next.id}
             `.pipe(stored("save a Lead")),
           apply: (next) => replace(next).pipe(Effect.as(next)),
         })

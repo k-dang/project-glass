@@ -32,7 +32,7 @@ const lead = new Thread({
   ...threadFields,
   id: "lead-1",
   name: "Greeter",
-  lead: { mark: "rocket" },
+  lead: { mark: "rocket", color: "rose" },
 })
 
 const ofLead = new Thread({ ...threadFields, id: "started-1", name: "Say hi", startedBy: lead.id })

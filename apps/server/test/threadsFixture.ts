@@ -245,6 +245,7 @@ export const threadsFixtureWith = ({
         ...agent,
         name: "Greeter",
         mark: "compass",
+        color: "violet",
       })
 
       if (mandate !== undefined)

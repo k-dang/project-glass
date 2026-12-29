@@ -23,7 +23,7 @@ const lead = new Thread({
   ...threadFields,
   id: "lead-1",
   name: "Server",
-  lead: { mark: "compass" },
+  lead: { mark: "compass", color: "violet" },
 })
 
 const plan = IssuePlan.make({

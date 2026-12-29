@@ -768,7 +768,7 @@ function LeadRow(
             className="absolute inset-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:focus-visible:ring-0"
           />
         )}
-        <Mark mark={lead.lead.mark} className="size-8 rounded-lg [&>svg]:size-4" />
+        <Mark lead={lead.lead} className="size-8 rounded-lg [&>svg]:size-4" />
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-w-0 items-center gap-0.5">
             <EditableThreadName
@@ -974,7 +974,7 @@ const ThreadRow = memo(function ThreadRow(
             <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
           ) : (
             <>
-              <Mark mark={startedBy.lead.mark} className="size-4" />
+              <Mark lead={startedBy.lead} className="size-4" />
               <span id={leadId} className="shrink-0 font-medium">
                 {startedBy.name}
               </span>

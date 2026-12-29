@@ -34,7 +34,7 @@ export function LeadIntro(props: { lead: LeadThread }) {
   return (
     <section aria-label={`Meet ${lead.name}`} className="flex flex-col gap-8 pt-6 pb-4">
       <div className="flex flex-col items-center gap-3 text-center">
-        <Mark mark={lead.lead.mark} className="size-16 rounded-xl [&>svg]:size-8" />
+        <Mark lead={lead.lead} className="size-16 rounded-xl [&>svg]:size-8" />
         <h2 className="text-xl font-semibold">{lead.name}</h2>
         <div className="flex max-w-full flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <Fact icon={<FolderGit2 aria-hidden />} text={repositoryName(workplaceOf(lead))} />

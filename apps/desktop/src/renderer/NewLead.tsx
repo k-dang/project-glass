@@ -1,5 +1,5 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { isLocalFolder, LeadMark } from "@glass/contracts"
+import { isLocalFolder, type Lead, LeadColor, LeadMark } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { Data, Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -88,14 +88,20 @@ function Fields(props: {
   const navigate = useNavigate()
   const registry = useContext(RegistryContext)
   const [name, setName] = useState("")
-  const [chosenMark, setChosenMark] = useState<LeadMark | null>(null)
+  const [chosenLook, setChosenLook] = useState<Lead | null>(null)
 
   const used = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).flatMap(
-    ({ lead }) => (lead === null ? [] : [lead.mark]),
+    ({ lead }) => (lead === null ? [] : [lead]),
   )
 
-  const mark =
-    chosenMark ?? LeadMark.literals.find((free) => !used.includes(free)) ?? LeadMark.literals[0]
+  const look = chosenLook ?? {
+    mark:
+      LeadMark.literals.find((free) => !used.some(({ mark }) => mark === free)) ??
+      LeadMark.literals[0],
+    color:
+      LeadColor.literals.find((free) => !used.some(({ color }) => color === free)) ??
+      LeadColor.literals[0],
+  }
 
   const startLead = async () => {
     if (setup.input === null) return
@@ -105,7 +111,7 @@ function Fields(props: {
     const exit = await createLead(registry, {
       ...setup.input,
       name: name.trim(),
-      mark,
+      ...look,
     })
 
     if (Exit.isFailure(exit)) {
@@ -126,9 +132,9 @@ function Fields(props: {
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2.5">
           <MarkPicker
-            mark={mark}
+            lead={look}
             label="Choose a mark"
-            onChange={setChosenMark}
+            onChange={setChosenLook}
             className="size-9 [&>svg]:size-5"
           />
           <Input

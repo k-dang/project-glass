@@ -32,7 +32,7 @@ const lead = new Thread({
   ...threadFields,
   id: "lead-1",
   name: "Desktop",
-  lead: { mark: "compass" },
+  lead: { mark: "compass", color: "violet" },
 })
 
 const working = new Thread({

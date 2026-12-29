@@ -180,7 +180,20 @@ export const LeadMark = Schema.Literals([
 
 export type LeadMark = typeof LeadMark.Type
 
-export const Lead = Schema.Struct({ mark: LeadMark })
+export const LeadColor = Schema.Literals([
+  "violet",
+  "teal",
+  "orange",
+  "emerald",
+  "sky",
+  "rose",
+  "indigo",
+  "amber",
+])
+
+export type LeadColor = typeof LeadColor.Type
+
+export const Lead = Schema.Struct({ mark: LeadMark, color: LeadColor })
 
 export type Lead = typeof Lead.Type
 

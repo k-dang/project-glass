@@ -1077,12 +1077,13 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
     {
       name,
       mark,
+      color,
       mandate,
       rules,
       brief,
       reply,
       followUps = [],
-    }: Pick<NewLead, "name" | "mark"> & {
+    }: Pick<NewLead, "name" | "mark" | "color"> & {
       readonly mandate: string
       readonly rules: string
       readonly brief: string
@@ -1107,6 +1108,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
         localSkills: false,
         name,
         mark,
+        color,
       }),
     )
 
@@ -1166,6 +1168,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
         ],
       ],
       mark: "compass",
+      color: "violet",
       mandate:
         "The greeter repository: its README, its CI and its dependencies. Releases stay with me.",
       rules: "- Keep each PR to one change.\n- Run the tests before you open a PR.",
@@ -1227,6 +1230,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       reply:
         "The [setup guide](glass://issue/1) is underway. For [Issue 2](glass://issue/2), should we put future guides in docs/ or guides/? Reply with either folder. My plan for [Issue 3](glass://issue/3) is in the card above.",
       mark: "leaf",
+      color: "emerald",
       mandate: "The docs folder: keep it accurate and short.",
       rules: "- Plain words; no marketing.",
     },
