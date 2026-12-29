@@ -8,12 +8,13 @@ import {
   toDoMention,
   TurnDone,
 } from "@glass/contracts"
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect } from "effect"
-import { beforeEach, expect, it, vi } from "vite-plus/test"
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 import { otherThread, thread, threadFields, turnEvents } from "../../test/thread"
 import { seedThreads, seedTranscript } from "../../test/testBackend"
 import { mount } from "../../test/threadApp"
+import { CiteReply } from "./CiteReply"
 
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -24,6 +25,8 @@ beforeEach(() => {
 
   return () => shown.mockRestore()
 })
+
+afterEach(() => vi.unstubAllGlobals())
 
 const messageBox = () => screen.getByRole("textbox", { name: "Message" })
 
@@ -87,7 +90,7 @@ it("puts a cited reply in the message by keyboard, and sends it with the text ar
     "Why{Shift>}{Enter}{/Shift}2 s?{Enter}",
   )
 
-  await within(box).findByRole("link", { name: "Quote: Why 2 s?" })
+  await within(box).findByRole("button", { name: "Quote: Retries wait 2 s., comment: Why 2 s?" })
   await waitFor(() => expect(document.activeElement).toBe(box))
   expect(sent).toEqual([])
 
@@ -95,7 +98,7 @@ it("puts a cited reply in the message by keyboard, and sends it with the text ar
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]).toMatch(/^Look at \[Quote\]/)
   expect(mentionsIn(sent[0]!)).toEqual([cited("Why\n2 s?")])
-  expect(within(box).queryByRole("link")).toBeNull()
+  expect(within(box).queryByRole("button")).toBeNull()
 })
 
 it("saves the quote and sends the message with Ctrl+Enter", async () => {
@@ -107,7 +110,7 @@ it("saves the quote and sends the message with Ctrl+Enter", async () => {
 
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(mentionsIn(sent[0]!)).toEqual([cited("")])
-  expect(within(box).queryByRole("link")).toBeNull()
+  expect(within(box).queryByRole("button")).toBeNull()
 })
 
 it("edits a quote's comment from its chip", async () => {
@@ -116,10 +119,10 @@ it("edits a quote's comment from its chip", async () => {
   selectTextOf(reply)
   await user.click(await screen.findByRole("button", { name: "Cite" }))
   await user.type(await screen.findByRole("textbox", COMMENT), "{Enter}")
-  await user.click(await within(box).findByRole("button", { name: "Add a comment to this quote" }))
+  await user.click(await within(box).findByRole("button", { name: "Quote: Retries wait 2 s." }))
   await user.type(await screen.findByRole("textbox", COMMENT), "Too long{Enter}")
 
-  await within(box).findByRole("link", { name: "Quote: Too long" })
+  await within(box).findByRole("button", { name: "Quote: Retries wait 2 s., comment: Too long" })
   await waitFor(() => expect(document.activeElement).toBe(box))
   await user.keyboard("{Enter}")
   await waitFor(() => expect(sent).toHaveLength(1))
@@ -143,7 +146,7 @@ it("copies chips as readable text, and pastes them into another Thread's message
   const box = await screen.findByRole("textbox", { name: "Message" })
   await user.click(box)
   await user.paste(message)
-  await within(box).findByRole("link", { name: "Quote: Why 2 s?" })
+  await within(box).findByRole("button", { name: "Quote: Retries wait 2 s., comment: Why 2 s?" })
   await user.keyboard("{Control>}a{/Control}")
 
   const clipboardData = new DataTransfer()
@@ -158,7 +161,7 @@ it("copies chips as readable text, and pastes them into another Thread's message
   const other = messageBox()
   await user.click(other)
   fireEvent.paste(other, { clipboardData })
-  await within(other).findByRole("link", { name: "Quote: Why 2 s?" })
+  await within(other).findByRole("button", { name: "Quote: Retries wait 2 s., comment: Why 2 s?" })
   await user.keyboard("{Enter}")
 
   await waitFor(() => expect(sent).toEqual([{ threadId: otherThread.id, message }]))
@@ -190,22 +193,61 @@ it("still hides the toolbar when the text scrolls out of view after it was copie
   await waitFor(() => expect(screen.queryByRole("button", { name: "Cite" })).toBeNull())
 })
 
-it("keeps a comment being written when the user presses outside, and drops it on Escape", async () => {
+it("keeps a comment being written when the user presses outside or Escape there, and drops it on Escape inside", async () => {
   const { user, box, reply } = await openThread()
 
   selectTextOf(reply)
   await user.click(await screen.findByRole("button", { name: "Cite" }))
   await user.type(screen.getByRole("textbox", { name: "Comment on the quote" }), "Why 2 s?")
   await user.click(document.body)
+  await user.keyboard("{Escape}")
 
   const comment = screen.getByRole("textbox", { name: "Comment on the quote" })
   expect(comment).toHaveProperty("value", "Why 2 s?")
 
-  await user.type(comment, "{Escape}")
+  await user.click(comment)
+  await user.tab()
+  await user.keyboard("{Escape}")
   await waitFor(() =>
     expect(screen.queryByRole("textbox", { name: "Comment on the quote" })).toBeNull(),
   )
-  expect(within(box).queryByRole("link")).toBeNull()
+  expect(within(box).queryByRole("button")).toBeNull()
+})
+
+const streaming = (text: string, key = "streaming") => (
+  <CiteReply threadId={thread.id} enabled>
+    <div data-slot="message-scroller-viewport">
+      <div data-message-id="turn-1">
+        <div data-agent-reply>
+          <p key={key}>{text}</p>
+        </div>
+      </div>
+    </div>
+  </CiteReply>
+)
+
+it("keeps the cited text highlighted while its paragraph streams on and is then rendered again", async () => {
+  const highlights = new Map<string, Set<Range>>()
+  vi.stubGlobal("Highlight", Set)
+  vi.stubGlobal("CSS", { highlights, escape: (text: string) => text })
+
+  const { rerender } = render(streaming("Retries wait 2 s."))
+  selectTextOf(screen.getByText("Retries wait 2 s."))
+  fireEvent.click(await screen.findByRole("button", { name: "Cite" }))
+
+  const highlighted = () => Array.from(highlights.get("cited-passage") ?? [], String)
+  await waitFor(() => expect(highlighted()).toEqual(["Retries wait 2 s."]))
+
+  rerender(streaming("Retries wait 2 s. Then they stop."))
+  await waitFor(() => expect(highlighted()).toEqual(["Retries wait 2 s."]))
+
+  rerender(streaming("Retries wait 2 s. Then they stop.", "done"))
+
+  await waitFor(() => {
+    const [range] = highlights.get("cited-passage") ?? []
+    expect(range?.startContainer.isConnected).toBe(true)
+    expect(highlighted()).toEqual(["Retries wait 2 s."])
+  })
 })
 
 const sideChatFields = { ...threadFields, id: "side-1", name: "Why wait?", branch: null }
@@ -235,9 +277,9 @@ it("asks about selected text in the open unused side chat, after what is typed t
   selectTextOf(await screen.findByText("Retries wait 2 s."))
   await user.click(await screen.findByRole("button", { name: "Ask in side chat" }))
 
-  await within(side).findByRole("link", { name: "Quote: Retries wait 2 s." })
+  await within(side).findByRole("button", { name: "Quote: Retries wait 2 s." })
   await waitFor(() => expect(document.activeElement).toBe(side))
-  expect(within(messageBox()).queryByRole("link")).toBeNull()
+  expect(within(messageBox()).queryByRole("button")).toBeNull()
   expect(sent).toEqual([])
 
   await user.keyboard("why?{Enter}")
@@ -279,17 +321,17 @@ it("cites a side chat's reply only in that side chat, and its Thread's reply onl
   expect(document.activeElement).toBe(cite)
   await user.keyboard("{Enter}")
   await user.type(await screen.findByRole("textbox", COMMENT), "{Enter}")
-  await within(side).findByRole("link", { name: "Quote: Servers need a pause." })
+  await within(side).findByRole("button", { name: "Quote: Servers need a pause." })
   await waitFor(() => expect(document.activeElement).toBe(side))
-  expect(within(box).queryByRole("link")).toBeNull()
+  expect(within(box).queryByRole("button")).toBeNull()
 
   await user.click(threadReply)
   selectTextOf(threadReply)
   await screen.findByRole("button", { name: "Ask in side chat" })
   await user.keyboard("{Control>}{Shift>}c{/Shift}{/Control}")
   await user.type(await screen.findByRole("textbox", COMMENT), "{Enter}")
-  await within(box).findByRole("link", { name: "Quote: Retries wait 2 s." })
-  expect(within(side).getAllByRole("link")).toHaveLength(1)
+  await within(box).findByRole("button", { name: "Quote: Retries wait 2 s." })
+  expect(within(side).getAllByRole("button")).toHaveLength(1)
 
   await user.click(side)
   await user.keyboard("{Enter}")

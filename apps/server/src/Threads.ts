@@ -342,6 +342,7 @@ export class Threads extends Context.Service<
       threadId: string,
       endedAt: DateTime.Utc,
     ) => Effect.Effect<void, ThreadError>
+    readonly markTurnUnseen: (threadId: string) => Effect.Effect<void, ThreadError>
     readonly readTranscript: (
       threadId: string,
       turns: number,
@@ -2183,6 +2184,7 @@ export class Threads extends Context.Service<
         confirmThreadCleanup: removals.cleaned,
         watchFailedRemovals: removals.watchFailed,
         markTurnSeen: transcripts.markSeen,
+        markTurnUnseen: transcripts.markUnseen,
         followBranch,
         refreshBranch,
         whenIdle: turns.whenIdle,

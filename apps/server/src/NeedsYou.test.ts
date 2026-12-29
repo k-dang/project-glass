@@ -80,6 +80,21 @@ it.live("lists a Thread whose Turn failed until it is Settled, but not one the u
   }),
 )
 
+it.live("lists a Thread whose Turn failed again once the user marks it unread", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const failed = yield* f.start("fail:The model is gone")
+    const item = threadItem(yield* needsYouWhen(f.client, listsUnfinished(failed.id)), failed.id)
+
+    assert.isDefined(item)
+    yield* f.client.MarkTurnSeen({ threadId: failed.id, endedAt: item.since })
+    yield* needsYouWhen(f.client, (items) => threadItem(items, failed.id) === undefined)
+
+    yield* f.client.MarkTurnUnseen({ threadId: failed.id })
+    yield* needsYouWhen(f.client, listsUnfinished(failed.id))
+  }),
+)
+
 it.live("lists a Sandbox Thread still waiting when Glass opens again", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture

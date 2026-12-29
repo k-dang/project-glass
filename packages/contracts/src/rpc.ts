@@ -486,6 +486,10 @@ export class GlassRpcs extends RpcGroup.make(
     payload: TurnSeen,
     error: ThreadError,
   }),
+  Rpc.make("MarkTurnUnseen", {
+    payload: { threadId: Schema.String },
+    error: ThreadError,
+  }),
   Rpc.make("GetInputAttachments", {
     payload: { id: Schema.String },
     success: Schema.Array(InputAttachment),

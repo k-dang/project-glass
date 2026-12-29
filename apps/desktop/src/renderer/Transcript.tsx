@@ -420,11 +420,13 @@ const railTurnsOf = (
 
     const ended = Arr.lastNonEmpty(chain).ended
 
-    const stillRunningInBackground = toolCallsOf(parts).some(
-      (call) => callStatus(call, backgroundCalls) === "background",
-    )
+    const latest = index === rows.length - 1
 
-    const rowStatus = index === rows.length - 1 ? status : null
+    const stillRunningInBackground =
+      latest &&
+      toolCallsOf(parts).some((call) => callStatus(call, backgroundCalls) === "background")
+
+    const rowStatus = latest ? status : null
     const ending = endingOf(first.sentAt, ended, rowStatus, stillRunningInBackground)
 
     return {
@@ -503,7 +505,9 @@ const TurnChain = memo(
     const parts = turns.flatMap((turn) => turn.parts)
 
     const stillRunningInBackground = useAnyToolCallInBackground(
-      last.ended !== null && Predicate.isTagged(last.ended.ending, "Done") ? parts : emptyParts,
+      props.latest && last.ended !== null && Predicate.isTagged(last.ended.ending, "Done")
+        ? parts
+        : emptyParts,
     )
 
     const ending = endingOf(first.sentAt, last.ended, props.status, stillRunningInBackground)
