@@ -8,14 +8,11 @@ import {
 } from "@glass/contracts"
 import { Predicate } from "effect"
 import { MessageSquarePlus, Wrench } from "lucide-react"
-import { use } from "react"
+import { use, useMemo } from "react"
 import { Button } from "@/components/ui/button"
+import { commentText } from "./commentText"
 import { addToUnsent } from "./composer"
 import { useThreadAtoms } from "./thread"
-
-const CODE_OR_HIDDEN = /(```[\s\S]*?```|`[^`\n]*`)|<!--[\s\S]*?(?:-->|$)/g
-
-export const visibleText = (body: string) => body.replaceAll(CODE_OR_HIDDEN, "$1").trim()
 
 export function QuoteInChat(props: {
   pullRequest: PullRequestRef
@@ -25,7 +22,7 @@ export function QuoteInChat(props: {
   const { author, body, url } = item
   const registry = use(RegistryContext)
   const composer = useThreadAtoms()
-  const text = visibleText(body)
+  const text = useMemo(() => commentText(body), [body])
 
   if (text === "") return null
 
