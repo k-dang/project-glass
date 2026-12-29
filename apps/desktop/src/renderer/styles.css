@@ -40,6 +40,8 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
+  --color-merge: var(--merge);
+  --color-merge-hover: var(--merge-hover);
   --color-command: var(--command);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
@@ -64,6 +66,8 @@
   --diffs-font-family: var(--font-code);
   --diffs-header-font-family: var(--font-ui);
   --primary-hover: color-mix(in oklab, var(--primary) 80%, transparent);
+  --merge: oklch(from var(--added) 0.52 max(c, 0.13) h);
+  --merge-hover: oklch(from var(--added) 0.47 max(c, 0.13) h);
   --radius: 0.625rem;
   --background: light-dark(oklch(1 0 0), oklch(0.145 0 0));
   --chrome: light-dark(#f5f5f5, #050505);
