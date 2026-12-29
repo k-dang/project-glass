@@ -124,6 +124,17 @@ export const passageIn = (root: Element, selection: Selection): Passage | null =
 const isStillThere = ({ start, end }: Passage) =>
   [start, end].every(({ text, offset }) => text.isConnected && offset <= text.length)
 
+export const rangeOf = (passage: Passage) => {
+  if (!isStillThere(passage)) return null
+
+  const { start, end } = passage
+  const range = document.createRange()
+  range.setStart(start.text, start.offset)
+  range.setEnd(end.text, end.offset)
+
+  return range
+}
+
 export const reselect = (passage: Passage, selection: Selection) => {
   if (!isStillThere(passage)) return false
 

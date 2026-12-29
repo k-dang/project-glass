@@ -1,17 +1,17 @@
-import { harnessDefinitions, type Mention, type Mentioned, type Quote } from "@glass/contracts"
+import { harnessDefinitions, type Mention, type Mentioned } from "@glass/contracts"
 import { FileText, ListTodo } from "lucide-react"
 import { cn } from "cn"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { fileName } from "./fileName"
 import { shortened } from "./firstLine"
 
-const QUOTE_LABEL_LENGTH = 48
+const QUOTE_EXCERPT_LENGTH = 48
 
-export const quoteLabel = ({ comment, text }: Quote) =>
-  shortened((comment === "" ? text : comment).replaceAll(/\s+/g, " "), QUOTE_LABEL_LENGTH)
+export const quoteExcerpt = (text: string) =>
+  shortened(text.replaceAll(/\s+/g, " "), QUOTE_EXCERPT_LENGTH)
 
 export const mentionLabel = (mentioned: Mentioned) => {
-  if (mentioned.kind === "quote") return quoteLabel(mentioned)
+  if (mentioned.kind === "quote") return quoteExcerpt(mentioned.comment || mentioned.text)
 
   if (mentioned.kind === "model") return mentioned.name
 

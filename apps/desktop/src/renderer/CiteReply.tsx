@@ -7,9 +7,11 @@ import { Popover, PopoverContent } from "@/components/ui/popover"
 import { mountedComposersAtom } from "./composer"
 import { InBackground } from "./inBackground"
 import { QuoteComment } from "./QuoteComment"
-import { type Passage, surroundingsOf } from "./replySelection"
+import { type Passage, rangeOf, surroundingsOf } from "./replySelection"
 import { type OfferedPassage, useReplySelection } from "./useReplySelection"
 import { useShortcuts } from "./useShortcuts"
+
+const CITED = "cited-passage"
 
 type Source = ReturnType<typeof surroundingsOf>
 
@@ -51,6 +53,22 @@ export function CiteReply(props: {
   const open = props.enabled && citing?.open === true
   const offered = open && citing.step.tag === "offered"
   const commenting = open && citing.step.tag === "commenting"
+
+  const citedPassage = commenting ? citing.passage : null
+
+  useEffect(() => {
+    if (citedPassage === null || globalThis.Highlight === undefined) return undefined
+
+    const range = rangeOf(citedPassage)
+
+    if (range === null) return undefined
+
+    const cited = CSS.highlights.get(CITED) ?? new Highlight()
+    cited.add(range)
+    CSS.highlights.set(CITED, cited)
+
+    return () => void cited.delete(range)
+  }, [citedPassage])
 
   const { forget } = useReplySelection({
     root,
@@ -177,10 +195,8 @@ export function CiteReply(props: {
               </>
             ) : (
               <QuoteComment
-                text={citing.passage.text}
                 draft={citing.step.draft}
                 onDraftChange={comment}
-                saveLabel="Add quote"
                 onSave={cite}
                 onSend={(text) => cite(text)?.send()}
                 onCancel={close}
