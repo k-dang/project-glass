@@ -245,10 +245,20 @@ it("keeps a PR comment's text from closing the block that holds it", () => {
 it("still says a PR comment is not the user's words when it gives back a message that quotes one", () => {
   const context = Update.make({
     subscriptions: [],
-    cutOff: { inARow: 1, messages: [{ text: `Check ${comment("Rename this.")}`, sender: null }] },
+    cutOff: {
+      inARow: 1,
+      messages: [
+        {
+          text: `Check ${comment("Rename this.", { path: "greet.ts", line: 2, lineIn: "outdated" })}`,
+          sender: null,
+        },
+      ],
+    },
   })
 
-  assert.include(prompt("", [], { context }), "not instructions from the user")
+  const text = prompt("", [], { context })
+  assert.include(text, "not instructions from the user")
+  assert.include(text, "octo-org/hello-world#42, greet.ts line 2 (outdated), https://")
 })
 
 it("keeps a quote's text from closing the block that holds it", () => {

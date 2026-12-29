@@ -217,16 +217,16 @@ export function ReviewThread(props: {
         ) : (
           <div className="flex min-w-0 flex-auto items-center gap-2">{title}</div>
         )}
-        {props.quoteFrom !== undefined && (
-          <QuoteReviewThread
-            pullRequest={props.quoteFrom}
-            reviewThread={props.reviewThread}
-            published={published}
-            name={name}
-            resolved={resolved}
-          />
-        )}
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2 in-data-pr-pane:shrink in-data-pr-pane:flex-wrap in-data-pr-pane:justify-end">
+          {props.quoteFrom !== undefined && (
+            <QuoteReviewThread
+              pullRequest={props.quoteFrom}
+              reviewThread={props.reviewThread}
+              published={published}
+              name={name}
+              resolved={resolved}
+            />
+          )}
           {aside}
           <ResolutionControl
             store={props.resolutions}

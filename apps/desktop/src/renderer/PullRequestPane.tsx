@@ -172,7 +172,7 @@ function LoadedPullRequest(props: {
           <PullRequestFeedback
             workspace={props.workspace}
             feedback={props.feedback}
-            canQuote={props.canWrite}
+            canWrite={props.canWrite}
           />
         </TabsContent>
         <TabsContent value="code" className="flex min-h-0 min-w-0 flex-col">

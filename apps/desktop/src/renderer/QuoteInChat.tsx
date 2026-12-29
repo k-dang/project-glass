@@ -1,6 +1,6 @@
 import { RegistryContext } from "@effect/atom-react"
 import {
-  LineReviewThread,
+  type LineReviewThread,
   mentionLink,
   type OutdatedReviewThread,
   type PublishedComment,
@@ -8,7 +8,7 @@ import {
   type QuotedComment,
   type TimelineItem,
 } from "@glass/contracts"
-import { Array as Arr, Predicate, Schema } from "effect"
+import { Array as Arr, Predicate } from "effect"
 import { MessageSquarePlus, Wrench } from "lucide-react"
 import { use } from "react"
 import { Button } from "@/components/ui/button"
@@ -91,13 +91,10 @@ export function QuoteTimelineItem(props: { pullRequest: PullRequestRef; item: Ti
   )
 }
 
-const isLineReviewThread = Schema.is(LineReviewThread)
-
 const placeOf = (reviewThread: LineReviewThread | OutdatedReviewThread): QuotedComment["place"] => {
   const { path } = reviewThread
 
-  if (isLineReviewThread(reviewThread))
-    return { path, line: reviewThread.line, lineIn: reviewThread.side }
+  if ("line" in reviewThread) return { path, line: reviewThread.line, lineIn: reviewThread.side }
 
   return reviewThread.originalLine === "whole-file"
     ? { path, line: null }

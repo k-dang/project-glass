@@ -181,8 +181,13 @@ export const pointedAt = (mentioned: Mention) => {
 const quoteInWords = ({ text, comment }: Quote) =>
   comment === "" ? `“${text}”` : `“${text}” (comment: ${comment})`
 
-const commentInWords = ({ pullRequest, url, comments }: QuotedComment) =>
-  `${comments.map(({ author, text }) => `“${text}” (${author})`).join(" ")} (from ${referenceText(pullRequest)}, ${url})`
+const lineNotes = { new: "", old: " (old side)", outdated: " (outdated)" }
+
+export const placeInWords = (place: NonNullable<QuotedComment["place"]>) =>
+  place.line === null ? place.path : `${place.path} line ${place.line}${lineNotes[place.lineIn]}`
+
+const commentInWords = ({ pullRequest, url, place, comments }: QuotedComment) =>
+  `${comments.map(({ author, text }) => `“${text}” (${author})`).join(" ")} (from ${referenceText(pullRequest)}, ${place === null ? "" : `${placeInWords(place)}, `}${url})`
 
 export const quotedInWords = (mentioned: Exclude<Mentioned, Mention>) =>
   mentioned.kind === "quote" ? quoteInWords(mentioned) : commentInWords(mentioned.quoted)

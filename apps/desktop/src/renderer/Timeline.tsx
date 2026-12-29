@@ -1,10 +1,9 @@
-import type { PullRequestRef, Review, ReviewState, TimelineItem } from "@glass/contracts"
+import type { Review, ReviewState, TimelineItem } from "@glass/contracts"
 import { Predicate } from "effect"
 import type { ReactNode } from "react"
 import { cn } from "cn"
 import { CircleCheck, FileDiff, type LucideIcon, MessageSquare, Undo2 } from "lucide-react"
 import { GitHubHtml } from "./GitHubHtml"
-import { QuoteTimelineItem } from "./QuoteInChat"
 import { AuthorAvatar, Comment, Time } from "./ReviewThreads"
 import type { Reactions } from "./workspaceFeedback"
 
@@ -48,11 +47,9 @@ function ReviewEntry(props: { review: Review; aside: ReactNode }) {
 export function TimelineEntry(props: {
   item: TimelineItem
   reactions: Reactions
-  quoteFrom?: PullRequestRef | undefined
+  aside?: ReactNode
 }) {
-  const { item, quoteFrom } = props
-
-  const aside = quoteFrom !== undefined && <QuoteTimelineItem pullRequest={quoteFrom} item={item} />
+  const { item, aside } = props
 
   return Predicate.isTagged(item, "Review") ? (
     <ReviewEntry review={item} aside={aside} />
