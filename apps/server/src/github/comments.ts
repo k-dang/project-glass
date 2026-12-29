@@ -5,6 +5,7 @@ import {
   PublishedComment,
   Review,
   type ReviewState,
+  timelineTime,
 } from "@glass/contracts"
 import { Array as Arr, DateTime, Predicate, Schema } from "effect"
 import { avatarUrl, GitHubAuthor, login } from "./author"
@@ -130,9 +131,6 @@ export const toComment = (comment: typeof GitHubComment.Type) =>
     createdAt: comment.createdAt,
     reactions: toReactionGroups(comment.reactionGroups ?? []),
   })
-
-const timelineTime = (item: PublishedComment | Review) =>
-  Predicate.isTagged(item, "Review") ? item.submittedAt : item.createdAt
 
 export const textDiffPaths = (files: ReadonlyArray<ChangedFile>): ReadonlySet<string> =>
   new Set(files.flatMap((file) => (Predicate.isTagged(file.patch, "TextPatch") ? [file.path] : [])))

@@ -1265,6 +1265,134 @@ it("opens a PR the agent links to in a pane beside the chat, with its comments, 
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/hello-world/42"))
 })
 
+const comment = (words: string) => [{ author: "hubot", bodyHtml: `<p>${words}</p>` }]
+
+it("lists line, outdated and resolved Review threads among a PR's comments, and resolves one", async () => {
+  const { user, call } = mount({
+    seed: Effect.andThen(
+      Effect.map(seedGreeting(), (greeting) => {
+        greeting.addReviewThread({ path: "greet.ts", line: 2, comments: comment("First") })
+        greeting.addComment({ author: "hubot", bodyHtml: "<p>Second</p>" })
+
+        const outdated = greeting.addReviewThread({
+          path: "greet.ts",
+          line: 3,
+          comments: comment("Third"),
+        })
+
+        greeting.push({ outdatedReviewThreads: [outdated.id] })
+        greeting.addReviewThread({
+          path: "greet.ts",
+          line: 1,
+          resolved: true,
+          comments: comment("Fourth"),
+        })
+      }),
+      filedPullRequest,
+    ),
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = within(await screen.findByRole("tabpanel", { name: /^#\d+$/ }))
+  const heading = await pane.findByRole("heading", { name: "Comments and Reviews" })
+  const entries = within(heading.parentElement!).getAllByRole("listitem")
+
+  expect(
+    entries.map((entry) => /First|Second|Third|Resolved/.exec(entry.textContent)?.[0]),
+  ).toEqual(["First", "Second", "Third", "Resolved"])
+  expect(within(entries[0]!).getByText("greet.ts line +2")).toBeTruthy()
+  expect(within(entries[2]!).getByText("greet.ts line 3")).toBeTruthy()
+  expect(within(entries[2]!).getByText("Outdated")).toBeTruthy()
+
+  await user.click(
+    within(entries[3]!).getByRole("button", { name: /^Resolved Review thread on greet.ts line/ }),
+  )
+  expect(await pane.findByText("Fourth")).toBeTruthy()
+
+  await user.click(pane.getByRole("button", { name: "Resolve Review thread on greet.ts line +2" }))
+  await pane.findByRole("button", { name: "Unresolve Review thread on greet.ts line +2" })
+  expect((await call(() => fakePullRequest())).reviewThreads[0]!.resolved).toBe(true)
+})
+
+const seedQuestion = Effect.andThen(
+  Effect.map(seedGreeting(), (greeting) => {
+    greeting.addReviewThread({
+      path: "greet.ts",
+      line: 2,
+      comments: comment("Why there?"),
+    })
+  }),
+  filedPullRequest,
+)
+
+const replyBox = { name: "Reply to Review thread on greet.ts line +2" }
+
+it("keeps a half-written Reply when the PR pane reloads, now or long after it was closed", async () => {
+  const loads: Array<HeldCall<"LoadPullRequest">> = []
+
+  const { user } = mount({ seed: seedQuestion, handlers: { LoadPullRequest: hold(loads) } })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  ;(await next(loads)).proceed()
+  await user.type(await screen.findByRole("textbox", replyBox), "Because")
+
+  await user.click(screen.getByRole("button", { name: "Reload" }))
+  const failed = await next(loads)
+  failed.answer(Effect.fail(new GitHubUnavailable({ message: "Offline" })))
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", replyBox)).toHaveProperty("readOnly", false),
+  )
+  await user.type(screen.getByRole("textbox", replyBox), " it")
+
+  await user.click(screen.getByRole("button", { name: "Reload" }))
+  ;(await next(loads)).proceed()
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", replyBox)).toHaveProperty("readOnly", false),
+  )
+  await user.type(screen.getByRole("textbox", replyBox), " reads")
+  expect(screen.getByRole("textbox", replyBox)).toHaveProperty("value", "Because it reads")
+
+  await user.click(screen.getByRole("button", { name: "Close #42" }))
+  passTenMinutes()
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  ;(await next(loads)).proceed()
+  expect(await screen.findByRole("textbox", replyBox)).toHaveProperty("value", "Because it reads")
+})
+
+it("waits for a Reply being sent before the PR pane reloads, and sends it once", async () => {
+  const loads: Array<HeldCall<"LoadPullRequest">> = []
+  const replies: Array<HeldCall<"ReplyToReviewThread">> = []
+
+  const { user, call } = mount({
+    seed: seedQuestion,
+    handlers: { LoadPullRequest: hold(loads), ReplyToReviewThread: hold(replies) },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  ;(await next(loads)).proceed()
+  await user.type(await screen.findByRole("textbox", replyBox), "On purpose")
+  await user.click(screen.getByRole("button", { name: "Reply" }))
+  const reply = await next(replies)
+
+  await user.click(screen.getByRole("button", { name: "Reload" }))
+  expect(loads).toHaveLength(0)
+  reply.proceed()
+  ;(await next(loads)).proceed()
+
+  await waitFor(() => expect(screen.queryByText("Published")).toBeNull())
+  expect(screen.getAllByText("On purpose")).toHaveLength(1)
+  expect(screen.getByRole("textbox", replyBox)).toHaveProperty("value", "")
+  expect(replies).toHaveLength(0)
+  expect((await call(() => fakePullRequest())).reviewThreads[0]!.comments).toHaveLength(2)
+})
+
+const passTenMinutes = () => {
+  const realNow = Date.now.bind(Date)
+  const now = vi.spyOn(Date, "now").mockImplementation(() => realNow() + 10 * 60_000)
+  onTestFinished(() => now.mockRestore())
+}
+
 const conflicting = new PullRequestStatus({
   state: "open",
   approval: null,
@@ -1460,9 +1588,7 @@ it("reloads the pane's PR after a stale merge while Reviews still has the PR ope
 
   if (keptPane !== null) await user.click(keptPane)
 
-  const realNow = Date.now.bind(Date)
-  const now = vi.spyOn(Date, "now").mockImplementation(() => realNow() + 10 * 60_000)
-  onTestFinished(() => now.mockRestore())
+  passTenMinutes()
 
   await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
   const pane = await screen.findByRole("tabpanel", { name: /^#\d+$/ })
