@@ -6,12 +6,11 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent } from "@/components/ui/popover"
 import { mountedComposersAtom } from "./composer"
 import { InBackground } from "./inBackground"
+import { keepHighlighted } from "./citedHighlight"
 import { QuoteComment } from "./QuoteComment"
-import { type Passage, rangeOf, surroundingsOf } from "./replySelection"
+import { type Passage, surroundingsOf } from "./replySelection"
 import { type OfferedPassage, useReplySelection } from "./useReplySelection"
 import { useShortcuts } from "./useShortcuts"
-
-const CITED = "cited-passage"
 
 type Source = ReturnType<typeof surroundingsOf>
 
@@ -55,20 +54,15 @@ export function CiteReply(props: {
   const commenting = open && citing.step.tag === "commenting"
 
   const citedPassage = commenting ? citing.passage : null
+  const citedSource = commenting ? citing.step.source : null
 
   useEffect(() => {
-    if (citedPassage === null || globalThis.Highlight === undefined) return undefined
+    const row = citedPassage?.reply.closest("[data-message-id]")
 
-    const range = rangeOf(citedPassage)
+    if (!row || citedPassage === null || citedSource === null) return undefined
 
-    if (range === null) return undefined
-
-    const cited = CSS.highlights.get(CITED) ?? new Highlight()
-    cited.add(range)
-    CSS.highlights.set(CITED, cited)
-
-    return () => void cited.delete(range)
-  }, [citedPassage])
+    return keepHighlighted(row, { ...citedSource, text: citedPassage.text })
+  }, [citedPassage, citedSource])
 
   const { forget } = useReplySelection({
     root,

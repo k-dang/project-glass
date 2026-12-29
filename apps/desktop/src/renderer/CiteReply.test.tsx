@@ -8,12 +8,13 @@ import {
   toDoMention,
   TurnDone,
 } from "@glass/contracts"
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect } from "effect"
-import { beforeEach, expect, it, vi } from "vite-plus/test"
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 import { otherThread, thread, threadFields, turnEvents } from "../../test/thread"
 import { seedThreads, seedTranscript } from "../../test/testBackend"
 import { mount } from "../../test/threadApp"
+import { CiteReply } from "./CiteReply"
 
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -24,6 +25,8 @@ beforeEach(() => {
 
   return () => shown.mockRestore()
 })
+
+afterEach(() => vi.unstubAllGlobals())
 
 const messageBox = () => screen.getByRole("textbox", { name: "Message" })
 
@@ -209,6 +212,42 @@ it("keeps a comment being written when the user presses outside or Escape there,
     expect(screen.queryByRole("textbox", { name: "Comment on the quote" })).toBeNull(),
   )
   expect(within(box).queryByRole("button")).toBeNull()
+})
+
+const streaming = (text: string, key = "streaming") => (
+  <CiteReply threadId={thread.id} enabled>
+    <div data-slot="message-scroller-viewport">
+      <div data-message-id="turn-1">
+        <div data-agent-reply>
+          <p key={key}>{text}</p>
+        </div>
+      </div>
+    </div>
+  </CiteReply>
+)
+
+it("keeps the cited text highlighted while its paragraph streams on and is then rendered again", async () => {
+  const highlights = new Map<string, Set<Range>>()
+  vi.stubGlobal("Highlight", Set)
+  vi.stubGlobal("CSS", { highlights, escape: (text: string) => text })
+
+  const { rerender } = render(streaming("Retries wait 2 s."))
+  selectTextOf(screen.getByText("Retries wait 2 s."))
+  fireEvent.click(await screen.findByRole("button", { name: "Cite" }))
+
+  const highlighted = () => Array.from(highlights.get("cited-passage") ?? [], String)
+  await waitFor(() => expect(highlighted()).toEqual(["Retries wait 2 s."]))
+
+  rerender(streaming("Retries wait 2 s. Then they stop."))
+  await waitFor(() => expect(highlighted()).toEqual(["Retries wait 2 s."]))
+
+  rerender(streaming("Retries wait 2 s. Then they stop.", "done"))
+
+  await waitFor(() => {
+    const [range] = highlights.get("cited-passage") ?? []
+    expect(range?.startContainer.isConnected).toBe(true)
+    expect(highlighted()).toEqual(["Retries wait 2 s."])
+  })
 })
 
 const sideChatFields = { ...threadFields, id: "side-1", name: "Why wait?", branch: null }
