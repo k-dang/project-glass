@@ -20,7 +20,7 @@ const picksAtom = Atom.family((_threadId: string) =>
   Atom.make<Readonly<Record<string, string>>>({}).pipe(Atom.keepAlive),
 )
 
-const approveAtom = Atom.family((_threadId: string) => answerIssueFn().pipe(Atom.keepAlive))
+const approveAtom = Atom.family((_presentation: string) => answerIssueFn().pipe(Atom.keepAlive))
 
 function Figure({ figure }: { figure: PlanFigure }) {
   const [invalid, setInvalid] = useState(false)
@@ -70,8 +70,9 @@ export function Plan(props: PlanOfThread) {
   const { planned, asking } = props
   const { threadId, doc, plan, presentedAt, changed } = planned.presented
   const [picked, setPicked] = useAtom(picksAtom(threadId))
-  const approving = useAtomValue(approveAtom(threadId))
-  const approve = useAtomSet(approveAtom(threadId), { mode: "promiseExit" })
+  const presentation = `${threadId} ${presentedAt.epochMilliseconds}`
+  const approving = useAtomValue(approveAtom(presentation))
+  const approve = useAtomSet(approveAtom(presentation), { mode: "promiseExit" })
   const show = useAtomSet(artifactViewAtom)
   const busy = isBusy(useAtomValue(standingsAtom)(threadId))
   const problem = settledProblem(approving)
