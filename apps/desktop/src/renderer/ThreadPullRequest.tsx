@@ -106,6 +106,7 @@ function PullRequestNumber(props: { name: string; others: number }) {
 export function ThreadPullRequestLink(props: {
   pullRequests: ReadonlyArray<ThreadPullRequest>
   onResult?: boolean
+  look?: StatusLabel | undefined
 }) {
   const current = currentPullRequest(props.pullRequests)
 
@@ -131,6 +132,11 @@ export function ThreadPullRequestLink(props: {
     >
       <StatusIcon status={{ ...status, icon }} className="size-3.5" />
       <PullRequestNumber name={`#${current.ref.number}`} others={others} />
+      {props.look !== undefined && (
+        <span aria-hidden className={cn(capCentered, props.look.tone)}>
+          {props.look.label}
+        </span>
+      )}
     </PullRequestLink>
   )
 }

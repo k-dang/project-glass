@@ -147,8 +147,14 @@ const usePullRequestLook = (threadId: string) => {
   return { pullRequest, look, attention }
 }
 
-function ResultPullRequest(props: { threadId: string }) {
-  return <ThreadPullRequestLink pullRequests={useThreadPullRequests(props.threadId)} onResult />
+function ResultPullRequest(props: { threadId: string; look?: StatusLabel | undefined }) {
+  return (
+    <ThreadPullRequestLink
+      pullRequests={useThreadPullRequests(props.threadId)}
+      onResult
+      look={props.look}
+    />
+  )
 }
 
 function LooksGood(props: { onLooked: () => void }) {
@@ -185,17 +191,16 @@ export function HighlightsLink(props: { threadId: string }) {
 
 function CheckedList(props: { report: WrittenReport; viewer: ImageViewerController }) {
   return (
-    <ul aria-label="Checked" className="flex flex-col gap-2">
+    <ul aria-label="Checked" className="flex flex-col gap-3">
       {props.report.checked.map((claim, index) => (
-        <li key={index} className="flex gap-2">
-          <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-added" />
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-pretty break-words">{claim.claim}</span>
-            <span className="text-xs text-pretty break-words text-muted-foreground">
-              {claim.how}
-            </span>
-            {picturesOf(claim).length > 0 && <Pictures claim={claim} viewer={props.viewer} small />}
-          </div>
+        <li key={index} className="flex min-w-0 flex-col">
+          <span className="text-pretty break-words">{claim.claim}</span>
+          <span className="text-xs text-pretty break-words text-muted-foreground">{claim.how}</span>
+          {picturesOf(claim).length > 0 && (
+            <div className="mt-1.5">
+              <Pictures claim={claim} viewer={props.viewer} small />
+            </div>
+          )}
         </li>
       ))}
     </ul>
@@ -204,14 +209,11 @@ function CheckedList(props: { report: WrittenReport; viewer: ImageViewerControll
 
 function GapList(props: { report: WrittenReport }) {
   return (
-    <ul aria-label="Not checked" className="flex flex-col gap-2">
+    <ul aria-label="Not checked" className="flex flex-col gap-3">
       {props.report.unchecked.map(({ claim, why }, index) => (
-        <li key={index} className="flex gap-2">
-          <CircleDashed aria-hidden className="mt-0.5 size-4 shrink-0 text-modified" />
-          <div className="flex min-w-0 flex-col">
-            <span className="text-pretty break-words">{claim}</span>
-            <span className="text-xs text-pretty break-words text-muted-foreground">{why}</span>
-          </div>
+        <li key={index} className="flex min-w-0 flex-col">
+          <span className="text-pretty break-words">{claim}</span>
+          <span className="text-xs text-pretty break-words text-muted-foreground">{why}</span>
         </li>
       ))}
     </ul>
@@ -402,14 +404,8 @@ function Decide(props: { result: ThreadResult }) {
 
   return (
     <Step label="You decide" look={looked ? "done" : "you"}>
-      {ci !== null && (
-        <p className={cn("flex items-center gap-1.5 text-sm", ci.look.tone)}>
-          <StatusIcon status={ci.look} className="size-3.5" />
-          {ci.look.label}
-        </p>
-      )}
       <div className="flex flex-wrap items-center gap-1.5">
-        <ResultPullRequest threadId={thread.id} />
+        <ResultPullRequest threadId={thread.id} look={ci?.look} />
         {looked ? (
           <span className="text-xs text-muted-foreground">You looked at this result</span>
         ) : (
