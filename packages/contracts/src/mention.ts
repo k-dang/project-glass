@@ -40,10 +40,11 @@ export type Mention =
       readonly name: string
     }
 
-export type Mentioned =
-  | Mention
+export type Quoted =
   | ({ readonly kind: "quote" } & Quote)
   | { readonly kind: "comment"; readonly quoted: QuotedComment }
+
+export type Mentioned = Mention | Quoted
 
 const MENTION_START = String.raw`\]\(glass:\/\/(to-do|file|quote|comment|model)\/`
 
@@ -189,10 +190,10 @@ export const placeInWords = (place: NonNullable<QuotedComment["place"]>) =>
 const commentInWords = ({ pullRequest, url, place, comments }: QuotedComment) =>
   `${comments.map(({ author, text }) => `“${text}” (${author})`).join(" ")} (from ${referenceText(pullRequest)}, ${place === null ? "" : `${placeInWords(place)}, `}${url})`
 
-export const quotedInWords = (mentioned: Exclude<Mentioned, Mention>) =>
+export const quotedInWords = (mentioned: Quoted) =>
   mentioned.kind === "quote" ? quoteInWords(mentioned) : commentInWords(mentioned.quoted)
 
-export const isQuoted = (mentioned: Mentioned): mentioned is Exclude<Mentioned, Mention> =>
+export const isQuoted = (mentioned: Mentioned): mentioned is Quoted =>
   mentioned.kind === "quote" || mentioned.kind === "comment"
 
 export const plainMessage = (message: string) =>

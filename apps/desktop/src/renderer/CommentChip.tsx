@@ -1,15 +1,14 @@
 import { placeInWords, type QuotedComment, referenceText } from "@glass/contracts"
 import { cn } from "cn"
 import { MessageSquareQuote } from "lucide-react"
-import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { quoteExcerpt } from "./MentionChip"
+import { mentionLabel, quoteExcerpt } from "./MentionChip"
 import { CHIP, QuotedText } from "./QuoteChip"
 
-const chipName = ({ comments: [{ author, text }] }: QuotedComment) =>
-  `Comment by ${author}: ${quoteExcerpt(text)}`
+const chipName = (quoted: QuotedComment) =>
+  `Comment by ${mentionLabel({ kind: "comment", quoted })}`
 
 function ChipContent({ quoted }: { quoted: QuotedComment }) {
   const [{ author, text }] = quoted.comments
@@ -75,10 +74,9 @@ export function WrittenComment(props: {
   messageBox: () => HTMLElement
 }) {
   const { quoted } = props
-  const [open, setOpen] = useState(false)
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover>
       <PopoverTrigger
         render={
           <Button

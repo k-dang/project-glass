@@ -6,6 +6,7 @@ import {
   type OutdatedReviewThread,
   type PublishedComment,
   type PullRequestRef,
+  type QuotedComment,
 } from "@glass/contracts"
 import { cn } from "cn"
 import { DateTime, Schema } from "effect"
@@ -21,7 +22,7 @@ import { GitHubHtml } from "./GitHubHtml"
 import { plural } from "./plural"
 import { submitOnShortcut } from "./submitShortcut"
 import { problemText } from "./problems"
-import { QuoteReviewThread } from "./QuoteInChat"
+import { QuoteInChat } from "./QuoteInChat"
 import { ReactionsRow } from "./Reactions"
 import { type ReplyStore, usePublishedReplies, useRepliesLocked, useReply } from "./useReplies"
 import type { WriteView } from "./keyedWrites"
@@ -127,12 +128,15 @@ const isLineReviewThread = Schema.is(LineReviewThread)
 const reviewThreadPlace = (reviewThread: LineReviewThread | OutdatedReviewThread) => {
   const { path } = reviewThread
 
+  type Place = QuotedComment["place"]
+
   if (isLineReviewThread(reviewThread)) {
     const { side, line } = reviewThread
 
     return {
       location: <LineLocation side={side} line={line} />,
       name: pathLineName(path, side, line),
+      place: { path, line, lineIn: side } satisfies Place,
       aside: null,
       context: null,
     }
@@ -148,6 +152,9 @@ const reviewThreadPlace = (reviewThread: LineReviewThread | OutdatedReviewThread
       </TooltipHint>
     ),
     name: `${path} ${originalLineName(originalLine)}`,
+    place: (originalLine === "whole-file"
+      ? { path, line: null }
+      : { path, line: originalLine, lineIn: "outdated" }) satisfies Place,
     aside: (
       <Badge variant="outline">{originalLine === "whole-file" ? "Whole file" : "Outdated"}</Badge>
     ),
@@ -166,7 +173,7 @@ export function ReviewThread(props: {
   const { id, comments } = props.reviewThread
   const resolution = useAtomValue(props.resolutions.viewAtom(id))
   const resolved = resolution.confirmed ?? props.reviewThread.resolved
-  const { location, name, aside, context } = reviewThreadPlace(props.reviewThread)
+  const { location, name, place, aside, context } = reviewThreadPlace(props.reviewThread)
   const [opened, setOpened] = useState(false)
   const published = usePublishedReplies(props.replies, id)
   const open = !resolved || opened
@@ -219,12 +226,12 @@ export function ReviewThread(props: {
         )}
         <div className="ml-auto flex shrink-0 items-center gap-2 in-data-pr-pane:shrink in-data-pr-pane:flex-wrap in-data-pr-pane:justify-end">
           {props.quoteFrom !== undefined && (
-            <QuoteReviewThread
+            <QuoteInChat
               pullRequest={props.quoteFrom}
-              reviewThread={props.reviewThread}
-              published={published}
-              name={name}
-              resolved={resolved}
+              place={place}
+              items={[...comments, ...published]}
+              name={`Review thread on ${name}`}
+              canFix={!resolved}
             />
           )}
           {aside}

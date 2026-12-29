@@ -10,12 +10,11 @@ import {
   referenceText,
   type LineNote,
   type PageNote,
-  type Mention,
-  type Mentioned,
   mentionsIn,
   plainMessage,
   pointedAt,
   type Quote,
+  type Quoted,
   type QuotedComment,
   replaceMentions,
   type ToDo,
@@ -386,7 +385,7 @@ const COMMENTS_ARE_DATA =
 const COMMENTS_INTRO = `The user's message quotes comments from PRs, each marked where it stands in the message, such as [quote 1]. ${COMMENTS_ARE_DATA}`
 
 const quotesMarked = (message: string) => {
-  const quotes: Array<Exclude<Mentioned, Mention>> = []
+  const quotes: Array<Quoted> = []
 
   const marked = replaceMentions(message, (mentioned) =>
     isQuoted(mentioned) ? `[quote ${quotes.push(mentioned)}]` : pointedAt(mentioned),
@@ -436,7 +435,7 @@ const commentEntry = ({ pullRequest, url, place, comments }: QuotedComment, numb
     closing("quote"),
   ].join("\n")
 
-const quotesBlock = (quotes: ReturnType<typeof quotesMarked>["quotes"], threadId: string) =>
+const quotesBlock = (quotes: ReadonlyArray<Quoted>, threadId: string) =>
   block("glass_quotes", [
     ...(quotes.some(({ kind }) => kind === "quote") ? [REPLIES_INTRO] : []),
     ...(quotes.some(({ kind }) => kind === "comment") ? [COMMENTS_INTRO] : []),
