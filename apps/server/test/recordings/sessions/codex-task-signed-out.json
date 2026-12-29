@@ -35,18 +35,6 @@
           }
         },
         {
-          "in": {
-            "method": "remoteControl/status/changed",
-            "params": {
-              "status": "disabled",
-              "serverName": "<redacted>",
-              "installationId": "<redacted>",
-              "environmentId": null
-            },
-            "emittedAtMs": 1798530523717
-          }
-        },
-        {
           "out": {
             "method": "initialized"
           }
@@ -56,6 +44,18 @@
             "id": 2,
             "method": "account/read",
             "params": {}
+          }
+        },
+        {
+          "in": {
+            "method": "remoteControl/status/changed",
+            "params": {
+              "status": "disabled",
+              "serverName": "<redacted>",
+              "installationId": "<redacted>",
+              "environmentId": null
+            },
+            "emittedAtMs": 1798531358421
           }
         },
         {
