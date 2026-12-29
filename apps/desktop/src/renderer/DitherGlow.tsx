@@ -16,46 +16,24 @@ const float bayer[16] = float[16](
   15.0, 7.0, 13.0, 5.0
 );
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-
-float fbm(vec2 p) {
-  float sum = 0.0;
-  float weight = 0.5;
-  for (int octave = 0; octave < 5; octave++) {
-    sum += weight * noise(p);
-    p = mat2(1.6, 1.2, -1.2, 1.6) * p;
-    weight *= 0.5;
-  }
-  return sum;
-}
-
 void main() {
   vec2 cell = floor(gl_FragCoord.xy);
   vec2 p = cell / size.y;
   float t = time * 0.05;
 
-  vec2 flow = vec2(fbm(p * vec2(1.4, 0.7) + vec2(t, 0.0)), fbm(p * vec2(1.4, 0.7) + vec2(5.2, -t)));
-  float curtain = fbm(vec2(p.x * 3.5 + 1.6 * flow.x + t, p.y * 0.9 - t * 0.4));
-
-  vec2 content = vec2(0.5 * size.x / size.y, 0.56);
-  float apart = length((p - content) / vec2(0.7, 0.32)) + 0.6 * (flow.y - 0.5);
-  float calm = 0.85 + 1.8 * (1.0 - presence);
-  float reach = smoothstep(calm, calm + 0.9, apart);
-  float level = clamp((curtain - 0.28) * 3.0 * reach * mix(0.75, 1.0, p.y), 0.0, 1.0) * 4.0;
+  vec2 offset = p - vec2(0.5 * size.x / size.y, 0.56);
+  float apart = length(offset / vec2(0.48, 0.24));
+  float reach = smoothstep(0.0, 1.0, presence * 4.0 + min(apart, 3.0) - 3.0);
+  float ridge = offset.y - 0.28 * sin(3.5 * offset.x - t) - 0.06 * sin(8.0 * offset.x + t);
+  float density = 0.04 + exp(-abs(ridge) * (ridge > 0.0 ? 23.0 : 5.0));
+  float level = clamp(density * reach * mix(0.75, 1.0, p.y), 0.0, 1.0) * 4.0;
 
   ivec2 b = ivec2(mod(cell, 4.0));
-  float tone = floor(level + (bayer[b.y * 4 + b.x] + 0.5) / 16.0);
+  float threshold = (bayer[b.y * 4 + b.x] + 0.5) / 16.0;
+  float tone = floor(level + threshold);
 
   if (tone < 1.0) discard;
-  float alpha = 0.08 + 0.04 * tone;
+  float alpha = (0.08 + 0.04 * tone) * mix(0.38, 1.0, smoothstep(0.25, 1.25, apart));
   color = vec4(tint * alpha, alpha);
 }`
 
