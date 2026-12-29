@@ -156,7 +156,12 @@ export function Transcript(props: {
   )
 
   return (
-    <MessageScrollerProvider autoScroll scrollEdgeThreshold={24} scrollMargin={16}>
+    <MessageScrollerProvider
+      autoScroll
+      defaultScrollPosition={rows.length === 0 ? "start" : "end"}
+      scrollEdgeThreshold={24}
+      scrollMargin={16}
+    >
       <ScrollToSent sent={sent.steers.at(-1) ?? sentTurn} />
       {sought !== null && props.turns.length > 0 && !background && (
         <QuoteReveal
@@ -230,9 +235,11 @@ export function Transcript(props: {
             </MessageScrollerContent>
             <div className="clear-of-details w-(--details-room) shrink-0" />
           </MessageScrollerViewport>
-          <div className="clear-of-details pointer-events-none absolute inset-y-0 right-(--details-room) left-0 *:data-[active=true]:pointer-events-auto">
-            <MessageScrollerButton className="mb-[var(--composer-inset,0px)]" />
-          </div>
+          {rows.length > 0 && (
+            <div className="clear-of-details pointer-events-none absolute inset-y-0 right-(--details-room) left-0 *:data-[active=true]:pointer-events-auto">
+              <MessageScrollerButton className="mb-[var(--composer-inset,0px)]" />
+            </div>
+          )}
           {!props.narrow && (rows.length > 1 || props.earlierTurns > 0) && !background && (
             <TranscriptRail
               rows={rows}
@@ -377,7 +384,6 @@ const replyOf = (parts: ReadonlyArray<TurnPart>) => {
   const reply = parts
     .findLast((part) => Predicate.isTagged(part, "Text"))
     ?.text.slice(0, 600)
-    .replace(/\s+/g, " ")
     .trim()
 
   return reply === undefined || reply === "" ? null : reply

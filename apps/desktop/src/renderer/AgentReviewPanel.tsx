@@ -208,7 +208,7 @@ function ReviewThread(props: {
           above={
             <>
               {props.above}
-              <FollowUpsMarker />
+              {followUps.length > 0 && <FollowUpsMarker />}
             </>
           }
         />
@@ -219,7 +219,7 @@ function ReviewThread(props: {
             turns={followUps}
             queued={queued}
             label="Follow up"
-            idlePlaceholder="Ask about the review, or have it draft comments"
+            idlePlaceholder="Ask about this review"
             textOnly
             place={localPlace}
             suggestions={followUpSuggestions}
@@ -271,7 +271,7 @@ export function AgentReviewSidePanel(props: { onClose: () => void; children: Rea
           </Button>
         }
       />
-      <div data-thread-chat className="contents">
+      <div data-thread-chat className="@container/chat flex min-h-0 flex-1 flex-col">
         {props.children}
       </div>
     </SidePanel>
