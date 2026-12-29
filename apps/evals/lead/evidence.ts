@@ -65,6 +65,9 @@ export const callsOf = (turn: LeadTurn | undefined, name: string) =>
 export const called = (evidence: Evidence, name: string) =>
   evidence.leadTurns.flatMap((turn) => callsOf(turn, name))
 
+export const afterLastMessage = ({ leadTurns }: Evidence) =>
+  leadTurns.slice(leadTurns.findLastIndex(({ update }) => !update))
+
 const AnswerInput = Schema.fromJsonString(
   Schema.Struct({
     requestId: Schema.String,

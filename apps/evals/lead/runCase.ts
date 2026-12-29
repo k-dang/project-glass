@@ -46,7 +46,7 @@ const picked = cases.find(({ id }) => id === caseId)
 if (picked === undefined || home === undefined || out === undefined)
   throw new Error(`No case ${caseId}`)
 
-const LEAD_MODEL = "claude-opus-5-5"
+const LEAD_MODEL = "claude-opus-5-6"
 
 const LEAD_EFFORT = "high"
 

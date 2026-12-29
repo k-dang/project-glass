@@ -8,6 +8,7 @@ import {
 } from "@glass/contracts"
 import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
 import {
+  instructionsForLeads,
   instructionsWithoutCheckout,
   PICTURES,
   sideChatInstructions,
@@ -340,8 +341,6 @@ export class HostThreads extends Context.Service<
 
             if (hasCheckout) yield* keepPicturesOutOfGit(folder)
 
-            const instructions = hasCheckout ? threadInstructions : instructionsWithoutCheckout
-
             const tools = yield* glassTools.access({
               threadId,
               lead,
@@ -377,10 +376,12 @@ export class HostThreads extends Context.Service<
               ...options,
               tools,
               instructions: lead
-                ? `${instructions}
+                ? `${instructionsForLeads}
 ${leadInstructions}
 ${leadNotesInstructions}`
-                : instructions,
+                : hasCheckout
+                  ? threadInstructions
+                  : instructionsWithoutCheckout,
             })
           }),
         ).pipe(Effect.tapError(() => harnesses.recheck(harness)))

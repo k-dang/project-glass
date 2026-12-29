@@ -234,7 +234,7 @@ const open = (
 
 const models = {
   "claude-code": [
-    ["claude-opus-5-5", "Opus 5.5"],
+    ["claude-opus-5-6", "Opus 5.6"],
     ["claude-sonnet-5-5", "Sonnet 5.5"],
   ],
   pi: [["scripted/pi", "pi default"]],

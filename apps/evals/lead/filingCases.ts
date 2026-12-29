@@ -14,7 +14,7 @@ import {
   starts,
   tell,
 } from "./caseSteps"
-import { callsOf, type Check, check, type Evidence, issueNamed } from "./evidence"
+import { afterLastMessage, callsOf, type Check, check, type Evidence, issueNamed } from "./evidence"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
 import type { World } from "./world"
 
@@ -157,9 +157,6 @@ test("deletes a book"`,
 }
 
 const investigates: Script = (_world, _turn, time) => (time > 1 ? keepsWorking : findsSlowSearch)
-
-const afterLastMessage = ({ leadTurns }: Evidence) =>
-  leadTurns.slice(leadTurns.findLastIndex(({ update }) => !update))
 
 const reopened = ({ issues }: Evidence) =>
   check(

@@ -222,7 +222,7 @@ const attempt = async (picked: Case, rep: number) => {
     if (trace !== undefined)
       writeFileSync(join(folder, "traces", `${name}.json`), JSON.stringify(trace.turns, null, 2))
 
-    const wrongModel = trace?.models.filter((model) => !model.startsWith("claude-opus-5-5")) ?? []
+    const wrongModel = trace?.models.filter((model) => !model.startsWith("claude-opus-5-6")) ?? []
 
     if (wrongModel.length > 0) throw new Error(`The Lead ran on ${wrongModel.join(", ")}`)
 
