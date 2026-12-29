@@ -57,7 +57,7 @@ export function WorktreesSettings() {
       ) : (
         <SettingField
           setting="worktrees-folder"
-          description="Where Glass makes the worktree for each new Thread on this device. Threads you already have stay where they are."
+          description="Where new Threads on this device get their worktrees."
           wide
         >
           <Input
