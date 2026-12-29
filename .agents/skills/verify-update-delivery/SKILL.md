@@ -57,7 +57,7 @@ Synced with the code at commit `bd3b0ba7`. Before you trust a result, run `git d
 
 | Model | Code |
 | --- | --- |
-| `RecordEvent` in both | `EventLog.record` in `apps/server/src/EventLog.ts`, fed by `eventsBetween` in `apps/server/src/gitHubEvents.ts`, the ended lookups in `apps/server/src/GitHubSource.ts`, and `report` in `apps/server/src/GlassSource.ts`. Ids only grow, also once old Events expire, since `deleteOld` in `EventLog.ts` keeps the newest |
+| `RecordEvent` in both | `EventLog.record` in `apps/server/src/EventLog.ts`, fed by `eventsBetween` in `apps/server/src/gitHubEvents.ts`, the ended lookups and `recordMerged` (a merge made from Glass) in `apps/server/src/GitHubSource.ts`, and `report` in `apps/server/src/GlassSource.ts`. Ids only grow, also once old Events expire, since `deleteOld` in `EventLog.ts` keeps the newest |
 | `RecordUserComment` | A `UserComment` Event, which `withoutAgentComments` in `apps/server/src/userComments.ts` lets through |
 | `CommentWaits` in `Count` | `userEventKinds` in `packages/contracts/src/event.ts`, read by `pendingFor` in `updateDelivery.ts` |
 | `Decide` | One `whenIdle` transaction in `sendUpdate` in `apps/server/src/Updates.ts`; `whenIdle` in `apps/server/src/ThreadTurns.ts`; `idle` in `apps/server/src/Transcripts.ts` |
