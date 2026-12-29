@@ -31,7 +31,9 @@ const comment = (id: string) =>
     id,
     author: "hubot",
     avatarUrl: null,
+    body: "Why?",
     bodyHtml: "<p>Why?</p>",
+    url: "https://github.com/comments/1",
     createdAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
     reactions: [],
   })

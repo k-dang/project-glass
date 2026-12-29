@@ -50,7 +50,7 @@ const checksNode = (pr: FakePullRequest) => ({
   nodes: [{ commit: { statusCheckRollup: pr.checks === null ? null : { state: pr.checks } } }],
 })
 
-const text = (html: string) => html.replaceAll(/<[^>]+>/g, "")
+export const text = (html: string) => html.replaceAll(/<[^>]+>/g, "")
 
 const subscribedNode = (pr: FakePullRequest) => ({
   id: pr.id,

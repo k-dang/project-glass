@@ -8,6 +8,7 @@ import {
 } from "@glass/contracts"
 import { DateTime, Effect, Fiber, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
+import { commentUrl } from "../../test/fakeGitHub"
 import { avatarUrl } from "../../test/fakeNodes"
 import { VIEWER } from "../../test/fakePullRequest"
 import { startSignedInBackend } from "../../test/harness"
@@ -86,7 +87,9 @@ describe("Replies", () => {
           id: published.id,
           author: VIEWER.login,
           avatarUrl: avatarUrl(VIEWER.login),
+          body: "To greet them.",
           bodyHtml: "<p>To greet them.</p>",
+          url: commentUrl(published.id),
           createdAt: DateTime.makeUnsafe(published.createdAt),
           reactions: [],
         }),

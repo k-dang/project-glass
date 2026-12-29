@@ -25,7 +25,7 @@ import { PaneHeader } from "./SidePanel"
 import { useFullFiles } from "./useFullFiles"
 import type { WorkspaceFeedback } from "./workspaceFeedback"
 
-export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
+export function PullRequestPane(props: { pullRequest: PullRequestRef; canWrite: boolean }) {
   const { owner, repo, number } = props.pullRequest
   const result = useAtomValue(preloadAtom(props.pullRequest))
   const current = useAtomValue(currentWorkspaceAtom(props.pullRequest))
@@ -95,6 +95,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
           workspace={loaded.workspace}
           feedback={loaded.feedback}
           pullRequest={pullRequest}
+          canWrite={props.canWrite}
           onReload={reload}
         />
       ) : problem !== null ? (
@@ -120,6 +121,7 @@ function LoadedPullRequest(props: {
   workspace: PullRequestWorkspace
   feedback: WorkspaceFeedback
   pullRequest: PullRequest
+  canWrite: boolean
   onReload: () => void
 }) {
   const { pullRequest } = props
@@ -167,7 +169,11 @@ function LoadedPullRequest(props: {
             reactions={props.feedback.reactions}
             onReload={props.onReload}
           />
-          <PullRequestFeedback workspace={props.workspace} feedback={props.feedback} />
+          <PullRequestFeedback
+            workspace={props.workspace}
+            feedback={props.feedback}
+            canWrite={props.canWrite}
+          />
         </TabsContent>
         <TabsContent value="code" className="flex min-h-0 min-w-0 flex-col">
           <PaneChanges workspace={props.workspace} />

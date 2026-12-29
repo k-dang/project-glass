@@ -33,7 +33,9 @@ export class PublishedComment extends Schema.TaggedClass<PublishedComment>()("Pu
   id: Schema.String,
   author: Schema.String,
   avatarUrl: Schema.NullOr(Schema.String),
+  body: Schema.String,
   bodyHtml: Schema.String,
+  url: Schema.String,
   createdAt: Schema.DateTimeUtcFromString,
   reactions: Schema.Array(ReactionGroup),
 }) {}

@@ -454,8 +454,8 @@ mentioned model comes with its Agent harness, so the agent can create a Thread o
 _Avoid_: Reference, attachment, tag, chip
 
 **Quote**:
-A passage of an agent's reply that the user cites from a message to a Thread, with an optional comment
-of their own.
+What the user cites from a message to a Thread: a passage of an agent's reply, with an optional comment
+of their own, or a comment, Review or whole Review thread from a PR.
 _Avoid_: Citation, Feedback note, reference
 
 **Command**:
