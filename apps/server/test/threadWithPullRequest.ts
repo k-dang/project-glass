@@ -1,6 +1,6 @@
-import { listValues, type Thread } from "@glass/contracts"
+import { listValues, Merge, type MergeAction, PullRequestRef, type Thread } from "@glass/contracts"
 import { Effect } from "effect"
-import { type FakePullRequestSeed, VIEWER } from "./fakePullRequest"
+import { type FakePullRequest, type FakePullRequestSeed, VIEWER } from "./fakePullRequest"
 import {
   type callsFrom,
   createdBy,
@@ -23,6 +23,18 @@ export const greeterPullRequest = (number: number, headBranch: string) => ({
 })
 
 type Fixture = Effect.Success<typeof threadsFixture>
+
+export const pressMerge = Effect.fnUntraced(function* (
+  client: Pick<Fixture["client"], "LoadPullRequest" | "MergePullRequest">,
+  pr: FakePullRequest,
+  action: MergeAction = Merge.make({ method: "merge" }),
+) {
+  const { pullRequest, revision } = yield* client.LoadPullRequest({
+    pullRequest: new PullRequestRef(pr),
+  })
+
+  yield* client.MergePullRequest({ pullRequestId: pullRequest.id, revision, action })
+})
 
 const gateOf = (number: number) => `open-${number}`
 

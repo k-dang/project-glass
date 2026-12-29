@@ -1,7 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import {
   localPlace,
-  Merge,
   type NeedsYouItems,
   IssueDone,
   IssueInProgress,
@@ -43,7 +42,7 @@ import { eventually } from "../test/eventually"
 import { eventsTool, fail, failed, subscribe } from "../test/pullRequestUpdates"
 import type { FakePullRequest } from "../test/fakePullRequest"
 import { commitIn } from "../test/syntheticCheckout"
-import { issuePullRequestFor, openPullRequest } from "../test/threadWithPullRequest"
+import { issuePullRequestFor, openPullRequest, pressMerge } from "../test/threadWithPullRequest"
 import { threadItem } from "../test/needsYouWhen"
 import { until } from "../test/until"
 import { toldIn } from "./GlassSource"
@@ -464,24 +463,9 @@ const markedReady = Effect.fnUntraced(function* (mergeFinishesIssue: boolean) {
 const mergeOnGitHub = (_client: Fixture["client"], pullRequest: FakePullRequest) =>
   Effect.sync(() => pullRequest.edit({ state: "MERGED" }))
 
-const mergeFromGlass = Effect.fnUntraced(function* (
-  client: Fixture["client"],
-  pr: FakePullRequest,
-) {
-  const { pullRequest, revision } = yield* client.LoadPullRequest({
-    pullRequest: new PullRequestRef(pr),
-  })
-
-  yield* client.MergePullRequest({
-    pullRequestId: pullRequest.id,
-    revision,
-    action: Merge.make({ method: "merge" }),
-  })
-})
-
 it.live.each([
   ["on GitHub", mergeOnGitHub],
-  ["from Glass", mergeFromGlass],
+  ["from Glass", pressMerge],
 ] as const)(
   "finishes an Issue once when its checked PR merges %s, without waking its Lead",
   ([, merge]) =>

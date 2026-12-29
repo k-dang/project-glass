@@ -330,9 +330,11 @@ export class ThreadPullRequests extends Context.Service<
 
       const atStart = yield* threads.watch().pipe(Stream.runHead, Effect.orDie)
 
+      const listedFrom = yield* Ref.make(yield* mirror.saved)
+
       const listed = yield* listOnceIssuesFollow(
         Option.getOrElse(atStart, () => []),
-        yield* mirror.saved,
+        yield* Ref.get(listedFrom),
       ).pipe(Effect.orDie, Effect.flatMap(SubscriptionRef.make))
 
       const asked = yield* Ref.make<{
@@ -428,8 +430,16 @@ export class ThreadPullRequests extends Context.Service<
                   ? Effect.void
                   : Ref.update(saved, (before): Saved => new Map([...before, ...byKey(found)])),
               ),
+              Effect.as(found.length > 0),
             ),
         })
+
+      const list = (current: ReadonlyArray<Thread>, mirrored: Mirror | undefined) =>
+        listOnceIssuesFollow(current, mirrored).pipe(
+          Effect.flatMap((found) => SubscriptionRef.set(listed, found)),
+          Effect.andThen(Ref.set(listedFrom, mirrored)),
+          Effect.catch((error) => warn("Couldn't save the Issues' PRs", error)),
+        )
 
       const publish = Effect.fnUntraced(function* (
         current: ReadonlyArray<Thread>,
@@ -443,6 +453,8 @@ export class ThreadPullRequests extends Context.Service<
           const lookups = endedLookups(current, visited, mirrored, yield* Ref.get(saved)).filter(
             (lookup) => !askedBefore.has(lookupKey(lookup)),
           )
+
+          if (lookups.length > 0) yield* list(current, yield* Ref.get(listedFrom))
 
           const ended =
             lookups.length === 0
@@ -467,10 +479,7 @@ export class ThreadPullRequests extends Context.Service<
           )
         }
 
-        yield* listOnceIssuesFollow(current, mirrored).pipe(
-          Effect.flatMap((found) => SubscriptionRef.set(listed, found)),
-          Effect.catch((error) => warn("Couldn't save the Issues' PRs", error)),
-        )
+        yield* list(current, mirrored)
       })
 
       const merges = yield* SubscriptionRef.make(0)
@@ -479,7 +488,7 @@ export class ThreadPullRequests extends Context.Service<
         ref,
         state,
       }: MergedPullRequest) {
-        yield* save((before) =>
+        const changed = yield* save((before) =>
           [...before.values()].flatMap((pullRequest) =>
             sameReference(pullRequest.ref, ref) && !isMerged(pullRequest)
               ? [{ ...pullRequest, ended: state }]
@@ -487,7 +496,7 @@ export class ThreadPullRequests extends Context.Service<
           ),
         )
 
-        yield* SubscriptionRef.update(merges, (count) => count + 1)
+        if (changed) yield* SubscriptionRef.update(merges, (count) => count + 1)
       })
 
       yield* Stream.zipLatestAll(
