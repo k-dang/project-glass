@@ -242,7 +242,7 @@ function CheckoutPath({ path }: { path: string }) {
   const folderStart = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"), 0)
 
   return (
-    <TooltipHint content={<span className="font-mono break-all">{path}</span>}>
+    <TooltipHint type="label" content={<span className="font-mono break-all">{path}</span>}>
       <span className="flex w-fit max-w-full font-mono text-xs">
         <span className="truncate">{path.slice(0, folderStart)}</span>
         <span className="max-w-full shrink-0 truncate">{path.slice(folderStart)}</span>
