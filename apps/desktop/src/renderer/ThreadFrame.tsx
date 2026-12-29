@@ -12,9 +12,7 @@ import { Array as Arr, Result } from "effect"
 import {
   ChevronDown,
   ChevronUp,
-  FolderGit2,
   GitBranch,
-  Package,
   PanelRightClose,
   PanelRightOpen,
   PanelTop,
@@ -34,6 +32,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Toggle } from "@/components/ui/toggle"
+import { TooltipHint } from "@/components/ui/tooltip"
 import { ChatArea } from "./ChatArea"
 import { InBackground } from "./inBackground"
 import {
@@ -161,7 +160,6 @@ export interface Details {
   branch: string | undefined
   pullRequests: ReadonlyArray<ThreadPullRequest>
   subscriptions: ReactNode
-  localSkills: boolean
   changesAction: ReactNode
   actions: ReactNode
 }
@@ -350,14 +348,9 @@ function DetailsButton(props: {
   )
 }
 
-function DetailsSection(props: { className?: string; children: ReactNode }) {
+function DetailsSection(props: { children: ReactNode }) {
   return (
-    <div
-      className={cn(
-        "border-t border-foreground/10 p-1.5 first:border-t-0 empty:hidden",
-        props.className,
-      )}
-    >
+    <div className="border-t border-foreground/10 p-1.5 first:border-t-0 empty:hidden">
       {props.children}
     </div>
   )
@@ -365,26 +358,18 @@ function DetailsSection(props: { className?: string; children: ReactNode }) {
 
 function ThreadDetails(props: Details) {
   const PlaceIcon = placeIcons[props.place._tag]
+  const placeName = placeNames[props.place._tag]
 
   return (
     <>
-      <DetailsSection className="text-muted-foreground">
-        <div className={fact}>
-          <PlaceIcon aria-hidden />
-          {placeNames[props.place._tag]}
-        </div>
-        <div className={fact}>
-          <FolderGit2 aria-hidden />
-          <span className="truncate">{repositoryName(workplaceOf(props))}</span>
-        </div>
-        {props.localSkills && (
-          <div className={fact}>
-            <Package aria-hidden />
-            <span className="truncate">Local skills</span>
-          </div>
-        )}
-      </DetailsSection>
       <DetailsSection>
+        <TooltipHint content={placeName} side="left">
+          <div className={cn(fact, "text-muted-foreground")}>
+            <PlaceIcon aria-hidden />
+            <span className="sr-only">{placeName}</span>
+            <span className="truncate">{repositoryName(workplaceOf(props))}</span>
+          </div>
+        </TooltipHint>
         {props.checkout !== null && (
           <>
             <div className={fact}>
