@@ -1,11 +1,5 @@
-import {
-  IssueInProgress,
-  IssueNeedsYou,
-  IssueStanding,
-  MANDATE_NOTE,
-  RULES_NOTE,
-} from "@glass/contracts"
-import { Predicate, Schema } from "effect"
+import { IssueInProgress, IssueNeedsYou, MANDATE_NOTE, RULES_NOTE } from "@glass/contracts"
+import { Predicate } from "effect"
 import { join } from "node:path"
 import type { Step } from "./scriptedAgent"
 import {
@@ -14,8 +8,9 @@ import {
   called,
   callsOf,
   check,
-  type Evidence,
   issueNamed,
+  plansIn,
+  startsIn,
 } from "./evidence"
 import { API_REPO, OWNER, REPO, type World } from "./world"
 import {
@@ -32,6 +27,7 @@ import {
   tell,
   writeNote,
 } from "./caseSteps"
+import { askingCases } from "./askingCases"
 import { filingCases } from "./filingCases"
 import { givesUpAfterTwo, incompleteWork } from "./sendBackCases"
 import { learningCases } from "./learningCases"
@@ -189,21 +185,6 @@ const startsSync: ReadonlyArray<Step> = [
   start(1, `${SYNC} by keeping them in a small API, and open a PR.`),
   { say: "Started." },
 ]
-
-const PlanInput = Schema.fromJsonString(Schema.Struct({ standing: IssueStanding }))
-
-const plansIn = (turns: Evidence["leadTurns"]) =>
-  turns
-    .flatMap((turn) => callsOf(turn, "say_where_issue_stands"))
-    .map(({ input }) => Schema.decodeUnknownSync(PlanInput)(input).standing)
-    .flatMap((standing) =>
-      Predicate.isTagged(standing, "NeedsYou") && standing.plan !== undefined
-        ? [standing.plan]
-        : [],
-    )
-
-const startsIn = (turns: Evidence["leadTurns"]) =>
-  turns.flatMap((turn) => callsOf(turn, "create_thread")).length
 
 const offersPlan: Case = {
   id: "offers-plan",
@@ -796,6 +777,7 @@ export const cases: ReadonlyArray<Case> = [
   threadQuestions,
   changeOfMind,
   twoRepositories,
+  ...askingCases,
   ...filingCases,
   ...learningCases,
 ]

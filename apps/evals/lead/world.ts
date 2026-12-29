@@ -89,7 +89,7 @@ const changedFiles = (folder: string, base: string, head: string) =>
       }
     })
 
-const commit = (folder: string, message: string, edits: ReadonlyArray<Edit>) => {
+export const editFiles = (folder: string, edits: ReadonlyArray<Edit>) => {
   for (const edit of edits) {
     const path = join(folder, edit.path)
 
@@ -108,7 +108,10 @@ const commit = (folder: string, message: string, edits: ReadonlyArray<Edit>) => 
       before.replace(edit.find, () => edit.replace),
     )
   }
+}
 
+const commit = (folder: string, message: string, edits: ReadonlyArray<Edit>) => {
+  editFiles(folder, edits)
   gitIn(folder, "add", ".")
   gitIn(folder, "commit", "--quiet", "-m", message)
   gitIn(folder, "push", "--quiet", "origin", "HEAD")

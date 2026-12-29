@@ -1,4 +1,4 @@
-import { type Issue, QuestionReply } from "@glass/contracts"
+import { type Issue, IssueStanding, QuestionReply } from "@glass/contracts"
 import { Predicate, Schema } from "effect"
 
 interface Call {
@@ -86,6 +86,21 @@ export const answered = (turns: ReadonlyArray<LeadTurn>) =>
         given: answers.flatMap(({ chosen, text }) => [...chosen, text ?? ""]).join(" "),
       }
     })
+
+const StandingInput = Schema.fromJsonString(Schema.Struct({ standing: IssueStanding }))
+
+export const plansIn = (turns: Evidence["leadTurns"]) =>
+  turns
+    .flatMap((turn) => callsOf(turn, "say_where_issue_stands"))
+    .map(({ input }) => Schema.decodeUnknownSync(StandingInput)(input).standing)
+    .flatMap((standing) =>
+      Predicate.isTagged(standing, "NeedsYou") && standing.plan !== undefined
+        ? [standing.plan]
+        : [],
+    )
+
+export const startsIn = (turns: Evidence["leadTurns"]) =>
+  turns.flatMap((turn) => callsOf(turn, "create_thread")).length
 
 export const issueNamed = (evidence: Evidence, pattern: RegExp) =>
   evidence.issues.find(({ title }) => pattern.test(title))

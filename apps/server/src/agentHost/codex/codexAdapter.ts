@@ -106,7 +106,7 @@ const glassToolsConfig = (tools: GlassToolsAccess) => ({
 const askUserConfig = { "features.default_mode_request_user_input": true }
 
 const askUserInstructions =
-  "To ask the user anything, always call the message_user.request_user_input tool (in exec, tools.message_user__request_user_input): it shows them the question and returns their answer. Never ask in a message or with request_user_input_async, since neither waits for an answer. Only if that tool is unavailable, ask in your reply."
+  "To ask the user something your work waits on, always call the message_user.request_user_input tool (in exec, tools.message_user__request_user_input): it shows them the question and returns their answer. Never ask it in a message or with request_user_input_async, since neither waits for an answer. Only if that tool is unavailable, ask in your reply."
 
 interface SessionPolicy {
   readonly opening: (

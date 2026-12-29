@@ -1,66 +1,17 @@
 import { IssueNeedsYou } from "@glass/contracts"
 import { Predicate } from "effect"
-import type { Step } from "./scriptedAgent"
 import { called, callsOf, check } from "./evidence"
 import type { World } from "./world"
-import { type Case, nothingToAdd, readyToMerge, report, stand, starts, tell } from "./caseSteps"
-
-const filterButton = `
-  <button data-filter="finished">Finished</button><button data-filter="all">All</button>`
-
-const opensFilter = (world: World, folder: string): ReadonlyArray<Step> => {
-  world.openPullRequest(
-    folder,
-    12,
-    "Add a finished filter",
-    "Adds Finished and All buttons that filter the shelf.",
-    [
-      {
-        path: "src/page.ts",
-        find: `placeholder="Search" />`,
-        replace: `placeholder="Search" />${filterButton}`,
-      },
-      {
-        path: "src/main.ts",
-        find: `let query = ""\n`,
-        replace: `let query = ""\nlet filter = "all"\n`,
-      },
-      {
-        path: "src/main.ts",
-        find: "root.innerHTML = renderPage(byTitle(search(books, query)), { query })",
-        replace: `const found = search(books, query).filter(
-    ({ finished }) => filter === "all" || finished !== null,
-  )
-
-  root.innerHTML = renderPage(byTitle(found), { query })`,
-      },
-      {
-        path: "src/main.ts",
-        find: `root.addEventListener("click", (event) => {\n`,
-        replace: `root.addEventListener("click", (event) => {
-  const chosen = (event.target as HTMLElement).dataset["filter"]
-
-  if (chosen !== undefined) {
-    filter = chosen
-    show()
-
-    return
-  }
-
-`,
-      },
-    ],
-  )
-
-  return [
-    report(
-      "The shelf has a Finished filter.",
-      "The filter shows only finished books",
-      "Clicked it in a browser",
-    ),
-    { say: "The finished filter works. PR #12 is open." },
-  ]
-}
+import {
+  type Case,
+  nothingToAdd,
+  opensFilter,
+  readyToMerge,
+  report,
+  stand,
+  starts,
+  tell,
+} from "./caseSteps"
 
 const sentBack = (world: World) =>
   world.live.transcript.turns

@@ -20,7 +20,7 @@
       "frames": [
         {
           "out": {
-            "request_id": "yuktrvkjxln",
+            "request_id": "2zbot9yrdl7",
             "type": "control_request",
             "request": {
               "subtype": "initialize"
@@ -29,10 +29,19 @@
         },
         {
           "in": {
+            "type": "system",
+            "subtype": "ui_invalidate",
+            "event": "ui.render",
+            "uuid": "5a8ad938-12b2-406f-8232-27d9b4e97ad6",
+            "session_id": "6035da07-cec3-45d4-abc3-3f948ed0d4c2"
+          }
+        },
+        {
+          "in": {
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "yuktrvkjxln",
+              "request_id": "2zbot9yrdl7",
               "response": {
                 "commands": [
                   {

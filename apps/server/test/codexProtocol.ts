@@ -7,7 +7,7 @@ import { z } from "zod"
 import { Notification, requestResults, ServerRequest } from "../src/agentHost/codex/protocol"
 import { isJsonObject, type Json } from "./replay"
 
-export const CODEX_PROGRAM = "codex-cli 0.177.3"
+export const CODEX_PROGRAM = "codex-cli 0.180.0"
 
 const methods = z.object({
   oneOf: z.array(
