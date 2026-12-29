@@ -5,6 +5,7 @@ import {
   type HarnessStatuses,
   mapMentions,
   type Mention,
+  type Mentioned,
   mentionLink,
   quoteInWords,
   replaceMentions,
@@ -18,7 +19,7 @@ import { CHIP, insertChip } from "./composerDocument"
 import { type PickerSource } from "./composerPicker"
 import { folderOf } from "./fileName"
 import { MentionChip, MentionIcon, mentionLabel } from "./MentionChip"
-import { QuoteChip } from "./QuoteChip"
+import { QuoteCard } from "./QuoteChip"
 import {
   type FileSource,
   harnessStatusesAtom,
@@ -37,15 +38,24 @@ export const copiedText = (message: string) =>
     return mentioned.kind === "file" ? mentioned.path : mentionLabel(mentioned)
   })
 
+type MessagePiece = Mentioned | { readonly kind: "text"; readonly text: string }
+
 export function MessageText(props: { text: string }) {
-  return mapMentions(props.text, {
-    text: (text, key) => <Fragment key={key}>{text}</Fragment>,
-    mention: (mentioned, key) =>
-      mentioned.kind === "quote" ? (
-        <QuoteChip key={key} quote={mentioned} />
-      ) : (
-        <MentionChip key={key} mentioned={mentioned} />
-      ),
+  const pieces = mapMentions<MessagePiece>(props.text, {
+    text: (text) => ({ kind: "text", text }),
+    mention: (mentioned) => mentioned,
+  })
+
+  return pieces.map((piece, index) => {
+    if (piece.kind === "quote") return <QuoteCard key={index} quote={piece} />
+
+    if (piece.kind !== "text") return <MentionChip key={index} mentioned={piece} />
+
+    const text = pieces[index - 1]?.kind === "quote" ? piece.text.trimStart() : piece.text
+
+    return (
+      <Fragment key={index}>{pieces[index + 1]?.kind === "quote" ? text.trimEnd() : text}</Fragment>
+    )
   })
 }
 
