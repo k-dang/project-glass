@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { ChangesLayout } from "./changesView"
-import { plural } from "./plural"
+import { formatLineCounts } from "./LineCounts"
 import scrollbarCSS from "./scrollbar.css?raw"
 import type { ViewedFilesState, ViewedFilesStore } from "./useViewedFiles"
 
@@ -26,14 +26,13 @@ const fileDecoration =
 
     if (file === undefined) return null
 
-    const hasCounts = file.additions + file.deletions > 0
     const viewed = state.viewed.has(file.path)
 
-    const changes = hasCounts ? `+${file.additions} −${file.deletions}` : ""
+    const { added, removed, label } = formatLineCounts(file)
 
     const decoration = {
-      text: changes,
-      title: `${plural(file.additions, "addition")}, ${plural(file.deletions, "deletion")}`,
+      text: [added, removed].filter(Boolean).join(" "),
+      title: label,
     }
 
     return viewedFiles === null

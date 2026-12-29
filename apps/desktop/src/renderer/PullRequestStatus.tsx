@@ -17,12 +17,15 @@ import {
   CircleDotDashed,
   CircleMinus,
   CircleX,
+  GitCompareArrows,
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
   GitPullRequestDraft,
   type LucideIcon,
+  RotateCw,
   TriangleAlert,
+  UserRoundCheck,
   Users,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -30,7 +33,7 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { changesRequestedLabel, conflictsLabel, type StatusLabel } from "./status"
 
-const approved: StatusLabel = { label: "Approved", icon: CircleCheck, tone: "text-added" }
+const approved: StatusLabel = { label: "Approved", icon: UserRoundCheck, tone: "text-added" }
 
 const approvalSummaries: Record<Approval, StatusLabel> = {
   approved,
@@ -114,33 +117,46 @@ export function PullRequestStateIcon(props: { pullRequest: PullRequest; classNam
   )
 }
 
-export function StatusChips(props: { pullRequest: PullRequest }) {
-  const { pullRequest } = props
+export function ReloadPullRequest(props: {
+  changed: boolean
+  reloading: boolean
+  disabled: boolean
+  onReload: () => void
+}) {
+  const hint = props.changed
+    ? "Changed on GitHub. Reload to see the latest revision."
+    : "Reload the latest revision from GitHub"
 
   return (
-    <>
-      <ReviewersChip pullRequest={pullRequest} look="chip" />
-      <ChecksChip pullRequest={pullRequest} look="chip" />
-      <ConflictsChip pullRequest={pullRequest} look="chip" />
-      {pullRequest.mergeUnderWay !== null && (
-        <MergeUnderWayChip underWay={pullRequest.mergeUnderWay} look="chip" />
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Reload"
+      aria-description={hint}
+      title={hint}
+      onClick={props.onReload}
+      disabled={props.disabled}
+      className={cn(
+        props.changed && "bg-modified/10 text-modified hover:bg-modified/20 hover:text-modified",
       )}
-    </>
+    >
+      <RotateCw className={props.reloading ? "animate-spin" : undefined} aria-hidden />
+    </Button>
   )
 }
 
-export function InlineStatusChips(props: { pullRequest: PullRequest }) {
-  const { pullRequest } = props
+export function StatusChips(props: { pullRequest: PullRequest; look?: Look }) {
+  const { pullRequest, look = "chip" } = props
 
   return (
-    <span className="@container -mr-1 flex min-w-0 flex-1 items-center justify-end gap-0.5">
-      <ReviewersChip pullRequest={pullRequest} look="inline" />
-      <ConflictsChip pullRequest={pullRequest} look="inline" />
-      <ChecksChip pullRequest={pullRequest} look="inline" />
+    <>
+      <ReviewersChip pullRequest={pullRequest} look={look} />
+      <ChecksChip pullRequest={pullRequest} look={look} />
+      <ConflictsChip pullRequest={pullRequest} look={look} />
       {pullRequest.mergeUnderWay !== null && (
-        <MergeUnderWayChip underWay={pullRequest.mergeUnderWay} look="inline" />
+        <MergeUnderWayChip underWay={pullRequest.mergeUnderWay} look={look} />
       )}
-    </span>
+    </>
   )
 }
 
@@ -175,7 +191,7 @@ function ChecksChip(props: { pullRequest: PullRequest; look: Look }) {
 }
 
 const lookClasses: Record<Look, string> = {
-  chip: "h-6 gap-1 rounded-full px-2 text-xs font-normal text-foreground",
+  chip: "h-6 gap-1 rounded-full px-2 text-xs font-normal text-foreground max-md:px-1.5",
   inline: "h-6 gap-1 px-1 text-xs font-normal text-muted-foreground",
 }
 
@@ -195,25 +211,7 @@ function StatusChip(props: {
 }) {
   const { label, icon: Icon, tone } = props.summary
 
-  const content = (
-    <>
-      <Icon aria-hidden className={cn("size-3.5", tone)} />
-      <Label look={props.look}>{label}</Label>
-    </>
-  )
-
-  if (props.details === null) {
-    return (
-      <span
-        className={cn(
-          "inline-flex items-center border border-transparent",
-          lookClasses[props.look],
-        )}
-      >
-        {content}
-      </span>
-    )
-  }
+  if (props.details === null) return <HintChip summary={props.summary} look={props.look} />
 
   return (
     <Popover>
@@ -222,11 +220,13 @@ function StatusChip(props: {
           <Button
             variant={props.look === "chip" ? "outline" : "ghost"}
             size="xs"
+            title={props.look === "inline" ? label : undefined}
             className={lookClasses[props.look]}
           />
         }
       >
-        {content}
+        <Icon aria-hidden className={cn("size-3.5", tone)} />
+        <Label look={props.look}>{label}</Label>
         {props.look === "chip" && (
           <ChevronDown aria-hidden className="size-3 text-muted-foreground" />
         )}
@@ -335,7 +335,11 @@ function HintChip(props: { summary: HintedSummary; look: Look }) {
     </span>
   )
 
-  return title === undefined ? chip : <TooltipHint content={title}>{chip}</TooltipHint>
+  return title !== undefined || props.look === "inline" ? (
+    <TooltipHint content={title ?? label}>{chip}</TooltipHint>
+  ) : (
+    chip
+  )
 }
 
 function ConflictsChip(props: { pullRequest: PullRequest; look: Look }) {
@@ -346,7 +350,7 @@ function ConflictsChip(props: { pullRequest: PullRequest; look: Look }) {
   const summaries: Record<PullRequest["mergeable"], HintedSummary> = {
     mergeable: {
       label: "No conflicts",
-      icon: CircleCheck,
+      icon: GitCompareArrows,
       tone: "text-added",
     },
     behind: {

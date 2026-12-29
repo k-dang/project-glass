@@ -141,7 +141,7 @@ export function ChangesWithFeedback(props: {
           </Tabs>
         </aside>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="@container/changes flex min-w-0 flex-1 flex-col">
         <ChangesToolbar
           filePanelToggle={
             sidebar !== null && (
@@ -149,6 +149,7 @@ export function ChangesWithFeedback(props: {
                 variant="ghost"
                 size="icon-sm"
                 aria-label={filePanelLabel}
+                title={filePanelLabel}
                 aria-expanded={filePanelOpen}
                 aria-controls={filePanelId}
                 onClick={() => setFilePanelOpen((open) => !open)}

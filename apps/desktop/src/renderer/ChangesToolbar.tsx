@@ -89,9 +89,12 @@ export function ChangesToolbar(props: {
   const styleLabel = split ? "Show unified diffs" : "Show split diffs"
 
   return (
-    <div className="flex items-center gap-1 px-6 py-2 text-sm text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-1 px-2 py-2 text-xs whitespace-nowrap text-muted-foreground @lg/changes:px-6 @lg/changes:text-sm">
       {props.filePanelToggle}
-      <span aria-busy={props.fileCount === "loading"}>
+      <span
+        className={props.viewedCount === null ? undefined : "@max-xl/changes:sr-only"}
+        aria-busy={props.fileCount === "loading"}
+      >
         {props.fileCount === "loading"
           ? "Loading changes…"
           : `${plural(props.fileCount, "file")} changed`}
@@ -99,7 +102,7 @@ export function ChangesToolbar(props: {
       <span className="flex-1" />
       {props.agentWork}
       {props.viewedCount !== null && (
-        <span className="mr-2 tabular-nums" aria-live="polite">
+        <span className="tabular-nums @lg/changes:mr-2" aria-live="polite">
           {props.viewedCount}/{props.fileCount} viewed
         </span>
       )}
@@ -130,7 +133,14 @@ export function ChangesToolbar(props: {
       </Button>
       <Popover>
         <PopoverTrigger
-          render={<Button variant="ghost" size="icon-sm" aria-label="Display settings" />}
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Display settings"
+              title="Display settings"
+            />
+          }
         >
           <Settings2 aria-hidden />
         </PopoverTrigger>
@@ -177,19 +187,19 @@ export function ChangesToolbar(props: {
           variant="outline"
           size="sm"
           spacing={0}
-          className="ml-2"
+          className="@lg/changes:ml-2"
           value={[tourOrder.current]}
           onValueChange={([chosen]) => {
             if (chosen !== undefined) tourOrder.onChange(chosen)
           }}
         >
-          <ToggleGroupItem value="path">
+          <ToggleGroupItem value="path" title="Path order">
             <FolderTree aria-hidden />
-            Path
+            <span className="@max-lg/changes:sr-only">Path</span>
           </ToggleGroupItem>
-          <ToggleGroupItem value="tour">
+          <ToggleGroupItem value="tour" title="Tour order">
             <Route aria-hidden />
-            Tour
+            <span className="@max-lg/changes:sr-only">Tour</span>
           </ToggleGroupItem>
         </ToggleGroup>
       )}

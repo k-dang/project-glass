@@ -16,7 +16,6 @@ import {
   FolderTree,
   MessageCircle,
   PanelLeft,
-  RotateCw,
   Route,
   Sparkles,
   SquarePen,
@@ -65,7 +64,7 @@ import { FinishReview } from "./FinishReview"
 import { useLivePullRequest } from "./liveStatus"
 import { MergePullRequest } from "./MergePullRequest"
 import { OpenPullRequestButton } from "./CommandMenu"
-import { closedAs, PullRequestStateIcon, StatusChips } from "./PullRequestStatus"
+import { closedAs, PullRequestStateIcon, ReloadPullRequest, StatusChips } from "./PullRequestStatus"
 import { type ChangesOrder, type WorkspaceTab, workspaceViewAtom } from "./reviewsArea"
 import { ShortSha } from "./shortSha"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
@@ -373,6 +372,7 @@ export function Workspace(props: {
       variant="ghost"
       size="icon-sm"
       aria-label={filePanelLabel}
+      title={filePanelLabel}
       aria-expanded={filePanelOpen}
       aria-controls={filePanelId}
       onClick={() => setFilePanelOpen((open) => !open)}
@@ -544,7 +544,7 @@ export function Workspace(props: {
                   </div>
                 </div>
               </TabsContent>
-              <TabsContent value="changes" className="flex min-w-0 flex-col">
+              <TabsContent value="changes" className="@container/changes flex min-w-0 flex-col">
                 <ChangesToolbar
                   filePanelToggle={tourInChanges ? null : filePanelToggle}
                   fileCount={files.length}
@@ -743,24 +743,12 @@ function PullRequestHeader(props: {
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1 text-sm text-muted-foreground">
           {props.open}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Reload"
-            title={
-              props.changedOnGitHub
-                ? "Changed on GitHub since Glass loaded it. Reload to see it as it is now."
-                : "Reopen at the pull request's current revision"
-            }
-            onClick={props.onReload}
+          <ReloadPullRequest
+            changed={props.changedOnGitHub}
+            reloading={props.reloading}
             disabled={props.busy}
-            className={cn(
-              props.changedOnGitHub &&
-                "bg-modified/10 text-modified hover:bg-modified/20 hover:text-modified",
-            )}
-          >
-            <RotateCw className={props.reloading ? "animate-spin" : undefined} aria-hidden />
-          </Button>
+            onReload={props.onReload}
+          />
           <MergePullRequest
             key={`merge-${pullRequest.id}`}
             pullRequest={pullRequest}
@@ -770,7 +758,7 @@ function PullRequestHeader(props: {
           {props.review}
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 lg:flex-nowrap lg:gap-x-4">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1 lg:flex-nowrap lg:gap-x-4">
         {props.tabs}
         <div className="ml-auto flex min-h-9 min-w-0 items-center gap-2 text-sm text-muted-foreground">
           <span className="hidden min-w-0 items-center gap-1 lg:flex">
@@ -792,7 +780,10 @@ function PullRequestHeader(props: {
 
 function Branch(props: { name: string }) {
   return (
-    <code className="min-w-0 truncate rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+    <code
+      title={props.name}
+      className="min-w-0 truncate rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
+    >
       {props.name}
     </code>
   )

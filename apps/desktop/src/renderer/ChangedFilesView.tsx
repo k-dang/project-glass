@@ -38,6 +38,7 @@ import {
   toItems,
 } from "./changesView"
 import { LowAttentionMark } from "./Hotspots"
+import { LineCounts } from "./LineCounts"
 import { TourText } from "./TourText"
 import { cn } from "cn"
 import { type AskStore, useLineAskPlaces } from "./useAsks"
@@ -288,19 +289,17 @@ export function DiffView<M>(props: DiffViewProps<M>) {
 
     if (entry === undefined) return null
 
-    const { additions, deletions } = entry.file
-
     return (
       <span className="flex items-center gap-[1ch]">
         {entry.placeholder !== null && (
-          <span className="text-muted-foreground">{entry.placeholder}</span>
+          <span
+            className="truncate text-muted-foreground @max-md/diff:max-w-24"
+            title={entry.placeholder}
+          >
+            {entry.placeholder}
+          </span>
         )}
-        {(deletions > 0 || additions === 0) && (
-          <span className="font-mono text-(--diffs-deletion-base)">-{deletions}</span>
-        )}
-        {(additions > 0 || deletions === 0) && (
-          <span className="font-mono text-(--diffs-addition-base)">+{additions}</span>
-        )}
+        <LineCounts additions={entry.file.additions} deletions={entry.file.deletions} />
         {renderFileActions?.(item.id)}
       </span>
     )
@@ -349,7 +348,7 @@ export function DiffView<M>(props: DiffViewProps<M>) {
       onScroll={onScroll}
       onRevealSearchMatch={(item) => onOpenChange(item.id, true)}
       className={cn(
-        "min-h-0 min-w-0 flex-1 overflow-auto outline-none",
+        "@container/diff min-h-0 min-w-0 flex-1 overflow-auto outline-none",
         stickyHeaderClassName,
         inTour
           ? "[&_diffs-container]:rounded-t-[6px] [&_diffs-container]:bg-transparent"
@@ -520,22 +519,24 @@ function ViewedCheckbox(props: {
 }) {
   const viewed = useViewedFiles(props.store)
   const id = useId()
+  const checked = viewed.viewed.has(props.path)
 
   return (
     <Label
       htmlFor={id}
+      title={checked ? "Mark as not viewed" : "Mark as viewed"}
       className="shrink-0 cursor-pointer text-xs font-normal has-disabled:cursor-default has-disabled:opacity-50"
     >
       <Checkbox
         id={id}
         className="data-checked:border-viewed data-checked:bg-viewed data-checked:text-background dark:data-checked:bg-viewed"
-        checked={viewed.viewed.has(props.path)}
+        checked={checked}
         disabled={viewed.locked}
         aria-label={`Viewed: ${props.path}`}
         aria-busy={viewed.saving.has(props.path)}
-        onCheckedChange={(checked) => props.onChange(props.path, checked)}
+        onCheckedChange={(next) => props.onChange(props.path, next)}
       />
-      Viewed
+      <span className="@max-sm/diff:sr-only">Viewed</span>
     </Label>
   )
 }
