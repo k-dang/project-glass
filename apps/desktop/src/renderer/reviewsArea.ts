@@ -124,7 +124,7 @@ const LOADED_TTL = 5 * 60_000
 interface Loaded {
   readonly open: OpenWorkspace
   readonly agingSince: number | null
-  readonly outdated: boolean
+  readonly stale: boolean
 }
 
 const loadedAtom = Atom.make<ReadonlyMap<string, Loaded>>(new Map()).pipe(Atom.keepAlive)
@@ -162,7 +162,7 @@ const remember = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef, open
     next.set(referenceKey(ref), {
       open,
       agingSince: inUse ? null : Date.now(),
-      outdated: false,
+      stale: false,
     })
 
     return next
@@ -171,7 +171,7 @@ const remember = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef, open
 const recall = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
   const loaded = registry.get(loadedAtom).get(referenceKey(ref))
 
-  return loaded !== undefined && !loaded.outdated && (isShown(registry, ref) || isFresh(loaded))
+  return loaded !== undefined && !loaded.stale && (isShown(registry, ref) || isFresh(loaded))
     ? loaded.open
     : undefined
 }
@@ -230,19 +230,12 @@ const load = (request: OpenRequest, registry: AtomRegistry.AtomRegistry) =>
   )
 
 const replace = (kept: OpenWorkspace, ref: PullRequestRef, registry: AtomRegistry.AtomRegistry) =>
-  Effect.gen(function* () {
-    let open = kept
-
-    yield* kept.feedback.prepareReload(
+  kept.feedback
+    .prepareReload(
       (lost) => confirmDiscarding(registry, lost),
-      (previous) =>
-        Effect.map(load({ ref, previous }, registry), (loaded) => {
-          open = loaded
-        }),
+      (previous) => Effect.asVoid(load({ ref, previous }, registry)),
     )
-
-    return open
-  })
+    .pipe(Effect.map(() => registry.get(loadedAtom).get(referenceKey(ref))?.open ?? kept))
 
 type Loading = Fiber.Fiber<OpenWorkspace, Effect.Error<ReturnType<typeof load>>>
 
@@ -306,7 +299,7 @@ export const preloadAtom = Atom.family((ref: PullRequestRef) =>
   }),
 )
 
-export const preloadedAtom = Atom.family((ref: PullRequestRef) =>
+export const currentWorkspaceAtom = Atom.family((ref: PullRequestRef) =>
   Atom.make((get) => {
     const current = get(loadedAtom).get(referenceKey(ref))?.open
 
@@ -314,20 +307,20 @@ export const preloadedAtom = Atom.family((ref: PullRequestRef) =>
   }),
 )
 
-const markOutdated = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) =>
+const markStale = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) =>
   registry.update(loadedAtom, (loaded) => {
     const entry = loaded.get(referenceKey(ref))
 
     return entry === undefined
       ? loaded
-      : new Map(loaded).set(referenceKey(ref), { ...entry, outdated: true })
+      : new Map(loaded).set(referenceKey(ref), { ...entry, stale: true })
   })
 
 export const reloadPreloaded = async (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
   const openInReviews = Option.isSome(AsyncResult.value(registry.get(openWorkspaceAtom)))
 
   if (isShown(registry, ref) && openInReviews) await reloadPullRequest(registry)
-  else markOutdated(registry, ref)
+  else markStale(registry, ref)
 
   registry.refresh(preloadAtom(ref))
 }
@@ -337,7 +330,7 @@ export const openPullRequest = (registry: AtomRegistry.AtomRegistry, ref: PullRe
 
   const loaded = recall(registry, ref)
 
-  if (loaded === undefined) markOutdated(registry, ref)
+  if (loaded === undefined) markStale(registry, ref)
 
   registry.set(targetAtom, ref)
   registry.set(reviewedOutAtom, null)

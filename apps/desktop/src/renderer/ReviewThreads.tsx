@@ -116,25 +116,9 @@ function Published() {
 
 const reviewThreadCard = "overflow-hidden rounded-lg border bg-card font-sans"
 
-const reviewThreadHeader = "flex items-center gap-2 px-3 py-2 text-sm"
+const reviewThreadHeader = "flex items-center gap-2 px-3 py-2 text-sm in-data-pr-pane:flex-wrap"
 
 const reviewThreadComments = "flex flex-col gap-4 px-4 py-3"
-
-function ReviewThreadTitle(props: { resolved: boolean; children: ReactNode }) {
-  return (
-    <>
-      {props.resolved ? (
-        <CircleCheck className="size-4 text-viewed" aria-hidden />
-      ) : (
-        <CircleDot className="size-4 text-modified" aria-hidden />
-      )}
-      <span className="min-w-0 truncate">
-        {props.resolved ? "Resolved" : "Unresolved"}
-        {props.children}
-      </span>
-    </>
-  )
-}
 
 const isLineReviewThread = Schema.is(LineReviewThread)
 
@@ -146,11 +130,6 @@ const reviewThreadPlace = (reviewThread: LineReviewThread | OutdatedReviewThread
 
     return {
       location: <LineLocation side={side} line={line} />,
-      fullLocation: (
-        <>
-          {path} <LineLocation side={side} line={line} />
-        </>
-      ),
       name: pathLineName(path, side, line),
       aside: null,
       context: null,
@@ -166,7 +145,6 @@ const reviewThreadPlace = (reviewThread: LineReviewThread | OutdatedReviewThread
         <span className="font-mono">{location}</span>
       </TooltipHint>
     ),
-    fullLocation: location,
     name: `${path} ${originalLineName(originalLine)}`,
     aside: (
       <Badge variant="outline">{originalLine === "whole-file" ? "Whole file" : "Outdated"}</Badge>
@@ -185,7 +163,7 @@ export function ReviewThread(props: {
   const { id, comments } = props.reviewThread
   const resolution = useAtomValue(props.resolutions.viewAtom(id))
   const resolved = resolution.confirmed ?? props.reviewThread.resolved
-  const { location, fullLocation, name, aside, context } = reviewThreadPlace(props.reviewThread)
+  const { location, name, aside, context } = reviewThreadPlace(props.reviewThread)
   const [opened, setOpened] = useState(false)
   const published = usePublishedReplies(props.replies, id)
   const open = !resolved || opened
@@ -194,13 +172,19 @@ export function ReviewThread(props: {
 
   const title = (
     <>
-      <ReviewThreadTitle resolved={resolved}>
+      {resolved ? (
+        <CircleCheck className="size-4 text-viewed" aria-hidden />
+      ) : (
+        <CircleDot className="size-4 text-modified" aria-hidden />
+      )}
+      <span className="min-w-0 truncate">
+        {resolved ? "Resolved" : "Unresolved"}
         {props.showPath ? (
           <span className="sr-only"> Review thread on {name}</span>
         ) : (
           <> Review thread on {location}</>
         )}
-      </ReviewThreadTitle>
+      </span>
       {!open && (
         <span className="shrink-0 text-muted-foreground">· {plural(count, "comment")}</span>
       )}
@@ -214,15 +198,12 @@ export function ReviewThread(props: {
       render={<section />}
       className={reviewThreadCard}
     >
-      <header className={cn(reviewThreadHeader, props.showPath && "flex-wrap")}>
-        {props.showPath && <p className="w-full font-mono text-xs wrap-anywhere">{fullLocation}</p>}
+      <header className={reviewThreadHeader}>
+        {props.showPath && <p className="w-full font-mono text-xs wrap-anywhere">{name}</p>}
         {resolved ? (
           <CollapsibleTrigger
             render={<Button type="button" variant="ghost" />}
-            className={cn(
-              "h-auto min-w-0 justify-start gap-2 px-0 py-0 text-left font-normal aria-expanded:bg-transparent motion-safe:active:not-focus-visible:scale-100",
-              props.showPath ? "flex-auto" : "flex-1",
-            )}
+            className="h-auto min-w-0 flex-auto justify-start gap-2 px-0 py-0 text-left font-normal aria-expanded:bg-transparent motion-safe:active:not-focus-visible:scale-100"
           >
             <ChevronRight
               className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-data-open/button:rotate-90 motion-reduce:transition-none"
@@ -231,14 +212,7 @@ export function ReviewThread(props: {
             {title}
           </CollapsibleTrigger>
         ) : (
-          <div
-            className={cn(
-              "flex min-w-0 items-center gap-2",
-              props.showPath ? "flex-auto" : "flex-1",
-            )}
-          >
-            {title}
-          </div>
+          <div className="flex min-w-0 flex-auto items-center gap-2">{title}</div>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {aside}

@@ -1300,8 +1300,8 @@ it("lists line, outdated and resolved Review threads among a PR's comments, and 
   expect(
     entries.map((entry) => /First|Second|Third|Resolved/.exec(entry.textContent)?.[0]),
   ).toEqual(["First", "Second", "Third", "Resolved"])
-  expect(within(entries[0]!).getByText("greet.ts").textContent).toBe("greet.ts line +2")
-  expect(within(entries[2]!).getByText("greet.ts:3")).toBeTruthy()
+  expect(within(entries[0]!).getByText("greet.ts line +2")).toBeTruthy()
+  expect(within(entries[2]!).getByText("greet.ts line 3")).toBeTruthy()
   expect(within(entries[2]!).getByText("Outdated")).toBeTruthy()
 
   await user.click(
@@ -1319,7 +1319,7 @@ const seedQuestion = Effect.andThen(
     greeting.addReviewThread({
       path: "greet.ts",
       line: 2,
-      comments: [{ author: "hubot", bodyHtml: "<p>Why there?</p>" }],
+      comments: comment("Why there?"),
     })
   }),
   filedPullRequest,
@@ -1353,9 +1353,7 @@ it("keeps a half-written Reply when the PR pane reloads, now or long after it wa
   expect(screen.getByRole("textbox", replyBox)).toHaveProperty("value", "Because it reads")
 
   await user.click(screen.getByRole("button", { name: "Close #42" }))
-  const realNow = Date.now.bind(Date)
-  const now = vi.spyOn(Date, "now").mockImplementation(() => realNow() + 10 * 60_000)
-  onTestFinished(() => now.mockRestore())
+  passTenMinutes()
 
   await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
   ;(await next(loads)).proceed()
@@ -1388,6 +1386,12 @@ it("waits for a Reply being sent before the PR pane reloads, and sends it once",
   expect(replies).toHaveLength(0)
   expect((await call(() => fakePullRequest())).reviewThreads[0]!.comments).toHaveLength(2)
 })
+
+const passTenMinutes = () => {
+  const realNow = Date.now.bind(Date)
+  const now = vi.spyOn(Date, "now").mockImplementation(() => realNow() + 10 * 60_000)
+  onTestFinished(() => now.mockRestore())
+}
 
 const conflicting = new PullRequestStatus({
   state: "open",
@@ -1584,9 +1588,7 @@ it("reloads the pane's PR after a stale merge while Reviews still has the PR ope
 
   if (keptPane !== null) await user.click(keptPane)
 
-  const realNow = Date.now.bind(Date)
-  const now = vi.spyOn(Date, "now").mockImplementation(() => realNow() + 10 * 60_000)
-  onTestFinished(() => now.mockRestore())
+  passTenMinutes()
 
   await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
   const pane = await screen.findByRole("tabpanel", { name: /^#\d+$/ })

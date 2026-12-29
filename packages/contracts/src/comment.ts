@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Predicate, Schema } from "effect"
 import { ConnectionError } from "./connection"
 import { Review } from "./review"
 
@@ -61,6 +61,9 @@ export class OutdatedReviewThread extends Schema.Class<OutdatedReviewThread>(
 export const TimelineItem = Schema.Union([PublishedComment, Review])
 
 export type TimelineItem = typeof TimelineItem.Type
+
+export const timelineTime = (item: TimelineItem) =>
+  Predicate.isTagged(item, "Review") ? item.submittedAt : item.createdAt
 
 export class ReviewThreadNotFound extends Schema.TaggedError<ReviewThreadNotFound>()(
   "ReviewThreadNotFound",

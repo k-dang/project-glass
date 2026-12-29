@@ -20,14 +20,14 @@ import { LineCounts, lineCountsOf } from "./LineCounts"
 import { useLivePullRequest } from "./liveStatus"
 import { plural } from "./plural"
 import { InlineStatusChips, PullRequestStateIcon } from "./PullRequestStatus"
-import { preloadedAtom, reloadPreloaded } from "./reviewsArea"
+import { currentWorkspaceAtom, reloadPreloaded } from "./reviewsArea"
 import { PaneHeader } from "./SidePanel"
 import { useFullFiles } from "./useFullFiles"
 import type { WorkspaceFeedback } from "./workspaceFeedback"
 
 export function PullRequestPane(props: { pullRequest: PullRequestRef }) {
   const { owner, repo, number } = props.pullRequest
-  const result = useAtomValue(preloadedAtom(props.pullRequest))
+  const result = useAtomValue(currentWorkspaceAtom(props.pullRequest))
   const registry = useContext(RegistryContext)
   const reload = () => void reloadPreloaded(registry, props.pullRequest)
   const navigate = useNavigate()
