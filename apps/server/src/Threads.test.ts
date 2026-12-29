@@ -1338,50 +1338,86 @@ ${toDoMention({ id: 1, title: "Fix spacing" })}`)
   }),
 )
 
-it.live(
-  "settles a Thread merged from Glass from GitHub's answer, while a refresh still waits",
-  () =>
-    Effect.gen(function* () {
-      const lookingUp = yield* Deferred.make<void>()
-      const answered = yield* Deferred.make<void>()
-      let held = false
+const heldLookUps = Effect.gen(function* () {
+  const lookingUp = yield* Deferred.make<void>()
+  const answered = yield* Deferred.make<void>()
+  const held = new Set<string>()
 
-      const f = yield* threadsFixtureWith({
-        beforeRequest: ({ graphql }) => {
-          if (!held) return undefined
+  const f = yield* threadsFixtureWith({
+    beforeRequest: ({ graphql }) => {
+      if (graphql === undefined || !held.has(graphql.operationName)) return undefined
 
-          const waits = Deferred.await(answered).pipe(Effect.as(undefined))
+      return Effect.when(
+        Deferred.succeed(lookingUp, undefined),
+        Effect.succeed(graphql.operationName === "EndedBranchPullRequests"),
+      ).pipe(Effect.andThen(Deferred.await(answered)), Effect.as(undefined))
+    },
+  })
 
-          if (graphql?.operationName === "EndedBranchPullRequests")
-            return Deferred.succeed(lookingUp, undefined).pipe(Effect.andThen(waits))
+  yield* Effect.addFinalizer(() => Deferred.succeed(answered, undefined))
+  yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
 
-          return Deferred.isDoneUnsafe(lookingUp) && graphql?.operationName === "SearchPullRequests"
-            ? waits
-            : undefined
-        },
-      })
-
-      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
-      const { thread, pullRequest } = yield* pullRequestFor(f, 7)
-
-      held = true
+  return {
+    f,
+    refreshUntilLookUp: Effect.gen(function* () {
+      held.add("EndedBranchPullRequests")
       yield* f.client.ListPullRequests()
+      held.add("SearchPullRequests")
       yield* Deferred.await(lookingUp)
-      yield* pressMerge(f.client, pullRequest)
-      yield* settledIds(f, (ids) => ids.includes(thread.id))
-
-      const listed = yield* until(f.client.WatchThreadPullRequests().pipe(listValues))
-      assert.deepStrictEqual(
-        listed.map(({ state }) => state),
-        [
-          PullRequestMerged.make({
-            mergedAt: DateTime.makeUnsafe(pullRequest.mergedAt ?? ""),
-            head: "h7",
-          }),
-        ],
-      )
-      yield* Deferred.succeed(answered, undefined)
     }),
+  }
+})
+
+const listedOnceMerged = (f: Effect.Success<typeof threadsFixture>, number: number) =>
+  until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
+    listed.some(({ ref, state }) => ref.number === number && Predicate.isTagged(state, "Merged")),
+  )
+
+it.live("settles a Thread merged from Glass while a refresh still waits on GitHub", () =>
+  Effect.gen(function* () {
+    const { f, refreshUntilLookUp } = yield* heldLookUps
+    const { thread, pullRequest } = yield* pullRequestFor(f, 7)
+
+    yield* refreshUntilLookUp
+    yield* pressMerge(f.client, pullRequest)
+    yield* settledIds(f, (ids) => ids.includes(thread.id))
+
+    assert.deepStrictEqual(
+      (yield* listedOnceMerged(f, 7)).map(({ state }) => state),
+      [
+        PullRequestMerged.make({
+          mergedAt: DateTime.makeUnsafe(pullRequest.mergedAt ?? ""),
+          head: "h7",
+        }),
+      ],
+    )
+  }),
+)
+
+it.live("lists a Thread's newly opened PR beside the one merged from Glass", () =>
+  Effect.gen(function* () {
+    const { f, refreshUntilLookUp } = yield* heldLookUps
+    const { thread, pullRequest } = yield* pullRequestFor(f, 7)
+
+    moveBranch(f.worktree(thread.id), { branch: "feature/next" })
+    yield* f.send(thread.id, "Carry on")
+    yield* f.transcript(thread.id, settled(2))
+    yield* until(f.client.WatchThreads().pipe(threadLists), (threads) =>
+      threads.some(({ id, branch }) => id === thread.id && branch === "feature/next"),
+    )
+    f.github.seedPullRequest(greeterPullRequest(8, "feature/next"))
+
+    yield* refreshUntilLookUp
+    yield* pressMerge(f.client, pullRequest)
+
+    assert.deepStrictEqual(
+      (yield* listedOnceMerged(f, 7)).map(({ ref, state }) => [ref.number, state._tag]),
+      [
+        [7, "Merged"],
+        [8, "Open"],
+      ],
+    )
+  }),
 )
 
 it.live("keeps a Thread open when its merge waits or GitHub refuses it", () =>

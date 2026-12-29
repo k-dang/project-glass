@@ -228,6 +228,7 @@ const listOf = (
   threads: ReadonlyArray<Thread>,
   mirror: Mirror | undefined,
   saved: Saved,
+  beforeLookUp?: Mirror,
 ): ReadonlyArray<ThreadPullRequest> => {
   const savedOf = byThread(saved)
 
@@ -236,7 +237,9 @@ const listOf = (
     const checkout = githubCheckoutOf(thread)
 
     const kept = (savedOf[threadId] ?? []).map(({ ref, url, title, openedAt, ended }) => {
-      const open = mirror === undefined ? undefined : mirroredPullRequest(mirror, ref)
+      const open =
+        (mirror && mirroredPullRequest(mirror, ref)) ??
+        (beforeLookUp && mirroredPullRequest(beforeLookUp, ref))
 
       return {
         ref,
@@ -321,8 +324,9 @@ export class ThreadPullRequests extends Context.Service<
       const listOnceIssuesFollow = Effect.fnUntraced(function* (
         current: ReadonlyArray<Thread>,
         mirrored: Mirror | undefined,
+        beforeLookUp?: Mirror,
       ) {
-        const found = listOf(current, mirrored, yield* Ref.get(saved))
+        const found = listOf(current, mirrored, yield* Ref.get(saved), beforeLookUp)
         yield* issues.followPullRequests(issuePullRequests(current, found))
 
         return found
@@ -434,10 +438,9 @@ export class ThreadPullRequests extends Context.Service<
             ),
         })
 
-      const list = (current: ReadonlyArray<Thread>, mirrored: Mirror | undefined) =>
-        listOnceIssuesFollow(current, mirrored).pipe(
+      const list = (...from: Parameters<typeof listOnceIssuesFollow>) =>
+        listOnceIssuesFollow(...from).pipe(
           Effect.flatMap((found) => SubscriptionRef.set(listed, found)),
-          Effect.andThen(Ref.set(listedFrom, mirrored)),
           Effect.catch((error) => warn("Couldn't save the Issues' PRs", error)),
         )
 
@@ -454,7 +457,15 @@ export class ThreadPullRequests extends Context.Service<
             (lookup) => !askedBefore.has(lookupKey(lookup)),
           )
 
-          if (lookups.length > 0) yield* list(current, yield* Ref.get(listedFrom))
+          const saveWith = (ended: Ended) =>
+            save((before) => pullRequestsToSave(current, visited, mirrored, ended, before))
+
+          if (lookups.length > 0)
+            yield* saveWith(new Map()).pipe(
+              Effect.andThen(Ref.get(listedFrom)),
+              Effect.flatMap((beforeLookUp) => list(current, mirrored, beforeLookUp)),
+              Effect.catch((error) => warn("Couldn't save the Threads' PRs", error)),
+            )
 
           const ended =
             lookups.length === 0
@@ -471,15 +482,14 @@ export class ThreadPullRequests extends Context.Service<
 
           const keys = new Set([...askedBefore, ...lookups.map(lookupKey)])
 
-          yield* save((before) =>
-            pullRequestsToSave(current, visited, mirrored, ended ?? new Map(), before),
-          ).pipe(
+          yield* saveWith(ended ?? new Map()).pipe(
             Effect.andThen(ended === null ? Effect.void : Ref.set(asked, { mirrored, keys })),
             Effect.catch((error) => warn("Couldn't save the Threads' PRs", error)),
           )
         }
 
         yield* list(current, mirrored)
+        yield* Ref.set(listedFrom, mirrored)
       })
 
       const merges = yield* SubscriptionRef.make(0)
