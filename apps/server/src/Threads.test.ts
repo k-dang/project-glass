@@ -1350,14 +1350,13 @@ it.live(
         beforeRequest: ({ graphql }) => {
           if (!held) return undefined
 
+          const waits = Deferred.await(answered).pipe(Effect.as(undefined))
+
           if (graphql?.operationName === "EndedBranchPullRequests")
-            return Deferred.succeed(lookingUp, undefined).pipe(
-              Effect.andThen(Deferred.await(answered)),
-              Effect.as(undefined),
-            )
+            return Deferred.succeed(lookingUp, undefined).pipe(Effect.andThen(waits))
 
           return Deferred.isDoneUnsafe(lookingUp) && graphql?.operationName === "SearchPullRequests"
-            ? 503
+            ? waits
             : undefined
         },
       })
