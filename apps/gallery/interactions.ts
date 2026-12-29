@@ -1,7 +1,6 @@
 import type { Page } from "@playwright/test"
 import { settledPage } from "./inPage.ts"
 import {
-  accountMenu,
   area,
   closePanePicker,
   clearComposer,
@@ -14,6 +13,7 @@ import {
   paneDivider,
   pullRequest,
   reviewsList,
+  threadMenu,
   threadsList,
   typeInNewThread,
   workspaceTab,
@@ -66,23 +66,26 @@ export const interactions: ReadonlyArray<Interaction> = [
     },
   },
   {
-    name: "Menu: Account menu by keyboard",
+    name: "Menu: Thread actions by keyboard",
     run: async (window) => {
-      await area(window, "Dashboard")
-      await accountMenu(window)
-      await window.getByRole("menuitem").first().waitFor()
+      await threadMenu(window)
       await window.keyboard.press("ArrowDown")
       await window.keyboard.press("Escape")
       await window.getByRole("menu").waitFor({ state: "detached" })
     },
   },
   {
-    name: "Menu: Account menu by typeahead, then Keyboard shortcuts",
+    name: "Command menu: open Keyboard shortcuts from the rail",
     run: async (window) => {
       await area(window, "Dashboard")
-      await accountMenu(window)
-      await window.getByRole("menuitem").first().waitFor()
-      await window.keyboard.press("k")
+      await window.getByRole("button", { name: "Command menu" }).click()
+      await window
+        .getByRole("combobox", { name: "Search actions, or paste a PR" })
+        .fill("shortcuts")
+      await window
+        .getByRole("option", { name: /Keyboard shortcuts/ })
+        .first()
+        .waitFor()
       await window.keyboard.press("Enter")
       const shortcuts = window.getByRole("dialog", { name: "Keyboard shortcuts" })
       await shortcuts.waitFor()

@@ -1,4 +1,4 @@
-import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -20,6 +20,7 @@ import {
   LoaderCircle,
   type LucideIcon,
   MessagesSquare,
+  Search,
   Settings,
   Sparkles,
   SquarePen,
@@ -34,12 +35,13 @@ import {
   useId,
   useState,
 } from "react"
+import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 import { TooltipHint } from "@/components/ui/tooltip"
 import { outbox, outboxProblem } from "./outbox"
 import { backendReachableAtom } from "./backend"
 import { type Action, useActions } from "./actions"
-import { CommandMenu } from "./CommandMenu"
+import { CommandMenu, commandMenuOpenAtom } from "./CommandMenu"
 import { useStartThread } from "./threadsArea"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { globalChatOpenAtom, globalUnseenAtom } from "./globalChat"
@@ -60,6 +62,7 @@ import { artifactViewAtom } from "./artifactView"
 import { flushPlaces } from "./savedPlace"
 import { RailResourceUsage, railResourceUsageAtom } from "./ResourceUsage"
 import { ShellPanelSlot, ShellTitleSlot, useShellSlot } from "./shellSlots"
+import { shortcutLabel } from "./shortcutLabel"
 import { waitingLook } from "./standing"
 import { ShortcutsDialog } from "./ShortcutsDialog"
 
@@ -270,6 +273,7 @@ function AreaRail(props: {
   onToggleChatting: () => void
 }) {
   const railId = useId()
+  const setCommandMenuOpen = useAtomSet(commandMenuOpenAtom)
   const inboxWaiting = Option.getOrElse(useAtomValue(inboxCountAtom), () => 0)
   const threadsNeedYou = useAtomValue(threadsNeedYouAtom)
   const harnessOutdated = useAtomValue(harnessOutdatedAtom)
@@ -291,6 +295,18 @@ function AreaRail(props: {
 
   return (
     <>
+      <TooltipHint content="Command menu" shortcut={shortcutLabel("K")} side="right">
+        <Button
+          variant="bare"
+          aria-label="Command menu"
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Meta+K Control+K"
+          className={railLink}
+          onClick={() => setCommandMenuOpen(true)}
+        >
+          <Search className="size-4" aria-hidden />
+        </Button>
+      </TooltipHint>
       <nav aria-label="App areas" className="flex w-full flex-1 flex-col items-center gap-2">
         {props.areas.map(({ label, icon: Icon, link }, index) => (
           <TooltipHint key={label} content={label} side="right">
@@ -308,7 +324,7 @@ function AreaRail(props: {
           </TooltipHint>
         ))}
       </nav>
-      <TooltipHint content="Global chat" side="right">
+      <TooltipHint content="Global chat" shortcut={shortcutLabel("J")} side="right">
         <Toggle
           variant="bare"
           aria-label="Global chat"

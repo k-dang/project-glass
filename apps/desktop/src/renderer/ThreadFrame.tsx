@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Toggle } from "@/components/ui/toggle"
+import { TooltipHint } from "@/components/ui/tooltip"
 import { ChatArea } from "./ChatArea"
 import { InBackground } from "./inBackground"
 import {
@@ -45,6 +46,7 @@ import {
 } from "./ThreadPullRequest"
 import { PullRequestSubscriptionToggle } from "./ThreadSubscriptions"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
+import { shortcutLabel } from "./shortcutLabel"
 import { threadDetailsPinnedAtom, placeIcons, placeNames, repositoryName } from "./threadsArea"
 
 const fact =
@@ -184,6 +186,7 @@ export function ThreadFrame(props: {
   const button = useRef<HTMLButtonElement>(null)
   const background = use(InBackground)
   const { details, sidePanel } = props
+  const panelLabel = sidePanel?.open ? "Hide side panel" : "Show side panel"
   const titleSlot = useShellSlotHost(ShellTitleSlot)
 
   const header = (
@@ -204,15 +207,18 @@ export function ThreadFrame(props: {
       )}
       {sidePanel !== undefined && (
         <AbovePanel panel={sidePanel.chatHidden ? null : sidePanel.element}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={sidePanel.open ? "Hide side panel" : "Show side panel"}
-            aria-expanded={sidePanel.open}
-            onClick={sidePanel.onToggle}
-          >
-            {sidePanel.open ? <PanelRightClose aria-hidden /> : <PanelRightOpen aria-hidden />}
-          </Button>
+          <TooltipHint content={panelLabel} shortcut={shortcutLabel("D")} side="bottom">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={panelLabel}
+              aria-keyshortcuts="Meta+D Control+D"
+              aria-expanded={sidePanel.open}
+              onClick={sidePanel.onToggle}
+            >
+              {sidePanel.open ? <PanelRightClose aria-hidden /> : <PanelRightOpen aria-hidden />}
+            </Button>
+          </TooltipHint>
         </AbovePanel>
       )}
     </header>

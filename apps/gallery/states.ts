@@ -60,9 +60,6 @@ export const newThread = async (window: Page) => {
   await window.getByRole("heading", { name: "What should we work on?" }).waitFor()
 }
 
-export const accountMenu = (window: Page) =>
-  window.locator('button[aria-haspopup="menu"]').last().click()
-
 export const toast = (window: Page) => window.locator('[data-slot="toast"]')
 
 const fileTab = async (window: Page, tab: string | RegExp) => {
@@ -150,6 +147,13 @@ const thread = async (window: Page, name: string) => {
   }
 
   throw new Error(`No Thread named "${name}" in the sidebar`)
+}
+
+export const threadMenu = async (window: Page) => {
+  await thread(window, finishedThread)
+  const list = window.getByRole("navigation", { name: "Threads list" })
+  await threadLink(list, finishedThread).click({ button: "right" })
+  await window.getByRole("menu", { name: "Thread actions" }).waitFor()
 }
 
 const panePicker = (window: Page) => window.getByRole("tabpanel", { name: "New tab" })
@@ -527,8 +531,11 @@ export const states: ReadonlyArray<State> = [
     focus: dialog(),
     reach: async (window) => {
       await area(window, "Dashboard")
-      await accountMenu(window)
-      await window.getByRole("menuitem", { name: /^Keyboard shortcuts/ }).click()
+      await window.getByRole("button", { name: "Command menu" }).click()
+      await window
+        .getByRole("option", { name: /^Keyboard shortcuts/ })
+        .first()
+        .click()
       await visible(window, "textbox", "Search keyboard shortcuts")
     },
   },
@@ -588,14 +595,10 @@ export const states: ReadonlyArray<State> = [
   },
   {
     area: "Popups",
-    name: "Account menu",
+    name: "Thread actions",
     focus: (window) => window.getByRole("menu"),
     focusPadding: 48,
-    reach: async (window) => {
-      await area(window, "Dashboard")
-      await accountMenu(window)
-      await window.getByRole("menuitem").first().waitFor()
-    },
+    reach: threadMenu,
   },
   {
     area: "Popups",

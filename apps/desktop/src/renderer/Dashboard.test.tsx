@@ -59,6 +59,8 @@ it("lists the Queue and the open To-dos", async () => {
 
   const toDos = await screen.findByRole("list", { name: "Open to-dos" })
   const dashboard = screen.getByRole("main", { name: "Dashboard" })
+  const browse = await within(dashboard).findByRole("link", { name: "Browse pull requests" })
+  expect(browse.getAttribute("href")).toBe("/#/reviews?list=needs-review")
   expect(
     within(dashboard)
       .getAllByRole("heading", { level: 2 })

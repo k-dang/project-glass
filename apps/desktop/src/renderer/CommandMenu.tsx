@@ -43,7 +43,7 @@ import { refusedHeldEscape } from "./refusedHeldEscape"
 import { shortcutLabel } from "./shortcutLabel"
 import { useShortcuts } from "./useShortcuts"
 
-const commandMenuOpenAtom = Atom.make(false)
+export const commandMenuOpenAtom = Atom.make(false)
 
 export const JUMP_LIMIT = 20
 
@@ -435,7 +435,12 @@ function MenuSection(props: { section: Section }) {
           )}
           <CommandItemText className="min-w-0 truncate [&_mark]:bg-transparent [&_mark]:font-semibold [&_mark]:text-foreground" />
           {row.detail && (
-            <span className="shrink-0 text-xs text-muted-foreground">{row.detail}</span>
+            <span
+              className="max-w-1/2 shrink-0 truncate text-xs text-muted-foreground"
+              title={row.detail}
+            >
+              {row.detail}
+            </span>
           )}
           {row.shortcut && (
             <CommandShortcut

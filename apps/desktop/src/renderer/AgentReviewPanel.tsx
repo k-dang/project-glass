@@ -15,6 +15,7 @@ import { Check, Pencil, X } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Marker, MarkerContent } from "@/components/ui/marker"
+import { TooltipHint } from "@/components/ui/tooltip"
 import { Textarea } from "@/components/ui/textarea"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { AgentReviewMarkdown } from "./AgentReviewMarkdown"
@@ -30,6 +31,7 @@ import type { ComposerSuggestion } from "./MessageBox"
 import { ProblemAlert } from "./ProblemAlert"
 import { PaneHeader, SidePanel } from "./SidePanel"
 import { fileName } from "./fileName"
+import { shortcutLabel } from "./shortcutLabel"
 import { streamProblem } from "./problems"
 import type { AgentReviewControls } from "./useAgentReview"
 import { type DraftStore, useDraftsLocked, useLineDraftPlaces } from "./useDrafts"
@@ -261,14 +263,17 @@ export function AgentReviewSidePanel(props: { onClose: () => void; children: Rea
       <PaneHeader
         heading="Agent review"
         actions={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close the Agent review"
-            onClick={props.onClose}
-          >
-            <X aria-hidden />
-          </Button>
+          <TooltipHint content="Close the Agent review" shortcut={shortcutLabel("D")} side="bottom">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close the Agent review"
+              aria-keyshortcuts="Meta+D Control+D"
+              onClick={props.onClose}
+            >
+              <X aria-hidden />
+            </Button>
+          </TooltipHint>
         }
       />
       <div data-thread-chat className="contents">
