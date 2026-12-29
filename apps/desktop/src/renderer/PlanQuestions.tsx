@@ -9,9 +9,9 @@ import { cn } from "cn"
 import { useId } from "react"
 import { Badge } from "@/components/ui/badge"
 import { ConfirmationAction } from "@/components/ui/confirmation"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { AnswerField } from "./AnswerField"
 import { useIssueReply } from "./issueReply"
 import { counted } from "./plural"
 import { optionsInOrder, type PlanPicks, unanswered, writePlanAnswer } from "./planAnswer"
@@ -268,7 +268,7 @@ export function PlanSend({ issue, plan }: { issue: NeedsYouIssue; plan: IssuePla
         void reply(writePlanAnswer(issue.number, plan, { picks, added }))
       }}
     >
-      <Input
+      <AnswerField
         aria-label="Anything to add?"
         placeholder="Anything to add?"
         value={typed}
