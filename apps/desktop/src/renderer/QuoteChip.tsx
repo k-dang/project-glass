@@ -50,36 +50,53 @@ function QuotedText(props: { text: string; className?: string }) {
   )
 }
 
-export function QuoteChip({ quote }: { quote: Quote }) {
+const CARD_CONTEXT_LENGTH = 32
+
+function CardPassage({ quote }: { quote: Quote }) {
+  const before = Array.from(quote.before)
+  const after = Array.from(quote.after)
+
+  return (
+    <span className="line-clamp-2">
+      {before.length > CARD_CONTEXT_LENGTH && "…"}
+      {before.slice(-CARD_CONTEXT_LENGTH).join("")}
+      <mark className="bg-foreground/10 box-decoration-clone text-foreground">{quote.text}</mark>
+      {after.slice(0, CARD_CONTEXT_LENGTH).join("")}
+      {after.length > CARD_CONTEXT_LENGTH && "…"}
+    </span>
+  )
+}
+
+export function QuoteCard({ quote }: { quote: Quote }) {
   const here = use(ThreadAtomsContext)?.composerKey === quote.threadId
   const seek = useAtomSet(soughtAtom(quote.threadId))
 
   return (
-    <HoverCard delay={400}>
-      <HoverCardTrigger
-        render={
-          <Link
-            to="/threads/$threadId"
-            params={{ threadId: quote.threadId }}
-            draggable={false}
-            aria-label={chipName(quote)}
-            className={cn(CHIP, "bg-background/70 hover:underline")}
-            onClick={(event) => {
-              if (here) event.preventDefault()
-              seek(Sought.Quote({ quote }))
-            }}
-          />
-        }
-      >
-        <ChipContent quote={quote} />
-      </HoverCardTrigger>
-      <HoverCardContent side="top" className="max-h-72 overflow-y-auto">
-        <QuotedText text={quote.text} />
-        {quote.comment !== "" && (
-          <p className="whitespace-pre-wrap wrap-anywhere">{quote.comment}</p>
-        )}
-      </HoverCardContent>
-    </HoverCard>
+    <div className="my-1.5 first:mt-0 last:mb-0">
+      <HoverCard delay={400}>
+        <HoverCardTrigger
+          render={
+            <Link
+              to="/threads/$threadId"
+              params={{ threadId: quote.threadId }}
+              draggable={false}
+              aria-label={`Quote: ${quoteExcerpt(quote.text)}`}
+              className="block rounded-md bg-background/70 px-2.5 py-1.5 whitespace-normal text-muted-foreground wrap-anywhere outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              onClick={(event) => {
+                if (here) event.preventDefault()
+                seek(Sought.Quote({ quote }))
+              }}
+            />
+          }
+        >
+          <CardPassage quote={quote} />
+        </HoverCardTrigger>
+        <HoverCardContent side="top" className="max-h-72 overflow-y-auto">
+          <QuotedText text={quote.text} />
+        </HoverCardContent>
+      </HoverCard>
+      {quote.comment !== "" && <p className="mt-1.5">{quote.comment}</p>}
+    </div>
   )
 }
 

@@ -167,6 +167,25 @@ it("copies chips as readable text, and pastes them into another Thread's message
   await waitFor(() => expect(sent).toEqual([{ threadId: otherThread.id, message }]))
 })
 
+it("shows a sent quote within the text around it, with its comment and the message on their own lines", async () => {
+  const link = mentionLink({
+    ...cited("Why 2 s?"),
+    before: "Requests can fail. ",
+    after: ` Then ${"they stop ".repeat(6)}`,
+  })
+
+  mount({ seed: seedTranscript(thread.id, turn(`Look: ${link} Please check.`, "Got it.")) })
+
+  const quote = await screen.findByRole("link", { name: "Quote: Retries wait 2 s." })
+  expect(quote.textContent).toBe(
+    "Requests can fail. Retries wait 2 s. Then they stop they stop they s…",
+  )
+  expect(within(quote).getByText("Retries wait 2 s.").tagName).toBe("MARK")
+
+  const message = quote.closest("[data-slot=bubble-content]")
+  expect(message?.textContent).toBe(`Look:${quote.textContent}Why 2 s?Please check.`)
+})
+
 it("says so when a quote's source is no longer in the Thread, and still shows the quote", async () => {
   const link = mentionLink({ ...cited(""), rowTurnId: "gone" })
 
