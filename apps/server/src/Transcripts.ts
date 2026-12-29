@@ -1588,10 +1588,12 @@ export class Transcripts extends Context.Service<
             : stored("read what a Turn carries out")(
                 sql`
                   SELECT t.context FROM thread_turn t
-                  JOIN thread_turn running ON running.thread_id = t.thread_id
-                  WHERE running.id = ${turnId} AND running.thread_id = ${threadId}
-                    AND running.ended IS NULL
-                    AND t.unprompted = 0 AND t.rowid <= running.rowid
+                  WHERE t.thread_id = ${threadId} AND t.unprompted = 0
+                    AND ${neverReachedAgent} IS NOT TRUE
+                    AND EXISTS (
+                      SELECT 1 FROM thread_turn
+                      WHERE id = ${turnId} AND thread_id = ${threadId} AND ended IS NULL
+                    )
                   ORDER BY t.rowid DESC LIMIT 1
                 `.pipe(
                   Effect.flatMap(decodeContexts),
