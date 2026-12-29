@@ -134,15 +134,6 @@ export const PlanQuestion = Schema.Struct({
 
 export type PlanQuestion = typeof PlanQuestion.Type
 
-export const PlanDetail = Schema.Struct({
-  title: OneLine.annotate({
-    description: 'What the section holds, such as "What the Thread will do".',
-  }),
-  markdown: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4_000)),
-})
-
-export type PlanDetail = typeof PlanDetail.Type
-
 const consistentQuestions = Schema.makeFilter(
   ({ questions }: { readonly questions: ReadonlyArray<PlanQuestion> }) => {
     if (!allDiffer(questions.map(({ ask }) => ask))) return "Ask each question once"
@@ -170,10 +161,10 @@ export const IssuePlan = Schema.Struct({
       description:
         "What the user must decide, the most important first. The user answers them all together.",
     }),
-  details: Schema.optionalKey(
-    Schema.Array(PlanDetail).check(Schema.isMaxLength(4)).annotate({
+  ownChoices: Schema.optionalKey(
+    Schema.Array(OneLine).check(Schema.isMinLength(1), Schema.isMaxLength(6)).annotate({
       description:
-        "Folded sections for what the user may want to open: the steps, the files it touches, what you settled yourself. Never fold something the user must decide.",
+        'Choices you made yourself that the user might reasonably overrule, one sentence each, such as "Retries keep the order the webhooks arrived in." Glass folds them under the questions. Leave out steps, files and anything with one sensible answer, and leave out ownChoices when nothing remains. Ask what the user must decide as a question instead.',
     }),
   ),
 }).check(consistentQuestions)
@@ -194,7 +185,7 @@ export const IssueNeedsYou = Schema.TaggedStruct("NeedsYou", {
   plan: Schema.optionalKey(
     IssuePlan.annotate({
       description:
-        "When the user must choose how work goes before it starts: the plan you recommend, the questions it leaves to them and what to read. Leave out choices when you give a plan.",
+        "When the user must choose how work goes before it starts: the plan you recommend and the questions it leaves to them. Leave out choices when you give a plan.",
     }),
   ),
 })
