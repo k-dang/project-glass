@@ -13,7 +13,7 @@ import {
   TurnDone,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Effect, Schema, SubscriptionRef } from "effect"
+import { DateTime, Effect, Schema, Struct, SubscriptionRef } from "effect"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { seedIssues, seedThreads, seedTranscript } from "../../test/testBackend"
 import { needsYouIssue, threadFields, turnEvents } from "../../test/thread"
@@ -80,32 +80,38 @@ const issue = (standing: IssueStanding) =>
     changedAt: threadFields.createdAt,
   })
 
-const standCall = ToolCallPart.make({
-  toolCallId: "stand",
-  name: "say_where_issue_stands",
-  inputSummary: "",
-  input: "{}",
-  output: Schema.encodeSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))({
-    issue: issue(asked),
-  }),
-  status: "done",
-  parentToolCallId: null,
-})
+const standCallFor = (standing: IssueStanding) =>
+  ToolCallPart.make({
+    toolCallId: "stand",
+    name: "say_where_issue_stands",
+    inputSummary: "",
+    input: "{}",
+    output: Schema.encodeSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))({
+      issue: issue(standing),
+    }),
+    status: "done",
+    parentToolCallId: null,
+  })
 
-const transcript = turnEvents({
-  id: "turn-1",
-  message: "Make failed webhooks retry.",
-  context: null,
-  sentAt: threadFields.createdAt,
-  ended: { at: DateTime.add(threadFields.createdAt, { minutes: 1 }), ending: TurnDone.make({}) },
-  parts: [standCall, TextPart.make({ text: "Here's the plan." })],
-})
+const standCall = standCallFor(asked)
 
-const answering = (messages: string[]) => ({
+const transcriptOf = (call: typeof standCall) =>
+  turnEvents({
+    id: "turn-1",
+    message: "Make failed webhooks retry.",
+    context: null,
+    sentAt: threadFields.createdAt,
+    ended: { at: DateTime.add(threadFields.createdAt, { minutes: 1 }), ending: TurnDone.make({}) },
+    parts: [call, TextPart.make({ text: "Here's the plan." })],
+  })
+
+const transcript = transcriptOf(standCall)
+
+const answering = (messages: string[], standing: IssueStanding = asked) => ({
   seed: Effect.all([
     seedThreads([lead]),
-    seedIssues([issue(asked)]),
-    seedTranscript(lead.id, transcript),
+    seedIssues([issue(standing)]),
+    seedTranscript(lead.id, transcriptOf(standCallFor(standing))),
   ]),
   handlers: {
     AnswerIssue: ({ leadId, message }: { leadId: string; message: string }) =>
@@ -154,6 +160,20 @@ it("answers a plan's questions together, with the user's words and the default t
     ]),
   )
   await waitFor(() => expect(card.queryByRole("radio", { checked: true })).toBeNull())
+})
+
+it("shows no fold on a plan without the Lead's own choices, which the user can still answer", async () => {
+  const messages: string[] = []
+  const standing = IssueNeedsYou.make({ ...asked, plan: Struct.omit(plan, ["ownChoices"]) })
+  const { user } = mount(answering(messages, standing), `/threads/${lead.id}`)
+
+  const card = within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
+  const send = await card.findByRole("button", { name: "Send answers" })
+  expect(card.queryByRole("button", { name: "What I'd settle myself" })).toBeNull()
+
+  await user.click(card.getByText("Retry inline"))
+  await user.click(send)
+  await waitFor(() => expect(messages).toHaveLength(1))
 })
 
 it("keeps the Lead's own choices open when the plan becomes answerable", async () => {
