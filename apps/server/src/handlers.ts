@@ -20,6 +20,8 @@ import { Highlights } from "./Highlights"
 import { Threads } from "./Threads"
 import { Issues } from "./Issues"
 import { GitHubClient } from "./github/GitHubClient"
+import type { MergedPullRequest } from "./github/merging"
+import { GitHubSource } from "./GitHubSource"
 import { GlobalChat } from "./GlobalChat"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { FollowedRepositories } from "./FollowedRepositories"
@@ -36,7 +38,7 @@ import { PullRequestLists } from "./PullRequestLists"
 import { PullRequestStatuses } from "./pullRequestStatus"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { Queue } from "./Queue"
-import { reportRendererEvents } from "./diagnosticLog"
+import { reportRendererEvents, warn } from "./diagnosticLog"
 import { engineSettingsOf, SettingsStore, withEngineSettings } from "./SettingsStore"
 import { chooseWorktreesFolder } from "./worktreesFolder"
 import { Sandboxes } from "./Sandboxes"
@@ -127,6 +129,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const storage = yield* Storage
     const inbox = yield* Inbox
     const needsYou = yield* NeedsYou
+    const gitHubSource = yield* GitHubSource
     const threadPullRequests = yield* ThreadPullRequests
     const reports = yield* Reports
     const highlights = yield* Highlights
@@ -140,6 +143,13 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const oauth = yield* McpOAuth
     const mcpCredentials = yield* McpCredentials
     const backend = yield* CliAccess
+
+    // WARNING: Settling before recording lets a running refresh end the Subscription untold.
+    const recordMerged = (merged: MergedPullRequest) =>
+      gitHubSource.recordMerged(merged).pipe(
+        Effect.andThen(threadPullRequests.recordMerged(merged)),
+        Effect.catch((error) => warn("Couldn't record a merge", error)),
+      )
 
     return GlassRpcs.of({
       GetBackendId: () => Effect.succeed(backend.id),
@@ -203,6 +213,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       MergePullRequest: ({ pullRequestId, revision, action }) =>
         github.mergePullRequest(pullRequestId, revision, action).pipe(
           Effect.tap(() => status.merged(pullRequestId)),
+          Effect.flatMap((merged) => (merged === null ? Effect.void : recordMerged(merged))),
           Effect.ensuring(lists.refreshSoon),
         ),
       UpdatePullRequestDescription: ({ pullRequestId, previous, description }) =>

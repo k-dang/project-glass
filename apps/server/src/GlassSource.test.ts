@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import {
   localPlace,
+  Merge,
   type NeedsYouItems,
   IssueDone,
   IssueInProgress,
@@ -40,6 +41,7 @@ import {
 } from "../test/threadsFixture"
 import { eventually } from "../test/eventually"
 import { eventsTool, fail, failed, subscribe } from "../test/pullRequestUpdates"
+import type { FakePullRequest } from "../test/fakePullRequest"
 import { commitIn } from "../test/syntheticCheckout"
 import { issuePullRequestFor, openPullRequest } from "../test/threadWithPullRequest"
 import { threadItem } from "../test/needsYouWhen"
@@ -459,47 +461,70 @@ const markedReady = Effect.fnUntraced(function* (mergeFinishesIssue: boolean) {
   return { f, lead, fromLead, thread, pullRequest, ready, standingWhere }
 })
 
-it.live("finishes an Issue when the PR its Lead checked merges, without waking the Lead", () =>
-  Effect.gen(function* () {
-    const { f, lead, fromLead, thread, pullRequest, standingWhere } = yield* markedReady(true)
+const mergeOnGitHub = (_client: Fixture["client"], pullRequest: FakePullRequest) =>
+  Effect.sync(() => pullRequest.edit({ state: "MERGED" }))
 
-    pullRequest.edit({ state: "MERGED" })
-    yield* f.client.ListPullRequests()
+const mergeFromGlass = Effect.fnUntraced(function* (
+  client: Fixture["client"],
+  pr: FakePullRequest,
+) {
+  const { pullRequest, revision } = yield* client.LoadPullRequest({
+    pullRequest: new PullRequestRef(pr),
+  })
 
-    assert.deepStrictEqual(
-      yield* standingWhere(Predicate.not(Predicate.isTagged("InProgress"))),
-      IssueDone.make({}),
-    )
+  yield* client.MergePullRequest({
+    pullRequestId: pullRequest.id,
+    revision,
+    action: Merge.make({ method: "merge" }),
+  })
+})
 
-    const { events } = yield* eventsTool(f)
+it.live.each([
+  ["on GitHub", mergeOnGitHub],
+  ["from Glass", mergeFromGlass],
+] as const)(
+  "finishes an Issue once when its checked PR merges %s, without waking its Lead",
+  ([, merge]) =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, thread, pullRequest, standingWhere } = yield* markedReady(true)
 
-    const merged = yield* eventually(
-      events().pipe(
-        Effect.map((found) =>
-          found.flatMap((event) =>
-            Predicate.isTagged(event, "ThreadPullRequestMerged")
-              ? [[event.threadId, event.doneIssueOf]]
-              : [],
+      yield* merge(f.client, pullRequest)
+      yield* f.client.ListPullRequests()
+
+      assert.deepStrictEqual(
+        yield* standingWhere(Predicate.not(Predicate.isTagged("InProgress"))),
+        IssueDone.make({}),
+      )
+
+      const { events } = yield* eventsTool(f)
+
+      const merged = yield* eventually(
+        events().pipe(
+          Effect.map((found) =>
+            found.flatMap((event) =>
+              Predicate.isTagged(event, "ThreadPullRequestMerged")
+                ? [[event.threadId, event.doneIssueOf]]
+                : [],
+            ),
+          ),
+          Effect.filterOrFail(
+            (found) => found.length > 0,
+            () => "Glass hasn't recorded the merge yet",
           ),
         ),
-        Effect.filterOrFail(
-          (found) => found.length > 0,
-          () => "Glass hasn't recorded the merge yet",
-        ),
-      ),
-    )
+      )
 
-    assert.deepStrictEqual(merged, [[thread.id, lead.id]])
+      assert.deepStrictEqual(merged, [[thread.id, lead.id]])
 
-    const listing = glassCall("list_started_work", {})
-    assert.include((yield* fromLead(listing)).text, '"state":"Merged"')
+      const listing = glassCall("list_started_work", {})
+      assert.include((yield* fromLead(listing)).text, '"state":"Merged"')
 
-    const turns = yield* f.transcript(lead.id, lastSettled(listing))
-    assert.notInclude(
-      threadEventsTold(turns).map(([, kind]) => kind),
-      "ThreadPullRequestMerged",
-    )
-  }),
+      const turns = yield* f.transcript(lead.id, lastSettled(listing))
+      assert.notInclude(
+        threadEventsTold(turns).map(([, kind]) => kind),
+        "ThreadPullRequestMerged",
+      )
+    }),
 )
 
 it.live("doesn't list a PR as merged when its Issue can't be saved as Done", () =>

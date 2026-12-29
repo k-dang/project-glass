@@ -66,6 +66,7 @@ it.live(
                 }),
               ),
             ofThread: () => Effect.succeed([]),
+            recordMerged: () => Effect.void,
           }),
         ),
       )

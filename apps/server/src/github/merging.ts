@@ -6,6 +6,8 @@ import {
   MergeMethod,
   type MergeUnderWay,
   MergeWhenReady,
+  PullRequestMerged,
+  PullRequestRef,
 } from "@glass/contracts"
 import { Match, Schema } from "effect"
 import type { GitHubPullRequestState } from "./repositoryPullRequests"
@@ -134,7 +136,9 @@ export const toMerging = (pr: GitHubMerging): Merging => {
 }
 
 const MERGE_MUTATION = `mutation MergePullRequest($pullRequestId: ID!, $expectedHeadOid: GitObjectID!, $mergeMethod: PullRequestMergeMethod!) {
-  mergePullRequest(input: { pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid, mergeMethod: $mergeMethod }) { clientMutationId }
+  mergePullRequest(input: { pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid, mergeMethod: $mergeMethod }) {
+    pullRequest { number mergedAt headRefOid repository { name owner { login } } }
+  }
 }`
 
 const AUTO_MERGE_MUTATION = `mutation EnablePullRequestAutoMerge($pullRequestId: ID!, $expectedHeadOid: GitObjectID!, $mergeMethod: PullRequestMergeMethod) {
@@ -144,6 +148,44 @@ const AUTO_MERGE_MUTATION = `mutation EnablePullRequestAutoMerge($pullRequestId:
 const ENQUEUE_MUTATION = `mutation EnqueuePullRequest($pullRequestId: ID!, $expectedHeadOid: GitObjectID!) {
   enqueuePullRequest(input: { pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid }) { clientMutationId }
 }`
+
+const MergedNode = Schema.Struct({
+  number: Schema.Int,
+  mergedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  headRefOid: Schema.String,
+  repository: Schema.Struct({
+    name: Schema.String,
+    owner: Schema.Struct({ login: Schema.String }),
+  }),
+})
+
+export const MergeAnswer = Schema.Struct({
+  mergePullRequest: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ pullRequest: Schema.NullOr(MergedNode) })),
+  ),
+})
+
+export interface MergedPullRequest {
+  readonly ref: PullRequestRef
+  readonly state: typeof PullRequestMerged.Type
+}
+
+export const mergedIn = ({
+  mergePullRequest,
+}: typeof MergeAnswer.Type): MergedPullRequest | null => {
+  const pr = mergePullRequest?.pullRequest
+
+  if (pr == null || pr.mergedAt === null) return null
+
+  return {
+    ref: new PullRequestRef({
+      owner: pr.repository.owner.login,
+      repo: pr.repository.name,
+      number: pr.number,
+    }),
+    state: PullRequestMerged.make({ mergedAt: pr.mergedAt, head: pr.headRefOid }),
+  }
+}
 
 export const mergeOperation = (pullRequestId: string, head: string, action: MergeAction) => {
   const target = { pullRequestId, expectedHeadOid: head }
