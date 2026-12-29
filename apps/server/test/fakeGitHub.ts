@@ -26,7 +26,7 @@ import {
   PAGE_SIZE,
   reviewRequestNodes,
 } from "./fakeNodes.ts"
-import { answerListing, ListingRequest } from "./fakePullRequestListing.ts"
+import { answerListing, ListingRequest, text } from "./fakePullRequestListing.ts"
 import { startFakeGitRemote, type TrafficMeter, trafficMeter } from "./fakeGitRemote.ts"
 import { gitBasicAuthorization } from "../src/gitEnv.ts"
 import { blobSha, fakeRepositories } from "./fakeRepositories.ts"
@@ -311,10 +311,14 @@ const reactionGroups = (pr: FakePullRequest | undefined, subjectId: string) =>
     viewerHasReacted: logins.has(VIEWER.login),
   }))
 
+export const commentUrl = (id: string) => `https://github.com/comments/${id}`
+
 const commentNode = (comment: FakeComment, pr?: FakePullRequest) => ({
   id: comment.id,
   author: author(comment.author),
+  body: text(comment.bodyHtml),
   bodyHTML: comment.bodyHtml,
+  url: commentUrl(comment.id),
   createdAt: comment.createdAt,
   reactionGroups: reactionGroups(pr, comment.id),
 })
@@ -328,8 +332,9 @@ const reviewThreads = (pr: FakePullRequest) => [
       reviewThread.comments.map((comment) => ({
         id: comment.id,
         author: author(comment.author),
-        body: comment.bodyHtml,
+        body: text(comment.bodyHtml),
         bodyHTML: comment.bodyHtml,
+        url: commentUrl(comment.id),
         createdAt: comment.createdAt,
         state: comment.pending ? "PENDING" : "SUBMITTED",
         diffHunk: reviewThread.diffHunk,
@@ -344,6 +349,7 @@ const reviewThreads = (pr: FakePullRequest) => [
         author: author(VIEWER.login),
         body: draft.body,
         bodyHTML: `<p>${draft.body}</p>`,
+        url: commentUrl(draft.id),
         createdAt: DRAFT_CREATED_AT,
         state: "PENDING",
         diffHunk: draft.diffHunk,
@@ -387,7 +393,9 @@ const connections = {
       id: review.id,
       author: author(review.author),
       state: review.state,
+      body: text(review.bodyHtml),
       bodyHTML: review.bodyHtml,
+      url: commentUrl(review.id),
       submittedAt: review.submittedAt,
     })),
     ...(pr.pendingReview === undefined
@@ -397,7 +405,9 @@ const connections = {
             id: pr.pendingReview.id,
             author: author(VIEWER.login),
             state: "PENDING",
+            body: "",
             bodyHTML: "",
+            url: commentUrl(pr.pendingReview.id),
             submittedAt: null,
           },
         ]),

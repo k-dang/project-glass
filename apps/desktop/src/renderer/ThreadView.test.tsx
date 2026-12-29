@@ -3,6 +3,7 @@ import { RegistryContext } from "@effect/atom-react"
 import { createAgent } from "@ui-sdk/react/agent"
 import {
   type BackgroundTask,
+  mentionsIn,
   Thread,
   NeedsYouThread,
   AnswerQuestion,
@@ -1265,6 +1266,80 @@ it("opens a PR the agent links to in a pane beside the chat, with its comments, 
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/hello-world/42"))
 })
 
+it("attaches a PR comment or review to the message, keeping what is written there, and sends nothing", async () => {
+  const sent: Array<string> = []
+
+  const { user } = mount({
+    seed: Effect.andThen(
+      Effect.map(seedGreeting(), (greeting) => {
+        greeting.addComment({
+          author: "hubot",
+          bodyHtml: "<p>Ship it after the rename.</p>",
+        })
+
+        greeting.addReview({
+          author: "monalisa",
+          state: "CHANGES_REQUESTED",
+          bodyHtml: "<p>Greet by name.</p>",
+        })
+
+        greeting.addReview({ author: "alice", state: "APPROVED", bodyHtml: "<p>Nice.</p>" })
+        greeting.addReview({ author: "bob", state: "APPROVED" })
+      }),
+      filedPullRequest,
+    ),
+    handlers: { SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)) },
+  })
+
+  const box = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(box, "Before you merge")
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = await screen.findByRole("tabpanel", { name: /^#\d+$/ })
+  await within(pane).findByText("Ship it after the rename.")
+
+  const named = (name: RegExp) =>
+    within(pane)
+      .getAllByRole("button", { name })
+      .map((button) => button.getAttribute("aria-label"))
+
+  expect(named(/^Add to chat/)).toEqual([
+    "Add to chat: hubot's comment",
+    "Add to chat: monalisa's review",
+    "Add to chat: alice's review",
+  ])
+
+  expect(named(/^Fix/)).toEqual(["Fix: monalisa's review"])
+
+  await user.click(within(pane).getByRole("button", { name: "Add to chat: hubot's comment" }))
+  const chip = "Comment by hubot: Ship it after the rename."
+  await within(box).findByRole("button", { name: chip })
+  await waitFor(() => expect(document.activeElement).toBe(box))
+
+  await user.click(within(pane).getByRole("button", { name: "Fix: monalisa's review" }))
+  await within(box).findByRole("button", { name: "Comment by monalisa: Greet by name." })
+
+  await user.click(within(box).getByRole("button", { name: chip }))
+  await user.click(await screen.findByRole("button", { name: "Remove" }))
+  await waitFor(() => expect(within(box).queryByRole("button", { name: chip })).toBeNull())
+  expect(sent).toEqual([])
+
+  await waitFor(() => expect(document.activeElement).toBe(box))
+  await user.keyboard("{Enter}")
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatch(/^Before you merge\s+Check \[Comment\]\S+ against the code\./)
+
+  expect(mentionsIn(sent[0]!)).toMatchObject([
+    {
+      kind: "comment",
+      quoted: {
+        pullRequest: pullRequestRef,
+        place: null,
+        comments: [{ author: "monalisa", text: "Greet by name." }],
+      },
+    },
+  ])
+})
+
 const comment = (words: string) => [{ author: "hubot", bodyHtml: `<p>${words}</p>` }]
 
 it("lists line, outdated and resolved Review threads among a PR's comments, and resolves one", async () => {
@@ -1326,6 +1401,91 @@ const seedQuestion = Effect.andThen(
 )
 
 const replyBox = { name: "Reply to Review thread on greet.ts line +2" }
+
+it("attaches a whole Review thread to the message, with the Reply just published, and offers no Fix once resolved", async () => {
+  const { user } = mount({
+    seed: Effect.andThen(
+      Effect.map(seedGreeting(), (greeting) => {
+        greeting.addReviewThread({ path: "greet.ts", line: 2, comments: comment("Why there?") })
+
+        const outdated = greeting.addReviewThread({
+          path: "greet.ts",
+          line: 3,
+          comments: comment("Too long"),
+        })
+
+        greeting.push({ outdatedReviewThreads: [outdated.id] })
+        greeting.addReviewThread({ path: "greet.ts", comments: comment("Split it") })
+        greeting.addReviewThread({ path: "greet.ts", line: 1, comments: comment(" ") })
+      }),
+      filedPullRequest,
+    ),
+  })
+
+  const box = await screen.findByRole("textbox", { name: "Message" })
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  await user.type(await screen.findByRole("textbox", replyBox), "On purpose")
+  await user.click(
+    within(screen.getByRole("textbox", replyBox).closest("form")!).getByRole("button", {
+      name: "Reply",
+    }),
+  )
+  await screen.findByText("Published")
+
+  expect(
+    screen
+      .getAllByRole("button", { name: /^Add to chat/ })
+      .map((button) => button.getAttribute("aria-label")),
+  ).toEqual([
+    "Add to chat: Review thread on greet.ts line +2",
+    "Add to chat: Review thread on greet.ts line 3",
+    "Add to chat: Review thread on greet.ts (whole file)",
+  ])
+
+  const add = async (name: string, text: string) => {
+    await user.click(screen.getByRole("button", { name }))
+    await within(box).findByRole("button", { name: `Comment by hubot: ${text}` })
+  }
+
+  await add("Fix: Review thread on greet.ts line +2", "Why there?")
+  await add("Add to chat: Review thread on greet.ts line 3", "Too long")
+  await add("Add to chat: Review thread on greet.ts (whole file)", "Split it")
+
+  await user.click(
+    screen.getByRole("button", { name: "Resolve Review thread on greet.ts line +2" }),
+  )
+  await screen.findByRole("button", { name: "Unresolve Review thread on greet.ts line +2" })
+  expect(
+    screen.queryByRole("button", { name: "Fix: Review thread on greet.ts line +2" }),
+  ).toBeNull()
+  await user.click(
+    screen.getByRole("button", { name: "Add to chat: Review thread on greet.ts line +2" }),
+  )
+
+  await user.click(box)
+  await user.keyboard("{Control>}a{/Control}")
+  const clipboardData = new DataTransfer()
+  fireEvent.copy(box, { clipboardData })
+
+  const quoted = Array.from(
+    clipboardData.getData("text/html").matchAll(/data-message-link="([^"]+)"/g),
+    ([, link]) => mentionsIn(link!)[0],
+  )
+
+  const reply = [
+    { author: "hubot", text: "Why there?" },
+    { author: VIEWER.login, text: "On purpose" },
+  ]
+
+  const onLine = { place: { path: "greet.ts", line: 2, lineIn: "new" }, comments: reply }
+
+  expect(quoted).toMatchObject([
+    { quoted: onLine },
+    { quoted: { place: { path: "greet.ts", line: 3, lineIn: "outdated" } } },
+    { quoted: { place: { path: "greet.ts", line: null } } },
+    { quoted: onLine },
+  ])
+})
 
 it("keeps a half-written Reply when the PR pane reloads, now or long after it was closed", async () => {
   const loads: Array<HeldCall<"LoadPullRequest">> = []

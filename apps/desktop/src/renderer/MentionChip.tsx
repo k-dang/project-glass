@@ -13,6 +13,12 @@ export const quoteExcerpt = (text: string) =>
 export const mentionLabel = (mentioned: Mentioned) => {
   if (mentioned.kind === "quote") return quoteExcerpt(mentioned.comment || mentioned.text)
 
+  if (mentioned.kind === "comment") {
+    const [{ author, text }] = mentioned.quoted.comments
+
+    return `${author}: ${quoteExcerpt(text)}`
+  }
+
   if (mentioned.kind === "model") return mentioned.name
 
   return mentioned.kind === "toDo" ? mentioned.title : fileName(mentioned.path)

@@ -26,7 +26,9 @@ const published = new PublishedComment({
   id: "reply",
   author: "octocat",
   avatarUrl: null,
+  body: "To greet them.",
   bodyHtml: "<p>To greet them.</p>",
+  url: "https://github.com/comments/1",
   createdAt: DateTime.makeUnsafe("2026-10-01T00:00:00Z"),
   reactions: [],
 })

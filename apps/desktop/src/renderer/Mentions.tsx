@@ -7,7 +7,8 @@ import {
   type Mention,
   type Mentioned,
   mentionLink,
-  quoteInWords,
+  isQuoted,
+  quotedInWords,
   replaceMentions,
   type ThreadPlace,
 } from "@glass/contracts"
@@ -15,6 +16,7 @@ import { Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { cn } from "cn"
 import { Fragment, useContext, useState } from "react"
+import { CommentChip } from "./CommentChip"
 import { CHIP, insertChip } from "./composerDocument"
 import { type PickerSource } from "./composerPicker"
 import { folderOf } from "./fileName"
@@ -33,7 +35,7 @@ export const readableText = (message: string) => replaceMentions(message, mentio
 
 export const copiedText = (message: string) =>
   replaceMentions(message, (mentioned) => {
-    if (mentioned.kind === "quote") return quoteInWords(mentioned)
+    if (isQuoted(mentioned)) return quotedInWords(mentioned)
 
     return mentioned.kind === "file" ? mentioned.path : mentionLabel(mentioned)
   })
@@ -48,6 +50,8 @@ export function MessageText(props: { text: string }) {
 
   return pieces.map((piece, index) => {
     if (piece.kind === "quote") return <QuoteCard key={index} quote={piece} />
+
+    if (piece.kind === "comment") return <CommentChip key={index} quoted={piece.quoted} />
 
     if (piece.kind !== "text") return <MentionChip key={index} mentioned={piece} />
 

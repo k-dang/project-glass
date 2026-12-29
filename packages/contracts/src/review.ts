@@ -15,7 +15,9 @@ export class Review extends Schema.TaggedClass<Review>()("Review", {
   author: Schema.String,
   avatarUrl: Schema.NullOr(Schema.String),
   state: ReviewState,
+  body: Schema.String,
   bodyHtml: Schema.String,
+  url: Schema.String,
   submittedAt: Schema.DateTimeUtcFromString,
 }) {}
 

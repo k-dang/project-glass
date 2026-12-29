@@ -21,7 +21,7 @@ const states: Record<
   dismissed: { verb: "had a review dismissed", icon: Undo2, className: "text-muted-foreground" },
 }
 
-function ReviewEntry(props: { review: Review }) {
+function ReviewEntry(props: { review: Review; aside: ReactNode }) {
   const { author, avatarUrl, state, bodyHtml, submittedAt } = props.review
   const { verb, icon: Icon, className } = states[state]
 
@@ -29,13 +29,14 @@ function ReviewEntry(props: { review: Review }) {
     <li className="overflow-hidden rounded-lg border">
       <header className="flex items-center gap-3 px-4 py-3 text-sm">
         <AuthorAvatar author={author} avatarUrl={avatarUrl} />
-        <div className="flex items-center gap-2 in-data-pr-pane:flex-wrap in-data-pr-pane:gap-y-0">
+        <div className="flex items-center gap-2 in-data-pr-pane:flex-1 in-data-pr-pane:flex-wrap in-data-pr-pane:gap-y-0">
           <span className="font-medium">{author}</span>
           <span className="flex items-center gap-1">
             <Icon className={cn("size-4 shrink-0", className)} aria-hidden />
             {verb}
           </span>
           <Time time={submittedAt} />
+          {props.aside}
         </div>
       </header>
       {bodyHtml !== "" && <GitHubHtml html={bodyHtml} className="border-t px-4 py-3 text-sm" />}
@@ -43,14 +44,18 @@ function ReviewEntry(props: { review: Review }) {
   )
 }
 
-export function TimelineEntry(props: { item: TimelineItem; reactions: Reactions }) {
-  const { item } = props
+export function TimelineEntry(props: {
+  item: TimelineItem
+  reactions: Reactions
+  aside?: ReactNode
+}) {
+  const { item, aside } = props
 
   return Predicate.isTagged(item, "Review") ? (
-    <ReviewEntry review={item} />
+    <ReviewEntry review={item} aside={aside} />
   ) : (
     <li className="rounded-lg border px-4 py-3">
-      <Comment comment={item} reactions={props.reactions} />
+      <Comment comment={item} reactions={props.reactions} aside={aside} />
     </li>
   )
 }

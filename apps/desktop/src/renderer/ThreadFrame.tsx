@@ -364,7 +364,7 @@ function ThreadDetails(props: Details) {
   return (
     <>
       <DetailsSection>
-        <TooltipHint content={placeName} side="left">
+        <TooltipHint type="label" content={placeName} side="left">
           <div className={cn(fact, "text-muted-foreground")}>
             <PlaceIcon aria-hidden />
             <span className="sr-only">{placeName}</span>

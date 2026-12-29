@@ -1,5 +1,6 @@
 import { RegistryContext, useAtomSet, useAtomSubscribe, useAtomValue } from "@effect/atom-react"
 import {
+  isGone,
   mentionLink,
   type PullRequestRef,
   type Quote,
@@ -428,7 +429,12 @@ const OpenThread = memo(function OpenThread(props: {
           label: `#${tab.pullRequest.number}`,
           hint: referenceText(tab.pullRequest),
           icon: GitPullRequest,
-          content: <PullRequestPane pullRequest={tab.pullRequest} />,
+          content: (
+            <PullRequestPane
+              pullRequest={tab.pullRequest}
+              canWrite={!isGone(thread.sandbox?.reach)}
+            />
+          ),
         }),
         sideChat: (tab) => {
           const sideChat = sideChats.find((listed) => listed.thread.id === tab.threadId)?.thread

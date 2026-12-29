@@ -1,5 +1,6 @@
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { AgentHarness } from "./harness"
+import { PullRequestRef, referenceText } from "./pullRequest"
 import type { ToDo } from "./toDo"
 
 export interface Quote {
@@ -11,6 +12,24 @@ export interface Quote {
   readonly comment: string
 }
 
+export const QuotedComment = Schema.Struct({
+  pullRequest: PullRequestRef,
+  url: Schema.String.check(Schema.isPattern(/^https:\/\//)),
+  place: Schema.NullOr(
+    Schema.Union([
+      Schema.Struct({
+        path: Schema.String,
+        line: Schema.Int,
+        lineIn: Schema.Literals(["new", "old", "outdated"]),
+      }),
+      Schema.Struct({ path: Schema.String, line: Schema.Null }),
+    ]),
+  ),
+  comments: Schema.NonEmptyArray(Schema.Struct({ author: Schema.String, text: Schema.String })),
+})
+
+export type QuotedComment = typeof QuotedComment.Type
+
 export type Mention =
   | ({ readonly kind: "toDo" } & Pick<ToDo, "id" | "title">)
   | { readonly kind: "file"; readonly path: string }
@@ -21,9 +40,13 @@ export type Mention =
       readonly name: string
     }
 
-export type Mentioned = Mention | ({ readonly kind: "quote" } & Quote)
+export type Quoted =
+  | ({ readonly kind: "quote" } & Quote)
+  | { readonly kind: "comment"; readonly quoted: QuotedComment }
 
-const MENTION_START = String.raw`\]\(glass:\/\/(to-do|file|quote|model)\/`
+export type Mentioned = Mention | Quoted
+
+const MENTION_START = String.raw`\]\(glass:\/\/(to-do|file|quote|comment|model)\/`
 
 const MENTION = new RegExp(String.raw`\[([^[\]\n]+)${MENTION_START}([^\s()]+)\)`, "g")
 
@@ -47,6 +70,15 @@ const modelMention = ({ harness, id, name }: Extract<Mention, { kind: "model" }>
 const quoteMention = ({ threadId, rowTurnId, before, text, after, comment }: Quote) =>
   `[Quote](glass://quote/${[threadId, rowTurnId, before, text, after, comment].map(encodedSegment).join("/")})`
 
+const QuotedCommentJson = Schema.fromJsonString(QuotedComment)
+
+const encodeComment = Schema.encodeSync(QuotedCommentJson)
+
+const decodeComment = Schema.decodeUnknownOption(QuotedCommentJson)
+
+const commentMention = (quoted: QuotedComment) =>
+  `[Comment](glass://comment/${encodedSegment(encodeComment(quoted))})`
+
 const decoded = (ref: string) => {
   try {
     return decodeURIComponent(ref)
@@ -68,6 +100,12 @@ const quoteOf = (ref: string): Mentioned | undefined => {
     : { kind: "quote", threadId, rowTurnId, before, text, after, comment }
 }
 
+const commentOf = (ref: string): Mentioned | undefined => {
+  const quoted = Option.getOrUndefined(decodeComment(decoded(ref)))
+
+  return quoted === undefined ? undefined : { kind: "comment", quoted }
+}
+
 const isHarness = Schema.is(AgentHarness)
 
 const modelOf = (name: string, ref: string): Mentioned | undefined => {
@@ -84,6 +122,8 @@ const parsed = (kind: string, label: string, ref: string): Mentioned | undefined
   }
 
   if (kind === "quote") return quoteOf(ref)
+
+  if (kind === "comment") return commentOf(ref)
 
   if (kind === "model") return modelOf(label, ref)
 
@@ -120,6 +160,8 @@ export const mapMentions = <A>(
 export const mentionLink = (mentioned: Mentioned) => {
   if (mentioned.kind === "quote") return quoteMention(mentioned)
 
+  if (mentioned.kind === "comment") return commentMention(mentioned.quoted)
+
   if (mentioned.kind === "model") return modelMention(mentioned)
 
   return mentioned.kind === "toDo" ? toDoMention(mentioned) : fileMention(mentioned.path)
@@ -137,12 +179,26 @@ export const pointedAt = (mentioned: Mention) => {
     : `the file \`${mentioned.path}\``
 }
 
-export const quoteInWords = ({ text, comment }: Quote) =>
+const quoteInWords = ({ text, comment }: Quote) =>
   comment === "" ? `“${text}”` : `“${text}” (comment: ${comment})`
+
+const lineNotes = { new: "", old: " (old side)", outdated: " (outdated)" }
+
+export const placeInWords = (place: NonNullable<QuotedComment["place"]>) =>
+  place.line === null ? place.path : `${place.path} line ${place.line}${lineNotes[place.lineIn]}`
+
+const commentInWords = ({ pullRequest, url, place, comments }: QuotedComment) =>
+  `${comments.map(({ author, text }) => `“${text}” (${author})`).join(" ")} (from ${referenceText(pullRequest)}, ${place === null ? "" : `${placeInWords(place)}, `}${url})`
+
+export const quotedInWords = (mentioned: Quoted) =>
+  mentioned.kind === "quote" ? quoteInWords(mentioned) : commentInWords(mentioned.quoted)
+
+export const isQuoted = (mentioned: Mentioned): mentioned is Quoted =>
+  mentioned.kind === "quote" || mentioned.kind === "comment"
 
 export const plainMessage = (message: string) =>
   replaceMentions(message, (mentioned) =>
-    mentioned.kind === "quote" ? quoteInWords(mentioned) : pointedAt(mentioned),
+    isQuoted(mentioned) ? quotedInWords(mentioned) : pointedAt(mentioned),
   )
 
 export const withoutMentions = (message: string) =>

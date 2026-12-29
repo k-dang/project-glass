@@ -14,10 +14,12 @@ import {
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Schema, SubscriptionRef } from "effect"
-import { expect, it } from "vite-plus/test"
+import { afterEach, expect, it, vi } from "vite-plus/test"
 import { seedIssues, seedThreads, seedTranscript } from "../../test/testBackend"
 import { needsYouIssue, threadFields, turnEvents } from "../../test/thread"
 import { mount } from "../../test/threadApp"
+
+afterEach(() => vi.unstubAllGlobals())
 
 const lead = new Thread({
   ...threadFields,
@@ -187,6 +189,8 @@ it("sends the user from Needs you to the plan's card, the one place to answer it
 })
 
 it("loads earlier Turns until it reaches the plan the user goes to", async () => {
+  vi.stubGlobal("IntersectionObserver", undefined)
+
   const later = Array.from({ length: 25 }, (_, index) => {
     const sentAt = DateTime.add(threadFields.createdAt, { minutes: 2 + index })
 
