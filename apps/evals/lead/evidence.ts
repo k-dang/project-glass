@@ -87,8 +87,8 @@ export const answered = (turns: ReadonlyArray<LeadTurn>) =>
       }
     })
 
-export const asksToPresent = ({ leadTurns }: Evidence) => {
-  const [task] = leadTurns.flatMap((turn) => callsOf(turn, "create_thread"))
+export const asksToPresent = (evidence: Evidence) => {
+  const [task] = called(evidence, "create_thread")
 
   return check(
     "asks-to-present",

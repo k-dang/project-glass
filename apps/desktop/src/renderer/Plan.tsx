@@ -10,8 +10,8 @@ import { Age } from "./age"
 import { artifactViewAtom } from "./artifactView"
 import { answerIssueFn } from "./issueReply"
 import { MermaidDiagram } from "./MermaidDiagram"
-import { planApproval, questionKey, revisedQuestions, unanswered } from "./planAnswer"
-import type { usePlanOf } from "./plannedIssue"
+import { planApproval, questionKey, unanswered } from "./planAnswer"
+import type { PlanOfThread } from "./plannedIssue"
 import { PlanQuestions, progress } from "./PlanQuestions"
 import { problemText, settledProblem } from "./problems"
 import { isBusy, standingsAtom } from "./standing"
@@ -66,9 +66,9 @@ function OwnChoices({ choices }: { choices: ReadonlyArray<string> }) {
   )
 }
 
-export function Plan(props: NonNullable<ReturnType<typeof usePlanOf>>) {
-  const { planned, earlier, asking } = props
-  const { threadId, doc, plan, presentedAt } = planned.presented
+export function Plan(props: PlanOfThread) {
+  const { planned, asking } = props
+  const { threadId, doc, plan, presentedAt, changed } = planned.presented
   const [picked, setPicked] = useAtom(picksAtom(threadId))
   const approving = useAtomValue(approveAtom(threadId))
   const approve = useAtomSet(approveAtom(threadId), { mode: "promiseExit" })
@@ -95,7 +95,7 @@ export function Plan(props: NonNullable<ReturnType<typeof usePlanOf>>) {
         <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
           <div className="flex flex-col gap-1">
             <p className="text-xs text-muted-foreground">
-              {earlier === undefined ? "Presented " : "Revised "}
+              {changed === undefined ? "Presented " : "Revised "}
               <Age at={presentedAt} className="tabular-nums" />
               {` · Saved whole in the Doc ${doc}`}
             </p>
@@ -106,7 +106,7 @@ export function Plan(props: NonNullable<ReturnType<typeof usePlanOf>>) {
           ))}
           <PlanQuestions
             plan={plan}
-            revised={revisedQuestions(plan, earlier?.presented.plan)}
+            changed={changed ?? []}
             picks={picks}
             onPick={
               asking === null || approving.waiting
@@ -121,22 +121,24 @@ export function Plan(props: NonNullable<ReturnType<typeof usePlanOf>>) {
         {asking === null ? (
           <p className="text-xs text-muted-foreground">No longer asking</p>
         ) : (
-          <div className="flex items-center gap-3">
-            <span aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
-              {busy ? "The Thread is still working on it" : progress(plan, picks)}
-            </span>
-            <ConfirmationAction
-              disabled={busy || approving.waiting || unanswered(plan, picks) !== -1}
-              onClick={send}
-            >
-              Approve and build
-            </ConfirmationAction>
-          </div>
-        )}
-        {problem !== null && asking !== null && (
-          <p role="alert" className="text-xs text-destructive">
-            {problemText(problem)}
-          </p>
+          <>
+            <div className="flex items-center gap-3">
+              <span aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
+                {busy ? "The Thread is still working on it" : progress(plan, picks)}
+              </span>
+              <ConfirmationAction
+                disabled={busy || approving.waiting || unanswered(plan, picks) !== -1}
+                onClick={send}
+              >
+                Approve and build
+              </ConfirmationAction>
+            </div>
+            {problem !== null && (
+              <p role="alert" className="text-xs text-destructive">
+                {problemText(problem)}
+              </p>
+            )}
+          </>
         )}
       </footer>
     </article>

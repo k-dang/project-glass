@@ -5,7 +5,7 @@ import {
   IssuePlan,
   IssueTitle,
   LeadSaidStanding,
-  PlanPresented,
+  PlannedIssue,
   PRESENT_PLAN_TOOL,
   referenceText,
   sameReference,
@@ -97,7 +97,7 @@ const PresentPlan = Tool.make(PRESENT_PLAN_TOOL, {
         'The short plan the user decides from, such as {"answer":"Save failed webhooks to a queue and retry them with backoff.","figures":[{"mermaid":"flowchart LR\\n  A[Webhook fails] --> B[Saved to queue] --> C[Retried with backoff] --> D[Inbox]","caption":"What happens to a failed webhook"}],"questions":[{"ask":"How should a failed webhook retry?","lean":"I would use a queue, because Glass restarts often.","options":[{"label":"Retry from a queue","recommended":true,"tradeoffs":[{"quality":"Survives a restart","level":"High","because":"retries are saved"},{"quality":"Small change","level":"Low","because":"a table and two PRs"}]},{"label":"Retry inline","tradeoffs":[{"quality":"Survives a restart","level":"Low","because":"a restart loses retries"},{"quality":"Small change","level":"High","because":"one small PR"}]}]},{"ask":"When should it give up?","lean":"I would stop after a day, because a late webhook helps nobody.","skippable":true,"options":[{"label":"After a day","recommended":true},{"label":"Never"}]}],"ownChoices":["Retries keep the order the webhooks arrived in."]}.',
     }),
   }),
-  success: PlanPresented,
+  success: PlannedIssue,
   failure: GlassToolFailure,
 }).annotateMerge(acting.pipe(Context.merge(forThreads)))
 
@@ -197,11 +197,9 @@ export const IssueToolHandlers = IssueTools.toLayer(
 
           const { name } = yield* docs.read(doc).pipe(Effect.mapError(explained))
 
-          const issue = yield* issues
+          return yield* issues
             .present(on.leadId, on.number, { threadId, doc: name, plan })
             .pipe(Effect.mapError(explained))
-
-          return { issue }
         }),
     })
   }),

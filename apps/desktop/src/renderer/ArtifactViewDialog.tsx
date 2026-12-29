@@ -1,15 +1,13 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
-  emptyTranscript,
   type Highlights,
   isWebAddress,
   type PlannedIssue,
   shownVisualizationOf,
   type Thread,
-  type Turn,
 } from "@glass/contracts"
 import { Link, useMatch, useRouter } from "@tanstack/react-router"
-import { Equal, Option, Predicate } from "effect"
+import { Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
   ChartNoAxesColumn,
@@ -31,7 +29,7 @@ import { highlightItems, placeOf, useHighlights } from "./HighlightsPane"
 import { artifactKey, type Artifact, artifactViewAtom } from "./artifactView"
 import { KeptView } from "./inBackground"
 import { Plan } from "./Plan"
-import { usePlanOf } from "./plannedIssue"
+import { type PlanOfThread, usePlanOf } from "./plannedIssue"
 import { refusedHeldEscape } from "./refusedHeldEscape"
 import { PaneHeader, SidePanel, SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom, useThreadAtoms } from "./thread"
@@ -43,10 +41,10 @@ import {
   isVideoFile,
   useFileLinks,
 } from "./ThreadFiles"
-import { threadsAtom, type TranscriptResult } from "./threadsArea"
+import { threadsAtom } from "./threadsArea"
 import { ThreadName } from "./ThreadName"
 import { ThreadVideo } from "./ThreadVideo"
-import { toolCallsOf } from "./toolCalls"
+import { madeByToolsAtom } from "./toolCalls"
 import { MarkTurnSeen, ThreadChat, TranscriptProblem } from "./ThreadChat"
 import { VisualizationFrame } from "./Visualization"
 
@@ -58,22 +56,13 @@ interface Entry {
   readonly note?: string | undefined
 }
 
-const visualizationsIn = (turns: ReadonlyArray<Turn>) =>
-  turns.flatMap(({ parts }) =>
-    toolCallsOf(parts).flatMap((call): ReadonlyArray<Entry> => {
-      const shown = shownVisualizationOf(call)
+const visualizationsAtom = madeByToolsAtom((call): Entry | null => {
+  const shown = shownVisualizationOf(call)
 
-      return shown === null
-        ? []
-        : [{ artifact: { kind: "visualization", ...shown }, title: shown.title }]
-    }),
-  )
-
-const visualizationsAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
-  Atom.map(transcript, (result) =>
-    visualizationsIn(Option.getOrElse(AsyncResult.value(result), () => emptyTranscript).turns),
-  ).pipe(Atom.withEquality(Equal.equals)),
-)
+  return shown === null
+    ? null
+    : { artifact: { kind: "visualization", ...shown }, title: shown.title }
+})
 
 const entriesOf = (
   plan: PlannedIssue | undefined,
@@ -173,11 +162,8 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
   const fileLinks = useFileLinks(thread.id, endedTurns, loaded, openTarget)
   const visualizations = useAtomValue(visualizationsAtom(transcript))
 
-  const listed = entriesOf(
-    usePlanOf(thread.id, transcript)?.planned,
-    useHighlights(thread.id),
-    visualizations,
-  )
+  const plan = usePlanOf(thread.id, transcript)
+  const listed = entriesOf(plan?.planned, useHighlights(thread.id), visualizations)
 
   const kept = useKeptArtifacts(artifact)
   const key = artifactKey(artifact)
@@ -242,6 +228,7 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
                     <ArtifactContent
                       thread={thread}
                       artifact={each}
+                      plan={plan}
                       lastEnded={lastEnded}
                       reopens={artifactKey(each) === key ? reopens : 0}
                     />
@@ -277,19 +264,14 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
   )
 }
 
-function PlanOf({ threadId }: { threadId: string }) {
-  const plan = usePlanOf(threadId, useActiveTranscriptAtom(useThreadAtoms()))
-
-  return plan === null ? null : <Plan {...plan} />
-}
-
 function ArtifactContent(props: {
   thread: Thread
   artifact: Artifact
+  plan: PlanOfThread | null
   lastEnded: string | null
   reopens: number
 }) {
-  const { thread, artifact, lastEnded, reopens } = props
+  const { thread, artifact, plan, lastEnded, reopens } = props
 
   if (artifact.kind === "visualization")
     return (
@@ -298,7 +280,7 @@ function ArtifactContent(props: {
       </div>
     )
 
-  if (artifact.kind === "plan") return <PlanOf threadId={thread.id} />
+  if (artifact.kind === "plan") return plan && <Plan {...plan} />
 
   const { target } = artifact
 

@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { counted } from "./plural"
-import { optionsInOrder, type PlanPicks, unanswered } from "./planAnswer"
+import { type PlanPicks, unanswered } from "./planAnswer"
 
 const pickable =
   "transition-colors in-data-readonly:cursor-default has-data-checked:border-info has-data-checked:bg-info/10"
@@ -114,6 +114,11 @@ function OptionRow(props: { option: PlanOption; skippable: boolean; look: TableL
   )
 }
 
+const optionsInOrder = ({ options }: PlanQuestion): ReadonlyArray<PlanOption> =>
+  options.toSorted(
+    (one, other) => Number(other.recommended ?? false) - Number(one.recommended ?? false),
+  )
+
 function QuestionOptions(props: {
   question: PlanQuestion
   labelledBy: string
@@ -170,11 +175,11 @@ function QuestionOptions(props: {
 
 export function PlanQuestions(props: {
   plan: IssuePlan
-  revised: ReadonlySet<string>
+  changed: ReadonlyArray<string>
   picks: PlanPicks
   onPick: ((question: PlanQuestion, label: string) => void) | null
 }) {
-  const { plan, revised, picks, onPick } = props
+  const { plan, changed, picks, onPick } = props
   const id = useId()
 
   return (
@@ -188,7 +193,7 @@ export function PlanQuestions(props: {
             key={ask}
             className={cn(
               "flex flex-col gap-2.5 py-3",
-              revised.has(ask) && "border-l-2 border-l-info pl-3",
+              changed.includes(ask) && "border-l-2 border-l-info pl-3",
             )}
           >
             <div className="flex flex-col gap-0.5">
@@ -196,7 +201,7 @@ export function PlanQuestions(props: {
                 {plan.questions.length > 1 && `${index + 1}. `}
                 {ask}
               </p>
-              {revised.has(ask) && <p className="text-xs text-info">Changed</p>}
+              {changed.includes(ask) && <p className="text-xs text-info">Changed</p>}
               <p className="text-xs text-pretty text-muted-foreground">{lean}</p>
             </div>
             <QuestionOptions

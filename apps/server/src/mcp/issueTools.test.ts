@@ -424,6 +424,10 @@ describe("A Lead's Issues", () => {
 
       const again = yield* fromThread(presentingPlan("french-plan", "Say salut."))
       assert.equal(again.status, "done", again.text)
+      assert.include(again.text, '"changed":[]')
+
+      const asksMore = yield* fromThread(presentingPlan("french-plan", "Say salut.", "Hello?"))
+      assert.include(asksMore.text, '"changed":["Hello?"]')
 
       yield* fromLead(sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "Pick a greeting" })))
       const overLead = yield* fromThread(presentingPlan("french-plan"))

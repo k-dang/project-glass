@@ -4,7 +4,7 @@ import {
   IssueInProgress,
   IssueNeedsYou,
   IssuePlan,
-  PlanPresented,
+  PlannedIssue,
   PRESENT_PLAN_TOOL,
   type IssueStanding,
   StandingWorking,
@@ -74,16 +74,14 @@ const plan = IssuePlan.make({
   ownChoices: ["Retries keep the order the webhooks arrived in."],
 })
 
-const presentedAs = (shown: IssuePlan, minutes: number) =>
-  IssueNeedsYou.make({
-    what: shown.answer,
-    presented: {
-      threadId: planner.id,
-      doc: "webhook-retries",
-      plan: shown,
-      presentedAt: DateTime.add(threadFields.createdAt, { minutes }),
-    },
-  })
+const presented = {
+  threadId: planner.id,
+  doc: "webhook-retries",
+  plan,
+  presentedAt: threadFields.createdAt,
+}
+
+const asked = IssueNeedsYou.make({ what: plan.answer, presented })
 
 const issue = (standing: IssueStanding) =>
   new Issue({
@@ -96,39 +94,36 @@ const issue = (standing: IssueStanding) =>
     changedAt: threadFields.createdAt,
   })
 
-const encodePresented = Schema.encodeSync(Schema.fromJsonString(PlanPresented))
+const encodePresented = Schema.encodeSync(Schema.fromJsonString(PlannedIssue))
 
-const presenting = (standing: IssueStanding, minutes: number) =>
-  turnEvents({
-    id: `turn-${minutes}`,
-    message: "Plan webhook retries.",
-    context: null,
-    sentAt: DateTime.add(threadFields.createdAt, { minutes }),
-    ended: {
-      at: DateTime.add(threadFields.createdAt, { minutes: minutes + 1 }),
-      ending: TurnDone.make({}),
-    },
-    parts: [
-      ToolCallPart.make({
-        toolCallId: `present-${minutes}`,
-        name: PRESENT_PLAN_TOOL,
-        inputSummary: "",
-        input: "{}",
-        output: encodePresented({ issue: issue(standing) }),
-        status: "done",
-        parentToolCallId: null,
-      }),
-      TextPart.make({ text: "The plan is ready." }),
-    ],
-  })
+const presenting = turnEvents({
+  id: "turn-1",
+  message: "Plan webhook retries.",
+  context: null,
+  sentAt: threadFields.createdAt,
+  ended: {
+    at: DateTime.add(threadFields.createdAt, { minutes: 1 }),
+    ending: TurnDone.make({}),
+  },
+  parts: [
+    ToolCallPart.make({
+      toolCallId: "present-1",
+      name: PRESENT_PLAN_TOOL,
+      inputSummary: "",
+      input: "{}",
+      output: encodePresented({ number: 5, title: issue(asked).title, presented }),
+      status: "done",
+      parentToolCallId: null,
+    }),
+    TextPart.make({ text: "The plan is ready." }),
+  ],
+})
 
-const asked = presentedAs(plan, 0)
-
-const seeded = (standing: IssueStanding, turns = presenting(asked, 0)) =>
+const seeded = (standing: IssueStanding) =>
   Effect.all([
     seedThreads([lead, planner]),
     seedIssues([issue(standing)]),
-    seedTranscript(planner.id, turns),
+    seedTranscript(planner.id, presenting),
   ])
 
 const planView = async () =>
@@ -226,12 +221,16 @@ it("marks what a revision changed and asks those questions again", async () => {
     ],
   })
 
-  const revision = presentedAs(revised, 2)
+  const revision = IssueNeedsYou.make({
+    what: revised.answer,
+    presented: { ...presented, plan: revised, changed: [giveUp!.ask] },
+  })
+
   const reasons = Effect.runSync(SubscriptionRef.make(asked))
 
   const { user } = mount(
     {
-      seed: seeded(asked, [...presenting(asked, 0), ...presenting(revision, 2)]),
+      seed: seeded(asked),
       handlers: {
         WatchNeedsYou: () =>
           SubscriptionRef.changes(reasons).pipe(

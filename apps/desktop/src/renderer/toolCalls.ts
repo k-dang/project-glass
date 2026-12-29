@@ -1,8 +1,9 @@
 import { useAtomValue } from "@effect/atom-react"
-import type { ToolCallPart, TurnPart } from "@glass/contracts"
-import { Predicate } from "effect"
-import { Atom } from "effect/reactivity"
+import { emptyTranscript, type ToolCallPart, type TurnPart } from "@glass/contracts"
+import { Equal, Option, Predicate } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { createContext, type ReactNode, use } from "react"
+import type { TranscriptResult } from "./threadsArea"
 
 export const ToolCallView = createContext<
   ((call: typeof ToolCallPart.Type) => ReactNode | null) | null
@@ -22,6 +23,15 @@ export const callStatus = (call: typeof ToolCallPart.Type, inBackground: Readonl
 
 export const toolCallsOf = (parts: ReadonlyArray<TurnPart>) =>
   parts.filter((part) => Predicate.isTagged(part, "ToolCall"))
+
+export const madeByToolsAtom = <Made>(read: (call: typeof ToolCallPart.Type) => Made | null) =>
+  Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+    Atom.map(transcript, (result) =>
+      Option.getOrElse(AsyncResult.value(result), () => emptyTranscript).turns.flatMap(
+        ({ parts }) => toolCallsOf(parts).map(read).filter(Predicate.isNotNull),
+      ),
+    ).pipe(Atom.withEquality(Equal.equals)),
+  )
 
 export const hasDoneToolCall = (parts: ReadonlyArray<TurnPart>) =>
   parts.some((part) => Predicate.isTagged(part, "ToolCall") && part.status === "done")

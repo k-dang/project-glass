@@ -414,14 +414,14 @@ const standingJson = Schema.encodeSync(Schema.toCodecJson(IssueStanding))
 export const sayingWhereIssueStands = (number: number, standing: IssueStanding) =>
   glassCall("say_where_issue_stands", { number, standing: standingJson(standing) })
 
-export const presentingPlan = (doc: string, answer = "Say bonjour.") =>
+export const presentingPlan = (doc: string, answer = "Say bonjour.", ask = "Which greeting?") =>
   glassCall("present_plan", {
     doc,
     plan: {
       answer,
       questions: [
         {
-          ask: "Which greeting?",
+          ask,
           lean: "I'd say bonjour.",
           options: [{ label: "Bonjour", recommended: true }, { label: "Salut" }],
         },

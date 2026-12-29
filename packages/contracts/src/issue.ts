@@ -190,6 +190,7 @@ export const PresentedPlan = Schema.Struct({
   doc: Schema.String,
   plan: IssuePlan,
   presentedAt: Schema.DateTimeUtcFromString,
+  changed: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 
 export type PresentedPlan = typeof PresentedPlan.Type
@@ -243,25 +244,17 @@ export class Issue extends Schema.Class<Issue>("Issue")({
 
 export const PRESENT_PLAN_TOOL = "present_plan"
 
-export const PlanPresented = Schema.Struct({ issue: Issue })
+export const PlannedIssue = Schema.Struct({
+  number: Schema.Int,
+  title: IssueTitle,
+  presented: PresentedPlan,
+})
 
-const decodePresented = Schema.decodeUnknownOption(Schema.fromJsonString(PlanPresented))
+export type PlannedIssue = typeof PlannedIssue.Type
 
-export interface PlannedIssue {
-  readonly number: number
-  readonly title: string
-  readonly presented: PresentedPlan
-}
+const decodePlanned = Schema.decodeUnknownOption(Schema.fromJsonString(PlannedIssue))
 
-export const presentedPlanOf = (call: typeof ToolCallPart.Type): PlannedIssue | null => {
-  if (call.name !== PRESENT_PLAN_TOOL || call.status !== "done" || call.output === null) return null
-
-  return Option.match(decodePresented(call.output), {
-    onNone: () => null,
-    onSome: ({ issue: { number, title, standing } }) => {
-      const presented = planAsked(standing)
-
-      return presented === null ? null : { number, title, presented }
-    },
-  })
-}
+export const presentedPlanOf = (call: typeof ToolCallPart.Type): PlannedIssue | null =>
+  call.name === PRESENT_PLAN_TOOL && call.status === "done"
+    ? Option.getOrNull(decodePlanned(call.output))
+    : null

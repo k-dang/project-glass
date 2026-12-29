@@ -5,6 +5,8 @@ import {
   IssueNeedsYou,
   IssueStanding,
   planAsked,
+  type PlannedIssue,
+  type PlanQuestion,
   type PresentedPlan,
   type PullRequestRef,
   readyAt,
@@ -18,6 +20,7 @@ import {
   Context,
   DateTime,
   Effect,
+  Equal,
   Layer,
   Option,
   Predicate,
@@ -65,6 +68,11 @@ const finishedBy =
     Predicate.isTagged(state, "Merged") &&
     readyAt(standing, pullRequest, state.head)?.mergeFinishesIssue === true
 
+const changedIn = (questions: ReadonlyArray<PlanQuestion>, before: ReadonlyArray<PlanQuestion>) =>
+  questions.flatMap((question) =>
+    before.some((earlier) => Equal.equals(earlier, question)) ? [] : [question.ask],
+  )
+
 export interface IssueWording {
   readonly title?: string | undefined
   readonly description?: string | undefined
@@ -93,8 +101,8 @@ export class Issues extends Context.Service<
     readonly present: (
       leadId: string,
       number: number,
-      presented: Omit<PresentedPlan, "presentedAt">,
-    ) => Effect.Effect<Issue, ThreadError>
+      plan: Pick<PresentedPlan, "threadId" | "doc" | "plan">,
+    ) => Effect.Effect<PlannedIssue, ThreadError>
     readonly answered: (
       leadId: string,
       number: number,
@@ -259,7 +267,7 @@ export class Issues extends Context.Service<
             apply: publish,
           })
         }),
-        present: Effect.fn("Issues.present")(function* (leadId, number, presented) {
+        present: Effect.fn("Issues.present")(function* (leadId, number, written) {
           return yield* issuesLock.step({
             check: Effect.gen(function* () {
               const found = yield* find(leadId, number)
@@ -267,9 +275,11 @@ export class Issues extends Context.Service<
               if (Predicate.isTagged(found.standing, "Done"))
                 return yield* new ThreadError({ message: `Issue ${number} is already Done.` })
 
+              const earlier = planAsked(found.standing)
+
               if (
                 Predicate.isTagged(found.standing, "NeedsYou") &&
-                planAsked(found.standing)?.threadId !== presented.threadId
+                earlier?.threadId !== written.threadId
               )
                 return yield* new ThreadError({
                   message: `Issue ${number} already waits on the user for something else, so it can't ask about this plan too. Tell the Lead in your reply.`,
@@ -277,16 +287,25 @@ export class Issues extends Context.Service<
 
               const now = yield* DateTime.now
 
-              return issueWith(found, {
-                standing: IssueNeedsYou.make({
-                  what: presented.plan.answer,
-                  presented: { ...presented, presentedAt: now },
+              const presented: PresentedPlan = {
+                ...written,
+                presentedAt: now,
+                ...(earlier !== null && {
+                  changed: changedIn(written.plan.questions, earlier.plan.questions),
                 }),
-                changedAt: now,
-              })
+              }
+
+              return {
+                presented,
+                issue: issueWith(found, {
+                  standing: IssueNeedsYou.make({ what: written.plan.answer, presented }),
+                  changedAt: now,
+                }),
+              }
             }),
-            save: persist,
-            apply: publish,
+            save: ({ issue }) => persist(issue),
+            apply: ({ presented }, issue) =>
+              publish(issue).pipe(Effect.as({ number, title: issue.title, presented })),
           })
         }),
         answered: Effect.fn("Issues.answered")(function* (leadId, number, askedAt) {

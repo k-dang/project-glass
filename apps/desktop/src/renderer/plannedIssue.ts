@@ -1,18 +1,17 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
-  emptyTranscript,
   type IssueReason,
   type NeedsYouIssue,
   planAsked,
   type PlannedIssue,
   presentedPlanOf,
 } from "@glass/contracts"
-import { Equal, Option, Predicate } from "effect"
-import { AsyncResult, Atom } from "effect/reactivity"
+import { Option, Predicate } from "effect"
+import { AsyncResult, type Atom } from "effect/reactivity"
 import { artifactViewAtom } from "./artifactView"
 import { needsYouItemsAtom } from "./needsYou"
 import { threadsAtom, type TranscriptResult } from "./threadsArea"
-import { toolCallsOf } from "./toolCalls"
+import { madeByToolsAtom } from "./toolCalls"
 
 export const useOpenPlan = () => {
   const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
@@ -27,21 +26,10 @@ export const useOpenPlan = () => {
   }
 }
 
-const plansCalledAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
-  Atom.map(transcript, (result): ReadonlyArray<PlannedIssue> =>
-    Option.getOrElse(AsyncResult.value(result), () => emptyTranscript).turns.flatMap(({ parts }) =>
-      toolCallsOf(parts).flatMap((call) => {
-        const planned = presentedPlanOf(call)
+const plansCalledAtom = madeByToolsAtom(presentedPlanOf)
 
-        return planned === null ? [] : [planned]
-      }),
-    ),
-  ).pipe(Atom.withEquality(Equal.equals)),
-)
-
-interface PlanOfThread {
+export interface PlanOfThread {
   readonly planned: PlannedIssue
-  readonly earlier: PlannedIssue | undefined
   readonly asking: NeedsYouIssue | null
 }
 
@@ -64,15 +52,5 @@ export const usePlanOf = (
 
   const planned = asked?.planned ?? called.at(-1)
 
-  if (planned === undefined) return null
-
-  const { epochMilliseconds } = planned.presented.presentedAt
-
-  return {
-    planned,
-    earlier: called.findLast(
-      ({ presented }) => presented.presentedAt.epochMilliseconds < epochMilliseconds,
-    ),
-    asking: asked?.asking ?? null,
-  }
+  return planned === undefined ? null : { planned, asking: asked?.asking ?? null }
 }
