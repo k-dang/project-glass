@@ -9,16 +9,17 @@ import {
 import { Equal, Option, Predicate, Schema } from "effect"
 import { ChevronRight, CircleCheck, Map as PlanIcon } from "lucide-react"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { use, useState } from "react"
+import { type ComponentProps, createContext, use, useState } from "react"
 import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { IssueLinks } from "./glassLinks"
 import { leadRequestsAtom } from "./leadRequests"
 import { MermaidDiagram } from "./MermaidDiagram"
-import { type PlanAnswer, planAsked, readPlanAnswer } from "./planAnswer"
+import { planAsked, readPlanAnswer, type SentPlanAnswer } from "./planAnswer"
 import { PlanPicker, PlanQuestions, PlanSend } from "./PlanQuestions"
 import { leadIssuesAtom, transcriptAtom } from "./threadsArea"
+import { UserMessage } from "./UserMessage"
 
 export const SAY_WHERE_ISSUE_STANDS_TOOL = "say_where_issue_stands"
 
@@ -32,20 +33,38 @@ export interface PlannedIssue {
   readonly plan: IssuePlan
 }
 
-export const plannedIssueOf = (call: typeof ToolCallPart.Type): PlannedIssue | null => {
+const stoodIssues = new WeakMap<typeof ToolCallPart.Type, Issue | null>()
+
+const stoodIssueOf = (call: typeof ToolCallPart.Type): Issue | null => {
   if (call.name !== SAY_WHERE_ISSUE_STANDS_TOOL || call.status !== "done" || call.output === null)
     return null
 
-  return Option.match(decodeStood(call.output), {
-    onNone: () => null,
-    onSome: ({ issue }) => {
-      const { standing } = issue
+  const known = stoodIssues.get(call)
 
-      return Predicate.isTagged(standing, "NeedsYou") && standing.plan !== undefined
-        ? { issue, what: standing.what, plan: standing.plan }
-        : null
-    },
+  if (known !== undefined) return known
+
+  const issue = Option.match(decodeStood(call.output), {
+    onNone: () => null,
+    onSome: (stood) => stood.issue,
   })
+
+  stoodIssues.set(call, issue)
+
+  return issue
+}
+
+const plannedIn = (issue: Issue): PlannedIssue | null => {
+  const { standing } = issue
+
+  return Predicate.isTagged(standing, "NeedsYou") && standing.plan !== undefined
+    ? { issue, what: standing.what, plan: standing.plan }
+    : null
+}
+
+export const plannedIssueOf = (call: typeof ToolCallPart.Type): PlannedIssue | null => {
+  const issue = stoodIssueOf(call)
+
+  return issue && plannedIn(issue)
 }
 
 function Figure({ figure }: { figure: PlanFigure }) {
@@ -99,60 +118,106 @@ const sameStanding = (one: Issue, other: Issue) =>
   JSON.stringify(Schema.encodeSync(IssueStanding)(other.standing))
 
 interface PlanCall {
+  readonly number: number
   readonly toolCallId: string
-  readonly answer: PlanAnswer | null
+  answer: SentPlanAnswer | null
 }
 
-const planCallsAtom = Atom.family((key: string) =>
-  Atom.make((get): ReadonlyArray<PlanCall> => {
-    const [leadId = "", number = ""] = key.split("#")
+export type PlanAnswers = ReadonlyMap<string, SentPlanAnswer>
+
+const plansAskedAtom = Atom.family((leadId: string) =>
+  Atom.make((get) => {
     const transcript = AsyncResult.value(get(transcriptAtom(leadId)))
+    const calls: Array<PlanCall> = []
+    const answers = new Map<string, SentPlanAnswer>()
+    const waiting = new Map<number, { call: PlanCall; plan: IssuePlan }>()
 
-    if (Option.isNone(transcript)) return []
+    const hear = (key: string, message: string) => {
+      for (const [number, { call, plan }] of waiting) {
+        const answer = readPlanAnswer(number, plan, message)
 
-    const calls: Array<{ toolCallId: string; plan: IssuePlan; answer: PlanAnswer | null }> = []
+        if (answer === null) continue
 
-    const hear = (message: string) => {
-      const latest = calls.at(-1)
-
-      if (latest) latest.answer ??= readPlanAnswer(Number(number), latest.plan, message)
-    }
-
-    for (const turn of transcript.value.turns) {
-      hear(turn.message)
-
-      for (const part of turn.parts) {
-        if (Predicate.isTagged(part, "Steer")) hear(part.message)
-
-        if (!Predicate.isTagged(part, "ToolCall")) continue
-
-        const planned = plannedIssueOf(part)
-
-        if (planned !== null && String(planned.issue.number) === number)
-          calls.push({ toolCallId: part.toolCallId, plan: planned.plan, answer: null })
+        call.answer = answer
+        answers.set(key, answer)
+        waiting.delete(number)
       }
     }
 
-    return calls.map(({ toolCallId, answer }) => ({ toolCallId, answer }))
+    for (const turn of Option.isSome(transcript) ? transcript.value.turns : []) {
+      hear(turn.id, turn.message)
+
+      for (const part of turn.parts) {
+        if (Predicate.isTagged(part, "Steer")) hear(part.message, part.message)
+
+        if (!Predicate.isTagged(part, "ToolCall")) continue
+
+        const issue = stoodIssueOf(part)
+
+        if (issue === null) continue
+
+        const { number } = issue
+        const planned = plannedIn(issue)
+
+        waiting.delete(number)
+
+        if (planned === null) continue
+
+        const call = { number, toolCallId: part.toolCallId, answer: null }
+        calls.push(call)
+        waiting.set(number, { call, plan: planned.plan })
+      }
+    }
+
+    return { calls, answers }
   }).pipe(Atom.withEquality(Equal.equals)),
 )
 
-const statusOf = (live: boolean, revised: boolean, answer: PlanAnswer | null) => {
+const noPlanAnswers: PlanAnswers = new Map()
+
+export const noPlanAnswersAtom: Atom.Atom<PlanAnswers> = Atom.make(noPlanAnswers)
+
+export const planAnswersAtom = Atom.family((leadId: string) =>
+  Atom.map(plansAskedAtom(leadId), ({ answers }): PlanAnswers => answers).pipe(
+    Atom.withEquality(Equal.equals),
+  ),
+)
+
+export const PlanAnswersContext = createContext(noPlanAnswers)
+
+export function SentMessage({
+  answerKey,
+  ...props
+}: ComponentProps<typeof UserMessage> & { answerKey: string }) {
+  const answer = use(PlanAnswersContext).get(answerKey)
+
+  if (answer === undefined) return <UserMessage {...props} />
+
+  return (
+    <UserMessage
+      {...props}
+      label={[props.label, answer.label].filter(Predicate.isString).join(" · ")}
+      message={answer.added}
+    />
+  )
+}
+
+const statusOf = (live: boolean, revised: boolean, answer: SentPlanAnswer | null) => {
   if (live) return "Needs your call"
 
   if (revised) return "Revised"
 
   if (answer === null) return "No longer asking"
 
-  return answer.picks.some((pick) => pick !== undefined) ? "You answered" : "You replied"
+  return answer.summary === "" ? "You replied" : "You answered"
 }
 
 export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string }) {
   const { issue: asked, what, plan } = props.planned
   const { leadId, number } = asked
   const current = useAtomValue(leadIssuesAtom(leadId)).find((one) => one.number === number)
-  const calls = useAtomValue(planCallsAtom(`${leadId}#${number}`))
-  const latest = calls.at(-1)?.toolCallId ?? null
+  const { calls } = useAtomValue(plansAskedAtom(leadId))
+  const latest = calls.findLast((call) => call.number === number)?.toolCallId ?? null
   const answer = calls.find((call) => call.toolCallId === props.toolCallId)?.answer ?? null
   const picks = answer?.picks ?? []
   const { issues } = useAtomValue(leadRequestsAtom(leadId))
@@ -191,7 +256,7 @@ export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string })
   const revised = !live && current !== undefined && planAsked(current.standing) !== null
 
   const status = statusOf(live, revised, answer)
-  const picked = picks.filter((pick) => pick !== undefined).join(", ")
+  const summary = answer?.summary ?? ""
 
   const open = live || unfolded
 
@@ -259,7 +324,7 @@ export function PlanInChat(props: { planned: PlannedIssue; toolCallId: string })
           <CircleCheck aria-hidden className="size-3.5 shrink-0 text-added" />
           <span className="shrink-0">{status}</span>
           {heading}
-          {picked !== "" && <span className="min-w-0 truncate text-foreground">{picked}</span>}
+          {summary !== "" && <span className="min-w-0 truncate text-foreground">{summary}</span>}
           <CollapsibleTrigger render={<Button variant="link" size="xs" className="px-0" />}>
             Show plan
           </CollapsibleTrigger>
