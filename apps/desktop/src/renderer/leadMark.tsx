@@ -63,7 +63,7 @@ export function MarkPicker(props: {
           <Button
             variant="bare"
             aria-label={props.label}
-            className="group/mark relative shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group/mark relative shrink-0 cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         }
       >
@@ -94,7 +94,7 @@ export function MarkPicker(props: {
               value={mark}
               aria-label={leadMarks[mark].label}
               onClick={() => setOpen(false)}
-              className="rounded-md p-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent"
+              className="cursor-pointer rounded-md p-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent"
             >
               <Mark mark={mark} className="size-6" />
             </ToggleGroupItem>
