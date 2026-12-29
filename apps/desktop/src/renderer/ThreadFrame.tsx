@@ -49,7 +49,7 @@ import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { threadDetailsPinnedAtom, placeIcons, placeNames, repositoryName } from "./threadsArea"
 
 const fact =
-  "flex h-7 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-xs [&_svg]:size-3.5 [&_svg]:shrink-0"
+  "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-xs [&_svg]:size-3.5 [&_svg]:shrink-0"
 
 export const actionRow = "text-left outline-none hover:bg-accent focus-visible:bg-accent"
 
@@ -141,12 +141,12 @@ export function ChatBesideDetails(props: { children: ReactNode }) {
         aria-hidden={!pinned}
         inert={!pinned}
         className={cn(
-          "pinned-details-motion no-scrollbar absolute top-3 right-3 z-10 max-h-[calc(100%-1.5rem)] w-64 overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10",
+          "pinned-details-motion no-scrollbar absolute top-3 right-3 z-10 max-h-[calc(100%-1.5rem)] w-64 overflow-y-auto rounded-xl bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/20",
           !background &&
             "[:active-view-transition-type(start-thread)_&]:data-[open=true]:[view-transition-name:thread-details]",
         )}
       >
-        <div ref={rows} className="p-1">
+        <div ref={rows}>
           {pinned && card.details !== null && <ThreadDetails {...card.details} />}
         </div>
       </aside>
@@ -162,6 +162,7 @@ export interface Details {
   pullRequests: ReadonlyArray<ThreadPullRequest>
   subscriptions: ReactNode
   localSkills: boolean
+  changesAction: ReactNode
   actions: ReactNode
 }
 
@@ -331,7 +332,10 @@ function DetailsButton(props: {
         finalFocus={() =>
           document.activeElement instanceof HTMLElement ? document.activeElement : null
         }
-        className={cn("w-64 gap-0 p-1", instant && "data-ending-style:transition-none")}
+        className={cn(
+          "w-64 gap-0 rounded-xl p-0 ring-foreground/20",
+          instant && "data-ending-style:transition-none",
+        )}
       >
         <ClosePopover
           value={() => {
@@ -346,40 +350,59 @@ function DetailsButton(props: {
   )
 }
 
+function DetailsSection(props: { className?: string; children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "border-t border-foreground/10 p-1.5 first:border-t-0 empty:hidden",
+        props.className,
+      )}
+    >
+      {props.children}
+    </div>
+  )
+}
+
 function ThreadDetails(props: Details) {
   const PlaceIcon = placeIcons[props.place._tag]
 
   return (
     <>
-      <div className={fact}>
-        <PlaceIcon aria-hidden className="text-muted-foreground" />
-        {placeNames[props.place._tag]}
-      </div>
-      <div className={fact}>
-        <FolderGit2 aria-hidden className="text-muted-foreground" />
-        <span className="truncate">{repositoryName(workplaceOf(props))}</span>
-      </div>
-      {props.checkout !== null && (
-        <>
-          <div className="-mx-1 my-1 border-t" />
-          <div className={fact}>
-            <GitBranch aria-hidden className="text-muted-foreground" />
-            {props.branch !== undefined && <span className="truncate">{props.branch}</span>}
-            <span className="ml-auto shrink-0 text-muted-foreground">
-              from {props.checkout.baseBranch}
-            </span>
-          </div>
-          <DetailsPullRequests pullRequests={props.pullRequests} />
-        </>
-      )}
-      {props.subscriptions}
-      {props.localSkills && (
+      <DetailsSection className="text-muted-foreground">
         <div className={fact}>
-          <Package aria-hidden className="text-muted-foreground" />
-          <span className="truncate">Local skills</span>
+          <PlaceIcon aria-hidden />
+          {placeNames[props.place._tag]}
         </div>
-      )}
-      {props.actions}
+        <div className={fact}>
+          <FolderGit2 aria-hidden />
+          <span className="truncate">{repositoryName(workplaceOf(props))}</span>
+        </div>
+        {props.localSkills && (
+          <div className={fact}>
+            <Package aria-hidden />
+            <span className="truncate">Local skills</span>
+          </div>
+        )}
+      </DetailsSection>
+      <DetailsSection>
+        {props.checkout !== null && (
+          <>
+            <div className={fact}>
+              <GitBranch aria-hidden className="text-muted-foreground" />
+              {props.branch !== undefined && (
+                <span className="truncate font-medium">{props.branch}</span>
+              )}
+              <span className="ml-auto shrink-0 text-muted-foreground">
+                from {props.checkout.baseBranch}
+              </span>
+            </div>
+            <DetailsPullRequests pullRequests={props.pullRequests} />
+          </>
+        )}
+        {props.changesAction}
+      </DetailsSection>
+      <DetailsSection>{props.subscriptions}</DetailsSection>
+      <DetailsSection>{props.actions}</DetailsSection>
     </>
   )
 }
@@ -430,7 +453,7 @@ function DetailsPullRequestLink(props: { pullRequest: ThreadPullRequest }) {
       className={cn(fact, actionRow)}
     >
       <PullRequestStatusIcon state={pullRequest.state} className="size-3.5" />
-      <span className="truncate">{pullRequest.title}</span>
+      <span className="truncate font-medium">{pullRequest.title}</span>
       <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">
         #{pullRequest.ref.number}
       </span>
