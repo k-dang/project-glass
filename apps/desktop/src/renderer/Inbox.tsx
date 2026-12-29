@@ -53,7 +53,7 @@ function InboxRow(props: { selected: boolean; unread: boolean; item: InboxItem; 
     <ListboxItem
       ref={ref}
       value={item.id}
-      className="flex cursor-pointer flex-col gap-1 rounded-lg px-3 py-2.5 text-sm outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring data-[selected]:bg-info/10 dark:data-[selected]:bg-info/15"
+      className="flex cursor-pointer flex-col gap-1 rounded-lg px-3 py-2.5 text-sm outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-selection"
     >
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <ListboxItemIcon>
@@ -71,7 +71,7 @@ function InboxRow(props: { selected: boolean; unread: boolean; item: InboxItem; 
           {title}
         </span>
         {props.unread && (
-          <span className="size-1.5 shrink-0 rounded-full bg-info">
+          <span className="size-1.5 shrink-0 rounded-full bg-current text-info-strong">
             <span className="sr-only">Unread</span>
           </span>
         )}
