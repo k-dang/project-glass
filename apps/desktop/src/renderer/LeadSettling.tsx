@@ -131,7 +131,7 @@ export function LeadSettlingDialog() {
     <ConfirmationDialog
       open={asked !== null}
       title={`Settle ${lead.name}?`}
-      description="Glass stops the work below and settles the Threads it started. The chat, Issues, Notes and branches stay, and you can bring it back."
+      description="Glass stops the work below and settles the Threads it started. The chat, Issues, Notes and branches stay, and you can bring the Lead back."
       confirmLabel="Settle Lead"
       confirmVariant="default"
       onConfirm={() => {
