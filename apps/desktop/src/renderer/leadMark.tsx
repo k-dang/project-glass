@@ -13,6 +13,7 @@ import {
   Pencil,
   Rocket,
 } from "lucide-react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -63,9 +64,10 @@ export function MarkPicker(props: {
   className?: string
 }) {
   const { lead, onChange } = props
+  const [open, setOpen] = useState(false)
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
           <Button
@@ -101,6 +103,7 @@ export function MarkPicker(props: {
               key={mark}
               value={mark}
               aria-label={leadMarks[mark].label}
+              onClick={() => setOpen(false)}
               className="cursor-pointer rounded-md p-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent"
             >
               <Mark lead={{ ...lead, mark }} className="size-6" />
