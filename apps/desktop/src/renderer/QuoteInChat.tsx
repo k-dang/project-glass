@@ -61,7 +61,7 @@ export function QuoteInChat(props: {
           onClick={() =>
             add(
               (link) =>
-                `Check ${link} against the code. If it's real, get it fixed on its PR. If it isn't, explain why.`,
+                `Check ${link} against the code. If it's real, get it fixed on its PR, and keep the change focused. If it isn't, explain why.`,
               "\n",
             )
           }
