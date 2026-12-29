@@ -15,5 +15,6 @@
   "IgnoreMessages": "MessageLetsItTryAgain",
   "IgnoreComments": "CommentLetsItTryAgain",
   "ForgetPassedOverComment": "MessageLetsItTryAgain",
-  "CommentsNeverCount": "StopsAtTheLimit"
+  "CommentsNeverCount": "StopsAtTheLimit",
+  "GiveUpOnThreads": "ThreadNewsNeverHeld"
 }

@@ -7,6 +7,7 @@ import {
   AgentStatusesChanged,
   FeedbackNote,
   isBackgrounded,
+  isFromAgent,
   isRequestPart,
   isWaiting,
   Image,
@@ -407,11 +408,11 @@ export class Transcripts extends Context.Service<
       turnId: string | null,
     ) => Effect.Effect<boolean, ThreadError>
     readonly lastMessageTurn: (threadId: string) => Effect.Effect<string | null, ThreadError>
-    readonly messageTurnBetween: (
+    readonly messageSenderBetween: (
       threadId: string,
       after: DateTime.Utc,
       until: DateTime.Utc,
-    ) => Effect.Effect<boolean, ThreadError>
+    ) => Effect.Effect<"user" | "agent" | null, ThreadError>
     readonly lastMessageOf: (
       threadId: string,
       endedAt: DateTime.Utc,
@@ -486,13 +487,15 @@ export class Transcripts extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
 
-      const messageReached = sql`(
-        (
-          t.unprompted = 0 AND (
-            t.context IS NULL
-            OR json_extract(t.context, '$._tag') IN ${sql.in(messageContextTags)}
-          )
+      const messageStarted = sql`(
+        t.unprompted = 0 AND (
+          t.context IS NULL
+          OR json_extract(t.context, '$._tag') IN ${sql.in(messageContextTags)}
         )
+      )`
+
+      const messageReached = sql`(
+        ${messageStarted}
         OR EXISTS (
           SELECT 1 FROM thread_turn_part p
           WHERE p.turn_id = t.id AND json_extract(p.part, '$._tag') = 'Steer'
@@ -1609,20 +1612,32 @@ export class Transcripts extends Context.Service<
               Effect.map(([turn]) => turn?.id ?? null),
             ),
           ),
-        messageTurnBetween: (threadId, after, until) =>
-          stored("read whether a message reached a Thread")(
+        messageSenderBetween: (threadId, after, until) => {
+          const sentBetween = sql`
+            t.thread_id = ${threadId}
+            AND t.sent_at > ${DateTime.formatIso(after)}
+            AND t.sent_at <= ${DateTime.formatIso(until)}
+          `
+
+          return stored("read who sent a Thread messages")(
             sql`
-              SELECT t.id FROM thread_turn t
-              WHERE t.thread_id = ${threadId}
-                AND t.sent_at > ${DateTime.formatIso(after)}
-                AND t.sent_at <= ${DateTime.formatIso(until)}
-                AND ${messageReached}
-              LIMIT 1
+              SELECT t.context AS context
+              FROM thread_turn t
+              WHERE ${sentBetween} AND ${messageStarted}
+              UNION ALL
+              SELECT json_extract(p.part, '$.context') AS context
+              FROM thread_turn t JOIN thread_turn_part p ON p.turn_id = t.id
+              WHERE ${sentBetween} AND json_extract(p.part, '$._tag') = 'Steer'
             `.pipe(
-              Effect.flatMap(decodeTurnIds),
-              Effect.map((turns) => turns.length > 0),
+              Effect.flatMap(decodeContexts),
+              Effect.map((sent) => {
+                if (sent.length === 0) return null
+
+                return sent.some(({ context }) => isFromAgent(context)) ? "agent" : "user"
+              }),
             ),
-          ),
+          )
+        },
         lastMessageOf: (threadId, endedAt) =>
           stored("read a Turn's last message")(
             sql`

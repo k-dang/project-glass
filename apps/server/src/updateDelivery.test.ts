@@ -166,6 +166,34 @@ it("gives up at the limit and holds its Events, until a message reaches the subs
   assert.strictEqual(afterMessage.standing._tag, "Tells")
 })
 
+it("never gives up on a Thread", () => {
+  const thread = ThreadSubject.make({ threadId: "started" })
+
+  const finished = logged(
+    2,
+    thread,
+    ThreadFinishedEvent.make({ threadId: "started", name: "Started", endedAt: NOW }),
+  )
+
+  const { standing } = pendingFor(
+    {
+      ...common,
+      source: "glass",
+      subject: thread,
+      subjectKey: subjectKey(thread),
+      kinds: ["ThreadFinished"],
+      dueAfter: null,
+      updatesInARow: GIVES_UP_AFTER,
+    },
+    [finished],
+    "message-turn",
+    NOW,
+    false,
+  )
+
+  assert.strictEqual(standing._tag, "Tells")
+})
+
 const commented = logged(
   3,
   onThePullRequest,

@@ -126,7 +126,11 @@ const standingOf = (
       }),
     })
 
-  if (!settled && !isScheduleState(state) && updatesInARow >= GIVES_UP_AFTER)
+  if (
+    !settled &&
+    Predicate.isTagged(state.subject, "PullRequest") &&
+    updatesInARow >= GIVES_UP_AFTER
+  )
     return Standing.GaveUp()
 
   return Tells({

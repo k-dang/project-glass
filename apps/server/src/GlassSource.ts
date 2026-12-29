@@ -165,10 +165,12 @@ export const GlassSource = Layer.effectDiscard(
 
       if (backgrounded.has(turn.threadId) && !wroteReport) return null
 
-      const news =
-        last === undefined ||
-        reportMoved ||
-        (yield* transcripts.messageTurnBetween(turn.threadId, last.endedAt, turn.endedAt))
+      const sender =
+        last === undefined
+          ? null
+          : yield* transcripts.messageSenderBetween(turn.threadId, last.endedAt, turn.endedAt)
+
+      const news = last === undefined || reportMoved || sender !== null
 
       if (!news) {
         passedOver.set(turn.threadId, once)
@@ -190,6 +192,7 @@ export const GlassSource = Layer.effectDiscard(
           ...turn,
           ...(told !== null && { report: told }),
           ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
+          ...(sender === "user" && { askedByUser: true as const }),
         }),
       }
     })

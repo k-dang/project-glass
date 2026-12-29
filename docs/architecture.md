@@ -90,7 +90,7 @@ Code: [`glassTools.ts`](../apps/server/src/mcp/glassTools.ts), [`toolAudience.ts
 | A messaged Lead  | Glass, for the Thread that messaged it                  | The Lead replies                      |
 | A set time       | The agent, in a Turn that a message started             | It comes due once, or someone ends it |
 
-An agent or the user can end any of them early. A Schedule is never held for too many Updates in a row. A Settled Thread
+An agent or the user can end any of them early. Only a PR's Events are held after too many Updates in a row. A Settled Thread
 hears only that a PR it follows merged or closed. The Global chat has no Subscriptions: it works only when the user
 writes to it.
 

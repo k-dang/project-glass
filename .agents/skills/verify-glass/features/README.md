@@ -31,7 +31,7 @@ Each feature file has an H1 title, one paragraph of user-visible behavior, then 
 
 ## Features
 
-- [GitHub connection](./github-connection.md): the rail avatar status that shows who Glass is signed in as, or a problem alert explaining why it can't be, with Try again.
+- [GitHub connection](./github-connection.md): who Glass is signed in as, shown in Settings, or a problem alert explaining why it can't be, with Try again.
 - [PR list](./pr-list.md): the Needs review, My PRs, and Reviewing lists of followed repositories' PRs, opening a PR from it, and Back to PRs without losing feedback silently.
 - [PR workspace](./pr-workspace.md): pasting a PR URL to open its metadata and description pinned to a Revision, Reload, and the open errors.
 - [Activity log](./activity-log.md): the read-only Activity area listing what the user did in Glass by day, newest first, with Load more.

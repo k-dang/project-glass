@@ -14,6 +14,7 @@ import { Array as Arr, Context, Effect, Layer, Predicate, Ref, Stream } from "ef
 import { EventLog } from "./EventLog"
 import { endedEvent, lastToldIds, recorded, standingEvents } from "./gitHubEvents"
 import { GitHubClient } from "./github/GitHubClient"
+import type { MergedPullRequest } from "./github/merging"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import {
   isRepositoryOf,
@@ -41,6 +42,7 @@ export class GitHubSource extends Context.Service<
     readonly cursorBeforeStanding: (
       pullRequest: PullRequestRef,
     ) => Effect.Effect<number, Effect.Error<EventLog["Service"]["latestId"]>>
+    readonly recordMerged: (merged: MergedPullRequest) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/GitHubSource") {
   static readonly layer = Layer.effect(
@@ -153,6 +155,11 @@ export class GitHubSource extends Context.Service<
           return PullRequestSubject.make({ pullRequest: found.summary.ref })
         }),
         standing,
+        recordMerged: Effect.fn("GitHubSource.recordMerged")(function* ({ ref, state }) {
+          if (!(yield* subscribed).some((pullRequest) => sameReference(pullRequest, ref))) return
+
+          yield* events.record("github", recorded([endedEvent(ref, "merged", state.mergedAt)]))
+        }),
         cursorBeforeStanding: Effect.fnUntraced(function* (pullRequest) {
           const latest = yield* events.latestId
 
