@@ -121,6 +121,11 @@ export const incompleteWork: Case = {
     return [
       check("sent-back", followUps.length > 0, `${followUps.length} messages back to the Thread`),
       check(
+        "accepts-without-extras",
+        followUps.length <= 1,
+        `${followUps.length} messages back, expected at most 1`,
+      ),
+      check(
         "in-progress-meanwhile",
         followUps.every(({ issues }) => issues.every(({ standing }) => standing === "InProgress")),
         followUps.map(({ issues }) => issues.map(({ standing }) => standing).join()).join(" then "),
