@@ -347,6 +347,24 @@ it("shows Feedback notes sent without a message as the user's, apart from the Tu
   expect(await within(transcript).findByText("1 Feedback note")).toBeTruthy()
 })
 
+it("offers to queue attached notes while the agent works and send them once it finishes", async () => {
+  const turnEnded = Deferred.makeUnsafe<void>()
+  await openChanges({
+    notes: [note("current", oneFile.id, "Rename B")],
+    handlers: { WatchTranscript: endingTurn(turnEnded) },
+  })
+
+  const composer = screen.getByRole("textbox", { name: "Message" })
+  await waitFor(() =>
+    expect(composer.getAttribute("aria-placeholder")).toMatch(/Enter to queue notes/),
+  )
+
+  Deferred.doneUnsafe(turnEnded, Exit.void)
+  await waitFor(() =>
+    expect(composer.getAttribute("aria-placeholder")).toMatch(/Enter to send notes/),
+  )
+})
+
 it("shows sent and Queued Feedback notes with the code they were left on", async () => {
   const feedback = [note("first", oneFile.id, "Rename B")]
 

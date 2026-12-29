@@ -7,11 +7,13 @@ import {
   type RefObject,
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react"
 import { useMessageScroller, useMessageScrollerVisibility } from "@/components/ui/message-scroller"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { firstParagraph } from "./firstParagraph"
 import { plural } from "./plural"
 
 export type RailTurn = {
@@ -80,6 +82,8 @@ export const TurnRail = memo(
     const [preview] = useState(() => createTooltipController<number>())
     const [previewed, setPreviewed] = useState<string | null>(null)
     const shown = props.turns.find((turn) => turn.id === previewed)
+    const reply = shown?.reply
+    const previewText = useMemo(() => (reply ? firstParagraph(reply, "first-block") : ""), [reply])
     const activeIndex = props.turns.findIndex((turn) => turn.id === active)
 
     const show = useCallback((id: string) => {
@@ -147,8 +151,8 @@ export const TurnRail = memo(
               {shown !== undefined && (
                 <>
                   <span className="truncate font-medium">{shown.label}</span>
-                  {shown.reply !== null && (
-                    <span className="line-clamp-3 text-muted-foreground">{shown.reply}</span>
+                  {previewText && (
+                    <span className="line-clamp-3 text-muted-foreground">{previewText}</span>
                   )}
                   <span className="text-xs text-muted-foreground">{shown.ending}</span>
                 </>

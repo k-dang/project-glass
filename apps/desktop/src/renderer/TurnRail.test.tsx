@@ -28,6 +28,7 @@ const turns = [
   turn("turn-1", { message: "Rename the greeting\nand keep the tests green" }),
   turn("turn-2", {
     message: "Then bump the version",
+    parts: [TextPart.make({ text: "- See [the change](glass://issue/3).\n- **Done.**" })],
     ended: { at: DateTime.makeUnsafe(75_000), ending: TurnFailed.make({ reason: "No network" }) },
   }),
   turn("turn-3", { message: "Try again", ended: null, parts: [] }),
@@ -85,7 +86,7 @@ it("previews a Turn's first line, final reply and ending on hover", async () => 
   await userEvent.hover(screen.getByRole("button", { name: "Turn 2: Then bump the version" }))
 
   expect((await screen.findByRole("tooltip")).textContent).toBe(
-    "Then bump the versionOn it.Failed after 1m 15s: No network",
+    "Then bump the versionSee the change. Done.Failed after 1m 15s: No network",
   )
 })
 

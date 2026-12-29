@@ -346,11 +346,14 @@ export function ThreadChat(props: {
 const composerPlaceholder = (
   running: boolean,
   waiting: RequestPart | undefined,
+  hasFeedback: boolean,
   idle = "Message the Thread",
 ) => {
   if (waiting !== undefined) return `Answer the ${requestNames[waiting._tag]} above first`
 
-  return running ? `Queue a message, or Steer the agent with ${shortcutLabel("Enter")}` : idle
+  if (hasFeedback) return `Message optional · Enter to ${running ? "queue" : "send"} notes`
+
+  return running ? `Queue a message · ${shortcutLabel("Enter")} to Steer` : idle
 }
 
 function WaitingNotice(props: { waiting: RequestPart }) {
@@ -619,7 +622,7 @@ function ThreadComposerView(props: {
         setComposed={setComposed}
         label={props.label ?? "Message"}
         textOnly={props.textOnly ?? false}
-        placeholder={composerPlaceholder(running, waiting, props.idlePlaceholder)}
+        placeholder={composerPlaceholder(running, waiting, hasFeedback, props.idlePlaceholder)}
         blocked={inFlight || waiting !== undefined || editing}
         problem={
           settledProblem(sent) ??

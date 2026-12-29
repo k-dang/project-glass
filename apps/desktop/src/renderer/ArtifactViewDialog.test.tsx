@@ -153,12 +153,20 @@ it("expands a running Turn's Visualization into the Artifact view, among the Thr
 
   expect(await dialog.findByText("2 of 2")).toBeTruthy()
 
-  const [frame] = dialog.getAllByTitle<HTMLIFrameElement>("Latency by week")
-  frame!.focus()
+  const chat = dialog.getByRole("complementary", { name: "Chat" })
+
+  const frame = dialog.getByTitle<HTMLIFrameElement>(
+    (title, element) =>
+      title === "Latency by week" &&
+      element instanceof HTMLIFrameElement &&
+      !chat.contains(element),
+  )
+
+  frame.focus()
   Object.assign(navigator, { userActivation: { isActive: true } })
   window.dispatchEvent(
     new MessageEvent("message", {
-      source: frame!.contentWindow,
+      source: frame.contentWindow,
       data: VisualizationLinkOpened.make({ url: "http://localhost:3000/" }),
     }),
   )
