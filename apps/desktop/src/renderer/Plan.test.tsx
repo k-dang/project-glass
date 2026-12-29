@@ -18,6 +18,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test"
 import { seedIssues, seedThreads, seedTranscript } from "../../test/testBackend"
 import { needsYouIssue, threadFields, turnEvents } from "../../test/thread"
 import { mount } from "../../test/threadApp"
+import { readPlanAnswer } from "./planAnswer"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -80,9 +81,9 @@ const issue = (standing: IssueStanding) =>
     changedAt: threadFields.createdAt,
   })
 
-const standCallFor = (standing: IssueStanding) =>
+const stand = (toolCallId: string, standing: IssueStanding) =>
   ToolCallPart.make({
-    toolCallId: "stand",
+    toolCallId,
     name: "say_where_issue_stands",
     inputSummary: "",
     input: "{}",
@@ -93,7 +94,9 @@ const standCallFor = (standing: IssueStanding) =>
     parentToolCallId: null,
   })
 
-const standCall = standCallFor(asked)
+const standCall = stand("stand", asked)
+
+const minutes = (count: number) => DateTime.add(threadFields.createdAt, { minutes: count })
 
 const transcriptOf = (call: typeof standCall) =>
   turnEvents({
@@ -111,7 +114,7 @@ const answering = (messages: string[], standing: IssueStanding = asked) => ({
   seed: Effect.all([
     seedThreads([lead]),
     seedIssues([issue(standing)]),
-    seedTranscript(lead.id, transcriptOf(standCallFor(standing))),
+    seedTranscript(lead.id, transcriptOf(stand("stand", standing))),
   ]),
   handlers: {
     AnswerIssue: ({ leadId, message }: { leadId: string; message: string }) =>
@@ -289,7 +292,11 @@ it("shows what the user answered on a plan whose Issue moved on", async () => {
   )
 
   expect(await screen.findByText("You answered")).toBeTruthy()
-  expect(screen.getByText("Retry inline, After a day")).toBeTruthy()
+  expect(screen.getByText("Retry inline, After a day (default)")).toBeTruthy()
+  expect(screen.getByText("Answered the plan for Issue 5")).toBeTruthy()
+  expect(screen.getByText("Cap it at five")).toBeTruthy()
+  expect(screen.queryByText(/For Issue 5:/)).toBeNull()
+  expect(screen.getByRole("button", { name: "Turn 2: Cap it at five" })).toBeTruthy()
   await user.click(screen.getByRole("button", { name: "Show plan" }))
 
   const card = within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
@@ -330,6 +337,8 @@ it("shows an answer the user steered into the Turn that asked", async () => {
   )
 
   expect(await screen.findByText("Retry inline, Never")).toBeTruthy()
+  expect(screen.getByText("Steered · Answered the plan for Issue 5")).toBeTruthy()
+  expect(screen.queryByText(/For Issue 5:/)).toBeNull()
 })
 
 it("folds a plan once its Issue moved on, and unfolds it on request", async () => {
@@ -409,4 +418,78 @@ it("refuses a plan whose questions are inconsistent or all skippable", () => {
   ).toThrow("Rate the same qualities")
   expect(() => decode({ ...plan, questions: [giveUp] })).toThrow("Leave at least one question")
   expect(() => decode(plan)).not.toThrow()
+})
+
+it("shows a reply to a plan in the user's own words, without its heading", async () => {
+  const reply = turnEvents({
+    id: "turn-2",
+    message: "For Issue 5: What about a cron?",
+    context: null,
+    sentAt: DateTime.add(threadFields.createdAt, { minutes: 2 }),
+    ended: { at: DateTime.add(threadFields.createdAt, { minutes: 3 }), ending: TurnDone.make({}) },
+    parts: [],
+  })
+
+  mount(
+    {
+      seed: Effect.all([
+        seedThreads([lead]),
+        seedIssues([issue(IssueInProgress.make({}))]),
+        seedTranscript(lead.id, [...transcript, ...reply]),
+      ]),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  expect(await screen.findByText("Replied to the plan for Issue 5")).toBeTruthy()
+  expect(screen.getByText("What about a cron?")).toBeTruthy()
+  expect(screen.getByText("You replied")).toBeTruthy()
+})
+
+it("labels only the message that answered the plan, not the same words sent to a question without one", async () => {
+  const turns = [
+    ["Retry failed webhooks.", [stand("first", IssueNeedsYou.make({ what: "Is it urgent?" }))]],
+    ["For Issue 5: Yes", [standCall]],
+    ["For Issue 5: Yes", []],
+    ["Go with the queue.", [stand("question", IssueNeedsYou.make({ what: "Which server?" }))]],
+    ["For Issue 5: Staging", []],
+  ] as const
+
+  mount(
+    {
+      seed: Effect.all([
+        seedThreads([lead]),
+        seedIssues([issue(IssueInProgress.make({}))]),
+        seedTranscript(
+          lead.id,
+          turns.flatMap(([message, parts], index) =>
+            turnEvents({
+              id: `turn-${index}`,
+              message,
+              context: null,
+              sentAt: minutes(index),
+              ended: { at: minutes(index), ending: TurnDone.make({}) },
+              parts,
+            }),
+          ),
+        ),
+      ]),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  expect(await screen.findByText("For Issue 5: Staging")).toBeTruthy()
+  expect(screen.getAllByText("For Issue 5: Yes")).toHaveLength(1)
+  expect(screen.getAllByText("Replied to the plan for Issue 5")).toHaveLength(1)
+  expect(screen.getByRole("button", { name: "Turn 2: For Issue 5: Yes" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Turn 3: Yes" })).toBeTruthy()
+})
+
+it("keeps every line of an answer that doesn't match the plan's questions", () => {
+  const lines = "- How should a failed webhook retry? Retry inline\nKeep the logs too"
+
+  expect(readPlanAnswer(5, plan, `For Issue 5:\n${lines}`)).toMatchObject({
+    picks: [],
+    added: lines,
+  })
 })

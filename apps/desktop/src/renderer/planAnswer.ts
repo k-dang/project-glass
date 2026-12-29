@@ -14,6 +14,11 @@ export interface PlanAnswer {
   readonly added: string
 }
 
+export interface SentPlanAnswer extends PlanAnswer {
+  readonly summary: string
+  readonly label: string
+}
+
 const LEFT_TO_LEAD = " (your default)"
 
 export const optionsInOrder = ({ options }: PlanQuestion): ReadonlyArray<PlanOption> =>
@@ -57,17 +62,22 @@ export const readPlanAnswer = (
   number: number,
   plan: IssuePlan,
   message: string,
-): PlanAnswer | null => {
+): SentPlanAnswer | null => {
   const heading = `For Issue ${number}:`
 
   if (!message.startsWith(heading)) return null
 
-  const wordsOnly = { picks: [], added: message.slice(heading.length).trim() }
+  const wordsOnly = {
+    picks: [],
+    added: message.slice(heading.length).trim(),
+    summary: "",
+    label: `Replied to the plan for Issue ${number}`,
+  }
 
   if (!message.startsWith(`${heading}\n`)) return wordsOnly
 
   const [answers = "", ...words] = message.split("\n\n")
-  const lines = new Set(answers.split("\n"))
+  const lines = new Set(answers.split("\n").slice(1))
 
   const picks = plan.questions.map(
     ({ ask, options }) =>
@@ -77,7 +87,23 @@ export const readPlanAnswer = (
       )?.label,
   )
 
-  return picks.every((pick) => pick === undefined)
-    ? wordsOnly
-    : { picks, added: words.join("\n\n") }
+  if (lines.size === 0 || picks.filter((pick) => pick !== undefined).length !== lines.size)
+    return wordsOnly
+
+  const summary = plan.questions
+    .flatMap(({ ask }, index) => {
+      const pick = picks[index]
+
+      if (pick === undefined) return []
+
+      return lines.has(`- ${ask} ${pick}`) ? [pick] : [`${pick} (default)`]
+    })
+    .join(", ")
+
+  return {
+    picks,
+    added: words.join("\n\n"),
+    summary,
+    label: `Answered the plan for Issue ${number}`,
+  }
 }

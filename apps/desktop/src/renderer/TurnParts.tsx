@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/trace"
 import { useWhenVisible } from "./useWhenVisible"
 import { counted } from "./plural"
-import { sentFrom, UserMessage } from "./UserMessage"
+import { sentFrom } from "./UserMessage"
 import { PullRequestLink } from "./ThreadPullRequest"
 import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
@@ -56,7 +56,7 @@ import {
 } from "./ThreadFiles"
 import { InlineVideo } from "./ThreadVideo"
 import { Visualization } from "./Visualization"
-import { PlanInChat, plannedIssueOf } from "./Plan"
+import { PlanInChat, plannedIssueOf, SentMessage } from "./Plan"
 import { BackgroundReply } from "./BackgroundWorkEnded"
 import {
   BackgroundToolCalls,
@@ -624,7 +624,8 @@ export const PartView = memo(
           </div>
         ),
         Steer: ({ message, images, context }) => (
-          <UserMessage
+          <SentMessage
+            answerKey={message}
             label={["Steered", sentFrom(context)].filter(Predicate.isString).join(" · ")}
             message={message}
             images={images}
