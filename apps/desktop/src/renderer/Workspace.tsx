@@ -7,7 +7,7 @@ import type {
   Revision,
   TourCodeTarget,
 } from "@glass/contracts"
-import { repositoryKey } from "@glass/contracts"
+import { repositoryKey, shortSha } from "@glass/contracts"
 import { cn } from "cn"
 import { DateTime } from "effect"
 import {
@@ -22,7 +22,7 @@ import {
   SquarePen,
 } from "lucide-react"
 import { type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react"
-import { flushSync } from "react-dom"
+import { createPortal, flushSync } from "react-dom"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -68,6 +68,7 @@ import { OpenPullRequestButton } from "./CommandMenu"
 import { closedAs, PullRequestStateIcon, StatusChips } from "./PullRequestStatus"
 import { type ChangesOrder, type WorkspaceTab, workspaceViewAtom } from "./reviewsArea"
 import { ShortSha } from "./shortSha"
+import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import type { HotspotFocus } from "./Hotspots"
 import type { AskStore } from "./useAsks"
 import { type DraftStore, useDraftCount, useDraftsLocked } from "./useDrafts"
@@ -416,7 +417,7 @@ export function Workspace(props: {
             <TabsList
               variant="line"
               aria-label="PR workspace"
-              className="shrink-0 justify-start gap-2 p-0 group-data-horizontal/tabs:h-9"
+              className="shrink-0 justify-start gap-0 p-0 group-data-horizontal/tabs:h-9 lg:gap-2"
             >
               <WorkspaceTabTrigger value="overview" label="Overview" />
               <WorkspaceTabTrigger value="changes" label="Changes" />
@@ -653,7 +654,7 @@ function WorkspaceTabTrigger(props: { value: WorkspaceTab; label: string }) {
   return (
     <TabsTrigger
       value={props.value}
-      className="h-full flex-none rounded-none px-2 transition-none after:transition-none group-data-horizontal/tabs:after:-bottom-px"
+      className="h-full flex-none rounded-none px-1.5 transition-none after:transition-none group-data-horizontal/tabs:after:-bottom-px lg:px-2"
     >
       {props.label}
     </TabsTrigger>
@@ -709,14 +710,32 @@ function PullRequestHeader(props: {
 }) {
   const { pullRequest, revision } = props
   const { owner, repo, number } = pullRequest.ref
+  const titleSlot = useShellSlotHost(ShellTitleSlot)
 
   return (
     <header className="flex flex-col border-b px-4">
+      {createPortal(
+        <div className="flex min-w-0 items-baseline px-2 text-sm font-semibold xl:hidden">
+          <span className="truncate">
+            {owner}/{repo}
+          </span>
+          <span className="shrink-0">#{number}</span>
+          <span className="ml-2 shrink-0 text-xs font-normal text-muted-foreground">
+            · Head {shortSha(revision.head)}
+          </span>
+        </div>,
+        titleSlot,
+      )}
       <div className="flex h-11 items-center gap-2">
         <BackToPullRequests onBack={props.onBack} disabled={props.busy} iconOnly />
         <PullRequestStateIcon pullRequest={pullRequest} />
-        <h1 className="min-w-0 truncate text-base font-semibold tracking-tight">
-          {pullRequest.title} <span className="font-normal text-muted-foreground">#{number}</span>
+        <h1 className="flex min-w-0 items-baseline gap-1 text-base font-semibold tracking-tight">
+          <span className="truncate" title={pullRequest.title}>
+            {pullRequest.title}
+          </span>{" "}
+          <span className="shrink-0 font-normal text-muted-foreground max-xl:sr-only">
+            #{number}
+          </span>
         </h1>
         <span className="hidden min-w-0 shrink-[2] truncate text-sm text-muted-foreground xl:inline">
           {owner}/{repo} by{" "}
@@ -751,18 +770,18 @@ function PullRequestHeader(props: {
           {props.review}
         </div>
       </div>
-      <div className="flex min-w-0 items-center gap-4">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 lg:flex-nowrap lg:gap-x-4">
         {props.tabs}
-        <div className="ml-auto flex min-w-0 items-center gap-2 overflow-hidden text-sm text-muted-foreground">
+        <div className="ml-auto flex min-h-9 min-w-0 items-center gap-2 text-sm text-muted-foreground">
           <span className="hidden min-w-0 items-center gap-1 lg:flex">
             <Branch name={pullRequest.baseBranch} />
             <span aria-label="from">←</span>
             <Branch name={pullRequest.headBranch} />
-            <span className="ml-1 shrink-0">
+            <span className="ml-1 hidden shrink-0 xl:inline">
               Head <ShortSha sha={revision.head} />
             </span>
           </span>
-          <span className="flex shrink-0 items-center gap-1">
+          <span className="flex flex-wrap items-center justify-end gap-1">
             <StatusChips pullRequest={pullRequest} />
           </span>
         </div>

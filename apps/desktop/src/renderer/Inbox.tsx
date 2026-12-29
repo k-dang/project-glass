@@ -8,7 +8,7 @@ import { type ReactNode, useRef, useLayoutEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { InboxHeadingCount } from "./InboxCount"
 import { AnswerDraftsContext } from "./answerDraft"
-import { InboxDetail } from "./InboxDetail"
+import { InboxDetail, InboxHeader } from "./InboxDetail"
 import { contextOf, inboxDraftsAtom, ItemIcon, previewOf, titleOf, Waited } from "./inboxItem"
 import { type InboxResult, watchedInboxAtom } from "./inboxArea"
 import { ProblemAlert } from "./ProblemAlert"
@@ -67,7 +67,7 @@ function InboxRow(props: { selected: boolean; unread: boolean; item: InboxItem; 
       <span
         className={cn("flex items-center gap-2", props.unread ? "font-semibold" : "font-medium")}
       >
-        <span className="truncate" title={title}>
+        <span className="line-clamp-2 wrap-anywhere" title={title}>
           {title}
         </span>
         {props.unread && (
@@ -113,8 +113,8 @@ export function Inbox() {
   const drafts = useAtomValue(inboxDraftsAtom)
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex w-2/5 max-w-sm shrink-0 flex-col border-r">
+    <div className="flex min-h-0 min-w-0 flex-1">
+      <div className="flex w-2/5 min-w-0 max-w-sm shrink-0 flex-col border-r">
         <header className="flex h-12 shrink-0 items-center border-b px-4">
           <h1 className="text-base font-semibold">
             Inbox <InboxHeadingCount />
@@ -145,11 +145,8 @@ export function Inbox() {
       <article className="flex min-w-0 flex-1 flex-col">
         {selected !== null && selectedKey !== null && (
           <>
-            <header className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-4">
-              <h2 className="mr-auto truncate text-sm font-semibold" title={titleOf(selected)}>
-                {titleOf(selected)}
-              </h2>
-              <span className="text-xs text-muted-foreground tabular-nums">
+            <InboxHeader item={selected} now={now}>
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
                 {index + 1} / {items.length}
               </span>
               <Button
@@ -170,7 +167,7 @@ export function Inbox() {
               >
                 <ChevronRight />
               </Button>
-            </header>
+            </InboxHeader>
             <AnswerDraftsContext value={{ conversation: selectedKey, drafts }}>
               <InboxDetail key={selectedKey} item={selected} now={now} />
             </AnswerDraftsContext>

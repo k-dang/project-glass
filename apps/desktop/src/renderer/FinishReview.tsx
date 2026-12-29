@@ -1,6 +1,6 @@
 import { ReviewDecision } from "@glass/contracts"
 import { ChevronDown, LoaderCircle, XIcon } from "lucide-react"
-import { type FormEvent, useRef, useState } from "react"
+import { type FormEvent, useId, useRef, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -61,6 +61,7 @@ export function FinishReview(props: {
   const [open, setOpen] = useState(false)
   const [decision, setDecision] = useState<ReviewDecision>("comment")
   const summaryRef = useRef<HTMLTextAreaElement>(null)
+  const hintId = useId()
   const sending = isPublishing(submission)
   const failure = submissionProblem(submission)
   const awaitingReload = submission.type === "reload-required"
@@ -131,10 +132,7 @@ export function FinishReview(props: {
             <XIcon aria-hidden />
           </PopoverClose>
         </div>
-        <form
-          onSubmit={(event) => void submit(event)}
-          className="flex min-h-0 shrink-0 flex-col gap-3"
-        >
+        <form onSubmit={(event) => void submit(event)} className="flex min-h-0 flex-col gap-3">
           {props.viewerIsAuthor && (
             <p className="text-sm text-muted-foreground">
               You opened this pull request, so GitHub takes only comments from you.
@@ -150,9 +148,10 @@ export function FinishReview(props: {
             }}
             onKeyDown={submitOnShortcut}
             readOnly={sending}
-            placeholder="Leave an optional summary."
+            placeholder="Write a review comment…"
             aria-label="Review summary"
-            className="h-24 min-h-24 resize-none field-sizing-fixed overflow-y-auto"
+            aria-describedby={empty ? hintId : undefined}
+            className="h-24 min-h-14 resize-none field-sizing-fixed overflow-y-auto"
           />
           {!props.viewerIsAuthor && (
             <RadioGroup
@@ -165,7 +164,7 @@ export function FinishReview(props: {
               {ReviewDecision.literals.map((value) => (
                 <label
                   key={value}
-                  className="grid cursor-pointer grid-cols-[auto_1fr] items-center gap-x-2.5 rounded-lg px-2 py-1.5 text-sm font-medium hover:bg-muted has-data-disabled:cursor-default has-data-disabled:opacity-60"
+                  className="grid cursor-pointer grid-cols-[auto_1fr] items-center gap-x-2.5 rounded-lg px-2 py-1.5 text-sm font-medium hover:bg-muted has-data-checked:bg-info/10 has-data-checked:inset-ring has-data-checked:inset-ring-info/60 has-data-disabled:cursor-default has-data-disabled:opacity-60"
                 >
                   <RadioGroupItem value={value} />
                   {decisions[value].label}
@@ -177,10 +176,11 @@ export function FinishReview(props: {
             </RadioGroup>
           )}
           <div className="flex items-center gap-3 text-sm">
-            <span className="flex-1 text-muted-foreground">
+            <span id={hintId} className="flex-1 text-muted-foreground" aria-live="polite">
+              {empty && "Add a summary or a Draft."}
               {draftCount > 0 && `Publishes ${plural(draftCount, "Draft")}.`}
             </span>
-            <Button type="submit" disabled={blocked}>
+            <Button type="submit" disabled={blocked} aria-describedby={hintId}>
               {sending && (
                 <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />
               )}

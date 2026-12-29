@@ -22,7 +22,7 @@ import {
   PanelRightOpen,
   Plus,
 } from "lucide-react"
-import { memo, use, useContext, useEffect, useState } from "react"
+import { memo, use, useContext, useEffect, useLayoutEffect, useState } from "react"
 import { useMountWatch } from "./rendererEvents"
 import { ChangesPane, ThreadLineCounts } from "./ThreadChanges"
 import { ChatBesideDetails, ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
@@ -54,7 +54,13 @@ import { useIsMerged } from "./mergedPullRequests"
 import { mergedLabel } from "./status"
 import { type PaneChoice, PanePicker } from "./PanePicker"
 import { PreloadPullRequest } from "./preloadPullRequest"
-import { pendingChanges, threadChangesAtom, ThreadChangesKey, threadsAtom } from "./threadsArea"
+import {
+  pendingChanges,
+  threadChangesAtom,
+  ThreadChangesKey,
+  threadsAtom,
+  threadsPanelOverlayAtom,
+} from "./threadsArea"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom } from "./thread"
 import { SideChatPane, WaitingSideChats } from "./SideChatPane"
 import { closeSideChat, openSideChat, sideChatsAtom, waitsOnUser } from "./sideChats"
@@ -374,6 +380,21 @@ const OpenThread = memo(function OpenThread(props: {
   ])
 
   const chatHidden = pane?.kind === "changes" && pane.wide
+  const split = !background && pane !== undefined && !chatHidden
+
+  useLayoutEffect(() => {
+    if (!split) return undefined
+
+    const narrow = window.matchMedia("(width < 962px)")
+    const fold = () => registry.set(threadsPanelOverlayAtom, narrow.matches ? false : null)
+    fold()
+    narrow.addEventListener("change", fold)
+
+    return () => {
+      narrow.removeEventListener("change", fold)
+      registry.set(threadsPanelOverlayAtom, null)
+    }
+  }, [registry, split])
 
   const tabOf = (shown: Pane) =>
     Match.value(shown).pipe(

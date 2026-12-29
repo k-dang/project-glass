@@ -56,7 +56,7 @@ function LastPullRequest(props: { destination: ReviewDestination }) {
               <span className="text-muted-foreground">#{number}</span>
             </>
           }
-          subtitle={`Reviews · ${positionLabel(destination.position)}`}
+          subtitle={positionLabel(destination.position)}
         >
           {file !== null && (
             <p className="mt-2 truncate font-mono text-xs text-muted-foreground" title={file}>

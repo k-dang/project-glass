@@ -519,7 +519,7 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
               : undefined
           }
         />
-        {!withoutRepository && !(repository && isLocalFolder(repository)) && (
+        {branching !== undefined && (
           <ChipSelect
             key={branchContext}
             label="Base branch"
@@ -531,9 +531,9 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
               label: branch,
             }))}
             onOpenChange={(open) => open && setBrowsed(branchContext)}
-            onValueChange={(branch) => key !== undefined && props.setBase(branchContext, branch)}
-            placeholder={key === undefined ? "No branches" : "Loading branches…"}
-            disabled={Option.isNone(defaultBranch) || key === undefined}
+            onValueChange={(branch) => props.setBase(branchContext, branch)}
+            placeholder="Loading branches…"
+            disabled={Option.isNone(defaultBranch)}
             busy={defaults.waiting || branches.waiting}
           />
         )}

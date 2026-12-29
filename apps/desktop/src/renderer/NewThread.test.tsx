@@ -855,11 +855,8 @@ it("keeps an unlinked Local place blocked and never inherits Sandbox bypass perm
   expect(within(draft).queryByRole("combobox", { name: "Permission mode" })).toBeNull()
   await user.click(where)
   await user.click(await screen.findByRole("option", { name: "Local" }))
-  await waitFor(() =>
-    expect(
-      within(newThreadDraft()).getByRole("combobox", { name: "Repository" }).textContent,
-    ).toContain("No repositories"),
-  )
+  await within(newThreadDraft()).findByRole("button", { name: "Choose folder…" })
+  expect(within(newThreadDraft()).queryByRole("combobox", { name: "Base branch" })).toBeNull()
   expect(within(newThreadDraft()).getByRole("textbox", { name: "Message" })).toHaveProperty(
     "textContent",
     "Unsent work",

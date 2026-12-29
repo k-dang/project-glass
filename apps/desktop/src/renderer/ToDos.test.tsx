@@ -25,6 +25,26 @@ afterEach(() => {
   window.history.replaceState(null, "", "#/")
 })
 
+it("keeps links in the sentence and preserves the full destination and standalone links", async () => {
+  const url = "https://example.com/docs/builds?branch=main"
+  mount({
+    setup: (client) =>
+      client.AddToDo({
+        title: "Check builds",
+        notes: `Read ${url} before merging.\nhttps://example.com/logs`,
+        images: [],
+      }),
+  })
+  const builds = await screen.findByRole("link", { name: "example.com/docs/builds" })
+  expect(builds.getAttribute("href")).toBe(url)
+  expect(builds.closest("p")?.textContent).toBe(
+    "Read example.com/docs/builds before merging.\nexample.com/logs",
+  )
+  expect(screen.getByRole("link", { name: "example.com/logs" }).getAttribute("href")).toBe(
+    "https://example.com/logs",
+  )
+})
+
 it("confirms completion and reopening only after saving succeeds", async () => {
   const title = "Write release notes"
   const changes: Array<HeldCall<"SetToDoDone">> = []

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { cn } from "cn"
+import { Button } from "@/components/ui/button"
 import {
   Select,
   SelectContent,
@@ -37,6 +38,24 @@ export function ChipSelect<Value extends string>(props: {
   indicator?: boolean
   action?: { label: string; icon: ReactNode; onSelect: () => void; disabled: boolean } | undefined
 }) {
+  if (props.items.length === 0 && props.action !== undefined)
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        className={cn(
+          chip,
+          "rounded-md py-2 font-normal hover:text-muted-foreground",
+          props.className,
+        )}
+        disabled={props.disabled || props.action.disabled}
+        onClick={props.action.onSelect}
+      >
+        {props.action.icon}
+        {props.action.label}
+      </Button>
+    )
+
   const valueLabel =
     props.items.find((item) => item.value === props.value)?.label ?? props.placeholder
 
@@ -92,7 +111,7 @@ export function ChipSelect<Value extends string>(props: {
         ))}
         {props.action !== undefined && (
           <>
-            {props.items.length > 0 && <SelectSeparator />}
+            <SelectSeparator />
             <SelectItem
               value={ACTION_KEY}
               disabled={props.action.disabled}

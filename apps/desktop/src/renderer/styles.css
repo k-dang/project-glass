@@ -127,6 +127,9 @@
 
 /* Catppuccin Latte and Mocha, from https://catppuccin.com/palette/. Diff colors follow its Shiki themes. */
 [data-theme="catppuccin"] {
+  --waiting-ink: #893b08;
+  --working-ink: #006086;
+  --ready-ink: #246524;
   --background: light-dark(#e6e9ef, #181825);
   --chrome: light-dark(#dce0e8, #11111b);
   --foreground: light-dark(#4c4f69, #cdd6f4);
@@ -638,6 +641,27 @@
 
 ::highlight(cited-passage) {
   background-color: color-mix(in oklab, var(--modified) 40%, transparent);
+}
+
+@utility status-label {
+  &.text-modified {
+    color: light-dark(
+      var(--waiting-ink, color-mix(in srgb, var(--modified) 80%, black)),
+      var(--modified)
+    );
+  }
+
+  &.text-info {
+    color: light-dark(var(--working-ink, color-mix(in srgb, var(--info) 80%, black)), var(--info));
+  }
+
+  &.text-added {
+    color: light-dark(var(--ready-ink, color-mix(in srgb, var(--added) 80%, black)), var(--added));
+  }
+
+  &.text-deleted {
+    color: light-dark(color-mix(in srgb, var(--deleted) 85%, black), var(--deleted));
+  }
 }
 
 @utility clear-of-details {

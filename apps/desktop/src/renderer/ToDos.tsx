@@ -24,6 +24,9 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
   useState,
 } from "react"
 import { Button } from "@/components/ui/button"
@@ -403,7 +406,7 @@ function AddToDo() {
           value={title}
           onChange={(event) => setDraft({ title: event.target.value, notes, images, savedId })}
           disabled={savedId !== null}
-          className="h-8 border-0 bg-transparent px-0 font-medium shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
+          className="-mx-2.5 w-auto border-transparent font-medium dark:bg-transparent"
         />
         <Textarea
           aria-label="Notes"
@@ -412,7 +415,7 @@ function AddToDo() {
           onChange={(event) => setDraft({ title, notes: event.target.value, images, savedId })}
           disabled={savedId !== null}
           onKeyDown={submitOnShortcut}
-          className="min-h-10 resize-none border-0 bg-transparent px-0 py-1 text-sm shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
+          className="-mx-2.5 min-h-10 w-auto resize-none border-transparent py-1 text-sm dark:bg-transparent"
         />
         {attachments}
       </CardContent>
@@ -459,42 +462,71 @@ function UnsentStrip(props: { toDo: ToDo }) {
   )
 }
 
-function CompactNotes(props: { readonly notes: string }) {
-  const parts = noteParts(props.notes)
+function NoteLink(props: { url: string; hidden?: boolean }) {
+  const label = linkLabel(props.url)
 
-  const text = parts
-    .flatMap((part) => (part.kind === "text" ? [part.value] : []))
-    .join("")
-    .replaceAll(/[ \t]+\n/g, "\n")
-    .replaceAll(/[ \t]{2,}/g, " ")
-    .trim()
-
-  const links = parts.flatMap((part, index) =>
-    part.kind === "link" ? [{ url: part.value, key: index }] : [],
-  )
-
-  if (text === "" && links.length === 0) return null
+  if (props.hidden) return <span aria-hidden>{label}</span>
 
   return (
-    <div className="mt-1 flex flex-col gap-1">
-      {text !== "" && (
-        <p className="line-clamp-2 text-sm break-words whitespace-pre-wrap text-muted-foreground">
-          {text}
-        </p>
-      )}
-      {links.length > 0 && (
-        <ul aria-label="Links" className="flex flex-wrap gap-x-3 gap-y-1">
-          {links.map((link) => (
-            <li key={link.key}>
-              <a
-                href={link.url}
-                target="_blank"
-                rel="noreferrer"
-                title={link.url}
-                className="text-xs break-all text-muted-foreground underline underline-offset-4 hover:text-foreground"
-              >
-                {linkLabel(link.url)}
-              </a>
+    <Button
+      variant="bare"
+      render={
+        <a href={props.url} target="_blank" rel="noreferrer" title={props.url} aria-label={label} />
+      }
+      className="rounded-sm text-info underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {label}
+    </Button>
+  )
+}
+
+function CompactNotes(props: { readonly notes: string }) {
+  const paragraph = useRef<HTMLParagraphElement>(null)
+  const [visible, setVisible] = useState(Infinity)
+  const parts = useMemo(() => noteParts(props.notes.trim()), [props.notes])
+  const links = useMemo(() => parts.filter((part) => part.kind === "link"), [parts])
+  const overflow = new Set(links.slice(visible))
+
+  useLayoutEffect(() => {
+    const preview = paragraph.current
+
+    if (!preview || links.length === 0) return undefined
+
+    const measure = () => {
+      const bottom = preview.getBoundingClientRect().bottom
+
+      const clipped = Array.from(preview.children).findIndex(
+        (link) => link.getBoundingClientRect().bottom > bottom,
+      )
+
+      setVisible(clipped < 0 ? Infinity : clipped)
+    }
+
+    measure()
+    const resize = new ResizeObserver(measure)
+    resize.observe(preview)
+
+    return () => resize.disconnect()
+  }, [links])
+
+  if (parts.length === 0) return null
+
+  return (
+    <div className="mt-1 flex flex-col gap-1 text-sm wrap-anywhere">
+      <p ref={paragraph} className="line-clamp-3 whitespace-pre-line text-muted-foreground">
+        {parts.map((part, index) =>
+          part.kind === "text" ? (
+            part.value
+          ) : (
+            <NoteLink key={index} url={part.value} hidden={overflow.has(part)} />
+          ),
+        )}
+      </p>
+      {overflow.size > 0 && (
+        <ul aria-label="Links" className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+          {Array.from(overflow, (link, index) => (
+            <li key={index}>
+              <NoteLink url={link.value} />
             </li>
           ))}
         </ul>
@@ -550,7 +582,7 @@ function ToDoRow(props: { toDo: ToDo }) {
         tabIndex={0}
         className="min-w-0 flex-1 py-0.5 outline-none"
         onMouseDown={(event) => {
-          if (event.target instanceof Element && event.target.closest("button")) return
+          if (event.target instanceof Element && event.target.closest("a, button")) return
           event.currentTarget.focus()
         }}
         onPaste={paste}

@@ -9,7 +9,7 @@ import {
   type ReviewDecision,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { DateTime, Effect, Match } from "effect"
+import { DateTime, Effect, Match, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
   CircleCheck,
@@ -27,6 +27,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Backend, backendRuntime } from "./backend"
 import { Empty, LoadMore } from "./Lists"
+import { readableText } from "./Mentions"
 import { plural } from "./plural"
 import { placeNames, repositoryName } from "./threadsArea"
 import { ProblemAlert } from "./ProblemAlert"
@@ -143,7 +144,7 @@ const describe = (activity: Activity): Described =>
       icon: Sparkles,
       subject: name,
       where: `${repositoryName(repository)} on ${placeNames[machine]}`,
-      written: unlessBlank(message),
+      written: unlessBlank(readableText(message).trim()),
     }),
   })
 
@@ -269,16 +270,45 @@ function ActivityRow(props: { logged: LoggedActivity }) {
     <li className="flex items-start gap-2.5 px-2.5 py-2 text-sm">
       <Icon className={cn("mt-0.5 size-4 shrink-0", tone)} aria-hidden />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="shrink-0 font-medium">{verb}</span>
-          {path !== undefined && <span className="min-w-0 truncate font-mono text-xs">{path}</span>}
-          <span className="min-w-12 truncate text-muted-foreground">{subject}</span>
-          {where !== undefined && (
-            <span className="shrink-0 text-xs text-muted-foreground">{where}</span>
-          )}
-        </span>
-        {written !== undefined && (
-          <span className="line-clamp-2 whitespace-pre-line text-muted-foreground">{written}</span>
+        {Predicate.isTagged(activity, "ThreadStarted") ? (
+          <>
+            <span className="truncate font-medium" title={written}>
+              {written ?? verb}
+            </span>
+            <span className="flex min-w-0 items-baseline gap-1.5 text-xs text-muted-foreground">
+              {written !== undefined && (
+                <>
+                  <span className="shrink-0">{verb}</span>
+                  <span>·</span>
+                </>
+              )}
+              <span className="truncate" title={where}>
+                {where}
+              </span>
+              <span>·</span>
+              <span className="truncate font-mono" title={subject}>
+                {subject}
+              </span>
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <span className="shrink-0 font-medium">{verb}</span>
+              {path !== undefined && (
+                <span className="min-w-0 truncate font-mono text-xs">{path}</span>
+              )}
+              <span className="min-w-12 truncate text-muted-foreground">{subject}</span>
+              {where !== undefined && (
+                <span className="shrink-0 text-xs text-muted-foreground">{where}</span>
+              )}
+            </span>
+            {written !== undefined && (
+              <span className="line-clamp-2 whitespace-pre-line text-muted-foreground">
+                {written}
+              </span>
+            )}
+          </>
         )}
       </span>
       <TooltipHint type="label" content={at.toLocaleString()}>

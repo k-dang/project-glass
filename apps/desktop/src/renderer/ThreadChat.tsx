@@ -20,7 +20,15 @@ import {
 import { cn } from "cn"
 import { Exit, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { type MouseEvent, type ReactNode, use, useContext, useEffect, useState } from "react"
+import {
+  type ReactNode,
+  use,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
@@ -311,7 +319,7 @@ export function ThreadChat(props: {
       <div
         ref={measureComposer}
         className={cn(
-          "clear-of-details absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0",
+          "clear-of-details absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg @max-md/chat:inset-x-4 *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0",
           docked ? "clear-beside-dock" : "bg-background/95 shadow-sm backdrop-blur-md",
         )}
       >
@@ -347,18 +355,50 @@ const composerPlaceholder = (
 
 function WaitingNotice(props: { waiting: RequestPart }) {
   const { waiting } = props
+  const notice = useRef<HTMLParagraphElement>(null)
+  const target = useRef<HTMLElement | null>(null)
+  const [offscreen, setOffscreen] = useState(false)
 
-  const show = (event: MouseEvent<HTMLElement>) =>
-    Array.from(
-      event.currentTarget
-        .closest("[data-thread-chat]")
-        ?.querySelectorAll<HTMLElement>("[data-request-id]") ?? [],
+  useLayoutEffect(() => {
+    const chat = notice.current?.closest("[data-thread-chat]")
+    const viewport = chat?.querySelector('[data-slot="message-scroller-viewport"]')
+
+    const card = viewport?.querySelector<HTMLElement>(
+      `[data-request-id="${CSS.escape(waiting.requestId)}"]`,
     )
-      .find((card) => card.dataset.requestId === waiting.requestId && card.checkVisibility())
-      ?.scrollIntoView({ behavior: "smooth", block: "center" })
+
+    if (!viewport || !card) return undefined
+
+    target.current = card
+    let visibility: IntersectionObserver | undefined
+
+    const resize = new ResizeObserver(() => {
+      const inset = Number.parseFloat(getComputedStyle(viewport).scrollPaddingBottom) || 0
+      visibility?.disconnect()
+      visibility = new IntersectionObserver(
+        ([entry]) => setOffscreen(entry?.isIntersecting === false),
+        { root: viewport, rootMargin: `0px 0px -${inset}px` },
+      )
+      visibility.observe(card)
+    })
+
+    resize.observe(viewport)
+
+    return () => {
+      target.current = null
+      resize.disconnect()
+      visibility?.disconnect()
+    }
+  }, [waiting.requestId])
+
+  const show = () => target.current?.scrollIntoView({ behavior: "smooth", block: "center" })
 
   return (
-    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+    <p
+      ref={notice}
+      hidden={!offscreen}
+      className="flex items-center gap-2 text-sm text-muted-foreground"
+    >
       The agent waits on your answer to its {requestNames[waiting._tag]}.
       <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={show}>
         Show it

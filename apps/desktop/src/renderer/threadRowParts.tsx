@@ -146,7 +146,7 @@ export function CompactThreadRow(
             <span
               id={standingId}
               className={cn(
-                active === null ? "sr-only" : "flex items-center gap-1 font-medium",
+                active === null ? "sr-only" : "status-label flex items-center gap-1 font-medium",
                 look.tone,
               )}
             >

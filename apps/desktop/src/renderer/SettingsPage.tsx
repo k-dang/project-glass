@@ -23,12 +23,14 @@ export function SettingsPage(props: {
 
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b pr-3 pl-4">
-        <h2 id={id} className="mr-auto truncate text-sm font-semibold">
-          {title}
-        </h2>
-        <SavedNotice />
-        {props.action}
+      <header className="h-12 shrink-0 overflow-hidden border-b [scrollbar-gutter:stable]">
+        <div className="mx-auto flex h-full w-full max-w-2xl items-center gap-3 px-4">
+          <h2 id={id} className="mr-auto truncate text-sm font-semibold">
+            {title}
+          </h2>
+          <SavedNotice />
+          {props.action}
+        </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="@container mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6">

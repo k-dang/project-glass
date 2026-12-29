@@ -20,10 +20,14 @@ test("approves a PR with a Draft written on a diff line", async ({ github, windo
   await draft.press("Enter")
   await expect(changes.getByText("Saved privately")).toBeVisible()
 
+  await window.setViewportSize({ width: 720, height: 480 })
   await window.getByRole("button", { name: /^Finish Review/ }).click()
   const finish = window.getByRole("dialog", { name: "Finish your Review" })
+  const submit = finish.getByRole("button", { name: "Submit Review" })
+  await expect(submit).toBeInViewport({ ratio: 1 })
+  await expect(finish.getByText("Add a summary or a Draft.")).toBeHidden()
   await finish.getByRole("radio", { name: "Approve" }).check()
-  await finish.getByRole("button", { name: "Submit Review" }).click()
+  await submit.click()
   await expect(window.getByText("Review submitted", { exact: true })).toBeVisible()
 
   expect(pr.pendingReview).toBeUndefined()
