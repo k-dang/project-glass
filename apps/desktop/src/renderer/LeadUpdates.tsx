@@ -13,6 +13,7 @@ import { Bell, ChevronRight } from "lucide-react"
 import { callStatus } from "./toolCalls"
 import { FileLinks } from "./ThreadFiles"
 import { ThreadMarkdown, TurnParts } from "./TurnParts"
+import { firstParagraph } from "./firstParagraph"
 import { eventText, subjectText } from "./UpdateMessage"
 import { plural } from "./plural"
 import { usePullRequestLabel } from "./pullRequestLabel"
@@ -25,6 +26,11 @@ import { Mark } from "./leadMark"
 import { Link } from "@tanstack/react-router"
 import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible"
+import {
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+} from "@/components/ui/trace"
 import { cardsCouldWakeSandbox, HighlightCards } from "./HighlightCards"
 import { ReportSummary } from "./Report"
 import { ResultCard } from "./Results"
@@ -76,7 +82,7 @@ export function LeadUpdate(
       )}
       <ul aria-label="Update from Glass" className="flex flex-col gap-3 text-sm">
         {props.cutOff && (
-          <li className="text-xs text-muted-foreground">
+          <li className="truncate text-xs text-muted-foreground">
             A Turn was cut off, so Glass woke the Lead to pick it up again
           </li>
         )}
@@ -84,11 +90,12 @@ export function LeadUpdate(
           updated.events.map(({ id, event }) => {
             if (!("threadId" in event && "name" in event))
               return (
-                <li key={id} className="text-xs text-muted-foreground">
+                <li key={id} className="truncate text-xs text-muted-foreground">
                   {subjectText(updated)} · {eventText(event)}
                 </li>
               )
             const { report, lastMessage } = Predicate.isTagged(event, "ThreadFinished") ? event : {}
+            const { reason } = Predicate.isTagged(event, "ThreadFailed") ? event : {}
 
             const participant = participants.get(event.threadId)
 
@@ -96,7 +103,7 @@ export function LeadUpdate(
               <Link
                 to="/threads/$threadId"
                 params={{ threadId: event.threadId }}
-                className="font-medium break-words hover:underline"
+                className="font-medium hover:underline"
               >
                 {participant?.name ?? event.name}
                 {participant?.issue != null && (
@@ -108,15 +115,32 @@ export function LeadUpdate(
               </Link>
             )
 
-            const said = lastMessage && (
-              <div className="text-xs text-muted-foreground">
-                {link} · {eventText(event)}
-                <div className="line-clamp-4">
-                  <FileLinks value={null}>
-                    <ThreadMarkdown text={lastMessage} leadText />
-                  </FileLinks>
+            const preview = reason ?? firstParagraph(lastMessage ?? "")
+
+            const said = (lastMessage || reason) && (
+              <TraceCollapsible className="text-xs text-muted-foreground">
+                <div className="flex items-center gap-1">
+                  <span className="max-w-3/5 shrink-0 truncate">{link}</span>
+                  <span className="shrink-0">·</span>
+                  <TraceCollapsibleTrigger>
+                    <span className="shrink-0">{eventText(event)}</span>
+                    {preview !== "" && (
+                      <span className="truncate group-aria-expanded/trace-collapsible-trigger:hidden">
+                        · {preview}
+                      </span>
+                    )}
+                  </TraceCollapsibleTrigger>
                 </div>
-              </div>
+                <TraceCollapsibleContent>
+                  {lastMessage ? (
+                    <FileLinks value={null}>
+                      <ThreadMarkdown text={lastMessage} leadText />
+                    </FileLinks>
+                  ) : (
+                    <p className="whitespace-pre-wrap">{reason}</p>
+                  )}
+                </TraceCollapsibleContent>
+              </TraceCollapsible>
             )
 
             if (report)
@@ -142,11 +166,10 @@ export function LeadUpdate(
             if (said) return <li key={id}>{said}</li>
 
             return (
-              <li key={id} className="text-xs text-muted-foreground">
+              <li key={id} className="truncate text-xs text-muted-foreground">
                 {link} · {eventText(event)}
                 {Predicate.isTagged(event, "ThreadAsked") &&
                   event.questions.map((q) => " · " + q.question)}
-                {Predicate.isTagged(event, "ThreadFailed") && " · " + event.reason}
               </li>
             )
           }),
