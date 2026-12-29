@@ -52,12 +52,12 @@ export const scriptedThread = ({
   name,
   images = () => [],
   turns,
-  startingWith,
+  startingWith = [],
 }: {
   readonly name: string
   readonly images?: () => ReadonlyArray<Image>
   readonly turns: readonly [ScriptedTurn, ...ReadonlyArray<ScriptedTurn>]
-  readonly startingWith?: ScriptedTurn
+  readonly startingWith?: ReadonlyArray<ScriptedTurn>
 }) => {
   const [[opening], ...followUps] = turns
   const scripts = new Map(turns)
@@ -69,11 +69,8 @@ export const scriptedThread = ({
 
     const steps =
       scripts.get(askedText) ??
-      (startingWith !== undefined && askedText.startsWith(startingWith[0])
-        ? startingWith[1]
-        : askedText.includes(opening)
-          ? scripts.get(opening)
-          : undefined)
+      startingWith.find(([start]) => askedText.startsWith(start))?.[1] ??
+      (askedText.includes(opening) ? scripts.get(opening) : undefined)
 
     if (!firstUserText(input).includes(opening) || steps === undefined) return undefined
 

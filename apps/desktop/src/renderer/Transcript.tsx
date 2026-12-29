@@ -67,7 +67,8 @@ import { type RailTurn, TurnRail } from "./TurnRail"
 import { FailedLine } from "./FailedLine"
 import { firstLine } from "./firstLine"
 import { readableText } from "./Mentions"
-import { QuoteReveal, soughtQuoteAtom } from "./quoteSource"
+import { plannedIssueOf } from "./Plan"
+import { Reveal, Sought, soughtAtom } from "./sought"
 import { RevealsHidden } from "@/components/ui/collapsible"
 import { useThreadAtoms } from "./thread"
 import { BackgroundWorkEndedLines, backgroundWorkText } from "./BackgroundWorkEnded"
@@ -122,13 +123,12 @@ export function Transcript(props: {
   const sentTurn = sent.turn
   const chains = chainsOf(sentTurn === undefined ? props.turns : [...props.turns, sentTurn])
   const rows = transcriptRows(chains, props.lead, backgroundCalls, isShown)
-  const sought = useAtomValue(soughtQuoteAtom(useThreadAtoms().composerKey))
+  const sought = useAtomValue(soughtAtom(useThreadAtoms().composerKey))
 
   const hasPainted = useHasPainted(rows.length > 0)
   const showsAll = hasPainted || rows.length <= FEW_ROWS || sought !== null
 
-  const soughtRow =
-    sought && rows.find((row) => turnsOf(row).some(({ id }) => id === sought.rowTurnId))
+  const soughtRow = sought && rows.findLast((row) => holds(row, sought))
 
   const section = useRef<HTMLElement>(null)
   const before = props.turns[0]?.id
@@ -157,8 +157,8 @@ export function Transcript(props: {
     <MessageScrollerProvider autoScroll scrollEdgeThreshold={24} scrollMargin={16}>
       <ScrollToSent sent={sent.steers.at(-1) ?? sentTurn} />
       {sought !== null && props.turns.length > 0 && !background && (
-        <QuoteReveal
-          quote={sought}
+        <Reveal
+          sought={sought}
           transcript={section}
           rowId={soughtRow ? turnsOf(soughtRow)[0].id : null}
           canLoadMore={props.earlierTurns > 0}
@@ -250,6 +250,21 @@ const turnsOf = (row: Row) => {
 
   return "reply" in row ? ([row.reply] as const) : row.background
 }
+
+const asksPlan = (row: Row, issue: number) => {
+  const parts =
+    "chain" in row ? row.chain.flatMap((turn) => turn.parts) : "reply" in row ? row.reply.reply : []
+
+  return parts.some(
+    (part) => Predicate.isTagged(part, "ToolCall") && plannedIssueOf(part)?.issue.number === issue,
+  )
+}
+
+const holds = (row: Row, sought: Sought) =>
+  Sought.$match(sought, {
+    Quote: ({ quote }) => turnsOf(row).some(({ id }) => id === quote.rowTurnId),
+    Plan: ({ issue }) => asksPlan(row, issue),
+  })
 
 function ScrollToSent(props: { sent: Turn | undefined }) {
   const { scrollToEnd } = useMessageScroller()
