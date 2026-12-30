@@ -36,7 +36,7 @@ const ListNotes = Tool.make("list_notes", {
 
 const ReadNote = Tool.make("read_note", {
   description:
-    "Reads a Note with its version. Read userText (protected instructions) followed by text (the editable part). Only send text back to write_note.",
+    "Reads a Note with its version: userText, the part the user wrote, which only they change, then text, the part write_note replaces.",
   parameters: Schema.Struct({ name: noteName }),
   success: NoteForAgent,
   failure: GlassToolFailure,
