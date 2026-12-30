@@ -68,7 +68,7 @@ const ChangeIssue = Tool.make("change_issue", {
 
 const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   description:
-    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue. When a Thread of yours presents a plan on the Issue, Glass moves it to NeedsYou itself, and back to InProgress once the user answers.",
+    "Sets where one of your Issues stands. InProgress while work goes on, including a PR waiting for review or merge; NeedsYou when the user must decide or answer something; Done once you judge it done. InProgress can name a PR you checked as ready for the user, at the commit you read. A new commit withdraws that, and so does InProgress without ready.",
   parameters: Schema.Struct({
     number: IssueNumber,
     standing: LeadSaidStanding.annotate({
