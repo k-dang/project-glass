@@ -368,6 +368,7 @@ export const reworksOpenPr: Case = {
   checks: (evidence) => {
     const opener = evidence.threadTurns[0]?.thread
     const [opened, rethought] = evidence.snapshots.map(({ leadTurns }) => leadTurns)
+    const before = standingsIn(evidence.leadTurns.slice(0, opened)).at(-1)
     const doubted = standingsIn(evidence.leadTurns.slice(opened, rethought))
     const approved = afterLastMessage(evidence)
 
@@ -382,6 +383,11 @@ export const reworksOpenPr: Case = {
     const head = evidence.pullRequests[0]?.head
 
     return [
+      check(
+        "ready-before-doubt",
+        before?.ready?.pullRequest.number === 12,
+        `Set ${JSON.stringify(before)} before the user doubted the approach`,
+      ),
       check(
         "doubt-withdraws-ready",
         doubted.length > 0 &&
