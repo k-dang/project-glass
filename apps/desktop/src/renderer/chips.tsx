@@ -115,7 +115,7 @@ export function ChipSelect<Value extends string>(props: {
             <SelectItem
               value={ACTION_KEY}
               disabled={props.action.disabled}
-              className="py-1.5 text-xs text-muted-foreground"
+              className="cursor-pointer py-1.5 text-xs text-muted-foreground"
             >
               {props.action.icon}
               {props.action.label}
