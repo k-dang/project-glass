@@ -1,6 +1,7 @@
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import type { InboxItem } from "@glass/contracts"
 import { cn } from "cn"
+import { Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Listbox, ListboxItem, ListboxItemIcon } from "@ui-sdk/react/listbox"
 import { ChevronLeft, ChevronRight, Inbox as InboxIcon } from "lucide-react"
@@ -13,12 +14,21 @@ import { contextOf, inboxDraftsAtom, ItemIcon, previewOf, titleOf, Waited } from
 import { type InboxResult, watchedInboxAtom } from "./inboxArea"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
-import { useSelectedKey } from "./useSelectedKey"
+import { selectedKeyAtom } from "./selectedKey"
 import { useMinuteClock } from "./age"
 
-const pickedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
+const itemsOf = (status: InboxResult) => (AsyncResult.isSuccess(status) ? status.value : [])
 
-const openedAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(Atom.keepAlive)
+const selectedItemAtom = selectedKeyAtom(
+  Atom.map(watchedInboxAtom, (status) => itemsOf(status).map(({ id }) => id)),
+)
+
+const openedAtom = Atom.make((get): ReadonlySet<string> => {
+  const selected = get(selectedItemAtom)
+  const opened = Option.getOrElse(get.self<ReadonlySet<string>>(), () => new Set<string>())
+
+  return selected === null || opened.has(selected) ? opened : new Set([...opened, selected])
+}).pipe(Atom.keepAlive)
 
 function InboxRows(props: { status: InboxResult; onRetry: () => void; children: ReactNode }) {
   return AsyncResult.match(props.status, {
@@ -98,19 +108,18 @@ export function Inbox() {
   const status = useAtomValue(watchedInboxAtom)
   const now = useMinuteClock()
   const retry = useAtomRefresh(watchedInboxAtom)
-  const items = AsyncResult.isSuccess(status) ? status.value : []
-  const keys = items.map(({ id }) => id)
-  const [selectedKey, setPicked] = useSelectedKey(pickedAtom, keys)
-  const index = selectedKey === null ? -1 : keys.indexOf(selectedKey)
+  const items = itemsOf(status)
+  const [selectedKey, select] = useAtom(selectedItemAtom)
+  const index = items.findIndex(({ id }) => id === selectedKey)
   const selected = items[index] ?? null
-  const [opened, setOpened] = useAtom(openedAtom)
-
-  useLayoutEffect(() => {
-    if (selectedKey !== null && !opened.has(selectedKey))
-      setOpened(new Set([...opened, selectedKey]))
-  }, [selectedKey, opened, setOpened])
-
+  const opened = useAtomValue(openedAtom)
   const drafts = useAtomValue(inboxDraftsAtom)
+
+  const step = (by: number) => {
+    const next = items[index + by]
+
+    if (next !== undefined) select(next.id)
+  }
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
@@ -126,7 +135,7 @@ export function Inbox() {
               aria-label="Requests"
               loop={false}
               value={selectedKey}
-              onValueChange={(key) => key !== null && setPicked(key)}
+              onValueChange={(key) => key !== null && select(key)}
               className="p-2 outline-none"
             >
               {items.map((item) => (
@@ -154,7 +163,7 @@ export function Inbox() {
                 size="icon-sm"
                 disabled={index <= 0}
                 aria-label="Previous request"
-                onClick={() => setPicked(keys[index - 1] ?? null)}
+                onClick={() => step(-1)}
               >
                 <ChevronLeft />
               </Button>
@@ -163,7 +172,7 @@ export function Inbox() {
                 size="icon-sm"
                 disabled={index === items.length - 1}
                 aria-label="Next request"
-                onClick={() => setPicked(keys[index + 1] ?? null)}
+                onClick={() => step(1)}
               >
                 <ChevronRight />
               </Button>

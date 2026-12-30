@@ -22,8 +22,8 @@ import {
   groupedIssuesAtom,
   type IssueGroup,
   leadRequestsAtom,
-  pickedRequestAtom,
   minimisedAtom,
+  selectedRequestAtom,
 } from "./leadRequests"
 import {
   type LeadPullRequest,
@@ -144,7 +144,7 @@ function TwoLines(props: { title: string; children: ReactNode }) {
 function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string | undefined }) {
   const { lead } = props
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(lead.id))
-  const [picked, pick] = useAtom(pickedRequestAtom(lead.id))
+  const [selectedKey, select] = useAtom(selectedRequestAtom(lead.id))
   const setMinimised = useAtomSet(minimisedAtom(lead.id))
   const openerOf = useOpenPlan()
 
@@ -175,10 +175,10 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
         <li key={key}>
           <Button
             variant="bare"
-            aria-current={key === picked || undefined}
+            aria-current={key === selectedKey || undefined}
             className={cn(leadRow, "items-start aria-current:bg-accent @max-[22rem]:px-1")}
             onClick={() => {
-              pick(key)
+              select(key)
               show()
             }}
           >
