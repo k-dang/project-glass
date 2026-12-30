@@ -383,30 +383,36 @@ export class ThreadPullRequests extends Context.Service<
             return found !== null && changedSince(mirrored, branch, found)
           })
 
-          if (changed) {
-            yield* lists.refreshSoon
+          if (!changed) {
+            if (mirrored === undefined) return
 
-            return
+            const ended = yield* lookUpEnded(
+              endedLookups([thread], visited, mirrored, yield* Ref.get(saved)),
+            )
+
+            const unsaved = pullRequestsToSave(
+              [thread],
+              visited,
+              mirrored,
+              ended,
+              yield* Ref.get(saved),
+            )
+
+            if (unsaved.every((pullRequest) => pullRequest.ended === null)) return
           }
 
-          if (mirrored === undefined) return
-
-          const lookups = endedLookups([thread], visited, mirrored, yield* Ref.get(saved))
-
-          if (lookups.length === 0) return
-
-          const ended = yield* lookUpEnded(lookups)
-
-          yield* saveEnded((before) =>
-            pullRequestsToSave([thread], visited, mirrored, ended, before).filter(
-              (pullRequest) => pullRequest.ended !== null,
-            ),
-          )
+          yield* lists.refreshSoon
         }).pipe(
           Effect.provideService(BackgroundGitHubRequest, true),
           Effect.catchCause((cause) => warn("Couldn't check a Thread's branch for its PR", cause)),
           withUnit("ThreadPullRequests.afterTurn"),
         )
+
+      yield* (yield* transcripts.subscribeEnded).pipe(
+        Stream.mapEffect(afterTurn, { concurrency: "unbounded" }),
+        Stream.runDrain,
+        Effect.forkScoped,
+      )
 
       const lookUpEnded = Effect.fnUntraced(function* (lookups: ReadonlyArray<Lookup>) {
         const branches = Arr.dedupeWith(lookups, (a, b) => branchKey(a) === branchKey(b))
@@ -504,36 +510,28 @@ export class ThreadPullRequests extends Context.Service<
         yield* Ref.set(listedFrom, mirrored)
       })
 
-      const endings = yield* SubscriptionRef.make(0)
-
-      const saveEnded = Effect.fnUntraced(function* (toSave: Parameters<typeof save>[0]) {
-        if (yield* save(toSave)) yield* SubscriptionRef.update(endings, (count) => count + 1)
-      })
+      const merges = yield* SubscriptionRef.make(0)
 
       const recordMerged = Effect.fn("ThreadPullRequests.recordMerged")(function* ({
         ref,
         state,
       }: MergedPullRequest) {
-        yield* saveEnded((before) =>
+        const changed = yield* save((before) =>
           [...before.values()].flatMap((pullRequest) =>
             sameReference(pullRequest.ref, ref) && !isMerged(pullRequest)
               ? [{ ...pullRequest, ended: state }]
               : [],
           ),
         )
-      })
 
-      yield* (yield* transcripts.subscribeEnded).pipe(
-        Stream.mapEffect(afterTurn, { concurrency: "unbounded" }),
-        Stream.runDrain,
-        Effect.forkScoped,
-      )
+        if (changed) yield* SubscriptionRef.update(merges, (count) => count + 1)
+      })
 
       yield* Stream.zipLatestAll(
         threads.watch(),
         threads.visitedBranches(),
         mirror.changes,
-        SubscriptionRef.changes(endings),
+        SubscriptionRef.changes(merges),
       ).pipe(
         Stream.switchMap(([current, visited, mirrored]) =>
           Stream.fromEffect(publish(current, visited, mirrored)),

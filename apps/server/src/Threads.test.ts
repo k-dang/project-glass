@@ -1083,92 +1083,50 @@ it.live("refreshes the PR lists after a Turn only when the PR on the Thread's br
 
 it.live("settles a Thread whose agent opened and merged its PR within one Turn, once it ends", () =>
   Effect.gen(function* () {
-    let refreshHeld = false
-    let heldRefreshes = 0
-
-    const f = yield* threadsFixtureWith({
-      beforeRequest: ({ graphql }) => {
-        if (!refreshHeld || graphql?.operationName !== "SearchPullRequests") return undefined
-
-        heldRefreshes += 1
-
-        return Effect.never
-      },
-    })
-
+    const f = yield* threadsFixture
     yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
     const thread = yield* f.start("hold:first")
     yield* f.transcript(thread.id, holding)
 
-    const lookUps = () =>
-      f.github.graphQLRequests.filter(
-        ({ operationName }) => operationName === "EndedBranchPullRequests",
-      ).length
+    const reads = () =>
+      f.github.graphQLRequests.flatMap(({ operationName }) =>
+        operationName === "EndedBranchPullRequests" || operationName === "SearchPullRequests"
+          ? [operationName]
+          : [],
+      )
 
     yield* f.client.ListPullRequests()
-    yield* eventually(Effect.sync(() => assert.isAbove(lookUps(), 0)))
-    refreshHeld = true
+    yield* eventually(Effect.sync(() => assert.equal(reads().at(-1), "EndedBranchPullRequests")))
 
+    const beforeEnd = reads().length
     f.github.seedPullRequest(greeterPullRequest(7, thread.branch!)).edit({ state: "MERGED" })
     yield* f.release("first")
     yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
 
-    const before = lookUps()
-    yield* f.send(thread.id, "Explain the greeting")
-    yield* f.transcript(thread.id, settled(2))
-    yield* eventually(Effect.sync(() => assert.equal(lookUps(), before + 1)))
-    yield* settledWhen(f.client, (ids) => !ids.includes(thread.id))
-    assert.equal(heldRefreshes, 0)
-  }),
-)
-
-it.live("keeps a PR closed when a check from before it closed answers after the refresh", () =>
-  Effect.gen(function* () {
-    const lookingUp = yield* Deferred.make<void>()
-    const answered = yield* Deferred.make<void>()
-    let next: "nothing" | "turn check" | "its lookup" = "nothing"
-
-    const f = yield* threadsFixtureWith({
-      beforeRequest: ({ graphql }) => {
-        if (next === "turn check" && graphql?.operationName === "OpenBranchPullRequests")
-          next = "its lookup"
-
-        if (next !== "its lookup" || graphql?.operationName !== "EndedBranchPullRequests")
-          return undefined
-
-        next = "nothing"
-
-        return Deferred.succeed(lookingUp, undefined).pipe(
-          Effect.andThen(Deferred.await(answered)),
-          Effect.as(undefined),
-        )
-      },
-    })
-
-    yield* Effect.addFinalizer(() => Deferred.succeed(answered, undefined))
-    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
-    const { thread, pullRequest } = yield* pullRequestFor(f, 7)
-
-    const statesOnce = (number: number, tag: string) =>
-      until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
-        listed.some(({ ref, state }) => ref.number === number && state._tag === tag),
-      ).pipe(Effect.map((listed) => listed.map(({ ref, state }) => [ref.number, state._tag])))
-
-    next = "turn check"
-    yield* f.send(thread.id, "Explain the greeting")
-    yield* Deferred.await(lookingUp)
-
-    pullRequest.edit({ state: "CLOSED" })
-    yield* f.client.ListPullRequests()
-    yield* statesOnce(7, "Closed")
-
-    f.github.seedPullRequest({ ...greeterPullRequest(8, thread.branch!), state: "MERGED" })
-    yield* Deferred.succeed(answered, undefined)
-
-    assert.deepStrictEqual(yield* statesOnce(8, "Merged"), [
-      [7, "Closed"],
-      [8, "Merged"],
+    assert.deepStrictEqual(reads().slice(beforeEnd), [
+      "EndedBranchPullRequests",
+      "SearchPullRequests",
+      "EndedBranchPullRequests",
     ])
+
+    const merged = { ...greeterPullRequest(8, thread.branch!), state: "MERGED" } as const
+    f.github.seedPullRequest({ ...merged, author: "colleague" })
+    f.github.seedPullRequest({ ...merged, number: 9, createdAt: "2020-01-01T00:00:00Z" })
+
+    const beforeLater = reads().length
+
+    for (const turns of [2, 3]) {
+      yield* f.send(thread.id, "Explain the greeting")
+      yield* f.transcript(thread.id, settled(turns))
+      yield* eventually(
+        Effect.sync(() =>
+          assert.deepStrictEqual(
+            reads().slice(beforeLater),
+            Array.from({ length: turns - 1 }, () => "EndedBranchPullRequests"),
+          ),
+        ),
+      )
+    }
   }),
 )
 
