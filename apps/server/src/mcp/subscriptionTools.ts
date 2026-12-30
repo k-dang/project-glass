@@ -38,9 +38,6 @@ const SHORTEST_GAP_WORDS = `${Duration.toMinutes(SHORTEST_GAP)} minutes`
 
 const SKIPPED_AFTER_WORDS = `${Duration.toMinutes(SKIPPED_AFTER)} minutes`
 
-const ALLOWED_WORDS =
-  "Glass allows this only in a Turn a message started, or in one that began by itself after it, such as when background work ended. It refuses one with a glass_update block, and any that began by itself after that."
-
 const kindList = PullRequestEventKind.literals
   .map((kind) => `${kind}: ${eventKindWords[kind]}`)
   .join(", ")
@@ -115,7 +112,7 @@ const forAgent = ({ nextDue, ...subscription }: Subscription) =>
   nextDue === undefined ? subscription : { ...subscription, nextDue: localTime(nextDue) }
 
 const Schedule = Tool.make("schedule", {
-  description: `Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as "in 20 minutes, check this again", "look at this PR tomorrow at nine", or "every weekday at nine, go through my open PRs". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To hear when a PR's checks fail, or when it gets review feedback, merges, or closes, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than ${SKIPPED_AFTER_WORDS} late is skipped. ${ALLOWED_WORDS}`,
+  description: `Adds a Schedule, which sends you an Update at a set time with your note as the user's request. at and in come due once; every and cron repeat until end_subscription. For a PR's checks, feedback or merge, use subscribe. Glass keeps time only while it runs: a missed time comes due late, but a repeating one more than ${SKIPPED_AFTER_WORDS} late is skipped. ${REFUSED_IN_UPDATES}`,
   parameters: Schema.Struct({
     note: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_NOTE_CHARS)).annotate({
       description:
