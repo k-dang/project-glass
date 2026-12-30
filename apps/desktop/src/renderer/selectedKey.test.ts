@@ -1,9 +1,10 @@
 import { Atom } from "effect/reactivity"
 import { expect, it } from "vite-plus/test"
+import { eventually } from "../../test/eventually"
 import { renderedRegistry } from "../../test/registry"
 import { selectedKeyAtom } from "./selectedKey"
 
-it("follows the selected key as keys come and go", () => {
+it("follows the selected key as keys come and go", async () => {
   const keysAtom = Atom.make<ReadonlyArray<string>>(["b", "c", "d"]).pipe(Atom.keepAlive)
   const selectedAtom = selectedKeyAtom(keysAtom)
   const registry = renderedRegistry()
@@ -25,6 +26,13 @@ it("follows the selected key as keys come and go", () => {
   expect(selectedAfter("a", "c", "d")).toBe("d")
   expect(selectedAfter("a", "c")).toBe("c")
 
+  selectedAfter("a", "c", "d")
   unmount()
-  expect(registry.get(selectedAtom)).toBe("c")
+
+  const unused = Atom.make(null)
+  registry.get(unused)
+  await eventually(() => expect(registry.getNodes().has(unused)).toBe(false))
+
+  expect(registry.getNodes().has(selectedAtom)).toBe(true)
+  expect(selectedAfter("a", "d")).toBe("d")
 })
