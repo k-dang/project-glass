@@ -21,7 +21,7 @@ import { useOpenLink } from "./Visualization"
 
 const SHOWN = 4
 
-export const cardsCouldWakeSandbox = ({ sandbox }: Thread) =>
+const cardsCouldWakeSandbox = ({ sandbox }: Thread) =>
   sandbox !== null && isOutOfReach(sandbox.reach)
 
 export const isForArtifactView = (target: string) =>
@@ -49,10 +49,9 @@ function Thumbnail(props: {
   threadId: string
   path: string
   lastEnded: string | null
-  madeIn: string
   icon: ReactNode
 }) {
-  const src = useThreadImage(props.threadId, props.path, props.lastEnded, props.madeIn)
+  const src = useThreadImage(props.threadId, props.path, props.lastEnded)
 
   return src === null ? (
     props.icon
@@ -95,7 +94,6 @@ function Card(props: {
               threadId={props.threadId}
               path={target}
               lastEnded={props.lastEnded}
-              madeIn={props.item.turnId}
               icon={icon}
             />
           ) : (
@@ -110,20 +108,18 @@ function Card(props: {
   )
 }
 
-export function HighlightCards(props: {
-  thread: Thread
-  turnIds?: ReadonlyArray<string>
-  lastEnded?: string | null
-}) {
+function CardsOfTurns(props: { thread: Thread; turnIds: ReadonlyArray<string> }) {
   const { thread, turnIds } = props
+  const transcript = useActiveTranscriptAtom(useThreadAtoms())
+  const { lastEnded } = useAtomValue(endedTurnsStateAtom(transcript))
   const fileLinks = use(FileLinks)
 
   const open = useOpenTarget(thread, fileLinks?.threadId === thread.id ? fileLinks.open : undefined)
 
   const [all, setAll] = useState(false)
 
-  const items = highlightItems(useHighlights(thread.id)).filter(
-    ({ turnId }) => turnIds === undefined || turnIds.includes(turnId),
+  const items = highlightItems(useHighlights(thread.id)).filter(({ turnId }) =>
+    turnIds.includes(turnId),
   )
 
   const shown = all ? items : items.slice(0, SHOWN)
@@ -137,7 +133,7 @@ export function HighlightCards(props: {
           key={item.target}
           threadId={thread.id}
           item={item}
-          lastEnded={props.lastEnded ?? null}
+          lastEnded={lastEnded}
           onOpen={() => open(item.target)}
         />
       ))}
@@ -159,11 +155,4 @@ export function TurnHighlights(props: { turnIds: ReadonlyArray<string> }) {
     thread !== null &&
     !cardsCouldWakeSandbox(thread) && <CardsOfTurns thread={thread} turnIds={props.turnIds} />
   )
-}
-
-function CardsOfTurns(props: { thread: Thread; turnIds: ReadonlyArray<string> }) {
-  const transcript = useActiveTranscriptAtom(useThreadAtoms())
-  const { lastEnded } = useAtomValue(endedTurnsStateAtom(transcript))
-
-  return <HighlightCards {...props} lastEnded={lastEnded} />
 }

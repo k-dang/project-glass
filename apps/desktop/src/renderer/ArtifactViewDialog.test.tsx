@@ -1,53 +1,29 @@
 // @vitest-environment happy-dom
 import {
   Highlights,
-  ImageFile,
-  LoggedEvent,
-  Report,
   SandboxPlace,
   SandboxStatus,
   TextFile,
   TextPart,
   Thread,
   threadChanges,
-  ThreadFinishedEvent,
-  ThreadSubject,
-  TranscriptSnapshot,
   TurnDone,
-  Update,
   VisualizationLinkOpened,
-  ThreadReport,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
+import { DateTime, Effect, Stream } from "effect"
 import { expect, it } from "vite-plus/test"
 import { thread, threadFields, turnEvents } from "../../test/thread"
 import { mount } from "../../test/threadApp"
-import { passThroughStream, seedThreads, seedTranscript } from "../../test/testBackend"
+import { seedThreads, seedTranscript } from "../../test/testBackend"
 import { shownVisualization } from "../../test/visualization"
 
 const since = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
-
-const lead = new Thread({
-  ...threadFields,
-  id: "lead-1",
-  name: "Desktop",
-  lead: { mark: "compass", color: "violet" },
-})
-
-const working = new Thread({
-  ...threadFields,
-  id: "working-1",
-  name: "agent/schedule-list",
-  startedBy: lead.id,
-  issue: 1,
-})
 
 const asleep = new Thread({
   ...threadFields,
   id: "asleep-1",
   name: "agent/schedule-notes",
-  startedBy: lead.id,
   place: SandboxPlace.make({ providerId: "fake" }),
   sandbox: new SandboxStatus({ expiresAt: null, reach: "unreachable" }),
 })
@@ -207,202 +183,4 @@ it("leaves out the cards of a Thread whose Sandbox is out of reach", async () =>
   await user.click(screen.getByRole("button", { name: "Details" }))
   expect(await screen.findByRole("button", { name: "Highlights 1" })).toBeTruthy()
   expect(screen.queryByRole("list", { name: "Highlights" })).toBeNull()
-})
-
-const finished = (id: number, started: Thread) =>
-  turnEvents({
-    id: `update-${id}`,
-    message: "",
-    sentAt: since,
-    ended,
-    parts: [TextPart.make({ text: `Reply ${id}` })],
-    context: Update.make({
-      subscriptions: [
-        {
-          subscriptionId: "sub",
-          subject: ThreadSubject.make({ threadId: started.id }),
-          note: "",
-          events: [
-            new LoggedEvent({
-              id,
-              source: "glass",
-              occurredAt: since,
-              event: ThreadFinishedEvent.make({
-                threadId: started.id,
-                name: started.name,
-                endedAt: since,
-                report: ThreadReport.make({
-                  report: new Report({
-                    changed: "Listed every Schedule.",
-                    checked: [],
-                    unchecked: [],
-                    commit: "abc1234",
-                    writtenAt: since,
-                  }),
-                  outdated: false,
-                }),
-              }),
-            }),
-          ],
-        },
-      ],
-    }),
-  })
-
-it("shows a started Thread's Highlights once in its Lead's chat, and opens them beside that Thread's chat", async () => {
-  const watched = new Set<string>()
-
-  const { user } = mount(
-    {
-      seed: Effect.andThen(
-        seedThreads([lead, working, asleep]),
-        seedTranscript(lead.id, [
-          ...finished(1, working),
-          ...finished(2, working),
-          ...finished(3, asleep),
-        ]),
-      ),
-      handlers: {
-        ...showing({ pinned: [], files: [] }),
-        WatchThreads: () => threadChanges(Stream.make([lead, working, asleep])),
-        WatchHighlights: ({ threadId }) => {
-          watched.add(threadId)
-
-          return Stream.make<ReadonlyArray<Highlights>>({
-            pinned: [],
-            files: threadId === working.id ? [{ path: "mock.md", turnId: "its-turn" }] : [],
-          }).pipe(Stream.concat(Stream.never))
-        },
-      },
-    },
-    `/threads/${lead.id}`,
-  )
-
-  const card = await screen.findByRole("button", { name: "mock.md" })
-  expect(screen.getAllByRole("list", { name: "Update from Glass" })[1]!.contains(card)).toBe(true)
-  expect([...watched].toSorted()).toEqual([lead.id, working.id])
-
-  await user.click(card)
-
-  const dialog = within(await artifactView())
-  expect(await dialog.findByRole("heading", { name: "Contents of mock.md" })).toBeTruthy()
-  expect(dialog.getByRole("heading", { name: working.name })).toBeTruthy()
-
-  await user.click(dialog.getByRole("link", { name: "Open the Thread" }))
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  expect(window.location.hash).toBe(`#/threads/${working.id}`)
-})
-
-const chartMadeIn = (turnId: string): Highlights => ({
-  pinned: [],
-  files: [{ path: "chart.png", turnId }],
-})
-
-const chartTurn = (id: string, text: string, ending: typeof ended | null) => ({
-  id,
-  message: id,
-  images: [],
-  context: null,
-  feedback: [],
-  sentAt: since,
-  ended: ending,
-  parts: [TextPart.make({ text })],
-})
-
-const chartTranscript = (secondEnding: typeof ended | null) =>
-  TranscriptSnapshot.make({
-    turns: [
-      chartTurn("turn-1", "Ready.", ended),
-      chartTurn("turn-2", "![The chart](chart.png)", secondEnding),
-    ],
-    queued: [],
-    status: null,
-  })
-
-const chartImage = (data: string) => `data:image/png;base64,${data}`
-
-const chartShown = () => screen.getByRole("img", { name: "The chart" }).getAttribute("src")
-
-const openLeadShowingChart = async () => {
-  const pinnedAgain = Deferred.makeUnsafe<void>()
-  const turnEnds = Deferred.makeUnsafe<void>()
-  const chart = { drawn: "first" }
-
-  const { user } = mount(
-    {
-      seed: Effect.andThen(
-        seedThreads([lead, working]),
-        seedTranscript(lead.id, finished(1, working)),
-      ),
-      handlers: {
-        ...showing({ pinned: [], files: [] }),
-        WatchThreads: () => threadChanges(Stream.make([lead, working])),
-        GetThreadFile: () =>
-          Effect.sync(() => ImageFile.make({ mediaType: "image/png", data: chart.drawn })),
-        WatchHighlights: ({ threadId }) =>
-          threadId === working.id
-            ? Stream.make(chartMadeIn("turn-1")).pipe(
-                Stream.concat(
-                  Stream.fromEffect(
-                    Deferred.await(pinnedAgain).pipe(Effect.as(chartMadeIn("turn-2"))),
-                  ),
-                ),
-                Stream.concat(Stream.never),
-              )
-            : Stream.never,
-        WatchTranscript: (payload, options) =>
-          payload.threadId === working.id
-            ? Stream.make(chartTranscript(null)).pipe(
-                Stream.concat(
-                  Stream.fromEffect(
-                    Deferred.await(turnEnds).pipe(Effect.as(chartTranscript(ended))),
-                  ),
-                ),
-                Stream.concat(Stream.never),
-              )
-            : passThroughStream(payload, options),
-      },
-    },
-    `/threads/${lead.id}`,
-  )
-
-  const card = await screen.findByRole("button", { name: "chart.png" })
-  await waitFor(() => expect(card.querySelector("img")).not.toBeNull())
-
-  return {
-    chart,
-    pinAgain: () => Deferred.doneUnsafe(pinnedAgain, Exit.void),
-    endTurn: () => Deferred.doneUnsafe(turnEnds, Exit.void),
-    shownOnCard: () => card.querySelector("img")?.getAttribute("src"),
-    openThread: () =>
-      user.click(
-        within(screen.getByRole("list", { name: "Update from Glass" })).getByRole("link", {
-          name: new RegExp(working.name),
-        }),
-      ),
-  }
-}
-
-it("rereads a Thread's image when its Turn ends, though its Lead's card already followed that Turn", async () => {
-  const f = await openLeadShowingChart()
-  await f.openThread()
-  await waitFor(() => expect(chartShown()).toBe(chartImage("first")))
-
-  f.chart.drawn = "second"
-  f.pinAgain()
-  await waitFor(() => expect(chartShown()).toBe(chartImage("second")))
-
-  f.chart.drawn = "final"
-  f.endTurn()
-  await waitFor(() => expect(chartShown()).toBe(chartImage("final")))
-})
-
-it("rereads an image its Lead's card showed earlier when the Thread opens after its Turn ended", async () => {
-  const f = await openLeadShowingChart()
-  await waitFor(() => expect(f.shownOnCard()).toBe(chartImage("first")))
-
-  f.chart.drawn = "final"
-  f.endTurn()
-  await f.openThread()
-  await waitFor(() => expect(chartShown()).toBe(chartImage("final")))
 })
