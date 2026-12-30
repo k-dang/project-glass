@@ -1,7 +1,7 @@
-import { MAX_NOTE_CHARS, Note } from "@glass/contracts"
+import { Note } from "@glass/contracts"
 import { Context, Effect, Option, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
-import { LeadNotes, MAX_NOTES, NoteForAgent } from "../LeadNotes"
+import { LeadNotes, NoteForAgent } from "../LeadNotes"
 import { Threads } from "../Threads"
 import { acting, explained, GlassToolFailure, readOnly } from "./glassTools"
 import { callingUnderLead } from "./leadCaller"
@@ -36,14 +36,15 @@ const ListNotes = Tool.make("list_notes", {
 
 const ReadNote = Tool.make("read_note", {
   description:
-    "Reads a Note with its version. Read userText (protected instructions) followed by text (the editable part). Only send text back to write_note.",
+    "Reads a Note with its version: userText, the part the user wrote, which only they change, then text, the part write_note replaces.",
   parameters: Schema.Struct({ name: noteName }),
   success: NoteForAgent,
   failure: GlassToolFailure,
 }).annotateMerge(reads)
 
 const WriteNote = Tool.make("write_note", {
-  description: `Replace the editable text of a Note, or add a Note. Read it first and supply its version. After a conflict read again before retrying. Glass preserves userText automatically. Only the Lead can change Mandate or Rules in response to a direct user message. Confirm changes to the user. Rules go to each new Thread in its first message. A Note holds up to ${MAX_NOTE_CHARS} characters including userText. A Lead keeps at most ${MAX_NOTES} Notes.`,
+  description:
+    "Replaces the part of a Note you can edit, or adds a Note. Refused if the Note changed since the version you read. Glass keeps userText, the part the user wrote, as it is.",
   parameters: Schema.Struct({
     name: noteName,
     text: Schema.String.annotate({

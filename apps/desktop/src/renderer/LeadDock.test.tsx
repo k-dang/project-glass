@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { Issue, IssueNeedsYou, Thread, ThreadError } from "@glass/contracts"
+import { Issue, Thread, ThreadError } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Deferred, Effect, SubscriptionRef } from "effect"
 import { expect, it } from "vite-plus/test"
 import { seedIssues, seedThreads } from "../../test/testBackend"
-import { needsYouIssue, threadFields } from "../../test/thread"
+import { asksUser, needsYouIssue, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import { minimisedKey } from "./leadRequests"
 
@@ -21,7 +21,7 @@ const decision = (number: number, title: string, choices?: ReadonlyArray<string>
     number,
     title,
     description: `${title}, as the user asked.`,
-    standing: IssueNeedsYou.make({ what: "Pick a greeting", ...(choices && { choices }) }),
+    standing: asksUser(lead, "Pick a greeting", choices),
     pullRequests: [],
     changedAt: DateTime.makeUnsafe(`2026-10-26T12:0${number}:00Z`),
   })
@@ -121,13 +121,16 @@ it("answers Issues in the user's own words, with or without choices, keeping a d
   expect(await again.findByRole("textbox", orOwnWords)).toHaveProperty("value", "Coucou")
   await user.click(again.getByRole("button", { name: "Answer" }))
   await waitFor(() =>
-    expect(messages).toEqual(["lead-1 For Issue 2: Hoi\nhey", "lead-1 For Issue 1: Coucou"]),
+    expect(messages).toEqual([
+      "lead-1 For Issue 2:\n- Pick a greeting Hoi\n  hey",
+      "lead-1 For Issue 1:\n- Pick a greeting Coucou",
+    ]),
   )
 })
 
 it("keeps a half-typed answer when the Lead rewords its Issue", async () => {
   const asking = (title: string) =>
-    needsYouIssue(lead, decision(1, title), IssueNeedsYou.make({ what: "Pick a greeting" }))
+    needsYouIssue(lead, decision(1, title), asksUser(lead, "Pick a greeting"))
 
   const needsYou = Effect.runSync(SubscriptionRef.make([asking("Greet in French")]))
 
@@ -147,7 +150,7 @@ it("keeps a half-typed answer when the Lead rewords its Issue", async () => {
   expect(dock.getByRole("textbox", { name: "Your answer" })).toHaveProperty("value", "Coucou")
 })
 
-it("sends what the user typed along with the choice they click", async () => {
+it("sends what the user typed along with the option they pick", async () => {
   const messages: string[] = []
 
   const { user } = mount(
@@ -165,6 +168,9 @@ it("sends what the user typed along with the choice they click", async () => {
 
   const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
   await user.type(await dock.findByRole("textbox"), "Only before noon")
-  await user.click(dock.getByRole("button", { name: "Bonjour" }))
-  await waitFor(() => expect(messages).toEqual(["For Issue 1, I choose Bonjour\nOnly before noon"]))
+  await user.click(dock.getByRole("radio", { name: "Bonjour" }))
+  await user.click(dock.getByRole("button", { name: "Answer" }))
+  await waitFor(() =>
+    expect(messages).toEqual(["For Issue 1:\n- Pick a greeting Bonjour\n  Only before noon"]),
+  )
 })

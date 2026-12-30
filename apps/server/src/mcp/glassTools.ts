@@ -1,4 +1,6 @@
 import {
+  awaitedBy,
+  decisionSummary,
   type ActivityLogError,
   type Issue,
   readyAt,
@@ -90,9 +92,6 @@ export class GlassToolFailure extends Schema.TaggedError<GlassToolFailure>()("Gl
   message: Schema.String,
 }) {}
 
-const toldOfThreads =
-  "When you are a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait. When the Thread is a Lead, Glass tells you only until it replies: after its next finish or failure, you hear nothing more unless you message it again. When you aren't a Thread, Glass doesn't tell you: read_thread_transcript shows its progress."
-
 const MAX_TURNS = 20
 
 const MAX_DIFF_CHARS = 60_000
@@ -148,29 +147,29 @@ const LeadIssue = Schema.Struct({
   standing: Schema.Literals(["InProgress", "NeedsYou", "Done"]),
   needsYou: Schema.optionalKey(Schema.String).annotate({
     description:
-      "When it needs the user: what they must decide or answer, in the Lead's words, or what the plan recommends.",
+      "When it needs the user: what they must decide or answer, or what the agent recommends.",
   }),
-  choices: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
-    description: "The replies the Lead offered the user for that decision.",
-  }),
-  plan: Schema.optionalKey(
-    Schema.Struct({
-      doc: Schema.String,
-      questions: Schema.Array(
-        Schema.Struct({ ask: Schema.String, options: Schema.Array(Schema.String) }),
-      ),
-    }),
+  questions: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ ask: Schema.String, options: Schema.Array(Schema.String) })),
   ).annotate({
     description:
-      "The plan waiting for the user's approval, presented by a Thread on the Issue: the Doc that holds it whole, and each question it asks with its options' labels.",
+      "When it needs the user: each question asked, with its options' labels, or none when only the user's own words answer it.",
+  }),
+  planDoc: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "When a plan waits for the user's approval, presented by a Thread on the Issue: the Doc that holds it whole.",
   }),
   readyPullRequest: Schema.optionalKey(PullRequestRef).annotate({
     description:
       "The open PR the Lead checked and named ready for the user, at the head commit it has now. Left out once a new commit lands or the PR ends. Its checks may still be running: read_pull_request says.",
   }),
+  waitsFor: Schema.optionalKey(Schema.Int).annotate({
+    description:
+      "The number of the Lead's Issue that must be Done before this one goes on. Left out once it is.",
+  }),
   stalled: Schema.Boolean.annotate({
     description:
-      "Whether the Issue is in progress but nothing works on it: no Thread or Lead Turn runs, no PR is open, and no news is on its way to the Lead.",
+      "Whether the Issue is in progress but nothing works on it: no Thread or Lead Turn runs, no PR is open, no news is on its way to the Lead, and it waits for no other Issue.",
   }),
   pullRequests: Schema.Array(PullRequestRef),
   changedAt: Schema.DateTimeUtcFromString,
@@ -194,29 +193,29 @@ const ListedThread = Schema.Struct({
 const leadIssueOf = (
   issue: Issue,
   stalled: boolean,
+  awaited: Issue | undefined,
   openHead: (pullRequest: PullRequestRef) => string | null | undefined,
 ): typeof LeadIssue.Type => {
   const { number, title, standing, pullRequests, changedAt } = issue
   const fields = { number, title, standing: standing._tag, stalled, pullRequests, changedAt }
 
   return Match.valueTags(standing, {
-    InProgress: ({ ready }) =>
-      ready !== undefined && readyAt(standing, ready.pullRequest, openHead(ready.pullRequest))
-        ? { ...fields, readyPullRequest: ready.pullRequest }
-        : fields,
-    NeedsYou: ({ what, choices, presented }) => ({
+    InProgress: ({ ready }) => ({
       ...fields,
-      needsYou: what,
-      ...(choices !== undefined && { choices }),
-      ...(presented !== undefined && {
-        plan: {
-          doc: presented.doc,
-          questions: presented.plan.questions.map(({ ask, options }) => ({
-            ask,
-            options: options.map(({ label }) => label),
-          })),
-        },
-      }),
+      ...(ready !== undefined &&
+        readyAt(standing, ready.pullRequest, openHead(ready.pullRequest)) && {
+          readyPullRequest: ready.pullRequest,
+        }),
+      ...(awaited !== undefined && { waitsFor: awaited.number }),
+    }),
+    NeedsYou: ({ decision, planDoc }) => ({
+      ...fields,
+      needsYou: decisionSummary(decision),
+      questions: decision.questions.map(({ ask, options = [] }) => ({
+        ask,
+        options: options.map(({ label }) => label),
+      })),
+      ...(planDoc !== undefined && { planDoc }),
     }),
     Done: () => fields,
   })
@@ -341,18 +340,23 @@ const ImagePaths = Schema.optionalKey(
 )
 
 const CreateThread = Tool.make("create_thread", {
-  description: `Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository, or directly in a plain folder. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. Glass can rename the Thread's branch after that, so take its current name from list_threads. ${toldOfThreads} A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, with two exceptions on auto: any Thread can create one in a Sandbox, where agents never ask, and a Lead's pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.`,
+  description:
+    "Creates a Thread: a coding agent working on a branch of its own, or directly in a plain folder. Its first Turn starts with the message. Returns once the Thread is created, without waiting for its work; read_thread_transcript shows its progress. Every call creates another Thread, and a call that was cut off may still have created one. Glass may rename the new branch soon after.",
   parameters: Schema.Struct({
-    repository: ThreadRepository,
+    repository: ThreadRepository.annotate({
+      description: "A repository or folder from list_thread_places.",
+    }),
     baseBranch: Schema.NullOr(Schema.String).annotate({
-      description: "The branch the Thread's branch starts from, or null for a LocalFolder.",
+      description:
+        "The branch the Thread's branch starts from, from list_thread_options, or null for a LocalFolder.",
     }),
     place: ThreadPlace.annotate({
       description:
         "Where the Thread's agent works: on this device, or in a Sandbox from a provider.",
     }),
     harness: AgentHarness.annotate({
-      description: "The Agent harness that runs the Thread.",
+      description:
+        "The Agent harness that runs the Thread: one that list_thread_places lists for the place.",
     }),
     model: Schema.NullOr(Schema.String).annotate({
       description: "A model id from list_thread_options, or null for the harness's default.",
@@ -374,12 +378,15 @@ const CreateThread = Tool.make("create_thread", {
 }).annotateMerge(acting)
 
 const SendThreadMessage = Tool.make("send_thread_message", {
-  description: `Sends a message to one of the user's Threads, labelled as from you, not the user. To-do and quote links in it arrive as plain text. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, with two exceptions on auto: any Thread can message one in a Sandbox, and a Lead can message any pi Thread. One in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
+  description:
+    "Sends a Thread a message, labelled as from you, not the user. An idle Thread starts a Turn with it; a busy one queues it until its running Turn ends. Returns once the message is accepted, without waiting for an answer; read_thread_transcript shows its progress. A call that was cut off may still have sent it.",
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",
     }),
-    message: MessageText,
+    message: MessageText.annotate({
+      description: "To-do and quote links in it arrive as plain text.",
+    }),
     images: ImagePaths,
     steer: Schema.optionalKey(
       Schema.Boolean.annotate({
@@ -399,7 +406,7 @@ const SendThreadMessage = Tool.make("send_thread_message", {
 
 const StopThread = Tool.make("stop_thread", {
   description:
-    "For a Lead: stops the running Turn of a Thread you started, as the user would from the Thread. The Thread, its branch and the work so far stay, its background tasks keep running, and you can send it new work. This returns once the Turn ended; Glass sends you no Update for a stopped Turn. It also cancels the messages you sent the Thread that its agent hasn't taken in, so send again what still holds. Messages from the user or other agents stay queued and run after the next Turn. On an idle Thread there is no Turn to stop.",
+    "Stops the running Turn of a Thread you started, and returns once it ended. Its branch, its work so far and its background tasks stay, and Glass sends you no Update for a stopped Turn. This also cancels messages you sent that its agent hasn't taken in. Messages from the user or other agents stay queued and run after its next Turn.",
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({ description: "The id of the Thread to stop." }),
   }),
@@ -428,7 +435,7 @@ const ReadAgentReview = Tool.make("read_agent_review", {
 
 const StartAgentReview = Tool.make("start_agent_review", {
   description:
-    "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Glass doesn't tell you when it is done. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one.",
+    "Starts an Agent review of a PR at a Revision, which appears beside the PR's diff once written. Returns once the review started; writing it takes minutes, and read_agent_review shows its progress and result, or why it failed. It replaces any review being written for the PR, so ask the user before replacing one.",
   parameters: Schema.Struct({
     pullRequest: PullRequestRef,
     revision: Revision.annotate({
@@ -729,7 +736,9 @@ export const GlassToolHandlers = GlassTools.toLayer(
                   ),
               )
               .toSorted((a, b) => a.number - b.number)
-              .map((issue) => leadIssueOf(issue, stalled.has(issueKey(issue)), openHead))
+              .map((issue) =>
+                leadIssueOf(issue, stalled.has(issueKey(issue)), awaitedBy(issue, filed), openHead),
+              )
 
           return {
             threads: listed.filter(isListed).map((thread) => ({

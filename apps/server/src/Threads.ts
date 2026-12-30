@@ -65,7 +65,6 @@ import {
   StartedByLead,
   withoutMentions,
   canShareGroup,
-  planAsked,
 } from "@glass/contracts"
 import {
   Array as Arr,
@@ -1514,20 +1513,20 @@ export class Threads extends Context.Service<
 
         if (
           issue !== undefined &&
-          planAsked(issue.standing) !== null &&
-          !DateTime.Equivalence(issue.changedAt, askedAt)
+          Predicate.isTagged(issue.standing, "NeedsYou") &&
+          !DateTime.Equivalence(issue.standing.askedAt, askedAt)
         )
           yield* new ThreadError({
-            message: "The plan changed before your answer arrived. Look at it again.",
+            message: "The questions changed before your answer arrived. Look at them again.",
           })
 
         yield* reply({ threadId: leadId, messageId, message, images: [], feedback: [] })
 
         yield* issues.answered(leadId, number, askedAt).pipe(
-          Effect.flatMap((plan) =>
-            plan === null
+          Effect.flatMap((planWriter) =>
+            planWriter === null
               ? Effect.void
-              : settling.settle(plan.threadId, () => Effect.succeed(false)),
+              : settling.settle(planWriter, () => Effect.succeed(false)),
           ),
           Effect.catch((cause) =>
             warn("Couldn't mark an Issue answered or settle its plan's Thread", cause),

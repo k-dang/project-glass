@@ -1,6 +1,6 @@
 import {
   IssueInProgress,
-  type IssuePlan,
+  type Decision,
   LeadSaidStanding,
   localPlace,
   PullRequestRef,
@@ -100,7 +100,7 @@ export const plans = (title: string): ReadonlyArray<Step> => [
 export const presentsPlan = (
   doc: string,
   text: string,
-  plan: IssuePlan,
+  plan: Decision,
   time: number,
 ): ReadonlyArray<Step> =>
   time > 1

@@ -28,6 +28,8 @@ export * from "./visualizationBootstrap"
 
 export * from "./comment"
 
+export * from "./decision"
+
 export * from "./draft"
 
 export * from "./engine"

@@ -7,13 +7,14 @@ import {
 } from "@glass/contracts"
 import { VISUALIZATION_SCHEME } from "@glass/contracts/desktop"
 import { Match, Option, Schema } from "effect"
-import { Maximize2 } from "lucide-react"
+import { ChartNoAxesColumn, Maximize2 } from "lucide-react"
 import { memo, use, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
-import { artifactViewAtom, TranscriptThread } from "./artifactView"
+import { artifactViewAtom, TranscriptThread, VisualizationsAsLinks } from "./artifactView"
+import { useDecisionShowing } from "./issueDecision"
 import { useOpenPullRequest } from "./ThreadPullRequest"
 
 const MIN_HEIGHT = 80
@@ -107,15 +108,32 @@ export const Visualization = memo(function Visualization(props: VisualizationPro
   const [expanded, setExpanded] = useState(false)
   const thread = use(TranscriptThread)
   const showArtifact = useAtomSet(artifactViewAtom)
+  const decision = useDecisionShowing(thread?.id, props.id)
 
   const expand = () => {
     if (thread === null) setExpanded(true)
     else
       showArtifact({
         threadId: thread.id,
-        artifact: { kind: "visualization", id: props.id, title: props.title },
+        artifact:
+          decision === undefined
+            ? { kind: "visualization", id: props.id, title: props.title }
+            : { kind: "decision", issue: decision.number },
       })
   }
+
+  if (use(VisualizationsAsLinks))
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-auto min-h-7 max-w-full self-start whitespace-normal"
+        onClick={expand}
+      >
+        <ChartNoAxesColumn aria-hidden />
+        <span className="min-w-0 text-left break-words">{props.title}</span>
+      </Button>
+    )
 
   return (
     <div className="group/visualization relative">

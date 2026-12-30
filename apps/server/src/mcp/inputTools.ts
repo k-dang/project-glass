@@ -45,9 +45,13 @@ const imageProblem = (attachments: ReadonlyArray<InputAttachment>) => {
 
 const RequestInput = Tool.make("request_input", {
   description:
-    "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Maximum 8 MiB of images per request. Pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
+    "Asks the user for a decision or action in the Glass Inbox and waits for the answer. With blocking false it returns Pending at once, and get_input_result gives the answer later. An approval here never grants tool permissions, and only an explicit positive answer is approval.",
   parameters: Schema.Struct({
     ...InputRequest.fields,
+    type: InputRequest.fields.type.annotate({
+      description:
+        "question for choices or free text, approval for Approve or Deny, action for Done or Unable to complete, review for Approve or Request changes.",
+    }),
     title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2000)),
     message: Schema.optionalKey(
       Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(8000)),
@@ -60,12 +64,28 @@ const RequestInput = Tool.make("request_input", {
       ),
     ),
     attachments: Schema.optionalKey(
-      Schema.Array(InputAttachment).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
+      Schema.Array(InputAttachment).check(Schema.isMinLength(1), Schema.isMaxLength(4)).annotate({
+        description:
+          "Up to four snapshots: {name, markdown}, or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data, at most 8 MiB of images in all.",
+      }),
     ),
-    folder: Schema.optionalKey(Schema.Trimmed.check(Schema.isNonEmpty())),
-    baseRef: Schema.optionalKey(Schema.Trimmed.check(Schema.isNonEmpty())),
+    folder: Schema.optionalKey(
+      Schema.Trimmed.check(Schema.isNonEmpty()).annotate({
+        description: "For a review of a git diff: the folder's absolute path.",
+      }),
+    ),
+    baseRef: Schema.optionalKey(
+      Schema.Trimmed.check(Schema.isNonEmpty()).annotate({
+        description:
+          "With folder: the branch or commit to diff against. Defaults to origin's default branch.",
+      }),
+    ),
     timeoutSeconds: Schema.optionalKey(
-      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CHECK_IN_MAX_TIMEOUT_SECONDS })),
+      Schema.Int.check(
+        Schema.isBetween({ minimum: 1, maximum: CHECK_IN_MAX_TIMEOUT_SECONDS }),
+      ).annotate({
+        description: `Defaults to ${ASK_TIMEOUT_SECONDS} when blocking, or ${CHECK_IN_TIMEOUT_SECONDS} for a review or when not blocking.`,
+      }),
     ),
   }),
   success: InputResponse,
@@ -74,8 +94,12 @@ const RequestInput = Tool.make("request_input", {
 
 const GetInputResult = Tool.make("get_input_result", {
   description:
-    "Read your own nonblocking request by requestId. Returns Pending until answered or timed out. Check after other work. Results expire after one hour or when Glass closes.",
-  parameters: Schema.Struct({ requestId: Schema.String }),
+    "Gets the answer to a request you made with blocking false, or Pending until the user answers or it times out. The result expires an hour after that, or when Glass closes.",
+  parameters: Schema.Struct({
+    requestId: Schema.String.annotate({
+      description: "The requestId that request_input returned with Pending.",
+    }),
+  }),
   success: InputResponse,
   failure: GlassToolFailure,
 }).annotateMerge(readOnly.pipe(Context.merge(forOutsideAgents)))

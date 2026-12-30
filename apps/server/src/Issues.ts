@@ -1,13 +1,14 @@
 import {
+  awaitedBy,
+  type Decision,
+  type DecisionQuestion,
   Issue,
   IssueDone,
   IssueInProgress,
   IssueNeedsYou,
   IssueStanding,
-  planAsked,
   type PlannedIssue,
-  type PlanQuestion,
-  type PresentedPlan,
+  type LeadSaidStanding,
   type PullRequestRef,
   readyAt,
   sameReference,
@@ -68,7 +69,35 @@ const finishedBy =
     Predicate.isTagged(state, "Merged") &&
     readyAt(standing, pullRequest, state.head)?.mergeFinishesIssue === true
 
-const changedIn = (questions: ReadonlyArray<PlanQuestion>, before: ReadonlyArray<PlanQuestion>) =>
+export const leftByMerge = (
+  issues: ReadonlyArray<Issue>,
+  merged: { readonly issue: Issue; readonly pullRequest: PullRequestRef },
+): ReadonlyArray<number> => {
+  const ofLead = issues.filter(({ leadId }) => leadId === merged.issue.leadId)
+
+  const carries = ({ pullRequests }: Issue) =>
+    pullRequests.some((ref) => sameReference(ref, merged.pullRequest))
+
+  const finished = new Set(
+    ofLead.flatMap((issue) =>
+      carries(issue) && Predicate.isTagged(issue.standing, "Done") ? [issue.number] : [],
+    ),
+  )
+
+  return ofLead.flatMap((issue) =>
+    issue.number !== merged.issue.number &&
+    Predicate.isTagged(issue.standing, "InProgress") &&
+    (carries(issue) ||
+      (issue.standing.waitsFor !== undefined && finished.has(issue.standing.waitsFor)))
+      ? [issue.number]
+      : [],
+  )
+}
+
+const changedIn = (
+  questions: ReadonlyArray<DecisionQuestion>,
+  before: ReadonlyArray<DecisionQuestion>,
+) =>
   questions.flatMap((question) =>
     before.some((earlier) => Equal.equals(earlier, question)) ? [] : [question.ask],
   )
@@ -96,18 +125,18 @@ export class Issues extends Context.Service<
     readonly stand: (
       leadId: string,
       number: number,
-      standing: IssueStanding,
+      standing: LeadSaidStanding,
     ) => Effect.Effect<Issue, ThreadError>
     readonly present: (
       leadId: string,
       number: number,
-      plan: Pick<PresentedPlan, "threadId" | "doc" | "plan">,
+      plan: { readonly threadId: string; readonly doc: string; readonly plan: Decision },
     ) => Effect.Effect<PlannedIssue, ThreadError>
     readonly answered: (
       leadId: string,
       number: number,
       askedAt: DateTime.Utc,
-    ) => Effect.Effect<PresentedPlan | null, ThreadError>
+    ) => Effect.Effect<string | null, ThreadError>
     readonly followPullRequests: (
       found: ReadonlyArray<IssuePullRequest>,
     ) => Effect.Effect<void, ThreadError>
@@ -153,6 +182,34 @@ export class Issues extends Context.Service<
           })
 
         return found
+      })
+
+      const checkWait = Effect.fnUntraced(function* (
+        leadId: string,
+        number: number,
+        waitsFor: number,
+      ) {
+        const found = yield* find(leadId, waitsFor)
+
+        if (Predicate.isTagged(found.standing, "Done"))
+          yield* new ThreadError({
+            message: `Issue ${waitsFor} is already Done, so Issue ${number} has nothing to wait for. Go on with it.`,
+          })
+
+        const reopened = (yield* SubscriptionRef.get(issues)).map((issue) =>
+          issue.leadId === leadId && issue.number === number
+            ? issueWith(issue, { standing: IssueInProgress.make({}) })
+            : issue,
+        )
+
+        let next: Issue | undefined = found
+
+        while (next !== undefined && next.number !== number) next = awaitedBy(next, reopened)
+
+        if (next !== undefined)
+          yield* new ThreadError({
+            message: `Issue ${number} can't wait for Issue ${waitsFor}, because that would have it wait for itself.`,
+          })
       })
 
       const writeRow = (issue: Issue) => {
@@ -260,14 +317,32 @@ export class Issues extends Context.Service<
           return yield* issuesLock.step({
             check: Effect.gen(function* () {
               const found = yield* find(leadId, number)
+              const now = yield* DateTime.now
 
-              return issueWith(found, { standing, changedAt: yield* DateTime.now })
+              const { ready, waitsFor } = Predicate.isTagged(standing, "InProgress") ? standing : {}
+
+              if (waitsFor !== undefined) yield* checkWait(leadId, number, waitsFor)
+
+              return issueWith(found, {
+                pullRequests: Arr.dedupeWith(
+                  [...found.pullRequests, ...(ready === undefined ? [] : [ready.pullRequest])],
+                  sameReference,
+                ),
+                standing: Predicate.isTagged(standing, "NeedsYou")
+                  ? IssueNeedsYou.make({
+                      threadId: leadId,
+                      decision: standing.decision,
+                      askedAt: now,
+                    })
+                  : standing,
+                changedAt: now,
+              })
             }),
             save: persist,
             apply: publish,
           })
         }),
-        present: Effect.fn("Issues.present")(function* (leadId, number, written) {
+        present: Effect.fn("Issues.present")(function* (leadId, number, { threadId, doc, plan }) {
           return yield* issuesLock.step({
             check: Effect.gen(function* () {
               const found = yield* find(leadId, number)
@@ -275,37 +350,30 @@ export class Issues extends Context.Service<
               if (Predicate.isTagged(found.standing, "Done"))
                 return yield* new ThreadError({ message: `Issue ${number} is already Done.` })
 
-              const earlier = planAsked(found.standing)
+              const earlier = Predicate.isTagged(found.standing, "NeedsYou") ? found.standing : null
 
-              if (
-                Predicate.isTagged(found.standing, "NeedsYou") &&
-                earlier?.threadId !== written.threadId
-              )
+              if (earlier !== null && earlier.threadId !== threadId)
                 return yield* new ThreadError({
                   message: `Issue ${number} already waits on the user for something else, so it can't ask about this plan too. Tell the Lead in your reply.`,
                 })
 
               const now = yield* DateTime.now
 
-              const presented: PresentedPlan = {
-                ...written,
-                presentedAt: now,
+              const asked = IssueNeedsYou.make({
+                threadId,
+                planDoc: doc,
+                decision: plan,
+                askedAt: now,
                 ...(earlier !== null && {
-                  changed: changedIn(written.plan.questions, earlier.plan.questions),
+                  changed: changedIn(plan.questions, earlier.decision.questions),
                 }),
-              }
+              })
 
-              return {
-                presented,
-                issue: issueWith(found, {
-                  standing: IssueNeedsYou.make({ what: written.plan.answer, presented }),
-                  changedAt: now,
-                }),
-              }
+              return { asked, issue: issueWith(found, { standing: asked, changedAt: now }) }
             }),
             save: ({ issue }) => persist(issue),
-            apply: ({ presented }, issue) =>
-              publish(issue).pipe(Effect.as({ number, title: issue.title, presented })),
+            apply: ({ asked }, issue) =>
+              publish(issue).pipe(Effect.as({ number, title: issue.title, asked })),
           })
         }),
         answered: Effect.fn("Issues.answered")(function* (leadId, number, askedAt) {
@@ -315,12 +383,12 @@ export class Issues extends Context.Service<
 
               if (
                 !Predicate.isTagged(found.standing, "NeedsYou") ||
-                !DateTime.Equivalence(found.changedAt, askedAt)
+                !DateTime.Equivalence(found.standing.askedAt, askedAt)
               )
-                return { plan: null, updates: [] }
+                return { planWriter: null, updates: [] }
 
               return {
-                plan: planAsked(found.standing),
+                planWriter: found.standing.planDoc === undefined ? null : found.standing.threadId,
                 updates: [
                   issueWith(found, {
                     standing: IssueInProgress.make({}),
@@ -330,7 +398,7 @@ export class Issues extends Context.Service<
               }
             }),
             save: ({ updates }) => persistAll(updates),
-            apply: ({ plan, updates }) => publishAll(updates).pipe(Effect.as(plan)),
+            apply: ({ planWriter, updates }) => publishAll(updates).pipe(Effect.as(planWriter)),
           })
         }),
         followPullRequests: Effect.fn("Issues.followPullRequests")(function* (found) {
@@ -340,7 +408,10 @@ export class Issues extends Context.Service<
 
               return (yield* SubscriptionRef.get(issues)).flatMap((issue) => {
                 const ofIssue = found.filter(
-                  ({ leadId, number }) => leadId === issue.leadId && number === issue.number,
+                  ({ leadId, number, pullRequest }) =>
+                    leadId === issue.leadId &&
+                    (number === issue.number ||
+                      issue.pullRequests.some((ref) => sameReference(ref, pullRequest))),
                 )
 
                 const pullRequests = Arr.dedupeWith(

@@ -6,7 +6,6 @@ import {
   Issue,
   IssueDone,
   IssueInProgress,
-  IssueNeedsYou,
   IssueStalled,
   IssueStanding,
   LoggedEvent,
@@ -40,6 +39,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
 import { expect, it, vi } from "vite-plus/test"
 import {
+  asksUser,
   idle,
   needsYouIssue,
   standingOf,
@@ -169,7 +169,7 @@ const waitingOn = (...threads: ReadonlyArray<Thread>) =>
 const withListing = (...threads: Thread[]) =>
   Stream.map(waitingOn(...threads), (items) => [
     ...items,
-    needsYouIssue(lead, listing, IssueNeedsYou.make({ what: "Pick a default time" })),
+    needsYouIssue(lead, listing, asksUser(lead, "Pick a default time")),
   ])
 
 const agentHost = {
@@ -619,12 +619,7 @@ const issueOf = (
     changedAt: DateTime.subtract(DateTime.nowUnsafe(), { days: daysAgo }),
   })
 
-const listing = issueOf(
-  1,
-  "List every Schedule",
-  IssueNeedsYou.make({ what: "Pick a default time" }),
-  1,
-)
+const listing = issueOf(1, "List every Schedule", asksUser(lead, "Pick a default time"), 1)
 
 const editing = issueOf(2, "Edit a Schedule's note", IssueInProgress.make({}), 0)
 
@@ -957,10 +952,7 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
             needsYouIssue(
               lead,
               listing,
-              IssueNeedsYou.make({
-                what: "Choose the default time",
-                choices: ["Morning", "Evening"],
-              }),
+              asksUser(lead, "Choose the default time", ["Morning", "Evening"]),
             ),
           ]),
         AnswerIssue: ({ leadId, message }) =>
@@ -974,8 +966,11 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
   const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
   await user.click(dock.getByRole("radio", { name: "Keep it" }))
   await user.click(dock.getByRole("button", { name: "Next request" }))
-  await user.click(dock.getByRole("button", { name: "Morning" }))
-  await waitFor(() => expect(messages).toEqual([lead.id + " For Issue 1, I choose Morning"]))
+  await user.click(dock.getByRole("radio", { name: "Morning" }))
+  await user.click(dock.getByRole("button", { name: "Answer" }))
+  await waitFor(() =>
+    expect(messages).toEqual([lead.id + " For Issue 1:\n- Choose the default time Morning"]),
+  )
   await user.click(dock.getByRole("button", { name: "Previous request" }))
   await user.click(dock.getByRole("button", { name: "Answer" }))
   await waitFor(() => expect(replies).toEqual([asking.id]))
@@ -1187,6 +1182,41 @@ it("lists a Thread still running in the background as Working even when its last
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   const group = await within(pane).findByRole("region", { name: "Working" })
   expect(within(group).getByRole("link", { name: new RegExp(working.name) })).toBeTruthy()
+})
+
+const waiting = (number: number, title: string, waitsFor: number) =>
+  issueOf(number, title, IssueInProgress.make({ waitsFor }), 0)
+
+it("says which Issue another one waits for, until that one is Done", async () => {
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        leadThreads,
+        seedIssues([
+          waiting(1, "Announce Schedules", editing.number),
+          waiting(5, "Show restarts", restarting.number),
+          editing,
+          restarting,
+        ]),
+      ]),
+      handlers: { WatchNeedsYou: () => Stream.make([]) },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
+  await openPage(user, pane, "Issues")
+  const announce = await within(pane).findByRole("button", { name: /^Announce Schedules/ })
+  expect(announce.textContent).toContain(`Waiting for Issue ${editing.number}`)
+  expect(within(pane).getByRole("button", { name: /^Show restarts/ }).textContent).not.toContain(
+    "Waiting",
+  )
+
+  await user.click(announce)
+  await user.click(await within(pane).findByRole("button", { name: `Issue ${editing.number}` }))
+  expect(
+    await within(pane).findByRole("article", { name: `Issue ${editing.number}: ${editing.title}` }),
+  ).toBeTruthy()
 })
 
 it("groups every Issue on the Issues page, counting one whose Thread asks as needing you, and opens one with a way back", async () => {
