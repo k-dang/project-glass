@@ -241,7 +241,7 @@ function Models({
               label={row.label}
               keywords={row.keywords}
               aria-current={isCurrent || undefined}
-              className="flex cursor-default items-center gap-1.5 rounded-md px-2 py-1.5 text-xs outline-none aria-current:font-medium data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+              className="flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs outline-none aria-current:font-medium data-highlighted:bg-accent data-highlighted:text-accent-foreground"
             >
               <CommandItemText className="min-w-0 flex-1 truncate" />
               {row.detail !== undefined && (
