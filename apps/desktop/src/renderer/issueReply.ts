@@ -1,10 +1,10 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { DecisionQuestion, IssueNeedsYou, NeedsYouIssue } from "@glass/contracts"
-import { Exit } from "effect"
+import { Exit, Predicate } from "effect"
 import { Atom } from "effect/reactivity"
 import { Backend, backendRuntime } from "./backend"
 import { decisionMessage, noAnswer, type QuestionAnswer, unanswered } from "./decisionAnswer"
-import { issueAskKey } from "./needsYou"
+import { issueAskKey, needsYouItemsAtom } from "./needsYou"
 import { problemText, settledProblem } from "./problems"
 
 const answerIssueAtom = Atom.family((_askKey: string) =>
@@ -36,15 +36,35 @@ export function useIssueReply(issue: NeedsYouIssue) {
   }
 }
 
-const answersAtom = Atom.family((_issue: string) =>
-  Atom.make<Readonly<Record<string, QuestionAnswer>>>({}).pipe(Atom.keepAlive),
+type GivenAnswers = Readonly<Record<string, QuestionAnswer>>
+
+const issueKey = ({ lead, number }: NeedsYouIssue) => JSON.stringify([lead.id, number])
+
+const answersAtom = Atom.family((key: string) =>
+  Atom.writable(
+    (get): GivenAnswers => {
+      get.subscribe(needsYouItemsAtom, (items) => {
+        const stillAsks = items.some(
+          (item) =>
+            Predicate.isTagged(item, "Issue") &&
+            Predicate.isTagged(item.reason, "NeedsYou") &&
+            issueKey(item) === key,
+        )
+
+        if (!stillAsks) get.setSelf({})
+      })
+
+      return {}
+    },
+    (ctx, given: GivenAnswers) => ctx.setSelf(given),
+  ).pipe(Atom.keepAlive),
 )
 
 const questionKey = (question: DecisionQuestion) => JSON.stringify(question)
 
 export function useDecisionAnswer(issue: NeedsYouIssue, asked: IssueNeedsYou) {
   const { sending, problem, reply } = useIssueReply(issue)
-  const [given, setGiven] = useAtom(answersAtom(JSON.stringify([issue.lead.id, issue.number])))
+  const [given, setGiven] = useAtom(answersAtom(issueKey(issue)))
 
   const answers = asked.decision.questions.map(
     (question) => given[questionKey(question)] ?? noAnswer,
@@ -56,7 +76,7 @@ export function useDecisionAnswer(issue: NeedsYouIssue, asked: IssueNeedsYou) {
     problem,
     ready: !sending && unanswered(asked.decision, answers) === -1,
     change: (question: DecisionQuestion, answer: QuestionAnswer) =>
-      setGiven((before) => ({ ...before, [questionKey(question)]: answer })),
+      setGiven({ ...given, [questionKey(question)]: answer }),
     send: async () => {
       const sent = await reply(decisionMessage(issue.number, asked, answers))
 

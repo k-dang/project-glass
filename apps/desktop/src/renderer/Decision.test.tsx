@@ -257,6 +257,55 @@ it("marks what a revision changed and asks those questions again", async () => {
   expect(view.getAllByRole("radio", { checked: true })).toHaveLength(1)
 })
 
+it("lets a pick be taken back, leaving only the user's own words", async () => {
+  const messages: Array<string> = []
+
+  const { user } = mount(
+    {
+      seed: seeded(asksUser(lead, "Which chart?", ["Lines", "Bars"])),
+      handlers: {
+        AnswerIssue: ({ message }) => Effect.sync(() => void messages.push(message)),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  await user.click(dock.getByText("Bars"))
+  expect(dock.getByRole("radio", { name: "Bars", checked: true })).toBeTruthy()
+  await user.type(dock.getByRole("textbox", { name: "Or answer in your own words" }), "Neither")
+  await user.click(dock.getByText("Bars"))
+  expect(dock.queryByRole("radio", { checked: true })).toBeNull()
+
+  await user.click(dock.getByRole("button", { name: "Answer" }))
+  await waitFor(() => expect(messages).toEqual(["For Issue 5:\n- Which chart? Neither"]))
+})
+
+it("forgets an unsent answer once the Issue stops asking", async () => {
+  const pick = asksUser(lead, "Which chart?", ["Lines", "Bars"])
+  const asking = Effect.runSync(SubscriptionRef.make(true))
+
+  const { user } = mount(
+    {
+      seed: seeded(pick),
+      handlers: {
+        WatchNeedsYou: () =>
+          SubscriptionRef.changes(asking).pipe(
+            Stream.map((asks) => (asks ? [needsYouIssue(lead, issue(pick), pick)] : [])),
+          ),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  await user.click(await screen.findByRole("radio", { name: "Bars" }))
+  Effect.runSync(SubscriptionRef.set(asking, false))
+  await waitFor(() => expect(screen.queryByRole("radio")).toBeNull())
+  Effect.runSync(SubscriptionRef.set(asking, true))
+
+  expect(await screen.findByRole("radio", { name: "Bars", checked: false })).toBeTruthy()
+})
+
 it("waits with approval while the Thread is still working on the plan", async () => {
   const { user } = mount(
     {
