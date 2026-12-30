@@ -45,18 +45,20 @@ const kindList = PullRequestEventKind.literals
   .map((kind) => `${kind}: ${eventKindWords[kind]}`)
   .join(", ")
 
+const REFUSED_IN_UPDATES = "Refused in a Turn that a glass_update started."
+
 const Subscribe = Tool.make("subscribe", {
-  description: `Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after one, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. Also use it when work you were asked to do on your own PR still waits on its checks or review feedback. Otherwise don't subscribe. From other people and bots, Glass tells you only about Review threads and requested changes, not approvals, review summaries or ordinary PR comments. The PR must be open, in a repository the user follows in Glass or a Thread works in. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. ${ALLOWED_WORDS}`,
+  description: `Subscribes you to a subject, so Glass sends you an Update when something happens to it. Returns the Subscription and standing: what's already true of the subject, or null when Glass hasn't read it yet, and then an Update brings it. Subscribing again to the same subject replaces the kinds and note. A Subscription to a PR ends when the PR merges or closes. ${REFUSED_IN_UPDATES}`,
   parameters: Schema.Struct({
     subject: PullRequestSubject.annotate({
       description:
-        'What to subscribe to, such as {"_tag":"PullRequest","pullRequest":{"owner":"octo-org","repo":"hello-world","number":6}}.',
+        'What to subscribe to. It takes only an open PR, such as {"_tag":"PullRequest","pullRequest":{"owner":"octo-org","repo":"hello-world","number":6}}.',
     }),
     kinds: Schema.optionalKey(
       Schema.Array(PullRequestEventKind)
         .check(Schema.isMinLength(1), Schema.isUnique())
         .annotate({
-          description: `The kinds of Event that start an Update. ${kindList}. Include ChecksPassed only when what you were asked to do goes on once checks pass. It follows new commits. End the Subscription when the work is done. A UserComment is a comment or review the user writes on GitHub. Defaults to ${defaultSubscriptionKinds.join(", ")}.`,
+          description: `The kinds of Event that start an Update. ${kindList}. From other people and bots, only Review threads and requested changes count, not approvals, review summaries or ordinary PR comments. Include ChecksPassed only when what you were asked to do goes on once checks pass. It follows new commits. End the Subscription when the work is done. A UserComment is a comment or review the user writes on GitHub. Defaults to ${defaultSubscriptionKinds.join(", ")}.`,
         }),
     ),
     note: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_NOTE_CHARS)).annotate({
