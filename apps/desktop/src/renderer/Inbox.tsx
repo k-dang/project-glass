@@ -152,7 +152,7 @@ export function Inbox() {
         </div>
       </div>
       <article className="flex min-w-0 flex-1 flex-col">
-        {selected !== null && selectedKey !== null && (
+        {selected !== null && (
           <>
             <InboxHeader item={selected} now={now}>
               <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -177,8 +177,8 @@ export function Inbox() {
                 <ChevronRight />
               </Button>
             </InboxHeader>
-            <AnswerDraftsContext value={{ conversation: selectedKey, drafts }}>
-              <InboxDetail key={selectedKey} item={selected} now={now} />
+            <AnswerDraftsContext value={{ conversation: selected.id, drafts }}>
+              <InboxDetail key={selected.id} item={selected} now={now} />
             </AnswerDraftsContext>
           </>
         )}

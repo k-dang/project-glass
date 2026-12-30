@@ -7,27 +7,14 @@ interface Selection {
 }
 
 const nextRemaining = (
-  previous: readonly string[],
-  current: string | null,
-  next: readonly string[],
-): string | null => {
-  if (next.length === 0) return null
+  previous: ReadonlyArray<string>,
+  current: string,
+  next: ReadonlyArray<string>,
+) => {
+  const at = Math.max(previous.indexOf(current), 0)
+  const nearest = [current, ...previous.slice(at), ...previous.slice(0, at).toReversed()]
 
-  if (current !== null && next.includes(current)) return current
-
-  if (current === null) return next[0] ?? null
-
-  const at = previous.indexOf(current)
-  const later = at === -1 ? undefined : previous.slice(at + 1).find((key) => next.includes(key))
-
-  if (later !== undefined) return later
-
-  const earlier = previous
-    .slice(0, Math.max(at, 0))
-    .toReversed()
-    .find((key) => next.includes(key))
-
-  return earlier ?? next[0] ?? null
+  return nearest.find((key) => next.includes(key)) ?? next[0] ?? current
 }
 
 export const selectedKeyAtom = (keysAtom: Atom.Atom<ReadonlyArray<string>>) => {
@@ -35,19 +22,15 @@ export const selectedKeyAtom = (keysAtom: Atom.Atom<ReadonlyArray<string>>) => {
     (get): Selection => {
       const keys = get(keysAtom)
       const before = Option.getOrNull(get.self<Selection>())
-      const key = before?.key ?? null
 
-      return { keys, key: nextRemaining(before?.keys ?? keys, key, keys) ?? key }
+      if (before === null || before.key === null) return { keys, key: keys[0] ?? null }
+
+      return { keys, key: nextRemaining(before.keys, before.key, keys) }
     },
     (ctx, key: string) => ctx.setSelf({ keys: ctx.get(keysAtom), key }),
-  ).pipe(Atom.keepAlive)
+  )
 
-  return Atom.writable(
-    (get) => {
-      const { keys, key } = get(selectionAtom)
-
-      return keys.length === 0 ? null : key
-    },
-    (ctx, key: string) => ctx.set(selectionAtom, key),
+  return Atom.map(selectionAtom, ({ keys, key }) => (keys.length === 0 ? null : key)).pipe(
+    Atom.keepAlive,
   )
 }
