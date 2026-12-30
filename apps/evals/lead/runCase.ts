@@ -303,20 +303,19 @@ const run = Effect.gen(function* () {
       yield* send(thread.id, step)
       yield* settle(before + 1)
     } else if ("answersIssue" in step) {
-      const [issue] = live.issues
+      const asking = live.issues.flatMap(({ number, standing }) =>
+        Predicate.isTagged(standing, "NeedsYou") ? [{ number, askedAt: standing.askedAt }] : [],
+      )[0]
 
-      if (issue !== undefined)
+      if (asking !== undefined) {
         yield* client.AnswerIssue({
+          ...asking,
           leadId: thread.id,
-          number: issue.number,
-          askedAt: Predicate.isTagged(issue.standing, "NeedsYou")
-            ? issue.standing.askedAt
-            : issue.changedAt,
           messageId: crypto.randomUUID(),
-          message: step.answersIssue,
+          message: `For Issue ${asking.number}, ${step.answersIssue}`,
         })
-
-      yield* settle(before + 1)
+        yield* settle(before + 1)
+      }
     } else if ("toThread" in step) {
       const [started] = live.threads
 

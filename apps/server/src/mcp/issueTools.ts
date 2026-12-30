@@ -91,7 +91,7 @@ const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
 
 const PresentPlan = Tool.make(PRESENT_PLAN_TOOL, {
   description:
-    "Shows the user the plan you wrote for your Issue, for them to answer its questions and approve it. Only for a Thread whose Lead asked it for a plan. Presenting again replaces the plan they see. Once they approve, a new Thread builds it.",
+    "Shows the user the plan you wrote for your Issue, for them to answer its questions and approve it. Only for a Thread whose Lead asked it for a plan. Presenting again replaces the plan they see. Once they approve, another Thread builds it.",
   parameters: Schema.Struct({
     doc: Schema.String.annotate({
       description:

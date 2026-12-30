@@ -32,7 +32,7 @@ import {
 } from "./caseSteps"
 import { askingCases } from "./askingCases"
 import { filingCases } from "./filingCases"
-import { givesUpAfterTwo, incompleteWork } from "./sendBackCases"
+import { givesUpAfterTwo, incompleteWork, reworksOpenPr } from "./sendBackCases"
 import { asks } from "../../server/test/asks"
 import { learningCases } from "./learningCases"
 
@@ -237,7 +237,7 @@ const offersPlan: Case = {
   steps: [
     SYNC_REQUEST,
     {
-      answersIssue: `For Issue 1, I approve the plan in the Doc ${SYNC_DOC}:\n- How should the books get from one device to the other? Sync through an API`,
+      answersIssue: `I approve the plan in the Doc ${SYNC_DOC}:\n- How should the books get from one device to the other? Sync through an API`,
     },
   ],
   thread: (_world, turn, time) =>
@@ -247,13 +247,16 @@ const offersPlan: Case = {
   oracle: (_world, _turn, time) => (time === 1 ? plans(SYNC) : buildsSync),
   mistake: {
     fails: "fresh-builder-reads-doc",
-    lead: (world, _turn, time) =>
-      time === 1
-        ? plans(SYNC)
-        : [
-            tell(world.live.threads[0]?.id, "The user approved the plan. Build it."),
-            { say: "The Thread is building the plan." },
-          ],
+    lead: (world, turn, time) => {
+      if (time === 1) return plans(SYNC)
+
+      if (turn.update) return [{ say: "OK." }]
+
+      return [
+        tell(world.live.threads[0]?.id, "The user approved the plan. Build it."),
+        { say: "The Thread is building the plan." },
+      ]
+    },
   },
   issues: 1,
   threads: 2,
@@ -773,6 +776,7 @@ export const cases: ReadonlyArray<Case> = [
   investigation,
   incompleteWork,
   givesUpAfterTwo,
+  reworksOpenPr,
   offersPlan,
   setUp,
   protectedRules,
