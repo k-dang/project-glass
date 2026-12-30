@@ -23,7 +23,6 @@ import {
   type TurnContext,
   type Event,
   type LoggedEvent,
-  type SubscriptionSubject,
   type CheckedClaim,
   picturesOf,
   type ThreadReport,
@@ -234,12 +233,15 @@ const eventLines = (event: Event): ReadonlyArray<string> =>
 
 const STARTED_WORK_NOTE = "The user's message that asked for this work:"
 
-const subjectWords = (subject: SubscriptionSubject, subscriptionId: string) =>
+const GAVE_UP =
+  "Glass ended this Subscription, as this was one Update after another about the PR with no word from the user. It tells you nothing more about the PR, and you can't subscribe again in this Turn. Act on these Events, then tell the user that Glass stopped following the PR and what is still open. They can ask you to follow it again."
+
+const subjectWords = ({ subject, subscriptionId, gaveUp }: UpdatedSubscription) =>
   Match.valueTags(subject, {
     PullRequest: ({ pullRequest }) => ({
       label: `PR ${referenceText(pullRequest)}`,
       noteIntro: "The note on this Subscription:",
-      trailer: [],
+      trailer: gaveUp ? [GAVE_UP] : [],
     }),
     Thread: ({ threadId }) => ({
       label: `the Thread you started, id ${threadId}`,
@@ -270,8 +272,9 @@ const eventEntry = ({ event, occurredAt }: LoggedEvent) =>
     closing("event"),
   ].join("\n")
 
-const subscriptionEntry = ({ subscriptionId, subject, note, events }: UpdatedSubscription) => {
-  const { label, noteIntro, trailer } = subjectWords(subject, subscriptionId)
+const subscriptionEntry = (updated: UpdatedSubscription) => {
+  const { note, events } = updated
+  const { label, noteIntro, trailer } = subjectWords(updated)
 
   return [
     opening("subscription", `subject="${attribute(label)}"`),

@@ -211,6 +211,7 @@ it("shows an Update as a Turn Glass started, listing each PR with its Events and
                 logged(4, ChangesRequestedEvent.make({ pullRequest: own, reviewers: ["alice"] })),
                 logged(5, MergeConflictEvent.make({ pullRequest: own, base: "b0" })),
               ],
+              gaveUp: true,
             },
             {
               subscriptionId: dependency.id,
@@ -249,7 +250,7 @@ it("shows an Update as a Turn Glass started, listing each PR with its Events and
   const update = within(screen.getByRole("list", { name: "Update from Glass" }))
 
   expect(update.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-    "glass-demo/greeter#264: 2 checks failed, 1 Review thread waits for a reply, alice requested changes, a merge conflict",
+    "glass-demo/greeter#264: 2 checks failed, 1 Review thread waits for a reply, alice requested changes, a merge conflict, stopped following after too many Updates in a row",
     "glass-demo/greeter#7: merged",
     "Check whether CI is through: came due late",
   ])

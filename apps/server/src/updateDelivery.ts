@@ -30,8 +30,11 @@ export const { Continues, Ends } = Data.taggedEnum<Next>()
 type Standing = Data.TaggedEnum<{
   UpToDate: {}
   PassesOver: { readonly next: Next }
-  Tells: { readonly events: Arr.NonEmptyReadonlyArray<LoggedEvent>; readonly next: Next }
-  GaveUp: {}
+  Tells: {
+    readonly events: Arr.NonEmptyReadonlyArray<LoggedEvent>
+    readonly gaveUp: boolean
+    readonly next: Next
+  }
 }>
 
 const Standing = Data.taggedEnum<Standing>()
@@ -40,7 +43,6 @@ export const { PassesOver, Tells } = Standing
 
 export interface Pending {
   readonly state: SubscriptionState
-  readonly updatesInARow: number
   readonly standing: Standing
 }
 
@@ -91,6 +93,8 @@ const needsNothingFrom = (subscriber: string, event: Event) =>
   (Predicate.isTagged(event, "ThreadPullRequestMerged") && event.doneIssueOf === subscriber) ||
   (Predicate.isTagged(event, "ThreadFinished") && event.planOnIssueOf === subscriber)
 
+const nextWith = (over: boolean, progress: Progress) => (over ? Ends() : Continues({ progress }))
+
 const standingOf = (
   state: SubscriptionState,
   mine: ReadonlyArray<LoggedEvent>,
@@ -116,27 +120,22 @@ const standingOf = (
     mine.some(({ event }) => finalEventKinds.has(event._tag)) ||
     (state.replyAfter !== null && asked.some(repliesAfter(state.replyAfter)))
 
-  const nextWith = (progress: Progress) => (ends ? Ends() : Continues({ progress }))
-
   if (!Arr.isReadonlyArrayNonEmpty(asked))
     return PassesOver({
-      next: nextWith({
+      next: nextWith(ends, {
         ...Struct.pick(state, ["afterMessage", "dueAfter"]),
         updatesInARow,
         deliveredThrough,
       }),
     })
 
-  if (
-    !settled &&
-    Predicate.isTagged(state.subject, "PullRequest") &&
-    updatesInARow >= GIVES_UP_AFTER
-  )
-    return Standing.GaveUp()
+  const gaveUp =
+    !ends && Predicate.isTagged(state.subject, "PullRequest") && updatesInARow + 1 >= GIVES_UP_AFTER
 
   return Tells({
     events: asked,
-    next: nextWith({
+    gaveUp,
+    next: nextWith(ends || gaveUp, {
       deliveredThrough,
       updatesInARow: updatesInARow + 1,
       afterMessage: lastMessageTurn,
@@ -168,7 +167,6 @@ export const pendingFor = (
 
   return {
     state,
-    updatesInARow,
     standing: standingOf(state, mine, updatesInARow, lastMessageTurn, now, settled),
   }
 }
@@ -177,7 +175,6 @@ export const deliveredOf = (pending: ReadonlyArray<Pending>): ReadonlyArray<Deli
   pending.flatMap(({ state, standing }) =>
     Standing.$match(standing, {
       UpToDate: () => [],
-      GaveUp: () => [],
       PassesOver: ({ next }) => [{ subscriptionId: state.id, next }],
       Tells: ({ next }) => [{ subscriptionId: state.id, next }],
     }),
