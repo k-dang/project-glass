@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import type { Cdp } from "./cdp.ts"
+import type { Cdp } from "../../verify-glass/scripts/cdp.ts"
 import { mib, percent, table } from "./table.ts"
 
 const Chunk = Schema.Struct({ chunk: Schema.String })

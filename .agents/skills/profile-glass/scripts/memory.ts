@@ -1,6 +1,6 @@
 import { Option, Predicate, Schema } from "effect"
 import { spawnSync } from "node:child_process"
-import type { Cdp } from "./cdp.ts"
+import type { Cdp } from "../../verify-glass/scripts/cdp.ts"
 import { MiB, mib, table } from "./table.ts"
 
 const HeapUsage = Schema.Struct({

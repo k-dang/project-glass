@@ -3,12 +3,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { SourceMap } from "node:module"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
-import type { Cdp } from "./cdp.ts"
+import type { Cdp } from "../../verify-glass/scripts/cdp.ts"
+import { CLICK_MARK, SHOWN_MARK } from "../../verify-glass/scripts/click.ts"
 import { table } from "./table.ts"
-
-export const CLICK_MARK = "glass-verify click: "
-
-export const SHOWN_MARK = "glass-verify shown: "
 
 const START_MARK = "glass-verify profile start"
 

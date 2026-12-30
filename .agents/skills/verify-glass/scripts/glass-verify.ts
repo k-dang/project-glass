@@ -6,7 +6,6 @@ import {
   existsSync,
   mkdirSync,
   openSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -18,20 +17,30 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs } from "node:util"
 import { electronArgs } from "../../../../scripts/electronLaunch.ts"
 import { pinDesktop, pinServer, workspaceBuild } from "../../../../scripts/pinBuild.ts"
-import { type Builds, buildApps, checkBuilds, currentBuilds } from "./builds.ts"
+import { buildApps, checkBuilds, currentBuilds } from "./builds.ts"
 import { Cdp, cdpJson } from "./cdp.ts"
-import { processesMentioning, devWindows, isAlive, killTree, listenerPid } from "./processes.ts"
-import { formatAreas, formatSummary, type MemorySample, startSampler } from "./memory.ts"
-import { summarizeHeap, takeHeapSnapshot } from "./heap.ts"
+import { processesMentioning, isAlive, killTree, listenerPid } from "./processes.ts"
+import { jsClick } from "./click.ts"
+import {
+  RENDERER_URL,
+  evidenceDir,
+  fail,
+  glassPid,
+  listTargets,
+  liveRuns,
+  loadRun,
+  openWindow,
+  root,
+  runPaths,
+  stamped,
+  tryOpenWindow,
+  type RunState,
+} from "./run.ts"
+import { SPAN_EXPORT_DELAY_MS } from "./spans.ts"
 import { githubMode } from "./launch-options.ts"
 import { FAKE_MODES, isFakeMode, serveFakeGitHub } from "./fake-github.ts"
 import { folderPickerPid, setFolderPick } from "./folder-pick.ts"
 import { serveOtlpReceiver } from "./otlp-receiver.ts"
-import { record, SPAN_EXPORT_DELAY_MS } from "./trace.ts"
-import { CLICK_MARK, profile, SHOWN_MARK } from "./profile.ts"
-import { baseline, compare, stamped } from "./baseline.ts"
-import { bench } from "./bench.ts"
-import { devBaseline } from "./devStartup.ts"
 import { runSteps } from "./steps.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import {
@@ -42,7 +51,6 @@ import {
   seedingState,
   sendEndpoint,
   workspaceScenario,
-  type WorkspaceScenario,
 } from "../../../../apps/server/test/demoHome.ts"
 import { demoControls } from "../../../../apps/server/test/demoControls.ts"
 import { startDemoWorkspace } from "../../../../apps/server/test/demoWorkspace.ts"
@@ -54,16 +62,9 @@ import {
 import { freePort } from "../../../../apps/server/test/ports.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
 
-const root =
-  process.env["VERIFY_GLASS_CHECKOUT"] ?? join(import.meta.dirname, "..", "..", "..", "..")
-
 const desktopDir = join(root, "apps", "desktop")
 
-const runsDir = join(root, ".verify")
-
 const isWindows = process.platform === "win32"
-
-const RENDERER_URL = "glass://app/index.html"
 
 const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <command> [options]
 
@@ -106,7 +107,8 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          accessibility off, so it doesn't skew a measurement
                                          --until waits up to 10s for the document to show
                                          <text>, which it must not show before the click;
-                                         profile reports the frame that painted it
+                                         glass-profile's profile reports the frame that
+                                         painted it
   type --role <role> --name <name> --text <text>
                                          click the element, then replace its text with <text>
   paste-image <file>                     paste an image file into the focused element, without
@@ -120,30 +122,6 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   wait --role <role> --name <name> [--timeout <ms>]
                                          wait for an accessible element, such as an icon button
                                          or a field whose name isn't on screen
-  memory [--samples <n>] [--interval <ms>] [--gc] [--out <name>]
-                                         sample renderer, worker, and process memory to
-                                         evidence/<name>.jsonl, then print what moved
-  memory --sweep [--dwell <n>] [--interval <ms>] [--gc] [--out <name>]
-                                         visit every rail area in turn, sample it while it
-                                         settles, then revisit Dashboard and print one row
-                                         per area
-                                         --gc collects garbage before each sample, so DOM
-                                         counts and commit show what is retained, not what
-                                         the collector has not reached yet
-  heap [--out <name>]                    snapshot the renderer's heap, which freezes the window
-                                         meanwhile, and print which objects hold the most memory;
-                                         --out keeps evidence/<name>.heapsnapshot, which can hold
-                                         private data and the backend's token
-  trace [--seconds <n>] [--out <name>]   record the spans that end in the next <n> seconds
-                                         (default 30) to evidence/<name>.jsonl, then report
-                                         SQL, slowest RPCs, stalls, and streams
-  profile [--seconds <n>] [--out <name>] [--invalidations]
-                                         record the renderer for <n> seconds (default 30) to
-                                         evidence/<name>.trace.json and .cpuprofile, then report
-                                         js-click to frame times, long tasks, and CPU self time
-                                         --invalidations also names what caused the slowest style
-                                         recalculations; its bookkeeping slows the page, so leave
-                                         it off when timing
   choose-folder <folder> | --cancel      answer the next "Choose folder…" pick with <folder>, or
                                          cancel it; a pick with nothing set is cancelled
   fake-github <ok|401|500|down|busy-500|lose-draft-replies> change what the run's fake GitHub answers (demo: ok or down)
@@ -157,97 +135,13 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   relaunch                               quit Glass and open it again on the same data
   quit                                   quit Glass but keep the run, so relaunch can reopen it
   stop                                   quit Glass, keep logs as evidence, delete run state
-  baseline [--scale <spec>] [--launches <n>] [--repeats <n>] [--out <name>] [--no-build]
-                                         launch a demo run, then relaunch it <n> times
-                                         (default 8), timing each startup and <repeats> rounds
-                                         (default 2) of each named workload; write
-                                         .verify/baselines/<name>.json, then stop
-  dev-baseline [--rounds <n>] [--scale <spec>] [--out <name>]
-                                         time pnpm dev:fake <n> times (default 3) each from
-                                         cold caches, a reset, a warm start, a switch to the
-                                         permission scenario and a return to everyday; write
-                                         .verify/baselines/<name>.json with every sample and
-                                         its phases
-  compare <a.json> <b.json>              print each baseline number of a and b with its change,
-                                         marking changes beyond the noise
-  bench --base <checkout> --head <checkout> [--base-sha <sha>] [--runner <label>]
-        [--out <folder>]
-                                         measure two built checkouts in alternating launches and
-                                         judge the second against the first by compare's rule;
-                                         write bench-result.json, its summary and check run, and
-                                         each side's summaries to <folder>
   ps                                     list this checkout's node and Electron processes, naming
                                          the live run each belongs to
   list                                   show runs with live state
 
 snapshot, click, type and wait take --pane to act on the page open in a Browser pane.
-memory (without --sweep) and heap take --dev to read the window of a running pnpm dev from any
-checkout, and --port <n> to choose one of several; evidence goes to .verify/dev/evidence.
-Every command except launch/list takes --run <id>; it defaults to the only live run.`
-
-interface RunState {
-  readonly id: string
-  readonly github: "real" | "fake"
-  readonly services?:
-    | {
-        readonly scenario: WorkspaceScenario
-        readonly scale?: string | undefined
-        readonly pid: number
-        readonly port: number
-      }
-    | undefined
-  readonly fake?: { readonly pid: number; readonly port: number } | undefined
-  readonly otlp: { readonly pid: number; readonly port: number }
-  readonly builds: Builds
-  readonly realAgents: boolean
-  readonly envChanges: Readonly<Record<string, string | null>>
-  readonly cdpPort: number
-  readonly launchedAt: number
-  backendUrl?: string | undefined
-}
-
-const fail = (message: string): never => {
-  throw new Error(message)
-}
-
-const runPaths = (id: string) => {
-  const dir = join(runsDir, id)
-  const state = join(dir, "state")
-
-  return {
-    dir,
-    state,
-    stateFile: join(state, "run.json"),
-    fakeModeFile: join(state, "fake-github-mode"),
-    folderPick: join(state, "folder-pick"),
-    userData: join(state, "user-data"),
-    home: join(state, "home"),
-    electronLog: join(state, "electron.log"),
-    otlpLog: join(dir, "evidence", "otlp-receiver.log"),
-    backendLog: join(state, "home", ".project-glass", "backend.log"),
-    evidence: join(dir, "evidence"),
-    spans: join(dir, "evidence", "spans.jsonl"),
-  }
-}
-
-const liveRuns = () =>
-  existsSync(runsDir) ? readdirSync(runsDir).filter((id) => existsSync(runPaths(id).stateFile)) : []
-
-const loadRun = (id: string | undefined): RunState => {
-  if (id === undefined) {
-    const live = liveRuns()
-
-    if (live.length > 1) fail(`several live runs (${live.join(", ")}); pass --run <id>`)
-    id = live[0] ?? fail("no live run; start one with `launch`")
-  }
-
-  const file = runPaths(id).stateFile
-
-  if (!existsSync(file)) fail(`run ${id} has no live state`)
-  const run: RunState = JSON.parse(readFileSync(file, "utf8"))
-
-  return run
-}
+Every command except launch/list takes --run <id>; it defaults to the only live run.
+To measure memory, traces, renders or benchmarks, use profile-glass's glass-profile.ts.`
 
 const saveRun = (run: RunState) =>
   writeFileSync(runPaths(run.id).stateFile, JSON.stringify(run, null, 2))
@@ -261,8 +155,6 @@ const portIsOpen = (port: number) =>
     })
     socket.once("error", () => settle(false))
   })
-
-const glassPid = (run: RunState) => listenerPid(run.cdpPort)
 
 const listProcesses = () => {
   const processes = processesMentioning(root)
@@ -286,27 +178,7 @@ const listProcesses = () => {
   }
 }
 
-const CdpTarget = Schema.Struct({
-  type: Schema.String,
-  url: Schema.String,
-  webSocketDebuggerUrl: Schema.String,
-})
-
 const EmptyResponse = Schema.Struct({})
-
-const listTargets = (cdpPort: number) =>
-  cdpJson(`http://127.0.0.1:${cdpPort}/json/list`, Schema.Array(CdpTarget))
-
-const findWindow = async (run: RunState) =>
-  (await listTargets(run.cdpPort)).find(
-    (target) => target.type === "page" && target.url.split("#", 1)[0] === RENDERER_URL,
-  )
-
-const tryOpenWindow = async (run: RunState) => {
-  const target = await findWindow(run).catch(() => undefined)
-
-  return target && Cdp.open(target.webSocketDebuggerUrl).catch(() => undefined)
-}
 
 const requestQuit = async (run: RunState) => {
   const { webSocketDebuggerUrl } = await cdpJson(
@@ -318,9 +190,6 @@ const requestQuit = async (run: RunState) => {
   browser.fire("Browser.close")
   browser.close()
 }
-
-const openWindow = async (run: RunState) =>
-  (await tryOpenWindow(run)) ?? fail(`no Glass window at ${RENDERER_URL}; run doctor`)
 
 const PANE_COMMANDS = ["snapshot", "click", "type", "wait"]
 
@@ -415,52 +284,6 @@ const RemoteObject = Schema.Struct({ object: Schema.Struct({ objectId: Schema.St
 const Point = Schema.Struct({
   result: Schema.Struct({ value: Schema.Struct({ x: Schema.Number, y: Schema.Number }) }),
 })
-
-const jsClick = async (page: Cdp, selector: string, text?: string, until?: string) => {
-  const target = `${selector}${text === undefined ? "" : ` "${text}"`}`
-
-  const shownMs = await page.evaluate(
-    `(async () => {
-      const text = ${JSON.stringify(text ?? "")}
-      const until = ${JSON.stringify(until ?? null)}
-      const element = [...document.querySelectorAll(${JSON.stringify(selector)})].find(
-        (candidate) => candidate.textContent.includes(text),
-      )
-      if (element === undefined) return "missing"
-      const shows = () => document.body.textContent.includes(until)
-      if (until !== null && shows()) return "already shown"
-      performance.mark(${JSON.stringify(CLICK_MARK + target)})
-      const started = performance.now()
-      element.click()
-      if (until === null) return null
-      if (!shows()) {
-        await new Promise((resolve, reject) => {
-          const observer = new MutationObserver(() => {
-            if (!shows()) return
-            observer.disconnect()
-            clearTimeout(timer)
-            resolve()
-          })
-          const timer = setTimeout(() => {
-            observer.disconnect()
-            reject(new Error(\`"\${until}" did not show within 10s\`))
-          }, 10000)
-          observer.observe(document.body, { subtree: true, childList: true, characterData: true })
-        })
-      }
-      performance.mark(${JSON.stringify(SHOWN_MARK)} + until)
-      return performance.now() - started
-    })()`,
-    Schema.Union([Schema.Literals(["missing", "already shown"]), Schema.Number, Schema.Null]),
-  )
-
-  if (shownMs === "missing") return fail(`nothing matches ${target}`)
-
-  if (shownMs === "already shown")
-    return fail(`"${until}" shows before the click; pick text the click brings`)
-
-  return `Clicked ${target}${shownMs === null ? "" : `; "${until}" showed after ${shownMs.toFixed(1)}ms`}`
-}
 
 const nearMatches = (nodes: ReadonlyArray<AxNode>, role: string, name: string) => {
   const wanted = name.toLowerCase()
@@ -565,13 +388,6 @@ const pasteImage = async (page: Cdp, file: string) => {
   )
 
   return result.value
-}
-
-const evidenceDir = (id: string) => {
-  const dir = runPaths(id).evidence
-  mkdirSync(dir, { recursive: true })
-
-  return dir
 }
 
 const startDetached = (
@@ -1243,17 +1059,6 @@ const showsText = async (page: Cdp, text: string) =>
     (node) => !node.ignored && node.role?.value === "StaticText" && node.name?.value.includes(text),
   )
 
-const trace = (run: RunState, seconds: number, out: string | undefined) => {
-  if (!Number.isFinite(seconds) || seconds <= 0) fail("--seconds is a positive number")
-  const spansFile = runPaths(run.id).spans
-  const outFile = join(evidenceDir(run.id), `${out ?? stamped("trace")}.jsonl`)
-
-  if (resolve(outFile).toLowerCase() === resolve(spansFile).toLowerCase())
-    fail("--out would overwrite the run's evidence/spans.jsonl")
-
-  return record({ spansFile, outFile, seconds })
-}
-
 const saveSnapshot = async (run: RunState, page: Cdp, name: string) => {
   const tree = formatAxTree(await axTree(page))
   const file = join(evidenceDir(run.id), `${name}.aria.txt`)
@@ -1293,123 +1098,6 @@ const captureFailure = async (run: RunState) => {
   )
 }
 
-interface MemoryOptions {
-  readonly page: Cdp
-  readonly pid: number | undefined
-  readonly evidence: string
-  readonly samples: string
-  readonly interval: string
-  readonly dwell: string
-  readonly sweep: boolean
-  readonly gc: boolean
-  readonly out?: string | undefined
-}
-
-const sampleMemory = async ({ page, pid, evidence, ...options }: MemoryOptions) => {
-  const samples = Number(options.samples)
-  const interval = Number(options.interval)
-  const dwell = Number(options.dwell)
-
-  if (!Number.isInteger(samples) || samples < 1) fail("--samples is a positive integer")
-
-  if (!Number.isFinite(interval) || interval < 0) fail("--interval is milliseconds")
-
-  if (options.sweep && (!Number.isInteger(dwell) || dwell < 1))
-    fail("--dwell is a positive integer")
-  const name = options.out ?? stamped("memory")
-  const file = join(evidence, `${name}.jsonl`)
-  writeFileSync(file, "")
-  const sampler = await startSampler(page, pid)
-  const started = Date.now()
-  const collected: Array<MemorySample> = []
-  let seq = 0
-
-  const takeSample = async (label?: string) => {
-    if (options.gc) await page.send("HeapProfiler.collectGarbage", Schema.Struct({}))
-    const sample = await sampler.sample(++seq, label)
-    collected.push(sample)
-    writeFileSync(file, `${JSON.stringify(sample)}\n`, { flag: "a" })
-    process.stdout.write(".")
-  }
-
-  try {
-    if (options.sweep) {
-      const areas = ["Dashboard", "Reviews", "To-dos", "Threads", "Activity", "Settings"]
-
-      for (const [index, area] of [...areas, "Dashboard"].entries()) {
-        const label = index === areas.length ? "Dashboard again" : area
-        await jsClick(page, `nav a[aria-label="${area}"]`)
-        console.log(`\n${label}: settling`)
-        await sleep(2000)
-
-        for (let taken = 0; taken < dwell; taken++) {
-          if (taken > 0) await sleep(interval)
-          await takeSample(label)
-        }
-      }
-    } else {
-      for (let taken = 1; taken <= samples; taken++) {
-        const wait = started + (taken - 1) * interval - Date.now()
-
-        if (wait > 0) await sleep(wait)
-        await takeSample()
-      }
-    }
-  } finally {
-    sampler.close()
-  }
-
-  process.stdout.write("\n")
-
-  return console.log(
-    options.sweep
-      ? formatAreas(collected, file, Date.now() - started)
-      : formatSummary(collected, file, Date.now() - started),
-  )
-}
-
-const inspectHeap = async (page: Cdp, evidence: string, out: string | undefined) => {
-  const snapshot = await takeHeapSnapshot(page)
-
-  if (out !== undefined) {
-    const file = join(evidence, `${out}.heapsnapshot`)
-    writeFileSync(file, snapshot, { mode: 0o600 })
-    console.log(`Kept ${file}. Delete it when you are done.\n`)
-  }
-
-  console.log(summarizeHeap(snapshot))
-}
-
-const openDevWindow = async (port: string | undefined) => {
-  const running = devWindows()
-  const windows = port === undefined ? running : running.filter((dev) => dev.port === Number(port))
-
-  if (windows.length > 1)
-    fail(
-      `several dev windows; pass --port <n>\n${windows.map((dev) => `  ${dev.port}  ${dev.command}`).join("\n")}`,
-    )
-
-  const dev =
-    windows[0] ?? fail("no dev window with a debugging port; restart pnpm dev on current code")
-
-  const target =
-    (await listTargets(dev.port)).find(
-      ({ type, url }) => type === "page" && url.startsWith("http://127.0.0.1:"),
-    ) ?? fail(`pid ${dev.pid} has no Glass window`)
-
-  return {
-    pid: dev.pid,
-    page: await Cdp.open(target.webSocketDebuggerUrl),
-    evidence: evidenceDir("dev"),
-  }
-}
-
-const openRunWindow = async (run: RunState) => ({
-  pid: glassPid(run),
-  page: await openWindow(run),
-  evidence: evidenceDir(run.id),
-})
-
 const main = async (args: Array<string>): Promise<void> => {
   const { values, positionals } = parseArgs({
     args,
@@ -1429,30 +1117,13 @@ const main = async (args: Array<string>): Promise<void> => {
       meta: { type: "boolean", default: false },
       shift: { type: "boolean", default: false },
       pane: { type: "boolean", default: false },
-      dev: { type: "boolean", default: false },
-      port: { type: "string" },
       times: { type: "string", default: "1" },
       role: { type: "string" },
       selector: { type: "string" },
       name: { type: "string" },
       text: { type: "string" },
       timeout: { type: "string", default: "15000" },
-      samples: { type: "string", default: "30" },
-      interval: { type: "string", default: "1000" },
-      sweep: { type: "boolean", default: false },
-      dwell: { type: "string", default: "4" },
-      gc: { type: "boolean", default: false },
-      seconds: { type: "string", default: "30" },
-      invalidations: { type: "boolean", default: false },
       scale: { type: "string" },
-      launches: { type: "string", default: "8" },
-      repeats: { type: "string", default: "2" },
-      rounds: { type: "string", default: "3" },
-      out: { type: "string" },
-      base: { type: "string" },
-      head: { type: "string" },
-      "base-sha": { type: "string" },
-      runner: { type: "string", default: "local" },
       until: { type: "string" },
       by: { type: "string" },
       x: { type: "string" },
@@ -1462,19 +1133,11 @@ const main = async (args: Array<string>): Promise<void> => {
 
   const [command, arg] = positionals
 
-  const count = (option: "launches" | "repeats" | "rounds" | "times") => {
+  const count = (option: "times") => {
     const value = Number(values[option])
 
     return Number.isInteger(value) && value > 0 ? value : fail(`--${option} is a positive integer`)
   }
-
-  const readsMemory = command === "memory" || command === "heap"
-
-  if (values.dev && (!readsMemory || values.sweep))
-    fail("--dev only reads: use it with heap, or memory without --sweep")
-
-  if (values.dev ? values.run !== undefined : values.port !== undefined)
-    fail("choose a dev window with --dev and --port, or a run with --run")
 
   switch (command) {
     case "__fake-github":
@@ -1504,29 +1167,6 @@ const main = async (args: Array<string>): Promise<void> => {
       return console.log(liveRuns().join("\n") || "(no live runs)")
     case "ps":
       return listProcesses()
-    case "baseline":
-      return baseline({
-        scale: values.scale,
-        launches: count("launches"),
-        repeats: count("repeats"),
-        noBuild: values["no-build"],
-        out: values.out,
-      })
-    case "dev-baseline":
-      return devBaseline({ rounds: count("rounds"), scale: values.scale, out: values.out })
-    case "bench":
-      return bench({
-        base: resolve(values.base ?? fail("bench needs --base")),
-        head: resolve(values.head ?? fail("bench needs --head")),
-        baseSha: values["base-sha"],
-        runner: values.runner,
-        out: resolve(values.out ?? join(root, ".verify", stamped("bench"))),
-      })
-    case "compare":
-      return compare(
-        arg ?? fail("compare needs two summaries"),
-        positionals[2] ?? fail("compare needs two summaries"),
-      )
     case undefined:
     case "help":
       return console.log(USAGE)
@@ -1534,20 +1174,6 @@ const main = async (args: Array<string>): Promise<void> => {
 
   if (values.pane && !PANE_COMMANDS.includes(command))
     fail(`--pane works with ${PANE_COMMANDS.join(", ")}`)
-
-  if (readsMemory) {
-    const target = await (values.dev
-      ? openDevWindow(values.port)
-      : openRunWindow(loadRun(values.run)))
-
-    try {
-      return await (command === "heap"
-        ? inspectHeap(target.page, target.evidence, values.out)
-        : sampleMemory({ ...target, ...values }))
-    } finally {
-      target.page.close()
-    }
-  }
 
   const run = loadRun(values.run)
 
@@ -1653,8 +1279,6 @@ const main = async (args: Array<string>): Promise<void> => {
     }
   }
 
-  if (command === "trace") return trace(run, Number(values.seconds), values.out)
-
   if (command === "wait") {
     const { role, name, text } = values
     const timeout = Number(values.timeout)
@@ -1755,20 +1379,6 @@ const main = async (args: Array<string>): Promise<void> => {
         if (!selector) return fail("js-click needs --selector")
 
         return console.log(await jsClick(page, selector, text, until))
-      }
-
-      case "profile": {
-        const seconds = Number(values.seconds)
-
-        if (!Number.isFinite(seconds) || seconds <= 0) fail("--seconds is a positive number")
-
-        return await profile({
-          page,
-          seconds,
-          invalidations: values.invalidations,
-          outBase: join(evidenceDir(run.id), values.out ?? stamped("profile")),
-          rendererDir: join(runPaths(run.id).state, "apps/desktop/dist/renderer"),
-        })
       }
 
       case "type": {

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { comparison, type Summary } from "../../../.agents/skills/verify-glass/scripts/baseline"
-import { benchCheck, benchResult } from "../../../.agents/skills/verify-glass/scripts/benchResult"
+import { comparison, type Summary } from "../../../.agents/skills/profile-glass/scripts/baseline"
+import { benchCheck, benchResult } from "../../../.agents/skills/profile-glass/scripts/benchResult"
 
 const STEADY = [100, 101, 102, 103]
 

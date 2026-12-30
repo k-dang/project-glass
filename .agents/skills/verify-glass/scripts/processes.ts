@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 import { spawnSync } from "node:child_process"
-import { DEV_BUILD_FOLDER } from "../../../../scripts/devBuild.ts"
 
 const CheckoutProcess = Schema.Struct({ pid: Schema.Number, command: Schema.String })
 
@@ -41,15 +40,6 @@ export const processesMentioning = (text: string) =>
   (process.platform === "win32" ? listWindows(text) : listUnix(text)).filter(
     (listed) => listed.pid !== process.pid,
   )
-
-export const devWindows = () =>
-  processesMentioning(DEV_BUILD_FOLDER).flatMap(({ pid, command }) => {
-    const port = /--remote-debugging-port=(\d+)/.exec(command)?.[1]
-
-    return port === undefined || command.includes("--type=")
-      ? []
-      : [{ pid, port: Number(port), command }]
-  })
 
 export const listenerPid = (port: number) => {
   const pid =

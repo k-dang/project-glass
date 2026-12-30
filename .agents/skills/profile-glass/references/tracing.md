@@ -5,7 +5,7 @@ Every `launch` starts a local OTLP/HTTP receiver and points the backend at it wi
 ```sh
 node $V launch --demo --scale threads=500,turns=40,busy=3
 node $V seeded                                   # so seeding stays out of the trace
-node $V trace --seconds 20 --out open-thread     # shell 1
+node $P trace --seconds 20 --out open-thread     # shell 1
 node $V js-click --selector 'nav a[aria-label="Threads"]'   # shell 2, then open a Thread
 ```
 

@@ -4,7 +4,7 @@
 
 ```sh
 node $V js-click --selector 'nav a[aria-label="Dashboard"]'                     # start from elsewhere
-node $V profile --seconds 25 --out open-thread                                  # shell 1
+node $P profile --seconds 25 --out open-thread                                  # shell 1
 node $V js-click --selector 'nav a[aria-label="Threads"]' --until "scale/rate-limiter-499"   # shell 2
 node $V js-click --selector 'a[aria-label="scale/session-timeout-500"]' --until "Step 40:"
 ```

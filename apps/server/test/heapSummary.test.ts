@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test"
-import { summarizeHeap } from "../../../.agents/skills/verify-glass/scripts/heap.ts"
+import { summarizeHeap } from "../../../.agents/skills/profile-glass/scripts/heap.ts"
 
 const MiB = 1024 * 1024
 
