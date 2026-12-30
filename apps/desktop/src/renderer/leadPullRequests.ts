@@ -128,13 +128,18 @@ export const leadPullRequestsAtom = Atom.make((get) => {
   }
 })
 
-export const readyPullRequestCountAtom = Atom.family((leadId: string) =>
+export const pullRequestsOfLeadAtom = Atom.family((leadId: string) =>
   Atom.make((get) => {
     const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => [])
     const started = threads.filter(({ startedBy }) => startedBy === leadId)
 
-    return get(leadPullRequestsAtom)(get(leadIssuesAtom(leadId)), started).filter(
-      ({ status }) => status === readyLook,
-    ).length
+    return get(leadPullRequestsAtom)(get(leadIssuesAtom(leadId)), started)
   }),
+)
+
+export const readyPullRequestCountAtom = Atom.family((leadId: string) =>
+  Atom.map(
+    pullRequestsOfLeadAtom(leadId),
+    (pullRequests) => pullRequests.filter(({ status }) => status === readyLook).length,
+  ),
 )

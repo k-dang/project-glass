@@ -487,6 +487,11 @@ export class Transcripts extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
 
+      const writtenText = sql`(
+        json_extract(p.part, '$._tag') = 'Text'
+        AND trim(json_extract(p.part, '$.text'), char(9, 10, 13, 32)) <> ''
+      )`
+
       const messageStarted = sql`(
         t.unprompted = 0 AND (
           t.context IS NULL
@@ -599,20 +604,17 @@ export class Transcripts extends Context.Service<
       })
 
       const silentLeadUpdate = sql`(
-        json_extract(t.context, '$._tag') = 'Update'
-        AND json_extract(t.ended, '$.ending._tag') = 'Done'
+        json_extract(t.context, '$._tag') IS 'Update'
+        AND json_extract(t.ended, '$.ending._tag') IS 'Done'
         AND EXISTS (SELECT 1 FROM lead WHERE lead.thread_id = t.thread_id)
         AND NOT EXISTS (
-          SELECT 1 FROM thread_turn_part p
-          WHERE p.turn_id = t.id
-            AND json_extract(p.part, '$._tag') = 'Text'
-            AND trim(json_extract(p.part, '$.text'), char(9, 10, 13, 32)) <> ''
+          SELECT 1 FROM thread_turn_part p WHERE p.turn_id = t.id AND ${writtenText}
         )
       )`
 
       const lastEnds = (
         conditions: ReadonlyArray<string | Statement.Fragment>,
-        counted: string | Statement.Fragment = "1",
+        among: string | Statement.Fragment = "1",
       ) =>
         sql`
           SELECT a.id AS threadId, t.ended AS ended
@@ -622,7 +624,7 @@ export class Transcripts extends Context.Service<
           ) a
           JOIN thread_turn t ON t.rowid = (
             SELECT t.rowid FROM thread_turn t
-            WHERE ${sql.and([sql`t.thread_id = a.id`, counted])}
+            WHERE ${sql.and([sql`t.thread_id = a.id`, among])}
             ORDER BY t.rowid DESC LIMIT 1
           )
           WHERE ${sql.and(["t.ended IS NOT NULL", ...conditions])}
@@ -630,11 +632,12 @@ export class Transcripts extends Context.Service<
 
       const unseenEnds = (threadId?: string) =>
         lastEnds(
-          [
-            ...(threadId === undefined ? [] : [sql`a.id = ${threadId}`]),
-            "(a.turn_seen_at IS NULL OR json_extract(t.ended, '$.at') > a.turn_seen_at)",
-          ],
-          sql`NOT ${silentLeadUpdate}`,
+          threadId === undefined ? [] : [sql`a.id = ${threadId}`],
+          sql`(
+            t.ended IS NULL
+            OR a.turn_seen_at IS NULL
+            OR json_extract(t.ended, '$.at') > a.turn_seen_at
+          ) AND NOT ${silentLeadUpdate}`,
         )
 
       const unseen = yield* SubscriptionRef.make<UnseenByThread>(
@@ -1672,8 +1675,7 @@ export class Transcripts extends Context.Service<
               FROM thread_turn t JOIN thread_turn_part p ON p.turn_id = t.id
               WHERE t.thread_id = ${threadId}
                 AND json_extract(t.ended, '$.at') = ${DateTime.formatIso(endedAt)}
-                AND json_extract(p.part, '$._tag') = 'Text'
-                AND trim(json_extract(p.part, '$.text')) <> ''
+                AND ${writtenText}
               ORDER BY t.rowid DESC, p.position DESC LIMIT 1
             `.pipe(
               Effect.flatMap(decodeMessages),

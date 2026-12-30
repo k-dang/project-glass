@@ -93,33 +93,34 @@ export function LeadUpdate(
 
             const preview = reason ?? report?.report.changed ?? firstParagraph(lastMessage ?? "")
 
-            const said = (report || lastMessage || reason) && (
-              <TraceCollapsible className="text-xs text-muted-foreground">
-                <div className="flex items-center gap-1">
-                  <span className="max-w-3/5 shrink-0 truncate">{link}</span>
-                  <span className="shrink-0">·</span>
-                  <TraceCollapsibleTrigger>
-                    <span className="shrink-0">{eventText(event)}</span>
-                    {preview !== "" && (
-                      <span className="truncate group-aria-expanded/trace-collapsible-trigger:hidden">
-                        · {preview}
-                      </span>
-                    )}
-                  </TraceCollapsibleTrigger>
-                </div>
-                <TraceCollapsibleContent>
-                  {report && <ReportSummary report={report} />}
-                  {lastMessage && (
-                    <FileLinks value={null}>
-                      <ThreadMarkdown text={lastMessage} leadText />
-                    </FileLinks>
-                  )}
-                  {reason && <p className="whitespace-pre-wrap">{reason}</p>}
-                </TraceCollapsibleContent>
-              </TraceCollapsible>
-            )
-
-            if (said) return <li key={id}>{said}</li>
+            if (report || lastMessage || reason)
+              return (
+                <li key={id}>
+                  <TraceCollapsible className="text-xs text-muted-foreground">
+                    <div className="flex items-center gap-1">
+                      <span className="max-w-3/5 shrink-0 truncate">{link}</span>
+                      <span className="shrink-0">·</span>
+                      <TraceCollapsibleTrigger>
+                        <span className="shrink-0">{eventText(event)}</span>
+                        {preview !== "" && (
+                          <span className="truncate group-aria-expanded/trace-collapsible-trigger:hidden">
+                            · {preview}
+                          </span>
+                        )}
+                      </TraceCollapsibleTrigger>
+                    </div>
+                    <TraceCollapsibleContent>
+                      {report && <ReportSummary report={report} />}
+                      {lastMessage && (
+                        <FileLinks value={null}>
+                          <ThreadMarkdown text={lastMessage} leadText />
+                        </FileLinks>
+                      )}
+                      {reason && <p className="whitespace-pre-wrap">{reason}</p>}
+                    </TraceCollapsibleContent>
+                  </TraceCollapsible>
+                </li>
+              )
 
             return (
               <li key={id} className="truncate text-xs text-muted-foreground">

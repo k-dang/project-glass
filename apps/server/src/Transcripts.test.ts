@@ -134,7 +134,28 @@ it.live("counts a Lead's Update as unseen only once the Lead writes something", 
     assert.strictEqual(yield* endUpdate("lead-1", 3, "Pick a name."), 3)
     assert.strictEqual(yield* endUpdate("lead-1", 4, null), 3)
 
-    yield* transcripts.markSeen("lead-1", DateTime.add(start, { minutes: 3 }))
+    yield* transcripts.save("lead-1", [
+      TurnStarted.make({
+        turnId: "asked",
+        message: "Tidy your Notes",
+        images: [],
+        context: null,
+        feedback: [],
+        sentAt: start,
+      }),
+      TurnEnded.make({
+        turnId: "asked",
+        ended: { at: DateTime.add(start, { minutes: 4 }), ending: TurnDone.make({}) },
+      }),
+    ])
+    assert.isTrue(
+      DateTime.Equivalence(
+        (yield* until(transcripts.unseen)).get("lead-1")?.at ?? start,
+        DateTime.add(start, { minutes: 4 }),
+      ),
+    )
+
+    yield* transcripts.markSeen("lead-1", DateTime.add(start, { minutes: 4 }))
     assert.isUndefined((yield* until(transcripts.unseen)).get("lead-1"))
     assert.strictEqual(
       yield* endUpdate("lead-1", 5, null, TurnFailed.make({ reason: "It broke." })),

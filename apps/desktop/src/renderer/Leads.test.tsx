@@ -832,18 +832,20 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
   expect(await screen.findByText(/glass-demo\/greeter#512 merged/)).toBeTruthy()
 })
 
-const askedFinish = ThreadFinishedEvent.make({
+const finishedWithoutReport = ThreadFinishedEvent.make({
   threadId: working.id,
   name: working.name,
   endedAt: since,
   lastMessage: "No, they share the idea.",
-  askedByUser: true,
 })
 
-it("folds a finish the user asked for", async () => {
+it("folds a finish without a Report over its agent's last message", async () => {
   const { user } = mount(
     {
-      seed: Effect.andThen(leadThreads, seedTranscript(lead.id, toldTurn("asked", askedFinish))),
+      seed: Effect.andThen(
+        leadThreads,
+        seedTranscript(lead.id, toldTurn("asked", finishedWithoutReport)),
+      ),
     },
     `/threads/${lead.id}`,
   )
@@ -855,14 +857,14 @@ it("folds a finish the user asked for", async () => {
   expect(await screen.findByText(/No, they share the idea/)).toBeTruthy()
 })
 
-it("shows only the Lead's reply to a finish the user asked for", async () => {
+it("shows only the Lead's reply to a finish", async () => {
   const reply = [TextPart.make({ text: "The PR is ready." })]
 
   mount(
     {
       seed: Effect.andThen(
         leadThreads,
-        seedTranscript(lead.id, toldTurn("asked", askedFinish, reply)),
+        seedTranscript(lead.id, toldTurn("asked", finishedWithoutReport, reply)),
       ),
     },
     `/threads/${lead.id}`,

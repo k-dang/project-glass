@@ -39,20 +39,18 @@ const resultsOfAtom = Atom.family((ids: string) =>
   ),
 )
 
-const useResults = (threads: ReadonlyArray<Thread>): ReadonlyArray<ThreadResult> => {
+const useLatestResult = (threads: ReadonlyArray<Thread>): ThreadResult | undefined => {
   const results = useAtomValue(resultsOfAtom(threads.map(({ id }) => id).join(",")))
 
-  return results.flatMap(({ id, report }) => {
-    const thread = threads.find((one) => one.id === id)
+  return results
+    .flatMap(({ id, report }) => {
+      const thread = threads.find((one) => one.id === id)
 
-    return thread === undefined ? [] : [{ thread, report }]
-  })
+      return thread === undefined ? [] : [{ thread, report }]
+    })
+    .toSorted((one, other) => writtenAt(other) - writtenAt(one))
+    .at(0)
 }
-
-const newestFirst = (results: ReadonlyArray<ThreadResult>) =>
-  results.toSorted((one, other) => writtenAt(other) - writtenAt(one))
-
-const useLatestResult = (threads: ReadonlyArray<Thread>) => newestFirst(useResults(threads)).at(0)
 
 function HighlightsLink(props: { threadId: string }) {
   const count = highlightCount(useHighlights(props.threadId))

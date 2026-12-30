@@ -25,7 +25,12 @@ import {
   pickedRequestAtom,
   minimisedAtom,
 } from "./leadRequests"
-import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPullRequests"
+import {
+  type LeadPullRequest,
+  leadPullRequestsAtom,
+  pullRequestsOfLeadAtom,
+  readyLook,
+} from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { settle } from "./LeadSettling"
 import { issueName, type LeadThread, leadRow, ThreadLines } from "./Leads"
@@ -307,8 +312,8 @@ function IssuesPage(props: LeadWork) {
   })
 }
 
-function PullRequestsPage({ lead, issues, started }: LeadWork) {
-  const all = useAtomValue(leadPullRequestsAtom)(issues, started)
+function PullRequestsPage({ lead }: LeadWork) {
+  const all = useAtomValue(pullRequestsOfLeadAtom(lead.id))
 
   if (all.length === 0) return <Empty>No pull requests yet.</Empty>
 
@@ -500,7 +505,7 @@ export function LeadPane(props: { lead: LeadThread }) {
   const standingOf = useAtomValue(standingsAtom)
   const started = listed.filter(({ startedBy }) => startedBy === lead.id)
   const working = started.filter(({ id }) => isBusy(standingOf(id)))
-  const openPullRequests = useAtomValue(leadPullRequestsAtom)(issues, started).filter(isOpen)
+  const openPullRequests = useAtomValue(pullRequestsOfLeadAtom(lead.id)).filter(isOpen)
   const now = useMinuteClock()
   const body = useRef<HTMLDivElement>(null)
 
