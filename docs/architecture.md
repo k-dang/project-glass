@@ -105,7 +105,7 @@ Code: [`event.ts`](../packages/contracts/src/event.ts), [`updateDelivery.ts`](..
 The Lead says where an Issue stands. Glass moves one itself in only three cases:
 
 - **A Thread presents a Plan for it.** It needs you. You discuss the Plan with that Thread, and the Lead isn't woken
-  until you approve it.
+  until you approve it. Approving it settles that Thread.
 - **You answer it.** It goes back in progress.
 - **You merge a PR the Lead named as finishing it**, at the commit the Lead checked. It becomes done, and the Lead isn't
   woken. A new commit needs a new check, and any other merge goes to the Lead as an Update.

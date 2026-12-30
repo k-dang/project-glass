@@ -426,7 +426,7 @@ function MenuSection(props: { section: Section }) {
           value={value}
           label={row.title}
           keywords={[...(row.keywords ?? [])]}
-          className="flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+          className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
         >
           {row.icon && (
             <CommandItemIcon>

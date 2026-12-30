@@ -8,6 +8,7 @@ import {
   NeedsYouThread,
   AnswerQuestion,
   DenyRequest,
+  AgentMessage,
   AgentStatusesChanged,
   BackgroundReplyPart,
   BackgroundWorkEnded,
@@ -39,6 +40,7 @@ import {
   type SandboxReach,
   SandboxStatus,
   ImageFile,
+  StartedByLead,
   SteerPart,
   TextFile,
   TextPart,
@@ -968,6 +970,51 @@ it("shows a message sent offline in the chat, waiting for the connection instead
   const transcript = screen.getByRole("region", { name: "Transcript" })
   expect(within(transcript).getByText("Fix the tests")).toBeTruthy()
   expect(within(transcript).queryByText("Working…")).toBeNull()
+})
+
+it("folds a Lead's task to one line that opens as Markdown, and leaves the user's message whole", async () => {
+  const task = "Fix the *greeter*.\n\nRun `pnpm test` before you finish."
+
+  const { user } = mount({
+    seed: seeded(
+      ...turnEvents({
+        ...runningTurn,
+        message: task,
+        context: StartedByLead.make({ lead: "Work", rules: "" }),
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+      }),
+      ...turnEvents({ ...runningTurn, id: "turn-2", message: "Also\n\nrun `pnpm check`" }),
+    ),
+  })
+
+  const line = await screen.findByRole("button", { name: /^From Work\s*· Fix the greeter\.$/ })
+  expect(screen.queryByText(/before you finish/)).toBeNull()
+  expect(screen.getByText(/run `pnpm check`/)).toBeTruthy()
+
+  await user.click(line)
+  expect((await screen.findByText("pnpm test")).tagName).toBe("CODE")
+})
+
+it("folds a Steer from a Lead under who sent it", async () => {
+  mount({
+    seed: seeded(
+      ...turnEvents({
+        ...runningTurn,
+        parts: [
+          SteerPart.make({
+            message: "Use tabs.\n\nThe linter wants them.",
+            images: [],
+            context: AgentMessage.make({ sender: "Work" }),
+          }),
+        ],
+      }),
+    ),
+  })
+
+  expect(
+    await screen.findByRole("button", { name: /^Steered · From Work\s*· Use tabs\.$/ }),
+  ).toBeTruthy()
+  expect(screen.queryByText(/The linter wants them/)).toBeNull()
 })
 
 it("shows a Steer waiting for the agent until its Turn takes it in", async () => {
