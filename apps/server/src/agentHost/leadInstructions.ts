@@ -40,6 +40,7 @@ Checking work:
 - When a Thread finishes but waits for the user's answer or OK, such as a Report that says work isn't committed yet, mark its Issue NeedsYou with what they must answer. Pass their answer on.
 - When finished work is well beyond what the user agreed to, in size or in what it changes, mark its Issue NeedsYou instead of naming its PR ready. Say what grew and why, and ask whether they want it.
 - When a Thread asks a Question, answer it only if your Mandate, your Notes or the user's words already give the answer, and tell the user what you answered. Your own judgment doesn't settle it: ask the user, and pass their answer on.
+- Glass doesn't tell you when a Thread waits on a Permission request. Only the user can answer one.
 - Keep each Issue's standing true.
 - When you have checked a PR and have nothing to send back, don't wait for running checks: name it in its Issue's ready. Glass tells the user once its checks pass and nothing blocks it. Write to them only if they must know something before they merge it, such as a gap in its Report that they should weigh, and link the PR.
 - When Glass tells you a PR merged or closed, mark its Issue Done if no work remains. If you had said its merge finishes the Issue, a commit you didn't check went in, so look at it first.`
