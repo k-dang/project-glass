@@ -12,14 +12,13 @@ import { Age } from "./age"
 import { AnswerDraftsContext, writtenAnswer } from "./answerDraft"
 import { IssueLinks } from "./glassLinks"
 import { useIssueReply } from "./issueReply"
-import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
+import { leadRequestsAtom, minimisedAtom, selectedRequestAtom } from "./leadRequests"
 import { issueAskKey, needsYouDraftsAtom } from "./needsYou"
 import { useOpenPlan } from "./plannedIssue"
 import { OwnAnswer, RequestCard } from "./RequestCard"
 import { StandingIcon, stalledLook, waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
-import { useSelectedKey } from "./useSelectedKey"
 
 function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
   const { number, reason } = issue
@@ -135,13 +134,17 @@ export function LeadDock({ leadId }: { leadId: string }) {
   const drafts = useAtomValue(needsYouDraftsAtom)
   const { requests, issues, asks, waiting } = useAtomValue(leadRequestsAtom(leadId))
   const [minimised, setMinimised] = useAtom(minimisedAtom(leadId))
-  const keys = asks.map((ask) => ask.key)
-  const [selectedKey, select] = useSelectedKey(pickedRequestAtom(leadId), keys)
+  const [selectedKey, select] = useAtom(selectedRequestAtom(leadId))
   const index = asks.findIndex((ask) => ask.key === selectedKey)
   const current = asks[index]
 
   const canStep = !minimised && asks.length > 1
-  const step = (by: number) => select(keys[(index + by + keys.length) % keys.length] ?? null)
+
+  const step = (by: number) => {
+    const next = asks[(index + by + asks.length) % asks.length]
+
+    if (next !== undefined) select(next.key)
+  }
 
   if (!current) return null
 

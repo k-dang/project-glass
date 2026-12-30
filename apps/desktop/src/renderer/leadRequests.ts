@@ -3,11 +3,8 @@ import { Match, Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
 import { needsYouItemsAtom } from "./needsYou"
+import { selectedKeyAtom } from "./selectedKey"
 import { leadIssuesAtom, threadsAtom } from "./threadsArea"
-
-export const pickedRequestAtom = Atom.family((_leadId: string) =>
-  Atom.make<string | null>(null).pipe(Atom.keepAlive),
-)
 
 export const minimisedKey = (leadId: string) => `glass.leadRequestsMinimised.${leadId}`
 
@@ -55,6 +52,10 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
       waiting: requests.length + needing.length,
     }
   }),
+)
+
+export const selectedRequestAtom = Atom.family((leadId: string) =>
+  selectedKeyAtom(Atom.map(leadRequestsAtom(leadId), ({ asks }) => asks.map(({ key }) => key))),
 )
 
 export const hasLeadRequestsAtom = Atom.family((leadId: string) =>
