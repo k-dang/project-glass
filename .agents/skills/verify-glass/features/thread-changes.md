@@ -19,7 +19,7 @@ Open a Thread and press Ctrl+D (⌘D on macOS), then D, to open Changes in a tab
 2. Snapshot and screenshot `chat-before`. `type --role textbox --name Message --text "Write a note"`, `press --key Enter`, then `wait --text "Done."`, its whole reply: the Turn has ended, and its bash call is folded behind `button "Worked for <n>s"`. This exact demo message makes the real pi CLI write notes.txt, scripted by the demo model.
 3. `click --role button --name Details`, then click Changes in the Details: its name includes the line counts, so `click --role button --name "Changes 1 line added"` (copy it from the snapshot). Snapshot and screenshot `thread-changes`: `tabpanel "Changes"` sits beside the Chat with notes.txt expanded, since the change is small; `wait --text "hello from the agent"`. `click --role button --name "Full width"` widens the pane over the Chat; `press --key Escape` returns it.
 4. Send `Write another` in Message, beside the pane.
-5. `wait --text "changed files since you opened these changes"`. Snapshot and screenshot `held-changes`: more.txt is absent. `click --role button --name "Show latest"`: both files appear, expanded. `wait --text "a second note"`, then snapshot and screenshot `latest-changes`. Stop.
+5. `wait --text "changed since you opened these changes"`. Snapshot and screenshot `held-changes`: more.txt is absent. `click --role button --name "Show latest"`: both files appear, expanded. `wait --text "a second note"`, then snapshot and screenshot `latest-changes`. Stop.
 
 Feedback notes, from step 3's Changes:
 
