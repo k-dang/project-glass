@@ -74,8 +74,12 @@ const RequestInput = Tool.make("request_input", {
 
 const GetInputResult = Tool.make("get_input_result", {
   description:
-    "Read your own nonblocking request by requestId. Returns Pending until answered or timed out. Check after other work. Results expire after one hour or when Glass closes.",
-  parameters: Schema.Struct({ requestId: Schema.String }),
+    "Gets the answer to a request you made with blocking false, or Pending until the user answers or it times out. The result expires an hour after that, or when Glass closes.",
+  parameters: Schema.Struct({
+    requestId: Schema.String.annotate({
+      description: "The requestId that request_input returned with Pending.",
+    }),
+  }),
   success: InputResponse,
   failure: GlassToolFailure,
 }).annotateMerge(readOnly.pipe(Context.merge(forOutsideAgents)))
