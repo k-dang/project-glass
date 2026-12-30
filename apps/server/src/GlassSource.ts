@@ -183,7 +183,9 @@ export const GlassSource = Layer.effectDiscard(
       const told = everyoneTold ? null : report
 
       const plan =
-        issue !== undefined && Predicate.isTagged(issue.standing, "NeedsYou")
+        issue !== undefined &&
+        Predicate.isTagged(issue.standing, "NeedsYou") &&
+        issue.standing.planDoc !== undefined
           ? issue.standing
           : null
 

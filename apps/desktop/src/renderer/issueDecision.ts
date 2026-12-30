@@ -63,19 +63,12 @@ export const useDecisionsOf = (
     : [...asking, { ...called, asking: null }]
 }
 
-export const decisionShowing = (
-  decisions: ReadonlyArray<DecisionOfThread>,
-  visualization: string,
-) =>
-  decisions.find(
-    ({ asked, asking }) =>
-      asking !== null && visualizationsIn(asked.decision).includes(visualization),
-  )
-
 export const useDecisionShowing = (threadId: string | undefined, visualization: string) => {
   const items = useAtomValue(needsYouItemsAtom)
 
   return threadId === undefined
     ? undefined
-    : decisionShowing(askingIn(items, threadId), visualization)
+    : askingIn(items, threadId).find(({ asked }) =>
+        visualizationsIn(asked.decision).includes(visualization),
+      )
 }

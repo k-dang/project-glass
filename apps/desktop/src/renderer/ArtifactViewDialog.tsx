@@ -23,12 +23,7 @@ import { highlightItems, placeOf, useHighlights } from "./HighlightsPane"
 import { artifactKey, type Artifact, artifactViewAtom, VisualizationsAsLinks } from "./artifactView"
 import { KeptView } from "./inBackground"
 import { Decision, NoLongerAsking } from "./Decision"
-import {
-  type DecisionOfThread,
-  decisionShowing,
-  decisionTitle,
-  useDecisionsOf,
-} from "./issueDecision"
+import { type DecisionOfThread, decisionTitle, useDecisionsOf } from "./issueDecision"
 import { refusedHeldEscape } from "./refusedHeldEscape"
 import { PaneHeader, SidePanel, SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom, useThreadAtoms } from "./thread"
@@ -55,22 +50,18 @@ interface Entry {
   readonly note?: string | undefined
 }
 
-const visualizationsAtom = madeByToolsAtom((call) => {
+const visualizationsAtom = madeByToolsAtom((call): Entry | null => {
   const shown = shownVisualizationOf(call)
 
   return shown === null
     ? null
-    : { artifact: { kind: "visualization", ...shown } as const, title: shown.title }
+    : { artifact: { kind: "visualization", ...shown }, title: shown.title }
 })
-
-interface VisualizationEntry extends Entry {
-  readonly artifact: Extract<Artifact, { kind: "visualization" }>
-}
 
 const entriesOf = (
   decisions: ReadonlyArray<DecisionOfThread>,
   highlights: Highlights,
-  visualizations: ReadonlyArray<VisualizationEntry>,
+  visualizations: ReadonlyArray<Entry>,
 ): ReadonlyArray<Entry> => [
   ...decisions.map(({ number, title, asked }) => ({
     artifact: { kind: "decision", issue: number } as const,
@@ -84,9 +75,7 @@ const entriesOf = (
       title,
       note,
     })),
-  ...visualizations
-    .filter(({ artifact: { id } }) => decisionShowing(decisions, id) === undefined)
-    .toReversed(),
+  ...visualizations.toReversed(),
 ]
 
 const titleOf = (artifact: Artifact) => {

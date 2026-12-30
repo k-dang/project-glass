@@ -10,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
 import { Age } from "./age"
 import { AnswerDraftsContext } from "./answerDraft"
+import { Figure } from "./Decision"
 import { answerLabel } from "./decisionAnswer"
 import { DecisionQuestions } from "./DecisionQuestions"
 import { IssueLinks } from "./glassLinks"
@@ -77,6 +78,9 @@ function DecisionAsk({ issue, asked }: { issue: NeedsYouIssue; asked: IssueNeeds
       {decision.answer !== undefined && (
         <p className="text-muted-foreground break-words">{decision.answer}</p>
       )}
+      {decision.figures?.map((figure) => (
+        <Figure key={figure.caption} figure={figure} />
+      ))}
       <DecisionQuestions
         decision={decision}
         answers={answers}

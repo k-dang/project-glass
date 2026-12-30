@@ -70,7 +70,14 @@ export const dockedRequestsAtom = Atom.family((leadId: string) =>
     const { issue: inView } = shown.artifact
     const issues = found.issues.filter(({ issue }) => issue.number !== inView)
 
-    return { ...found, issues, asks: [...found.requests, ...issues] }
+    const needing = issues.filter(({ issue }) => Predicate.isTagged(issue.reason, "NeedsYou"))
+
+    return {
+      requests: found.requests,
+      issues,
+      asks: [...found.requests, ...issues],
+      waiting: found.requests.length + needing.length,
+    }
   }),
 )
 
