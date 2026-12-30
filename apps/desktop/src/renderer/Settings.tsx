@@ -152,7 +152,7 @@ function Results(props: { onPress: () => void }) {
                 setSought(setting)
                 void navigate({ to: "/settings/$section", params: { section } })
               }}
-              className="flex cursor-default items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+              className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
             >
               <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
               <span className="flex min-w-0 flex-col">
