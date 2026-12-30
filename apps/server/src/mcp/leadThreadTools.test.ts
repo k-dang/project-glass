@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { AgentMessage, IssueDone, SandboxPlace, type Turn } from "@glass/contracts"
+import { AgentMessage, LeadThreadClosed, SandboxPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -10,12 +10,12 @@ import {
   callsSettled,
   createdBy,
   type Fixture,
-  forIssue,
   glassCall,
   holding,
   leadWithAThread,
-  sayingWhereIssueStands,
+  sayingWhereThreadStands,
   settled,
+  thisDevice,
 } from "../../test/threadsFixture"
 
 const steering = (threadId: string, message: string, images: ReadonlyArray<string> = []) =>
@@ -81,9 +81,9 @@ describe("A Lead redirecting the Threads it started", () => {
 
   it.live("sees which of its Threads are Settled", () =>
     Effect.gen(function* () {
-      const { fromLead } = yield* leadWithAThread()
+      const { fromLead, thread } = yield* leadWithAThread()
       const before = yield* fromLead(glassCall("list_started_work", {}))
-      yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
+      yield* fromLead(sayingWhereThreadStands(thread.id, LeadThreadClosed.make({})))
       const after = yield* fromLead(glassCall("list_started_work", {}))
 
       assert.include(before.text, '"settled":false')
@@ -207,7 +207,7 @@ describe("A Lead's pi Threads", () => {
           permissionMode: leadMode,
         })
 
-        const pi = createdBy(yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1))))
+        const pi = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("Say hi"))))
         const sent = yield* fromLead(messaging(pi.id, "Go on"))
 
         assert.equal(pi.permissionMode, piMode)
@@ -243,7 +243,7 @@ describe("A Lead attaching images", () => {
         const thread = createdBy(
           yield* fromLead(
             glassCall("create_thread", {
-              ...forIssue("Match this", 1),
+              ...thisDevice("Match this"),
               place: SandboxPlace.make({ providerId: "fake" }),
               images,
             }),
@@ -285,7 +285,7 @@ describe("A Lead attaching images", () => {
       const sent = yield* fromLead(messaging(thread.id, "Look", images))
 
       const created = yield* fromLead(
-        glassCall("create_thread", { ...forIssue("Match this", 1), images }),
+        glassCall("create_thread", { ...thisDevice("Match this"), images }),
       )
 
       const unread = refused(`Glass couldn't read ${images[1]}. Nothing was sent.`)

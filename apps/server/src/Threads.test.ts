@@ -41,8 +41,7 @@ import { dirname, join, resolve } from "node:path"
 import {
   callsFrom,
   createdBy,
-  filing,
-  forIssue,
+  thisDevice,
   glassCall,
   threadsFixture,
   threadsWithGit,
@@ -1713,8 +1712,7 @@ it.live("runs a Lead without a repository in a folder of its own, deleted once r
     const folder = join(f.home, ".project-glass", "leads", lead.id)
     const fromLead = callsFrom(f, lead.id)
 
-    yield* fromLead(filing("Greet in French"))
-    const child = createdBy(yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1))))
+    const child = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("Say hi"))))
 
     assert.deepStrictEqual(
       [lead, child].map(({ checkout, branch }) => [checkout, branch]),

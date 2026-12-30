@@ -4,7 +4,7 @@ import { type FakePullRequest, type FakePullRequestSeed, VIEWER } from "./fakePu
 import {
   type callsFrom,
   createdBy,
-  forIssue,
+  thisDevice,
   glassCall,
   holding,
   settled,
@@ -71,16 +71,13 @@ export const pullRequestFor = Effect.fnUntraced(function* (
   return yield* openPullRequest(f, yield* f.start(`hold:${gateOf(number)}`, harness), number, seed)
 })
 
-export const issuePullRequestFor = Effect.fnUntraced(function* (
+export const leadPullRequestFor = Effect.fnUntraced(function* (
   f: Fixture,
   fromLead: ReturnType<typeof callsFrom>,
-  issue: number,
   number: number,
   seed: Partial<FakePullRequestSeed> = {},
 ) {
-  const created = yield* fromLead(
-    glassCall("create_thread", forIssue(`hold:${gateOf(number)}`, issue)),
-  )
+  const created = yield* fromLead(glassCall("create_thread", thisDevice(`hold:${gateOf(number)}`)))
 
   return yield* openPullRequest(f, createdBy(created), number, seed)
 })

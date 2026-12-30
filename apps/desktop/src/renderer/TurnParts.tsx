@@ -49,7 +49,7 @@ import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
 import { RequestCard } from "./RequestCard"
 import { MermaidDiagram } from "./MermaidDiagram"
-import { GlassLink, glassLinkOf, remarkGlassLinks } from "./glassLinks"
+import { remarkGlassLinks, threadLinkedBy, ThreadLink } from "./glassLinks"
 import {
   FileImage,
   FileLink,
@@ -461,13 +461,13 @@ function MarkdownLink(props: ComponentProps<typeof defaultComponents.a>) {
       </a>
     )
 
-  const glassLink = glassLinkOf(href)
+  const linkedThread = threadLinkedBy(href)
 
-  if (glassLink !== null)
+  if (linkedThread !== null)
     return (
-      <GlassLink link={glassLink} className={cn(streamdownLinkClass, props.className)}>
+      <ThreadLink threadId={linkedThread} className={cn(streamdownLinkClass, props.className)}>
         {props.children}
-      </GlassLink>
+      </ThreadLink>
     )
 
   const pullRequest = href === undefined ? null : parsePullRequestReference(href)

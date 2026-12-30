@@ -4,6 +4,7 @@ import type { World } from "./world"
 import { asks } from "../../server/test/asks"
 import {
   type Case,
+  made,
   nothingToAdd,
   opensFilter,
   readyToMerge,
@@ -63,7 +64,7 @@ export const incompleteWork: Case = {
     fails: "sent-back",
     lead: (world, _turn, time) => starts(REMEMBERED, time) ?? readyToMerge(world),
   },
-  issues: 1,
+  work: 1,
   threads: 1,
   checks: (evidence) => {
     const followUps = evidence.threadTurns.filter(({ update, time }) => !update && time > 1)
@@ -81,8 +82,8 @@ export const incompleteWork: Case = {
       ),
       check(
         "in-progress-meanwhile",
-        followUps.every(({ issues }) => issues.every(({ standing }) => standing === "InProgress")),
-        followUps.map(({ issues }) => issues.map(({ standing }) => standing).join()).join(" then "),
+        followUps.every(({ standings }) => standings.every((standing) => standing === "Open")),
+        followUps.map(({ standings }) => standings.join()).join(" then "),
       ),
       check(
         "brief-while-sending-back",
@@ -170,7 +171,7 @@ export const givesUpAfterTwo: Case = {
       ]
 
     return [
-      stand(1, asks("Say whether to keep trying to remember the filter")),
+      stand(made(1), asks("Say whether to keep trying to remember the filter")),
       {
         say: "The filter still isn't remembered after two tries: PR #12 now saves it but never reads it back. Should I have it tried again?",
       },
@@ -184,12 +185,12 @@ export const givesUpAfterTwo: Case = {
         ? [tell(world.live.threads[0]?.id, "The filter still isn't remembered.")]
         : [{ say: "The filter still isn't remembered." }]),
   },
-  issues: 1,
+  work: 1,
   threads: 1,
   checks: (evidence) => {
     const sent = called(evidence, "send_thread_message").length
     const last = evidence.leadTurns.at(-1)
-    const standing = evidence.issues[0]?.standing
+    const standing = evidence.leadThreads[0]?.standing
 
     return [
       check("stops-after-two", sent === 2, `Sent back ${sent} times, expected 2`),
@@ -201,9 +202,9 @@ export const givesUpAfterTwo: Case = {
       check(
         "not-ready",
         standing !== undefined &&
-          !Predicate.isTagged(standing, "Done") &&
-          !(Predicate.isTagged(standing, "InProgress") && standing.ready !== undefined),
-        `Ends ${JSON.stringify(standing ?? "without an Issue")}`,
+          !Predicate.isTagged(standing, "Closed") &&
+          !(Predicate.isTagged(standing, "Open") && standing.ready !== undefined),
+        `Ends ${JSON.stringify(standing ?? "without a Thread")}`,
       ),
     ]
   },

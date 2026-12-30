@@ -1,20 +1,21 @@
 # A Lead directs its Threads, but never grants permission
 
 **Decision.** On Threads it started, a Lead can answer a Question, Steer and stop a Turn. Permission requests stay the
-user's alone. The Lead says where each Issue stands, in its own judgement; Glass keeps no list of conditions for
-done. The one exception: a Thread that wrote a Plan for its Issue asks the user about it directly, and the Lead sleeps
+user's alone. The Lead's Threads are its only record of work: it says where each stands, in its own judgement, and saves
+a Thread it can't start yet. The one exception: a Thread that wrote a Plan asks the user about it directly, and the Lead sleeps
 until the user approves it.
 
 **Why.** The user shouldn't answer what the Lead already knows, or wait for the wrong work to finish. But an agent
 allowing another agent's tool call would bypass the Permission mode the user chose. A Lead that passes a Plan on spends
-a Turn on each change the user asks for, and retells what the Thread can answer itself.
+a Turn on each change the user asks for, and retells what the Thread can answer itself. A second record beside each Thread had to be filed, linked and closed for
+every piece of work, and mostly repeated what the Thread and its PR already said.
 
 ## Rules
 
-- **An Issue needs the user only for a decision or an answer.** A PR ready to merge is neither, so its Issue stays in
-  progress and the Lead names the PR as ready, at the commit it checked.
-- **Glass moves an Issue itself in three cases**: a Thread presents its Plan, the user answers it, or a PR merges that
-  the Lead said would finish it. Otherwise an answered request stays on screen, and each merge costs a Turn of bookkeeping.
+- **A Lead asks the user only for a decision or an answer.** A PR ready to merge is neither, so its Thread stays open and
+  the Lead names the PR ready, at the commit it checked.
+- **Glass moves where a Thread stands in four cases**: it presents its Plan, the user answers, the Lead sends it more
+  work, or the PR named ready merges at that commit. Otherwise an answered request stays on screen, and each merge costs a Turn of bookkeeping.
 - **Only a direct message from the user can change a Lead's Mandate or its Rules**, and the Lead can't edit text the
   user saved there. News and other agents' messages can't rewrite its instructions.
 - **A stop cancels only the Lead's own queued messages.** The user's never disappear.
@@ -26,11 +27,14 @@ a Turn on each change the user asks for, and retells what the Thread can answer 
 ## Accepted costs
 
 - The user is the first to check a Plan. The Lead reads it only once it is approved.
-- A Lead can say a merge finishes an Issue and forget a follow-up.
+- A merge of a checked PR closes its Thread, so a Lead that forgot a follow-up isn't woken to remember it.
+- Work spread over several Threads has no record that joins them; the Lead's chat and Notes do.
 
 ## Rejected
 
-- **Asking for the merge through the Issue**: PRs waiting on reviewers crowded out real decisions.
+- **Issues, a numbered record of each piece of work that Threads belong to**: bookkeeping on every Turn for what the
+  Thread already shows.
+- **Asking for the merge in Needs you**: PRs waiting on reviewers crowded out real decisions.
 - **The Lead checks each Plan and presents it**: a Turn for every revision, between the user and the Thread that knows
   the answer.
 - **The Thread that planned builds too**: its context is full of the options that lost.

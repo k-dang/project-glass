@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import {
   EverySchedule,
-  IssueDone,
-  IssueInProgress,
+  LeadThreadClosed,
+  LeadThreadOpen,
   OnceSchedule,
   PullRequestRef,
   ScheduleSubject,
@@ -20,8 +20,8 @@ import { databaseWithAThread, subscriptionServices } from "../test/subscriptionS
 import { until } from "../test/until"
 import { EventLog } from "./EventLog"
 import { endedOnce } from "./GlassSource"
-import { Issues } from "./Issues"
-import { issueKey, type Stalled, stalledIssues } from "./stalledIssues"
+import { LeadThreads } from "./LeadThreads"
+import { type Stalled, stalledThreads } from "./stalledThreads"
 import { Subscriptions } from "./Subscriptions"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
@@ -36,16 +36,16 @@ const WORKER = "worker"
 
 const at = DateTime.makeUnsafe("2026-11-28T17:00:00Z")
 
-const openPullRequest = (number: number) =>
+const openPullRequest = (threadId: string) =>
   new ThreadPullRequest({
-    threadId: "another-worker",
-    ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number }),
+    threadId,
+    ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 }),
     url: "https://github.com/glass-demo/greeter/pull/7",
     title: "Greet in French",
     state: openWith("passing"),
   })
 
-const issueFiledInALeadsTurn = Effect.gen(function* () {
+const threadStartedInALeadsTurn = Effect.gen(function* () {
   yield* TestClock.setTime(DateTime.toEpochMillis(at))
   const database = yield* databaseWithAThread
   const sql = Context.get(database, SqlClient.SqlClient)
@@ -56,7 +56,7 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
   const services = yield* Layer.build(
     Layer.mergeAll(
       subscriptionServices,
-      Issues.layer,
+      LeadThreads.layer,
       Layer.mock(Threads)({ watch: () => Stream.succeed([]) }),
       Layer.mock(ThreadPullRequests)({ watch: () => SubscriptionRef.changes(pullRequests) }),
     ).pipe(Layer.provideMerge(Layer.succeedContext(database))),
@@ -83,44 +83,42 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
 
   const leadsTurn = yield* startTurn(LEAD)
 
-  const issues = Context.get(services, Issues)
+  const leadThreads = Context.get(services, LeadThreads)
 
-  const issue = yield* issues.file(LEAD, {
-    title: "Greet in French",
-    description: "Say bonjour.",
-  })
+  yield* leadThreads.starting(LEAD, { id: WORKER, name: "Greet in French" }, (saveRow) =>
+    sql`INSERT INTO thread ${sql.insert({
+      id: WORKER,
+      name: WORKER,
+      owner: "glass-demo",
+      repo: "greeter",
+      base_branch: "main",
+      harness: "pi",
+      folder: WORKER,
+      started_by: LEAD,
+      created_at: DateTime.formatIso(at),
+    })}`.pipe(Effect.andThen(saveRow), Effect.orDie),
+  )
 
-  const stalled = yield* stalledIssues.pipe(Effect.provide(services))
+  const saveLater = (waitsFor: string | null) =>
+    leadThreads.save(LEAD, { id: null, name: "Pick a tone", task: "Or two.", waitsFor })
+
+  const stalled = yield* stalledThreads.pipe(Effect.provide(services))
   const latest = yield* SubscriptionRef.make<Stalled>(new Map())
   yield* stalled.pipe(
     Stream.runForEach((now) => SubscriptionRef.set(latest, now)),
     Effect.forkScoped,
   )
 
-  const isStalled = (now: Stalled) => now.has(issueKey(issue))
+  const isStalled = (now: Stalled) => now.has(WORKER)
 
-  const startWorker = sql`INSERT INTO thread ${sql.insert({
-    id: WORKER,
-    name: WORKER,
-    owner: "glass-demo",
-    repo: "greeter",
-    base_branch: "main",
-    harness: "pi",
-    folder: WORKER,
-    started_by: LEAD,
-    issue: issue.number,
-    created_at: DateTime.formatIso(at),
-  })}`.pipe(
-    Effect.andThen(
-      subscriptions.follow(LEAD, {
-        subject: ThreadSubject.make({ threadId: WORKER }),
-        kinds: ["ThreadFinished"],
-        note: "",
-        since: at,
-      }),
-    ),
-    Effect.andThen(startTurn(WORKER)),
-  )
+  const startWorker = subscriptions
+    .follow(LEAD, {
+      subject: ThreadSubject.make({ threadId: WORKER }),
+      kinds: ["ThreadFinished"],
+      note: "",
+      since: at,
+    })
+    .pipe(Effect.andThen(startTurn(WORKER)))
 
   const recordFinish = (ended: Effect.Success<ReturnType<typeof endTurn>>) =>
     eventLog.record("glass", [
@@ -154,31 +152,22 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
     loseLeadsTurn: transcripts
       .advance(LEAD, leadsTurn!, { type: "handOver" })
       .pipe(Effect.andThen(transcripts.advanceThreads([LEAD], { type: "notOnHost" }))),
-    issues,
-    openPullRequest: (number: number) =>
-      SubscriptionRef.set(pullRequests, [openPullRequest(number)]),
-    nameReady: (number: number) =>
-      issues.stand(
-        LEAD,
-        issue.number,
-        IssueInProgress.make({
-          ready: {
-            pullRequest: openPullRequest(number).ref,
-            head: "7".repeat(40),
-            mergeFinishesIssue: false,
-          },
-        }),
-      ),
+    leadThreads,
+    saveLater,
+    openPullRequestOf: (threadId: string) =>
+      SubscriptionRef.set(pullRequests, [openPullRequest(threadId)]),
+    stalledIdsWhere: (arrived: (ids: ReadonlyArray<string>) => boolean) =>
+      until(SubscriptionRef.changes(latest).pipe(Stream.map((now) => [...now.keys()])), arrived),
     stalledNow: until(stalled).pipe(Effect.map(isStalled)),
     becomesStalled: until(
       SubscriptionRef.changes(latest),
       isStalled,
-      "the Issue to be Stalled",
-    ).pipe(Effect.map((now) => now.get(issueKey(issue)))),
+      "the Thread to be Stalled",
+    ).pipe(Effect.map((now) => now.get(WORKER))),
     stopsBeingStalled: until(
       SubscriptionRef.changes(latest),
       (now) => !isStalled(now),
-      "the Issue not to be Stalled",
+      "the Thread not to be Stalled",
     ),
     startWorker,
     recordFinish,
@@ -196,10 +185,10 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
   }
 })
 
-describe("an Issue in progress", () => {
+describe("an Open Thread of a Lead", () => {
   it.effect("is Stalled from when its Lead's Turn ends until its next one starts", () =>
     Effect.gen(function* () {
-      const f = yield* issueFiledInALeadsTurn
+      const f = yield* threadStartedInALeadsTurn
       assert.isFalse(yield* f.stalledNow)
 
       const ended = yield* f.endTurn(LEAD)
@@ -212,19 +201,19 @@ describe("an Issue in progress", () => {
 
   it.effect("isn't Stalled while Glass is about to wake its Lead after a cut-off Turn", () =>
     Effect.gen(function* () {
-      const f = yield* issueFiledInALeadsTurn
+      const f = yield* threadStartedInALeadsTurn
       yield* f.loseLeadsTurn
 
       assert.isFalse(yield* f.stalledNow)
     }),
   )
 
-  it.effect("isn't Stalled from when its Thread starts until its Lead's Update has run", () =>
+  it.effect("isn't Stalled from when it starts until its Lead's Update has run", () =>
     Effect.gen(function* () {
-      const f = yield* issueFiledInALeadsTurn
+      const f = yield* threadStartedInALeadsTurn
       yield* f.startWorker
       yield* f.endTurn(LEAD)
-      assert.isFalse(yield* f.stalledNow, "while its Thread works")
+      assert.isFalse(yield* f.stalledNow, "while it works")
 
       const finished = yield* f.endTurn(WORKER)
       assert.isFalse(yield* f.stalledNow, "before Glass records the finish")
@@ -240,29 +229,35 @@ describe("an Issue in progress", () => {
     }),
   )
 
-  it.effect("isn't Stalled while a PR that carries it is open, whichever Thread opened it", () =>
+  it.effect("isn't Stalled while it has an open PR", () =>
     Effect.gen(function* () {
-      const f = yield* issueFiledInALeadsTurn
-      yield* f.openPullRequest(7)
-      yield* f.nameReady(7)
+      const f = yield* threadStartedInALeadsTurn
+      yield* f.openPullRequestOf(WORKER)
       yield* f.endTurn(LEAD)
       assert.isFalse(yield* f.stalledNow)
 
-      yield* f.openPullRequest(8)
+      yield* f.openPullRequestOf("another-worker")
       yield* f.becomesStalled
     }),
   )
 
-  it.effect("isn't Stalled while it waits for another Issue, until that one is Done", () =>
+  it.effect("that hasn't started is Stalled only once the Thread it waited for is Closed", () =>
     Effect.gen(function* () {
-      const f = yield* issueFiledInALeadsTurn
-      const other = yield* f.issues.file(LEAD, { title: "Pick a tone", description: "Or two." })
-      yield* f.issues.stand(LEAD, 1, IssueInProgress.make({ waitsFor: other.number }))
+      const f = yield* threadStartedInALeadsTurn
+      yield* f.saveLater(null)
+      const waiting = yield* f.saveLater(WORKER)
       yield* f.endTurn(LEAD)
-      assert.isFalse(yield* f.stalledNow)
+      assert.deepStrictEqual(yield* f.stalledIdsWhere((ids) => ids.length > 0), [WORKER])
 
-      yield* f.issues.stand(LEAD, other.number, IssueDone.make({}))
+      yield* f.leadThreads.stand(LEAD, WORKER, LeadThreadClosed.make({}))
+      assert.deepStrictEqual(
+        yield* f.stalledIdsWhere((ids) => !ids.includes(WORKER) && ids.length > 0),
+        [waiting.id],
+      )
+
+      yield* f.leadThreads.stand(LEAD, WORKER, LeadThreadOpen.make({}))
       yield* f.becomesStalled
+      yield* f.stalledIdsWhere((ids) => !ids.includes(waiting.id))
     }),
   )
 
@@ -270,7 +265,7 @@ describe("an Issue in progress", () => {
     "isn't Stalled while its Lead has a one-time Schedule to come, which a repeating one doesn't do",
     () =>
       Effect.gen(function* () {
-        const f = yield* issueFiledInALeadsTurn
+        const f = yield* threadStartedInALeadsTurn
         yield* f.schedule("hourly", EverySchedule.make({ interval: Duration.hours(1) }))
 
         const once = yield* f.schedule(

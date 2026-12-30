@@ -4,7 +4,7 @@
 - [Threads](#threads)
 - [Glass's tools](#glasss-tools)
 - [Events and Updates](#events-and-updates)
-- [Leads and Issues](#leads-and-issues)
+- [Leads](#leads)
 - [Agent reviews and Tours](#agent-reviews-and-tours)
 
 ## The parts
@@ -98,23 +98,25 @@ Code: [`event.ts`](../packages/contracts/src/event.ts), [`updateDelivery.ts`](..
 [`GitHubSource.ts`](../apps/server/src/GitHubSource.ts), [`GlassSource.ts`](../apps/server/src/GlassSource.ts),
 [`ClockSource.ts`](../apps/server/src/ClockSource.ts)
 
-## Leads and Issues
+## Leads
 
-![You ask a Lead, which files Issues and starts Threads; the Threads open PRs that you merge](architecture/leads.svg)
+![You ask a Lead, which starts Threads or saves them for later; the Threads open PRs that you merge](architecture/leads.svg)
 
-The Lead says where an Issue stands. Glass moves one itself in only three cases:
+The Lead keeps one record for each of its Threads, sharing the Thread's id. It says where the Thread stands, or holds the
+task of a Saved Thread that hasn't started. Glass moves one itself in only four cases:
 
-- **A Thread presents a Plan for it.** It needs you. You discuss the Plan with that Thread, and the Lead isn't woken
-  until you approve it. Approving it settles that Thread.
-- **You answer it.** It goes back in progress.
-- **You merge a PR the Lead named as finishing it**, at the commit the Lead checked. It becomes done, and the Lead isn't
-  woken. A new commit needs a new check, and any other merge goes to the Lead as an Update.
+- **The Thread presents a Plan.** It needs you. You discuss the Plan with that Thread, and the Lead isn't woken
+  until you approve it. Approving it closes and settles that Thread.
+- **You answer a Decision.** It is open again.
+- **The Lead sends the Thread more work.** It is open again, and its PR needs a new check.
+- **You merge the PR the Lead named ready**, at the commit it checked. It closes, and the Lead is woken only if a Saved
+  Thread waited for it. Any other merge goes to the Lead as an Update.
 
 You settle a Lead by hand. One transaction saves the Lead and every Thread it started as Settled and ends their
 Subscriptions, and then Glass stops their work, or finishes stopping it when it opens again. The Lead can't start or
-message a Thread meanwhile. Its Issues leave Needs you until you bring it back.
+message a Thread meanwhile. Its Decisions leave Needs you until you bring it back.
 
-Code: [`Issues.ts`](../apps/server/src/Issues.ts), [`issue.ts`](../packages/contracts/src/issue.ts),
+Code: [`LeadThreads.ts`](../apps/server/src/LeadThreads.ts), [`leadThread.ts`](../packages/contracts/src/leadThread.ts),
 [`cutOffTurns.ts`](../apps/server/src/cutOffTurns.ts),
 [`leadInstructions.ts`](../apps/server/src/agentHost/leadInstructions.ts)
 

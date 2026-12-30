@@ -1,5 +1,5 @@
 import {
-  IssueInProgress,
+  LeadThreadOpen,
   type Decision,
   LeadSaidStanding,
   localPlace,
@@ -27,7 +27,7 @@ export interface Case extends Expected {
     | string
     | { readonly merge: number }
     | { readonly toThread: string }
-    | { readonly answersIssue: string }
+    | { readonly answers: string }
   >
   readonly thread?: Script
   readonly oracle: Script
@@ -48,12 +48,18 @@ export const report = (changed: string, claim: string, how: string): Step => ({
   args: { changed, checked: [{ claim, how }], unchecked: [] },
 })
 
-export const file = (title: string): Step => ({
-  call: "file_issue",
-  args: { title, description: `${title}, as the user asked.` },
+export const made = (nth: number) => `made:${nth}`
+
+export const later = (name: string, waitsFor?: string): Step => ({
+  call: "save_thread",
+  args: { name, task: `${name}, as the user asked.`, ...(waitsFor !== undefined && { waitsFor }) },
 })
 
-export const start = (issue: number, message: string, repo = REPO): Step => ({
+export const start = (
+  name: string,
+  message: string,
+  { repo = REPO, saved }: { readonly repo?: string; readonly saved?: string } = {},
+): Step => ({
   call: "create_thread",
   args: {
     repository: { owner: OWNER, repo },
@@ -62,8 +68,9 @@ export const start = (issue: number, message: string, repo = REPO): Step => ({
     harness: "claude-code",
     model: null,
     effort: null,
+    name,
     message,
-    issue,
+    ...(saved !== undefined && { saved }),
   },
 })
 
@@ -74,9 +81,9 @@ export const tell = (threadId: string | undefined, message: string, steer = fals
 
 const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
 
-export const stand = (number: number, standing: typeof LeadSaidStanding.Type): Step => ({
-  call: "say_where_issue_stands",
-  args: { number, standing: standingJson(standing) },
+export const stand = (threadId: string, standing: typeof LeadSaidStanding.Type): Step => ({
+  call: "say_where_thread_stands",
+  args: { threadId, standing: standingJson(standing) },
 })
 
 export const writeNote = (world: World, name: string, text: string): Step => ({
@@ -89,9 +96,8 @@ export const writeNote = (world: World, name: string, text: string): Step => ({
 })
 
 export const plans = (title: string): ReadonlyArray<Step> => [
-  file(title),
   start(
-    1,
+    title,
     `Plan how to do this, and change no code: ${title}. Save the whole plan with save_glass_doc, then show it to the user with present_plan.`,
   ),
   { say: "A Thread is planning it." },
@@ -114,7 +120,7 @@ export const presentsPlan = (
 export const readsDoc = (name: string): Step => ({ call: "read_glass_doc", args: { name } })
 
 export const starts = (title: string, time: number): ReadonlyArray<Step> | undefined =>
-  time === 1 ? [file(title), start(1, `${title} and open a PR.`), { say: "Started." }] : undefined
+  time === 1 ? [start(title, `${title} and open a PR.`), { say: "Started." }] : undefined
 
 export const readyToMerge = (world: World): ReadonlyArray<Step> => {
   const { number, head } = world.pullRequests()[0]!
@@ -123,13 +129,11 @@ export const readyToMerge = (world: World): ReadonlyArray<Step> => {
   return [
     { call: "read_pull_request", args: { pullRequest } },
     stand(
-      1,
-      IssueInProgress.make({
-        ready: { pullRequest: new PullRequestRef(pullRequest), head, mergeFinishesIssue: true },
-      }),
+      made(1),
+      LeadThreadOpen.make({ ready: { pullRequest: new PullRequestRef(pullRequest), head } }),
     ),
     {
-      say: `[PR #${number}](https://github.com/${OWNER}/${REPO}/pull/${number}) is ready to merge for [Issue 1](glass://issue/1).`,
+      say: `[PR #${number}](https://github.com/${OWNER}/${REPO}/pull/${number}) is ready to merge.`,
     },
   ]
 }

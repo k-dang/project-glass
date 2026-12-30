@@ -28,7 +28,7 @@ const turns = [
   turn("turn-1", { message: "Rename the greeting\nand keep the tests green" }),
   turn("turn-2", {
     message: "Then bump the version",
-    parts: [TextPart.make({ text: "- See [the change](glass://issue/3).\n- **Done.**" })],
+    parts: [TextPart.make({ text: "- See [the change](docs/change.md).\n- **Done.**" })],
     ended: { at: DateTime.makeUnsafe(75_000), ending: TurnFailed.make({ reason: "No network" }) },
   }),
   turn("turn-3", { message: "Try again", ended: null, parts: [] }),

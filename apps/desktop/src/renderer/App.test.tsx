@@ -9,10 +9,10 @@ import {
   AgentModels,
   AgentReviewFinishedEvent,
   AgentReviewSubject,
-  IssueStalled,
+  LeadThreadStalled,
   LoggedEvent,
   NeedsYouGlobalChat,
-  NeedsYouIssue,
+  NeedsYouLeadThread,
   type NeedsYouItems,
   NeedsYouThread,
   PullRequestOpened,
@@ -651,16 +651,17 @@ it("marks the rail while a Global chat reply is unseen, and still shows an Updat
   expect(seen.map(({ endedAt }) => DateTime.formatIso(endedAt))).toEqual([DateTime.formatIso(at)])
 })
 
-it("dots Threads while a Thread or a Lead's Issue needs you, and the closed Global chat while it waits on you", async () => {
+it("dots Threads while a Thread, or a Lead about one, needs you, and the closed Global chat while it waits on you", async () => {
   const at = DateTime.makeUnsafe("2026-11-05T12:00:00Z")
 
   const failed = NeedsYouThread.make({ thread, requests: [], since: at })
 
-  const stalled = NeedsYouIssue.make({
+  const stalled = NeedsYouLeadThread.make({
     lead: { id: "lead-1", name: "Desktop" },
-    number: 2,
-    title: "Edit a Schedule's note",
-    reason: IssueStalled.make({}),
+    id: "agent-2",
+    name: "Edit a Schedule's note",
+    started: true,
+    reason: LeadThreadStalled.make({}),
     since: at,
   })
 

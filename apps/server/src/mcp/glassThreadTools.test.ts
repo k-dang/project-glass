@@ -23,7 +23,7 @@ import {
   threadsFixture,
   threadsWithGit,
   holding,
-  issuesWhere,
+  leadThreadsWhere,
   repository,
   scriptedHost,
   settled,
@@ -632,11 +632,6 @@ const promptOf = (turn: Turn | undefined) =>
     .flatMap((part) => (Predicate.isTagged(part, "Text") ? [part.text] : []))
     .find((text) => text.includes("<glass_mandate>")) ?? ""
 
-const fileAnIssue = glassCall("file_issue", {
-  title: "Say hi",
-  description: "Greet the user.",
-})
-
 describe("A Lead", () => {
   it.live("reads its Mandate at the start of every Turn, an edited one from the next", () =>
     Effect.gen(function* () {
@@ -673,11 +668,9 @@ describe("A Lead", () => {
       const nested = glassCall("create_thread", onThisDevice("Say hi"))
 
       const lead = yield* f.startLead("The greeting.")
-      yield* f.send(lead.id, fileAnIssue)
-      yield* f.transcript(lead.id, callsSettled(1))
-      yield* f.send(lead.id, glassCall("create_thread", { ...onThisDevice(nested), issue: 1 }))
+      yield* f.send(lead.id, glassCall("create_thread", onThisDevice(nested)))
 
-      const [, created] = callsIn(yield* f.transcript(lead.id, callsSettled(2)))
+      const [created] = callsIn(yield* f.transcript(lead.id, callsSettled(1)))
       const child = createdIn(created)
       const [made] = callsIn(yield* f.transcript(child.id, callsSettled(1)))
       const grandchild = createdIn(made)
@@ -692,25 +685,23 @@ describe("A Lead", () => {
     }),
   )
 
-  it.live("ends its Subscriptions and Issues once removed, while its Threads stay", () =>
+  it.live("ends its Subscriptions once removed, while its Threads stay", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
 
       const lead = yield* f.startLead("The greeting.")
-      yield* f.send(lead.id, fileAnIssue)
-      yield* f.transcript(lead.id, callsSettled(1))
-      yield* f.send(lead.id, glassCall("create_thread", { ...onThisDevice("Say hi"), issue: 1 }))
+      yield* f.send(lead.id, glassCall("create_thread", onThisDevice("Say hi")))
 
-      const child = createdIn(callsIn(yield* f.transcript(lead.id, callsSettled(2)))[1])
+      const child = createdIn(callsIn(yield* f.transcript(lead.id, callsSettled(1)))[0])
 
       const subscriptions = until(f.client.WatchSubscriptions({ subscriber: lead.id }))
 
       assert.lengthOf(yield* subscriptions, 1)
-      yield* issuesWhere(f, (filed) => filed.length === 1)
+      yield* leadThreadsWhere(f, (all) => all.length === 1)
       yield* f.client.RemoveThread({ threadId: lead.id })
 
       assert.deepStrictEqual(yield* subscriptions, [])
-      assert.deepStrictEqual(yield* issuesWhere(f, () => true), [])
+      assert.deepStrictEqual(yield* leadThreadsWhere(f, () => true), [])
       assert.deepStrictEqual(
         (yield* f.threads).map(({ id, startedBy }) => [id, startedBy]),
         [[child.id, lead.id]],

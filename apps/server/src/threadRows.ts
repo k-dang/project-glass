@@ -47,7 +47,6 @@ const StoredThread = Schema.Struct({
   sideChatOf: Schema.NullOr(Schema.String),
   used: Schema.BooleanFromBit,
   removing: Schema.BooleanFromBit,
-  issue: Schema.NullOr(Schema.Int),
   groupId: Schema.NullOr(Schema.String),
   groupName: Schema.NullOr(Schema.String),
   branchNaming: BranchNamingJson,

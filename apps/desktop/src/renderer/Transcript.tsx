@@ -52,7 +52,7 @@ import { MessageFromAgent, TurnParts, useIsShown } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { waitingLook } from "./standing"
 import { threadColumn } from "./threadColumn"
-import type { LeadThread } from "./Leads"
+import type { ThreadWithLead } from "./Leads"
 import {
   type Chain,
   LeadUpdate,
@@ -109,7 +109,7 @@ export function Transcript(props: {
   status: string | null
   setup?: SetupRun | null
   above?: ReactNode
-  lead?: LeadThread | null
+  lead?: ThreadWithLead | null
   narrow?: boolean
   justSent?: ReadonlyArray<JustSent>
 }) {
@@ -276,7 +276,7 @@ function ScrollToSent(props: { sent: Turn | undefined }) {
   return null
 }
 
-function TurnMessage(props: { turn: Turn; lead: LeadThread | null }) {
+function TurnMessage(props: { turn: Turn; lead: ThreadWithLead | null }) {
   const { turn } = props
 
   if (Predicate.isTagged(turn.context, "Update"))
@@ -497,7 +497,7 @@ function ChainedTurn(props: {
 const TurnChain = memo(
   function TurnChain(props: {
     turns: Chain
-    lead: LeadThread | null
+    lead: ThreadWithLead | null
     latest: boolean
     justSent: boolean
     status: string | null

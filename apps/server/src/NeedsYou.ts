@@ -1,9 +1,9 @@
 import {
   NeedsYouThread,
-  NeedsYouIssue,
-  type Issue,
-  IssueStalled,
-  IssueLead,
+  NeedsYouLeadThread,
+  type LeadThread,
+  LeadThreadStalled,
+  type LeadOf,
   NeedsYouGlobalChat,
   NeedsYouItems,
   type Thread,
@@ -22,16 +22,16 @@ import {
   Schema,
   Stream,
 } from "effect"
-import { Issues } from "./Issues"
+import { LeadThreads } from "./LeadThreads"
 import { Threads, type WaitingThread } from "./Threads"
 import { isPutAway } from "./threadStanding"
 import { ThreadStandings } from "./ThreadStandings"
 import { GlobalChat } from "./GlobalChat"
-import { issueKey, type Stalled, stalledIssues } from "./stalledIssues"
+import { type Stalled, stalledThreads } from "./stalledThreads"
 
 const oldestFirst = Order.mapInput(
   DateTime.Order,
-  (item: NeedsYouThread | NeedsYouIssue) => item.since,
+  (item: NeedsYouThread | NeedsYouLeadThread) => item.since,
 )
 
 const waitingItem = ({ thread, requests }: WaitingThread) =>
@@ -53,7 +53,7 @@ const unfinishedAt = (standing: ThreadStanding) =>
     : undefined
 
 const unfinishedItems = (
-  leads: ReadonlyMap<string, IssueLead>,
+  leads: ReadonlyMap<string, LeadOf>,
   { threads, standings }: Waiting,
 ): ReadonlyArray<NeedsYouThread> => {
   const unfinished = new Map(
@@ -71,33 +71,46 @@ const unfinishedItems = (
   })
 }
 
-const issueItems = (leads: ReadonlyMap<string, IssueLead>, { issues, stalled }: Waiting) =>
-  issues.flatMap((issue) => {
-    const { leadId, number, title, standing } = issue
+const leadThreadItems = (
+  leads: ReadonlyMap<string, LeadOf>,
+  { threads, standings, leadThreads, stalled }: Waiting,
+) => {
+  const names = new Map(threads.map(({ id, name }) => [id, name]))
+
+  const settled = new Set(
+    standings.flatMap(({ threadId, standing }) =>
+      Predicate.isTagged(standing, "Settled") ? [threadId] : [],
+    ),
+  )
+
+  return leadThreads.flatMap(({ id, leadId, name, unstarted, standing }) => {
     const lead = leads.get(leadId)
 
     if (lead === undefined) return []
 
-    const item = { lead, number, title }
+    const item = { lead, id, name: names.get(id) ?? name, started: unstarted === null }
 
     return Match.valueTags(standing, {
-      NeedsYou: (needs) => [NeedsYouIssue.make({ ...item, reason: needs, since: needs.askedAt })],
-      InProgress: () => {
-        const since = stalled.get(issueKey(issue))
+      NeedsYou: (needs) => [
+        NeedsYouLeadThread.make({ ...item, reason: needs, since: needs.askedAt }),
+      ],
+      Open: () => {
+        const since = stalled.get(id)
 
-        return since === undefined
+        return since === undefined || settled.has(id)
           ? []
-          : [NeedsYouIssue.make({ ...item, reason: IssueStalled.make({}), since })]
+          : [NeedsYouLeadThread.make({ ...item, reason: LeadThreadStalled.make({}), since })]
       },
-      Done: () => [],
+      Closed: () => [],
     })
   })
+}
 
 interface Waiting {
   readonly threads: ReadonlyArray<Thread>
   readonly standings: ThreadStandingList
   readonly asking: ReadonlyArray<WaitingThread>
-  readonly issues: ReadonlyArray<Issue>
+  readonly leadThreads: ReadonlyArray<LeadThread>
   readonly stalled: Stalled
   readonly globalChat: boolean
   readonly isPutAway: (threadId: string) => boolean
@@ -105,7 +118,7 @@ interface Waiting {
 
 const needsYouOf = (waiting: Waiting): NeedsYouItems => {
   const leads = new Map(
-    waiting.threads.flatMap(({ id, name, lead }): ReadonlyArray<[string, IssueLead]> =>
+    waiting.threads.flatMap(({ id, name, lead }): ReadonlyArray<[string, LeadOf]> =>
       lead === null || waiting.isPutAway(id) ? [] : [[id, { id, name }]],
     ),
   )
@@ -114,7 +127,7 @@ const needsYouOf = (waiting: Waiting): NeedsYouItems => {
     ...Arr.sort(
       [
         ...waiting.asking.map(waitingItem),
-        ...issueItems(leads, waiting),
+        ...leadThreadItems(leads, waiting),
         ...unfinishedItems(leads, waiting),
       ],
       oldestFirst,
@@ -133,10 +146,10 @@ export class NeedsYou extends Context.Service<
     NeedsYou,
     Effect.gen(function* () {
       const threads = yield* Threads
-      const issues = yield* Issues
+      const leadThreads = yield* LeadThreads
       const globalChat = yield* GlobalChat
       const standings = yield* ThreadStandings
-      const stalledIssueTimes = yield* stalledIssues
+      const stalledTimes = yield* stalledThreads
 
       return NeedsYou.of({
         watch: () =>
@@ -144,18 +157,18 @@ export class NeedsYou extends Context.Service<
             threads.watch().pipe(Stream.orDie),
             standings.watch(),
             threads.watchWaiting(),
-            issues.watch(),
-            stalledIssueTimes,
+            leadThreads.watch(),
+            stalledTimes,
             globalChat.waiting,
             threads.settledByHand,
             threads.keptGoing,
           ).pipe(
-            Stream.map(([all, standing, asking, filed, stalled, chatWaiting, settled, kept]) =>
+            Stream.map(([all, standing, asking, ofLeads, stalled, chatWaiting, settled, kept]) =>
               needsYouOf({
                 threads: all,
                 standings: standing,
                 asking,
-                issues: filed,
+                leadThreads: ofLeads,
                 stalled,
                 globalChat: chatWaiting,
                 isPutAway: (id) =>

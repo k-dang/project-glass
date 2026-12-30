@@ -10,8 +10,7 @@ import {
   callsFrom,
   createdBy,
   decodeCall,
-  filing,
-  forIssue,
+  thisDevice,
   glassCall,
   settled,
   threadsFixture,
@@ -24,14 +23,13 @@ it.live("a Doc from a Sandbox Thread reaches another Lead once its own is remove
     const f = yield* threadsFixture
     const lead = yield* f.startLead()
     const fromLead = callsFrom(f, lead.id)
-    yield* fromLead(filing("Find out why it is slow"))
 
     const saving = glassCall("save_glass_doc", { name: "slow-start", text: "The cache." })
 
     const thread = createdBy(
       yield* fromLead(
         glassCall("create_thread", {
-          ...forIssue(saving, 1),
+          ...thisDevice(saving),
           place: SandboxPlace.make({ providerId: "fake" }),
         }),
       ),

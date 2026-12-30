@@ -67,7 +67,7 @@ const RenameThread = Tool.make("rename_thread", {
 
 const SettleThread = Tool.make("settle_thread", {
   description:
-    "Settles a Thread, moving it out of the Threads still going. This stops its running Turn and background tasks and ends its Subscriptions, so if it is working, ask the user first. Its branch and transcript stay. Settling a Lead also settles every Thread it started and ends its Schedules, so ask first if any of them is working or it has a Schedule. Its Issues and Notes stay.",
+    "Settles a Thread, moving it out of the Threads still going. This stops its running Turn and background tasks and ends its Subscriptions, so if it is working, ask the user first. Its branch and transcript stay. Settling a Lead also settles every Thread it started and ends its Schedules, so ask first if any of them is working or it has a Schedule. Its Notes and the Threads it saved for later stay.",
   parameters: Schema.Struct({ threadId }),
   success: Schema.Struct({ settled: Schema.Boolean }),
   failure: GlassToolFailure,

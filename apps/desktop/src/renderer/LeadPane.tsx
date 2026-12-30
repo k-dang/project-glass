@@ -1,91 +1,57 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import {
-  type Issue,
-  type Note,
-  type PullRequestRef,
-  referenceKey,
-  type Thread,
-} from "@glass/contracts"
+import { type Note, type PullRequestRef, referenceKey } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { cn } from "cn"
-import { DateTime, Option, Predicate } from "effect"
-import { AsyncResult } from "effect/reactivity"
-import { Check, CircleDot, GitPullRequest, House, Undo2 } from "lucide-react"
+import { DateTime } from "effect"
+import { Check, ChevronRight, Undo2 } from "lucide-react"
 import { type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TooltipHint } from "@/components/ui/tooltip"
 import { ago, useMinuteClock } from "./age"
 import {
-  type GroupedIssue,
-  groupedIssuesAtom,
-  type IssueGroup,
+  type GroupedThread,
+  groupedThreadsAtom,
+  type LeadThreadGroup,
   leadRequestsAtom,
   minimisedAtom,
   selectedRequestAtom,
 } from "./leadRequests"
-import {
-  type LeadPullRequest,
-  leadPullRequestsAtom,
-  pullRequestsOfLeadAtom,
-  readyLook,
-} from "./leadPullRequests"
+import { type LeadPullRequest, pullRequestsOfLeadAtom, readyLook } from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { settle } from "./LeadSettling"
-import { issueName, type LeadThread, leadRow, ThreadLines } from "./Leads"
-import { useOpenDecision } from "./issueDecision"
-import { IssueSteps } from "./Results"
+import { type ThreadWithLead, leadRow } from "./Leads"
+import { useOpenDecision } from "./leadThreadDecision"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import {
-  finishedLook,
-  isBusy,
-  issueLook,
+  busyThreadsAtom,
+  leadThreadLook,
   requestNames,
   settledThreadsAtom,
-  stalledLook,
   StandingIcon,
-  standingsAtom,
+  standingLooksAtom,
   waitingLook,
   workingLook,
 } from "./standing"
-import { StatusIcon, type StatusLabel } from "./status"
+import { StatusIcon } from "./status"
 import { isOpen, PullRequestLink } from "./ThreadPullRequest"
-import {
-  bringBackThread,
-  leadIssuesAtom,
-  type LeadPage,
-  type LeadPlace,
-  leadPlaceAtom,
-  threadsAtom,
-} from "./threadsArea"
+import { bringBackThread, type LeadPage, type LeadPlace, leadPlaceAtom } from "./threadsArea"
 import { ThreadMarkdown } from "./TurnParts"
 
 interface LeadWork {
-  readonly lead: LeadThread
-  readonly issues: ReadonlyArray<Issue>
-  readonly started: ReadonlyArray<Thread>
+  readonly lead: ThreadWithLead
   readonly notes: ReadonlyArray<Note>
   readonly now: Date
-  readonly show: (place: LeadPlace) => void
+  readonly place: LeadPlace
 }
 
-const issueLooks: Record<IssueGroup, StatusLabel> = {
-  "Needs you": { label: "Needs you", icon: CircleDot, tone: "text-modified" },
-  Stalled: stalledLook,
-  "In progress": { ...workingLook, label: "In progress" },
-  Done: { ...finishedLook, label: "Done" },
-}
-
-const issueGroups: ReadonlyArray<IssueGroup> = ["Needs you", "Stalled", "In progress", "Done"]
-
-function PullRequestIcon(props: { status: StatusLabel | null; className: string }) {
-  return props.status === null ? (
-    <GitPullRequest aria-hidden className={cn("text-muted-foreground", props.className)} />
-  ) : (
-    <StatusIcon status={props.status} className={props.className} />
-  )
-}
+const groupOrder: ReadonlyArray<LeadThreadGroup> = [
+  "Ready to merge",
+  "In progress",
+  "Not started",
+  "Settled",
+]
 
 function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) {
   const { ref, title, status } = props.pullRequest
@@ -94,16 +60,14 @@ function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) 
     <PullRequestLink
       href={`https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`}
       pullRequest={ref}
-      aria-label={`${props.name} ${title}${status === null ? "" : `, ${status.label}`}`}
+      aria-label={`${props.name} ${title}, ${status.label}`}
       className={cn(leadRow, "items-start")}
     >
-      <PullRequestIcon status={status} className="mt-0.5 size-3.5 shrink-0" />
+      <StatusIcon status={status} className="mt-0.5 size-3.5 shrink-0" />
       <TwoLines title={title}>
-        {status !== null && (
-          <span className={cn(status === readyLook && ["status-label font-medium", status.tone])}>
-            {status.label}
-          </span>
-        )}
+        <span className={cn(status === readyLook && ["status-label font-medium", status.tone])}>
+          {status.label}
+        </span>
       </TwoLines>
       <span className="shrink-0 text-xs/5 text-muted-foreground tabular-nums">{props.name}</span>
     </PullRequestLink>
@@ -141,9 +105,8 @@ function TwoLines(props: { title: string; children: ReactNode }) {
   )
 }
 
-function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string | undefined }) {
-  const { lead } = props
-  const { requests, issues, asks } = useAtomValue(leadRequestsAtom(lead.id))
+function NeedsYou({ lead }: LeadWork) {
+  const { requests, asked, asks } = useAtomValue(leadRequestsAtom(lead.id))
   const [selectedKey, select] = useAtom(selectedRequestAtom(lead.id))
   const setMinimised = useAtomSet(minimisedAtom(lead.id))
   const openerOf = useOpenDecision()
@@ -153,19 +116,19 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
   const openDock = () => setMinimised(false)
 
   const rows = [
-    ...requests.map(({ key, thread, part }) => ({
+    ...requests.map(({ key, thread, started, part }) => ({
       key,
       look: { ...waitingLook, label: requestNames[part._tag] },
       title: thread.name,
-      about: props.titleOf(thread.issue),
+      about: thread.id === started.id ? null : started.name,
       show: openDock,
     })),
-    ...issues.map(({ key, issue }) => ({
+    ...asked.map(({ key, item }) => ({
       key,
-      look: issueLook(issue.reason),
-      title: issue.title,
-      about: `Issue ${issue.number}`,
-      show: openerOf(issue) ?? openDock,
+      look: leadThreadLook(item.reason),
+      title: item.name,
+      about: null,
+      show: openerOf(item) ?? openDock,
     })),
   ]
 
@@ -185,7 +148,7 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
             <StandingIcon look={look} className="mt-0.5" />
             <TwoLines title={title}>
               <span className={cn("status-label font-medium", look.tone)}>{look.label}</span>
-              {about !== undefined && ` · ${about}`}
+              {about !== null && ` · ${about}`}
             </TwoLines>
           </Button>
         </li>
@@ -194,92 +157,101 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
   )
 }
 
-function Home(
-  props: LeadWork & {
-    openPullRequests: ReadonlyArray<LeadPullRequest>
-    working: ReadonlyArray<Thread>
-  },
-) {
-  const { lead, issues, started, openPullRequests, working } = props
-  const { asks } = useAtomValue(leadRequestsAtom(lead.id))
-  const titleOf = (number: number | null) => issues.find((issue) => issue.number === number)?.title
-
-  const quiet = asks.length === 0 && openPullRequests.length === 0 && working.length === 0
+function RowLine(props: {
+  grouped: GroupedThread
+  about: string | null
+  nameOf: (ref: PullRequestRef) => string
+  now: Date
+}) {
+  const { grouped, about, nameOf, now } = props
+  const { one, thread, group, pullRequests } = grouped
 
   return (
     <>
-      <NeedsYou {...props} titleOf={titleOf} />
-      {openPullRequests.length > 0 && (
-        <Group label="Pull requests" count={openPullRequests.length}>
-          <PullRequestItems leadId={lead.id} pullRequests={openPullRequests} />
-        </Group>
-      )}
-      {working.length > 0 && (
-        <Group label="Working" count={working.length}>
-          {working.map((thread) => (
-            <li key={thread.id}>
-              <Link
-                to="/threads/$threadId"
-                params={{ threadId: thread.id }}
-                className={cn(leadRow, "items-start")}
-              >
-                <StandingIcon look={workingLook} className="mt-0.5" />
-                <TwoLines title={thread.name}>{titleOf(thread.issue)}</TwoLines>
-              </Link>
-            </li>
-          ))}
-        </Group>
-      )}
-      {quiet && (
-        <Empty>
-          {issues.length === 0 && started.length === 0
-            ? `No Issues yet. Message ${lead.name} with what you want done.`
-            : "Nothing needs you and nothing is running."}
-        </Empty>
-      )}
-      <SettleRow lead={lead} />
-    </>
-  )
-}
-
-function IssueRow(
-  props: LeadWork & { grouped: GroupedIssue; nameOf: (ref: PullRequestRef) => string },
-) {
-  const { started, now, show, grouped, nameOf } = props
-  const { issue, group, ask, awaited } = grouped
-
-  const pullRequests = useAtomValue(leadPullRequestsAtom)(
-    [issue],
-    started.filter((thread) => thread.issue === issue.number),
-  )
-
-  return (
-    <Button
-      variant="bare"
-      className={cn(leadRow, "items-start")}
-      onClick={() => show({ page: "issues", issue: issue.number })}
-    >
-      <StandingIcon look={issueLooks[group]} className="mt-0.5" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className={cn("font-medium", group === "Done" && "text-muted-foreground")}>
-          {issue.title}
+        <span
+          className={cn("font-medium break-words", group === "Settled" && "text-muted-foreground")}
+        >
+          {thread?.name ?? one.name}
         </span>
         <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
-          <span>Issue {issue.number}</span>
-          {ask !== null && <span className="status-label font-medium text-modified">{ask}</span>}
-          {awaited !== undefined && <span>Waiting for Issue {awaited.number}</span>}
+          {about !== null && <span className="break-words">{about}</span>}
           {pullRequests.map(({ ref, status }) => (
             <span key={referenceKey(ref)} className="flex items-center gap-1">
-              <PullRequestIcon status={status} className="size-3 shrink-0" />
-              {nameOf(ref)}
+              <StatusIcon status={status} className="size-3 shrink-0" />
+              {nameOf(ref)} {status.label}
             </span>
           ))}
         </span>
       </span>
       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-        {ago(DateTime.toDateUtc(issue.changedAt), now)}
+        {ago(DateTime.toDateUtc(one.changedAt), now)}
       </span>
-    </Button>
+    </>
+  )
+}
+
+interface ThreadRowProps {
+  readonly grouped: GroupedThread
+  readonly nameOf: (ref: PullRequestRef) => string
+  readonly now: Date
+}
+
+function StartedRow(props: ThreadRowProps) {
+  const { one, pullRequests } = props.grouped
+  const lookOf = useAtomValue(standingLooksAtom)
+  const busy = useAtomValue(busyThreadsAtom, (ids) => ids.has(one.id))
+  const look = busy ? workingLook : lookOf(one.id)
+
+  return (
+    <Link
+      to="/threads/$threadId"
+      params={{ threadId: one.id }}
+      className={cn(leadRow, "items-start")}
+    >
+      <StandingIcon look={look} className="mt-0.5" />
+      <RowLine {...props} about={pullRequests.length === 0 ? look.label : null} />
+    </Link>
+  )
+}
+
+function NotStartedRow(props: ThreadRowProps & { task: string; place: LeadPlace }) {
+  const { grouped, task, place } = props
+  const { one, asks, awaited } = grouped
+  const [open, setOpen] = useState(false)
+  const [followed, setFollowed] = useState<LeadPlace | null>(null)
+  const row = useRef<HTMLDivElement>(null)
+  const waitsFor = asks ? "your answer" : awaited?.name
+  const linked = place.page === "threads" && place.notStarted === one.id
+
+  if (linked && followed !== place) {
+    setFollowed(place)
+    setOpen(true)
+  }
+
+  useEffect(() => {
+    if (place.page === "threads" && place.notStarted === one.id)
+      row.current?.scrollIntoView({ block: "nearest" })
+  }, [place, one.id])
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} ref={row} className="scroll-mt-3">
+      <CollapsibleTrigger className={cn(leadRow, "group items-start")}>
+        <ChevronRight
+          aria-hidden
+          className="mt-0.5 size-3.5 shrink-0 text-muted-foreground group-aria-expanded:rotate-90"
+        />
+        <RowLine
+          {...props}
+          about={waitsFor === undefined ? "For later" : `Waits for ${waitsFor}`}
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="pr-2 pb-2 pl-7.5 text-sm text-muted-foreground">
+          <ThreadMarkdown text={task} leadText />
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -287,30 +259,46 @@ function Empty(props: { children: ReactNode }) {
   return <p className="px-2 text-sm text-muted-foreground">{props.children}</p>
 }
 
-function IssuesPage(props: LeadWork) {
-  const grouped = useAtomValue(groupedIssuesAtom(props.lead.id))
-  const nameOf = usePullRequestLabel(props.lead.id)
+function ThreadsPage(props: LeadWork) {
+  const { lead, now, place } = props
+  const grouped = useAtomValue(groupedThreadsAtom(lead.id))
+  const { asks } = useAtomValue(leadRequestsAtom(lead.id))
+  const nameOf = usePullRequestLabel(lead.id)
 
-  if (grouped.length === 0)
-    return (
-      <Empty>No Issues yet. {props.lead.name} files one for each piece of work it takes on.</Empty>
-    )
+  return (
+    <>
+      <NeedsYou {...props} />
+      {groupOrder.map((group) => {
+        const listed = grouped.filter((one) => one.group === group)
 
-  return issueGroups.map((group) => {
-    const listed = grouped.filter((one) => one.group === group)
-
-    return (
-      listed.length > 0 && (
-        <Group key={group} label={group} count={listed.length}>
-          {listed.map((one) => (
-            <li key={one.issue.number}>
-              <IssueRow {...props} grouped={one} nameOf={nameOf} />
-            </li>
-          ))}
-        </Group>
-      )
-    )
-  })
+        return (
+          listed.length > 0 && (
+            <Group key={group} label={group} count={listed.length}>
+              {listed.map((row) => (
+                <li key={row.one.id}>
+                  {row.one.unstarted === null ? (
+                    <StartedRow grouped={row} nameOf={nameOf} now={now} />
+                  ) : (
+                    <NotStartedRow
+                      grouped={row}
+                      task={row.one.unstarted.task}
+                      nameOf={nameOf}
+                      now={now}
+                      place={place}
+                    />
+                  )}
+                </li>
+              ))}
+            </Group>
+          )
+        )
+      })}
+      {grouped.length === 0 && asks.length === 0 && (
+        <Empty>No Threads yet. Message {lead.name} with what you want done.</Empty>
+      )}
+      <SettleRow lead={lead} />
+    </>
+  )
 }
 
 function PullRequestsPage({ lead }: LeadWork) {
@@ -325,105 +313,16 @@ function PullRequestsPage({ lead }: LeadWork) {
   )
 }
 
-function ThreadsPage({ started }: LeadWork) {
-  return started.length === 0 ? (
-    <Empty>No Threads yet.</Empty>
-  ) : (
-    <ThreadLines label="Threads" threads={started} />
-  )
-}
-
 const leadPages: Record<
   LeadPage,
   { readonly label: string; readonly Content: (props: LeadWork) => ReactNode }
 > = {
-  issues: { label: "Issues", Content: IssuesPage },
-  pullRequests: { label: "Pull requests", Content: PullRequestsPage },
   threads: { label: "Threads", Content: ThreadsPage },
+  pullRequests: { label: "Pull requests", Content: PullRequestsPage },
   notes: { label: "Notes", Content: LeadNotes },
 }
 
-const pageOrder: ReadonlyArray<LeadPage> = ["issues", "pullRequests", "threads", "notes"]
-
-function Part(props: { label: string; children: ReactNode }) {
-  return (
-    <section aria-label={props.label} className="flex flex-col gap-1">
-      <h4 className="px-2 text-xs font-medium text-muted-foreground">{props.label}</h4>
-      {props.children}
-    </section>
-  )
-}
-
-function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlace }) {
-  const { lead, started, now, place, show } = props
-  const { issue, group, ask, awaited } = props.grouped
-  const look = issueLooks[group]
-  const threads = started.filter((thread) => thread.issue === issue.number)
-  const pullRequests = useAtomValue(leadPullRequestsAtom)([issue], threads)
-  const top = useRef<HTMLDivElement>(null)
-  const standingOf = useAtomValue(standingsAtom)
-
-  useEffect(() => {
-    if (place.page === "issues") top.current?.scrollIntoView({ block: "nearest" })
-  }, [place])
-
-  return (
-    <article aria-label={issueName(issue)} className="flex flex-col gap-5">
-      <div ref={top} className="flex scroll-mt-3 flex-col gap-2 px-2">
-        <Button
-          variant="bare"
-          className="self-start rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => show({ page: "issues" })}
-        >
-          All Issues
-        </Button>
-        <h3 className="text-base font-medium text-balance break-words">{issue.title}</h3>
-        <p className="flex items-start gap-1.5 text-xs text-muted-foreground tabular-nums">
-          <StandingIcon look={look} />
-          <span>
-            <span className={cn("status-label font-medium", look.tone)}>
-              {ask === null ? group : `${group} · ${ask}`}
-            </span>
-            {` · Issue ${issue.number} · ${ago(DateTime.toDateUtc(issue.changedAt), now)}`}
-            {awaited !== undefined && (
-              <>
-                {" · Waiting for "}
-                <Button
-                  variant="bare"
-                  className="text-left underline-offset-2 hover:text-foreground hover:underline"
-                  onClick={() => show({ page: "issues", issue: awaited.number })}
-                >
-                  Issue {awaited.number}
-                </Button>
-              </>
-            )}
-          </span>
-        </p>
-      </div>
-      <IssueSteps
-        threads={threads}
-        working={threads.some(({ id }) => isBusy(standingOf(id)))}
-        asked={
-          <div className="text-muted-foreground">
-            <ThreadMarkdown text={issue.description} leadText />
-          </div>
-        }
-      />
-      {pullRequests.length > 0 && (
-        <Part label="Pull requests">
-          <ul aria-label={`Pull requests of Issue ${issue.number}`} className="flex flex-col">
-            <PullRequestItems leadId={lead.id} pullRequests={pullRequests} />
-          </ul>
-        </Part>
-      )}
-      {threads.length > 0 && (
-        <Part label="Threads">
-          <ThreadLines label={`Threads of Issue ${issue.number}`} threads={threads} />
-        </Part>
-      )}
-    </article>
-  )
-}
+const pageOrder: ReadonlyArray<LeadPage> = ["threads", "pullRequests", "notes"]
 
 const pageTab =
   "flex h-full shrink-0 cursor-pointer items-center gap-1 rounded-sm @max-[25rem]:gap-0.75 px-(--tab-inset) text-xs whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:text-foreground"
@@ -448,16 +347,6 @@ function PageTabs(props: {
       aria-label="Lead pages"
       className="relative no-scrollbar flex h-9 shrink-0 gap-0.5 overflow-x-auto border-b px-2 [--tab-inset:--spacing(2)] @max-[25rem]:gap-0 @max-[25rem]:pr-0 @max-[25rem]:pl-1 @max-[25rem]:[--tab-inset:--spacing(1)]"
     >
-      <TooltipHint content="Home" side="bottom">
-        <TabsTab
-          value="home"
-          aria-label="Home"
-          className={pageTab}
-          onClick={pressOpens({ page: "home" })}
-        >
-          <House aria-hidden className="size-3.5" />
-        </TabsTab>
-      </TooltipHint>
       {pageOrder.map((page) => (
         <TabsTab
           key={page}
@@ -488,7 +377,7 @@ function PageTabs(props: {
   )
 }
 
-function SettleRow(props: { lead: LeadThread }) {
+function SettleRow(props: { lead: ThreadWithLead }) {
   const { lead } = props
   const registry = useContext(RegistryContext)
   const settled = useAtomValue(settledThreadsAtom, (ids) => ids.has(lead.id))
@@ -508,62 +397,34 @@ function SettleRow(props: { lead: LeadThread }) {
   )
 }
 
-export function LeadPane(props: { lead: LeadThread }) {
-  const { lead } = props
-  const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
+export function LeadPane({ lead }: { lead: ThreadWithLead }) {
   const [place, setPlace] = useAtom(leadPlaceAtom(lead.id))
-  const issues = useAtomValue(leadIssuesAtom(lead.id))
-  const grouped = useAtomValue(groupedIssuesAtom(lead.id))
+  const grouped = useAtomValue(groupedThreadsAtom(lead.id))
+  const { asks } = useAtomValue(leadRequestsAtom(lead.id))
   const notes = useLeadNotes(lead.id)
-  const standingOf = useAtomValue(standingsAtom)
-  const started = listed.filter(({ startedBy }) => startedBy === lead.id)
-  const working = started.filter(({ id }) => isBusy(standingOf(id)))
   const openPullRequests = useAtomValue(pullRequestsOfLeadAtom(lead.id)).filter(isOpen)
   const now = useMinuteClock()
-  const body = useRef<HTMLDivElement>(null)
-
-  const show = (next: LeadPlace) => {
-    setPlace(next)
-    body.current?.focus()
-  }
-
-  const work: LeadWork = { lead, issues, started, notes, now, show }
-
-  const shown =
-    place.page === "issues" ? grouped.find(({ issue }) => issue.number === place.issue) : undefined
-
-  const content = () => {
-    if (place.page === "home")
-      return <Home {...work} openPullRequests={openPullRequests} working={working} />
-
-    if (shown !== undefined) return <IssueContent {...work} grouped={shown} place={place} />
-
-    const { Content } = leadPages[place.page]
-
-    return <Content {...work} />
-  }
+  const { Content } = leadPages[place.page]
 
   return (
     <Tabs value={place.page} className="@container min-h-0 flex-1 gap-0">
       <PageTabs
         place={place}
         counts={{
-          issues: issues.filter(({ standing }) => !Predicate.isTagged(standing, "Done")).length,
+          threads:
+            asks.length + grouped.filter((row) => row.group !== "Settled" && !row.asks).length,
           pullRequests: openPullRequests.length,
-          threads: working.length,
           notes: notes.length,
         }}
         onOpen={setPlace}
       />
-      <div ref={body} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-        <TabsContent
-          key={shown?.issue.number ?? place.page}
-          value={place.page}
-          className="flex min-h-0 flex-col gap-4 overflow-y-auto p-3 @max-[22rem]:px-2"
-        >
-          {content()}
-        </TabsContent>
-      </div>
+      <TabsContent
+        key={place.page}
+        value={place.page}
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 @max-[22rem]:px-2"
+      >
+        <Content lead={lead} notes={notes} now={now} place={place} />
+      </TabsContent>
     </Tabs>
   )
 }

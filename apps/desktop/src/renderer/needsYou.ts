@@ -1,6 +1,6 @@
 import {
   NeedsYouGlobalChat,
-  NeedsYouIssue,
+  NeedsYouLeadThread,
   type NeedsYouItem,
   type NeedsYouItems,
   NeedsYouThread,
@@ -20,7 +20,7 @@ export const needsYouItemsAtom = Atom.make((get): NeedsYouItems =>
 )
 
 export const threadsNeedYouAtom = Atom.make((get) =>
-  get(needsYouItemsAtom).some(Schema.is(Schema.Union([NeedsYouThread, NeedsYouIssue]))),
+  get(needsYouItemsAtom).some(Schema.is(Schema.Union([NeedsYouThread, NeedsYouLeadThread]))),
 )
 
 export const globalChatWaitingAtom = Atom.make((get) =>
@@ -31,14 +31,13 @@ export const markTurnSeenAtom = backendRuntime.fn((seen: TurnSeen) =>
   Backend.use((backend) => backend.MarkTurnSeen(seen)),
 )
 
-export const issueAskKey = ({ lead, number, reason }: NeedsYouIssue) =>
-  JSON.stringify([lead.id, number, reason])
+export const leadThreadAskKey = ({ id, reason }: NeedsYouLeadThread) => JSON.stringify([id, reason])
 
 const draftKeysOf = (item: NeedsYouItem) =>
   Match.valueTags(item, {
     Thread: ({ thread, requests }) =>
       requests.map(({ requestId }) => draftKey(thread.id, requestId)),
-    Issue: () => [],
+    LeadThread: () => [],
     GlobalChat: () => [],
   })
 

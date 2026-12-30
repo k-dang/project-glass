@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { IssueNeedsYou, IssueTitle } from "./issue"
+import { LeadThreadNeedsYou } from "./leadThread"
 import { PermissionRequestPart, QuestionPart, Thread } from "./thread"
 
 export const TurnSeen = Schema.Struct({
@@ -17,29 +17,30 @@ export const NeedsYouThread = Schema.TaggedStruct("Thread", {
 
 export type NeedsYouThread = typeof NeedsYouThread.Type
 
-export const IssueLead = Schema.Struct({ id: Schema.String, name: Schema.String })
+export const LeadOf = Schema.Struct({ id: Schema.String, name: Schema.String })
 
-export type IssueLead = typeof IssueLead.Type
+export type LeadOf = typeof LeadOf.Type
 
-export const IssueStalled = Schema.TaggedStruct("Stalled", {})
+export const LeadThreadStalled = Schema.TaggedStruct("Stalled", {})
 
-export const IssueReason = Schema.Union([IssueNeedsYou, IssueStalled])
+export const LeadThreadReason = Schema.Union([LeadThreadNeedsYou, LeadThreadStalled])
 
-export type IssueReason = typeof IssueReason.Type
+export type LeadThreadReason = typeof LeadThreadReason.Type
 
-export const NeedsYouIssue = Schema.TaggedStruct("Issue", {
-  lead: IssueLead,
-  number: Schema.Int,
-  title: IssueTitle,
-  reason: IssueReason,
+export const NeedsYouLeadThread = Schema.TaggedStruct("LeadThread", {
+  lead: LeadOf,
+  id: Schema.String,
+  name: Schema.String,
+  started: Schema.Boolean,
+  reason: LeadThreadReason,
   since: Schema.DateTimeUtcFromString,
 })
 
-export type NeedsYouIssue = typeof NeedsYouIssue.Type
+export type NeedsYouLeadThread = typeof NeedsYouLeadThread.Type
 
 export const NeedsYouGlobalChat = Schema.TaggedStruct("GlobalChat", {})
 
-export const NeedsYouItem = Schema.Union([NeedsYouThread, NeedsYouIssue, NeedsYouGlobalChat])
+export const NeedsYouItem = Schema.Union([NeedsYouThread, NeedsYouLeadThread, NeedsYouGlobalChat])
 
 export type NeedsYouItem = typeof NeedsYouItem.Type
 

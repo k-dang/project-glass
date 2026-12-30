@@ -17,7 +17,7 @@ import type { Stored } from "./storedOr"
 import type { SingleWriteLock } from "./writeLock"
 import type { PlacedThread, ThreadHosting } from "./Placement"
 import { stopOnHost } from "./reviewHosting"
-import { Issues } from "./Issues"
+import { LeadThreads } from "./LeadThreads"
 import { Transcripts } from "./Transcripts"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes } from "./FeedbackNotes"
@@ -85,7 +85,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
   readonly stored: Stored<ThreadError>
 }) {
   const { sql, lock, rows, find, hostingOf, stored } = services
-  const issues = yield* Issues
+  const leadThreads = yield* LeadThreads
   const transcripts = yield* Transcripts
   const leadNotes = yield* LeadNotes
   const scope = yield* Scope.Scope
@@ -121,7 +121,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
 
     if (!stopped) yield* stopOnHost(hosting, row)
     yield* hosting.remove(row)
-    yield* issues.removeOf(threadId, (deleteIssues) =>
+    yield* leadThreads.removeOf(threadId, (deleteLeadThreads) =>
       transcripts.remove(threadId, [
         sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId}`,
         sql`DELETE FROM feedback_note WHERE owner = ${threadNotes(threadId)}`,
@@ -130,7 +130,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
         sql`DELETE FROM subscription
             WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})`,
         sql`DELETE FROM thread_to_do WHERE thread_id = ${threadId}`,
-        deleteIssues,
+        deleteLeadThreads,
         sql`DELETE FROM lead_note WHERE lead_id = ${threadId}`,
         sql`DELETE FROM lead WHERE thread_id = ${threadId}`,
         sql`DELETE FROM thread_report WHERE thread_id = ${threadId}`,

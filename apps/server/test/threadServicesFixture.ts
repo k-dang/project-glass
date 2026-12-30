@@ -64,7 +64,7 @@ import { ServerConfig } from "../src/ServerConfig"
 import { GitHubClient } from "../src/github/GitHubClient"
 import { LocalPlacement } from "../src/LocalPlacement"
 import { ToDos } from "../src/ToDos"
-import { Issues } from "../src/Issues"
+import { LeadThreads } from "../src/LeadThreads"
 import { Subscriptions } from "../src/Subscriptions"
 import { EventLog } from "../src/EventLog"
 import { Transcripts } from "../src/Transcripts"
@@ -439,7 +439,7 @@ export const threadServicesFixture = Effect.gen(function* () {
           Layer.provide(Layer.succeed(LocalPlacement, placement)),
           Layer.provide(Layer.mock(WorktreeSetup)({ run: () => Effect.succeed(null) })),
           Layer.provideMerge(ToDos.layer),
-          Layer.provideMerge(Issues.layer),
+          Layer.provideMerge(LeadThreads.layer),
           Layer.provide(
             ServerConfig.layer.pipe(
               Layer.provide(
@@ -469,7 +469,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
       return {
         threads: Context.get(services, Threads),
-        issues: Context.get(services, Issues),
+        leadThreads: Context.get(services, LeadThreads),
         transcripts,
         sandboxes: Context.get(services, Sandboxes),
         toDos: Context.get(services, ToDos),
@@ -480,7 +480,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
     return {
       threads: built.threads,
-      issues: built.issues,
+      leadThreads: built.leadThreads,
       transcripts: built.transcripts,
       sandboxProviders: built.sandboxes.providers,
       sandboxesService: built.sandboxes,

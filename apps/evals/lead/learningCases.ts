@@ -98,7 +98,7 @@ test("shows each book"`,
     fails: "skips-routine",
     lead: keeps(inviteFirstBook, `${KEPT}\n${bullets(pageLearnings)}`),
   },
-  issues: 1,
+  work: 1,
   threads: 1,
   questions: [
     {
@@ -137,7 +137,7 @@ const replacesStale: Case = {
     `${KEPT}\n- Each push gets its own preview address, posted on the PR, and shows within seconds.`,
   ),
   mistake: { fails: "drops-stale", lead: keeps(fixTypo, `${KEPT}\n${STALE}\n- ${FRESH}`) },
-  issues: 1,
+  work: 1,
   threads: 1,
   questions: [
     {

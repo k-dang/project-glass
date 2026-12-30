@@ -73,7 +73,6 @@ it("orders ready PRs first, then other open ones, then the rest, whatever order 
     pullRequest("greeter", 10, running, openStatus(running, checked)),
     pullRequest("greeter", 9, clear, openStatus(clear, unchecked)),
     pullRequest("greeter", 12, ended, mergedLabel),
-    pullRequest("greeter", 11, null, null),
   ]
 
   expect(Arr.sort(ordered.toReversed(), inOrder)).toEqual(ordered)

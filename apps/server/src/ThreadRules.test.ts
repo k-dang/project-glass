@@ -328,11 +328,11 @@ it.live("reads To-do and quote links in an agent's message as plain text, howeve
     const started = yield* f.started
     yield* end(started)
 
-    const byThread = yield* f.threads.createFrom({ threadId: sender.id }, task, null)
+    const byThread = yield* f.threads.createFrom({ threadId: sender.id }, task)
     const first = yield* f.started
     yield* end(first)
 
-    yield* f.threads.createFrom({ name: "Outside", outside: true }, task, null)
+    yield* f.threads.createFrom({ name: "Outside", outside: true }, task)
     const outside = yield* f.started
     yield* end(outside)
 
@@ -368,8 +368,8 @@ it.live(
       const starter = yield* f.create()
       const alone = yield* f.create()
       const task = newThread("Check the tests")
-      const first = yield* f.threads.createFrom({ threadId: starter.id }, task, null)
-      const second = yield* f.threads.createFrom({ threadId: starter.id }, task, null)
+      const first = yield* f.threads.createFrom({ threadId: starter.id }, task)
+      const second = yield* f.threads.createFrom({ threadId: starter.id }, task)
 
       assert.isNotNull(first.group)
       assert.deepStrictEqual(second.group, first.group)
@@ -421,7 +421,7 @@ it.live("names a group after the first name its starter is given, and no later o
     const f = yield* threadServicesFixture
     yield* f.suggestName(Effect.never)
     const starter = yield* f.create()
-    yield* f.threads.createFrom({ threadId: starter.id }, newThread("Check the tests"), null)
+    yield* f.threads.createFrom({ threadId: starter.id }, newThread("Check the tests"))
 
     yield* f.threads.rename(starter.id, "Greeting")
     yield* f.threads.rename(starter.id, "Greeting, again")

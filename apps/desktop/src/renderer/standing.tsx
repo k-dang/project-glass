@@ -1,6 +1,6 @@
 import {
   decisionSummary,
-  type IssueReason,
+  type LeadThreadReason,
   type RequestPart,
   StandingIdle,
   type ThreadPullRequest,
@@ -59,7 +59,7 @@ export const requestNames: Record<RequestPart["_tag"], string> = {
   Question: "Question",
 }
 
-export const issueLook = (reason: IssueReason): StatusLabel =>
+export const leadThreadLook = (reason: LeadThreadReason): StatusLabel =>
   Match.valueTags(reason, {
     NeedsYou: ({ decision }) => ({ ...waitingLook, label: decisionSummary(decision) }),
     Stalled: () => stalledLook,

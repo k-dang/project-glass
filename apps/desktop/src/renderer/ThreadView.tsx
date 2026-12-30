@@ -30,8 +30,8 @@ import { highlightCount, HighlightsPane, useHighlights } from "./HighlightsPane"
 import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
 import { LeadPane } from "./LeadPane"
-import { isLead, LeadTitle, StartedByLink, useOpenIssue } from "./Leads"
-import { IssueLinks } from "./glassLinks"
+import { isLead, LeadTitle, StartedByLink, useOpenNotStarted } from "./Leads"
+import { NotStartedLinks } from "./glassLinks"
 import { currentPullRequest, PullRequestPanes, useThreadPullRequests } from "./ThreadPullRequest"
 import { leadPaneWidthAtom, SidePanelLayout, SidePanelMain, threadPaneWidthAtom } from "./SidePanel"
 import {
@@ -224,7 +224,7 @@ const OpenThread = memo(function OpenThread(props: {
   const highlighted = highlightCount(highlights)
 
   const openLead = () => show({ kind: "lead" })
-  const openIssue = useOpenIssue(thread.id, openLead)
+  const openNotStarted = useOpenNotStarted(thread.id, openLead)
 
   const toggleSidePanel = () => {
     if (reopensChanges) registry.refresh(changes)
@@ -497,9 +497,7 @@ const OpenThread = memo(function OpenThread(props: {
                 <h1 className="truncate font-medium">
                   <ThreadName name={thread.name} />
                 </h1>
-                {startedBy !== undefined && (
-                  <StartedByLink starter={startedBy} issue={thread.issue} />
-                )}
+                {startedBy !== undefined && <StartedByLink starter={startedBy} />}
               </>
             )
           }
@@ -525,7 +523,7 @@ const OpenThread = memo(function OpenThread(props: {
           <TranscriptProblem />
           <FileLinks value={fileLinks}>
             <BrowserLinks value={browserLinks}>
-              <IssueLinks value={isLead(thread) ? openIssue : null}>
+              <NotStartedLinks value={openNotStarted}>
                 <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
                   <SidePanelMain>
                     <ChatBesideDetails>
@@ -556,7 +554,7 @@ const OpenThread = memo(function OpenThread(props: {
                     />
                   )}
                 </SidePanelLayout>
-              </IssueLinks>
+              </NotStartedLinks>
             </BrowserLinks>
           </FileLinks>
         </ThreadFrame>

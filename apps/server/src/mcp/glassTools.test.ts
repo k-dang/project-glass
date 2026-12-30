@@ -188,7 +188,7 @@ describe("Glass tools over MCP", () => {
 
         const input = ["request_input", "get_input_result"]
 
-        const issueTools = ["file_issue", "change_issue", "say_where_issue_stands"]
+        const leadTools = ["save_thread", "say_where_thread_stands"]
 
         const outsideAgent = yield* outsideAgents.issue("Claude Code")
         const toThreads = yield* offered(globalChat, RELAY_CLIENT_NAME)
@@ -212,7 +212,7 @@ describe("Glass tools over MCP", () => {
         assert.include(toGlobalChat, "show_visualization")
         assert.include(toThreads, "show_visualization")
         assert.include(toGlobalChat, "list_started_work")
-        assert.notIncludeMembers(toGlobalChat, issueTools)
+        assert.notIncludeMembers(toGlobalChat, leadTools)
         assert.include(toThreads, "list_threads")
         assert.include(toThreads, "list_started_work")
         assert.deepStrictEqual(
@@ -228,13 +228,7 @@ describe("Glass tools over MCP", () => {
 
       assert.sameMembers(
         (yield* glassToolRelay.tools).flatMap(({ name, leadsOnly }) => (leadsOnly ? [name] : [])),
-        [
-          "file_issue",
-          "change_issue",
-          "say_where_issue_stands",
-          "answer_thread_question",
-          "stop_thread",
-        ],
+        ["save_thread", "say_where_thread_stands", "answer_thread_question", "stop_thread"],
       )
     }),
   )

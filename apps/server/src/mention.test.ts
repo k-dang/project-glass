@@ -94,5 +94,5 @@ it("leaves no link in an agent's text, even one hidden in a quote or a file's pa
 
   assert.deepStrictEqual(mentionsIn(text), [])
   assert.include(text, 'To-do 7 ("Private")')
-  assert.equal(withoutMentions("[Issue 3](glass://issue/3)"), "[Issue 3](glass://issue/3)")
+  assert.equal(withoutMentions("[Greet](glass://thread/greet)"), "[Greet](glass://thread/greet)")
 })

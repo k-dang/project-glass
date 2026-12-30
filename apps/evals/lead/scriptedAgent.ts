@@ -58,6 +58,10 @@ export const Reported = Schema.Struct({ problem: Schema.String })
 
 export const Steered = Schema.Struct({ thread: Schema.String, message: Schema.String })
 
+const decodeMade = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ thread: Schema.Struct({ id: Schema.String }) })),
+)
+
 const decodeSteps = Schema.decodeUnknownSync(Schema.Array(Step))
 
 export const isLead = (instructions: string) => instructions.includes(leadInstructions)
@@ -81,6 +85,7 @@ const open = (
     const scope = yield* Scope.Scope
     let running: { readonly id: string; readonly fiber: Fiber.Fiber<void> } | null = null
     let parts = 0
+    const madeIds: Array<string> = []
 
     let asked: {
       readonly part: typeof QuestionPart.Type
@@ -141,8 +146,21 @@ const open = (
               RELAY_CLIENT_NAME,
             )
 
-            const result = yield* mcp.call(step.call, step.args)
+            const args: Schema.JsonObject = JSON.parse(
+              JSON.stringify(step.args).replaceAll(
+                /"made:(\d+)"/g,
+                (_, nth: string) => `"${madeIds[Number(nth) - 1]}"`,
+              ),
+            )
+
+            const result = yield* mcp.call(step.call, args)
             const output = toolText(result)
+
+            if (!result.isError && (step.call === "create_thread" || step.call === "save_thread")) {
+              const { id } = decodeMade(output).thread
+
+              if (!madeIds.includes(id)) madeIds.push(id)
+            }
 
             if (result.isError)
               yield* post(`${runner}/problem`, { problem: `${step.call}: ${output}` })
@@ -152,7 +170,7 @@ const open = (
                 toolCallId: randomUUID(),
                 name: step.call,
                 inputSummary: "",
-                input: JSON.stringify(step.args),
+                input: JSON.stringify(args),
                 output,
                 status: result.isError ? "failed" : "done",
                 parentToolCallId: null,

@@ -111,7 +111,7 @@ import { useActions } from "./actions"
 import { useShortcuts } from "./useShortcuts"
 import { ShellPanelSlot, ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
-import type { LeadThread } from "./Leads"
+import type { ThreadWithLead } from "./Leads"
 import { readyLook, readyPullRequestCountAtom } from "./leadPullRequests"
 import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
@@ -473,7 +473,7 @@ function ThreadRows(props: {
   section: ThreadSection
   rows: ReadonlyArray<SidebarRow>
   selection?: SettledSelection
-  leads: ReadonlyMap<string, LeadThread>
+  leads: ReadonlyMap<string, ThreadWithLead>
 }) {
   const { section } = props
   const openGroups = useOpenGroups(section === "settled", props.rows)
@@ -549,7 +549,7 @@ const threadsIn = (rows: ReadonlyArray<SidebarRow>) =>
 
 function SettledRows(props: {
   rows: ReadonlyArray<SidebarRow>
-  leads: ReadonlyMap<string, LeadThread>
+  leads: ReadonlyMap<string, ThreadWithLead>
 }) {
   const openId = useParams({ strict: false }).threadId
   const [shown, setShown] = useState(settledPage)
@@ -666,9 +666,9 @@ function FoldedSection(props: {
 }
 
 function SettledSection(props: {
-  settledLeads: ReadonlyArray<LeadThread>
+  settledLeads: ReadonlyArray<ThreadWithLead>
   rows: ReadonlyArray<SidebarRow>
-  leads: ReadonlyMap<string, LeadThread>
+  leads: ReadonlyMap<string, ThreadWithLead>
 }) {
   const [removal, setRemoval] = useAtom(settledRemovalAtom)
   const removing = removal === "removing"
@@ -717,7 +717,7 @@ function SettledSection(props: {
   )
 }
 
-function SettledLeadRow(props: { lead: LeadThread }) {
+function SettledLeadRow(props: { lead: ThreadWithLead }) {
   const { lead } = props
   const arrival = useArrival<HTMLLIElement>(true, lead.id)
   const renaming = useIsRenaming(lead.id)
@@ -791,7 +791,7 @@ function RowStanding(props: {
 }
 
 function LeadRows(props: {
-  leads: ReadonlyArray<LeadThread>
+  leads: ReadonlyArray<ThreadWithLead>
   startedByLead: ReadonlyMap<string, ReadonlyArray<Thread>>
 }) {
   const { leads, startedByLead } = props
@@ -820,7 +820,7 @@ function LeadRows(props: {
 
 function LeadRow(
   props: ThreadPosition & {
-    lead: LeadThread
+    lead: ThreadWithLead
     started: ReadonlyArray<Thread>
   },
 ) {
@@ -832,7 +832,12 @@ function LeadRow(
   const renaming = useIsRenaming(lead.id)
   const summaryId = useId()
   const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
-  const stalled = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.stalled.length)
+
+  const stalled = useAtomValue(
+    leadRequestsAtom(lead.id),
+    (requests) => requests.asks.length - requests.waiting,
+  )
+
   const waiting = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.waiting)
   const ready = useAtomValue(readyPullRequestCountAtom(lead.id))
   const needing = waiting + Number(marker === waitingLook)
@@ -1017,7 +1022,7 @@ const ThreadRow = memo(function ThreadRow(
     section: ThreadSection
     thread: Thread
     selection: SettledSelection | undefined
-    startedBy: LeadThread | undefined
+    startedBy: ThreadWithLead | undefined
   },
 ) {
   const { thread, startedBy, selection } = props

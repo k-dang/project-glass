@@ -1,9 +1,9 @@
-import { Issue, referenceKey, type TurnEnd } from "@glass/contracts"
+import type { TurnEnd } from "@glass/contracts"
 import { Array as Arr, DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { EventLog } from "./EventLog"
 import { endedOnce } from "./GlassSource"
-import { Issues } from "./Issues"
+import { LeadThreads } from "./LeadThreads"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
@@ -12,57 +12,41 @@ import { endsWhenDue, isTelling } from "./updateDelivery"
 import { changed, pendingOf } from "./Updates"
 import { warn } from "./diagnosticLog"
 
-export const issueKey = ({ leadId, number }: Pick<Issue, "leadId" | "number">) =>
-  `${leadId}:${number}`
-
 export type Stalled = ReadonlyMap<string, DateTime.Utc>
 
-const InProgressIssue = Schema.Struct({
-  leadId: Schema.String,
-  number: Schema.Int,
-  changedAt: Schema.DateTimeUtcFromString,
-  pullRequests: Schema.fromJsonString(Issue.fields.pullRequests),
-})
-
-type InProgressIssue = typeof InProgressIssue.Type
-
-const IssueThread = Schema.Struct({
+const GoingThread = Schema.Struct({
   id: Schema.String,
   leadId: Schema.String,
-  number: Schema.Int,
+  changedAt: Schema.DateTimeUtcFromString,
 })
 
-const decodeIssues = Schema.decodeUnknownEffect(Schema.Array(InProgressIssue))
+type GoingThread = typeof GoingThread.Type
 
-const decodeIssueThreads = Schema.decodeUnknownEffect(Schema.Array(IssueThread))
+const decodeGoing = Schema.decodeUnknownEffect(Schema.Array(GoingThread))
 
 const sameStalled = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.DateTimeUtc))
 
 const threadOf = (state: SubscriptionState) =>
   Predicate.isTagged(state.subject, "Thread") ? [state.subject.threadId] : []
 
-const stalledSince = (
-  issue: InProgressIssue,
-  threadIds: ReadonlyArray<string>,
-  ends: ReadonlyMap<string, TurnEnd>,
-) =>
+const stalledSince = ({ id, leadId, changedAt }: GoingThread, ends: ReadonlyMap<string, TurnEnd>) =>
   Arr.reduce(
-    threadIds.flatMap((threadId) => {
+    [leadId, id].flatMap((threadId) => {
       const ended = ends.get(threadId)
 
       return ended === undefined ? [] : [ended.at]
     }),
-    issue.changedAt,
+    changedAt,
     (latest, at) => DateTime.max(latest, at),
   )
 
-export const stalledIssues = Effect.gen(function* () {
+export const stalledThreads = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const threads = yield* Threads
   const transcripts = yield* Transcripts
   const subscriptions = yield* Subscriptions
   const eventLog = yield* EventLog
-  const issues = yield* Issues
+  const leadThreads = yield* LeadThreads
   const threadPullRequests = yield* ThreadPullRequests
 
   const owesUpdate = Effect.fnUntraced(function* (
@@ -111,44 +95,34 @@ export const stalledIssues = Effect.gen(function* () {
       .watch()
       .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
-    const openPullRequests = new Set(
-      opened.flatMap(({ ref, state }) =>
-        Predicate.isTagged(state, "Open") ? [referenceKey(ref)] : [],
+    const withOpenPullRequest = new Set(
+      opened.flatMap(({ threadId, state }) =>
+        Predicate.isTagged(state, "Open") ? [threadId] : [],
       ),
     )
 
     return yield* sql.withTransaction(
       Effect.gen(function* () {
-        const inProgress = yield* sql`
-          SELECT i.lead_id AS leadId, i.number, i.changed_at AS changedAt,
-            i.pull_requests AS pullRequests
-          FROM issue i JOIN lead l ON l.thread_id = i.lead_id
-          WHERE json_extract(i.standing, '$._tag') = 'InProgress' AND NOT EXISTS (
-            SELECT 1 FROM issue awaited
-            WHERE awaited.lead_id = i.lead_id
-              AND awaited.number = json_extract(i.standing, '$.waitsFor')
-              AND json_extract(awaited.standing, '$._tag') <> 'Done'
-          )
-        `.pipe(Effect.flatMap(decodeIssues))
-
-        const issueThreads = yield* sql`
-          SELECT id, started_by AS leadId, issue AS number
-          FROM thread WHERE started_by IS NOT NULL AND issue IS NOT NULL AND removing = 0
-        `.pipe(Effect.flatMap(decodeIssueThreads))
+        const going = yield* sql`
+          SELECT t.id, t.lead_id AS leadId, t.changed_at AS changedAt
+          FROM lead_thread t JOIN lead l ON l.thread_id = t.lead_id
+          WHERE json_extract(t.standing, '$._tag') = 'Open'
+            AND (t.unstarted = 'null' OR json_extract(t.unstarted, '$.waitsFor') IS NOT NULL)
+            AND NOT EXISTS (
+              SELECT 1 FROM lead_thread awaited
+              WHERE awaited.id = json_extract(t.unstarted, '$.waitsFor')
+                AND json_extract(awaited.standing, '$._tag') <> 'Closed'
+            )
+        `.pipe(Effect.flatMap(decodeGoing))
 
         const running = new Set(
           (yield* transcripts.unfinishedTurns).map(({ threadId }) => threadId),
         )
 
-        const threadsOf = Arr.groupBy(issueThreads, issueKey)
-        const onIssue = (issue: InProgressIssue) => threadsOf[issueKey(issue)] ?? []
         const busy = (threadId: string) => running.has(threadId) || waiting.has(threadId)
 
-        const unworked = inProgress.filter(
-          (issue) =>
-            !busy(issue.leadId) &&
-            !issue.pullRequests.some((ref) => openPullRequests.has(referenceKey(ref))) &&
-            !onIssue(issue).some(({ id }) => busy(id)),
+        const unworked = going.filter(
+          ({ id, leadId }) => !busy(leadId) && !busy(id) && !withOpenPullRequest.has(id),
         )
 
         const hearing = new Set(
@@ -159,16 +133,11 @@ export const stalledIssues = Effect.gen(function* () {
 
         const left = unworked.filter(({ leadId }) => !hearing.has(leadId))
 
-        const watched = (issue: InProgressIssue) => [
-          issue.leadId,
-          ...onIssue(issue).map(({ id }) => id),
-        ]
-
-        const ends = yield* transcripts.lastEnds(Arr.dedupe(left.flatMap(watched)))
-
-        const stalled: Stalled = new Map(
-          left.map((issue) => [issueKey(issue), stalledSince(issue, watched(issue), ends)]),
+        const ends = yield* transcripts.lastEnds(
+          Arr.dedupe(left.flatMap(({ id, leadId }) => [leadId, id])),
         )
+
+        const stalled: Stalled = new Map(left.map((one) => [one.id, stalledSince(one, ends)]))
 
         return stalled
       }),
@@ -178,7 +147,7 @@ export const stalledIssues = Effect.gen(function* () {
   return changed([
     threadPullRequests.watch(),
     threads.watch(),
-    issues.watch(),
+    leadThreads.watch(),
     transcripts.running,
     transcripts.waiting,
     subscriptions.changes,
@@ -187,7 +156,9 @@ export const stalledIssues = Effect.gen(function* () {
     Stream.mapEffect(() =>
       read.pipe(
         Effect.catch((cause) =>
-          warn("Couldn't tell which Issues are Stalled", cause).pipe(Effect.as<Stalled>(new Map())),
+          warn("Couldn't tell which Threads are Stalled", cause).pipe(
+            Effect.as<Stalled>(new Map()),
+          ),
         ),
       ),
     ),

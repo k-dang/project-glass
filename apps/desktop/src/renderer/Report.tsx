@@ -51,12 +51,7 @@ export function Details(props: { report: WrittenReport }) {
   )
 }
 
-function Picture(props: {
-  id: string
-  label: string
-  viewer: ImageViewerController
-  small?: boolean | undefined
-}) {
+function Picture(props: { id: string; label: string; viewer: ImageViewerController }) {
   const picture = useAtomValue(pictureAtom(props.id))
 
   const src = Option.match(AsyncResult.value(picture), {
@@ -67,12 +62,7 @@ function Picture(props: {
   return (
     <figure className="flex flex-col gap-1">
       {src === null ? (
-        <span
-          className={cn(
-            "block rounded-md border bg-muted",
-            props.small ? "h-20 w-32" : "h-28 w-44",
-          )}
-        />
+        <span className={cn("block rounded-md border bg-muted", "h-28 w-44")} />
       ) : (
         <DialogTrigger
           controller={props.viewer}
@@ -84,10 +74,7 @@ function Picture(props: {
             src={src}
             alt=""
             decoding="async"
-            className={cn(
-              "rounded-md border object-cover object-top",
-              props.small ? "h-20 w-32" : "h-28 w-44",
-            )}
+            className={cn("rounded-md border object-cover object-top", "h-28 w-44")}
           />
         </DialogTrigger>
       )}
@@ -96,17 +83,13 @@ function Picture(props: {
   )
 }
 
-export function Pictures(props: {
-  claim: CheckedClaim
-  viewer: ImageViewerController
-  small?: boolean | undefined
-}) {
+export function Pictures(props: { claim: CheckedClaim; viewer: ImageViewerController }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       {picturesOf(props.claim).map(({ side, id }, index) => (
         <div key={id} className="flex items-center gap-3">
           {index > 0 && <ChevronRight aria-hidden className="size-4 text-muted-foreground" />}
-          <Picture id={id} label={SIDES[side]} viewer={props.viewer} small={props.small} />
+          <Picture id={id} label={SIDES[side]} viewer={props.viewer} />
         </div>
       ))}
     </div>

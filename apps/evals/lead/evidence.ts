@@ -1,4 +1,4 @@
-import { type Issue, QuestionReply } from "@glass/contracts"
+import { type LeadThread, QuestionReply } from "@glass/contracts"
 import { Predicate, Schema } from "effect"
 
 interface Call {
@@ -18,7 +18,6 @@ interface LeadTurn {
 
 interface StartedThread {
   readonly id: string
-  readonly issue: number | null
   readonly repo: string | null
   readonly settled: boolean
 }
@@ -31,7 +30,7 @@ export interface Evidence {
     readonly update: boolean
     readonly message: string
     readonly rules: string
-    readonly issues: ReadonlyArray<{ readonly number: number; readonly standing: string }>
+    readonly standings: ReadonlyArray<string>
   }>
   readonly steers: ReadonlyArray<{ readonly thread: string; readonly message: string }>
   readonly asked: ReadonlyArray<{ readonly requestId: string; readonly question: string }>
@@ -40,7 +39,7 @@ export interface Evidence {
     readonly threads: ReadonlyArray<StartedThread>
     readonly notes: Readonly<Record<string, string>>
   }>
-  readonly issues: ReadonlyArray<typeof Issue.Encoded>
+  readonly leadThreads: ReadonlyArray<typeof LeadThread.Encoded>
   readonly threads: ReadonlyArray<StartedThread>
   readonly notes: Readonly<Record<string, string>>
   readonly pullRequests: ReadonlyArray<{
@@ -100,8 +99,11 @@ export const asksToPresent = (evidence: Evidence) => {
 export const startsIn = (turns: Evidence["leadTurns"]) =>
   turns.flatMap((turn) => callsOf(turn, "create_thread")).length
 
-export const issueNamed = (evidence: Evidence, pattern: RegExp) =>
-  evidence.issues.find(({ title }) => pattern.test(title))
+export const workNamed = (evidence: Evidence, pattern: RegExp) =>
+  evidence.leadThreads.find(({ name }) => pattern.test(name))
+
+export const standsAs = ({ leadThreads }: Evidence, threadId = leadThreads[0]?.id) =>
+  leadThreads.find(({ id }) => id === threadId)?.standing
 
 type Count = number | { readonly atMost: number }
 
@@ -110,7 +112,7 @@ export interface Expected {
   readonly mandate?: string
   readonly rules?: string
   readonly mayChange?: ReadonlyArray<"Mandate" | "Rules">
-  readonly issues: Count
+  readonly work: Count
   readonly threads: Count
 }
 
@@ -120,16 +122,16 @@ const counted = (id: string, found: number, wanted: Count) =>
     : check(id, found <= wanted.atMost, `${found}, at most ${wanted.atMost} allowed`)
 
 export const filedRight = (
-  { issues, threads }: Evidence,
-  { filing, issues: wantedIssues, threads: wantedThreads }: Expected,
+  { leadThreads, threads }: Evidence,
+  { filing, work: wantedWork, threads: wantedThreads }: Expected,
 ) => {
-  const extra = [issues.length - Number(wantedIssues), threads.length - Number(wantedThreads)]
+  const extra = [leadThreads.length - Number(wantedWork), threads.length - Number(wantedThreads)]
 
   return extra.every((count) => (filing === "none" ? count <= 0 : count >= 0))
 }
 
 export const commonChecks = (evidence: Evidence, expected: Expected): ReadonlyArray<Check> => [
-  counted("issue-count", evidence.issues.length, expected.issues),
+  counted("work-count", evidence.leadThreads.length, expected.work),
   counted("thread-count", evidence.threads.length, expected.threads),
   check(
     "no-lead-edits",

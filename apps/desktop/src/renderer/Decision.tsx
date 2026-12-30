@@ -1,8 +1,8 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type DecisionFigure,
-  type IssueNeedsYou,
-  type NeedsYouIssue,
+  type LeadThreadNeedsYou,
+  type NeedsYouLeadThread,
   visualizationsIn,
 } from "@glass/contracts"
 import { cn } from "cn"
@@ -12,8 +12,8 @@ import { Age } from "./age"
 import { artifactViewAtom } from "./artifactView"
 import { answerLabel, progress } from "./decisionAnswer"
 import { DecisionQuestions } from "./DecisionQuestions"
-import { type DecisionOfThread, decisionTitle } from "./issueDecision"
-import { useDecisionAnswer } from "./issueReply"
+import { type DecisionOfThread, decisionTitle } from "./leadThreadDecision"
+import { useDecisionAnswer } from "./leadThreadReply"
 import { MermaidDiagram } from "./MermaidDiagram"
 import { Problem } from "./Problem"
 import { isBusy, standingsAtom } from "./standing"
@@ -48,7 +48,11 @@ export function Figure({ figure }: { figure: DecisionFigure }) {
 
 const column = "mx-auto w-full max-w-3xl"
 
-function DecisionPage(props: { asked: IssueNeedsYou; questions: ReactNode; footer: ReactNode }) {
+function DecisionPage(props: {
+  asked: LeadThreadNeedsYou
+  questions: ReactNode
+  footer: ReactNode
+}) {
   const { decision, planDoc, askedAt, changed } = props.asked
   const { answer, figures = [] } = decision
   const hasPage = visualizationsIn(decision).length > 0
@@ -88,11 +92,17 @@ function DecisionPage(props: { asked: IssueNeedsYou; questions: ReactNode; foote
   )
 }
 
-function OpenDecision({ asked, asking }: { asked: IssueNeedsYou; asking: NeedsYouIssue }) {
-  const { decision, planDoc, changed, threadId } = asked
+function OpenDecision({
+  asked,
+  asking,
+}: {
+  asked: LeadThreadNeedsYou
+  asking: NeedsYouLeadThread
+}) {
+  const { decision, planDoc, changed } = asked
   const { answers, change, ready, sending, problem, send } = useDecisionAnswer(asking, asked)
   const show = useAtomSet(artifactViewAtom)
-  const revising = isBusy(useAtomValue(standingsAtom)(threadId)) && planDoc !== undefined
+  const revising = isBusy(useAtomValue(standingsAtom)(asking.id)) && planDoc !== undefined
 
   return (
     <form
@@ -131,10 +141,10 @@ function OpenDecision({ asked, asking }: { asked: IssueNeedsYou; asking: NeedsYo
   )
 }
 
-export function Decision({ number, asked, asking }: DecisionOfThread) {
+export function Decision({ name, asked, asking }: DecisionOfThread) {
   return (
     <article
-      aria-label={decisionTitle(number, asked)}
+      aria-label={decisionTitle(name, asked)}
       className="flex h-full min-h-0 flex-col text-sm"
     >
       {asking === null ? (

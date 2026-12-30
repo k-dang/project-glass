@@ -236,7 +236,6 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   forReview: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
   lead: Schema.NullOr(Lead).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   startedBy: Schema.NullOr(Schema.String).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
-  issue: Schema.NullOr(Schema.Int).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   group: Schema.NullOr(ThreadGroup).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   sideChat: Schema.NullOr(SideChat).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
 }) {}
@@ -978,9 +977,8 @@ export const SendThreadMessage = Schema.Struct({
   ...threadMessageFields,
 }).check(hasContent)
 
-export const AnswerIssueInput = Schema.Struct({
-  leadId: Schema.String,
-  number: Schema.Int,
+export const AnswerLeadThreadInput = Schema.Struct({
+  threadId: Schema.String,
   askedAt: Schema.DateTimeUtcFromString,
   messageId: Schema.String.check(Schema.isUUID()),
   message: MessageText,

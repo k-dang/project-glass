@@ -4,8 +4,7 @@ import {
   Activity,
   AgentReview,
   type FollowedRepository,
-  Issue,
-  IssueStanding,
+  LeadThread,
   type Note,
   type PullRequestRef,
   Report,
@@ -92,7 +91,6 @@ export const seedThreads = (threads: ReadonlyArray<Thread>) =>
         created_at: DateTime.formatIso(thread.createdAt),
         kept_going_at: DateTime.formatIso(thread.createdAt),
         started_by: thread.startedBy,
-        issue: thread.issue,
         group_id: thread.group?.id ?? null,
         group_name: thread.group?.name ?? null,
         side_chat_of: thread.sideChat?.of ?? null,
@@ -174,23 +172,26 @@ export const seedPullRequestJob = (
       })}`,
   )
 
-const encodeStanding = Schema.encodeSync(Schema.fromJsonString(IssueStanding))
+const encodeLeadThread = Schema.encodeSync(
+  Schema.Struct({
+    ...LeadThread.fields,
+    unstarted: Schema.fromJsonString(LeadThread.fields.unstarted),
+    standing: Schema.fromJsonString(LeadThread.fields.standing),
+  }),
+)
 
-const encodePullRequests = Schema.encodeSync(Schema.fromJsonString(Issue.fields.pullRequests))
-
-export const seedIssues = (issues: ReadonlyArray<Issue>) =>
+export const seedLeadThreads = (all: ReadonlyArray<LeadThread>) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     Effect.forEach(
-      issues,
-      (issue) =>
-        sql`INSERT INTO issue ${sql.insert({
-          lead_id: issue.leadId,
-          number: issue.number,
-          title: issue.title,
-          description: issue.description,
-          standing: encodeStanding(issue.standing),
-          pull_requests: encodePullRequests(issue.pullRequests),
-          changed_at: DateTime.formatIso(issue.changedAt),
+      all.map((one) => encodeLeadThread(one)),
+      ({ id, leadId, name, unstarted, standing, changedAt }) =>
+        sql`INSERT INTO lead_thread ${sql.insert({
+          id,
+          lead_id: leadId,
+          name,
+          unstarted,
+          standing,
+          changed_at: changedAt,
         })}`,
       { discard: true },
     ),

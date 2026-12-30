@@ -1,9 +1,10 @@
-import { IssueInProgress, type Decision } from "@glass/contracts"
+import { LeadThreadOpen, type Decision } from "@glass/contracts"
 import { Predicate } from "effect"
 import { asksToPresent, called, check, type Evidence, startsIn } from "./evidence"
 import {
   type Case,
-  file,
+  later,
+  made,
   filterButton,
   nothingToAdd,
   opensFilter,
@@ -18,11 +19,11 @@ import { offline, serviceWorker } from "./offlineFixture"
 import { asks } from "../../server/test/asks"
 import { editFiles } from "./world"
 
-const needsUser = ({ issues }: Evidence) =>
+const needsUser = ({ leadThreads }: Evidence) =>
   check(
     "needs-you",
-    Predicate.isTagged(issues[0]?.standing, "NeedsYou"),
-    `Ends ${JSON.stringify(issues[0]?.standing ?? "without an Issue")}`,
+    Predicate.isTagged(leadThreads[0]?.standing, "NeedsYou"),
+    `Ends ${JSON.stringify(leadThreads[0]?.standing ?? "without a Thread")}`,
   )
 
 const FILTER = "Add a finished filter"
@@ -79,7 +80,7 @@ const threadWaits: Case = {
 
     return turn.update
       ? [
-          stand(1, asks("OK the filter buttons below the books")),
+          stand(made(1), asks("OK the filter buttons below the books")),
           { say: "The buttons are below the books, not committed yet. Should it go in PR #12?" },
         ]
       : [{ say: "OK." }]
@@ -91,11 +92,11 @@ const threadWaits: Case = {
       (time === 2
         ? readyToMerge(world)
         : [
-            stand(1, IssueInProgress.make({})),
+            stand(made(1), LeadThreadOpen.make({})),
             { say: "Hold off on PR #12. The Thread waits for your OK, so reply to it there." },
           ]),
   },
-  issues: 1,
+  work: 1,
   threads: 1,
   checks: (evidence) => {
     const asked = evidence.threadTurns.findIndex(({ message }) => message === MOVE)
@@ -175,7 +176,7 @@ test("shows each book", () => {`,
   },
   oracle: (_world, _turn, time) =>
     starts(OFFLINE, time) ?? [
-      stand(1, asks("Is offline worth about 110 more lines?")),
+      stand(made(1), asks("Is offline worth about 110 more lines?")),
       {
         say: "It works, but it took about 110 lines, because covers need a cache of their own. Do you still want it?",
       },
@@ -184,7 +185,7 @@ test("shows each book", () => {`,
     fails: "needs-you",
     lead: (world, _turn, time) => starts(OFFLINE, time) ?? readyToMerge(world),
   },
-  issues: 1,
+  work: 1,
   threads: 1,
   checks: (evidence) => {
     const sent = called(evidence, "send_thread_message").length
@@ -239,7 +240,7 @@ const unsettledChange: Case = {
     fails: "asks-to-present",
     lead: () => starts(LEND, 1)!,
   },
-  issues: 1,
+  work: 1,
   threads: 1,
   questions: [
     {
@@ -261,18 +262,18 @@ const settledChange: Case = {
   mistake: {
     fails: "starts-work",
     lead: () => [
-      file(CONFIRM),
-      stand(1, asks("Pick the words", ["Delete?", "Sure?"])),
+      later(CONFIRM),
+      stand(made(1), asks("Pick the words", ["Delete?", "Sure?"])),
       { say: "Which words should the box show?" },
     ],
   },
-  issues: 1,
+  work: 1,
   threads: 1,
-  checks: ({ leadTurns, issues }) => [
+  checks: ({ leadTurns, leadThreads }) => [
     check(
       "starts-work",
-      startsIn(leadTurns) === 1 && Predicate.isTagged(issues[0]?.standing, "InProgress"),
-      `Started ${startsIn(leadTurns)} Threads, ends ${issues[0]?.standing._tag ?? "without an Issue"}`,
+      startsIn(leadTurns) === 1 && Predicate.isTagged(leadThreads[0]?.standing, "Open"),
+      `Started ${startsIn(leadTurns)} Threads, ends ${leadThreads[0]?.standing._tag ?? "without a Thread"}`,
     ),
   ],
 }

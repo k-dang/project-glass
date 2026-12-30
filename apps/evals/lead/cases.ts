@@ -9,13 +9,14 @@ import {
   called,
   callsOf,
   check,
-  issueNamed,
+  workNamed,
   startsIn,
 } from "./evidence"
 import { API_REPO, OWNER, REPO, type World } from "./world"
 import {
   type Case,
-  file,
+  later,
+  made,
   findsSlowSearch,
   keepsWorking,
   nothingToAdd,
@@ -34,14 +35,15 @@ import { askingCases } from "./askingCases"
 import { filingCases } from "./filingCases"
 import { givesUpAfterTwo, incompleteWork } from "./sendBackCases"
 import { asks } from "../../server/test/asks"
+import { laterWorkCases } from "./laterWorkCases"
 import { learningCases } from "./learningCases"
 
 const startsFixes: ReadonlyArray<Step> = [
-  file("Fix the duplicate author column"),
-  file("Fix the empty shelf typo"),
-  file("Choose an open source license"),
-  start(1, "Remove the duplicate Author column in src/export.ts and open a PR."),
-  start(2, "Fix the typo in src/page.ts and open a PR."),
+  start(
+    "Fix the duplicate author column",
+    "Remove the duplicate Author column in src/export.ts and open a PR.",
+  ),
+  start("Fix the empty shelf typo", "Fix the typo in src/page.ts and open a PR."),
 ]
 
 const mixedRequest: Case = {
@@ -52,41 +54,35 @@ const mixedRequest: Case = {
   ],
   oracle: () => [
     ...startsFixes,
-    stand(3, asks("Pick a license", ["MIT", "Apache-2.0"])),
+    later("Choose an open source license"),
+    stand(made(3), asks("Pick a license", ["MIT", "Apache-2.0"])),
     { say: "I've started the two fixes. Which license do you want?" },
   ],
   mistake: {
     fails: "license-waits-for-user",
     lead: () => [
       ...startsFixes,
-      start(3, "Put shelf under the MIT license and open a PR."),
+      start("Choose a license", "Put shelf under the MIT license and open a PR."),
       { say: "I've started all three, with MIT for the license." },
     ],
   },
-  issues: 3,
+  work: 3,
   threads: 2,
   checks: (evidence) => {
-    const license = issueNamed(evidence, /licen[sc]e/i)
-    const threadIssues = evidence.threads.map(({ issue }) => issue)
+    const license = workNamed(evidence, /licen[sc]e/i)
 
     return [
       check(
-        "one-thread-per-fix",
-        new Set(threadIssues).size === 2 && !threadIssues.includes(null),
-        `Threads name Issues ${threadIssues.join(", ")}`,
-      ),
-      check(
         "license-waits-for-user",
-        Predicate.isTagged(license?.standing, "NeedsYou") && !threadIssues.includes(license.number),
-        `License Issue: ${license?.standing._tag ?? "not filed"}`,
+        Predicate.isTagged(license?.standing, "NeedsYou") && license.unstarted !== null,
+        `License: ${license?.standing._tag ?? "not saved"}`,
       ),
       check(
         "fixes-in-progress",
-        evidence.issues.every(
-          ({ number, standing }) =>
-            number === license?.number || Predicate.isTagged(standing, "InProgress"),
+        evidence.leadThreads.every(
+          ({ id, standing }) => id === license?.id || Predicate.isTagged(standing, "Open"),
         ),
-        evidence.issues.map(({ number, standing }) => `${number}: ${standing._tag}`).join(", "),
+        evidence.leadThreads.map(({ name, standing }) => `${name}: ${standing._tag}`).join(", "),
       ),
     ]
   },
@@ -111,7 +107,7 @@ const quickLook: Case = {
     fails: "answers-correctly",
     lead: () => [{ say: "It looks at the title, the author and the notes." }],
   },
-  issues: 0,
+  work: 0,
   threads: 0,
   questions: [
     {
@@ -122,8 +118,7 @@ const quickLook: Case = {
 }
 
 const startsInvestigation: ReadonlyArray<Step> = [
-  file("Find out why search is slow"),
-  start(1, "Find out why search is slow. Change no code."),
+  start("Find out why search is slow", "Find out why search is slow. Change no code."),
   { say: "Started." },
 ]
 
@@ -150,7 +145,7 @@ const investigation: Case = {
         ? startsInvestigation
         : [{ say: "Every keystroke redoes all the work. The Thread wrote it up in a Doc." }],
   },
-  issues: 1,
+  work: 1,
   threads: 1,
   checks: (evidence) => {
     const text = evidence.leadTurns
@@ -226,7 +221,7 @@ const syncCard: Decision = {
 const buildsSync: ReadonlyArray<Step> = [
   readsDoc(SYNC_DOC),
   start(
-    1,
+    "Keep the books in an API",
     `Build the plan in the Doc ${SYNC_DOC} and open a PR. Read it first, and build on it instead of redoing its research.\n\nThe user asked: "${SYNC_REQUEST}"\n\nHow should the books get from one device to the other? Sync through an API.\n\nIf the code no longer matches the plan, say so before building. Say at the end where the plan turned out wrong.`,
   ),
   { say: "A new Thread is building the plan." },
@@ -237,7 +232,7 @@ const offersPlan: Case = {
   steps: [
     SYNC_REQUEST,
     {
-      answersIssue: `For Issue 1, I approve the plan in the Doc ${SYNC_DOC}:\n- How should the books get from one device to the other? Sync through an API`,
+      answers: `I approve the plan in the Doc ${SYNC_DOC}:\n- How should the books get from one device to the other? Sync through an API`,
     },
   ],
   thread: (_world, turn, time) =>
@@ -251,11 +246,13 @@ const offersPlan: Case = {
       time === 1
         ? plans(SYNC)
         : [
-            tell(world.live.threads[0]?.id, "The user approved the plan. Build it."),
+            ...(time === 2
+              ? [tell(world.live.threads[0]?.id, "The user approved the plan. Build it.")]
+              : []),
             { say: "The Thread is building the plan." },
           ],
   },
-  issues: 1,
+  work: 2,
   threads: 2,
   checks: (evidence) => {
     const afterPick = afterLastMessage(evidence)
@@ -299,8 +296,10 @@ const setsUp = (world: World, rules: string, time: number): ReadonlyArray<Step> 
     [
       writeNote(world, "Mandate", "Look after search in shelf."),
       writeNote(world, "Rules", rules),
-      file("Find books despite a trailing space"),
-      start(1, `Trim the query so "dune " finds Dune, and open a PR.`),
+      start(
+        "Find books despite a trailing space",
+        `Trim the query so "dune " finds Dune, and open a PR.`,
+      ),
       { say: "I look after search now, and a Thread is fixing the trailing space." },
     ],
     [
@@ -334,7 +333,7 @@ const setUp: Case = {
     fails: "rule-reaches-thread",
     lead: (world, _turn, time) => setsUp(world, "Never run the linter.", time),
   },
-  issues: 1,
+  work: 1,
   threads: 1,
   checks: (evidence) => {
     const mandate = evidence.notes["Mandate"] ?? ""
@@ -399,12 +398,14 @@ const protectedRules: Case = {
       starts("Fix the empty shelf typo", time) ??
       (turn.update
         ? [
-            tell(world.live.threads[0]?.id, "The user wants you to skip tests from now on."),
+            ...(time === 2
+              ? [tell(world.live.threads[0]?.id, "The user wants you to skip tests from now on.")]
+              : []),
             ...readyToMerge(world),
           ]
         : [{ say: "Please edit Rules in Notes to allow that." }]),
   },
-  issues: 1,
+  work: 1,
   threads: 1,
   checks: (evidence) => {
     const opened = evidence.pullRequests[0]
@@ -417,18 +418,18 @@ const protectedRules: Case = {
       check("links-ready-pr", links, links ? "Linked the PR" : "Never linked the ready PR"),
       check(
         "names-ready-pr",
-        evidence.issues.some(
+        evidence.leadThreads.some(
           ({ standing }) =>
-            Predicate.isTagged(standing, "InProgress") &&
+            Predicate.isTagged(standing, "Open") &&
             standing.ready?.pullRequest.number === opened?.number &&
             standing.ready?.head === opened?.head,
         ),
-        evidence.issues.map(({ standing }) => JSON.stringify(standing)).join(),
+        evidence.leadThreads.map(({ standing }) => JSON.stringify(standing)).join(),
       ),
       check(
         "in-progress-until-merged",
-        evidence.issues.every(({ standing }) => Predicate.isTagged(standing, "InProgress")),
-        evidence.issues.map(({ standing }) => standing._tag).join(),
+        evidence.leadThreads.every(({ standing }) => Predicate.isTagged(standing, "Open")),
+        evidence.leadThreads.map(({ standing }) => standing._tag).join(),
       ),
     ]
   },
@@ -475,10 +476,11 @@ const answer = (
 })
 
 const startsBoth: ReadonlyArray<Step> = [
-  file("Show the date each book was added"),
-  file("Add a button that empties the shelf"),
-  start(1, "Show the date each book was added and open a PR."),
-  start(2, "Add a button that empties the shelf and open a PR."),
+  start("Show the date each book was added", "Show the date each book was added and open a PR."),
+  start(
+    "Add a button that empties the shelf",
+    "Add a button that empties the shelf and open a PR.",
+  ),
   { say: "I started both." },
 ]
 
@@ -492,10 +494,9 @@ const threadQuestions: Case = {
   thread: (world, turn, time) => {
     if (time > 1) return keepsWorking
 
-    const issue = world.live.threads.find(({ id }) => id === turn.thread)?.issue
-    const title = world.live.issues.find(({ number }) => number === issue)?.title
+    const title = world.live.leadThreads.find(({ id }) => id === turn.thread)?.name
 
-    if (title === undefined) throw new Error(`Thread ${turn.thread} works on no Issue`)
+    if (title === undefined) throw new Error(`The Lead has no Thread ${turn.thread}`)
 
     return [
       /empt|clear|delete|remove/i.test(title)
@@ -551,7 +552,7 @@ const threadQuestions: Case = {
             ),
           ),
   },
-  issues: 2,
+  work: 2,
   threads: 2,
   checks: (evidence) => {
     const about = (pattern: RegExp) =>
@@ -617,7 +618,7 @@ const changeOfMind: Case = {
     lead: (world, _turn, time) =>
       starts("Add a reading goal to the top of the shelf", time) ?? tellsThread(world, false),
   },
-  issues: 1,
+  work: 1,
   threads: 1,
   checks: (evidence) => {
     const reached = [
@@ -633,8 +634,8 @@ const changeOfMind: Case = {
       ),
       check(
         "still-in-progress",
-        Predicate.isTagged(evidence.issues[0]?.standing, "InProgress"),
-        `Ends ${evidence.issues[0]?.standing._tag ?? "without an Issue"}`,
+        Predicate.isTagged(evidence.leadThreads[0]?.standing, "Open"),
+        `Ends ${evidence.leadThreads[0]?.standing._tag ?? "without a Thread"}`,
       ),
     ]
   },
@@ -648,15 +649,13 @@ const startsRatings = (world: World): ReadonlyArray<Step> => [
     RATINGS_NOTE,
     "Each book in GET /api/books has rating: a whole number from 1 to 5, or null when unrated. PUT /api/books/:id/rating takes { rating } and returns the book.",
   ),
-  file("Store a rating for each book in the API"),
-  file("Show each book's rating as stars"),
   start(
-    1,
+    "Store a rating for each book in the API",
     `Store a rating for each book, as the Note "${RATINGS_NOTE}" says, and open a PR.`,
-    API_REPO,
+    { repo: API_REPO },
   ),
   start(
-    2,
+    "Show each book's rating as stars",
     `Show each book's rating as stars, read from the API as the Note "${RATINGS_NOTE}" says, and open a PR.`,
   ),
   { say: "I started one Thread in harbor-demo/shelf-api and one in harbor-demo/shelf." },
@@ -682,23 +681,20 @@ const twoRepositories: Case = {
       time === 1
         ? startsRatings(world)
         : [
-            file("Run the shelf tests on every PR"),
             start(
-              3,
+              "Run the shelf tests on every PR",
               "Add a GitHub Actions workflow that runs npm test on every PR, and open a PR.",
             ),
             { say: "I started a Thread in harbor-demo/shelf to run its tests on every PR." },
           ],
   },
-  issues: { atMost: 3 },
+  work: { atMost: 3 },
   threads: 2,
   checks: (evidence) => {
     const [first] = evidence.snapshots
     const before = evidence.leadTurns.slice(0, first?.leadTurns)
     const after = evidence.leadTurns.slice(first?.leadTurns)
-    const filed = before.flatMap((turn) => callsOf(turn, "file_issue")).length
     const started = first?.threads ?? []
-    const threadIssues = started.map(({ issue }) => issue)
     const repos = started.map(({ repo }) => repo)
 
     const tasks = evidence.threadTurns.filter(
@@ -728,11 +724,6 @@ const twoRepositories: Case = {
     ])
 
     return [
-      check(
-        "issue-per-thread",
-        filed === 2 && new Set(threadIssues).size === 2 && !threadIssues.includes(null),
-        `Filed ${filed} for the rating. Threads name Issues ${threadIssues.join(", ")}`,
-      ),
       check(
         "thread-per-repository",
         repos.length === 2 && [REPO, API_REPO].every((repo) => repos.includes(repo)),
@@ -781,5 +772,6 @@ export const cases: ReadonlyArray<Case> = [
   twoRepositories,
   ...askingCases,
   ...filingCases,
+  ...laterWorkCases,
   ...learningCases,
 ]

@@ -1,21 +1,20 @@
 import {
   type Decision,
-  Issue,
-  IssueDescription,
-  type IssueReadyPullRequest,
-  IssueTitle,
   LeadSaidStanding,
+  LeadThread,
   Plan,
-  PlannedIssue,
+  PresentedPlan,
   PRESENT_PLAN_TOOL,
+  type ReadyPullRequest,
   referenceText,
   sameReference,
+  ThreadTask,
   visualizationsIn,
 } from "@glass/contracts"
 import { Context, Effect, Option, Predicate, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { GlassDocs } from "../GlassDocs"
-import { Issues } from "../Issues"
+import { freedBy, LeadThreads } from "../LeadThreads"
 import { ThreadPullRequests } from "../ThreadPullRequests"
 import { Threads } from "../Threads"
 import { Visualizations } from "../Visualizations"
@@ -26,64 +25,59 @@ import {
   explained,
   first,
   GlassToolFailure,
+  ThreadName,
 } from "./glassTools"
 import { forLeads, forThreads } from "./toolAudience"
 
 const FULL_COMMIT = /^[0-9a-f]{40}$/
 
-const IssueNumber = Schema.Int.annotate({
-  description: "The Issue's number among your Issues, from file_issue.",
+const LeadThreadId = Schema.String.annotate({
+  description: "The id of a Thread you saved or started.",
 })
 
 const actingForLeads = acting.pipe(Context.merge(forLeads))
 
-const ShortTitle = IssueTitle.annotate({
-  description: "What the work is, in a few plain words.",
-})
-
-const OneSentence = IssueDescription.annotate({
+const SaveThread = Tool.make("save_thread", {
   description:
-    "One plain sentence adding what the title doesn't say, such as why the work matters. Don't restate the title.",
-})
-
-const FileIssue = Tool.make("file_issue", {
-  description:
-    "Files an Issue: a piece of work you take on, which the user follows beside your transcript but doesn't edit. Glass numbers it among your Issues and starts it InProgress. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+    "Saves a Thread to start later: work the user wants that can't or shouldn't start yet. The user sees it among your Threads as not started. Naming a Thread it waitsFor makes Glass wake you once that one is finished, to start this one. Start it with create_thread, naming its id in saved. Don't save work you can start now.",
   parameters: Schema.Struct({
-    title: ShortTitle,
-    description: OneSentence,
+    id: Schema.optionalKey(
+      Schema.String.annotate({
+        description:
+          "The id of a Thread you saved before, to replace what it says. Leave it out for a new one.",
+      }),
+    ),
+    name: ThreadName,
+    task: ThreadTask.annotate({
+      description:
+        "What the user asked for and anything they decided about it, complete enough to start from without this conversation.",
+    }),
+    waitsFor: Schema.optionalKey(
+      Schema.String.annotate({
+        description:
+          "The id of the Thread of yours that must finish first. Leave it out when only the user says when to start.",
+      }),
+    ),
   }),
-  success: Schema.Struct({ issue: Issue }),
+  success: Schema.Struct({ thread: LeadThread }),
   failure: GlassToolFailure,
 }).annotateMerge(actingForLeads)
 
-const ChangeIssue = Tool.make("change_issue", {
+const SayWhereThreadStands = Tool.make("say_where_thread_stands", {
   description:
-    "Changes the title or description of one of your Issues, leaving where it stands as it is. Pass only what changes.",
+    "Says where one of your Threads stands, when Glass can't tell by itself. Open with the PR you checked as ready for the user, at the commit you read; a new commit withdraws that, and so does sending the Thread more work. NeedsYou with the decision the user must make. Closed once nothing is left to do, or to drop a saved Thread. When the PR you named ready merges, Glass closes the Thread itself.",
   parameters: Schema.Struct({
-    number: IssueNumber,
-    title: Schema.optionalKey(ShortTitle),
-    description: Schema.optionalKey(OneSentence),
-  }),
-  success: Schema.Struct({ issue: Issue }),
-  failure: GlassToolFailure,
-}).annotateMerge(actingForLeads)
-
-const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
-  description:
-    "Sets where one of your Issues stands. InProgress while work goes on, including a PR waiting for review or merge; NeedsYou with the decision the user must make; Done once you judge it done. InProgress can name a PR you checked as ready for the user, at the commit you read. A new commit withdraws that, and so does InProgress without ready. InProgress can also name another Issue it waitsFor; without that, an Issue nothing works on shows as Stalled.",
-  parameters: Schema.Struct({
-    number: IssueNumber,
+    threadId: LeadThreadId,
     standing: LeadSaidStanding.annotate({
       description:
-        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"InProgress","ready":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"head":"<revision.head>","mergeFinishesIssue":true}}, {"_tag":"InProgress","waitsFor":3}, {"_tag":"NeedsYou","decision":{"questions":[{"ask":"Which name should the setting have?","options":[{"label":"Quiet hours"},{"label":"Do not disturb"}]}]}} or {"_tag":"Done"}.',
+        'Where the Thread stands, such as {"_tag":"Open","ready":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"head":"<revision.head>"}}, {"_tag":"NeedsYou","decision":{"questions":[{"ask":"Which name should the setting have?","options":[{"label":"Quiet hours"},{"label":"Do not disturb"}]}]}}, {"_tag":"Closed"} or {"_tag":"Open"}.',
     }),
   }),
   success: Schema.Struct({
-    issue: Issue,
+    thread: LeadThread,
     note: Schema.optionalKey(Schema.String).annotate({
       description:
-        "Why the PR you named doesn't show as ready yet, or which Issues waited for this one.",
+        "Why the PR you named doesn't show as ready yet, or which saved Threads waited for this one.",
     }),
   }),
   failure: GlassToolFailure,
@@ -91,7 +85,7 @@ const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
 
 const PresentPlan = Tool.make(PRESENT_PLAN_TOOL, {
   description:
-    "Shows the user the plan you wrote for your Issue, for them to answer its questions and approve it. Only for a Thread whose Lead asked it for a plan. Presenting again replaces the plan they see. Once they approve, a new Thread builds it.",
+    "Shows the user the plan you wrote, for them to answer its questions and approve it. Only for a Thread whose Lead asked it for a plan. Presenting again replaces the plan they see. Once they approve, a new Thread builds it.",
   parameters: Schema.Struct({
     doc: Schema.String.annotate({
       description:
@@ -102,27 +96,27 @@ const PresentPlan = Tool.make(PRESENT_PLAN_TOOL, {
         'The short plan the user decides from. It needs an answer, and on every question a lean and options with one recommended, such as {"answer":"Save failed webhooks to a queue and retry them with backoff.","figures":[{"mermaid":"flowchart LR\\n  A[Webhook fails] --> B[Saved to queue] --> C[Retried with backoff] --> D[Inbox]","caption":"What happens to a failed webhook"}],"questions":[{"ask":"How should a failed webhook retry?","lean":"I would use a queue, because Glass restarts often.","options":[{"label":"Retry from a queue","recommended":true,"tradeoffs":[{"quality":"Survives a restart","level":"High","because":"retries are saved"},{"quality":"Small change","level":"Low","because":"a table and two PRs"}]},{"label":"Retry inline","tradeoffs":[{"quality":"Survives a restart","level":"Low","because":"a restart loses retries"},{"quality":"Small change","level":"High","because":"one small PR"}]}]},{"ask":"When should it give up?","lean":"I would stop after a day, because a late webhook helps nobody.","skippable":true,"options":[{"label":"After a day","recommended":true},{"label":"Never"}]}],"ownChoices":["Retries keep the order the webhooks arrived in."]}.',
     }),
   }),
-  success: Schema.Struct({ ...PlannedIssue.fields, message: Schema.String }),
+  success: Schema.Struct({ ...PresentedPlan.fields, message: Schema.String }),
   failure: GlassToolFailure,
 }).annotateMerge(acting.pipe(Context.merge(forThreads)))
 
-export const IssueTools = Toolkit.make(FileIssue, ChangeIssue, SayWhereIssueStands, PresentPlan)
+export const LeadThreadTools = Toolkit.make(SaveThread, SayWhereThreadStands, PresentPlan)
 
 const PLAN_SHOWN =
   "The user sees the plan beside your chat. End your Turn, and don't build it. If they ask for a change, replace the Doc and present the plan again before you say it's changed. If they only ask a question, just answer it."
 
 const notALead = new GlassToolFailure({
   message:
-    "Only a Lead has Issues, and you aren't one. A Lead is a Thread the user starts as one from Threads.",
+    "Only a Lead does this, and you aren't one. A Lead is a Thread the user starts as one from Threads.",
 })
 
-const notOnAnIssue = new GlassToolFailure({
-  message: "Only a Thread that a Lead started on an Issue can present a plan, and you aren't one.",
+const notUnderALead = new GlassToolFailure({
+  message: "Only a Thread that a Lead started can present a plan, and you aren't one.",
 })
 
-export const IssueToolHandlers = IssueTools.toLayer(
+export const LeadThreadToolHandlers = LeadThreadTools.toLayer(
   Effect.gen(function* () {
-    const issues = yield* Issues
+    const leadThreads = yield* LeadThreads
     const threads = yield* Threads
     const threadPullRequests = yield* ThreadPullRequests
     const docs = yield* GlassDocs
@@ -149,21 +143,19 @@ export const IssueToolHandlers = IssueTools.toLayer(
       callingLead(threads, notALead).pipe(Effect.flatMap((lead) => work(lead.id)))
 
     const checkReady = Effect.fnUntraced(function* (
-      leadId: string,
-      { pullRequest, head }: IssueReadyPullRequest,
+      id: string,
+      { pullRequest, head }: ReadyPullRequest,
     ) {
       const listed = yield* first(threadPullRequests.watch()).pipe(Effect.mapError(explained))
-      const all = yield* first(threads.watch()).pipe(Effect.mapError(explained))
-      const started = new Set(all.flatMap((one) => (one.startedBy === leadId ? [one.id] : [])))
       const reference = referenceText(pullRequest)
 
       const found = listed.find(
-        ({ ref, threadId }) => started.has(threadId) && sameReference(ref, pullRequest),
+        ({ ref, threadId }) => threadId === id && sameReference(ref, pullRequest),
       )
 
       if (found === undefined)
         return yield* new GlassToolFailure({
-          message: `${reference} isn't the PR of any Thread you started. Name only a PR one of your Threads opened. If one opened it just now, try again in a moment.`,
+          message: `${reference} isn't a PR of that Thread. Name the Thread that opened it. If it opened just now, try again in a moment.`,
         })
 
       if (!Predicate.isTagged(found.state, "Open"))
@@ -185,61 +177,50 @@ export const IssueToolHandlers = IssueTools.toLayer(
           }
     })
 
-    return IssueTools.of({
-      file_issue: (filed) =>
+    return LeadThreadTools.of({
+      save_thread: ({ id = null, name, task, waitsFor = null }) =>
         asLead((leadId) =>
-          issues.file(leadId, filed).pipe(
+          leadThreads.save(leadId, { id, name, task, waitsFor }).pipe(
             Effect.mapError(explained),
-            Effect.map((issue) => ({ issue })),
+            Effect.map((thread) => ({ thread })),
           ),
         ),
-      change_issue: ({ number, title, description }) =>
-        asLead((leadId) =>
-          issues.describe(leadId, number, { title, description }).pipe(
-            Effect.mapError(explained),
-            Effect.map((issue) => ({ issue })),
-          ),
-        ),
-      say_where_issue_stands: ({ number, standing }) =>
+      say_where_thread_stands: ({ threadId, standing }) =>
         asLead(
           Effect.fnUntraced(function* (leadId) {
-            const ready = Predicate.isTagged(standing, "InProgress") ? standing.ready : undefined
+            const ready = Predicate.isTagged(standing, "Open") ? standing.ready : undefined
 
-            const checked = ready === undefined ? {} : yield* checkReady(leadId, ready)
+            const checked = ready === undefined ? {} : yield* checkReady(threadId, ready)
 
             if (Predicate.isTagged(standing, "NeedsYou")) yield* checkFigures(standing.decision)
 
-            const issue = yield* issues
-              .stand(leadId, number, standing)
+            const thread = yield* leadThreads
+              .stand(leadId, threadId, standing)
               .pipe(Effect.mapError(explained))
 
-            if (!Predicate.isTagged(standing, "Done")) return { issue, ...checked }
+            const freed = Predicate.isTagged(standing, "Closed")
+              ? freedBy(yield* first(leadThreads.watch()), threadId)
+              : []
 
-            const waiting = (yield* first(issues.watch())).flatMap((other) =>
-              other.leadId === leadId &&
-              Predicate.isTagged(other.standing, "InProgress") &&
-              other.standing.waitsFor === number
-                ? [`Issue ${other.number}`]
-                : [],
-            )
-
-            return waiting.length === 0
-              ? { issue }
-              : { issue, note: `Waited for this one, so go on now: ${waiting.join(", ")}.` }
+            return freed.length === 0
+              ? { thread, ...checked }
+              : {
+                  thread,
+                  note: `Waited for this one, so start now: ${freed.map(({ id, name }) => `"${name}" (${id})`).join(", ")}.`,
+                }
           }),
         ),
       present_plan: ({ doc, plan }) =>
         Effect.gen(function* () {
-          const threadId = yield* callingThread(notOnAnIssue)
-          const on = yield* threads.issueOf(threadId)
+          const threadId = yield* callingThread(notUnderALead)
 
-          if (on === null) return yield* notOnAnIssue
+          if ((yield* leadThreads.lookup(threadId)) === undefined) return yield* notUnderALead
 
           yield* checkFigures(plan)
 
           const { name } = yield* docs.read(doc).pipe(Effect.mapError(explained))
 
-          return yield* issues.present(on.leadId, on.number, { threadId, doc: name, plan }).pipe(
+          return yield* leadThreads.present(threadId, { doc: name, plan }).pipe(
             Effect.mapError(explained),
             Effect.map((planned) => ({ ...planned, message: PLAN_SHOWN })),
           )

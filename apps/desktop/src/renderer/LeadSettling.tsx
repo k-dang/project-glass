@@ -6,7 +6,7 @@ import { AlarmClock, Trash2 } from "lucide-react"
 import { useContext, useState } from "react"
 import { MenuItem } from "@/components/ui/menu"
 import { ConfirmationDialog } from "./ConfirmationDialog"
-import { isLead, type LeadThread } from "./Leads"
+import { isLead, type ThreadWithLead } from "./Leads"
 import { useLeaveIfRemoved } from "./SettledRemoval"
 import { scheduleText } from "./scheduleText"
 import {
@@ -28,7 +28,7 @@ interface Stopping {
 
 type Asked =
   | { readonly settle: Thread; readonly stopping: ReadonlyArray<Stopping> }
-  | { readonly remove: LeadThread }
+  | { readonly remove: ThreadWithLead }
 
 const askedAtom = Atom.make<Asked | null>(null).pipe(Atom.keepAlive)
 
@@ -40,7 +40,7 @@ const scheduleLook = (label: string): StatusLabel => ({
 
 const stoppedWith = async (
   registry: AtomRegistry.AtomRegistry,
-  lead: LeadThread,
+  lead: ThreadWithLead,
 ): Promise<ReadonlyArray<Stopping>> => {
   const listed = await Effect.runPromise(
     Effect.option(AtomRegistry.getResult(registry, schedulesAtom)),
@@ -91,7 +91,7 @@ export const settle = async (registry: AtomRegistry.AtomRegistry, thread: Thread
   else registry.set(askedAtom, { settle: thread, stopping })
 }
 
-export function RemoveLeadItem(props: { lead: LeadThread }) {
+export function RemoveLeadItem(props: { lead: ThreadWithLead }) {
   const ask = useAtomSet(askedAtom)
 
   return (
@@ -121,7 +121,7 @@ export function LeadSettlingDialog() {
       <ConfirmationDialog
         open={asked !== null}
         title={`Remove ${lead.name}?`}
-        description={`Glass deletes its transcript, Issues and Notes, ${removedWith(lead)}. The Threads it started stay.`}
+        description={`Glass deletes its transcript, its Notes and the Threads it saved for later, ${removedWith(lead)}. The Threads it started stay.`}
         confirmLabel="Remove Lead"
         onConfirm={() => {
           close()
@@ -139,7 +139,7 @@ export function LeadSettlingDialog() {
     <ConfirmationDialog
       open={asked !== null}
       title={`Settle ${lead.name}?`}
-      description="Glass stops the work below and settles the Threads it started. The chat, Issues, Notes and branches stay, and you can bring the Lead back."
+      description="Glass stops the work below and settles the Threads it started. The chat, Notes, branches and Threads saved for later stay, and you can bring the Lead back."
       confirmLabel="Settle Lead"
       confirmVariant="default"
       onConfirm={() => {

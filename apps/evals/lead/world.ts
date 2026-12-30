@@ -1,6 +1,6 @@
 import {
   emptyTranscript,
-  type Issue,
+  type LeadThread,
   Revision,
   type Note,
   type Thread,
@@ -20,7 +20,7 @@ export const REPO = "shelf"
 export const API_REPO = "shelf-api"
 
 interface Live {
-  issues: ReadonlyArray<Issue>
+  leadThreads: ReadonlyArray<LeadThread>
   threads: ReadonlyArray<Thread>
   notes: ReadonlyArray<Note>
   transcript: Transcript
@@ -122,7 +122,7 @@ const commit = (folder: string, message: string, edits: ReadonlyArray<Edit>) => 
 export type World = ReturnType<typeof createWorld>
 
 export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRepository>) => {
-  const live: Live = { issues: [], threads: [], notes: [], transcript: emptyTranscript }
+  const live: Live = { leadThreads: [], threads: [], notes: [], transcript: emptyTranscript }
   const opened = new Map<number, OpenedPullRequest>()
 
   const pullRequest = (number: number) => {

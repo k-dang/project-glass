@@ -1,12 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import {
-  Issue,
-  localPlace,
-  Note,
-  SandboxPlace,
-  type ThreadPlace,
-  type Turn,
-} from "@glass/contracts"
+import { localPlace, Note, SandboxPlace, type ThreadPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { NoteForAgent } from "../LeadNotes"
 import {
@@ -23,7 +16,7 @@ import { until } from "../../test/until"
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
-const asked = (message: string, place: ThreadPlace, issue: number) => ({
+const asked = (message: string, place: ThreadPlace) => ({
   repository: { owner: repository.owner, repo: repository.repo },
   baseBranch: "main",
   place,
@@ -31,12 +24,9 @@ const asked = (message: string, place: ThreadPlace, issue: number) => ({
   model: null,
   effort: null,
   message,
-  issue,
 })
 
 const inSandbox = SandboxPlace.make({ providerId: "fake" })
-
-const decodeIssue = decodeCall(Schema.Struct({ issue: Issue }))
 
 const decodeListed = decodeCall(
   Schema.Struct({
@@ -70,13 +60,7 @@ const startFor = Effect.fnUntraced(function* (
   message: string,
   place: ThreadPlace = localPlace,
 ) {
-  const filed = yield* call(f, leadId, "file_issue", {
-    title: "Do the work",
-    description: "Work the user asked for.",
-  })
-
-  const { number } = decodeIssue(filed).issue
-  const created = yield* call(f, leadId, "create_thread", asked(message, place, number))
+  const created = yield* call(f, leadId, "create_thread", asked(message, place))
   const thread = createdBy(created)
   yield* f.transcript(thread.id, settled(1))
 

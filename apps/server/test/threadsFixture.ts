@@ -6,7 +6,7 @@ import {
   FollowedRepository,
   type Image,
   isWaiting,
-  type Issue,
+  LeadThread,
   LeadSaidStanding,
   listValues,
   type NewThread,
@@ -411,8 +411,8 @@ export const glassCall = (name: string, args: Schema.Json) => `call:${name} ${JS
 
 const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
 
-export const sayingWhereIssueStands = (number: number, standing: LeadSaidStanding) =>
-  glassCall("say_where_issue_stands", { number, standing: standingJson(standing) })
+export const sayingWhereThreadStands = (threadId: string, standing: LeadSaidStanding) =>
+  glassCall("say_where_thread_stands", { threadId, standing: standingJson(standing) })
 
 export const presentingPlan = (doc: string, answer = "Say bonjour.", ask = "Which greeting?") =>
   glassCall("present_plan", {
@@ -429,8 +429,19 @@ export const presentingPlan = (doc: string, answer = "Say bonjour.", ask = "Whic
     },
   })
 
-export const issuesWhere = (f: Fixture, arrived: (issues: ReadonlyArray<Issue>) => boolean) =>
-  until(f.client.WatchIssues().pipe(listValues), arrived)
+export const leadThreadsWhere = (
+  f: Fixture,
+  arrived: (all: ReadonlyArray<LeadThread>) => boolean,
+) => until(f.client.WatchLeadThreads().pipe(listValues), arrived)
+
+export const standingWhere = (
+  f: Fixture,
+  threadId: string,
+  arrived: (standing: LeadThread["standing"]) => boolean = () => true,
+) =>
+  leadThreadsWhere(f, (all) =>
+    all.some(({ id, standing }) => id === threadId && arrived(standing)),
+  ).pipe(Effect.map((all) => all.find(({ id }) => id === threadId)?.standing))
 
 const reportJson = Schema.encodeSync(Schema.toCodecJson(ReportInput))
 
@@ -492,8 +503,14 @@ export const callsFrom = (f: Fixture, threadId: string) => {
   })
 }
 
-export const filing = (title: string) =>
-  glassCall("file_issue", { title, description: `${title}, as the user asked.` })
+export const savingThread = (
+  name: string,
+  more: { readonly id?: string; readonly waitsFor?: string } = {},
+) => glassCall("save_thread", { name, task: `${name}, as the user asked.`, ...more })
+
+const decodeSaved = decodeCall(Schema.Struct({ thread: LeadThread }))
+
+export const savedBy = (called: ReturnType<typeof calledBy>) => decodeSaved(called).thread
 
 export const thisDevice = (message: string) => ({
   repository: { owner: repository.owner, repo: repository.repo },
@@ -505,21 +522,18 @@ export const thisDevice = (message: string) => ({
   message,
 })
 
-export const forIssue = (message: string, issue: number) => ({ ...thisDevice(message), issue })
-
 export const leadWithAThread = Effect.fnUntraced(function* (agent: LeadAgent = piAgent) {
   const f = yield* threadsFixture
   const lead = yield* f.startLead("The greeting.", agent)
   const fromLead = callsFrom(f, lead.id)
-  yield* fromLead(filing("Greet in French"))
 
   const thread = createdBy(
     yield* fromLead(
-      glassCall("create_thread", { ...forIssue("Say hi", 1), harness: agent.harness }),
+      glassCall("create_thread", { ...thisDevice("Say hi"), harness: agent.harness }),
     ),
   )
 
-  yield* f.transcript(lead.id, settled(3))
+  yield* f.transcript(lead.id, settled(2))
 
   return { f, lead, fromLead, thread }
 })

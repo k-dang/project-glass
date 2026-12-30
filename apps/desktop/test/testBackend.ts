@@ -30,7 +30,7 @@ export {
   seedSavedPlaces,
   seedSettledThreads,
   seedThreadHead,
-  seedIssues,
+  seedLeadThreads,
   seedPullRequestJob,
   seedSubscriptions,
   seedThreads,

@@ -5,7 +5,7 @@ import {
   FollowedRepository,
   GlassRpcs,
   isWaiting,
-  Issue,
+  LeadThread,
   listValues,
   localPlace,
   MANDATE_NOTE,
@@ -56,7 +56,7 @@ const decodeReported = Schema.decodeUnknownSync(Schema.fromJsonString(Reported))
 
 const decodeSteered = Schema.decodeUnknownSync(Schema.fromJsonString(Steered))
 
-const encodeIssue = Schema.encodeSync(Issue)
+const encodeLeadThread = Schema.encodeSync(LeadThread)
 
 const asksUser = (part: TurnPart) =>
   Predicate.isTagged(part, "Question") && part.status === "waiting"
@@ -98,7 +98,7 @@ const run = Effect.gen(function* () {
       update: turn.update,
       message: turn.message,
       rules: turn.rules,
-      issues: live.issues.map(({ number, standing }) => ({ number, standing: standing._tag })),
+      standings: live.leadThreads.map(({ standing }) => standing._tag),
     })
 
     if (turn.update) return [{ say: "Nothing for me to do." }]
@@ -204,7 +204,7 @@ const run = Effect.gen(function* () {
       Effect.forkScoped,
     )
 
-  yield* follow(client.WatchIssues().pipe(listValues), (issues) => (live.issues = issues))
+  yield* follow(client.WatchLeadThreads().pipe(listValues), (all) => (live.leadThreads = all))
   yield* follow(
     client.WatchThreads().pipe(threadLists),
     (threads) => (live.threads = threads.filter(({ startedBy }) => startedBy === thread.id)),
@@ -280,7 +280,6 @@ const run = Effect.gen(function* () {
   const threadsNow = () =>
     live.threads.map((started) => ({
       id: started.id,
-      issue: started.issue,
       repo: githubCheckoutOf(started)?.repository.repo ?? null,
       settled: threadStandings.get(started.id) === "Settled",
     }))
@@ -302,18 +301,17 @@ const run = Effect.gen(function* () {
     if (Predicate.isString(step)) {
       yield* send(thread.id, step)
       yield* settle(before + 1)
-    } else if ("answersIssue" in step) {
-      const [issue] = live.issues
+    } else if ("answers" in step) {
+      const [first] = live.leadThreads
 
-      if (issue !== undefined)
-        yield* client.AnswerIssue({
-          leadId: thread.id,
-          number: issue.number,
-          askedAt: Predicate.isTagged(issue.standing, "NeedsYou")
-            ? issue.standing.askedAt
-            : issue.changedAt,
+      if (first !== undefined)
+        yield* client.AnswerLeadThread({
+          threadId: first.id,
+          askedAt: Predicate.isTagged(first.standing, "NeedsYou")
+            ? first.standing.askedAt
+            : first.changedAt,
           messageId: crypto.randomUUID(),
-          message: step.answersIssue,
+          message: step.answers,
         })
 
       yield* settle(before + 1)
@@ -415,7 +413,7 @@ const run = Effect.gen(function* () {
         : [],
     ),
     snapshots,
-    issues: live.issues.map((issue) => encodeIssue(issue)),
+    leadThreads: live.leadThreads.map((one) => encodeLeadThread(one)),
     threads: threadsNow(),
     notes: notesNow(),
     pullRequests: world.pullRequests(),

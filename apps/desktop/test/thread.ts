@@ -1,11 +1,11 @@
 import {
   type Decision,
-  IssueNeedsYou,
+  LeadThreadNeedsYou,
   FollowedRepository,
-  type Issue,
-  type IssueReason,
+  type LeadThread,
+  type LeadThreadReason,
   localPlace,
-  NeedsYouIssue,
+  NeedsYouLeadThread,
   PartSet,
   StandingIdle,
   Thread,
@@ -22,13 +22,11 @@ export const idle = StandingIdle.make({ ended: null, unseen: false })
 export const standingOf = (of: Thread, standing: ThreadStanding) => ({ threadId: of.id, standing })
 
 export const asksUser = (
-  lead: Thread,
   ask: string,
   options?: ReadonlyArray<string>,
   figures?: Decision["figures"],
 ) =>
-  IssueNeedsYou.make({
-    threadId: lead.id,
+  LeadThreadNeedsYou.make({
     askedAt: threadFields.createdAt,
     decision: {
       questions: [{ ask, ...(options && { options: options.map((label) => ({ label })) }) }],
@@ -36,13 +34,14 @@ export const asksUser = (
     },
   })
 
-export const needsYouIssue = (lead: Thread, issue: Issue, reason: IssueReason) =>
-  NeedsYouIssue.make({
+export const needsYouLeadThread = (lead: Thread, one: LeadThread, reason: LeadThreadReason) =>
+  NeedsYouLeadThread.make({
     lead: { id: lead.id, name: lead.name },
-    number: issue.number,
-    title: issue.title,
+    id: one.id,
+    name: one.name,
+    started: one.unstarted === null,
     reason,
-    since: issue.changedAt,
+    since: one.changedAt,
   })
 
 export const threadFields = {

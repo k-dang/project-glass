@@ -1,5 +1,4 @@
 import { assert, it } from "@effect/vitest"
-import { PullRequestOpen, PullRequestRef } from "@glass/contracts"
 import { Deferred, Effect, Exit, Fiber, Ref } from "effect"
 import {
   newLead,
@@ -8,6 +7,7 @@ import {
   TranscriptRemoveProbe,
   threadServicesFixture,
 } from "../test/threadServicesFixture"
+import { asks } from "../test/asks"
 import { eventually } from "../test/eventually"
 import { until } from "../test/until"
 
@@ -85,79 +85,68 @@ it.live("only the committed removal survives cancellation while another waits on
   }),
 )
 
-const leadWithIssue = Effect.gen(function* () {
-  const { threads, sql, issues } = yield* threadServicesFixture
-
+const leadWithASavedThread = Effect.gen(function* () {
+  const { threads, sql, leadThreads } = yield* threadServicesFixture
   const lead = yield* threads.createLead({ ...newLead, harness: "pi" })
 
-  const issue = yield* issues.file(lead.id, { title: "Greet", description: "Say hello." })
+  const saved = yield* leadThreads.save(lead.id, {
+    id: null,
+    name: "Greet",
+    task: "Say hello.",
+    waitsFor: null,
+  })
 
-  return { threads, sql, issues, lead, issue }
+  return { threads, sql, leadThreads, lead, saved }
 })
 
-it.live("keeps a Lead's Issues until removal commits", () =>
+it.live("keeps the Threads a Lead saved until its removal commits", () =>
   Effect.gen(function* () {
-    const { threads, sql, issues, lead, issue } = yield* leadWithIssue
+    const { threads, sql, leadThreads, lead, saved } = yield* leadWithASavedThread
 
     yield* sql`CREATE TRIGGER reject_removal BEFORE DELETE ON lead
       BEGIN SELECT RAISE(ABORT, 'removal failed'); END`
 
     assert.isTrue(Exit.isFailure(yield* Effect.exit(threads.remove(lead.id))))
-    assert.lengthOf(yield* sql`SELECT number FROM issue WHERE lead_id = ${lead.id}`, 1)
-    assert.deepStrictEqual(yield* issues.lookup(lead.id, issue.number), issue)
+    assert.lengthOf(yield* sql`SELECT id FROM lead_thread`, 1)
+    assert.deepStrictEqual(yield* leadThreads.lookup(saved.id), saved)
 
     yield* sql`DROP TRIGGER reject_removal`
     yield* threads.remove(lead.id)
-    assert.isEmpty(yield* sql`SELECT number FROM issue WHERE lead_id = ${lead.id}`)
-    assert.isUndefined(yield* issues.lookup(lead.id, issue.number))
+    assert.isEmpty(yield* sql`SELECT id FROM lead_thread`)
+    assert.isUndefined(yield* leadThreads.lookup(saved.id))
   }),
 )
 
-it.live("a PR found meanwhile cannot restore an Issue while its Lead is being removed", () =>
+it.live("a Thread's new work can't restore it while its Lead is being removed", () =>
   Effect.gen(function* () {
     const held = yield* Deferred.make<void>()
     const release = yield* Deferred.make<void>()
 
     yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined).pipe(Effect.asVoid))
 
-    const { threads, sql, issues, lead, issue } = yield* leadWithIssue.pipe(
+    const { threads, sql, leadThreads, lead, saved } = yield* leadWithASavedThread.pipe(
       Effect.provideService(SqlStepGate, {
-        statement: /^DELETE FROM issue\b/,
+        statement: /^DELETE FROM lead_thread\b/,
         held,
         release,
         writes: yield* Ref.make(0),
       }),
     )
 
-    const pullRequest = new PullRequestRef({ owner: "glass-test", repo: "greeter", number: 7 })
-
     const removal = yield* Effect.forkChild(threads.remove(lead.id))
 
     yield* Deferred.await(held)
 
-    const found = yield* Effect.forkChild(
-      issues.followPullRequests([
-        {
-          leadId: lead.id,
-          number: issue.number,
-          pullRequest,
-          state: PullRequestOpen.make({
-            head: null,
-            checks: "unavailable",
-            isDraft: false,
-            mergeConflict: null,
-            changesRequested: false,
-          }),
-        },
-      ]),
+    const standing = yield* Effect.forkChild(
+      leadThreads.stand(lead.id, saved.id, asks("Which greeting?")),
       { startImmediately: true },
     )
 
     yield* Deferred.succeed(release, undefined)
     yield* Fiber.join(removal)
-    yield* Fiber.join(found)
-    assert.isEmpty(yield* sql`SELECT number FROM issue WHERE lead_id = ${lead.id}`)
-    assert.isUndefined(yield* issues.lookup(lead.id, issue.number))
+    assert.isTrue(Exit.isFailure(yield* Fiber.await(standing)))
+    assert.isEmpty(yield* sql`SELECT id FROM lead_thread`)
+    assert.isUndefined(yield* leadThreads.lookup(saved.id))
   }),
 )
 

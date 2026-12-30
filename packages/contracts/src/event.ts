@@ -91,10 +91,10 @@ export const ThreadFinishedEvent = Schema.TaggedStruct("ThreadFinished", {
   ...endedTurn,
   report: Schema.optionalKey(ThreadReport),
   lastMessage: Schema.optionalKey(Schema.String),
-  planOnIssueOf: Schema.optionalKey(
+  planFor: Schema.optionalKey(
     Schema.String.annotate({
       description:
-        "The id of the Lead whose Issue waits on the user with this Thread's plan, so it gets no Update.",
+        "The id of the Lead of this Thread, whose plan waits on the user, so the Lead gets no Update.",
     }),
   ),
 })
@@ -109,15 +109,14 @@ export const ThreadPullRequestMergedEvent = Schema.TaggedStruct("ThreadPullReque
   name: Schema.String,
   pullRequest: PullRequestRef,
   mergedAt: Schema.DateTimeUtcFromString,
-  doneIssueOf: Schema.optionalKey(
+  closedFor: Schema.optionalKey(
     Schema.String.annotate({
-      description: "The id of the Lead whose Issue is Done with this merge, so it gets no Update.",
+      description: "The id of the Lead that had checked this PR, so it gets no Update.",
     }),
   ),
-  leavesIssues: Schema.optionalKey(
-    Schema.NonEmptyArray(Schema.Int).annotate({
-      description:
-        "The Lead's other Issues still in progress that this PR carried too, or that waited for an Issue it finished.",
+  frees: Schema.optionalKey(
+    Schema.NonEmptyArray(Schema.Struct({ id: Schema.String, name: Schema.String })).annotate({
+      description: "The Lead's Threads that haven't started and waited for this one.",
     }),
   ),
 })

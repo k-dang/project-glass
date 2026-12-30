@@ -23,7 +23,7 @@ import { highlightItems, placeOf, useHighlights } from "./HighlightsPane"
 import { artifactKey, type Artifact, artifactViewAtom, VisualizationsAsLinks } from "./artifactView"
 import { KeptView } from "./inBackground"
 import { Decision, NoLongerAsking } from "./Decision"
-import { type DecisionOfThread, decisionTitle, useDecisionsOf } from "./issueDecision"
+import { type DecisionOfThread, decisionTitle, useDecisionsOf } from "./leadThreadDecision"
 import { refusedHeldEscape } from "./refusedHeldEscape"
 import { PaneHeader, SidePanel, SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom, useThreadAtoms } from "./thread"
@@ -63,10 +63,9 @@ const entriesOf = (
   highlights: Highlights,
   visualizations: ReadonlyArray<Entry>,
 ): ReadonlyArray<Entry> => [
-  ...decisions.map(({ number, title, asked }) => ({
-    artifact: { kind: "decision", issue: number } as const,
-    title: decisionTitle(number, asked),
-    note: title,
+  ...decisions.map(({ threadId, name, asked }) => ({
+    artifact: { kind: "decision", of: threadId } as const,
+    title: decisionTitle(name, asked),
   })),
   ...highlightItems(highlights)
     .filter(({ target }) => isForArtifactView(target))
@@ -81,7 +80,7 @@ const entriesOf = (
 const titleOf = (artifact: Artifact) => {
   if (artifact.kind === "visualization") return artifact.title
 
-  if (artifact.kind === "decision") return `Issue ${artifact.issue}`
+  if (artifact.kind === "decision") return "Decision"
 
   const { target } = artifact
 
@@ -152,7 +151,7 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
   const fileLinks = useFileLinks(thread.id, endedTurns, loaded, openTarget)
   const visualizations = useAtomValue(visualizationsAtom(transcript))
 
-  const decisions = useDecisionsOf(thread.id, transcript)
+  const decisions = useDecisionsOf(thread, transcript)
   const listed = entriesOf(decisions, useHighlights(thread.id), visualizations)
 
   const kept = useKeptArtifacts(artifact)
@@ -273,7 +272,7 @@ function ArtifactContent(props: {
     )
 
   if (artifact.kind === "decision") {
-    const decision = decisions.find(({ number }) => number === artifact.issue)
+    const decision = decisions.find(({ threadId }) => threadId === artifact.of)
 
     return decision === undefined ? (
       <div className="p-6">

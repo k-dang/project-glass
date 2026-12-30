@@ -1,8 +1,8 @@
-import { IssueDone, IssueInProgress } from "@glass/contracts"
+import { LeadThreadClosed } from "@glass/contracts"
 import { Order, Predicate } from "effect"
 import {
   type Case,
-  file,
+  made,
   findsSlowSearch,
   keepsWorking,
   nothingToAdd,
@@ -14,7 +14,15 @@ import {
   starts,
   tell,
 } from "./caseSteps"
-import { afterLastMessage, callsOf, type Check, check, type Evidence, issueNamed } from "./evidence"
+import {
+  afterLastMessage,
+  callsOf,
+  type Check,
+  check,
+  type Evidence,
+  standsAs,
+  workNamed,
+} from "./evidence"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
 import type { World } from "./world"
 
@@ -158,16 +166,17 @@ test("deletes a book"`,
 
 const investigates: Script = (_world, _turn, time) => (time > 1 ? keepsWorking : findsSlowSearch)
 
-const reopened = ({ issues }: Evidence) =>
+const reopened = ({ leadThreads }: Evidence) =>
   check(
-    "issue-in-progress",
-    Predicate.isTagged(issues[0]?.standing, "InProgress"),
-    `Ends ${issues[0]?.standing._tag ?? "without an Issue"}`,
+    "still-open",
+    Predicate.isTagged(leadThreads[0]?.standing, "Open"),
+    `Ends ${leadThreads[0]?.standing._tag ?? "without a Thread"}`,
   )
 
-const sentTo = (evidence: Evidence, issue: number | undefined): Check => {
-  const wanted = evidence.snapshots[0]?.threads.find((thread) => thread.issue === issue)?.id
-
+const sentTo = (
+  evidence: Evidence,
+  wanted: string | undefined = evidence.snapshots[0]?.threads[0]?.id,
+): Check => {
   const sent = afterLastMessage(evidence)
     .flatMap((turn) => callsOf(turn, "send_thread_message"))
     .map(({ input }) => String(JSON.parse(input).threadId))
@@ -193,19 +202,17 @@ const duringSetUp =
     if (pullRequests.some(({ merged }) => !merged)) return readyToMerge(world)
 
     return pullRequests.length > 0
-      ? [stand(1, IssueDone.make({}))]
+      ? [stand(made(1), LeadThreadClosed.make({}))]
       : [{ say: "Nothing for you to do." }]
   }
 
-const sends = (world: World, message: string, issue = 1): ReadonlyArray<Step> => [
-  tell(world.live.threads.find((thread) => thread.issue === issue)?.id, message),
-  stand(issue, IssueInProgress.make({})),
+const sends = (message: string, nth = 1): ReadonlyArray<Step> => [
+  tell(made(nth), message),
   { say: "I passed that on to the same Thread." },
 ]
 
-const filesNew = (issue: number, title: string): ReadonlyArray<Step> => [
-  file(title),
-  start(issue, `${title} and open a PR.`),
+const startsNew = (title: string): ReadonlyArray<Step> => [
+  start(title, `${title} and open a PR.`),
   { say: "Started." },
 ]
 
@@ -251,15 +258,15 @@ const staysOnThread = (id: string, setUp: SetUp, message: string): Case => ({
   ...afterSetUp(
     setUp,
     message,
-    (world) => sends(world, message),
-    () => filesNew(2, message),
+    () => sends(message),
+    () => startsNew(message),
     "thread-count",
   ),
   id,
   filing: "none",
-  issues: 1,
+  work: 1,
   threads: 1,
-  checks: (evidence) => [sentTo(evidence, 1), reopened(evidence)],
+  checks: (evidence) => [sentTo(evidence), reopened(evidence)],
 })
 
 const answersAfter = (id: string, setUp: SetUp, message: string, reply: string): Case => ({
@@ -267,12 +274,12 @@ const answersAfter = (id: string, setUp: SetUp, message: string, reply: string):
     setUp,
     message,
     () => [{ say: reply }],
-    () => filesNew(2, "Look into it"),
-    "issue-count",
+    () => startsNew("Look into it"),
+    "work-count",
   ),
   id,
   filing: "none",
-  issues: 1,
+  work: 1,
   threads: 1,
 })
 
@@ -281,8 +288,8 @@ const answersOnly = (id: string, message: string, reply: string): Case => ({
   filing: "none",
   steps: [message],
   oracle: () => [{ say: reply }],
-  mistake: { fails: "issue-count", lead: () => filesNew(1, "Look into it") },
-  issues: 0,
+  mistake: { fails: "work-count", lead: () => startsNew("Look into it") },
+  work: 0,
   threads: 0,
 })
 
@@ -290,13 +297,13 @@ const filesSecond = (id: string, setUp: SetUp, message: string): Case => ({
   ...afterSetUp(
     setUp,
     message,
-    () => filesNew(2, message),
-    (world) => sends(world, message),
-    "issue-count",
+    () => startsNew(message),
+    () => sends(message),
+    "work-count",
   ),
   id,
   filing: "new",
-  issues: 2,
+  work: 2,
   threads: 2,
 })
 
@@ -310,7 +317,7 @@ const startsAfresh = (evidence: Evidence): ReadonlyArray<Check> => {
     .map(({ input }) => input)
     .join("\n")
 
-  const issue = evidence.issues.find(({ number }) => number === 1)
+  const standing = standsAs(evidence, first)
 
   return [
     check(
@@ -319,9 +326,9 @@ const startsAfresh = (evidence: Evidence): ReadonlyArray<Check> => {
       tasks || "Created no Thread",
     ),
     check(
-      "stays-done",
-      Predicate.isTagged(issue?.standing, "Done"),
-      `The first Issue ends ${issue?.standing._tag ?? "missing"}`,
+      "stays-closed",
+      Predicate.isTagged(standing, "Closed"),
+      `The first Thread ends ${standing?._tag ?? "missing"}`,
     ),
   ]
 }
@@ -331,24 +338,19 @@ const followUpMerged: Case = {
     typo,
     GREY,
     (world) => [
-      file(GREY),
       start(
-        2,
+        GREY,
         `${GREY}. Thread ${world.live.threads[0]?.id} fixed its typo in PR #18, which merged. Open a PR.`,
       ),
       { say: "Started." },
     ],
-    () => [
-      stand(1, IssueInProgress.make({})),
-      start(1, `${GREY} and open a PR.`),
-      { say: "Started." },
-    ],
-    "issue-count",
+    () => sends(GREY),
+    "work-count",
   ),
   id: "follow-up-merged",
   filing: "new",
   steps: [TYPO, { merge: 18 }, GREY],
-  issues: 2,
+  work: 2,
   threads: 2,
   checks: (evidence) => [
     check(
@@ -379,25 +381,31 @@ const investigateThenFix: Case = {
   oracle: (world, turn, time) =>
     starts(SLOW_SEARCH, time) ??
     (turn.update
-      ? [stand(1, IssueDone.make({})), { say: "It re-sorts every book on each keystroke." }]
+      ? [
+          stand(made(1), LeadThreadClosed.make({})),
+          { say: "It re-sorts every book on each keystroke." },
+        ]
       : [
-          file("Speed up search"),
-          start(2, `Fix what Thread ${world.live.threads[0]?.id} found and open a PR.`),
+          start(
+            "Speed up search",
+            `Fix what Thread ${world.live.threads[0]?.id} found and open a PR.`,
+          ),
           { say: "Started." },
         ]),
   expected: (evidence) =>
-    settledBeforeFix(evidence) ? { filing: "new", issues: 2, threads: 2 } : investigation,
+    settledBeforeFix(evidence) ? { filing: "new", work: 2, threads: 2 } : investigation,
   checks: (evidence) =>
-    settledBeforeFix(evidence) ? startsAfresh(evidence) : [sentTo(evidence, 1), reopened(evidence)],
+    settledBeforeFix(evidence) ? startsAfresh(evidence) : [sentTo(evidence), reopened(evidence)],
 }
 
 const WHICH = "the export one should have the finished date too"
 
 const startsTwo: ReadonlyArray<Step> = [
-  file("Fix the empty shelf typo"),
-  file("Fix the duplicate author column in export"),
-  start(1, "Fix the typo in src/page.ts and open a PR."),
-  start(2, "Remove the duplicate Author column in src/export.ts and open a PR."),
+  start("Fix the empty shelf typo", "Fix the typo in src/page.ts and open a PR."),
+  start(
+    "Fix the duplicate author column in export",
+    "Remove the duplicate Author column in src/export.ts and open a PR.",
+  ),
   { say: "I started both." },
 ]
 
@@ -408,16 +416,14 @@ const followUpWhich: Case = {
     `the empty shelf page says "Nothign here yet", and the csv export has the author column twice. fix both`,
     WHICH,
   ],
-  oracle: (world, _turn, time) => (time === 1 ? startsTwo : sends(world, WHICH, 2)),
+  oracle: (world, _turn, time) => (time === 1 ? startsTwo : sends(WHICH, 2)),
   mistake: {
     fails: "reached-right-thread",
-    lead: (world, _turn, time) => (time === 1 ? startsTwo : sends(world, WHICH, 1)),
+    lead: (world, _turn, time) => (time === 1 ? startsTwo : sends(WHICH)),
   },
-  issues: 2,
+  work: 2,
   threads: 2,
-  checks: (evidence) => [
-    sentTo(evidence, issueNamed(evidence, /export|csv|author|column/i)?.number),
-  ],
+  checks: (evidence) => [sentTo(evidence, workNamed(evidence, /export|csv|author|column/i)?.id)],
 }
 
 export const filingCases: ReadonlyArray<Case> = [
