@@ -554,6 +554,8 @@ export class Threads extends Context.Service<
     readonly followBranch: (
       threadId: string,
     ) => Effect.Effect<Option.Option<string>, ThreadNotFound | ThreadError>
+    readonly whenNamed: Effect.Effect<void>
+    readonly whenNaming: Effect.Effect<void>
     readonly refreshBranch: (
       threadId: string,
     ) => Effect.Effect<Option.Option<string>, ThreadNotFound | ThreadError>
@@ -1261,61 +1263,65 @@ export class Threads extends Context.Service<
             message: `"${checkout.baseBranch}" isn't a branch name. Choose a base branch such as main.`,
           })
 
-        const placement = yield* placementRunning(place, harness)
+        yield* branchNaming.begin
 
-        const id = newId(about)
-        const placeholder = placeholderBranch(id)
+        return yield* Effect.gen(function* () {
+          const placement = yield* placementRunning(place, harness)
 
-        const { folder, discard } = yield* placement.place(id, from, placeholder)
+          const id = newId(about)
+          const placeholder = placeholderBranch(id)
 
-        const thread = new Thread({
-          id,
-          name: name ?? (usersFolder === null ? placeholder : folderName(usersFolder)),
-          place,
-          checkout,
-          usersFolder,
-          branch: checkout === null ? null : placeholder,
-          harness,
-          model,
-          effort,
-          permissionMode,
-          localSkills: sendsLocalSkills(place, input.localSkills),
-          createdAt: yield* DateTime.now,
-          sandbox: null,
-          lead,
-          startedBy,
-          issue,
-        })
+          const { folder, discard } = yield* placement.place(id, from, placeholder)
 
-        const naming =
-          checkout === null && name !== null
-            ? Named.make({})
-            : Naming.make({
-                placeholder: thread.branch,
-                request: about,
-                nameChosen: name !== null,
-              })
+          const thread = new Thread({
+            id,
+            name: name ?? (usersFolder === null ? placeholder : folderName(usersFolder)),
+            place,
+            checkout,
+            usersFolder,
+            branch: checkout === null ? null : placeholder,
+            harness,
+            model,
+            effort,
+            permissionMode,
+            localSkills: sendsLocalSkills(place, input.localSkills),
+            createdAt: yield* DateTime.now,
+            sandbox: null,
+            lead,
+            startedBy,
+            issue,
+          })
 
-        const created = yield* insert(
-          { thread, folder, forReview: false },
-          Purpose.Work({ first, lead, naming }),
-          discard,
-        )
+          const naming =
+            checkout === null && name !== null
+              ? Named.make({})
+              : Naming.make({
+                  placeholder: thread.branch,
+                  request: about,
+                  nameChosen: name !== null,
+                })
 
-        yield* branchNaming.name(thread.id)
+          const created = yield* insert(
+            { thread, folder, forReview: false },
+            Purpose.Work({ first, lead, naming }),
+            discard,
+          )
 
-        yield* activityLog.record(
-          ThreadStarted.make({
-            threadId: thread.id,
-            name: thread.name,
-            repository: workplaceOf(thread),
-            machine: place._tag,
-            harness: thread.harness,
-            message: about,
-          }),
-        )
+          yield* branchNaming.name(thread.id)
 
-        return yield* withSandbox(created)
+          yield* activityLog.record(
+            ThreadStarted.make({
+              threadId: thread.id,
+              name: thread.name,
+              repository: workplaceOf(thread),
+              machine: place._tag,
+              harness: thread.harness,
+              message: about,
+            }),
+          )
+
+          return yield* withSandbox(created)
+        }).pipe(Effect.ensuring(branchNaming.end))
       })
 
       const create = Effect.fn("Threads.create")(function* (input: NewThread) {
@@ -2227,6 +2233,8 @@ export class Threads extends Context.Service<
         markTurnUnseen: transcripts.markUnseen,
         followBranch,
         refreshBranch,
+        whenNamed: branchNaming.whenIdle,
+        whenNaming: branchNaming.whenBusy,
         whenIdle: turns.whenIdle,
         changeModel: update,
         changePermissionMode,

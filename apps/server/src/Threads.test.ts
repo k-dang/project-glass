@@ -1142,6 +1142,49 @@ it.live("finds the PR of the base branch its agent switched to once the Turn end
   }),
 )
 
+it.live("reads a repository once more when several Turns end together", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+
+    const gates = [1, 2, 3, 4, 5, 6]
+    const threads = yield* Effect.forEach(gates, (n) => f.start(`hold:burst-${n}`))
+    yield* Effect.forEach(threads, (thread) => f.transcript(thread.id, holding), { discard: true })
+    yield* f.client.ListPullRequests()
+
+    const reads = () =>
+      f.github.graphQLRequests.filter(
+        (request) => request.operationName === "RepositoryPullRequests",
+      ).length
+
+    const beforeEnd = reads()
+
+    yield* Effect.forEach(threads, (thread, index) =>
+      Effect.sync(() => {
+        f.github.seedPullRequest(greeterPullRequest(20 + index, thread.branch!))
+      }),
+    )
+    yield* Effect.forEach(gates, (n) => f.release(`burst-${n}`), { discard: true })
+
+    yield* until(
+      f.client.WatchThreadPullRequests().pipe(listValues),
+      (listed) =>
+        threads.every((thread, index) =>
+          listed.some(({ threadId, ref }) => threadId === thread.id && ref.number === 20 + index),
+        ),
+      "every Thread's PR from the Turns that ended together",
+    )
+    yield* Effect.forEach(threads, (thread) => f.transcript(thread.id, settled(1)), {
+      discard: true,
+    })
+    yield* f.client.ListPullRequests()
+
+    const afterEnd = reads() - beforeEnd
+    assert.ok(afterEnd >= 1)
+    assert.ok(afterEnd <= 3)
+  }),
+)
+
 it.live(
   "says what GitHub knows of a Thread's open PR, and that conflicts are unknown when Glass can't read them",
   () =>
@@ -1277,6 +1320,53 @@ const threadListed = (
     (found): found is Thread => found !== undefined && arrived(found),
     `Thread listed with ${arrived.toString()}`,
   )
+
+it.live("waits for Thread naming before reading the repository a Turn ended in", () =>
+  Effect.gen(function* () {
+    const asked = yield* Deferred.make<void>()
+    const named = yield* Deferred.make<void>()
+    const readsWhileNaming: Array<string> = []
+    let namingHeld = true
+
+    const f = yield* threadsFixtureWith({
+      git: true,
+      agentRunners: heldNamer(
+        Deferred.succeed(asked, undefined).pipe(
+          Effect.andThen(Deferred.await(named)),
+          Effect.as(greetingName),
+        ),
+      ),
+      beforeRequest: ({ graphql }) => {
+        if (namingHeld && graphql?.operationName === "RepositoryPullRequests")
+          readsWhileNaming.push(graphql.operationName)
+
+        return undefined
+      },
+    })
+
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+
+    const thread = yield* f.start("hold:first")
+    yield* Deferred.await(asked)
+    yield* f.transcript(thread.id, holding)
+    yield* f.client.ListPullRequests()
+    readsWhileNaming.length = 0
+    f.github.seedPullRequest(greeterPullRequest(7, greetingName.branch))
+    yield* f.release("first")
+    yield* f.transcript(thread.id, settled(1))
+
+    yield* Deferred.succeed(named, undefined)
+    yield* threadListed(f.client, thread.id, ({ name }) => name === greetingName.title)
+    namingHeld = false
+    yield* until(
+      f.client.WatchThreadPullRequests().pipe(listValues),
+      (listed) => listed.some(({ threadId, ref }) => threadId === thread.id && ref.number === 7),
+      "the Thread's PR after naming",
+    )
+
+    assert.deepStrictEqual(readsWhileNaming, [])
+  }),
+)
 
 it.live("keeps the branch a Local Thread's agent switched to before its name arrived", () =>
   Effect.gen(function* () {

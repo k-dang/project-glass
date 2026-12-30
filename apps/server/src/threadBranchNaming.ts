@@ -1,5 +1,15 @@
 import type { Thread, ThreadError, ThreadNotFound } from "@glass/contracts"
-import { Data, Effect, Match, Option, Predicate, Schema, Scope } from "effect"
+import {
+  Data,
+  Effect,
+  Match,
+  Option,
+  Predicate,
+  Schema,
+  Scope,
+  Stream,
+  SubscriptionRef,
+} from "effect"
 import { boundHostCall } from "./hostControl"
 import { ThreadNames } from "./ThreadNames"
 import { WriteLock } from "./writeLock"
@@ -91,6 +101,7 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
   const { branchLock, current, choose, preparedHost, advance } = dependencies
   const threadNames = yield* ThreadNames
   const scope = yield* Scope.Scope
+  const inFlight = yield* SubscriptionRef.make(0)
 
   const rename = (threadId: string, { client, folder }: HostedFolder) =>
     branchLock.exclusive(
@@ -145,23 +156,48 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
     })
   })
 
+  const begin = SubscriptionRef.update(inFlight, (count) => count + 1)
+
+  const end = SubscriptionRef.update(inFlight, (count) => count - 1)
+
   const name = (threadId: string) =>
-    Effect.gen(function* () {
-      const state = yield* current(threadId)
+    begin.pipe(
+      Effect.andThen(
+        Effect.gen(function* () {
+          const state = yield* current(threadId)
 
-      if (Predicate.isTagged(state, "Naming")) yield* suggest(threadId, state)
+          if (Predicate.isTagged(state, "Naming")) yield* suggest(threadId, state)
 
-      const host = yield* preparedHost(threadId)
+          const host = yield* preparedHost(threadId)
 
-      if (Option.isSome(host)) yield* rename(threadId, host.value)
-    }).pipe(
-      Effect.catchCause((cause) => warn("Couldn't name a Thread", cause)),
-      Effect.forkIn(scope),
+          if (Option.isSome(host)) yield* rename(threadId, host.value)
+        }).pipe(
+          Effect.catchCause((cause) => warn("Couldn't name a Thread", cause)),
+          Effect.ensuring(end),
+          Effect.forkIn(scope),
+        ),
+      ),
       Effect.asVoid,
     )
 
+  const whenIdle = SubscriptionRef.changes(inFlight).pipe(
+    Stream.filter((count) => count === 0),
+    Stream.runHead,
+    Effect.asVoid,
+  )
+
+  const whenBusy = SubscriptionRef.changes(inFlight).pipe(
+    Stream.filter((count) => count > 0),
+    Stream.runHead,
+    Effect.asVoid,
+  )
+
   return {
+    begin,
+    end,
     name,
     rename,
+    whenIdle,
+    whenBusy,
   }
 })

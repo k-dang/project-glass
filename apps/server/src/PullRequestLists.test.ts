@@ -45,6 +45,7 @@ import { FollowedRepositories } from "./FollowedRepositories"
 import { GitHubClient } from "./github/GitHubClient"
 import { PullRequestLists } from "./PullRequestLists"
 import { type Mirror, type MirroredPullRequest, PullRequestMirror } from "./PullRequestMirror"
+import { Threads } from "./Threads"
 import { TrackedRepositories } from "./TrackedRepositories"
 
 const base = { sha: "b0", files: {} }
@@ -875,6 +876,10 @@ describe("Watching", () => {
               Layer.mock(PullRequestMirror)({
                 saved: SubscriptionRef.get(mirror),
                 changes: SubscriptionRef.changes(mirror),
+              }),
+              Layer.mock(Threads)({
+                whenNamed: Effect.void,
+                whenNaming: Effect.never,
               }),
             ]),
           ),

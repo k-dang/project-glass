@@ -16,7 +16,17 @@ import {
   repositoryKey,
   type SettingsError,
 } from "@glass/contracts"
-import { Clock, Context, Duration, Effect, Layer, Predicate, Stream, SubscriptionRef } from "effect"
+import {
+  Clock,
+  Context,
+  Deferred,
+  Duration,
+  Effect,
+  Layer,
+  Predicate,
+  Stream,
+  SubscriptionRef,
+} from "effect"
 import { withUnit } from "./wideEvents"
 import { ActivityLog } from "./ActivityLog"
 import { FollowedRepositories } from "./FollowedRepositories"
@@ -30,6 +40,7 @@ import {
   PullRequestMirror,
   summaryOf,
 } from "./PullRequestMirror"
+import { Threads } from "./Threads"
 import { WriteLock } from "./writeLock"
 import { warn } from "./diagnosticLog"
 
@@ -166,6 +177,7 @@ export class PullRequestLists extends Context.Service<
       const github = yield* GitHubClient
       const activity = yield* ActivityLog
       const pullRequests = yield* PullRequestMirror
+      const threads = yield* Threads
       const launchedAt = yield* Clock.currentTimeMillis
 
       const touchedBy = (login: string) =>
@@ -291,6 +303,61 @@ export class PullRequestLists extends Context.Service<
           ? (syncedAt ?? STALE) + Duration.toMillis(WATCHED_EVERY)
           : (syncedAt ?? launchedAt) + Duration.toMillis(UNWATCHED_EVERY)
 
+      const repositoryRefreshes = new Map<
+        string,
+        { pending: boolean; readonly done: Deferred.Deferred<void> }
+      >()
+
+      const refreshRepository = (repository: FollowedRepository) =>
+        Effect.suspend(() => {
+          const key = repositoryKey(repository)
+          const current = repositoryRefreshes.get(key)
+
+          if (current !== undefined) {
+            current.pending = true
+
+            return Deferred.await(current.done)
+          }
+
+          const burst = { pending: false, done: Deferred.makeUnsafe<void>() }
+          repositoryRefreshes.set(key, burst)
+
+          return Effect.gen(function* () {
+            while (true) {
+              yield* Effect.sync(() => {
+                burst.pending = false
+              })
+              yield* threads.whenNamed
+
+              const outcome = yield* Effect.raceFirst(
+                refresh(repository).pipe(Effect.as("refreshed" as const)),
+                threads.whenNaming.pipe(Effect.as("naming" as const)),
+              )
+
+              if (outcome === "naming") {
+                burst.pending = true
+                continue
+              }
+
+              const finished = yield* Effect.sync(() => {
+                if (burst.pending) return false
+
+                repositoryRefreshes.delete(key)
+
+                return true
+              })
+
+              if (finished) return
+            }
+          }).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                if (repositoryRefreshes.get(key) === burst) repositoryRefreshes.delete(key)
+              }).pipe(Effect.andThen(Deferred.succeed(burst.done, undefined))),
+            ),
+          )
+        })
+
       const refreshSoon = SubscriptionRef.update(pace, (current) => ({
         ...current,
         syncedAt: STALE,
@@ -325,7 +392,7 @@ export class PullRequestLists extends Context.Service<
       return PullRequestLists.of({
         list,
         refreshSoon,
-        refreshRepository: (repository) => Effect.asVoid(refresh(repository)),
+        refreshRepository,
         watch: () =>
           Stream.zipLatestAll(
             pullRequests.changes,
