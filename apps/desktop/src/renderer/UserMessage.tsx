@@ -15,12 +15,16 @@ import { createImageViewer, ImageViewer } from "./ImageViewer"
 import { Attachment } from "./MessageBox"
 import { SentFeedback } from "./FeedbackNotes"
 
-function AttachedImages(props: { images: ReadonlyArray<Image>; compact: boolean }) {
+export function AttachedImages(props: {
+  images: ReadonlyArray<Image>
+  compact?: boolean
+  className?: string
+}) {
   const [viewer] = useState(createImageViewer)
 
   return (
     props.images.length > 0 && (
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className={cn("flex flex-wrap gap-2", props.className)}>
         {props.images.map((_, index) => (
           <Attachment
             key={index}
@@ -46,7 +50,7 @@ export const contextLabel = (context: MessageContext) =>
       PullRequest: ({ pullRequest, revision }) =>
         `${referenceText(pullRequest)} at ${shortSha(revision.head)}`,
       Thread: ({ name }) => name,
-      AgentMessage: ({ sender }) => `agent · ${sender}`,
+      AgentMessage: ({ sender }) => sender,
       StartedByLead: ({ lead }) => lead,
     }),
   )
@@ -71,7 +75,7 @@ export function UserMessage(props: {
         {props.label !== undefined && (
           <span className="self-end text-xs text-muted-foreground">{props.label}</span>
         )}
-        <AttachedImages images={props.images} compact={compact} />
+        <AttachedImages images={props.images} compact={compact} className="justify-end" />
         {props.message !== "" && (
           <Bubble align="end" variant={props.waiting === true ? "outline" : "muted"}>
             <BubbleContent
