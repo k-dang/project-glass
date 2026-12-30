@@ -252,9 +252,10 @@ A Thread whose PRs have all merged or closed, at least one merging after the use
 with no Turn or background task running and nothing waiting on the user. A Thread a Lead started
 that has no PR is Settled once its Issue is done, and the user can settle any other Thread by hand,
 which stops its Turn and background tasks and ends its Subscriptions, dropping any Update still to
-tell. A Thread that settles on its own hears only that a PR it follows merged or closed: each
-Subscription ends at its next Event, telling the Thread only that news. Glass lists it apart from the
-Threads still going, and it stops being Settled when the user writes to it again or brings it back.
+tell. Approving a Plan settles the Thread that wrote it the same way. A Thread that settles on its
+own hears only that a PR it follows merged or closed: each Subscription ends at its next Event,
+telling the Thread only that news. Glass lists it apart from the Threads still going, and it stops
+being Settled when the user writes to it again or brings it back.
 A Lead is Settled only when the user says so. That settles every Thread it started too, and until the
 user brings the Lead back, nothing wakes it and its Issues need nothing from the user. Bringing it
 back leaves its Threads Settled.
@@ -329,7 +330,8 @@ for any choices it settled itself that the user might overrule. Each question ha
 with one recommended, and one marked skippable falls back to its recommended option. The user opens
 the plan from Needs you in the Artifact view, beside the chat of the Thread that wrote it, and
 discusses changes there while the Lead sleeps. A revision marks the questions it changed. Approving
-it sends the answers to the Lead, which starts a new Thread to build it from the Doc.
+it sends the answers to the Lead, which starts a new Thread to build it from the Doc, and settles the
+Thread that wrote it.
 _Avoid_: Proposal, design doc, Brief
 
 **Stalled**:

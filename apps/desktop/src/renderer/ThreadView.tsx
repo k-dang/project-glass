@@ -20,7 +20,6 @@ import {
   Pin,
   PanelRightClose,
   PanelRightOpen,
-  Plus,
 } from "lucide-react"
 import { memo, use, useContext, useEffect, useLayoutEffect, useState } from "react"
 import { useMountWatch } from "./rendererEvents"
@@ -402,7 +401,6 @@ const OpenThread = memo(function OpenThread(props: {
       Match.discriminatorsExhaustive("kind")({
         picker: () => ({
           label: "New tab",
-          icon: Plus,
           content: <PanePicker choices={[...paneChoices, ...earlierSideChats]} />,
         }),
         lead: () => ({

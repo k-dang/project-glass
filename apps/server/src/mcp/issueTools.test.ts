@@ -403,6 +403,28 @@ describe("A Lead's Issues", () => {
     }),
   )
 
+  it.live("settle the Thread that wrote their plan once the user approves it", () =>
+    Effect.gen(function* () {
+      const { f, lead, thread } = yield* leadWithAThread()
+      const fromThread = callsFrom(f, thread.id)
+      yield* fromThread(glassCall("save_glass_doc", { name: "french-plan", text: "The plan." }))
+      yield* fromThread(presentingPlan("french-plan"))
+      const [presented] = yield* issuesWhere(f, ([issue]) => issue?.standing._tag === "NeedsYou")
+
+      yield* f.client.AnswerIssue({
+        leadId: lead.id,
+        number: 1,
+        askedAt: presented!.changedAt,
+        messageId: crypto.randomUUID(),
+        message: "I approve the plan.",
+      })
+
+      assert.deepStrictEqual(yield* settledWhen(f.client, (ids) => ids.length > 0), [thread.id])
+      const [answered] = yield* issuesWhere(f, () => true)
+      assert.deepStrictEqual(answered?.standing, IssueInProgress.make({}))
+    }),
+  )
+
   it.live("take a plan only from a Thread on the Issue, and never over another question", () =>
     Effect.gen(function* () {
       const { f, lead, fromLead, thread } = yield* leadWithAThread()

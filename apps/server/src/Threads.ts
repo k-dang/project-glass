@@ -1523,9 +1523,16 @@ export class Threads extends Context.Service<
 
         yield* reply({ threadId: leadId, messageId, message, images: [], feedback: [] })
 
-        yield* issues
-          .answered(leadId, number, askedAt)
-          .pipe(Effect.catch((cause) => warn("Couldn't mark an Issue answered", cause)))
+        yield* issues.answered(leadId, number, askedAt).pipe(
+          Effect.flatMap((plan) =>
+            plan === null
+              ? Effect.void
+              : settling.settle(plan.threadId, () => Effect.succeed(false)),
+          ),
+          Effect.catch((cause) =>
+            warn("Couldn't mark an Issue answered or settle its plan's Thread", cause),
+          ),
+        )
       })
 
       const refuseSettledLead = (threadId: string) =>

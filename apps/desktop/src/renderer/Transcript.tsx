@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
+  isFromAgent,
   isWaiting,
   type SetupRun,
   startedOnItsOwn,
@@ -47,7 +48,7 @@ import {
   toolCallsOf,
   useAnyToolCallInBackground,
 } from "./toolCalls"
-import { TurnParts, useIsShown } from "./TurnParts"
+import { MessageFromAgent, TurnParts, useIsShown } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { waitingLook } from "./standing"
 import { threadColumn } from "./threadColumn"
@@ -300,6 +301,15 @@ function TurnMessage(props: { turn: Turn; lead: LeadThread | null }) {
   if (Predicate.isTagged(turn.context, "BackgroundWorkEnded")) return null
 
   if (turn.context?._tag === "AgentReview") return null
+
+  if (isFromAgent(turn.context))
+    return (
+      <MessageFromAgent
+        label={sentFrom(turn.context)}
+        message={turn.message}
+        images={turn.images}
+      />
+    )
 
   return (
     <UserMessage

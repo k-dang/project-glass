@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
+  type Image,
+  isFromAgent,
   parsePullRequestReference,
   presentedPlanOf,
   shownVisualizationOf,
@@ -40,7 +42,8 @@ import {
 } from "@/components/ui/trace"
 import { useWhenVisible } from "./useWhenVisible"
 import { counted } from "./plural"
-import { sentFrom, UserMessage } from "./UserMessage"
+import { AttachedImages, sentFrom, UserMessage } from "./UserMessage"
+import { firstParagraph } from "./firstParagraph"
 import { PullRequestLink } from "./ThreadPullRequest"
 import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
@@ -50,6 +53,7 @@ import { GlassLink, glassLinkOf, remarkGlassLinks } from "./glassLinks"
 import {
   FileImage,
   FileLink,
+  FileLinks,
   isVideoFile,
   localFilePath,
   remarkLocalFiles,
@@ -537,6 +541,36 @@ export function ThreadMarkdown(props: {
   )
 }
 
+export function MessageFromAgent(props: {
+  label: string | undefined
+  message: string
+  images: ReadonlyArray<Image>
+}) {
+  const { label, message, images } = props
+  const preview = firstParagraph(message, "first-block") || (images.length > 0 ? "Image" : "")
+
+  return (
+    <TraceCollapsible className="text-sm">
+      <TraceCollapsibleTrigger>
+        <span className="max-w-64 shrink-0 truncate font-medium text-foreground">{label}</span>
+        {preview !== "" && (
+          <span className="truncate group-aria-expanded/trace-collapsible-trigger:hidden">
+            · {preview}
+          </span>
+        )}
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="flex flex-col gap-2.5 text-foreground">
+        <AttachedImages images={images} />
+        {message !== "" && (
+          <FileLinks value={null}>
+            <ThreadMarkdown text={message} leadText />
+          </FileLinks>
+        )}
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  )
+}
+
 function ToolCallPartView(props: {
   call: typeof ToolCallPart.Type
   nested: ReadonlyArray<NestedPart>
@@ -624,13 +658,17 @@ export const PartView = memo(
             />
           </div>
         ),
-        Steer: ({ message, images, context }) => (
-          <UserMessage
-            label={["Steered", sentFrom(context)].filter(Predicate.isString).join(" · ")}
-            message={message}
-            images={images}
-          />
-        ),
+        Steer: ({ message, images, context }) => {
+          const SentMessage = isFromAgent(context) ? MessageFromAgent : UserMessage
+
+          return (
+            <SentMessage
+              label={["Steered", sentFrom(context)].filter(Predicate.isString).join(" · ")}
+              message={message}
+              images={images}
+            />
+          )
+        },
         Thinking: ({ text }) => (
           <Trace>
             <TraceCollapsible>
