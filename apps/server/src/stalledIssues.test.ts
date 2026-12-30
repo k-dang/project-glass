@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import {
   EverySchedule,
+  IssueDone,
+  IssueInProgress,
   OnceSchedule,
   PullRequestRef,
   ScheduleSubject,
@@ -34,10 +36,10 @@ const WORKER = "worker"
 
 const at = DateTime.makeUnsafe("2026-11-28T17:00:00Z")
 
-const openPullRequestOf = (threadId: string) =>
+const openPullRequest = (number: number) =>
   new ThreadPullRequest({
-    threadId,
-    ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 }),
+    threadId: "another-worker",
+    ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number }),
     url: "https://github.com/glass-demo/greeter/pull/7",
     title: "Greet in French",
     state: openWith("passing"),
@@ -81,7 +83,9 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
 
   const leadsTurn = yield* startTurn(LEAD)
 
-  const issue = yield* Context.get(services, Issues).file(LEAD, {
+  const issues = Context.get(services, Issues)
+
+  const issue = yield* issues.file(LEAD, {
     title: "Greet in French",
     description: "Say bonjour.",
   })
@@ -150,8 +154,21 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
     loseLeadsTurn: transcripts
       .advance(LEAD, leadsTurn!, { type: "handOver" })
       .pipe(Effect.andThen(transcripts.advanceThreads([LEAD], { type: "notOnHost" }))),
-    openPullRequestBy: (threadId: string) =>
-      SubscriptionRef.set(pullRequests, [openPullRequestOf(threadId)]),
+    issues,
+    openPullRequest: (number: number) =>
+      SubscriptionRef.set(pullRequests, [openPullRequest(number)]),
+    nameReady: (number: number) =>
+      issues.stand(
+        LEAD,
+        issue.number,
+        IssueInProgress.make({
+          ready: {
+            pullRequest: openPullRequest(number).ref,
+            head: "7".repeat(40),
+            mergeFinishesIssue: false,
+          },
+        }),
+      ),
     stalledNow: until(stalled).pipe(Effect.map(isStalled)),
     becomesStalled: until(
       SubscriptionRef.changes(latest),
@@ -223,18 +240,28 @@ describe("an Issue in progress", () => {
     }),
   )
 
-  it.effect("isn't Stalled while its Thread's branch has an open PR", () =>
+  it.effect("isn't Stalled while a PR that carries it is open, whichever Thread opened it", () =>
     Effect.gen(function* () {
       const f = yield* issueFiledInALeadsTurn
-      yield* f.startWorker
-      yield* f.openPullRequestBy(WORKER)
-      yield* f.endTurn(LEAD)
-      yield* f.recordFinish(yield* f.endTurn(WORKER))
-      yield* f.startLeadsUpdate
+      yield* f.openPullRequest(7)
+      yield* f.nameReady(7)
       yield* f.endTurn(LEAD)
       assert.isFalse(yield* f.stalledNow)
 
-      yield* f.openPullRequestBy("another")
+      yield* f.openPullRequest(8)
+      yield* f.becomesStalled
+    }),
+  )
+
+  it.effect("isn't Stalled while it waits for another Issue, until that one is Done", () =>
+    Effect.gen(function* () {
+      const f = yield* issueFiledInALeadsTurn
+      const other = yield* f.issues.file(LEAD, { title: "Pick a tone", description: "Or two." })
+      yield* f.issues.stand(LEAD, 1, IssueInProgress.make({ waitsFor: other.number }))
+      yield* f.endTurn(LEAD)
+      assert.isFalse(yield* f.stalledNow)
+
+      yield* f.issues.stand(LEAD, other.number, IssueDone.make({}))
       yield* f.becomesStalled
     }),
   )

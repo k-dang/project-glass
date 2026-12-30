@@ -10,7 +10,7 @@ import {
   jobFailure,
   IssueInProgress,
   type Decision,
-  type LeadSaidStanding,
+  LeadSaidStanding,
   PRESENT_PLAN_TOOL,
   type NewLead,
   MANDATE_NOTE,
@@ -171,7 +171,23 @@ const nextCall = (
     : [{ toolCall: { id: `${prefix}${messages.length}`, ...next } }]
 }
 
-const standingJson = Schema.encodeSync(Schema.toCodecJson(IssueInProgress))
+const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
+
+const docsUpdates = [
+  {
+    heard: 'The Thread "Draft the local setup guide" finished',
+    issue: 1,
+    standing: IssueInProgress.make({ waitsFor: 2 }),
+    reply:
+      "The [setup guide](glass://issue/1) is drafted. It waits for your pick in [Issue 2](glass://issue/2), so it lands in the right folder.",
+  },
+  {
+    heard: "For Issue 3, I approve the plan",
+    issue: 3,
+    standing: IssueDone.make({}),
+    reply: "What you picked is in place, so I closed [Issue 3](glass://issue/3).",
+  },
+]
 
 const leadUpdateReply = (
   ready: ReadonlyArray<ReadyPullRequest>,
@@ -181,24 +197,27 @@ const leadUpdateReply = (
 
   if (!isUpdate(update)) return undefined
 
-  const heard = ready.filter((one) => update.includes(one.heard))
+  const heard = [
+    ...ready.map(({ heard: words, issue, reply, pullRequest }) => ({
+      heard: words,
+      issue,
+      reply,
+      standing: IssueInProgress.make({
+        ready: {
+          pullRequest: new PullRequestRef(pullRequest),
+          head: pullRequest.head.sha,
+          mergeFinishesIssue: true,
+        },
+      }),
+    })),
+    ...docsUpdates,
+  ].filter((one) => update.includes(one.heard))
 
   if (heard.length === 0 && update.includes("asks a Question"))
     return [{ text: "I need your call on how broadly to search. Answer in Needs you below." }]
 
-  const calls = heard.map(({ issue, pullRequest }) =>
-    glassTool("say_where_issue_stands", {
-      number: issue,
-      standing: standingJson(
-        IssueInProgress.make({
-          ready: {
-            pullRequest: new PullRequestRef(pullRequest),
-            head: pullRequest.head.sha,
-            mergeFinishesIssue: true,
-          },
-        }),
-      ),
-    }),
+  const calls = heard.map(({ issue, standing }) =>
+    glassTool("say_where_issue_stands", { number: issue, standing: standingJson(standing) }),
   )
 
   return (
@@ -395,6 +414,8 @@ const docsBrief =
   "Write a local setup guide, check where we should keep future guides, and plan how to stop the docs going stale."
 
 const DOCS_PLAN_ISSUE = 3
+
+const whereGuidesGo = "Where should new guides go?"
 
 const whenDocBreaks = "What happens when a command in the docs breaks?"
 
@@ -1275,13 +1296,13 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       {
         title: "Write down how to run the greeter locally",
         description:
-          "The README stops at npm install. Nobody wrote down the env file, the seed data or the dev server, so each new person asks in chat. Draft docs/running-locally.md and open a PR.",
+          "The README stops at npm install. Nobody wrote down the env file, the seed data or the dev server, so each new person asks in chat. Draft docs/running-locally.md.",
         standing: IssueInProgress.make({}),
       },
       {
         title: "Decide where the guides live",
         description: "Guides sit in two folders. Pick one before more are written.",
-        standing: asks("Where should new guides go?", ["docs/", "guides/"]),
+        standing: asks(whereGuidesGo, ["docs/", "guides/"]),
       },
       {
         title: "Keep the docs from going stale",
@@ -1368,22 +1389,22 @@ export const scriptDocsChoices = (showcase: DemoShowcase) => {
       turns: [
         [docsBrief, []],
         ...["docs/", "guides/"].flatMap((folder) =>
-          [folder, folder.slice(0, -1), "For Issue 2, I choose " + folder].map(
+          [folder, folder.slice(0, -1), `For Issue 2:\n- ${whereGuidesGo} ${folder}`].map(
             (answer): ScriptedTurn => {
               return [
                 answer,
                 [
                   { tools: [writeNote("guides.md", "Keep new guides in " + folder + ".")] },
-                  {
+                  ...[2, 1].map((number) => ({
                     tools: [
                       glassTool("say_where_issue_stands", {
-                        number: 2,
+                        number,
                         standing: IssueDone.make({}),
                       }),
                     ],
-                  },
+                  })),
                   {
-                    text: "Recorded " + folder + " in Notes and closed [Issue 2](glass://issue/2).",
+                    text: `Recorded ${folder} in Notes and closed [Issue 2](glass://issue/2). The [setup guide](glass://issue/1) only waited for that, so it's done too.`,
                   },
                 ],
               ]

@@ -1184,6 +1184,41 @@ it("lists a Thread still running in the background as Working even when its last
   expect(within(group).getByRole("link", { name: new RegExp(working.name) })).toBeTruthy()
 })
 
+const waiting = (number: number, title: string, waitsFor: number) =>
+  issueOf(number, title, IssueInProgress.make({ waitsFor }), 0)
+
+it("says which Issue another one waits for, until that one is Done", async () => {
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        leadThreads,
+        seedIssues([
+          waiting(1, "Announce Schedules", editing.number),
+          waiting(5, "Show restarts", restarting.number),
+          editing,
+          restarting,
+        ]),
+      ]),
+      handlers: { WatchNeedsYou: () => Stream.make([]) },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
+  await openPage(user, pane, "Issues")
+  const announce = await within(pane).findByRole("button", { name: /^Announce Schedules/ })
+  expect(announce.textContent).toContain(`Waiting for Issue ${editing.number}`)
+  expect(within(pane).getByRole("button", { name: /^Show restarts/ }).textContent).not.toContain(
+    "Waiting",
+  )
+
+  await user.click(announce)
+  await user.click(await within(pane).findByRole("button", { name: `Issue ${editing.number}` }))
+  expect(
+    await within(pane).findByRole("article", { name: `Issue ${editing.number}: ${editing.title}` }),
+  ).toBeTruthy()
+})
+
 it("groups every Issue on the Issues page, counting one whose Thread asks as needing you, and opens one with a way back", async () => {
   const { user } = mount(
     {

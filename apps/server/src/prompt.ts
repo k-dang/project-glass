@@ -208,8 +208,13 @@ const eventLines = (event: Event): ReadonlyArray<string> =>
     ThreadWaiting: ({ name }) => [
       `The Thread "${withoutBlockTags(name)}" waits for the user to allow or deny a Permission request.`,
     ],
-    ThreadPullRequestMerged: ({ name, pullRequest }) => [
+    ThreadPullRequestMerged: ({ name, pullRequest, leavesIssues }) => [
       `The PR ${referenceText(pullRequest)} of the Thread "${withoutBlockTags(name)}" merged.`,
+      ...(leavesIssues === undefined
+        ? []
+        : [
+            `It also carried work for these Issues of the Thread's Lead, or finished what they waited for, and they are still in progress: ${leavesIssues.map((number) => `Issue ${number}`).join(", ")}. If they are yours, go on with them now.`,
+          ]),
     ],
     ThreadPullRequestClosed: ({ name, pullRequest }) => [
       `The PR ${referenceText(pullRequest)} of the Thread "${withoutBlockTags(name)}" closed without merging.`,

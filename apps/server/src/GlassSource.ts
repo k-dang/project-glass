@@ -12,11 +12,11 @@ import {
   type TurnEnd,
   type TurnEnding,
 } from "@glass/contracts"
-import { DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
+import { Array as Arr, DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
 import { withUnit } from "./wideEvents"
 import { glassWentAway } from "./cutOffTurns"
 import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
-import { Issues } from "./Issues"
+import { Issues, leftByMerge } from "./Issues"
 import { Reports, sameStanding } from "./Reports"
 import { Subscriptions } from "./Subscriptions"
 import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
@@ -58,7 +58,8 @@ const isTold = (event: Event): event is ToldEvent =>
 const endedPullRequestEvents = (
   { ref: pullRequest, state, threadId }: ThreadPullRequest,
   name: string,
-  doneIssueOf: string | null,
+  issue: Issue | undefined,
+  filed: ReadonlyArray<Issue>,
   since: DateTime.Utc,
 ): ReadonlyArray<NewEvent> => {
   const ended = (kind: string, at: DateTime.Utc, event: Event) =>
@@ -69,8 +70,10 @@ const endedPullRequestEvents = (
   return Match.value(state).pipe(
     Match.tagsExhaustive({
       Open: () => [],
-      Merged: ({ mergedAt }) =>
-        ended(
+      Merged: ({ mergedAt }) => {
+        const leavesIssues = issue === undefined ? [] : leftByMerge(filed, { issue, pullRequest })
+
+        return ended(
           "merged",
           mergedAt,
           ThreadPullRequestMergedEvent.make({
@@ -78,9 +81,13 @@ const endedPullRequestEvents = (
             name,
             pullRequest,
             mergedAt,
-            ...(doneIssueOf !== null && { doneIssueOf }),
+            ...(Arr.isReadonlyArrayNonEmpty(leavesIssues)
+              ? { leavesIssues }
+              : issue !== undefined &&
+                Predicate.isTagged(issue.standing, "Done") && { doneIssueOf: issue.leadId }),
           }),
-        ),
+        )
+      },
       Closed: ({ closedAt }) =>
         ended(
           "closed",
@@ -227,12 +234,13 @@ export const GlassSource = Layer.effectDiscard(
         { concurrency: "unbounded" },
       )
 
+      const filed = yield* issues.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
       const issueOf = new Map<string, Issue>()
 
       for (const { id, startedBy, issue } of listed) {
         if (startedBy === null || issue === null) continue
 
-        const found = yield* issues.lookup(startedBy, issue)
+        const found = filed.find((one) => one.leadId === startedBy && one.number === issue)
 
         if (found !== undefined) issueOf.set(id, found)
       }
@@ -270,7 +278,8 @@ export const GlassSource = Layer.effectDiscard(
             endedPullRequestEvents(
               pullRequest,
               name,
-              Predicate.isTagged(issue?.standing, "Done") ? issue.leadId : null,
+              issue,
+              filed,
               DateTime.max(found.since, kept),
             ),
           )
