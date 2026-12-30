@@ -107,7 +107,7 @@ export class Issues extends Context.Service<
       leadId: string,
       number: number,
       askedAt: DateTime.Utc,
-    ) => Effect.Effect<void, ThreadError>
+    ) => Effect.Effect<PresentedPlan | null, ThreadError>
     readonly followPullRequests: (
       found: ReadonlyArray<IssuePullRequest>,
     ) => Effect.Effect<void, ThreadError>
@@ -309,22 +309,28 @@ export class Issues extends Context.Service<
           })
         }),
         answered: Effect.fn("Issues.answered")(function* (leadId, number, askedAt) {
-          yield* issuesLock.step({
+          return yield* issuesLock.step({
             check: Effect.gen(function* () {
               const found = yield* find(leadId, number)
 
-              return Predicate.isTagged(found.standing, "NeedsYou") &&
-                DateTime.Equivalence(found.changedAt, askedAt)
-                ? [
-                    issueWith(found, {
-                      standing: IssueInProgress.make({}),
-                      changedAt: yield* DateTime.now,
-                    }),
-                  ]
-                : []
+              if (
+                !Predicate.isTagged(found.standing, "NeedsYou") ||
+                !DateTime.Equivalence(found.changedAt, askedAt)
+              )
+                return { plan: null, updates: [] }
+
+              return {
+                plan: planAsked(found.standing),
+                updates: [
+                  issueWith(found, {
+                    standing: IssueInProgress.make({}),
+                    changedAt: yield* DateTime.now,
+                  }),
+                ],
+              }
             }),
-            save: persistAll,
-            apply: publishAll,
+            save: ({ updates }) => persistAll(updates),
+            apply: ({ plan, updates }) => publishAll(updates).pipe(Effect.as(plan)),
           })
         }),
         followPullRequests: Effect.fn("Issues.followPullRequests")(function* (found) {
