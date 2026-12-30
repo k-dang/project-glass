@@ -16,6 +16,7 @@ it.each(Theme.literals)("shows the highlighted row of a popover in the %s theme"
   const popover = colors(theme, "popover")
 
   expect(accent).toEqual({ light: expect.any(String), dark: expect.any(String) })
+  expect(popover).toEqual({ light: expect.any(String), dark: expect.any(String) })
   expect(accent.light).not.toBe(popover.light)
   expect(accent.dark).not.toBe(popover.dark)
 })
