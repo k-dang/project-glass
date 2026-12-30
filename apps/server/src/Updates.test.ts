@@ -167,7 +167,7 @@ it.live("after a restart sends nothing twice, and tells what happened while Glas
   }),
 )
 
-it.live("lets the Thread try again once the user steers an Update", () =>
+it.live("counts Updates in a row again once the user steers one", () =>
   Effect.gen(function* () {
     const f = yield* subscribedThread("Keep it green\nduring-update:hold:fixing")
     const gate = join(f.home, "gates", "fixing")
@@ -180,7 +180,7 @@ it.live("lets the Thread try again once the user steers an Update", () =>
         (turns) => turns.length === 2 + run && holding(turns.slice(-1)),
       )
 
-      if (run === 3)
+      if (run === 2)
         yield* f.client.Steer({ threadId: f.thread.id, message: "Pin the linter", images: [] })
 
       yield* f.release("fixing")

@@ -5,7 +5,7 @@ import {
   localPlace,
   PullRequestRef,
 } from "@glass/contracts"
-import { Schema } from "effect"
+import { DateTime, Schema } from "effect"
 import type { Check, Evidence, Expected } from "./evidence"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
 import { OWNER, REPO, type World } from "./world"
@@ -73,6 +73,9 @@ export const start = (
     ...(saved !== undefined && { saved }),
   },
 })
+
+export const startedFirst = (world: World) =>
+  world.live.threads.toSorted((a, b) => DateTime.Order(a.createdAt, b.createdAt))[0]?.id
 
 export const tell = (threadId: string | undefined, message: string, steer = false): Step => ({
   call: "send_thread_message",

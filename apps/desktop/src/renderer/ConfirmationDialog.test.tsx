@@ -11,7 +11,7 @@ const asking = (background: boolean) => (
     <ConfirmationDialog
       open
       title="Remove Greeter?"
-      description="Its Issues and Notes go with it."
+      description="Its saved Threads and Notes go with it."
       confirmLabel="Remove Lead"
       onConfirm={() => {}}
       onCancel={() => {}}

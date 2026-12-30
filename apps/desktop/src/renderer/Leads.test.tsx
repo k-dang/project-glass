@@ -11,6 +11,8 @@ import {
   LoggedEvent,
   MAX_NOTE_CHARS,
   Note,
+  PullRequestSubject,
+  MergeConflictClearedEvent,
   PullRequestMerged,
   PullRequestRef,
   QuestionPart,
@@ -750,6 +752,54 @@ it("folds a finish the Lead had nothing to say about, with its Report under the 
   await user.click(update.getByRole("button", { name: "finished · Kept the next run on Monday." }))
   expect(await update.findByText("The fixture uses UTC.")).toBeTruthy()
   expect(update.getByText(/^Outdated/)).toBeTruthy()
+})
+
+it("shows a Lead's last Update about a PR even when it holds only routine news", async () => {
+  const pullRequest = new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 })
+
+  mount(
+    {
+      seed: Effect.andThen(
+        itsThreads,
+        seedTranscript(
+          lead.id,
+          turnEvents({
+            id: "last",
+            message: "",
+            sentAt: since,
+            ended: { at: since, ending: TurnDone.make({}) },
+            parts: [],
+            context: Update.make({
+              subscriptions: [
+                {
+                  subscriptionId: "own",
+                  subject: PullRequestSubject.make({ pullRequest }),
+                  note: "",
+                  events: [
+                    new LoggedEvent({
+                      id: 1,
+                      source: "github",
+                      occurredAt: since,
+                      event: MergeConflictClearedEvent.make({ pullRequest }),
+                    }),
+                  ],
+                  gaveUp: true,
+                },
+              ],
+            }),
+          }),
+        ),
+      ),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
+
+  expect(update.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
+    "glass-demo/greeter#7 · merge conflict cleared",
+    "glass-demo/greeter#7 · stopped following after too many Updates in a row",
+  ])
 })
 
 it("says in the transcript why a Lead started working again after a cut-off Turn", async () => {

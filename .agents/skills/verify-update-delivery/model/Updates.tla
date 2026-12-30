@@ -81,17 +81,18 @@ Asked(t, settled) ==
     ELSE Owed(t, settled /\ ~Mutant("SettledHearsEverything"))
 
 \* A Lead here follows a Thread it started, and only a Subscription to a PR gives up.
-GaveUp(t, settled) ==
+GivesUp(t, settled) ==
     /\ ~settled
     /\ t \notin Leads \/ Mutant("GiveUpOnThreads")
     /\ Asked(t, settled) # {}
-    /\ Count(t) >= GivesUpAfter
+    /\ Count(t) + 1 >= GivesUpAfter
 
 \* deliver in apps/server/src/Subscriptions.ts deletes a Subscription that Ends.
 SubscribedAfter(t, settled) ==
     [subscribed EXCEPT ![t] =
         /\ @
         /\ Pending(t) \cap ends[t] = {}
+        /\ ~GivesUp(t, settled) \/ Mutant("KeepAfterGivingUp")
         /\ settled /\ Pending(t) # {} => Mutant("UnaskedEventKeepsSubscription") /\ Pending(t) \cap wakes[t] = {}]
 
 SlotFree ==
@@ -144,26 +145,19 @@ DecideQuiet(t, settled) ==
     /\ Asked(t, settled) = {}
     /\ PassOver(t, settled)
 
-DecidePassOverWhileGivenUp(t, settled) ==
-    /\ Mutant("PassOverWhileGivenUp")
-    /\ GaveUp(t, settled)
-    /\ PassOver(t, settled)
-
 DecidePassOverWhileWaiting(t, settled) ==
     /\ Mutant("PassOverWhileWaiting")
     /\ Asked(t, settled) # {}
-    /\ ~GaveUp(t, settled)
     /\ ~SlotFree
     /\ PassOver(t, settled)
 
 \* An Update carries the pending Events of the kinds the Subscription asked for; the cursor moves
 \* past the rest untold. Waking a Lead that lost a Turn, or sending again an Update its agent never
-\* got, starts one too, also when its Subscription tells nothing or gave up, and a Subscription that
-\* gave up then keeps its Events. What it tells again isn't counted here.
+\* got, starts one too, also when its Subscription tells nothing. What it tells again isn't counted
+\* here.
 \* An Update to a Settled Thread isn't counted: it ends the Subscription.
 StartUpdate(t, settled, wake) ==
-    LET carried == IF GaveUp(t, settled) THEN {} ELSE Asked(t, settled)
-        delivers == ~GaveUp(t, settled) \/ Mutant("WakePassesOverHeldEvents")
+    LET carried == Asked(t, settled)
         more == IF carried # {} /\ ~settled THEN 1 ELSE 0
     IN
     /\ carried # {} \/ wake
@@ -173,16 +167,16 @@ StartUpdate(t, settled, wake) ==
     /\ IF Mutant("RecordCursorAfterStart")
           THEN /\ unsaved' = [unsaved EXCEPT ![t] = logged[t]]
                /\ UNCHANGED <<cursor, subscribed>>
-          ELSE /\ cursor' = [cursor EXCEPT ![t] = IF delivers THEN logged[t] ELSE @]
-               /\ subscribed' = IF delivers THEN SubscribedAfter(t, settled) ELSE subscribed
+          ELSE /\ cursor' = [cursor EXCEPT ![t] = logged[t]]
+               /\ subscribed' = SubscribedAfter(t, settled)
                /\ UNCHANGED unsaved
     /\ count' = [count EXCEPT ![t] = Count(t) + (IF Mutant("NeverCount") THEN 0 ELSE more)]
     /\ afterNewMessage' = [afterNewMessage EXCEPT ![t] = @ /\ carried = {}]
     /\ told' = [told EXCEPT ![t] = @ \cup carried]
     /\ toldTwice' = (toldTwice \/ carried \cap told[t] # {})
-    /\ lost' = (lost \/ (delivers /\ ~(Owed(t, settled) \subseteq carried)))
+    /\ lost' = (lost \/ ~(Owed(t, settled) \subseteq carried))
     /\ cutIn' = (cutIn \/ ~Idle(t))
-    /\ streak' = [streak EXCEPT ![t] = (IF CommentWaits(t) /\ delivers THEN 0 ELSE @) + more]
+    /\ streak' = [streak EXCEPT ![t] = (IF CommentWaits(t) THEN 0 ELSE @) + more]
     /\ wokenSettled' = (wokenSettled \/ (settled /\ (t \in Leads \/ ~(carried \subseteq ends[t]))))
     /\ keptSettled' = (keptSettled \/ (settled /\ Pending(t) # {} /\ subscribed'[t]))
     /\ UNCHANGED <<log, queued, bounds>>
@@ -204,7 +198,6 @@ Decide(t) ==
            IF settled /\ t \in Leads /\ ~Mutant("WakeSettledLead")
            THEN YouSettle(t)
            ELSE \/ DecideQuiet(t, settled)
-                \/ DecidePassOverWhileGivenUp(t, settled)
                 \/ DecidePassOverWhileWaiting(t, settled)
                 \/ StartUpdate(t, settled, FALSE)
                 \/ StartUpdate(t, settled, TRUE)
@@ -316,7 +309,7 @@ RunsAtMostTheLimit == Cardinality(Running) <= RunAtOnce
 
 StopsAtTheLimit == \A t \in Subscribers \ Leads : streak[t] <= GivesUpAfter
 
-ThreadNewsNeverHeld == \A t \in Leads : ~GaveUp(t, FALSE)
+ThreadNewsNeverGivenUp == \A t \in Leads : ~GivesUp(t, FALSE)
 
 SettledHearsOnlyItsPullRequestEnd == ~wokenSettled
 

@@ -41,6 +41,8 @@ export const subjectText = ({ subject, note, events }: UpdatedSubscription) =>
     Schedule: () => firstLine(note),
   })
 
+export const GAVE_UP_TEXT = "stopped following after too many Updates in a row"
+
 export function UpdateMessage(props: { subscriptions: ReadonlyArray<UpdatedSubscription> }) {
   return (
     <Message align="end">
@@ -55,6 +57,7 @@ export function UpdateMessage(props: { subscriptions: ReadonlyArray<UpdatedSubsc
               <span>
                 {subjectText(updated)}:{" "}
                 {updated.events.map(({ event }) => eventText(event)).join(", ")}
+                {updated.gaveUp && `, ${GAVE_UP_TEXT}`}
               </span>
             </li>
           ))}

@@ -1,5 +1,5 @@
 import { LeadThreadClosed } from "@glass/contracts"
-import { Order, Predicate } from "effect"
+import { Predicate } from "effect"
 import {
   type Case,
   made,
@@ -11,6 +11,7 @@ import {
   type Script,
   stand,
   start,
+  startedFirst,
   starts,
   tell,
 } from "./caseSteps"
@@ -29,11 +30,6 @@ import type { World } from "./world"
 const TYPO = `the empty shelf page says "Nothign here yet", fix that`
 
 const GOAL = "Add a reading goal to the top of the shelf"
-
-const startedFirst = (world: World) =>
-  world.live.threads.toSorted((a, b) =>
-    Order.Number(a.createdAt.epochMilliseconds, b.createdAt.epochMilliseconds),
-  )[0]?.id
 
 const hasWritten = (world: World, message: string) =>
   world.live.transcript.turns.some((turn) => turn.message === message)

@@ -7,6 +7,7 @@ export const UpdatedSubscription = Schema.Struct({
   subject: SubscriptionSubject,
   note: Schema.String,
   events: Schema.NonEmptyArray(LoggedEvent),
+  gaveUp: Schema.optionalKey(Schema.Literal(true)),
 })
 
 export type UpdatedSubscription = typeof UpdatedSubscription.Type

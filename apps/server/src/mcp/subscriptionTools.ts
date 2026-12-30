@@ -29,6 +29,7 @@ import { Tool, Toolkit } from "effect/ai"
 import { GitHubSource } from "../GitHubSource"
 import { Subscriptions } from "../Subscriptions"
 import { acting, explained, GlassToolFailure, readOnly } from "./glassTools"
+import { GIVES_UP_AFTER } from "../updateDelivery"
 import { McpCaller } from "./McpCredentials"
 import { forThreads } from "./toolAudience"
 
@@ -45,7 +46,7 @@ const kindList = PullRequestEventKind.literals
 const REFUSED_IN_UPDATES = "Refused in a Turn that a glass_update started."
 
 const Subscribe = Tool.make("subscribe", {
-  description: `Subscribes you to a subject, so Glass sends you an Update when something happens to it. Returns the Subscription and standing: what's already true of the subject, or null when Glass hasn't read it yet, and then an Update brings it. Subscribing again to the same subject replaces the kinds and note. A Subscription to a PR ends when the PR merges or closes. ${REFUSED_IN_UPDATES}`,
+  description: `Subscribes you to a subject, so Glass sends you an Update when something happens to it. Returns the Subscription and standing: what's already true of the subject, or null when Glass hasn't read it yet, and then an Update brings it. Subscribing again to the same subject replaces the kinds and note. A Subscription to a PR ends when the PR merges or closes, or after ${GIVES_UP_AFTER} Updates in a row without a message or PR comment from the user. ${REFUSED_IN_UPDATES}`,
   parameters: Schema.Struct({
     subject: PullRequestSubject.annotate({
       description:

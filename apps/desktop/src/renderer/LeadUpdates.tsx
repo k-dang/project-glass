@@ -13,7 +13,7 @@ import { callStatus } from "./toolCalls"
 import { FileLinks } from "./ThreadFiles"
 import { ThreadMarkdown, TurnParts } from "./TurnParts"
 import { firstParagraph } from "./firstParagraph"
-import { eventText, subjectText } from "./UpdateMessage"
+import { eventText, GAVE_UP_TEXT, subjectText } from "./UpdateMessage"
 import { plural } from "./plural"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { useAtomValue } from "@effect/atom-react"
@@ -22,6 +22,7 @@ import { threadsAtom } from "./threadsArea"
 import type { ThreadWithLead } from "./Leads"
 import { Mark } from "./leadMark"
 import { Link } from "@tanstack/react-router"
+import { Fragment } from "react"
 import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible"
 import {
@@ -62,69 +63,80 @@ export function LeadUpdate(
             A Turn was cut off, so Glass woke the Lead to pick it up again
           </li>
         )}
-        {props.subscriptions.flatMap((updated) =>
-          updated.events.map(({ id, event }) => {
-            if (!("threadId" in event && "name" in event))
+        {props.subscriptions.map((updated) => (
+          <Fragment key={updated.subscriptionId}>
+            {updated.events.map(({ id, event }) => {
+              if (!("threadId" in event && "name" in event))
+                return (
+                  <li key={id} className="truncate text-xs text-muted-foreground">
+                    {subjectText(updated)} · {eventText(event)}
+                  </li>
+                )
+
+              const { report, lastMessage } = Predicate.isTagged(event, "ThreadFinished")
+                ? event
+                : {}
+
+              const { reason } = Predicate.isTagged(event, "ThreadFailed") ? event : {}
+
+              const participant = participants.get(event.threadId)
+
+              const link = (
+                <Link
+                  to="/threads/$threadId"
+                  params={{ threadId: event.threadId }}
+                  className="font-medium hover:underline"
+                >
+                  {participant?.name ?? event.name}
+                </Link>
+              )
+
+              const preview = reason ?? report?.report.changed ?? firstParagraph(lastMessage ?? "")
+
+              if (report || lastMessage || reason)
+                return (
+                  <li key={id}>
+                    <TraceCollapsible className="text-xs text-muted-foreground">
+                      <div className="flex items-center gap-1">
+                        <span className="max-w-3/5 shrink-0 truncate">{link}</span>
+                        <span className="shrink-0">·</span>
+                        <TraceCollapsibleTrigger>
+                          <span className="shrink-0">{eventText(event)}</span>
+                          {preview !== "" && (
+                            <span className="truncate group-aria-expanded/trace-collapsible-trigger:hidden">
+                              · {preview}
+                            </span>
+                          )}
+                        </TraceCollapsibleTrigger>
+                      </div>
+                      <TraceCollapsibleContent>
+                        {report && <ReportSummary report={report} />}
+                        {lastMessage && (
+                          <FileLinks value={null}>
+                            <ThreadMarkdown text={lastMessage} leadText />
+                          </FileLinks>
+                        )}
+                        {reason && <p className="whitespace-pre-wrap">{reason}</p>}
+                      </TraceCollapsibleContent>
+                    </TraceCollapsible>
+                  </li>
+                )
+
               return (
                 <li key={id} className="truncate text-xs text-muted-foreground">
-                  {subjectText(updated)} · {eventText(event)}
+                  {link} · {eventText(event)}
+                  {Predicate.isTagged(event, "ThreadAsked") &&
+                    event.questions.map((q) => " · " + q.question)}
                 </li>
               )
-            const { report, lastMessage } = Predicate.isTagged(event, "ThreadFinished") ? event : {}
-            const { reason } = Predicate.isTagged(event, "ThreadFailed") ? event : {}
-
-            const participant = participants.get(event.threadId)
-
-            const link = (
-              <Link
-                to="/threads/$threadId"
-                params={{ threadId: event.threadId }}
-                className="font-medium hover:underline"
-              >
-                {participant?.name ?? event.name}
-              </Link>
-            )
-
-            const preview = reason ?? report?.report.changed ?? firstParagraph(lastMessage ?? "")
-
-            if (report || lastMessage || reason)
-              return (
-                <li key={id}>
-                  <TraceCollapsible className="text-xs text-muted-foreground">
-                    <div className="flex items-center gap-1">
-                      <span className="max-w-3/5 shrink-0 truncate">{link}</span>
-                      <span className="shrink-0">·</span>
-                      <TraceCollapsibleTrigger>
-                        <span className="shrink-0">{eventText(event)}</span>
-                        {preview !== "" && (
-                          <span className="truncate group-aria-expanded/trace-collapsible-trigger:hidden">
-                            · {preview}
-                          </span>
-                        )}
-                      </TraceCollapsibleTrigger>
-                    </div>
-                    <TraceCollapsibleContent>
-                      {report && <ReportSummary report={report} />}
-                      {lastMessage && (
-                        <FileLinks value={null}>
-                          <ThreadMarkdown text={lastMessage} leadText />
-                        </FileLinks>
-                      )}
-                      {reason && <p className="whitespace-pre-wrap">{reason}</p>}
-                    </TraceCollapsibleContent>
-                  </TraceCollapsible>
-                </li>
-              )
-
-            return (
-              <li key={id} className="truncate text-xs text-muted-foreground">
-                {link} · {eventText(event)}
-                {Predicate.isTagged(event, "ThreadAsked") &&
-                  event.questions.map((q) => " · " + q.question)}
+            })}
+            {updated.gaveUp && (
+              <li className="truncate text-xs text-muted-foreground">
+                {subjectText(updated)} · {GAVE_UP_TEXT}
               </li>
-            )
-          }),
-        )}
+            )}
+          </Fragment>
+        ))}
       </ul>
     </div>
   )
@@ -166,6 +178,11 @@ function splitUpdates(subscriptions: Update["subscriptions"]) {
   const background: UpdatedSubscription[] = []
 
   for (const sub of subscriptions) {
+    if (sub.gaveUp) {
+      visible.push(sub)
+      continue
+    }
+
     const [routine, important] = Arr.partition(
       sub.events,
       Filter.fromPredicate(({ event }) => routineEvent(event)),

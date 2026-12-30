@@ -5,6 +5,7 @@ import {
   LoggedEvent,
   MergeConflictEvent,
   OnceSchedule,
+  PullRequestClosedEvent,
   PullRequestMergedEvent,
   PullRequestRef,
   PullRequestSubject,
@@ -141,6 +142,7 @@ it("tells a waking Event, counting it after the last message and counting on fro
     standing,
     Tells({
       events: [dueEvent.logged],
+      gaveUp: false,
       next: Continues({
         progress: {
           deliveredThrough: 2,
@@ -153,17 +155,63 @@ it("tells a waking Event, counting it after the last message and counting on fro
   )
 })
 
-it("gives up at the limit and holds its Events, until a message reaches the subscriber", () => {
-  const atTheLimit = pullRequestState({ updatesInARow: GIVES_UP_AFTER })
-  const events = [logged(2, onThePullRequest, merged)]
+it("ends a Subscription to a PR with the Update that reaches the limit, unless a message came since", () => {
+  const lastBeforeTheLimit = pullRequestState({
+    updatesInARow: GIVES_UP_AFTER - 1,
+    kinds: ["MergeConflict"],
+  })
 
-  const gaveUp = pendingFor(atTheLimit, events, "message-turn", NOW, false)
-  const afterMessage = pendingFor(atTheLimit, events, "later-message-turn", NOW, false)
+  const conflictEvent = logged(2, onThePullRequest, conflict)
 
-  assert.strictEqual(gaveUp.standing._tag, "GaveUp")
-  assert.deepStrictEqual(deliveredOf([gaveUp]), [])
-  assert.strictEqual(afterMessage.updatesInARow, 0)
-  assert.strictEqual(afterMessage.standing._tag, "Tells")
+  const { standing } = pendingFor(lastBeforeTheLimit, [conflictEvent], "message-turn", NOW, false)
+
+  const afterMessage = pendingFor(
+    lastBeforeTheLimit,
+    [conflictEvent],
+    "later-message-turn",
+    NOW,
+    false,
+  )
+
+  assert.deepStrictEqual(
+    standing,
+    Tells({ events: [conflictEvent.logged], gaveUp: true, next: Ends() }),
+  )
+  assert.deepStrictEqual(
+    afterMessage.standing,
+    Tells({
+      events: [conflictEvent.logged],
+      gaveUp: false,
+      next: Continues({
+        progress: {
+          deliveredThrough: 2,
+          updatesInARow: 1,
+          afterMessage: "later-message-turn",
+          dueAfter: null,
+        },
+      }),
+    }),
+  )
+})
+
+it("ends without giving up when the PR closed by the Update that reaches the limit", () => {
+  const conflictEvent = logged(2, onThePullRequest, conflict)
+
+  const { standing } = pendingFor(
+    pullRequestState({ updatesInARow: GIVES_UP_AFTER - 1, kinds: ["MergeConflict"] }),
+    [
+      conflictEvent,
+      logged(3, onThePullRequest, PullRequestClosedEvent.make({ pullRequest, closedAt: NOW })),
+    ],
+    "message-turn",
+    NOW,
+    false,
+  )
+
+  assert.deepStrictEqual(
+    standing,
+    Tells({ events: [conflictEvent.logged], gaveUp: false, next: Ends() }),
+  )
 })
 
 it("never gives up on a Thread", () => {
@@ -191,7 +239,7 @@ it("never gives up on a Thread", () => {
     false,
   )
 
-  assert.strictEqual(standing._tag, "Tells")
+  assert.propertyVal(standing, "gaveUp", false)
 })
 
 const commented = logged(
@@ -208,7 +256,7 @@ const commented = logged(
 
 it("counts again from a comment of the user's it passes over", () => {
   const { standing } = pendingFor(
-    pullRequestState({ updatesInARow: GIVES_UP_AFTER }),
+    pullRequestState({ updatesInARow: GIVES_UP_AFTER - 1 }),
     [commented],
     "message-turn",
     NOW,
@@ -230,12 +278,12 @@ it("counts again from a comment of the user's it passes over", () => {
   )
 })
 
-it("tells what it held back once the user comments on the PR, counting from there", () => {
+it("counts from a comment of the user's that it tells", () => {
   const conflictEvent = logged(2, onThePullRequest, conflict)
 
   const { standing } = pendingFor(
     pullRequestState({
-      updatesInARow: GIVES_UP_AFTER,
+      updatesInARow: GIVES_UP_AFTER - 1,
       kinds: ["MergeConflict", "UserComment"],
     }),
     [conflictEvent, commented],
@@ -248,6 +296,7 @@ it("tells what it held back once the user comments on the PR, counting from ther
     standing,
     Tells({
       events: [conflictEvent.logged, commented.logged],
+      gaveUp: false,
       next: Continues({
         progress: {
           deliveredThrough: 3,
@@ -269,7 +318,7 @@ it("never gives up on a Schedule", () => {
     false,
   )
 
-  assert.strictEqual(standing._tag, "Tells")
+  assert.propertyVal(standing, "gaveUp", false)
 })
 
 it("ends on a final Event, told or passed over, and a one-off Schedule ends once told", () => {
@@ -424,8 +473,8 @@ it("tells a Settled subscriber only that its PR merged or closed, and ends each 
 
   const upToDate = pendingFor(asking, [], "message-turn", NOW, true)
 
-  const pastTheLimit = pendingFor(
-    pullRequestState({ updatesInARow: GIVES_UP_AFTER }),
+  const atTheLimit = pendingFor(
+    pullRequestState({ updatesInARow: GIVES_UP_AFTER - 1 }),
     [logged(2, onThePullRequest, merged)],
     "message-turn",
     NOW,
@@ -433,15 +482,15 @@ it("tells a Settled subscriber only that its PR merged or closed, and ends each 
   )
 
   assert.deepStrictEqual(
-    [mergedTold, passedOver, dueOver, upToDate, pastTheLimit].map(({ standing }) => standing._tag),
+    [mergedTold, passedOver, dueOver, upToDate, atTheLimit].map(({ standing }) => standing._tag),
     ["Tells", "PassesOver", "PassesOver", "UpToDate", "Tells"],
   )
   assert.deepStrictEqual(
     mergedTold.standing,
-    Tells({ events: [logged(3, onThePullRequest, merged).logged], next: Ends() }),
+    Tells({ events: [logged(3, onThePullRequest, merged).logged], gaveUp: false, next: Ends() }),
   )
   assert.deepStrictEqual(
-    deliveredOf([mergedTold, passedOver, dueOver, pastTheLimit]).map(({ next }) => next),
+    deliveredOf([mergedTold, passedOver, dueOver, atTheLimit]).map(({ next }) => next),
     [Ends(), Ends(), Ends(), Ends()],
   )
 })
