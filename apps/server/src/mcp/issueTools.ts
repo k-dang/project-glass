@@ -48,7 +48,7 @@ const OneSentence = IssueDescription.annotate({
 
 const FileIssue = Tool.make("file_issue", {
   description:
-    "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each independent piece of work that needs a Thread, asked for by the user or found within your Mandate, before you create the Thread. A follow-up to work an Issue covers stays on that Issue until it is Done, and what you can answer or do yourself needs none. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+    "Files an Issue: a piece of work you take on, which the user follows beside your transcript but doesn't edit. Glass numbers it among your Issues and starts it InProgress. An Issue is Glass's own record, not a GitHub issue or a To-do.",
   parameters: Schema.Struct({
     title: ShortTitle,
     description: OneSentence,
