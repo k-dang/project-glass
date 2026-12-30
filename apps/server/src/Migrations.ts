@@ -12,7 +12,6 @@ import globalChatJournal from "./migrations/0075_global_chat_journal"
 import threadGroups from "./migrations/0076_thread_groups"
 import lastMessageForNoReport from "./migrations/0077_last_message_for_no_report"
 import leadColors from "./migrations/0078_lead_colors"
-import issueDecisions from "./migrations/0079_issue_decisions"
 
 const migrations = {
   "0066_baseline": baseline,
@@ -28,7 +27,6 @@ const migrations = {
   "0076_thread_groups": threadGroups,
   "0077_last_message_for_no_report": lastMessageForNoReport,
   "0078_lead_colors": leadColors,
-  "0079_issue_decisions": issueDecisions,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)
