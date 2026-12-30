@@ -341,18 +341,23 @@ const ImagePaths = Schema.optionalKey(
 )
 
 const CreateThread = Tool.make("create_thread", {
-  description: `Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository, or directly in a plain folder. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. Glass can rename the Thread's branch after that, so take its current name from list_threads. ${toldOfThreads} A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, with two exceptions on auto: any Thread can create one in a Sandbox, where agents never ask, and a Lead's pi Threads never ask. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.`,
+  description:
+    "Creates a Thread: a coding agent working on a branch of its own, or directly in a plain folder. Its first Turn starts with the message. Returns once the Thread is created, without waiting for its work; read_thread_transcript shows its progress. Every call creates another Thread, and a call that was cut off may still have created one. Glass may rename the new branch soon after.",
   parameters: Schema.Struct({
-    repository: ThreadRepository,
+    repository: ThreadRepository.annotate({
+      description: "A repository or folder from list_thread_places.",
+    }),
     baseBranch: Schema.NullOr(Schema.String).annotate({
-      description: "The branch the Thread's branch starts from, or null for a LocalFolder.",
+      description:
+        "The branch the Thread's branch starts from, from list_thread_options, or null for a LocalFolder.",
     }),
     place: ThreadPlace.annotate({
       description:
         "Where the Thread's agent works: on this device, or in a Sandbox from a provider.",
     }),
     harness: AgentHarness.annotate({
-      description: "The Agent harness that runs the Thread.",
+      description:
+        "The Agent harness that runs the Thread: one that list_thread_places lists for the place.",
     }),
     model: Schema.NullOr(Schema.String).annotate({
       description: "A model id from list_thread_options, or null for the harness's default.",
