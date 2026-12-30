@@ -16,6 +16,7 @@ import {
   DateTime,
   Deferred,
   Effect,
+  Equal,
   Layer,
   Predicate,
   Queue,
@@ -36,6 +37,8 @@ import {
   startBackend,
   startSignedInBackend,
 } from "../test/harness"
+import { holding, threadsFixture } from "../test/threadsFixture"
+import { greeterPullRequest } from "../test/threadWithPullRequest"
 import { until } from "../test/until"
 import { ActivityLog } from "./ActivityLog"
 import { FollowedRepositories } from "./FollowedRepositories"
@@ -707,6 +710,43 @@ describe("Keeping up with GitHub", () => {
         { repository: "octo-org/glass", numbers: [healthy.number] },
         { repository: "octo-org/never", numbers: [] },
       ])
+    }),
+  )
+})
+
+describe("When a Turn ends", () => {
+  it.live("still says which repositories are unavailable, and keeps their PRs", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+      yield* f.client.FollowRepository({ input: "glass-demo/other" })
+      f.github.seedPullRequest({ ...greeterPullRequest(3, "feature/other"), repo: "other" })
+
+      const thread = yield* f.start("hold:first")
+      yield* f.transcript(thread.id, holding)
+      yield* f.client.ListPullRequests()
+      f.github.unavailableRepositories.add("glass-demo/other")
+      yield* f.client.ListPullRequests()
+
+      const lists = (expected: ReturnType<typeof numbers>) =>
+        until(
+          f.client
+            .WatchPullRequests()
+            .pipe(Stream.map((update) => numbers(listingsIn(update)?.["my-prs"] ?? []))),
+          (listings) => Equal.equals(listings, expected),
+          JSON.stringify(expected),
+        )
+
+      const other = { repository: "glass-demo/other", unavailable: true, numbers: [3] }
+      yield* lists([{ repository: "glass-demo/greeter", numbers: [] }, other])
+
+      f.github.seedPullRequest(greeterPullRequest(7, thread.branch!))
+      yield* f.release("first")
+      yield* lists([{ repository: "glass-demo/greeter", numbers: [7] }, other])
+
+      f.github.unavailableRepositories.add("glass-demo/greeter")
+      yield* f.send(thread.id, "Explain the greeting")
+      yield* lists([{ repository: "glass-demo/greeter", unavailable: true, numbers: [7] }, other])
     }),
   )
 })

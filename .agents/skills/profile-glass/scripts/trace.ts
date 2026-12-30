@@ -1,24 +1,8 @@
 import { Schema } from "effect"
 import { closeSync, existsSync, openSync, readSync, statSync, writeFileSync } from "node:fs"
 import { setTimeout as sleep } from "node:timers/promises"
+import { Span, SPAN_EXPORT_DELAY_MS } from "../../verify-glass/scripts/spans.ts"
 import { table } from "./table.ts"
-
-export const SPAN_KINDS = ["internal", "server", "client", "producer", "consumer"] as const
-
-export const Span = Schema.Struct({
-  service: Schema.String,
-  traceId: Schema.String,
-  spanId: Schema.String,
-  parentSpanId: Schema.optional(Schema.String),
-  name: Schema.String,
-  kind: Schema.Literals(SPAN_KINDS),
-  startMs: Schema.Number,
-  endMs: Schema.Number,
-  failed: Schema.Boolean,
-  attributes: Schema.Record(Schema.String, Schema.Json),
-})
-
-export type Span = typeof Span.Type
 
 const decodeSpan = Schema.decodeUnknownSync(Schema.fromJsonString(Span))
 
@@ -381,8 +365,6 @@ export const formatReport = (summary: TraceSummary, file: string) => {
     ...streamSection(summary.streams),
   ].join("\n")
 }
-
-export const SPAN_EXPORT_DELAY_MS = 500
 
 export const readWindow = async (spansFile: string, fromByte: number, fromMs: number) => {
   const toMs = Date.now()

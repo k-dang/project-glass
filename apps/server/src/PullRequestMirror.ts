@@ -156,6 +156,7 @@ type InDetail = (mirror: Mirror) => Effect.Effect<ReadonlyArray<PullRequestRef>>
 interface Synced {
   readonly mirror: Mirror
   readonly failures: ReadonlyMap<string, GitHubUnavailable>
+  readonly read: ReadonlySet<string>
 }
 
 export class PullRequestMirror extends Context.Service<
@@ -171,6 +172,7 @@ export class PullRequestMirror extends Context.Service<
       viewer: string,
       repositories: ReadonlyArray<FollowedRepository>,
       shown: (mirror: Mirror) => ReadonlyArray<MirroredPullRequest>,
+      only?: FollowedRepository,
     ) => Effect.Effect<Synced, ConnectionError>
   }
 >()("@glass/server/PullRequestMirror") {
@@ -406,6 +408,7 @@ export class PullRequestMirror extends Context.Service<
           viewer: string,
           tracked: ReadonlyArray<FollowedRepository>,
           shown: (mirror: Mirror) => ReadonlyArray<MirroredPullRequest>,
+          only?: FollowedRepository,
         ) =>
           mirrorLock.step(mirrorKey, {
             check: Effect.gen(function* () {
@@ -415,7 +418,14 @@ export class PullRequestMirror extends Context.Service<
               const previous =
                 current?.viewer.toLowerCase() === viewer.toLowerCase() ? current : undefined
 
-              const plans = tracked.map((repository) => {
+              const isDue = (repository: FollowedRepository) =>
+                only === undefined ||
+                previous === undefined ||
+                repositoryKey(repository) === repositoryKey(only)
+
+              const due = tracked.filter(isDue)
+
+              const plans = due.map((repository) => {
                 const before = previous === undefined ? undefined : mirrorOf(previous, repository)
 
                 const full =
@@ -432,7 +442,11 @@ export class PullRequestMirror extends Context.Service<
                   read:
                     before === undefined || full
                       ? readAll(viewer, repository, before, now)
-                      : catchUp(viewer, before, now),
+                      : only === undefined
+                        ? catchUp(viewer, before, now)
+                        : readAll(viewer, repository, before, now).pipe(
+                            Effect.map((read) => ({ ...read, fullyReadAt: before.fullyReadAt })),
+                          ),
                 }
               })
 
@@ -472,8 +486,15 @@ export class PullRequestMirror extends Context.Service<
                 (pullRequest) => mirroredPullRequest(mirror, pullRequest)?.headBranch ?? null,
               )
 
+              const unread = tracked.flatMap((repository) =>
+                previous === undefined || isDue(repository)
+                  ? []
+                  : (mirrorOf(previous, repository) ?? []),
+              )
+
               return {
-                mirror,
+                mirror: { ...mirror, repositories: [...unread, ...mirror.repositories] },
+                read: new Set(due.map(repositoryKey)),
                 recordedEvents: recorded(happened),
                 failures: new Map([
                   ...failures,
@@ -483,16 +504,16 @@ export class PullRequestMirror extends Context.Service<
                 ]),
               }
             }),
-            save: ({ mirror, recordedEvents, failures }) =>
+            save: ({ mirror, recordedEvents }) =>
               holdingMirror(
                 events
                   .record("github", recordedEvents)
-                  .pipe(Effect.andThen(writeMirrorFile(mirror)), Effect.as({ mirror, failures })),
+                  .pipe(Effect.andThen(writeMirrorFile(mirror))),
               ),
-            apply: ({ mirror, failures }) =>
+            apply: ({ mirror, failures, read }) =>
               holdingMirror(
                 SubscriptionRef.set(state, mirror).pipe(
-                  Effect.as({ mirror, failures } satisfies Synced),
+                  Effect.as({ mirror, failures, read } satisfies Synced),
                 ),
               ),
           }),

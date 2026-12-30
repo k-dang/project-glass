@@ -7,13 +7,22 @@ description: Diagnose Glass performance problems, measure renderer or process me
 
 Name the action, the observable end state and the metric you need.
 
-Run the CLI from the repo root. In PowerShell set `$V = ".agents/skills/verify-glass/scripts/glass-verify.ts"`. In Bash use `V=.agents/skills/verify-glass/scripts/glass-verify.ts`. Run `node $V help` for command syntax.
+Two commands do the work, both run from the repo root. `glass-profile.ts` measures; `glass-verify.ts` launches, drives and stops Glass. The guides call them `$P` and `$V`:
+
+```sh
+P=.agents/skills/profile-glass/scripts/glass-profile.ts
+V=.agents/skills/verify-glass/scripts/glass-verify.ts
+```
+
+In PowerShell, write `$P = "..."` and `$V = "..."`. Run `node $P help` for the options.
 
 ## Choose a measurement
 
 | Question | Guide |
 | --- | --- |
 | Which process or view retains memory after leaving it? | [Memory sampling and sweeps](references/memory.md) |
+| Which objects hold the renderer's memory? | [Heap snapshots](references/memory.md#what-holds-the-memory) |
+| What is using memory in the `pnpm dev` window Kevin has open? | [Attaching to it](references/memory.md#the-window-kevin-has-open) |
 | Which SQL queries, RPCs, event loop stalls or subscription updates accompany the action? | [Backend and agent host traces](references/tracing.md) |
 | How long until the result paints, and what kept the main thread busy? | [Renderer profiles](references/renderer.md) |
 | Did a change affect startup, opening Threads or viewing PR changes? | [Built app baselines](references/baselines.md) |
