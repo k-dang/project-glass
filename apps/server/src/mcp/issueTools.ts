@@ -1,21 +1,24 @@
 import {
+  type Decision,
   Issue,
   IssueDescription,
   type IssueReadyPullRequest,
-  IssuePlan,
   IssueTitle,
   LeadSaidStanding,
+  Plan,
   PlannedIssue,
   PRESENT_PLAN_TOOL,
   referenceText,
   sameReference,
+  visualizationsIn,
 } from "@glass/contracts"
-import { Context, Effect, Predicate, Schema } from "effect"
+import { Context, Effect, Option, Predicate, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { GlassDocs } from "../GlassDocs"
 import { Issues } from "../Issues"
 import { ThreadPullRequests } from "../ThreadPullRequests"
 import { Threads } from "../Threads"
+import { Visualizations } from "../Visualizations"
 import {
   acting,
   callingLead,
@@ -68,12 +71,12 @@ const ChangeIssue = Tool.make("change_issue", {
 
 const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   description:
-    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must decide or answer, which the user sees first; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue. When a Thread of yours presents a plan on the Issue, Glass moves it to NeedsYou itself, and back to InProgress once the user answers.",
+    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with the decision the user must make: its questions, each with options when there are distinct alternatives, and any figures to look at; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue. When a Thread of yours presents a plan on the Issue, Glass moves it to NeedsYou itself, and back to InProgress once the user answers.",
   parameters: Schema.Struct({
     number: IssueNumber,
     standing: LeadSaidStanding.annotate({
       description:
-        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"InProgress","ready":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"head":"<revision.head>","mergeFinishesIssue":true}}, {"_tag":"NeedsYou","what":"Pick a name for the setting"} or {"_tag":"Done"}.',
+        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"InProgress","ready":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"head":"<revision.head>","mergeFinishesIssue":true}}, {"_tag":"NeedsYou","decision":{"questions":[{"ask":"Which name should the setting have?","options":[{"label":"Quiet hours"},{"label":"Do not disturb"}]}]}} or {"_tag":"Done"}.',
     }),
   }),
   success: Schema.Struct({
@@ -93,9 +96,9 @@ const PresentPlan = Tool.make(PRESENT_PLAN_TOOL, {
       description:
         "The name, without .md, of the Doc that holds the whole plan, saved with save_glass_doc.",
     }),
-    plan: IssuePlan.annotate({
+    plan: Plan.annotate({
       description:
-        'The short plan the user decides from, such as {"answer":"Save failed webhooks to a queue and retry them with backoff.","figures":[{"mermaid":"flowchart LR\\n  A[Webhook fails] --> B[Saved to queue] --> C[Retried with backoff] --> D[Inbox]","caption":"What happens to a failed webhook"}],"questions":[{"ask":"How should a failed webhook retry?","lean":"I would use a queue, because Glass restarts often.","options":[{"label":"Retry from a queue","recommended":true,"tradeoffs":[{"quality":"Survives a restart","level":"High","because":"retries are saved"},{"quality":"Small change","level":"Low","because":"a table and two PRs"}]},{"label":"Retry inline","tradeoffs":[{"quality":"Survives a restart","level":"Low","because":"a restart loses retries"},{"quality":"Small change","level":"High","because":"one small PR"}]}]},{"ask":"When should it give up?","lean":"I would stop after a day, because a late webhook helps nobody.","skippable":true,"options":[{"label":"After a day","recommended":true},{"label":"Never"}]}],"ownChoices":["Retries keep the order the webhooks arrived in."]}.',
+        'The short plan the user decides from. It needs an answer, and on every question a lean and options with one recommended, such as {"answer":"Save failed webhooks to a queue and retry them with backoff.","figures":[{"mermaid":"flowchart LR\\n  A[Webhook fails] --> B[Saved to queue] --> C[Retried with backoff] --> D[Inbox]","caption":"What happens to a failed webhook"}],"questions":[{"ask":"How should a failed webhook retry?","lean":"I would use a queue, because Glass restarts often.","options":[{"label":"Retry from a queue","recommended":true,"tradeoffs":[{"quality":"Survives a restart","level":"High","because":"retries are saved"},{"quality":"Small change","level":"Low","because":"a table and two PRs"}]},{"label":"Retry inline","tradeoffs":[{"quality":"Survives a restart","level":"Low","because":"a restart loses retries"},{"quality":"Small change","level":"High","because":"one small PR"}]}]},{"ask":"When should it give up?","lean":"I would stop after a day, because a late webhook helps nobody.","skippable":true,"options":[{"label":"After a day","recommended":true},{"label":"Never"}]}],"ownChoices":["Retries keep the order the webhooks arrived in."]}.',
     }),
   }),
   success: Schema.Struct({ ...PlannedIssue.fields, message: Schema.String }),
@@ -122,6 +125,24 @@ export const IssueToolHandlers = IssueTools.toLayer(
     const threads = yield* Threads
     const threadPullRequests = yield* ThreadPullRequests
     const docs = yield* GlassDocs
+    const visualizations = yield* Visualizations
+
+    const checkFigures = (decision: Decision) =>
+      Effect.forEach(
+        visualizationsIn(decision),
+        (id) =>
+          visualizations.page(id).pipe(
+            Effect.mapError(explained),
+            Effect.filterOrFail(
+              Option.isSome,
+              () =>
+                new GlassToolFailure({
+                  message: `There's no Visualization "${id}". Name the id show_visualization returned.`,
+                }),
+            ),
+          ),
+        { concurrency: 1, discard: true },
+      )
 
     const asLead = <A>(work: (leadId: string) => Effect.Effect<A, GlassToolFailure>) =>
       callingLead(threads, notALead).pipe(Effect.flatMap((lead) => work(lead.id)))
@@ -185,6 +206,8 @@ export const IssueToolHandlers = IssueTools.toLayer(
 
             const checked = ready === undefined ? {} : yield* checkReady(leadId, number, ready)
 
+            if (Predicate.isTagged(standing, "NeedsYou")) yield* checkFigures(standing.decision)
+
             const issue = yield* issues
               .stand(leadId, number, standing)
               .pipe(Effect.mapError(explained))
@@ -198,6 +221,8 @@ export const IssueToolHandlers = IssueTools.toLayer(
           const on = yield* threads.issueOf(threadId)
 
           if (on === null) return yield* notOnAnIssue
+
+          yield* checkFigures(plan)
 
           const { name } = yield* docs.read(doc).pipe(Effect.mapError(explained))
 

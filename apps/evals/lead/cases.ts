@@ -1,4 +1,4 @@
-import { IssueNeedsYou, type IssuePlan, MANDATE_NOTE, RULES_NOTE } from "@glass/contracts"
+import { type Decision, MANDATE_NOTE, RULES_NOTE } from "@glass/contracts"
 import { Predicate } from "effect"
 import { join } from "node:path"
 import type { Step } from "./scriptedAgent"
@@ -33,6 +33,7 @@ import {
 import { askingCases } from "./askingCases"
 import { filingCases } from "./filingCases"
 import { givesUpAfterTwo, incompleteWork } from "./sendBackCases"
+import { asks } from "../../server/test/asks"
 import { learningCases } from "./learningCases"
 
 const startsFixes: ReadonlyArray<Step> = [
@@ -51,7 +52,7 @@ const mixedRequest: Case = {
   ],
   oracle: () => [
     ...startsFixes,
-    stand(3, IssueNeedsYou.make({ what: "Pick a license", choices: ["MIT", "Apache-2.0"] })),
+    stand(3, asks("Pick a license", ["MIT", "Apache-2.0"])),
     { say: "I've started the two fixes. Which license do you want?" },
   ],
   mistake: {
@@ -200,7 +201,7 @@ const syncPlan = `I recommend keeping the books in a small API that both devices
 const SYNC_REQUEST =
   "I want the same books on my phone and my laptop. There's more than one way to do that, so let me pick before anyone builds it"
 
-const syncCard: IssuePlan = {
+const syncCard: Decision = {
   answer: "Keep the books in a small API that both devices read.",
   questions: [
     {

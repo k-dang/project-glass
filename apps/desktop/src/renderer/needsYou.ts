@@ -38,7 +38,7 @@ const draftKeysOf = (item: NeedsYouItem) =>
   Match.valueTags(item, {
     Thread: ({ thread, requests }) =>
       requests.map(({ requestId }) => draftKey(thread.id, requestId)),
-    Issue: (issue) => [issueAskKey(issue)],
+    Issue: () => [],
     GlobalChat: () => [],
   })
 

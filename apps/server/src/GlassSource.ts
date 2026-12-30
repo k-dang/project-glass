@@ -1,7 +1,6 @@
 import {
   type Event,
   type Issue,
-  planAsked,
   referenceKey,
   ThreadFailedEvent,
   ThreadAskedEvent,
@@ -183,13 +182,18 @@ export const GlassSource = Layer.effectDiscard(
 
       const told = everyoneTold ? null : report
 
-      const plan = issue === undefined ? null : planAsked(issue.standing)
+      const plan =
+        issue !== undefined &&
+        Predicate.isTagged(issue.standing, "NeedsYou") &&
+        issue.standing.planDoc !== undefined
+          ? issue.standing
+          : null
 
       const planAnswersTurn =
         plan?.threadId === turn.threadId &&
         (sender === "user" ||
           last === undefined ||
-          DateTime.isGreaterThan(plan.presentedAt, last.endedAt))
+          DateTime.isGreaterThan(plan.askedAt, last.endedAt))
 
       const lastMessage =
         told === null || told.outdated

@@ -1,6 +1,7 @@
-import { type Issue, NeedsYouIssue, NeedsYouThread } from "@glass/contracts"
+import { decisionSummary, type Issue, NeedsYouIssue, NeedsYouThread } from "@glass/contracts"
 import { Match, Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
+import { artifactViewAtom } from "./artifactView"
 import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
 import { needsYouItemsAtom } from "./needsYou"
 import { selectedKeyAtom } from "./selectedKey"
@@ -54,12 +55,33 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
   }),
 )
 
+export const dockedRequestsAtom = Atom.family((leadId: string) =>
+  Atom.make((get) => {
+    const found = get(leadRequestsAtom(leadId))
+    const { open, shown } = get(artifactViewAtom)
+
+    if (!open || shown?.threadId !== leadId || shown.artifact.kind !== "decision") return found
+
+    const { issue: inView } = shown.artifact
+    const issues = found.issues.filter(({ issue }) => issue.number !== inView)
+
+    const needing = issues.filter(({ issue }) => Predicate.isTagged(issue.reason, "NeedsYou"))
+
+    return {
+      requests: found.requests,
+      issues,
+      asks: [...found.requests, ...issues],
+      waiting: found.requests.length + needing.length,
+    }
+  }),
+)
+
 export const selectedRequestAtom = Atom.family((leadId: string) =>
   selectedKeyAtom(Atom.map(leadRequestsAtom(leadId), ({ asks }) => asks.map(({ key }) => key))),
 )
 
 export const hasLeadRequestsAtom = Atom.family((leadId: string) =>
-  Atom.map(leadRequestsAtom(leadId), ({ asks }) => asks.length > 0),
+  Atom.map(dockedRequestsAtom(leadId), ({ asks }) => asks.length > 0),
 )
 
 export type IssueGroup = "Needs you" | "Stalled" | "In progress" | "Done"
@@ -89,9 +111,9 @@ export const groupedIssuesAtom = Atom.family((leadId: string) =>
 
     return get(leadIssuesAtom(leadId)).map((issue) =>
       Match.valueTags(issue.standing, {
-        NeedsYou: ({ what }): GroupedIssue =>
+        NeedsYou: ({ decision }): GroupedIssue =>
           isIn(needing, issue)
-            ? { issue, group: "Needs you", ask: what }
+            ? { issue, group: "Needs you", ask: decisionSummary(decision) }
             : { issue, group: "In progress", ask: null },
         InProgress: (): GroupedIssue => {
           if (isIn(stalled, issue)) return { issue, group: "Stalled", ask: null }

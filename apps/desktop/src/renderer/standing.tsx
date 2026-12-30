@@ -1,4 +1,5 @@
 import {
+  decisionSummary,
   type IssueReason,
   type RequestPart,
   StandingIdle,
@@ -60,7 +61,7 @@ export const requestNames: Record<RequestPart["_tag"], string> = {
 
 export const issueLook = (reason: IssueReason): StatusLabel =>
   Match.valueTags(reason, {
-    NeedsYou: ({ what }) => ({ ...waitingLook, label: what }),
+    NeedsYou: ({ decision }) => ({ ...waitingLook, label: decisionSummary(decision) }),
     Stalled: () => stalledLook,
   })
 
