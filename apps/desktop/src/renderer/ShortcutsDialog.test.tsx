@@ -75,8 +75,8 @@ it("searches shortcuts, recovers from no results, and starts fresh when reopened
   const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
   const search = within(dialog).getByRole("textbox", { name: "Search keyboard shortcuts" })
 
-  await user.type(search, "Ctrl+Enter")
-  expect(within(dialog).getByText(/Steer a working agent/)).toBeTruthy()
+  await user.type(search, "Ctrl+S")
+  expect(within(dialog).getByText(/Stash the message/)).toBeTruthy()
   expect(within(dialog).queryByText("New Thread")).toBeNull()
   await user.clear(search)
   await user.type(search, "⌘K")

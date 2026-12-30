@@ -64,9 +64,6 @@ const groups: ReadonlyArray<ShortcutGroup> = [
     shortcuts: [
       { label: "Show or hide the Threads panel", keys: ["Mod", "B"] },
       { label: "Show or hide the side panel", keys: ["Mod", "D"] },
-      { label: "Send a message, or queue it while the agent works", keys: ["Enter"] },
-      { label: "Steer a working agent without Feedback notes", keys: ["Mod", "Enter"] },
-      { label: "Start a new line in a message", keys: ["Shift", "Enter"] },
       { label: "Cite the selected text of a reply", keys: ["Mod", "Shift", "C"] },
       { label: "Delete the previous word in a message", keys: ["Ctrl", "W"] },
       { label: "Stash the message, or restore one when empty", keys: ["Mod", "S"] },
@@ -99,10 +96,7 @@ const groups: ReadonlyArray<ShortcutGroup> = [
     title: "Changes",
     icon: FileDiff,
     note: "In Changes, in Path or Tour order.",
-    shortcuts: [
-      { label: "Toggle full screen", keys: ["F"] },
-      { label: "Exit full screen", keys: ["Escape"] },
-    ],
+    shortcuts: [{ label: "Toggle full screen", keys: ["F"] }],
   },
   {
     title: "Tour",
