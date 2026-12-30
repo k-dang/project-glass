@@ -44,7 +44,7 @@ const ReadNote = Tool.make("read_note", {
 
 const WriteNote = Tool.make("write_note", {
   description:
-    "Replaces the part of a Note you can edit, or adds a Note. Refused if the Note changed since the version you read. Glass keeps userText, the part the user wrote, as it is. Only the Lead can change the Mandate or the Rules, and only in a Turn that the user's own message started. The Rules go to each new Thread in its first message.",
+    "Replaces the part of a Note you can edit, or adds a Note. Refused if the Note changed since the version you read. Glass keeps userText, the part the user wrote, as it is.",
   parameters: Schema.Struct({
     name: noteName,
     text: Schema.String.annotate({
