@@ -16,11 +16,13 @@ import {
   type Transcript,
   type TranscriptUpdate,
   type TurnContext,
+  type TurnEnd,
   TurnDone,
   TurnEnded,
   TurnFailed,
   TurnInterrupted,
   TurnStarted,
+  Update,
 } from "@glass/contracts"
 import {
   Cause,
@@ -86,6 +88,59 @@ it.live("hands its harness only the Turns Glass started, not one the Thread star
       ["", "Next"],
     )
   }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
+)
+
+it.live("counts a Lead's Update as unseen only once the Lead writes something", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+    const sql = yield* SqlClient.SqlClient
+    yield* insertThread(sql, "agent-1")
+    yield* insertThread(sql, "lead-1")
+    yield* sql`INSERT INTO lead (thread_id, mark) VALUES ('lead-1', 'compass')`
+    const start = yield* DateTime.now
+
+    const endUpdate = Effect.fnUntraced(function* (
+      threadId: string,
+      minute: number,
+      text: string | null,
+      ending: TurnEnd["ending"] = TurnDone.make({}),
+    ) {
+      const at = DateTime.add(start, { minutes: minute })
+      const turnId = `${threadId}-${minute}`
+
+      yield* transcripts.save(threadId, [
+        TurnStarted.make({
+          turnId,
+          message: "",
+          images: [],
+          context: Update.make({ subscriptions: [] }),
+          feedback: [],
+          sentAt: at,
+        }),
+        ...(text === null
+          ? []
+          : [PartSet.make({ turnId, index: 0, part: TextPart.make({ text }) })]),
+        TurnEnded.make({ turnId, ended: { at, ending } }),
+      ])
+
+      const unseen = (yield* until(transcripts.unseen)).get(threadId)
+
+      return unseen && DateTime.distance(start, unseen.at).pipe(Duration.toMinutes)
+    })
+
+    assert.strictEqual(yield* endUpdate("agent-1", 1, null), 1)
+    assert.isUndefined(yield* endUpdate("lead-1", 1, null))
+    assert.isUndefined(yield* endUpdate("lead-1", 2, " \n"))
+    assert.strictEqual(yield* endUpdate("lead-1", 3, "Pick a name."), 3)
+    assert.strictEqual(yield* endUpdate("lead-1", 4, null), 3)
+
+    yield* transcripts.markSeen("lead-1", DateTime.add(start, { minutes: 3 }))
+    assert.isUndefined((yield* until(transcripts.unseen)).get("lead-1"))
+    assert.strictEqual(
+      yield* endUpdate("lead-1", 5, null, TurnFailed.make({ reason: "It broke." })),
+      5,
+    )
+  }).pipe(Effect.provide(transcriptsLayer.pipe(Layer.provideMerge(database)))),
 )
 
 it.live("writes nothing through a Turn another Thread owns", () =>

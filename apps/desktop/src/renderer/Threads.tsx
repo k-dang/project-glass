@@ -112,6 +112,7 @@ import { useShortcuts } from "./useShortcuts"
 import { ShellPanelSlot, ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
 import type { LeadThread } from "./Leads"
+import { readyLook, readyPullRequestCountAtom } from "./leadPullRequests"
 import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
 import {
@@ -833,6 +834,7 @@ function LeadRow(
   const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
   const stalled = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.stalled.length)
   const waiting = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.waiting)
+  const ready = useAtomValue(readyPullRequestCountAtom(lead.id))
   const needing = waiting + Number(marker === waitingLook)
 
   const working = useAtomValue(standingsAtom, (standingOf) =>
@@ -842,6 +844,7 @@ function LeadRow(
   const counts = [
     { count: needing, label: "waiting on you", look: waitingLook },
     { count: stalled, label: "stalled", look: stalledLook },
+    { count: ready, label: "ready", look: readyLook },
     { count: working, label: "working", look: workingLook },
   ].filter(({ count }) => count > 0)
 

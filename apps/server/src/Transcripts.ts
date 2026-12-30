@@ -598,22 +598,44 @@ export class Transcripts extends Context.Service<
         })
       })
 
-      const lastEnds = (conditions: ReadonlyArray<string | Statement.Fragment>) =>
+      const silentLeadUpdate = sql`(
+        json_extract(t.context, '$._tag') = 'Update'
+        AND json_extract(t.ended, '$.ending._tag') = 'Done'
+        AND EXISTS (SELECT 1 FROM lead WHERE lead.thread_id = t.thread_id)
+        AND NOT EXISTS (
+          SELECT 1 FROM thread_turn_part p
+          WHERE p.turn_id = t.id
+            AND json_extract(p.part, '$._tag') = 'Text'
+            AND trim(json_extract(p.part, '$.text'), char(9, 10, 13, 32)) <> ''
+        )
+      )`
+
+      const lastEnds = (
+        conditions: ReadonlyArray<string | Statement.Fragment>,
+        counted: string | Statement.Fragment = "1",
+      ) =>
         sql`
           SELECT a.id AS threadId, t.ended AS ended
           FROM (
             SELECT id, turn_seen_at FROM thread
             UNION ALL SELECT id, turn_seen_at FROM global_chat_session WHERE ended_at IS NULL
           ) a
-          JOIN thread_turn t ON t.rowid = (SELECT MAX(rowid) FROM thread_turn WHERE thread_id = a.id)
+          JOIN thread_turn t ON t.rowid = (
+            SELECT t.rowid FROM thread_turn t
+            WHERE ${sql.and([sql`t.thread_id = a.id`, counted])}
+            ORDER BY t.rowid DESC LIMIT 1
+          )
           WHERE ${sql.and(["t.ended IS NOT NULL", ...conditions])}
         `.pipe(Effect.flatMap(decodeEnds))
 
       const unseenEnds = (threadId?: string) =>
-        lastEnds([
-          ...(threadId === undefined ? [] : [sql`a.id = ${threadId}`]),
-          "(a.turn_seen_at IS NULL OR json_extract(t.ended, '$.at') > a.turn_seen_at)",
-        ])
+        lastEnds(
+          [
+            ...(threadId === undefined ? [] : [sql`a.id = ${threadId}`]),
+            "(a.turn_seen_at IS NULL OR json_extract(t.ended, '$.at') > a.turn_seen_at)",
+          ],
+          sql`NOT ${silentLeadUpdate}`,
+        )
 
       const unseen = yield* SubscriptionRef.make<UnseenByThread>(
         new Map(
@@ -1651,7 +1673,7 @@ export class Transcripts extends Context.Service<
               WHERE t.thread_id = ${threadId}
                 AND json_extract(t.ended, '$.at') = ${DateTime.formatIso(endedAt)}
                 AND json_extract(p.part, '$._tag') = 'Text'
-                AND trim(json_extract(p.part, '$.text'), char(9, 10, 13, 32)) <> ''
+                AND trim(json_extract(p.part, '$.text')) <> ''
               ORDER BY t.rowid DESC, p.position DESC LIMIT 1
             `.pipe(
               Effect.flatMap(decodeMessages),

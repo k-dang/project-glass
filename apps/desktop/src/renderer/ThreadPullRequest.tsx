@@ -4,7 +4,6 @@ import { useNavigate } from "@tanstack/react-router"
 import { mergeProps } from "@ui-sdk/react/primitive"
 import { cn } from "cn"
 import { Array as Arr, Equal, Match, Predicate } from "effect"
-import { GitPullRequest } from "lucide-react"
 import { type ComponentProps, createContext, use } from "react"
 import { Atom } from "effect/reactivity"
 import { buttonVariants } from "@/components/ui/button"
@@ -53,8 +52,7 @@ export const pullRequestLabel = (
   { ref, state }: ThreadPullRequest,
   others = 0,
   name = `#${ref.number}`,
-  status = pullRequestStatus(state),
-) => `PR ${name}, ${status.label}${others === 0 ? "" : `, and ${others} more`}`
+) => `PR ${name}, ${pullRequestStatus(state).label}${others === 0 ? "" : `, and ${others} more`}`
 
 const capCentered = "[text-box:trim-both_cap_alphabetic]"
 
@@ -104,11 +102,7 @@ function PullRequestNumber(props: { name: string; others: number }) {
   )
 }
 
-export function ThreadPullRequestLink(props: {
-  pullRequests: ReadonlyArray<ThreadPullRequest>
-  onResult?: boolean
-  look?: StatusLabel | undefined
-}) {
+export function ThreadPullRequestLink(props: { pullRequests: ReadonlyArray<ThreadPullRequest> }) {
   const current = currentPullRequest(props.pullRequests)
 
   if (current === undefined) return null
@@ -116,28 +110,18 @@ export function ThreadPullRequestLink(props: {
   const others = props.pullRequests.length - 1
   const status = pullRequestStatus(current.state)
 
-  const icon =
-    props.onResult && Predicate.isTagged(current.state, "Open") ? GitPullRequest : status.icon
-
   return (
     <PullRequestLink
       href={current.url}
       pullRequest={current.ref}
-      aria-label={`Open ${pullRequestLabel(current, others, undefined, props.look)}`}
+      aria-label={`Open ${pullRequestLabel(current, others)}`}
       className={cn(
-        buttonVariants(
-          props.onResult ? { variant: "outline", size: "xs" } : { variant: "ghost", size: "sm" },
-        ),
+        buttonVariants({ variant: "ghost", size: "sm" }),
         "shrink-0 gap-1.5 tabular-nums",
       )}
     >
-      <StatusIcon status={{ ...status, icon }} className="size-3.5" />
+      <StatusIcon status={status} className="size-3.5" />
       <PullRequestNumber name={`#${current.ref.number}`} others={others} />
-      {props.look !== undefined && (
-        <span aria-hidden className={cn(capCentered, "text-muted-foreground")}>
-          {props.look.label}
-        </span>
-      )}
     </PullRequestLink>
   )
 }

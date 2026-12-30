@@ -6,7 +6,7 @@ import {
   referenceKey,
   type Thread,
 } from "@glass/contracts"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { cn } from "cn"
 import { DateTime, Option, Predicate } from "effect"
@@ -30,7 +30,7 @@ import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { settle } from "./LeadSettling"
 import { issueName, type LeadThread, leadRow, ThreadLines } from "./Leads"
 import { useOpenPlan } from "./plannedIssue"
-import { IssueSteps, ResultRow, useResultsToLookAt } from "./Results"
+import { IssueSteps } from "./Results"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import {
   finishedLook,
@@ -195,41 +195,15 @@ function Home(
     working: ReadonlyArray<Thread>
   },
 ) {
-  const { lead, issues, started, show, openPullRequests, working } = props
+  const { lead, issues, started, openPullRequests, working } = props
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
   const titleOf = (number: number | null) => issues.find((issue) => issue.number === number)?.title
-  const navigate = useNavigate()
 
-  const results = useResultsToLookAt(started)
-
-  const quiet =
-    asks.length === 0 &&
-    results.length === 0 &&
-    openPullRequests.length === 0 &&
-    working.length === 0
+  const quiet = asks.length === 0 && openPullRequests.length === 0 && working.length === 0
 
   return (
     <>
       <NeedsYou {...props} titleOf={titleOf} />
-      {results.length > 0 && (
-        <Group label="Results to look at" count={results.length}>
-          {results.map((result) => (
-            <li key={result.thread.id}>
-              <ResultRow
-                result={result}
-                onOpen={() =>
-                  result.thread.issue === null || !result.onIssuePage
-                    ? void navigate({
-                        to: "/threads/$threadId",
-                        params: { threadId: result.thread.id },
-                      })
-                    : show({ page: "issues", issue: result.thread.issue })
-                }
-              />
-            </li>
-          ))}
-        </Group>
-      )}
       {openPullRequests.length > 0 && (
         <Group label="Pull requests" count={openPullRequests.length}>
           <PullRequestItems leadId={lead.id} pullRequests={openPullRequests} />

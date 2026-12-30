@@ -8,8 +8,8 @@ import {
   type Thread,
   type ThreadPullRequestState,
 } from "@glass/contracts"
-import { Array as Arr, Match, Order } from "effect"
-import { Atom } from "effect/reactivity"
+import { Array as Arr, Match, Option, Order } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { CircleDashed, Eye, GitPullRequestDraft } from "lucide-react"
 import { busyThreadsAtom, workingLook } from "./standing"
 import {
@@ -21,7 +21,7 @@ import {
   type StatusLabel,
 } from "./status"
 import { isOpen } from "./ThreadPullRequest"
-import { pullRequestsOfThreadAtom } from "./threadsArea"
+import { leadIssuesAtom, pullRequestsOfThreadAtom, threadsAtom } from "./threadsArea"
 
 export const readyLook: StatusLabel = { ...checksLabels.passing, label: "Ready for you" }
 
@@ -127,3 +127,14 @@ export const leadPullRequestsAtom = Atom.make((get) => {
     )
   }
 })
+
+export const readyPullRequestCountAtom = Atom.family((leadId: string) =>
+  Atom.make((get) => {
+    const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => [])
+    const started = threads.filter(({ startedBy }) => startedBy === leadId)
+
+    return get(leadPullRequestsAtom)(get(leadIssuesAtom(leadId)), started).filter(
+      ({ status }) => status === readyLook,
+    ).length
+  }),
+)
