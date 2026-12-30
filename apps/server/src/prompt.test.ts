@@ -12,6 +12,7 @@ import {
   fileMention,
   PullRequestContext,
   PullRequestMergedEvent,
+  MergeConflictEvent,
   PullRequestRef,
   LoggedEvent,
   PullRequestSubject,
@@ -34,6 +35,7 @@ import {
   type QuotedComment,
   toDoMention,
   ThreadReport,
+  type UpdatedSubscription,
 } from "@glass/contracts"
 import { DateTime } from "effect"
 import { prompt as promptTo, promptText } from "./prompt"
@@ -405,7 +407,12 @@ it("keeps a Feedback note's code and path from closing the block that holds them
 
 const glassSeven = new PullRequestRef({ owner: "octo-org", repo: "glass", number: 7 })
 
-const updateAbout = (subject: SubscriptionSubject, event: Event, subscriptionNote = "") =>
+const updateAbout = (
+  subject: SubscriptionSubject,
+  event: Event,
+  subscriptionNote = "",
+  ending: Pick<UpdatedSubscription, "gaveUp"> = {},
+) =>
   prompt("", [], {
     context: Update.make({
       subscriptions: [
@@ -413,6 +420,7 @@ const updateAbout = (subject: SubscriptionSubject, event: Event, subscriptionNot
           subscriptionId: "own",
           subject,
           note: subscriptionNote,
+          ...ending,
           events: [
             new LoggedEvent({
               id: 1,
@@ -427,6 +435,14 @@ const updateAbout = (subject: SubscriptionSubject, event: Event, subscriptionNot
   })
 
 const onGlassSeven = PullRequestSubject.make({ pullRequest: glassSeven })
+
+it("tells the agent when Glass stopped following its PR", () => {
+  const conflict = MergeConflictEvent.make({ pullRequest: glassSeven, base: "b0" })
+  const ended = "Glass ended this Subscription"
+
+  assert.include(updateAbout(onGlassSeven, conflict, "", { gaveUp: true }), ended)
+  assert.notInclude(updateAbout(onGlassSeven, conflict), ended)
+})
 
 it("keeps a Review thread's text and a Subscription's note from closing the Update that holds them", () => {
   const text = updateAbout(

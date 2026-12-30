@@ -83,14 +83,15 @@ Code: [`glassTools.ts`](../apps/server/src/mcp/glassTools.ts), [`toolAudience.ts
 
 ![Sources write Events to one log, and Subscriptions tell Threads and Leads about them in Updates](architecture/events.svg)
 
-| Subject          | Subscribed by                                           | Ends when                             |
-| ---------------- | ------------------------------------------------------- | ------------------------------------- |
-| A PR             | The agent, or the user with the toggle on a Thread's PR | The PR merges or closes               |
-| A started Thread | Glass, for the Thread that started or messaged it       | The Thread is removed                 |
-| A messaged Lead  | Glass, for the Thread that messaged it                  | The Lead replies                      |
-| A set time       | The agent, while it carries out a message               | It comes due once, or someone ends it |
+| Subject          | Subscribed by                                           | Ends when                                  |
+| ---------------- | ------------------------------------------------------- | ------------------------------------------ |
+| A PR             | The agent, or the user with the toggle on a Thread's PR | The PR merges or closes, or Glass gives up |
+| A started Thread | Glass, for the Thread that started or messaged it       | The Thread is removed                      |
+| A messaged Lead  | Glass, for the Thread that messaged it                  | The Lead replies                           |
+| A set time       | The agent, while it carries out a message               | It comes due once, or someone ends it      |
 
-An agent or the user can end any of them early. Only a PR's Events are held after too many Updates in a row. A Settled Thread
+An agent or the user can end any of them early. Glass gives up on a PR after too many Updates in a row without
+a word from the user, and the last one says so. A Settled Thread
 hears only that a PR it follows merged or closed, and a Settled Lead hears nothing. The Global chat has no Subscriptions: it works only when the user
 writes to it.
 

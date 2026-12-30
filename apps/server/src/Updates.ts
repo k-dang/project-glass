@@ -47,11 +47,12 @@ export const pendingOf = Effect.fnUntraced(function* (
   return states.map((state) => pendingFor(state, events, lastMessageTurn, now, settled))
 })
 
-const updated = ({ state, standing: { events } }: Telling): UpdatedSubscription => ({
+const updated = ({ state, standing: { events, gaveUp } }: Telling): UpdatedSubscription => ({
   subscriptionId: state.id,
   subject: state.subject,
   note: state.note,
   events,
+  ...(gaveUp && { gaveUp }),
 })
 
 const asUnitOfWork = <E, R>(

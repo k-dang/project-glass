@@ -2,14 +2,13 @@
   "SkipIdleCheck": "NeverCutsIn",
   "RecordCursorAfterStart": "ToldOnce",
   "PassOverWhileWaiting": "NoneLost",
-  "PassOverWhileGivenUp": "NoneLost",
-  "WakePassesOverHeldEvents": "NoneLost",
   "SettledHearsNothing": "NoneLost",
   "SettledHearsEverything": "SettledHearsOnlyItsPullRequestEnd",
   "WakeSettledLead": "SettledHearsOnlyItsPullRequestEnd",
   "UnaskedEventKeepsSubscription": "SettledEndsAtNextEvent",
   "IgnoreLimit": "RunsAtMostTheLimit",
   "CountRunningInMemory": "RunsAtMostTheLimit",
+  "KeepAfterGivingUp": "StopsAtTheLimit",
   "NeverCount": "StopsAtTheLimit",
   "UnpromptedCounts": "StopsAtTheLimit",
   "RestartForgetsCount": "StopsAtTheLimit",
@@ -17,5 +16,5 @@
   "IgnoreComments": "CommentLetsItTryAgain",
   "ForgetPassedOverComment": "MessageLetsItTryAgain",
   "CommentsNeverCount": "StopsAtTheLimit",
-  "GiveUpOnThreads": "ThreadNewsNeverHeld"
+  "GiveUpOnThreads": "ThreadNewsNeverGivenUp"
 }
