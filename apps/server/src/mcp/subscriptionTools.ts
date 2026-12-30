@@ -48,11 +48,11 @@ const kindList = PullRequestEventKind.literals
 const REFUSED_IN_UPDATES = "Refused in a Turn that a glass_update started."
 
 const Subscribe = Tool.make("subscribe", {
-  description: `Subscribes you to an open PR, so Glass sends you an Update when something happens to it. Returns the Subscription and standing: what's already true of the PR, or null when Glass hasn't read it yet, and then an Update brings it. Subscribing again replaces the kinds and note. The Subscription ends when the PR merges or closes. ${REFUSED_IN_UPDATES}`,
+  description: `Subscribes you to a subject, so Glass sends you an Update when something happens to it. Returns the Subscription and standing: what's already true of the subject, or null when Glass hasn't read it yet, and then an Update brings it. Subscribing again to the same subject replaces the kinds and note. A Subscription to a PR ends when the PR merges or closes. ${REFUSED_IN_UPDATES}`,
   parameters: Schema.Struct({
     subject: PullRequestSubject.annotate({
       description:
-        'What to subscribe to, such as {"_tag":"PullRequest","pullRequest":{"owner":"octo-org","repo":"hello-world","number":6}}.',
+        'What to subscribe to. It takes only an open PR, such as {"_tag":"PullRequest","pullRequest":{"owner":"octo-org","repo":"hello-world","number":6}}.',
     }),
     kinds: Schema.optionalKey(
       Schema.Array(PullRequestEventKind)
