@@ -87,8 +87,13 @@ const tableLook = (qualities: number): TableLook => {
   return { ...wideTable, row: "@lg:grid-cols-[4fr_3fr_3fr_3fr_3fr]" }
 }
 
-function OptionRow(props: { option: DecisionOption; skippable: boolean; look: TableLook }) {
-  const { option, skippable, look } = props
+function OptionRow(props: {
+  option: DecisionOption
+  skippable: boolean
+  look: TableLook
+  onPress: () => void
+}) {
+  const { option, skippable, look, onPress } = props
 
   return (
     <Label
@@ -100,7 +105,7 @@ function OptionRow(props: { option: DecisionOption; skippable: boolean; look: Ta
     >
       <span className="flex min-w-0 items-start gap-2.5">
         <span className="flex h-[1lh] items-center">
-          <RadioGroupItem value={option.label} />
+          <RadioGroupItem value={option.label} onClick={onPress} />
         </span>
         <span className="flex min-w-0 flex-col items-start gap-1">
           <span className="font-medium break-words">{option.label}</span>
@@ -130,7 +135,7 @@ function QuestionOptions(props: {
   question: DecisionQuestion
   labelledBy: string
   picked: string | null
-  onPick: ((label: string) => void) | null
+  onPick: ((label: string | null) => void) | null
 }) {
   const { question, picked, onPick } = props
   const options = optionsInOrder(question)
@@ -139,6 +144,10 @@ function QuestionOptions(props: {
   const look = tableLook(qualities.length)
 
   const asRows = options.some(({ why, tradeoffs }) => why !== undefined || tradeoffs !== undefined)
+
+  const clearIfPicked = (label: string) => {
+    if (label === picked) onPick?.(null)
+  }
 
   return (
     <RadioGroup
@@ -161,7 +170,13 @@ function QuestionOptions(props: {
       )}
       {options.map((option) =>
         asRows ? (
-          <OptionRow key={option.label} option={option} skippable={skippable} look={look} />
+          <OptionRow
+            key={option.label}
+            option={option}
+            skippable={skippable}
+            look={look}
+            onPress={() => clearIfPicked(option.label)}
+          />
         ) : (
           <Label
             key={option.label}
@@ -170,7 +185,7 @@ function QuestionOptions(props: {
               pickable,
             )}
           >
-            <RadioGroupItem value={option.label} />
+            <RadioGroupItem value={option.label} onClick={() => clearIfPicked(option.label)} />
             <span className="min-w-0 break-words">{option.label}</span>
             <Marks option={option} skippable={skippable} />
           </Label>
