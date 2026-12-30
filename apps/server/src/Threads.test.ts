@@ -1081,6 +1081,47 @@ it.live("refreshes the PR lists after a Turn only when the PR on the Thread's br
   }),
 )
 
+it.live("settles a Thread whose agent opened and merged its PR within one Turn, once it ends", () =>
+  Effect.gen(function* () {
+    let refreshHeld = false
+    let heldRefreshes = 0
+
+    const f = yield* threadsFixtureWith({
+      beforeRequest: ({ graphql }) => {
+        if (!refreshHeld || graphql?.operationName !== "SearchPullRequests") return undefined
+
+        heldRefreshes += 1
+
+        return Effect.never
+      },
+    })
+
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+    const thread = yield* f.start("hold:first")
+    yield* f.transcript(thread.id, holding)
+
+    const lookUps = () =>
+      f.github.graphQLRequests.filter(
+        ({ operationName }) => operationName === "EndedBranchPullRequests",
+      ).length
+
+    yield* f.client.ListPullRequests()
+    yield* eventually(Effect.sync(() => assert.isAbove(lookUps(), 0)))
+    refreshHeld = true
+
+    f.github.seedPullRequest(greeterPullRequest(7, thread.branch!)).edit({ state: "MERGED" })
+    yield* f.release("first")
+    yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
+
+    const before = lookUps()
+    yield* f.send(thread.id, "Explain the greeting")
+    yield* f.transcript(thread.id, settled(2))
+    yield* eventually(Effect.sync(() => assert.equal(lookUps(), before + 1)))
+    yield* settledWhen(f.client, (ids) => !ids.includes(thread.id))
+    assert.equal(heldRefreshes, 0)
+  }),
+)
+
 it.live("finds the PR of the base branch its agent switched to once the Turn ends", () =>
   Effect.gen(function* () {
     const f = yield* threadWithPullRequest
