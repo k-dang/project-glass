@@ -7,8 +7,9 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { removeFolder } from "../../../../apps/server/test/glassHome.ts"
 import { devBuildDist, devBuildManifest } from "../../../../scripts/devBuild.ts"
 import { hideAutomatedWindows } from "../../../../scripts/electronLaunch.ts"
-import { type DevSample, round as tenths, saveBaseline, stamped, summarize } from "./baseline.ts"
-import { processesMentioning, killTree } from "./processes.ts"
+import { type DevSample, round as tenths, saveBaseline, summarize } from "./baseline.ts"
+import { processesMentioning, killTree } from "../../verify-glass/scripts/processes.ts"
+import { stamped } from "../../verify-glass/scripts/run.ts"
 
 const root = join(import.meta.dirname, "..", "..", "..", "..")
 

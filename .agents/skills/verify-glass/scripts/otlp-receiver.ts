@@ -2,7 +2,7 @@ import { Predicate, Schema } from "effect"
 import type { AnyValue } from "effect/observability/OtlpResource"
 import { appendFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
-import { SPAN_KINDS, type Span } from "./trace.ts"
+import { SPAN_KINDS, type Span } from "./spans.ts"
 
 const AnyValue: Schema.Codec<AnyValue> = Schema.Struct({
   stringValue: Schema.optionalKey(Schema.NullOr(Schema.String)),

@@ -30,7 +30,7 @@ Make one focused, reviewable change. Keep correctness, error handling, and user-
 Then:
 
 - Run `pnpm check` and the tests the change can affect (`pnpm test --since-last-run` in the app; the full suite when `AGENTS.md` says so).
-- Verify locally against `main` with `node .agents/skills/verify-glass/scripts/glass-verify.ts bench --base <main-checkout> --head <this-checkout>`. Build both checkouts first. If this environment cannot run it, say why in Evidence.
+- Verify locally against `main` with `node .agents/skills/profile-glass/scripts/glass-profile.ts bench --base <main-checkout> --head <this-checkout>`. Build both checkouts first. If this environment cannot run it, say why in Evidence.
 
 Open a pull request when local `bench` shows a judged metric improved and none of the others regressed. If this environment cannot run `bench`, say why in Evidence; CI `Bench` is then the proof.
 
@@ -39,7 +39,7 @@ Open a pull request when local `bench` shows a judged metric improved and none o
 Never modify the harness paths listed in `.github/workflows/bench.yml`:
 
 - `.github/workflows/bench.yml`
-- `.agents/skills/verify-glass/scripts`
+- `.agents/skills/{profile,verify}-glass/scripts`
 - `scripts/{devBuild,electronLaunch,pinBuild}.ts`
 - `scripts/electronPreload.cjs`
 - `apps/desktop/e2e/background.cjs`

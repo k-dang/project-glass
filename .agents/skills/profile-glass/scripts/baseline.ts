@@ -3,15 +3,16 @@ import { spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
-import { Cdp, cdpJson } from "./cdp.ts"
+import { Cdp, cdpJson } from "../../verify-glass/scripts/cdp.ts"
 import { Metrics, rendererMemory, startSampler } from "./memory.ts"
-import { listenerPid } from "./processes.ts"
+import { listenerPid } from "../../verify-glass/scripts/processes.ts"
+import { stamped } from "../../verify-glass/scripts/run.ts"
 import { MiB, percent, shown, table } from "./table.ts"
 import { readWindow, spansSize } from "./trace.ts"
 import { judge, median, spread, THRESHOLDS } from "./verdict.ts"
 
 const root = join(import.meta.dirname, "..", "..", "..", "..")
-const helper = join(import.meta.dirname, "glass-verify.ts")
+const helper = join(import.meta.dirname, "../../verify-glass/scripts/glass-verify.ts")
 const RENDERER_URL = "glass://app/index.html"
 
 export const DEFAULT_SCALE = "threads=500,turns=40,files=150,heavy=2"
@@ -384,9 +385,6 @@ const DevSummary = Schema.Struct({
 const Summary = Schema.Union([BuiltSummary, DevSummary])
 
 export type Summary = typeof Summary.Type
-
-export const stamped = (prefix: string) =>
-  `${prefix}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`
 
 export const git = (checkout: string, ...args: Array<string>) =>
   spawnSync("git", args, { cwd: checkout, encoding: "utf8" }).stdout.trim()

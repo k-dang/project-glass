@@ -7,7 +7,14 @@ description: Diagnose Glass performance problems, measure renderer or process me
 
 Name the action, the observable end state and the metric you need.
 
-Run the CLI from the repo root. In PowerShell set `$V = ".agents/skills/verify-glass/scripts/glass-verify.ts"`. In Bash use `V=.agents/skills/verify-glass/scripts/glass-verify.ts`. Run `node $V help` for command syntax.
+Two commands do the work, both run from the repo root. `glass-profile.ts` measures; `glass-verify.ts` launches, drives and stops Glass. The guides call them `$P` and `$V`:
+
+```sh
+P=.agents/skills/profile-glass/scripts/glass-profile.ts
+V=.agents/skills/verify-glass/scripts/glass-verify.ts
+```
+
+In PowerShell, write `$P = "..."` and `$V = "..."`. Run `node $P help` for the options.
 
 ## Choose a measurement
 
