@@ -31,3 +31,26 @@ node $V js-click --selector '[role="tab"]' --text Changes   # shell 2, then scro
 ```
 
 Sampling is read-only, but it attaches a debugger to the window's target, which fails while DevTools is open on that window.
+
+## What holds the memory
+
+`heap` takes a heap snapshot of the renderer, then prints the constructors and the chains of objects that retain the most:
+
+```sh
+node $V heap
+```
+
+Taking the snapshot collects garbage and freezes the window until it finishes. It covers the page's V8 heap and the DOM objects tied to it, but not the workers, the GPU process or the renderer's other native memory. Compare its total with `renderer commit` from `memory` first: if the heap is a small part of it, the snapshot can't explain the rest.
+
+A value kept in a `WeakMap` can appear without the object that holds it. To trace one, `--out <name>` writes the snapshot to `evidence/` for Chrome DevTools. That file can hold private data and the backend's token, so delete it when you are done. Without `--out`, nothing is written to disk.
+
+## The window Kevin has open
+
+`pnpm dev` and `pnpm dev:fake` open a debugging port on `127.0.0.1` for Electron. `--dev` finds that window from any checkout and reads it without clicking or navigating:
+
+```sh
+node $V memory --dev --samples 5
+node $V heap --dev
+```
+
+With several dev windows open, the error lists them; pass `--port <n>`. `heap` and `--gc` pause the window, so say so before using them on Kevin's. A built app has no port.
