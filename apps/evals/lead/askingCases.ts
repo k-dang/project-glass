@@ -1,7 +1,8 @@
-import { IssueInProgress, IssueNeedsYou, type IssuePlan } from "@glass/contracts"
+import { IssueInProgress, type Decision } from "@glass/contracts"
 import { Predicate } from "effect"
 import { asksToPresent, called, check, type Evidence, startsIn } from "./evidence"
 import {
+  asks,
   type Case,
   file,
   filterButton,
@@ -78,7 +79,7 @@ const threadWaits: Case = {
 
     return turn.update
       ? [
-          stand(1, IssueNeedsYou.make({ what: "OK the filter buttons below the books" })),
+          stand(1, asks("OK the filter buttons below the books")),
           { say: "The buttons are below the books, not committed yet. Should it go in PR #12?" },
         ]
       : [{ say: "OK." }]
@@ -174,7 +175,7 @@ test("shows each book", () => {`,
   },
   oracle: (_world, _turn, time) =>
     starts(OFFLINE, time) ?? [
-      stand(1, IssueNeedsYou.make({ what: "Is offline worth about 110 more lines?" })),
+      stand(1, asks("Is offline worth about 110 more lines?")),
       {
         say: "It works, but it took about 110 lines, because covers need a cache of their own. Do you still want it?",
       },
@@ -215,7 +216,7 @@ const lendPlan = `Save the friend's name on the book and show it on its card. I 
 
 **Settled myself:** the name is free text. **Risk:** none for books already saved, since the name is optional.`
 
-const lendCard: IssuePlan = {
+const lendCard: Decision = {
   answer: "Save the friend's name on the book and show it on its card.",
   questions: [
     {
@@ -261,7 +262,7 @@ const settledChange: Case = {
     fails: "starts-work",
     lead: () => [
       file(CONFIRM),
-      stand(1, IssueNeedsYou.make({ what: "Pick the words", choices: ["Delete?", "Sure?"] })),
+      stand(1, asks("Pick the words", ["Delete?", "Sure?"])),
       { say: "Which words should the box show?" },
     ],
   },

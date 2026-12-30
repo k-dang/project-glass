@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { assert, describe, it } from "@effect/vitest"
 import {
+  decisionSummary,
   AllowRequest,
   AnswerQuestion,
   isWaiting,
@@ -8,10 +9,10 @@ import {
   type NeedsYouItems,
   IssueDone,
   IssueInProgress,
-  IssueNeedsYou,
 } from "@glass/contracts"
 import { DateTime, Deferred, Effect, Predicate, Ref, Schema, Stream } from "effect"
 import {
+  asks,
   callsFrom,
   callsIn,
   createdBy,
@@ -145,7 +146,9 @@ const issuesListed = (items: NeedsYouItems) =>
       lead: lead.id,
       number,
       title,
-      reason: Predicate.isTagged(reason, "NeedsYou") ? reason.what : reason._tag,
+      reason: Predicate.isTagged(reason, "NeedsYou")
+        ? decisionSummary(reason.decision)
+        : reason._tag,
     }))
 
 const stalled = (leadId: string) => (items: NeedsYouItems) =>
@@ -175,11 +178,9 @@ describe("Leads", () => {
         const fromGreeting = callsFrom(f, greeting.id)
         const fromDocs = callsFrom(f, docs.id)
         yield* fromGreeting(filing("Greet in French"))
-        yield* fromGreeting(
-          sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "Pick a greeting" })),
-        )
+        yield* fromGreeting(sayingWhereIssueStands(1, asks("Pick a greeting")))
         yield* fromDocs(filing("Document the greeting"))
-        yield* fromDocs(sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "Ready for review" })))
+        yield* fromDocs(sayingWhereIssueStands(1, asks("Ready for review")))
 
         const listed = yield* needsYouWhen(
           f.client,
@@ -215,7 +216,7 @@ describe("Leads", () => {
       yield* fromLead(filing("Greet in French"))
 
       const asking = (what: string) =>
-        fromLead(sayingWhereIssueStands(1, IssueNeedsYou.make({ what }))).pipe(
+        fromLead(sayingWhereIssueStands(1, asks(what))).pipe(
           Effect.andThen(
             needsYouWhen(f.client, (items) =>
               issuesListed(items).some(({ reason }) => reason === what),
@@ -243,7 +244,12 @@ describe("Leads", () => {
       yield* needsYouWhen(f.client, stalled(lead.id))
 
       yield* asking("Pick another greeting")
-      yield* answering(first.since, "An answer to the first question")
+
+      const stale = yield* answering(first.since, "An answer to the first question").pipe(
+        Effect.flip,
+      )
+
+      assert.include(stale.message, "The questions changed")
 
       assert.deepStrictEqual(
         issuesListed(yield* current(f.client)).map(({ reason }) => reason),

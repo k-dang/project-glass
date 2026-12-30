@@ -310,8 +310,8 @@ A piece of work a Lead has taken on, with a number, a title and a description in
 follow-up to that work stays on the same Issue until it is done, and a request that needs no Thread gets no Issue.
 Every Thread the Lead starts works on one of its Issues. An Issue keeps every PR those Threads have
 had, even after the Threads are removed. The Lead says where each Issue stands: in
-progress, needs the user with what for, or done. A Plan one of its Threads presents also makes it need the user. An Issue needs the user only for a decision or an answer,
-and goes back in progress as soon as the user answers it in Needs you or on its plan.
+progress, needs the user with what for, or done. An Issue needs the user only for a Decision, which its Lead or one of its Threads asks for,
+and goes back in progress as soon as the user answers it.
 One whose PR waits for reviews or a merge stays in progress.
 Once the Lead has checked that PR, it names the PR on the Issue as ready, at the head commit it checked.
 The PR is then ready for the user until a new commit, or until something else gets in its way.
@@ -321,13 +321,20 @@ It is Glass's own record, not a GitHub issue. The Global chat and Threads read e
 in `list_threads`.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
+**Decision**:
+What an Issue asks the user: one to four questions, each with two to four options or none, which the
+user answers by picking one, in their own words, or both. A question marked skippable falls back to its
+recommended option. It can come with what to look at: small diagrams, or a Visualization such as a
+mockup of the options. The user then answers it under those in the Artifact view, opened from Needs
+you, and otherwise in Needs you itself. The answers go to the Lead.
+_Avoid_: Ask (the user asks those), poll, choices
+
 **Plan**:
-How a Thread proposes to do its Issue when the user must choose how work goes before it starts. The
-Lead starts that Thread, which changes no code, saves the whole plan in a Doc, and presents a short one
-to the user: what it recommends in one sentence, small diagrams, one to four questions, and a fold
-for any choices it settled itself that the user might overrule. Each question has two to four options
-with one recommended, and one marked skippable falls back to its recommended option. The user opens
-the plan from Needs you in the Artifact view, beside the chat of the Thread that wrote it, and
+A Decision on how a Thread proposes to do its Issue, for when the user must choose how work goes
+before it starts. The Lead starts that Thread, which changes no code, saves the whole plan in a Doc, and
+presents a short one to the user: what it recommends in one sentence, its questions, each with one
+option recommended, and a fold for any choices it settled itself that the user might overrule. The
+user opens it from Needs you in the Artifact view, beside the chat of the Thread that wrote it, and
 discusses changes there while the Lead sleeps. A revision marks the questions it changed. Approving
 it sends the answers to the Lead, which starts a new Thread to build it from the Doc, and settles the
 Thread that wrote it.
@@ -409,7 +416,7 @@ _Avoid_: Extension status, widget, banner
 
 **Artifact**:
 Something an agent made or found for the user to look at in its own right: a file, a web page, a
-Visualization, or a Plan. A Thread's changes, and the pictures that back its Report, are not Artifacts.
+Visualization, or a Decision with something to look at. A Thread's changes, and the pictures that back its Report, are not Artifacts.
 _Avoid_: Output, deliverable, attachment (the user attaches those)
 
 **Visualization**:
@@ -428,7 +435,7 @@ _Avoid_: Pins (for the whole list), bookmarks, files changed
 **Artifact view**:
 A large dialog over Glass showing one of a Thread's Artifacts beside that Thread's chat, where the
 user can step to the next one or reply. An HTML file, a local page, an image, a video or an expanded
-Visualization opens in it, and so does a Plan. A text file opens in a File pane instead, or here when its Thread isn't
+Visualization opens in it, and so does a Decision with something to look at, such as a Plan. A text file opens in a File pane instead, or here when its Thread isn't
 the one in view. It doesn't show PRs, public websites, or files that open in their default app.
 _Avoid_: Pop-out, lightbox, modal, preview
 

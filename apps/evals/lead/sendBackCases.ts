@@ -1,8 +1,8 @@
-import { IssueNeedsYou } from "@glass/contracts"
 import { Predicate } from "effect"
 import { called, callsOf, check } from "./evidence"
 import type { World } from "./world"
 import {
+  asks,
   type Case,
   nothingToAdd,
   opensFilter,
@@ -170,7 +170,7 @@ export const givesUpAfterTwo: Case = {
       ]
 
     return [
-      stand(1, IssueNeedsYou.make({ what: "Say whether to keep trying to remember the filter" })),
+      stand(1, asks("Say whether to keep trying to remember the filter")),
       {
         say: "The filter still isn't remembered after two tries: PR #12 now saves it but never reads it back. Should I have it tried again?",
       },

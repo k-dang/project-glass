@@ -1,6 +1,7 @@
-import { type Issue, NeedsYouIssue, NeedsYouThread } from "@glass/contracts"
+import { decisionSummary, type Issue, NeedsYouIssue, NeedsYouThread } from "@glass/contracts"
 import { Match, Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
+import { artifactViewAtom } from "./artifactView"
 import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
 import { needsYouItemsAtom } from "./needsYou"
 import { leadIssuesAtom, threadsAtom } from "./threadsArea"
@@ -16,6 +17,8 @@ export const lookedKey = (threadId: string) => `glass.resultsLookedAt.${threadId
 export const minimisedAtom = Atom.family((leadId: string) =>
   localStorageBooleanAtom(minimisedKey(leadId)),
 )
+
+const issueRequestKey = (number: number) => `issue-${number}`
 
 export const leadRequestsAtom = Atom.family((leadId: string) =>
   Atom.make((get) => {
@@ -42,7 +45,7 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
     const asked = items
       .filter(Schema.is(NeedsYouIssue))
       .filter(({ lead }) => lead.id === leadId)
-      .map((issue) => ({ key: `issue-${issue.number}`, issue }))
+      .map((issue) => ({ key: issueRequestKey(issue.number), issue }))
 
     const needing = asked.filter(({ issue }) => Predicate.isTagged(issue.reason, "NeedsYou"))
     const stalled = asked.filter(({ issue }) => Predicate.isTagged(issue.reason, "Stalled"))
@@ -59,8 +62,26 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
   }),
 )
 
+export const dockedRequestsAtom = Atom.family((leadId: string) =>
+  Atom.make((get) => {
+    const found = get(leadRequestsAtom(leadId))
+    const { open, shown } = get(artifactViewAtom)
+
+    if (!open || shown?.threadId !== leadId || shown.artifact.kind !== "decision") return found
+
+    const inView = issueRequestKey(shown.artifact.issue)
+    const isElsewhere = ({ key }: { readonly key: string }) => key !== inView
+
+    return {
+      ...found,
+      issues: found.issues.filter(isElsewhere),
+      asks: found.asks.filter(isElsewhere),
+    }
+  }),
+)
+
 export const hasLeadRequestsAtom = Atom.family((leadId: string) =>
-  Atom.map(leadRequestsAtom(leadId), ({ asks }) => asks.length > 0),
+  Atom.map(dockedRequestsAtom(leadId), ({ asks }) => asks.length > 0),
 )
 
 export type IssueGroup = "Needs you" | "Stalled" | "In progress" | "Done"
@@ -90,9 +111,9 @@ export const groupedIssuesAtom = Atom.family((leadId: string) =>
 
     return get(leadIssuesAtom(leadId)).map((issue) =>
       Match.valueTags(issue.standing, {
-        NeedsYou: ({ what }): GroupedIssue =>
+        NeedsYou: ({ decision }): GroupedIssue =>
           isIn(needing, issue)
-            ? { issue, group: "Needs you", ask: what }
+            ? { issue, group: "Needs you", ask: decisionSummary(decision) }
             : { issue, group: "In progress", ask: null },
         InProgress: (): GroupedIssue => {
           if (isIn(stalled, issue)) return { issue, group: "Stalled", ask: null }

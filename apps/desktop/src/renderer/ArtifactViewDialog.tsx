@@ -2,9 +2,9 @@ import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type Highlights,
   isWebAddress,
-  type PlannedIssue,
   shownVisualizationOf,
   type Thread,
+  visualizationsIn,
 } from "@glass/contracts"
 import { Link, useMatch, useRouter } from "@tanstack/react-router"
 import { Option, Predicate } from "effect"
@@ -26,10 +26,10 @@ import { threadFileAddress } from "./browserAddress"
 import { fileName } from "./fileName"
 import { isForArtifactView, useOpenTarget } from "./HighlightCards"
 import { highlightItems, placeOf, useHighlights } from "./HighlightsPane"
-import { artifactKey, type Artifact, artifactViewAtom } from "./artifactView"
+import { artifactKey, type Artifact, artifactViewAtom, VisualizationsAsLinks } from "./artifactView"
 import { KeptView } from "./inBackground"
-import { Plan } from "./Plan"
-import { type PlanOfThread, usePlanOf } from "./plannedIssue"
+import { Decision, decisionTitle, NoLongerAsking } from "./Decision"
+import { type DecisionOfThread, useDecisionsOf } from "./issueDecision"
 import { refusedHeldEscape } from "./refusedHeldEscape"
 import { PaneHeader, SidePanel, SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom, useThreadAtoms } from "./thread"
@@ -64,20 +64,20 @@ const visualizationsAtom = madeByToolsAtom((call): Entry | null => {
     : { artifact: { kind: "visualization", ...shown }, title: shown.title }
 })
 
+const isShownIn = (decisions: ReadonlyArray<DecisionOfThread>, artifact: Artifact) =>
+  artifact.kind === "visualization" &&
+  decisions.some(({ asked }) => visualizationsIn(asked.decision).includes(artifact.id))
+
 const entriesOf = (
-  plan: PlannedIssue | undefined,
+  decisions: ReadonlyArray<DecisionOfThread>,
   highlights: Highlights,
   visualizations: ReadonlyArray<Entry>,
 ): ReadonlyArray<Entry> => [
-  ...(plan === undefined
-    ? []
-    : [
-        {
-          artifact: { kind: "plan" } as const,
-          title: `Plan for Issue ${plan.number}`,
-          note: plan.title,
-        },
-      ]),
+  ...decisions.map(({ number, title, asked }) => ({
+    artifact: { kind: "decision", issue: number } as const,
+    title: decisionTitle(number, asked),
+    note: title,
+  })),
   ...highlightItems(highlights)
     .filter(({ target }) => isForArtifactView(target))
     .map(({ target, title, note }) => ({
@@ -85,13 +85,13 @@ const entriesOf = (
       title,
       note,
     })),
-  ...visualizations.toReversed(),
+  ...visualizations.filter(({ artifact }) => !isShownIn(decisions, artifact)).toReversed(),
 ]
 
 const titleOf = (artifact: Artifact) => {
   if (artifact.kind === "visualization") return artifact.title
 
-  if (artifact.kind === "plan") return "Plan"
+  if (artifact.kind === "decision") return `Issue ${artifact.issue}`
 
   const { target } = artifact
 
@@ -101,7 +101,7 @@ const titleOf = (artifact: Artifact) => {
 const artifactIcon = "size-4 shrink-0 text-muted-foreground"
 
 function ArtifactIcon({ artifact }: { artifact: Artifact }) {
-  if (artifact.kind === "plan") return <PlanIcon aria-hidden className={artifactIcon} />
+  if (artifact.kind === "decision") return <PlanIcon aria-hidden className={artifactIcon} />
 
   const Icon = artifact.kind === "visualization" ? ChartNoAxesColumn : placeOf(artifact.target).icon
 
@@ -162,8 +162,8 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
   const fileLinks = useFileLinks(thread.id, endedTurns, loaded, openTarget)
   const visualizations = useAtomValue(visualizationsAtom(transcript))
 
-  const plan = usePlanOf(thread.id, transcript)
-  const listed = entriesOf(plan?.planned, useHighlights(thread.id), visualizations)
+  const decisions = useDecisionsOf(thread.id, transcript)
+  const listed = entriesOf(decisions, useHighlights(thread.id), visualizations)
 
   const kept = useKeptArtifacts(artifact)
   const key = artifactKey(artifact)
@@ -228,7 +228,7 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
                     <ArtifactContent
                       thread={thread}
                       artifact={each}
-                      plan={plan}
+                      decisions={decisions}
                       lastEnded={lastEnded}
                       reopens={artifactKey(each) === key ? reopens : 0}
                     />
@@ -254,7 +254,9 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
                 />
                 <MarkTurnSeen threadId={thread.id} hidden={false} />
                 <TranscriptProblem />
-                <ThreadChat thread={thread} narrow />
+                <VisualizationsAsLinks value>
+                  <ThreadChat thread={thread} narrow />
+                </VisualizationsAsLinks>
               </SidePanel>
             )}
           </SidePanelLayout>
@@ -267,11 +269,11 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
 function ArtifactContent(props: {
   thread: Thread
   artifact: Artifact
-  plan: PlanOfThread | null
+  decisions: ReadonlyArray<DecisionOfThread>
   lastEnded: string | null
   reopens: number
 }) {
-  const { thread, artifact, plan, lastEnded, reopens } = props
+  const { thread, artifact, decisions, lastEnded, reopens } = props
 
   if (artifact.kind === "visualization")
     return (
@@ -280,7 +282,17 @@ function ArtifactContent(props: {
       </div>
     )
 
-  if (artifact.kind === "plan") return plan && <Plan {...plan} />
+  if (artifact.kind === "decision") {
+    const decision = decisions.find(({ number }) => number === artifact.issue)
+
+    return decision === undefined ? (
+      <div className="p-6">
+        <NoLongerAsking />
+      </div>
+    ) : (
+      <Decision {...decision} />
+    )
+  }
 
   const { target } = artifact
 

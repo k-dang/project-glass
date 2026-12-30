@@ -1,18 +1,23 @@
-import { type IssuePlan, PlanLevel, type PlanOption, type PlanQuestion } from "@glass/contracts"
+import {
+  type Decision,
+  DecisionLevel,
+  type DecisionOption,
+  type DecisionQuestion,
+} from "@glass/contracts"
 import { cn } from "cn"
 import { useId } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { counted } from "./plural"
-import { type PlanPicks, unanswered } from "./planAnswer"
+import { noAnswer, type QuestionAnswer } from "./decisionAnswer"
+import { OwnAnswer } from "./RequestCard"
 
 const pickable =
   "transition-colors in-data-readonly:cursor-default has-data-checked:border-info has-data-checked:bg-info/10"
 
 const quietMark = "h-auto px-1.5 py-0 text-2xs font-normal text-muted-foreground"
 
-function Marks({ option, skippable }: { option: PlanOption; skippable: boolean }) {
+function Marks({ option, skippable }: { option: DecisionOption; skippable: boolean }) {
   return (
     <>
       {option.recommended && (
@@ -32,16 +37,16 @@ function Marks({ option, skippable }: { option: PlanOption; skippable: boolean }
   )
 }
 
-function Level({ level }: { level: PlanLevel }) {
+function Level({ level }: { level: DecisionLevel }) {
   return (
     <span className="flex items-center gap-1.5 font-medium">
       <span aria-hidden className="flex gap-0.5">
-        {PlanLevel.literals.map((step, index) => (
+        {DecisionLevel.literals.map((step, index) => (
           <span
             key={step}
             className={cn(
               "h-1.5 w-2 rounded-xs",
-              index <= PlanLevel.literals.indexOf(level) ? "bg-foreground" : "bg-border",
+              index <= DecisionLevel.literals.indexOf(level) ? "bg-foreground" : "bg-border",
             )}
           />
         ))}
@@ -80,7 +85,7 @@ const tableLook = (qualities: number): TableLook => {
   return { ...wideTable, row: "@lg:grid-cols-[4fr_3fr_3fr_3fr_3fr]" }
 }
 
-function OptionRow(props: { option: PlanOption; skippable: boolean; look: TableLook }) {
+function OptionRow(props: { option: DecisionOption; skippable: boolean; look: TableLook }) {
   const { option, skippable, look } = props
 
   return (
@@ -114,15 +119,15 @@ function OptionRow(props: { option: PlanOption; skippable: boolean; look: TableL
   )
 }
 
-const optionsInOrder = ({ options }: PlanQuestion): ReadonlyArray<PlanOption> =>
+const optionsInOrder = ({ options = [] }: DecisionQuestion): ReadonlyArray<DecisionOption> =>
   options.toSorted(
     (one, other) => Number(other.recommended ?? false) - Number(one.recommended ?? false),
   )
 
 function QuestionOptions(props: {
-  question: PlanQuestion
+  question: DecisionQuestion
   labelledBy: string
-  picked: string | undefined
+  picked: string | null
   onPick: ((label: string) => void) | null
 }) {
   const { question, picked, onPick } = props
@@ -137,7 +142,7 @@ function QuestionOptions(props: {
     <RadioGroup
       aria-labelledby={props.labelledBy}
       className={asRows ? "gap-1.5" : "flex w-auto flex-wrap gap-1.5"}
-      value={picked ?? null}
+      value={picked}
       readOnly={onPick === null}
       onValueChange={(label) => onPick?.(label)}
     >
@@ -173,60 +178,67 @@ function QuestionOptions(props: {
   )
 }
 
-export function PlanQuestions(props: {
-  plan: IssuePlan
-  changed: ReadonlyArray<string>
-  picks: PlanPicks
-  onPick: ((question: PlanQuestion, label: string) => void) | null
+export function DecisionQuestions(props: {
+  decision: Decision
+  changed?: ReadonlyArray<string> | undefined
+  answers: ReadonlyArray<QuestionAnswer>
+  sending?: boolean
+  onChange: ((question: DecisionQuestion, answer: QuestionAnswer) => void) | null
+  className?: string
 }) {
-  const { plan, changed, picks, onPick } = props
+  const { decision, changed = [], answers, sending = false, onChange } = props
   const id = useId()
 
   return (
-    <div className="@container flex flex-col divide-y border-y">
-      {plan.questions.map((question, index) => {
-        const { ask, lean } = question
+    <div className={cn("@container flex flex-col divide-y", props.className)}>
+      {decision.questions.map((question, index) => {
+        const { ask, lean, options = [] } = question
+        const answer = answers[index] ?? noAnswer
         const labelledBy = `${id}-${index}`
 
         return (
-          <div
+          <fieldset
             key={ask}
+            aria-labelledby={labelledBy}
             className={cn(
-              "flex flex-col gap-2.5 py-3",
+              "flex min-w-0 flex-col gap-2.5 py-3",
               changed.includes(ask) && "border-l-2 border-l-info pl-3",
             )}
           >
             <div className="flex flex-col gap-0.5">
-              <p id={labelledBy} className="font-medium text-pretty">
-                {plan.questions.length > 1 && `${index + 1}. `}
+              <p id={labelledBy} className="font-medium text-pretty break-words">
+                {decision.questions.length > 1 && `${index + 1}. `}
                 {ask}
               </p>
               {changed.includes(ask) && <p className="text-xs text-info">Changed</p>}
-              <p className="text-xs text-pretty text-muted-foreground">{lean}</p>
+              {lean !== undefined && (
+                <p className="text-xs text-pretty text-muted-foreground">{lean}</p>
+              )}
             </div>
-            <QuestionOptions
-              question={question}
-              labelledBy={labelledBy}
-              picked={picks[index]}
-              onPick={onPick === null ? null : (label) => onPick(question, label)}
-            />
-          </div>
+            {options.length > 0 && (
+              <QuestionOptions
+                question={question}
+                labelledBy={labelledBy}
+                picked={answer.picked}
+                onPick={
+                  onChange === null || sending
+                    ? null
+                    : (picked) => onChange(question, { ...answer, picked })
+                }
+              />
+            )}
+            {onChange !== null && (
+              <OwnAnswer
+                hasChoices={options.length > 0}
+                chosen={answer.picked === null ? [] : [answer.picked]}
+                typed={answer.text}
+                readOnly={sending}
+                onType={(text) => onChange(question, { ...answer, text })}
+              />
+            )}
+          </fieldset>
         )
       })}
     </div>
   )
-}
-
-export const progress = (plan: IssuePlan, picks: PlanPicks) => {
-  const { questions } = plan
-  const open = unanswered(plan, picks)
-
-  if (open !== -1)
-    return questions.length === 1 ? "Needs your pick" : `Question ${open + 1} needs your pick`
-
-  const picked = questions.filter((_, index) => picks[index] !== undefined).length
-
-  return [`${picked} of ${questions.length} picked`, counted(questions.length - picked, "default")]
-    .filter((part) => part !== null)
-    .join(" · ")
 }

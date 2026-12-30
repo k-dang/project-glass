@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
 import {
   Issue,
+  LeadAsks,
+  VisualizationShown,
   IssueDone,
   IssueInProgress,
-  IssueNeedsYou,
   PullRequestRef,
   type ThreadPullRequest,
   listValues,
@@ -13,6 +14,7 @@ import { Effect, Predicate, Schema } from "effect"
 import { VIEWER } from "../../test/fakePullRequest"
 import { issuePullRequestFor } from "../../test/threadWithPullRequest"
 import {
+  asks,
   calledBy,
   callsFrom,
   callsIn,
@@ -36,6 +38,8 @@ import { until } from "../../test/until"
 
 const decodeIssue = decodeCall(Schema.Struct({ issue: Issue }))
 
+const decodeShown = decodeCall(VisualizationShown)
+
 const decodeStood = decodeCall(
   Schema.Struct({ issue: Issue, note: Schema.optionalKey(Schema.String) }),
 )
@@ -52,7 +56,11 @@ const decodeListed = decodeCall(
               title: Schema.String,
               standing: Schema.String,
               needsYou: Schema.optionalKey(Schema.String),
-              choices: Schema.optionalKey(Schema.Array(Schema.String)),
+              questions: Schema.optionalKey(
+                Schema.Array(
+                  Schema.Struct({ ask: Schema.String, options: Schema.Array(Schema.String) }),
+                ),
+              ),
               readyPullRequest: Schema.optionalKey(PullRequestRef),
               stalled: Schema.Boolean,
             }),
@@ -72,6 +80,17 @@ const kept = (issues: ReadonlyArray<Issue>) =>
     }))
     .toSorted((a, b) => a.number - b.number)
 
+const askingAbout = (visualization: string) =>
+  sayingWhereIssueStands(
+    1,
+    LeadAsks.make({
+      decision: {
+        ...asks("Pick a greeting").decision,
+        figures: [{ visualization, caption: "Both greetings" }],
+      },
+    }),
+  )
+
 describe("A Lead's Issues", () => {
   it.live("are filed, changed and said to stand by their own Lead alone", () =>
     Effect.gen(function* () {
@@ -87,9 +106,7 @@ describe("A Lead's Issues", () => {
         glassCall("change_issue", { number: 1, description: "Say bonjour, not hello." }),
       )
 
-      const stood = yield* fromLead(
-        sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "Pick a greeting" })),
-      )
+      const stood = yield* fromLead(sayingWhereIssueStands(1, asks("Pick a greeting")))
 
       assert.equal(stood.status, "done")
 
@@ -122,7 +139,10 @@ describe("A Lead's Issues", () => {
             number,
             title,
             description,
-            standing,
+            asked: Predicate.isTagged(standing, "NeedsYou") && {
+              threadId: standing.threadId,
+              decision: standing.decision,
+            },
           }),
         ),
         [
@@ -131,7 +151,7 @@ describe("A Lead's Issues", () => {
             number: 1,
             title: "Greet in French",
             description: "Say bonjour, not hello.",
-            standing: IssueNeedsYou.make({ what: "Pick a greeting" }),
+            asked: { threadId: lead.id, decision: asks("Pick a greeting").decision },
           },
         ],
       )
@@ -361,12 +381,7 @@ describe("A Lead's Issues", () => {
 
       yield* fromLead(filing("Greet in French"))
       yield* fromLead(filing("Greet in German"))
-      yield* fromLead(
-        sayingWhereIssueStands(
-          2,
-          IssueNeedsYou.make({ what: "Pick a greeting", choices: ["Hallo", "Guten Tag"] }),
-        ),
-      )
+      yield* fromLead(sayingWhereIssueStands(2, asks("Pick a greeting", ["Hallo", "Guten Tag"])))
       const ordinary = yield* f.start()
 
       const listed = decodeListed(yield* fromLead(glassCall("list_threads", {})))
@@ -375,12 +390,12 @@ describe("A Lead's Issues", () => {
         listed.threads.find(({ thread }) => thread.id === threadId)?.issues
 
       assert.deepStrictEqual(
-        issuesOf(lead.id)?.map(({ number, title, standing, needsYou, choices }) => ({
+        issuesOf(lead.id)?.map(({ number, title, standing, needsYou, questions }) => ({
           number,
           title,
           standing,
           needsYou,
-          choices,
+          questions,
         })),
         [
           {
@@ -388,14 +403,14 @@ describe("A Lead's Issues", () => {
             title: "Greet in French",
             standing: "InProgress",
             needsYou: undefined,
-            choices: undefined,
+            questions: undefined,
           },
           {
             number: 2,
             title: "Greet in German",
             standing: "NeedsYou",
             needsYou: "Pick a greeting",
-            choices: ["Hallo", "Guten Tag"],
+            questions: [{ ask: "Pick a greeting", options: ["Hallo", "Guten Tag"] }],
           },
         ],
       )
@@ -425,6 +440,28 @@ describe("A Lead's Issues", () => {
     }),
   )
 
+  it.live("ask about a Visualization only once it was shown", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const lead = yield* f.startLead("The greeting.")
+      const fromLead = callsFrom(f, lead.id)
+      yield* fromLead(filing("Greet in French"))
+
+      const unknown = yield* fromLead(askingAbout("nowhere"))
+      assert.equal(unknown.status, "failed")
+      assert.include(unknown.text, 'no Visualization "nowhere"')
+
+      const { visualization } = decodeShown(
+        yield* fromLead(
+          glassCall("show_visualization", { title: "Greetings", html: "<!doctype html><p>Hi</p>" }),
+        ),
+      )
+
+      const stood = yield* fromLead(askingAbout(visualization.id))
+      assert.equal(stood.status, "done", stood.text)
+    }),
+  )
+
   it.live("take a plan only from a Thread on the Issue, and never over another question", () =>
     Effect.gen(function* () {
       const { f, lead, fromLead, thread } = yield* leadWithAThread()
@@ -439,7 +476,7 @@ describe("A Lead's Issues", () => {
       const [presented] = yield* issuesWhere(f, ([issue]) => issue?.standing._tag === "NeedsYou")
 
       const asked = Predicate.isTagged(presented?.standing, "NeedsYou")
-        ? presented.standing.presented
+        ? presented.standing
         : undefined
 
       assert.deepInclude(asked, { threadId: thread.id, doc: "french-plan" })
@@ -461,9 +498,9 @@ describe("A Lead's Issues", () => {
         })
         .pipe(Effect.flip)
 
-      assert.include(stale.message, "The plan changed")
+      assert.include(stale.message, "The questions changed")
 
-      yield* fromLead(sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "Pick a greeting" })))
+      yield* fromLead(sayingWhereIssueStands(1, asks("Pick a greeting")))
       const overLead = yield* fromThread(presentingPlan("french-plan"))
       assert.include(overLead.text, "already waits on the user for something else")
 

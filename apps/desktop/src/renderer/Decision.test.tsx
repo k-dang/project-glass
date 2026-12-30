@@ -3,7 +3,7 @@ import {
   Issue,
   IssueInProgress,
   IssueNeedsYou,
-  IssuePlan,
+  Plan,
   PlannedIssue,
   PRESENT_PLAN_TOOL,
   type IssueStanding,
@@ -17,7 +17,8 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Schema, Stream, SubscriptionRef } from "effect"
 import { expect, it } from "vite-plus/test"
 import { seedIssues, seedThreads, seedTranscript } from "../../test/testBackend"
-import { needsYouIssue, standingOf, threadFields, turnEvents } from "../../test/thread"
+import { asksUser, needsYouIssue, standingOf, threadFields, turnEvents } from "../../test/thread"
+import { shownVisualization } from "../../test/visualization"
 import { mount } from "../../test/threadApp"
 
 const lead = new Thread({
@@ -35,7 +36,7 @@ const planner = new Thread({
   issue: 5,
 })
 
-const plan = IssuePlan.make({
+const plan = Plan.make({
   answer: "Save failed webhooks to a queue and retry them with backoff.",
   figures: [
     {
@@ -77,11 +78,11 @@ const plan = IssuePlan.make({
 const presented = {
   threadId: planner.id,
   doc: "webhook-retries",
-  plan,
-  presentedAt: threadFields.createdAt,
+  decision: plan,
+  askedAt: threadFields.createdAt,
 }
 
-const asked = IssueNeedsYou.make({ what: plan.answer, presented })
+const asked = IssueNeedsYou.make(presented)
 
 const issue = (standing: IssueStanding) =>
   new Issue({
@@ -111,7 +112,7 @@ const presenting = turnEvents({
       name: PRESENT_PLAN_TOOL,
       inputSummary: "",
       input: "{}",
-      output: encodePresented({ number: 5, title: issue(asked).title, presented }),
+      output: encodePresented({ number: 5, title: issue(asked).title, asked }),
       status: "done",
       parentToolCallId: null,
     }),
@@ -131,7 +132,6 @@ const planView = async () =>
 
 const openFromNeedsYou = async (user: ReturnType<typeof mount>["user"]) => {
   const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
-  expect(dock.queryByRole("textbox")).toBeNull()
   await user.click(await dock.findByRole("button", { name: "Open plan" }))
 
   return planView()
@@ -155,7 +155,7 @@ it("shows a plan beside the chat of the Thread that wrote it, and sends its appr
   )
 
   const view = await openFromNeedsYou(user)
-  expect(view.getByText(plan.answer)).toBeTruthy()
+  expect(view.getByText(plan.answer!)).toBeTruthy()
   expect(view.getByText("What happens to a failed webhook")).toBeTruthy()
 
   const retry = within(view.getByRole("radiogroup", { name: /How should a failed webhook retry/ }))
@@ -187,20 +187,22 @@ it("approves once the questions that need a pick have one, and closes", async ()
   )
 
   const view = await openFromNeedsYou(user)
-  expect(view.getByText("Question 1 needs your pick")).toBeTruthy()
+  expect(view.getByText("Question 1 needs your answer")).toBeTruthy()
   const approve = view.getByRole("button", { name: "Approve and build" })
   expect(approve).toHaveProperty("disabled", true)
 
   await user.click(view.getByText("Retry inline"))
-  expect(view.getByText("1 of 2 picked · 1 default")).toBeTruthy()
+  const [ownWords] = view.getAllByRole("textbox", { name: "Or answer in your own words" })
+  await user.type(ownWords!, "Keep the order")
+  expect(view.getByText("1 of 2 answered · 1 default")).toBeTruthy()
   await user.click(approve)
 
   await waitFor(() =>
     expect(messages).toEqual([
       [
         "lead-1 For Issue 5, I approve the plan in the Doc webhook-retries:",
-        "- How should a failed webhook retry? Retry inline",
-        "- When should it give up? After a day (the plan's default)",
+        "- How should a failed webhook retry? Retry inline\n  Keep the order",
+        "- When should it give up? After a day (the default)",
       ].join("\n"),
     ]),
   )
@@ -210,7 +212,7 @@ it("approves once the questions that need a pick have one, and closes", async ()
 it("marks what a revision changed and asks those questions again", async () => {
   const [retry, giveUp] = plan.questions
 
-  const revised = IssuePlan.make({
+  const revised = Plan.make({
     ...plan,
     questions: [
       retry!,
@@ -222,8 +224,9 @@ it("marks what a revision changed and asks those questions again", async () => {
   })
 
   const revision = IssueNeedsYou.make({
-    what: revised.answer,
-    presented: { ...presented, plan: revised, changed: [giveUp!.ask] },
+    ...presented,
+    decision: revised,
+    changed: [giveUp!.ask],
   })
 
   const reasons = Effect.runSync(SubscriptionRef.make(asked))
@@ -277,20 +280,72 @@ it("opens an answered plan again from the chat of the Thread that wrote it", asy
   await user.click(await screen.findByRole("button", { name: "Open plan" }))
 
   const view = await planView()
-  expect(view.getByText(plan.answer)).toBeTruthy()
+  expect(view.getByText(plan.answer!)).toBeTruthy()
   expect(view.getByText("No longer asking")).toBeTruthy()
   expect(view.queryByRole("button", { name: "Approve and build" })).toBeNull()
 })
 
+it("asks under the mockup it is about, and only there while that is open", async () => {
+  const messages: Array<string> = []
+
+  const pick = asksUser(
+    lead,
+    "Which chart?",
+    ["Lines", "Bars"],
+    [{ visualization: "visualization-1", caption: "Both charts" }],
+  )
+
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        seedThreads([lead]),
+        seedIssues([issue(pick)]),
+        seedTranscript(
+          lead.id,
+          turnEvents({
+            id: "turn-1",
+            message: "Show me both.",
+            context: null,
+            sentAt: threadFields.createdAt,
+            ended: { at: threadFields.createdAt, ending: TurnDone.make({}) },
+            parts: [shownVisualization, TextPart.make({ text: "Which one?" })],
+          }),
+        ),
+      ]),
+      handlers: {
+        AnswerIssue: ({ message }) => Effect.sync(() => void messages.push(message)),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  expect(dock.getByText("Which chart?")).toBeTruthy()
+  expect(dock.queryByRole("radio")).toBeNull()
+  await user.click(await screen.findByRole("button", { name: "Expand Latency by week" }))
+
+  const dialog = within(await screen.findByRole("dialog"))
+  const view = within(await dialog.findByRole("article", { name: "Decision for Issue 5" }))
+  expect(view.getByTitle("Both charts")).toBeTruthy()
+  expect(dialog.queryByRole("region", { name: "Lead requests" })).toBeNull()
+  expect(await dialog.findByRole("button", { name: "Latency by week" })).toBeTruthy()
+  expect(dialog.queryByTitle("Latency by week")).toBeNull()
+
+  await user.click(view.getByRole("radio", { name: "Bars" }))
+  await user.click(view.getByRole("button", { name: "Answer" }))
+  await waitFor(() => expect(messages).toEqual(["For Issue 5:\n- Which chart? Bars"]))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+})
+
 it("refuses a plan whose questions are inconsistent or all skippable", () => {
-  const decode = Schema.decodeUnknownSync(IssuePlan)
+  const decode = Schema.decodeUnknownSync(Plan)
   const [retry, giveUp] = plan.questions
-  const [inline, queue] = retry!.options
+  const [inline, queue] = retry!.options!
 
   const asking = (options: ReadonlyArray<unknown>) =>
     decode({ ...plan, questions: [{ ...retry, options }] })
 
-  expect(() => asking([inline, { label: "Retry later" }])).toThrow("Mark exactly one option")
+  expect(() => asking([{ label: "Now" }, { label: "Later" }])).toThrow("mark one as recommended")
   expect(() =>
     asking([
       queue,

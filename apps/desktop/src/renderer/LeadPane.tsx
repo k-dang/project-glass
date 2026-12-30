@@ -29,7 +29,7 @@ import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPul
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { settle } from "./LeadSettling"
 import { issueName, type LeadThread, leadRow, ThreadLines } from "./Leads"
-import { useOpenPlan } from "./plannedIssue"
+import { useOpenDecision } from "./issueDecision"
 import { IssueSteps, ResultRow, useResultsToLookAt } from "./Results"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import {
@@ -141,7 +141,7 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(lead.id))
   const [picked, pick] = useAtom(pickedRequestAtom(lead.id))
   const setMinimised = useAtomSet(minimisedAtom(lead.id))
-  const openerOf = useOpenPlan()
+  const openerOf = useOpenDecision()
 
   if (asks.length === 0) return null
 
@@ -160,7 +160,7 @@ function NeedsYou(props: LeadWork & { titleOf: (issue: number | null) => string 
       look: issueLook(issue.reason),
       title: issue.title,
       about: `Issue ${issue.number}`,
-      show: openerOf(issue.reason) ?? openDock,
+      show: openerOf(issue) ?? openDock,
     })),
   ]
 

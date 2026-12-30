@@ -1,4 +1,5 @@
 import {
+  decisionSummary,
   type ActivityLogError,
   type Issue,
   readyAt,
@@ -148,21 +149,17 @@ const LeadIssue = Schema.Struct({
   standing: Schema.Literals(["InProgress", "NeedsYou", "Done"]),
   needsYou: Schema.optionalKey(Schema.String).annotate({
     description:
-      "When it needs the user: what they must decide or answer, in the Lead's words, or what the plan recommends.",
+      "When it needs the user: what they must decide or answer, or what the agent recommends.",
   }),
-  choices: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
-    description: "The replies the Lead offered the user for that decision.",
-  }),
-  plan: Schema.optionalKey(
-    Schema.Struct({
-      doc: Schema.String,
-      questions: Schema.Array(
-        Schema.Struct({ ask: Schema.String, options: Schema.Array(Schema.String) }),
-      ),
-    }),
+  questions: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ ask: Schema.String, options: Schema.Array(Schema.String) })),
   ).annotate({
     description:
-      "The plan waiting for the user's approval, presented by a Thread on the Issue: the Doc that holds it whole, and each question it asks with its options' labels.",
+      "When it needs the user: each question asked, with its options' labels, or none when only the user's own words answer it.",
+  }),
+  planDoc: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "When a plan waits for the user's approval, presented by a Thread on the Issue: the Doc that holds it whole.",
   }),
   readyPullRequest: Schema.optionalKey(PullRequestRef).annotate({
     description:
@@ -204,19 +201,14 @@ const leadIssueOf = (
       ready !== undefined && readyAt(standing, ready.pullRequest, openHead(ready.pullRequest))
         ? { ...fields, readyPullRequest: ready.pullRequest }
         : fields,
-    NeedsYou: ({ what, choices, presented }) => ({
+    NeedsYou: ({ decision, doc }) => ({
       ...fields,
-      needsYou: what,
-      ...(choices !== undefined && { choices }),
-      ...(presented !== undefined && {
-        plan: {
-          doc: presented.doc,
-          questions: presented.plan.questions.map(({ ask, options }) => ({
-            ask,
-            options: options.map(({ label }) => label),
-          })),
-        },
-      }),
+      needsYou: decisionSummary(decision),
+      questions: decision.questions.map(({ ask, options = [] }) => ({
+        ask,
+        options: options.map(({ label }) => label),
+      })),
+      ...(doc !== undefined && { planDoc: doc }),
     }),
     Done: () => fields,
   })

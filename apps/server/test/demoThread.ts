@@ -9,8 +9,8 @@ import {
   jobBusy,
   jobFailure,
   IssueInProgress,
-  IssueNeedsYou,
-  type IssuePlan,
+  type Decision,
+  LeadAsks,
   type LeadSaidStanding,
   PRESENT_PLAN_TOOL,
   type NewLead,
@@ -404,7 +404,7 @@ const warnOnPr = "Warn on the PR"
 
 const reviewDocsMonthly = "Review docs monthly"
 
-const docsPlan: IssuePlan = {
+const docsPlan: Decision = {
   answer: "Run the commands in the docs on every PR, and fail the PR when one breaks.",
   figures: [
     {
@@ -474,7 +474,7 @@ const docsPlan: IssuePlan = {
   ],
 }
 
-const revisedDocsPlan: IssuePlan = {
+const revisedDocsPlan: Decision = {
   ...docsPlan,
   answer: "Run the commands in the docs on every PR, but only warn when one breaks.",
   figures: [
@@ -494,7 +494,7 @@ const revisedDocsPlan: IssuePlan = {
       ? {
           ...question,
           lean: "I'd warn, since you don't want a doc to hold up a merge.",
-          options: question.options.map((option) => ({
+          options: (question.options ?? []).map((option) => ({
             ...Struct.omit(option, ["recommended"]),
             ...(option.label === warnOnPr && { recommended: true as const }),
           })),
@@ -507,13 +507,13 @@ const planDocs = "Plan how to keep the docs from going stale. Change no code."
 
 const DOCS_PLAN = "docs-freshness-plan"
 
-const presentsDocsPlan = (plan: IssuePlan, replace: boolean, text: string): ScriptedTurn[1] => [
+const presentsDocsPlan = (plan: Decision, replace: boolean, text: string): ScriptedTurn[1] => [
   {
     tools: [
       glassTool("save_glass_doc", {
         name: DOCS_PLAN,
         text: lines(
-          plan.answer,
+          plan.answer ?? "",
           "",
           "1. Add a script that runs each `sh` block in `docs/`.",
           "2. Call it from the CI workflow.",
@@ -1281,9 +1281,15 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       {
         title: "Decide where the guides live",
         description: "Guides sit in two folders. Pick one before more are written.",
-        standing: IssueNeedsYou.make({
-          what: "Where should new guides go?",
-          choices: ["docs/", "guides/"],
+        standing: LeadAsks.make({
+          decision: {
+            questions: [
+              {
+                ask: "Where should new guides go?",
+                options: [{ label: "docs/" }, { label: "guides/" }],
+              },
+            ],
+          },
         }),
       },
       {

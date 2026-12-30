@@ -1,97 +1,110 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
-import type { NeedsYouIssue } from "@glass/contracts"
+import { decisionSummary, type IssueNeedsYou, type NeedsYouIssue } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Match, Predicate } from "effect"
+import { Predicate } from "effect"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { use } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
 import { Age } from "./age"
-import { AnswerDraftsContext, writtenAnswer } from "./answerDraft"
+import { AnswerDraftsContext } from "./answerDraft"
+import { DecisionQuestions } from "./DecisionQuestions"
 import { IssueLinks } from "./glassLinks"
-import { useIssueReply } from "./issueReply"
-import { leadRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
-import { issueAskKey, needsYouDraftsAtom } from "./needsYou"
-import { useOpenPlan } from "./plannedIssue"
-import { OwnAnswer, RequestCard } from "./RequestCard"
+import { useOpenDecision } from "./issueDecision"
+import { useDecisionAnswer, useIssueReply } from "./issueReply"
+import { dockedRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
+import { needsYouDraftsAtom } from "./needsYou"
+import { RequestCard } from "./RequestCard"
 import { StandingIcon, stalledLook, waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { useSelectedKey } from "./useSelectedKey"
 
-function IssueReplies({ issue }: { issue: NeedsYouIssue }) {
-  const { number, reason } = issue
-  const { draft, update, sending, problem, reply } = useIssueReply(issue)
-  const typed = draft.text[0] ?? ""
-  const answer = typed.trim()
+function Problem({ problem }: { problem: string | null }) {
+  return (
+    problem !== null && (
+      <p role="alert" className="text-xs text-destructive">
+        {problem}
+      </p>
+    )
+  )
+}
 
-  const replies = Match.valueTags(reason, {
-    NeedsYou: ({ choices }) =>
-      [...new Set(choices)].map((label) => ({
-        label,
-        message: writtenAnswer([`For Issue ${number}, I choose ${label}`], answer),
-      })),
-    Stalled: () => [
-      {
-        label: "Ask again",
-        message: `Please revisit Issue ${number} and update where it stands.`,
-      },
-    ],
-  })
+function StalledAsk({ issue }: { issue: NeedsYouIssue }) {
+  const { sending, problem, reply } = useIssueReply(issue)
 
   return (
-    <div className="mt-2 flex flex-col gap-2">
-      {replies.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {replies.map(({ label, message }) => (
-            <Button
-              key={label}
-              size="sm"
-              variant="outline"
-              className="h-auto min-h-7 whitespace-normal break-words"
-              disabled={sending}
-              onClick={() => reply(message)}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-      )}
-      {Predicate.isTagged(reason, "NeedsYou") && (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            void reply(`For Issue ${number}: ${answer}`)
-          }}
+    <>
+      <p className="text-muted-foreground">
+        <StandingIcon look={stalledLook} className="mr-1.5 inline align-[-0.125em]" />
+        <span className={cn("font-medium", stalledLook.tone)}>{stalledLook.label}</span>
+        {" · "}
+        <Age at={issue.since} className="tabular-nums" />
+        {" · Nothing is working on this Issue."}
+      </p>
+      <div className="mt-2 flex flex-col items-start gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={sending}
+          onClick={() => reply(`Please revisit Issue ${issue.number} and update where it stands.`)}
         >
-          <ConfirmationActions>
-            <OwnAnswer
-              hasChoices={replies.length > 0}
-              typed={typed}
-              readOnly={sending}
-              onType={(text) => update({ ...draft, text: [text] })}
-            />
-            <ConfirmationAction type="submit" disabled={sending || answer === ""}>
-              Answer
-            </ConfirmationAction>
-          </ConfirmationActions>
-        </form>
+          Ask again
+        </Button>
+        <Problem problem={problem} />
+      </div>
+    </>
+  )
+}
+
+function DecisionAsk({ issue, asked }: { issue: NeedsYouIssue; asked: IssueNeedsYou }) {
+  const open = useOpenDecision()(issue)
+  const { answers, change, ready, sending, problem, send } = useDecisionAnswer(issue, asked)
+  const { decision, doc } = asked
+
+  if (open !== null)
+    return (
+      <>
+        <p className="text-muted-foreground break-words">{decisionSummary(decision)}</p>
+        <Button size="sm" className="mt-2" onClick={open}>
+          {doc === undefined ? "Open" : "Open plan"}
+        </Button>
+      </>
+    )
+
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void send()
+      }}
+    >
+      {decision.answer !== undefined && (
+        <p className="text-muted-foreground break-words">{decision.answer}</p>
       )}
-      {problem !== null && (
-        <p role="alert" className="text-xs text-destructive">
-          {problem}
-        </p>
-      )}
-    </div>
+      <DecisionQuestions
+        decision={decision}
+        answers={answers}
+        sending={sending}
+        onChange={change}
+        className="*:first:pt-1 *:last:pb-0"
+      />
+      <ConfirmationActions>
+        <ConfirmationAction type="submit" disabled={!ready}>
+          {doc === undefined ? "Answer" : "Approve and build"}
+        </ConfirmationAction>
+      </ConfirmationActions>
+      <Problem problem={problem} />
+    </form>
   )
 }
 
 function IssueAsk({ issue }: { issue: NeedsYouIssue }) {
   const open = use(IssueLinks)
   const { number, title, reason } = issue
-  const openPlan = useOpenPlan()(reason)
   const name = `Issue ${number} · ${title}`
 
   return (
@@ -107,25 +120,10 @@ function IssueAsk({ issue }: { issue: NeedsYouIssue }) {
           {name}
         </Button>
       )}
-      <p className="text-muted-foreground break-words">
-        {Predicate.isTagged(reason, "NeedsYou") ? (
-          reason.what
-        ) : (
-          <>
-            <StandingIcon look={stalledLook} className="mr-1.5 inline align-[-0.125em]" />
-            <span className={cn("font-medium", stalledLook.tone)}>{stalledLook.label}</span>
-            {" · "}
-            <Age at={issue.since} className="tabular-nums" />
-            {" · Nothing is working on this Issue."}
-          </>
-        )}
-      </p>
-      {openPlan !== null ? (
-        <Button size="sm" className="mt-2" onClick={openPlan}>
-          Open plan
-        </Button>
+      {Predicate.isTagged(reason, "NeedsYou") ? (
+        <DecisionAsk issue={issue} asked={reason} />
       ) : (
-        <IssueReplies key={issueAskKey(issue)} issue={issue} />
+        <StalledAsk issue={issue} />
       )}
     </div>
   )
@@ -133,7 +131,7 @@ function IssueAsk({ issue }: { issue: NeedsYouIssue }) {
 
 export function LeadDock({ leadId }: { leadId: string }) {
   const drafts = useAtomValue(needsYouDraftsAtom)
-  const { requests, issues, asks, waiting } = useAtomValue(leadRequestsAtom(leadId))
+  const { requests, issues, asks, waiting } = useAtomValue(dockedRequestsAtom(leadId))
   const [minimised, setMinimised] = useAtom(minimisedAtom(leadId))
   const keys = asks.map((ask) => ask.key)
   const [selectedKey, select] = useSelectedKey(pickedRequestAtom(leadId), keys)

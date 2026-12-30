@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import {
   Issue,
-  IssueNeedsYou,
   ListedSchedule,
   OnceSchedule,
   ScheduleSubject,
@@ -15,7 +14,7 @@ import {
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
 import { expect, it } from "vite-plus/test"
-import { idle, settleThreads, standingOf, thread, threadFields } from "../../test/thread"
+import { asksUser, idle, settleThreads, standingOf, thread, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {
   hold,
@@ -160,7 +159,7 @@ const settledLead: TestBackend = {
         number: 1,
         title: "Greet in French",
         description: "As the user asked.",
-        standing: IssueNeedsYou.make({ what: "Pick a greeting" }),
+        standing: asksUser(lead, "Pick a greeting"),
         pullRequests: [],
         changedAt: due,
       }),
