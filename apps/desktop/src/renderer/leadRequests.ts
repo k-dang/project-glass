@@ -12,8 +12,6 @@ export const pickedRequestAtom = Atom.family((_leadId: string) =>
 
 export const minimisedKey = (leadId: string) => `glass.leadRequestsMinimised.${leadId}`
 
-export const lookedKey = (threadId: string) => `glass.resultsLookedAt.${threadId}`
-
 export const minimisedAtom = Atom.family((leadId: string) =>
   localStorageBooleanAtom(minimisedKey(leadId)),
 )

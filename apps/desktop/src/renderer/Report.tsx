@@ -30,7 +30,7 @@ const pictureAtom = Atom.family((id: string) =>
 
 const SIDES = { before: "Before", after: "After" } as const
 
-export const verdictOf = ({ report: { unchecked } }: ThreadReport) =>
+const verdictOf = ({ report: { unchecked } }: ThreadReport) =>
   unchecked.length === 0
     ? { text: "No gaps flagged", warns: false, icon: CircleCheck }
     : { text: `${unchecked.length} not checked`, warns: true, icon: CircleDashed }

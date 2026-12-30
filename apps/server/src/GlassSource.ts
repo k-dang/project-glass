@@ -207,7 +207,6 @@ export const GlassSource = Layer.effectDiscard(
           ...turn,
           ...(told !== null && { report: told }),
           ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
-          ...(sender === "user" && { askedByUser: true as const }),
           ...(issue !== undefined && planAnswersTurn && { planOnIssueOf: issue.leadId }),
         }),
       }
