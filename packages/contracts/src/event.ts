@@ -118,6 +118,12 @@ export const ThreadPullRequestMergedEvent = Schema.TaggedStruct("ThreadPullReque
       description: "The id of the Lead whose Issue is Done with this merge, so it gets no Update.",
     }),
   ),
+  leavesIssues: Schema.optionalKey(
+    Schema.NonEmptyArray(Schema.Int).annotate({
+      description:
+        "The Lead's other Issues still in progress that this PR carried too, or that waited for an Issue it finished.",
+    }),
+  ),
 })
 
 export const ThreadPullRequestClosedEvent = Schema.TaggedStruct("ThreadPullRequestClosed", {

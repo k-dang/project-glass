@@ -71,18 +71,19 @@ const ChangeIssue = Tool.make("change_issue", {
 
 const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   description:
-    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with the decision the user must make: its questions, each with options when there are distinct alternatives, and any figures to look at; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue. When a Thread of yours presents a plan on the Issue, Glass moves it to NeedsYou itself, and back to InProgress once the user answers.",
+    "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with the decision the user must make: its questions, each with options when there are distinct alternatives, and any figures to look at; Done once you judge the work done. An Issue whose PR waits for reviews or a merge stays InProgress. Once you have checked its PR and have nothing to send back, name the PR and the head commit you read in ready: the user sees it as ready for them while that commit is its head and nothing else is in its way. A new commit withdraws that, so check the PR again and name the new head. Setting InProgress without ready withdraws it too. An Issue names one ready PR at a time, and one PR can be ready for several Issues whose work it carries: name it on each. When an Issue can't go on until another of yours is Done, name that one in waitsFor, or the user sees it as Stalled. A merged PR Glass tells you about, or a finished Thread, reaches you as an Update, and you decide what it means for the Issue. When a Thread of yours presents a plan on the Issue, Glass moves it to NeedsYou itself, and back to InProgress once the user answers.",
   parameters: Schema.Struct({
     number: IssueNumber,
     standing: LeadSaidStanding.annotate({
       description:
-        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"InProgress","ready":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"head":"<revision.head>","mergeFinishesIssue":true}}, {"_tag":"NeedsYou","decision":{"questions":[{"ask":"Which name should the setting have?","options":[{"label":"Quiet hours"},{"label":"Do not disturb"}]}]}} or {"_tag":"Done"}.',
+        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"InProgress","ready":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"head":"<revision.head>","mergeFinishesIssue":true}}, {"_tag":"InProgress","waitsFor":3}, {"_tag":"NeedsYou","decision":{"questions":[{"ask":"Which name should the setting have?","options":[{"label":"Quiet hours"},{"label":"Do not disturb"}]}]}} or {"_tag":"Done"}.',
     }),
   }),
   success: Schema.Struct({
     issue: Issue,
     note: Schema.optionalKey(Schema.String).annotate({
-      description: "Why the PR you named doesn't show as ready yet.",
+      description:
+        "Why the PR you named doesn't show as ready yet, or which Issues waited for this one.",
     }),
   }),
   failure: GlassToolFailure,
@@ -145,20 +146,20 @@ export const IssueToolHandlers = IssueTools.toLayer(
 
     const checkReady = Effect.fnUntraced(function* (
       leadId: string,
-      number: number,
       { pullRequest, head }: IssueReadyPullRequest,
     ) {
-      const issue = yield* issues.find(leadId, number).pipe(Effect.mapError(explained))
       const listed = yield* first(threadPullRequests.watch()).pipe(Effect.mapError(explained))
+      const all = yield* first(threads.watch()).pipe(Effect.mapError(explained))
+      const started = new Set(all.flatMap((one) => (one.startedBy === leadId ? [one.id] : [])))
       const reference = referenceText(pullRequest)
 
-      const found = issue.pullRequests.some((ref) => sameReference(ref, pullRequest))
-        ? listed.find(({ ref }) => sameReference(ref, pullRequest))
-        : undefined
+      const found = listed.find(
+        ({ ref, threadId }) => started.has(threadId) && sameReference(ref, pullRequest),
+      )
 
       if (found === undefined)
         return yield* new GlassToolFailure({
-          message: `${reference} isn't the PR of any Thread working on Issue ${number}. Name only a PR one of the Issue's Threads opened. If one opened it just now, try again in a moment.`,
+          message: `${reference} isn't the PR of any Thread you started. Name only a PR one of your Threads opened. If one opened it just now, try again in a moment.`,
         })
 
       if (!Predicate.isTagged(found.state, "Open"))
@@ -200,7 +201,7 @@ export const IssueToolHandlers = IssueTools.toLayer(
           Effect.fnUntraced(function* (leadId) {
             const ready = Predicate.isTagged(standing, "InProgress") ? standing.ready : undefined
 
-            const checked = ready === undefined ? {} : yield* checkReady(leadId, number, ready)
+            const checked = ready === undefined ? {} : yield* checkReady(leadId, ready)
 
             if (Predicate.isTagged(standing, "NeedsYou")) yield* checkFigures(standing.decision)
 
@@ -208,7 +209,19 @@ export const IssueToolHandlers = IssueTools.toLayer(
               .stand(leadId, number, standing)
               .pipe(Effect.mapError(explained))
 
-            return { issue, ...checked }
+            if (!Predicate.isTagged(standing, "Done")) return { issue, ...checked }
+
+            const waiting = (yield* first(issues.watch())).flatMap((other) =>
+              other.leadId === leadId &&
+              Predicate.isTagged(other.standing, "InProgress") &&
+              other.standing.waitsFor === number
+                ? [`Issue ${other.number}`]
+                : [],
+            )
+
+            return waiting.length === 0
+              ? { issue }
+              : { issue, note: `Waited for this one, so go on now: ${waiting.join(", ")}.` }
           }),
         ),
       present_plan: ({ doc, plan }) =>

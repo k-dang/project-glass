@@ -1,4 +1,10 @@
-import { decisionSummary, type Issue, NeedsYouIssue, NeedsYouThread } from "@glass/contracts"
+import {
+  awaitedBy,
+  decisionSummary,
+  type Issue,
+  NeedsYouIssue,
+  NeedsYouThread,
+} from "@glass/contracts"
 import { Match, Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { artifactViewAtom } from "./artifactView"
@@ -91,6 +97,7 @@ export interface GroupedIssue {
   readonly issue: Issue
   readonly group: IssueGroup
   readonly ask: string | null
+  readonly awaited?: Issue | undefined
 }
 
 export const groupedIssuesAtom = Atom.family((leadId: string) =>
@@ -110,7 +117,9 @@ export const groupedIssuesAtom = Atom.family((leadId: string) =>
       return asking === 1 ? "1 Thread asks" : `${asking} Threads ask`
     }
 
-    return get(leadIssuesAtom(leadId)).map((issue) =>
+    const issues = get(leadIssuesAtom(leadId))
+
+    return issues.map((issue) =>
       Match.valueTags(issue.standing, {
         NeedsYou: ({ decision }): GroupedIssue =>
           isIn(needing, issue)
@@ -121,7 +130,9 @@ export const groupedIssuesAtom = Atom.family((leadId: string) =>
 
           const ask = progressAsk(issue.number)
 
-          return { issue, group: ask === null ? "In progress" : "Needs you", ask }
+          return ask === null
+            ? { issue, group: "In progress", ask, awaited: awaitedBy(issue, issues) }
+            : { issue, group: "Needs you", ask }
         },
         Done: (): GroupedIssue => ({ issue, group: "Done", ask: null }),
       }),

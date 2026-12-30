@@ -8,8 +8,8 @@ import {
   type Thread,
   type ThreadPullRequestState,
 } from "@glass/contracts"
-import { Array as Arr, Match, Order } from "effect"
-import { Atom } from "effect/reactivity"
+import { Array as Arr, Match, Option, Order } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { CircleDashed, Eye, GitPullRequestDraft } from "lucide-react"
 import { busyThreadsAtom, workingLook } from "./standing"
 import {
@@ -21,7 +21,7 @@ import {
   type StatusLabel,
 } from "./status"
 import { isOpen } from "./ThreadPullRequest"
-import { pullRequestsOfThreadAtom } from "./threadsArea"
+import { pullRequestsOfThreadAtom, threadPullRequestsAtom } from "./threadsArea"
 
 export const readyLook: StatusLabel = { ...checksLabels.passing, label: "Ready for you" }
 
@@ -83,6 +83,13 @@ const checkedByLead = (
 
 export const leadPullRequestsAtom = Atom.make((get) => {
   const pullRequestsOf = get(pullRequestsOfThreadAtom)
+  const byThread = Option.getOrUndefined(AsyncResult.value(get(threadPullRequestsAtom)))
+
+  const followed = new Map(
+    Array.from(byThread?.values() ?? [])
+      .flat()
+      .map((one) => [referenceKey(one.ref), one]),
+  )
 
   const workedOn = new Set(
     Array.from(get(busyThreadsAtom))
@@ -110,7 +117,7 @@ export const leadPullRequestsAtom = Atom.make((get) => {
     threads: ReadonlyArray<Thread>,
   ): ReadonlyArray<LeadPullRequest> => {
     const kept = issues.flatMap(({ pullRequests, title }) =>
-      pullRequests.map((ref) => ({ ref, title, state: null })),
+      pullRequests.map((ref) => followed.get(referenceKey(ref)) ?? { ref, title, state: null }),
     )
 
     const known = threads.flatMap(({ id }) => pullRequestsOf(id))

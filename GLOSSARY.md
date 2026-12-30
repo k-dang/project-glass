@@ -312,11 +312,12 @@ Every Thread the Lead starts works on one of its Issues. An Issue keeps every PR
 had, even after the Threads are removed. The Lead says where each Issue stands: in
 progress, needs the user with what for, or done. An Issue needs the user only for a Decision, which its Lead or one of its Threads asks for,
 and goes back in progress as soon as the user answers it.
-One whose PR waits for reviews or a merge stays in progress.
+One whose PR waits for reviews or a merge stays in progress, and so does one the Lead says waits for another of its Issues to be done.
 Once the Lead has checked that PR, it names the PR on the Issue as ready, at the head commit it checked.
 The PR is then ready for the user until a new commit, or until something else gets in its way.
 The Lead also says whether merging that PR finishes the Issue. If so, Glass marks the Issue done when that
 commit merges. Otherwise the Lead hears of the merge and decides what it means for the Issue.
+One PR can carry several Issues. The Lead also hears of a merge that leaves another of its Issues to go on with.
 It is Glass's own record, not a GitHub issue. The Global chat and Threads read every Lead's Issues
 in `list_threads`.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
@@ -342,8 +343,8 @@ _Avoid_: Proposal, design doc, Brief
 
 **Stalled**:
 An Issue in progress with nothing working on it: none of its Threads has a Turn running or waiting
-on the user or has an open PR, and its Lead is idle with no one-time Schedule to come. The user can
-ask the Lead to try again.
+on the user, no PR that carries it is open, it waits for no other Issue, and its Lead is idle with no
+one-time Schedule to come. The user can ask the Lead to try again.
 _Avoid_: Stuck, idle, blocked
 
 **Notes**:

@@ -267,7 +267,7 @@ function IssueRow(
   props: LeadWork & { grouped: GroupedIssue; nameOf: (ref: PullRequestRef) => string },
 ) {
   const { started, now, show, grouped, nameOf } = props
-  const { issue, group, ask } = grouped
+  const { issue, group, ask, awaited } = grouped
 
   const pullRequests = useAtomValue(leadPullRequestsAtom)(
     [issue],
@@ -288,6 +288,7 @@ function IssueRow(
         <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
           <span>Issue {issue.number}</span>
           {ask !== null && <span className="status-label font-medium text-modified">{ask}</span>}
+          {awaited !== undefined && <span>Waiting for Issue {awaited.number}</span>}
           {pullRequests.map(({ ref, status }) => (
             <span key={referenceKey(ref)} className="flex items-center gap-1">
               <PullRequestIcon status={status} className="size-3 shrink-0" />
@@ -376,7 +377,7 @@ function Part(props: { label: string; children: ReactNode }) {
 
 function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlace }) {
   const { lead, started, now, place, show } = props
-  const { issue, group, ask } = props.grouped
+  const { issue, group, ask, awaited } = props.grouped
   const look = issueLooks[group]
   const threads = started.filter((thread) => thread.issue === issue.number)
   const pullRequests = useAtomValue(leadPullRequestsAtom)([issue], threads)
@@ -405,6 +406,18 @@ function IssueContent(props: LeadWork & { grouped: GroupedIssue; place: LeadPlac
               {ask === null ? group : `${group} · ${ask}`}
             </span>
             {` · Issue ${issue.number} · ${ago(DateTime.toDateUtc(issue.changedAt), now)}`}
+            {awaited !== undefined && (
+              <>
+                {" · Waiting for "}
+                <Button
+                  variant="bare"
+                  className="text-left underline-offset-2 hover:text-foreground hover:underline"
+                  onClick={() => show({ page: "issues", issue: awaited.number })}
+                >
+                  Issue {awaited.number}
+                </Button>
+              </>
+            )}
           </span>
         </p>
       </div>

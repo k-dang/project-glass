@@ -11,7 +11,7 @@ export const IssueReadyPullRequest = Schema.Struct({
   }),
   mergeFinishesIssue: Schema.Boolean.annotate({
     description:
-      "Whether merging this PR leaves nothing more to do. If true, Glass marks the Issue Done when that head commit merges and doesn't wake you. Say false when anything waits on the merge, such as a next PR or another Issue, and Glass wakes you when it merges.",
+      "Whether merging this PR leaves nothing more to do. If true, Glass marks the Issue Done when that head commit merges and doesn't wake you. Say false when this Issue has more to do after the merge, such as a next PR, and Glass wakes you when it merges. Another Issue that waits for this one is no reason to say false: name this one in its waitsFor.",
   }),
 })
 
@@ -22,6 +22,12 @@ export const IssueInProgress = Schema.TaggedStruct("InProgress", {
     IssueReadyPullRequest.annotate({
       description:
         "The Issue's PR you have checked and have nothing to send back on, which the user then sees as ready for them.",
+    }),
+  ),
+  waitsFor: Schema.optionalKey(
+    Schema.Int.annotate({
+      description:
+        "The number of another Issue of yours that must be Done before this one can go on. The user sees what it waits for, and Glass tells you when a merge finishes that Issue.",
     }),
   ),
 })
@@ -75,6 +81,19 @@ export class Issue extends Schema.Class<Issue>("Issue")({
   pullRequests: Schema.Array(PullRequestRef),
   changedAt: Schema.DateTimeUtcFromString,
 }) {}
+
+export const awaitedBy = (
+  { leadId, standing }: Issue,
+  issues: ReadonlyArray<Issue>,
+): Issue | undefined =>
+  Predicate.isTagged(standing, "InProgress")
+    ? issues.find(
+        (other) =>
+          other.leadId === leadId &&
+          other.number === standing.waitsFor &&
+          !Predicate.isTagged(other.standing, "Done"),
+      )
+    : undefined
 
 export const PRESENT_PLAN_TOOL = "present_plan"
 

@@ -1,4 +1,5 @@
 import {
+  awaitedBy,
   type Decision,
   type DecisionQuestion,
   Issue,
@@ -67,6 +68,31 @@ const finishedBy =
   ({ pullRequest, state }: IssuePullRequest) =>
     Predicate.isTagged(state, "Merged") &&
     readyAt(standing, pullRequest, state.head)?.mergeFinishesIssue === true
+
+export const leftByMerge = (
+  issues: ReadonlyArray<Issue>,
+  merged: { readonly issue: Issue; readonly pullRequest: PullRequestRef },
+): ReadonlyArray<number> => {
+  const ofLead = issues.filter(({ leadId }) => leadId === merged.issue.leadId)
+
+  const carries = ({ pullRequests }: Issue) =>
+    pullRequests.some((ref) => sameReference(ref, merged.pullRequest))
+
+  const finished = new Set(
+    ofLead.flatMap((issue) =>
+      carries(issue) && Predicate.isTagged(issue.standing, "Done") ? [issue.number] : [],
+    ),
+  )
+
+  return ofLead.flatMap((issue) =>
+    issue.number !== merged.issue.number &&
+    Predicate.isTagged(issue.standing, "InProgress") &&
+    (carries(issue) ||
+      (issue.standing.waitsFor !== undefined && finished.has(issue.standing.waitsFor)))
+      ? [issue.number]
+      : [],
+  )
+}
 
 const changedIn = (
   questions: ReadonlyArray<DecisionQuestion>,
@@ -156,6 +182,29 @@ export class Issues extends Context.Service<
           })
 
         return found
+      })
+
+      const checkWait = Effect.fnUntraced(function* (
+        leadId: string,
+        number: number,
+        waitsFor: number,
+      ) {
+        const found = yield* find(leadId, waitsFor)
+
+        if (Predicate.isTagged(found.standing, "Done"))
+          yield* new ThreadError({
+            message: `Issue ${waitsFor} is already Done, so Issue ${number} has nothing to wait for. Go on with it.`,
+          })
+
+        const all = yield* SubscriptionRef.get(issues)
+        let next: Issue | undefined = found
+
+        while (next !== undefined && next.number !== number) next = awaitedBy(next, all)
+
+        if (next !== undefined)
+          yield* new ThreadError({
+            message: `Issue ${number} can't wait for Issue ${waitsFor}, because that would have it wait for itself.`,
+          })
       })
 
       const writeRow = (issue: Issue) => {
@@ -265,7 +314,15 @@ export class Issues extends Context.Service<
               const found = yield* find(leadId, number)
               const now = yield* DateTime.now
 
+              const { ready, waitsFor } = Predicate.isTagged(standing, "InProgress") ? standing : {}
+
+              if (waitsFor !== undefined) yield* checkWait(leadId, number, waitsFor)
+
               return issueWith(found, {
+                pullRequests: Arr.dedupeWith(
+                  [...found.pullRequests, ...(ready === undefined ? [] : [ready.pullRequest])],
+                  sameReference,
+                ),
                 standing: Predicate.isTagged(standing, "NeedsYou")
                   ? IssueNeedsYou.make({
                       threadId: leadId,
@@ -346,7 +403,10 @@ export class Issues extends Context.Service<
 
               return (yield* SubscriptionRef.get(issues)).flatMap((issue) => {
                 const ofIssue = found.filter(
-                  ({ leadId, number }) => leadId === issue.leadId && number === issue.number,
+                  ({ leadId, number, pullRequest }) =>
+                    leadId === issue.leadId &&
+                    (number === issue.number ||
+                      issue.pullRequests.some((ref) => sameReference(ref, pullRequest))),
                 )
 
                 const pullRequests = Arr.dedupeWith(

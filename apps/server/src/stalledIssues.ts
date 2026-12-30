@@ -1,4 +1,4 @@
-import type { Issue, TurnEnd } from "@glass/contracts"
+import { Issue, referenceKey, type TurnEnd } from "@glass/contracts"
 import { Array as Arr, DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { EventLog } from "./EventLog"
@@ -21,6 +21,7 @@ const InProgressIssue = Schema.Struct({
   leadId: Schema.String,
   number: Schema.Int,
   changedAt: Schema.DateTimeUtcFromString,
+  pullRequests: Schema.fromJsonString(Issue.fields.pullRequests),
 })
 
 type InProgressIssue = typeof InProgressIssue.Type
@@ -110,18 +111,24 @@ export const stalledIssues = Effect.gen(function* () {
       .watch()
       .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
-    const withOpenPullRequest = new Set(
-      opened.flatMap(({ threadId, state }) =>
-        Predicate.isTagged(state, "Open") ? [threadId] : [],
+    const openPullRequests = new Set(
+      opened.flatMap(({ ref, state }) =>
+        Predicate.isTagged(state, "Open") ? [referenceKey(ref)] : [],
       ),
     )
 
     return yield* sql.withTransaction(
       Effect.gen(function* () {
         const inProgress = yield* sql`
-          SELECT i.lead_id AS leadId, i.number, i.changed_at AS changedAt
+          SELECT i.lead_id AS leadId, i.number, i.changed_at AS changedAt,
+            i.pull_requests AS pullRequests
           FROM issue i JOIN lead l ON l.thread_id = i.lead_id
-          WHERE json_extract(i.standing, '$._tag') = 'InProgress'
+          WHERE json_extract(i.standing, '$._tag') = 'InProgress' AND NOT EXISTS (
+            SELECT 1 FROM issue awaited
+            WHERE awaited.lead_id = i.lead_id
+              AND awaited.number = json_extract(i.standing, '$.waitsFor')
+              AND json_extract(awaited.standing, '$._tag') <> 'Done'
+          )
         `.pipe(Effect.flatMap(decodeIssues))
 
         const issueThreads = yield* sql`
@@ -140,7 +147,8 @@ export const stalledIssues = Effect.gen(function* () {
         const unworked = inProgress.filter(
           (issue) =>
             !busy(issue.leadId) &&
-            !onIssue(issue).some(({ id }) => busy(id) || withOpenPullRequest.has(id)),
+            !issue.pullRequests.some((ref) => openPullRequests.has(referenceKey(ref))) &&
+            !onIssue(issue).some(({ id }) => busy(id)),
         )
 
         const hearing = new Set(

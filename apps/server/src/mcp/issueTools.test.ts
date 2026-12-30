@@ -62,6 +62,7 @@ const decodeListed = decodeCall(
                 ),
               ),
               readyPullRequest: Schema.optionalKey(PullRequestRef),
+              waitsFor: Schema.optionalKey(Schema.Int),
               stalled: Schema.Boolean,
             }),
           ),
@@ -335,9 +336,18 @@ describe("A Lead's Issues", () => {
       assert.equal(shortened.status, "failed")
       assert.include(shortened.text, "isn't a full commit")
 
-      const elsewhere = yield* naming(2, head)
-      assert.equal(elsewhere.status, "failed")
-      assert.include(elsewhere.text, "isn't the PR of any Thread working on Issue 2")
+      const notItsOwn = yield* callsFrom(
+        f,
+        (yield* f.startLead("The docs.")).id,
+      )(
+        sayingWhereIssueStands(
+          1,
+          IssueInProgress.make({ ready: { pullRequest: ref, head, mergeFinishesIssue: false } }),
+        ),
+      )
+
+      assert.equal(notItsOwn.status, "failed")
+      assert.include(notItsOwn.text, "isn't the PR of any Thread you started")
 
       const readyInList = fromLead(glassCall("list_threads", {})).pipe(
         Effect.map(
@@ -370,6 +380,41 @@ describe("A Lead's Issues", () => {
       assert.equal(merged.status, "failed")
       assert.include(merged.text, "has already merged")
       assert.deepStrictEqual(yield* standing, IssueInProgress.make({}))
+    }),
+  )
+
+  it.live("can wait for another Issue until it is Done, but never for themselves", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const lead = yield* f.startLead("The greeting.")
+      const fromLead = callsFrom(f, lead.id)
+      yield* fromLead(filing("Pick a tone"))
+      yield* fromLead(filing("Greet in French"))
+      yield* fromLead(filing("Greet in German"))
+
+      const waiting = (number: number, waitsFor: number) =>
+        fromLead(sayingWhereIssueStands(number, IssueInProgress.make({ waitsFor })))
+
+      const awaitedInList = fromLead(glassCall("list_threads", {})).pipe(
+        Effect.map((listed) =>
+          decodeListed(listed)
+            .threads.flatMap(({ issues }) => issues ?? [])
+            .map(({ waitsFor }) => waitsFor),
+        ),
+      )
+
+      assert.equal((yield* waiting(2, 1)).status, "done")
+      assert.equal((yield* waiting(3, 2)).status, "done")
+      assert.deepStrictEqual(yield* awaitedInList, [undefined, 1, 2])
+
+      assert.include((yield* waiting(1, 1)).text, "wait for itself")
+      assert.include((yield* waiting(1, 3)).text, "wait for itself")
+      assert.include((yield* waiting(1, 9)).text, "You have no Issue 9")
+
+      const done = decodeStood(yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({}))))
+      assert.equal(done.note, "Waited for this one, so go on now: Issue 2.")
+      assert.deepStrictEqual(yield* awaitedInList, [undefined, undefined, 2])
+      assert.include((yield* waiting(3, 1)).text, "already Done")
     }),
   )
 

@@ -1,4 +1,5 @@
 import {
+  awaitedBy,
   decisionSummary,
   type ActivityLogError,
   type Issue,
@@ -165,9 +166,13 @@ const LeadIssue = Schema.Struct({
     description:
       "The open PR the Lead checked and named ready for the user, at the head commit it has now. Left out once a new commit lands or the PR ends. Its checks may still be running: read_pull_request says.",
   }),
+  waitsFor: Schema.optionalKey(Schema.Int).annotate({
+    description:
+      "The number of the Lead's Issue that must be Done before this one goes on. Left out once it is.",
+  }),
   stalled: Schema.Boolean.annotate({
     description:
-      "Whether the Issue is in progress but nothing works on it: no Thread or Lead Turn runs, no PR is open, and no news is on its way to the Lead.",
+      "Whether the Issue is in progress but nothing works on it: no Thread or Lead Turn runs, no PR is open, no news is on its way to the Lead, and it waits for no other Issue.",
   }),
   pullRequests: Schema.Array(PullRequestRef),
   changedAt: Schema.DateTimeUtcFromString,
@@ -191,16 +196,21 @@ const ListedThread = Schema.Struct({
 const leadIssueOf = (
   issue: Issue,
   stalled: boolean,
+  awaited: Issue | undefined,
   openHead: (pullRequest: PullRequestRef) => string | null | undefined,
 ): typeof LeadIssue.Type => {
   const { number, title, standing, pullRequests, changedAt } = issue
   const fields = { number, title, standing: standing._tag, stalled, pullRequests, changedAt }
 
   return Match.valueTags(standing, {
-    InProgress: ({ ready }) =>
-      ready !== undefined && readyAt(standing, ready.pullRequest, openHead(ready.pullRequest))
-        ? { ...fields, readyPullRequest: ready.pullRequest }
-        : fields,
+    InProgress: ({ ready }) => ({
+      ...fields,
+      ...(ready !== undefined &&
+        readyAt(standing, ready.pullRequest, openHead(ready.pullRequest)) && {
+          readyPullRequest: ready.pullRequest,
+        }),
+      ...(awaited !== undefined && { waitsFor: awaited.number }),
+    }),
     NeedsYou: ({ decision, planDoc }) => ({
       ...fields,
       needsYou: decisionSummary(decision),
@@ -721,7 +731,9 @@ export const GlassToolHandlers = GlassTools.toLayer(
                   ),
               )
               .toSorted((a, b) => a.number - b.number)
-              .map((issue) => leadIssueOf(issue, stalled.has(issueKey(issue)), openHead))
+              .map((issue) =>
+                leadIssueOf(issue, stalled.has(issueKey(issue)), awaitedBy(issue, filed), openHead),
+              )
 
           return {
             threads: listed.filter(isListed).map((thread) => ({
