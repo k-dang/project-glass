@@ -111,7 +111,7 @@ task of a Saved Thread that hasn't started. Glass moves one itself in only four 
 - **You answer a Decision.** It is open again.
 - **The Lead sends the Thread more work.** It is open again, and its PR needs a new check.
 - **You merge the PR the Lead named ready**, at the commit it checked. It closes, and the Lead is woken only if a Saved
-  Thread waited for it. Any other merge goes to the Lead as an Update.
+  Thread waited for it. Any other merge, or one while the Thread has another PR open, goes to the Lead as an Update.
 
 You settle a Lead by hand. One transaction saves the Lead and every Thread it started as Settled and ends their
 Subscriptions, and then Glass stops their work, or finishes stopping it when it opens again. The Lead can't start or

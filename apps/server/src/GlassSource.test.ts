@@ -43,7 +43,12 @@ import { eventually } from "../test/eventually"
 import { eventsTool, fail, failed, subscribe } from "../test/pullRequestUpdates"
 import type { FakePullRequest } from "../test/fakePullRequest"
 import { commitIn } from "../test/syntheticCheckout"
-import { leadPullRequestFor, openPullRequest, pressMerge } from "../test/threadWithPullRequest"
+import {
+  greeterPullRequest,
+  leadPullRequestFor,
+  openPullRequest,
+  pressMerge,
+} from "../test/threadWithPullRequest"
 import { threadItem } from "../test/needsYouWhen"
 import { until } from "../test/until"
 import { toldIn } from "./GlassSource"
@@ -549,6 +554,28 @@ it.live.each([
       "ThreadPullRequestMerged",
     )
   }),
+)
+
+it.live(
+  "keeps a Thread open, and tells its Lead of each merge, while another of its PRs is open",
+  () =>
+    Effect.gen(function* () {
+      const { f, lead, thread, pullRequest, standing } = yield* markedReady
+      const second = f.github.seedPullRequest(greeterPullRequest(8, thread.branch!))
+      yield* f.client.ListPullRequests()
+
+      yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (all) => all.length === 2)
+
+      for (const merging of [pullRequest, second]) {
+        merging.edit({ state: "MERGED" })
+        yield* f.client.ListPullRequests()
+        yield* f.transcript(lead.id, (turns) =>
+          mergesTold(turns).some(({ pullRequest: { number } }) => number === merging.number),
+        )
+      }
+
+      assert.deepStrictEqual(yield* standing(), LeadThreadOpen.make({}))
+    }),
 )
 
 const mergesTold = (turns: ReadonlyArray<Turn>) =>

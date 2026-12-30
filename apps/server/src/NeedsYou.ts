@@ -82,6 +82,8 @@ const leadThreadItems = (
     ),
   )
 
+  const awaited = new Set(leadThreads.map(({ unstarted }) => unstarted?.waitsFor))
+
   return leadThreads.flatMap((one) => {
     const { id, leadId, unstarted, standing } = one
     const lead = leads.get(leadId)
@@ -97,7 +99,7 @@ const leadThreadItems = (
       Open: () => {
         const since = stalled.get(id)
 
-        return since === undefined || settled.has(id)
+        return since === undefined || (settled.has(id) && !awaited.has(id))
           ? []
           : [NeedsYouLeadThread.make({ ...item, reason: LeadThreadStalled.make({}), since })]
       },

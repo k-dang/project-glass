@@ -222,6 +222,22 @@ describe("Leads", () => {
       }),
   )
 
+  it.live("lists a Settled Thread as Stalled while a saved one still waits for it", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const lead = yield* f.startLead("The greeting.")
+      const fromLead = callsFrom(f, lead.id)
+      const thread = createdBy(yield* fromLead(creating("Say hi")))
+      yield* needsYouWhen(f.client, stalled(lead.id))
+
+      yield* f.client.SettleThread({ threadId: thread.id })
+      yield* needsYouWhen(f.client, notStalled(lead.id))
+
+      yield* fromLead(savingThread("Greet in French", { waitsFor: thread.id }))
+      yield* needsYouWhen(f.client, stalled(lead.id))
+    }),
+  )
+
   it.live(
     "drops a Thread's question the user answered while its Lead still works on the answer",
     () =>

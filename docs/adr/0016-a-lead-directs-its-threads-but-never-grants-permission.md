@@ -15,7 +15,7 @@ every piece of work, and mostly repeated what the Thread and its PR already said
 - **A Lead asks the user only for a decision or an answer.** A PR ready to merge is neither, so its Thread stays open and
   the Lead names the PR ready, at the commit it checked.
 - **Glass moves where a Thread stands in four cases**: it presents its Plan, the user answers, the Lead sends it more
-  work, or the PR named ready merges at that commit. Otherwise an answered request stays on screen, and each merge costs a Turn of bookkeeping.
+  work, or the PR named ready merges at that commit while no other PR of the Thread is open. Otherwise an answered request stays on screen, and each merge costs a Turn of bookkeeping.
 - **Only a direct message from the user can change a Lead's Mandate or its Rules**, and the Lead can't edit text the
   user saved there. News and other agents' messages can't rewrite its instructions.
 - **A stop cancels only the Lead's own queued messages.** The user's never disappear.

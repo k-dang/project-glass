@@ -16,7 +16,7 @@ export type Stalled = ReadonlyMap<string, DateTime.Utc>
 
 const isGoing = (one: LeadThread, all: ReadonlyArray<LeadThread>) =>
   Predicate.isTagged(one.standing, "Open") &&
-  one.unstarted?.waitsFor !== null &&
+  (one.unstarted === null || one.unstarted.waitsFor !== null) &&
   awaitedBy(one, all) === undefined
 
 const sameStalled = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.DateTimeUtc))

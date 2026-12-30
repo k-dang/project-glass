@@ -1067,11 +1067,7 @@ export class Threads extends Context.Service<
         placed: PlacedThread,
         purpose: Purpose,
         discard: Effect.Effect<void> = Effect.void,
-        within: (
-          operate: (
-            alsoSave: Effect.Effect<unknown, ThreadError>,
-          ) => Effect.Effect<Thread, ThreadError>,
-        ) => Effect.Effect<Thread, ThreadError> = (operate) => operate(Effect.void),
+        leadId: string | null = null,
       ) {
         const { id, place, checkout, startedBy } = placed.thread
 
@@ -1110,7 +1106,7 @@ export class Threads extends Context.Service<
 
         const save = Effect.fnUntraced(function* (
           thread: Thread,
-          alsoSave: Effect.Effect<unknown, ThreadError>,
+          alsoSave: Effect.Effect<unknown, SqlError.SqlError>,
         ) {
           yield* annotateThread(thread)
           yield* sql`INSERT INTO thread ${sql.insert({
@@ -1164,7 +1160,7 @@ export class Threads extends Context.Service<
             yield* setKeptGoing(id, thread.createdAt)
           })
 
-        const operate = (alsoSave: Effect.Effect<unknown, ThreadError>) =>
+        const operate = (alsoSave: Effect.Effect<unknown, SqlError.SqlError>) =>
           threadRowsLock.step({
             check: SubscriptionRef.get(rows).pipe(
               Effect.map((current) =>
@@ -1185,9 +1181,12 @@ export class Threads extends Context.Service<
             apply: (_, saved) => Effect.succeed(saved),
           })
 
-        return yield* within(operate).pipe(
-          Effect.onError(() => (committed ? Effect.void : discard)),
-        )
+        const operation =
+          leadId === null
+            ? operate(Effect.void)
+            : settling.whileLeadGoes(leadId, leadThreads.starting(leadId, id, operate))
+
+        return yield* operation.pipe(Effect.onError(() => (committed ? Effect.void : discard)))
       })
 
       const createForReview = Effect.fn("Threads.createForReview")(function* (
@@ -1266,7 +1265,7 @@ export class Threads extends Context.Service<
         const placement = yield* placementRunning(place, harness)
 
         const id = savedId ?? newId(about)
-        const placeholder = placeholderBranch(id)
+        const placeholder = placeholderBranch(savedId === undefined ? id : newId(about))
 
         const { folder, discard } = yield* placement.place(id, from, placeholder)
 
@@ -1300,11 +1299,8 @@ export class Threads extends Context.Service<
         const placed = { thread, folder, forReview: false }
         const purpose = Purpose.Work({ first, lead, naming })
 
-        const created = yield* startedBy === null || startedBy.lead === null
-          ? insert(placed, purpose, discard)
-          : insert(placed, purpose, discard, (operate) =>
-              settling.whileLeadGoes(startedBy.id, leadThreads.starting(startedBy.id, id, operate)),
-            )
+        const leadId = startedBy !== null && startedBy.lead !== null ? startedBy.id : null
+        const created = yield* insert(placed, purpose, discard, leadId)
 
         yield* branchNaming.name(thread.id)
 
@@ -1398,7 +1394,7 @@ export class Threads extends Context.Service<
 
         return yield* createWith(input, permissionMode, {
           first,
-          name: name ?? later?.unstarted?.name ?? null,
+          name: name ?? later?.unstarted.name ?? null,
           lead: null,
           startedBy: parent,
           savedId: saved,

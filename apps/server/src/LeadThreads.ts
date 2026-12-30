@@ -28,7 +28,7 @@ import {
 import { SqlClient, type Statement } from "effect/sql"
 import { NewId } from "./NewId"
 import { storedOr } from "./storedOr"
-import { type Held, WriteLock } from "./writeLock"
+import { WriteLock } from "./writeLock"
 
 const StoredLeadThread = Schema.Struct({
   ...LeadThread.fields,
@@ -71,6 +71,12 @@ const changedIn = (
     before.some((earlier) => Equal.equals(earlier, question)) ? [] : [question.ask],
   )
 
+type UnstartedThread = LeadThread & {
+  readonly unstarted: NonNullable<LeadThread["unstarted"]>
+}
+
+const isUnstarted = (one: LeadThread): one is UnstartedThread => one.unstarted !== null
+
 export interface SavedForLater {
   readonly id: string | null
   readonly name: string
@@ -83,12 +89,15 @@ export class LeadThreads extends Context.Service<
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<LeadThread>>
     readonly lookup: (id: string) => Effect.Effect<LeadThread | undefined>
-    readonly findUnstarted: (leadId: string, id: string) => Effect.Effect<LeadThread, ThreadError>
+    readonly findUnstarted: (
+      leadId: string,
+      id: string,
+    ) => Effect.Effect<UnstartedThread, ThreadError>
     readonly save: (leadId: string, later: SavedForLater) => Effect.Effect<LeadThread, ThreadError>
     readonly starting: <A, E>(
       leadId: string,
       id: string,
-      insert: (saveRow: Effect.Effect<unknown, ThreadError>) => Effect.Effect<A, E>,
+      insert: (saveRow: Statement.Statement<unknown>) => Effect.Effect<A, E>,
     ) => Effect.Effect<A, E | ThreadError>
     readonly stand: (
       leadId: string,
@@ -147,7 +156,7 @@ export class LeadThreads extends Context.Service<
       const findUnstarted = Effect.fnUntraced(function* (leadId: string, id: string) {
         const found = yield* find(leadId, id)
 
-        if (found.unstarted === null)
+        if (!isUnstarted(found))
           return yield* new ThreadError({
             message: `Thread "${id}" has already started. Send it a message instead.`,
           })
@@ -261,16 +270,7 @@ export class LeadThreads extends Context.Service<
                 changedAt: yield* DateTime.now,
               })
             }),
-            save: (one) =>
-              Effect.context<Held<"LeadThreads.write">>().pipe(
-                Effect.flatMap((held) =>
-                  insert(
-                    underLock(writeRow(one).pipe(stored("save a Lead's started Thread"))).pipe(
-                      Effect.provide(held),
-                    ),
-                  ),
-                ),
-              ),
+            save: (one) => underLock(insert(writeRow(one))),
             apply: (one, inserted) => publishAll([one]).pipe(Effect.as(inserted)),
           }),
         stand: Effect.fn("LeadThreads.stand")(function* (leadId, id, standing) {
@@ -393,16 +393,22 @@ export class LeadThreads extends Context.Service<
             Effect.gen(function* () {
               const changedAt = yield* DateTime.now
 
-              return (yield* SubscriptionRef.get(all)).flatMap((one) =>
-                found.some(
-                  ({ threadId, ref, state }) =>
-                    threadId === one.id &&
+              return (yield* SubscriptionRef.get(all)).flatMap((one) => {
+                const its = found.filter(({ threadId }) => threadId === one.id)
+
+                const merged = its.some(
+                  ({ ref, state }) =>
                     Predicate.isTagged(state, "Merged") &&
                     readyAt(one.standing, ref, state.head) !== undefined,
                 )
-                  ? [leadThreadWith(one, { standing: LeadThreadClosed.make({}), changedAt })]
-                  : [],
-              )
+
+                if (!merged) return []
+
+                const goesOn = its.some(({ state }) => Predicate.isTagged(state, "Open"))
+                const standing = goesOn ? LeadThreadOpen.make({}) : LeadThreadClosed.make({})
+
+                return [leadThreadWith(one, { standing, changedAt })]
+              })
             }),
           )
         }),
