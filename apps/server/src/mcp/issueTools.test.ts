@@ -415,6 +415,7 @@ describe("A Lead's Issues", () => {
       assert.equal(done.note, "Waited for this one, so go on now: Issue 2.")
       assert.deepStrictEqual(yield* awaitedInList, [undefined, undefined, 2])
       assert.include((yield* waiting(3, 1)).text, "already Done")
+      assert.include((yield* waiting(1, 3)).text, "wait for itself")
     }),
   )
 

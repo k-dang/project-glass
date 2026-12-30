@@ -196,10 +196,15 @@ export class Issues extends Context.Service<
             message: `Issue ${waitsFor} is already Done, so Issue ${number} has nothing to wait for. Go on with it.`,
           })
 
-        const all = yield* SubscriptionRef.get(issues)
+        const reopened = (yield* SubscriptionRef.get(issues)).map((issue) =>
+          issue.leadId === leadId && issue.number === number
+            ? issueWith(issue, { standing: IssueInProgress.make({}) })
+            : issue,
+        )
+
         let next: Issue | undefined = found
 
-        while (next !== undefined && next.number !== number) next = awaitedBy(next, all)
+        while (next !== undefined && next.number !== number) next = awaitedBy(next, reopened)
 
         if (next !== undefined)
           yield* new ThreadError({
