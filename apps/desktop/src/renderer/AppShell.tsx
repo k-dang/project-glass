@@ -25,16 +25,7 @@ import {
   Sparkles,
   SquarePen,
 } from "lucide-react"
-import {
-  type ComponentType,
-  lazy,
-  type ReactNode,
-  Suspense,
-  useContext,
-  useEffect,
-  useId,
-  useState,
-} from "react"
+import { type ComponentType, type ReactNode, useContext, useEffect, useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 import { TooltipHint } from "@/components/ui/tooltip"
@@ -109,9 +100,28 @@ function GlassMark() {
   )
 }
 
-const ArtifactViewDialog = lazy(() =>
-  import("./ArtifactViewDialog").then((module) => ({ default: module.ArtifactViewDialog })),
-)
+const loadGlobalChatDialog = () =>
+  import("./GlobalChatDialog").then((module) => module.GlobalChatDialog)
+
+const loadArtifactViewDialog = () =>
+  import("./ArtifactViewDialog").then((module) => module.ArtifactViewDialog)
+
+function LoadedWhenIdle(props: { load: () => Promise<ComponentType>; needed: boolean }) {
+  const { load, needed } = props
+  const [Loaded, setLoaded] = useState<ComponentType>()
+
+  useEffect(() => {
+    const show = () => void load().then((component) => setLoaded(() => component))
+
+    if (needed) show()
+
+    const idle = requestIdleCallback(show)
+
+    return () => cancelIdleCallback(idle)
+  }, [load, needed])
+
+  return Loaded && <Loaded />
+}
 
 export function AppShell() {
   useAtomValue(outbox)
@@ -120,26 +130,11 @@ export function AppShell() {
   const navigate = useNavigate()
   const startThread = useStartThread()
   const [chatting, setChatting] = useAtom(globalChatOpenAtom)
-  const [GlobalChatDialog, setGlobalChatDialog] = useState<ComponentType>()
+  const viewsArtifact = useAtomValue(artifactViewAtom).shown !== null
 
   const current = useMatch({ from: "/reviews/$owner/$repo/$number", shouldThrow: false })?.params
 
   useEffect(() => () => flushPlaces(registry), [registry])
-
-  useEffect(() => {
-    const load = () =>
-      void import("./GlobalChatDialog").then((module) =>
-        setGlobalChatDialog(() => module.GlobalChatDialog),
-      )
-
-    if (chatting) load()
-
-    const idle = requestIdleCallback(load)
-
-    return () => cancelIdleCallback(idle)
-  }, [chatting])
-
-  const viewsArtifact = useAtomValue(artifactViewAtom).shown !== null
 
   const toggleChatting = () => setChatting((open) => !open)
 
@@ -195,12 +190,8 @@ export function AppShell() {
       <Frame
         rail={<AreaRail areas={areas} chatting={chatting} onToggleChatting={toggleChatting} />}
       />
-      {GlobalChatDialog && <GlobalChatDialog />}
-      {viewsArtifact && (
-        <Suspense fallback={null}>
-          <ArtifactViewDialog />
-        </Suspense>
-      )}
+      <LoadedWhenIdle load={loadGlobalChatDialog} needed={chatting} />
+      <LoadedWhenIdle load={loadArtifactViewDialog} needed={viewsArtifact} />
       <CommandMenu
         current={current}
         onOpen={(ref) => void navigate({ to: "/reviews/$owner/$repo/$number", params: ref })}
