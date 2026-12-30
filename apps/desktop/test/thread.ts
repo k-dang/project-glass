@@ -1,4 +1,6 @@
 import {
+  type Decision,
+  IssueNeedsYou,
   FollowedRepository,
   type Issue,
   type IssueReason,
@@ -18,6 +20,21 @@ import { seedSettledThreads } from "../../server/test/desktopTests"
 export const idle = StandingIdle.make({ ended: null, unseen: false })
 
 export const standingOf = (of: Thread, standing: ThreadStanding) => ({ threadId: of.id, standing })
+
+export const asksUser = (
+  lead: Thread,
+  ask: string,
+  options?: ReadonlyArray<string>,
+  figures?: Decision["figures"],
+) =>
+  IssueNeedsYou.make({
+    threadId: lead.id,
+    askedAt: threadFields.createdAt,
+    decision: {
+      questions: [{ ask, ...(options && { options: options.map((label) => ({ label })) }) }],
+      ...(figures && { figures }),
+    },
+  })
 
 export const needsYouIssue = (lead: Thread, issue: Issue, reason: IssueReason) =>
   NeedsYouIssue.make({

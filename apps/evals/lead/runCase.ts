@@ -309,7 +309,9 @@ const run = Effect.gen(function* () {
         yield* client.AnswerIssue({
           leadId: thread.id,
           number: issue.number,
-          askedAt: issue.changedAt,
+          askedAt: Predicate.isTagged(issue.standing, "NeedsYou")
+            ? issue.standing.askedAt
+            : issue.changedAt,
           messageId: crypto.randomUUID(),
           message: step.answersIssue,
         })

@@ -8,6 +8,7 @@ import {
 import { Effect } from "effect"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { PI_CLIENT_NAME } from "../agentHost/piGlassTools"
 import { LAUNCH_TOKEN } from "../../test/harness"
 import { connectMcp, decodeStructured, toolText } from "../../test/mcpClient"
 import { calledBy, decodeCall, glassCall, settled, threadsFixture } from "../../test/threadsFixture"
@@ -98,7 +99,12 @@ describe("show_visualization", () => {
         assert.equal((yield* pageAt(f.baseUrl, "no-such-visualization")).status, 404)
 
         const caller = GlobalChatCaller.make({ globalChatId: "global-chat", sessionId: "session" })
-        const { call } = yield* connectMcp(f.baseUrl, yield* f.mcpCredentials.issue(caller))
+
+        const { call } = yield* connectMcp(
+          f.baseUrl,
+          yield* f.mcpCredentials.issue(caller),
+          PI_CLIENT_NAME,
+        )
 
         const inline = yield* call(SHOW_VISUALIZATION_TOOL, {
           title: "Table",

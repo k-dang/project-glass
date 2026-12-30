@@ -277,7 +277,7 @@ function Questions(props: {
 
 export function OwnAnswer(props: {
   hasChoices: boolean
-  chosen?: ReadonlyArray<string>
+  chosen: ReadonlyArray<string>
   typed: string
   readOnly?: boolean
   onType: (text: string) => void
@@ -292,7 +292,7 @@ export function OwnAnswer(props: {
       </Label>
       <AnswerField
         id={textId}
-        placeholder={props.chosen?.length ? "Add context…" : label}
+        placeholder={props.chosen.length > 0 ? "Add context…" : label}
         value={props.typed}
         readOnly={props.readOnly}
         onChange={(event) => props.onType(event.target.value)}

@@ -1,11 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import {
-  IssueDone,
-  IssueInProgress,
-  IssueNeedsYou,
-  PullRequestRef,
-  type Turn,
-} from "@glass/contracts"
+import { IssueDone, IssueInProgress, PullRequestRef, type Turn } from "@glass/contracts"
 import { Deferred, Effect, Exit, Fiber, Predicate, Ref, Stream } from "effect"
 import { randomUUID } from "node:crypto"
 import { join } from "node:path"
@@ -36,6 +30,7 @@ import {
   SqlStepGate,
   threadServicesFixture,
 } from "../test/threadServicesFixture"
+import { asks } from "../test/asks"
 import { until } from "../test/until"
 
 const allEnded = (turns: ReadonlyArray<Turn>) =>
@@ -49,7 +44,7 @@ const busyLead = Effect.gen(function* () {
   const lead = yield* f.startLead("The greeting.")
   const fromLead = callsFrom(f, lead.id)
   yield* fromLead(filing("Greet in French"))
-  yield* fromLead(sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "Pick a greeting" })))
+  yield* fromLead(sayingWhereIssueStands(1, asks("Pick a greeting")))
   yield* fromLead(glassCall("schedule", { note: "Look again", when: { in: "2 hours" } }))
 
   const thread = createdBy(yield* fromLead(glassCall("create_thread", forIssue("hold:thread", 1))))

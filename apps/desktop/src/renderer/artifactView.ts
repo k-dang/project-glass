@@ -5,10 +5,10 @@ import { createContext } from "react"
 export type Artifact =
   | { readonly kind: "target"; readonly target: string }
   | { readonly kind: "visualization"; readonly id: string; readonly title: string }
-  | { readonly kind: "plan" }
+  | { readonly kind: "decision"; readonly issue: number }
 
 export const artifactKey = (artifact: Artifact) => {
-  if (artifact.kind === "plan") return "plan"
+  if (artifact.kind === "decision") return `decision:${artifact.issue}`
 
   return artifact.kind === "target" ? artifact.target : `visualization:${artifact.id}`
 }
@@ -50,5 +50,7 @@ export const artifactViewAtom = Atom.writable(
     )
   },
 )
+
+export const VisualizationsAsLinks = createContext(false)
 
 export const TranscriptThread = createContext<Thread | null>(null)

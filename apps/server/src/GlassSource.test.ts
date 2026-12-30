@@ -563,6 +563,51 @@ it.live.each([
     }),
 )
 
+const mergesTold = (turns: ReadonlyArray<Turn>) =>
+  turns.flatMap(({ context }) =>
+    Predicate.isTagged(context, "Update")
+      ? context.subscriptions.flatMap(({ events }) =>
+          events.flatMap(({ event }) =>
+            Predicate.isTagged(event, "ThreadPullRequestMerged") ? [event] : [],
+          ),
+        )
+      : [],
+  )
+
+it.live(
+  "finishes each Issue a merged PR was ready for, and wakes the Lead for those it leaves open",
+  () =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, thread, pullRequest, ready } = yield* markedReady(true)
+      yield* fromLead(filing("Greet in German"))
+      yield* fromLead(filing("Greet in Dutch"))
+      yield* fromLead(filing("Announce the greetings"))
+      yield* fromLead(sayingWhereIssueStands(2, ready))
+      yield* fromLead(
+        sayingWhereIssueStands(
+          3,
+          IssueInProgress.make({ ready: { ...ready.ready!, mergeFinishesIssue: false } }),
+        ),
+      )
+      yield* fromLead(sayingWhereIssueStands(4, IssueInProgress.make({ waitsFor: 1 })))
+
+      yield* mergeOnGitHub(f.client, pullRequest)
+      yield* f.client.ListPullRequests()
+
+      const turns = yield* f.transcript(lead.id, (all) => mergesTold(all).length > 0)
+      assert.deepStrictEqual(
+        mergesTold(turns).map(({ threadId, leavesIssues }) => [threadId, leavesIssues?.toSorted()]),
+        [[thread.id, [3, 4]]],
+      )
+
+      const standings = (yield* issuesWhere(f, () => true))
+        .toSorted((a, b) => a.number - b.number)
+        .map(({ standing }) => standing._tag)
+
+      assert.deepStrictEqual(standings, ["Done", "Done", "InProgress", "InProgress"])
+    }),
+)
+
 it.live(
   "leaves a Lead asleep while the user discusses a plan, unless the Lead asks the planner",
   () =>

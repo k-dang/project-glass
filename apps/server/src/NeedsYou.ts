@@ -73,7 +73,7 @@ const unfinishedItems = (
 
 const issueItems = (leads: ReadonlyMap<string, IssueLead>, { issues, stalled }: Waiting) =>
   issues.flatMap((issue) => {
-    const { leadId, number, title, standing, changedAt } = issue
+    const { leadId, number, title, standing } = issue
     const lead = leads.get(leadId)
 
     if (lead === undefined) return []
@@ -81,7 +81,7 @@ const issueItems = (leads: ReadonlyMap<string, IssueLead>, { issues, stalled }: 
     const item = { lead, number, title }
 
     return Match.valueTags(standing, {
-      NeedsYou: (needs) => [NeedsYouIssue.make({ ...item, reason: needs, since: changedAt })],
+      NeedsYou: (needs) => [NeedsYouIssue.make({ ...item, reason: needs, since: needs.askedAt })],
       InProgress: () => {
         const since = stalled.get(issueKey(issue))
 

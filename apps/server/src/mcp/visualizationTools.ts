@@ -1,32 +1,34 @@
 import { SHOW_VISUALIZATION_TOOL, VisualizationShown, VisualizationTitle } from "@glass/contracts"
-import { Effect, Match, Schema } from "effect"
+import { Context, Effect, Match, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { PAGE_GUIDE } from "../visualizationPage"
 import { ShownBy, Visualizations, VisualizationSource } from "../Visualizations"
 import { GlassToolFailure, readOnly } from "./glassTools"
 import { McpCaller } from "./McpCredentials"
+import { forThreadsAndTheGlobalChat } from "./toolAudience"
 
 const MAX_INLINE_CHARS = 512_000
 
 const ShowVisualization = Tool.make(SHOW_VISUALIZATION_TOOL, {
-  description: `Shows a finished HTML page, such as a chart, table, or mockup, inline in your Thread above your reply. Pass exactly one of html or path. Use it when a picture answers better than text, such as data with a trend or comparison, or when the user asks to see something. For a diagram, write a Mermaid code block in your reply instead; Glass draws it. Don't describe or restate the page in your reply. ${PAGE_GUIDE}`,
+  description:
+    "Shows a finished HTML page, such as a chart, table or mockup, inline above your reply. Use it when a picture answers better than text, such as data with a trend or comparison, or when the user asks to see something. Pass exactly one of html or path. For a diagram, write a Mermaid code block in your reply instead; Glass draws it.",
   parameters: Schema.Struct({
     title: VisualizationTitle.annotate({ description: "A short name for the page." }),
     html: Schema.optionalKey(
       Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_INLINE_CHARS)).annotate({
-        description: "The page's HTML, starting with <!doctype html>.",
+        description: `The page's HTML, starting with <!doctype html>. ${PAGE_GUIDE}`,
       }),
     ),
     path: Schema.optionalKey(
       Schema.String.check(Schema.isMinLength(1)).annotate({
         description:
-          "An .html file in your Thread's folder. Glass shows the file as it is now; call again after you change it.",
+          "An .html file in your Thread's folder, written the way html says. Glass shows the file as it is now; call again after you change it.",
       }),
     ),
   }),
   success: VisualizationShown,
   failure: GlassToolFailure,
-}).annotateMerge(readOnly)
+}).annotateMerge(readOnly.pipe(Context.merge(forThreadsAndTheGlobalChat)))
 
 export const VisualizationTools = Toolkit.make(ShowVisualization)
 
