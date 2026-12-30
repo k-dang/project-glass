@@ -240,7 +240,8 @@ What a Thread is doing now, one of five: Waiting on the user, Working on a Turn,
 Turn ended, and a background task still runs or has ended and is about to start a Turn), Idle, or
 Settled. A Thread also counts as Waiting while a Side chat of its waits, and as Backgrounded while one
 works. All but Waiting and Working also say how its last Turn ended and whether that is unseen. A
-Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
+Lead's Update that finishes without a word to the user leaves nothing unseen, though a reply before it
+stays unseen until read. A Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
 Threads list folds Working Threads, those still starting, and Backgrounded ones into a Working
 section, but not a Backgrounded one with an unseen Failed, Cut off or Interrupted ending; Leads that
 aren't Settled and the Threads they started stay under Leads, and grouped Threads in their Thread group. An Issue has a
@@ -314,7 +315,8 @@ progress, needs the user with what for, or done. An Issue needs the user only fo
 and goes back in progress as soon as the user answers it.
 One whose PR waits for reviews or a merge stays in progress, and so does one the Lead says waits for another of its Issues to be done.
 Once the Lead has checked that PR, it names the PR on the Issue as ready, at the head commit it checked.
-The PR is then ready for the user until a new commit, or until something else gets in its way.
+The PR is then ready for the user until a new commit, or until something else gets in its way, and the Threads list
+counts it beside its Lead's name.
 The Lead also says whether merging that PR finishes the Issue. If so, Glass marks the Issue done when that
 commit merges. Otherwise the Lead hears of the merge and decides what it means for the Issue.
 One PR can carry several Issues. The Lead also hears of a merge that leaves another of its Issues to go on with.
@@ -403,9 +405,8 @@ A Thread's agent's own short statement of the work in its folder: a headline of 
 to three details, the checks that matter and how it made them, with pictures it saved in its folder,
 and the gaps you might act on. Its last detail can be a learning for the Lead that started the Thread. A
 Thread has at most one, replaced by the next and outdated once its branch moves on. The Thread shows it in a chip in its header.
-The Lead's chat shows it as a result card when the Thread finishes, its Issue's page lays the latest one out as steps for you to
-decide on, and the Lead's Home lists results you haven't said look good. It is kept on this device
-and never published. When a Thread finishes without a current one to tell, its starter is sent its
+The Lead reads it when the Thread finishes, and its Issue's page lays the latest one out as steps. It is kept on this
+device and never published. When a Thread finishes without a current one to tell, its starter is sent its
 agent's last message.
 _Avoid_: Evidence, handover, summary
 
@@ -428,8 +429,8 @@ _Avoid_: Render, HTML page, preview
 **Highlights**:
 A Thread's Artifacts that are files or web pages, listed in a pane beside it: the ones its agent
 pinned, each with a note on why, then the documents, pages and pictures the agent wrote in its
-folder. Each also shows as a card under the Turn that last made it, and a Thread a Lead started shows
-its cards in the Lead's chat, under its latest Report. A file opens as it is now, not as it was when
+folder. Each also shows as a card under the Turn that last made it, and its Issue's page links to those of the Thread
+with the latest Report. A file opens as it is now, not as it was when
 pinned.
 _Avoid_: Pins (for the whole list), bookmarks, files changed
 

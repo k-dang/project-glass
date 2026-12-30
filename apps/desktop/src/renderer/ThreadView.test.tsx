@@ -829,7 +829,7 @@ it("shows the setup command while it runs, folds it once it finished, and leaves
 
   const output = await screen.findByLabelText("Setup command output")
   expect(output.textContent).toBe("two\nthree\nfour\nfive")
-  expect(screen.queryByText("Working…")).toBeNull()
+  expect(screen.queryByText(/Working…/)).toBeNull()
 
   Queue.offerUnsafe(
     updates,
@@ -969,7 +969,7 @@ it("shows a message sent offline in the chat, waiting for the connection instead
   await screen.findByText("Waiting for connection")
   const transcript = screen.getByRole("region", { name: "Transcript" })
   expect(within(transcript).getByText("Fix the tests")).toBeTruthy()
-  expect(within(transcript).queryByText("Working…")).toBeNull()
+  expect(within(transcript).queryByText(/Working…/)).toBeNull()
 })
 
 it("folds a Lead's task to one line that opens as Markdown, and leaves the user's message whole", async () => {
@@ -2561,7 +2561,7 @@ it("nests a subagent's tool calls under the tool call that started it", async ()
   expect(await within(transcript).findByRole("button", { name: "Done: Bash bash-1" })).toBeTruthy()
 })
 
-it("folds a run of steps into one line that only counts them while a tool call runs", async () => {
+it("folds the latest steps of a running Turn into its Working line", async () => {
   mount({
     handlers: {
       WatchTranscript: () =>
@@ -2594,9 +2594,10 @@ it("folds a run of steps into one line that only counts them while a tool call r
   const transcript = await screen.findByRole("region", { name: "Transcript" })
   expect(
     await within(transcript).findByRole("button", {
-      name: "3 tool calls, 1 thought, 1 failed",
+      name: "Working… · 3 tool calls, 1 thought, 1 failed",
     }),
   ).toBeTruthy()
+  expect(within(transcript).getAllByText(/Working…/)).toHaveLength(1)
   expect(within(transcript).queryByRole("button", { name: "Done: Read read-1" })).toBeNull()
 })
 
@@ -3120,7 +3121,7 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
   const card = await screen.findByRole("region", { name: "Allow Bash?" })
   expect(within(card).getByText("Waiting on you")).toBeTruthy()
   expect(
-    within(screen.getByRole("region", { name: "Transcript" })).queryByText("Working…"),
+    within(screen.getByRole("region", { name: "Transcript" })).queryByText(/Working…/),
   ).toBeNull()
   expect(within(card).getByText('{ "command": "rm -rf build" }')).toBeTruthy()
   await user.type(
@@ -3177,7 +3178,7 @@ it("answers a Question with an option for one and the user's own words for anoth
   const card = await screen.findByRole("region", { name: "The agent asks you a few things" })
   expect(within(card).getByText("Waiting on you")).toBeTruthy()
   expect(
-    within(screen.getByRole("region", { name: "Transcript" })).queryByText("Working…"),
+    within(screen.getByRole("region", { name: "Transcript" })).queryByText(/Working…/),
   ).toBeNull()
   const answer = within(card).getByRole("button", { name: "Answer" })
   expect(answer).toHaveProperty("disabled", true)

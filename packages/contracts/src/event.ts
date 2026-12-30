@@ -91,10 +91,6 @@ export const ThreadFinishedEvent = Schema.TaggedStruct("ThreadFinished", {
   ...endedTurn,
   report: Schema.optionalKey(ThreadReport),
   lastMessage: Schema.optionalKey(Schema.String),
-  askedByUser: Schema.optionalKey(Schema.Literal(true)).annotate({
-    description:
-      "Every message the Thread got since its last finish was the user's, so the user already saw the answer there.",
-  }),
   planOnIssueOf: Schema.optionalKey(
     Schema.String.annotate({
       description:

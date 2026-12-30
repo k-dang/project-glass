@@ -21,7 +21,12 @@ import {
   type StatusLabel,
 } from "./status"
 import { isOpen } from "./ThreadPullRequest"
-import { pullRequestsOfThreadAtom, threadPullRequestsAtom } from "./threadsArea"
+import {
+  leadIssuesAtom,
+  pullRequestsOfThreadAtom,
+  threadPullRequestsAtom,
+  threadsAtom,
+} from "./threadsArea"
 
 export const readyLook: StatusLabel = { ...checksLabels.passing, label: "Ready for you" }
 
@@ -134,3 +139,19 @@ export const leadPullRequestsAtom = Atom.make((get) => {
     )
   }
 })
+
+export const pullRequestsOfLeadAtom = Atom.family((leadId: string) =>
+  Atom.make((get) => {
+    const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => [])
+    const started = threads.filter(({ startedBy }) => startedBy === leadId)
+
+    return get(leadPullRequestsAtom)(get(leadIssuesAtom(leadId)), started)
+  }),
+)
+
+export const readyPullRequestCountAtom = Atom.family((leadId: string) =>
+  Atom.map(
+    pullRequestsOfLeadAtom(leadId),
+    (pullRequests) => pullRequests.filter(({ status }) => status === readyLook).length,
+  ),
+)

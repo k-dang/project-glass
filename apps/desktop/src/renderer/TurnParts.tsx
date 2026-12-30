@@ -11,7 +11,7 @@ import {
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, type Equivalence, Match, Predicate } from "effect"
-import { Bot, Brain, Layers, Wrench } from "lucide-react"
+import { Bot, Brain, Layers, LoaderCircle, Wrench } from "lucide-react"
 import { type ComponentProps, memo, type ReactNode, use, useContext, useState } from "react"
 import {
   type Components,
@@ -268,6 +268,7 @@ export function TurnParts(props: {
   parts: ReadonlyArray<TurnPart>
   streaming?: boolean
   eagerMarkdown?: boolean
+  working?: string | undefined
 }) {
   const [streamingAtMount] = useState(props.streaming ?? false)
   const eagerMarkdown = props.eagerMarkdown === true || streamingAtMount
@@ -277,7 +278,21 @@ export function TurnParts(props: {
       items={nestParts(props.parts)}
       streaming={streamingAtMount}
       eagerMarkdown={eagerMarkdown}
+      working={props.working}
     />
+  )
+}
+
+const workingIcon = <LoaderCircle className="animate-spin" />
+
+function WorkingLine(props: { title: string }) {
+  return (
+    <Trace>
+      <TraceLine status="running">
+        <TraceIcon>{workingIcon}</TraceIcon>
+        <TraceTitle>{props.title}</TraceTitle>
+      </TraceLine>
+    </Trace>
   )
 }
 
@@ -285,13 +300,17 @@ function GroupedParts(props: {
   items: ReadonlyArray<NestedPart>
   streaming: boolean
   eagerMarkdown: boolean
+  working?: string | undefined
 }) {
   const kindOf = usePartKind()
+  const runs = groupParts(props.items, kindOf)
+  const last = runs.at(-1)
+  const workingSteps = props.working !== undefined && last?.kind === "steps" ? last : undefined
 
-  return groupParts(props.items, kindOf).map((run) => {
+  const shown = runs.map((run) => {
     const [first, ...rest] = run.kind === null ? [run.item] : run.items
 
-    if (run.kind === null || rest.length === 0)
+    if (run.kind === null || (rest.length === 0 && run !== workingSteps))
       return (
         <PartView
           key={first.index}
@@ -308,9 +327,19 @@ function GroupedParts(props: {
         kind={run.kind}
         items={run.items}
         eagerMarkdown={props.eagerMarkdown}
+        working={run === workingSteps ? props.working : undefined}
       />
     )
   })
+
+  return (
+    <>
+      {shown}
+      {props.working !== undefined && workingSteps === undefined && (
+        <WorkingLine title={props.working} />
+      )}
+    </>
+  )
 }
 
 const PartGroup = memo(
@@ -318,7 +347,9 @@ const PartGroup = memo(
     kind: GroupKind
     items: ReadonlyArray<NestedPart>
     eagerMarkdown: boolean
+    working?: string | undefined
   }) {
+    const { working } = props
     const group = partGroups[props.kind]
     const parts = props.items.map(({ part }) => part)
     const calls = use(BackgroundToolCalls)
@@ -333,9 +364,9 @@ const PartGroup = memo(
       <Trace>
         <TraceCollapsible>
           <TraceCollapsibleTrigger>
-            <TraceLine status={running ? "running" : undefined}>
-              <TraceIcon>{group.icon}</TraceIcon>
-              <TraceTitle>{title}</TraceTitle>
+            <TraceLine status={running || working !== undefined ? "running" : undefined}>
+              <TraceIcon>{working === undefined ? group.icon : workingIcon}</TraceIcon>
+              <TraceTitle>{working === undefined ? title : `${working} · ${title}`}</TraceTitle>
             </TraceLine>
           </TraceCollapsibleTrigger>
           <TraceCollapsibleContent className="flex flex-col gap-2">
@@ -354,6 +385,7 @@ const PartGroup = memo(
   },
   (before, after) =>
     before.kind === after.kind &&
+    before.working === after.working &&
     before.eagerMarkdown === after.eagerMarkdown &&
     sameNestedParts(before.items, after.items),
 )

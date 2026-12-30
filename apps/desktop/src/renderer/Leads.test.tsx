@@ -34,7 +34,6 @@ import {
   type TurnPart,
   TurnFailed,
   ThreadReport,
-  ImageFile,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
@@ -628,7 +627,18 @@ const restarting = issueOf(3, "Keep Schedules across a restart", IssueDone.make(
 
 const naming = issueOf(4, "Name the Schedules", IssueDone.make({}), 30)
 
-it("attributes a Report snapshot to the renamed Thread and shows it as a result card in the Lead", async () => {
+it.each([
+  {
+    does: "shows only the failure beside a reply",
+    reply: "Check the timezone first.",
+    finishes: 0,
+  },
+  {
+    does: "shows the finishes told with a failure when the Lead is silent",
+    reply: "",
+    finishes: 3,
+  },
+])("$does", async ({ reply, finishes }) => {
   const report = new Report({
     changed: "Kept the next run on Monday.",
     checked: [],
@@ -646,10 +656,6 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
 
   const { user } = mount(
     {
-      handlers: {
-        GetThreadFile: () =>
-          Effect.succeed(ImageFile.make({ mediaType: "image/png", data: "wrong" })),
-      },
       seed: Effect.andThen(
         leadThreads,
         seedTranscript(
@@ -659,7 +665,7 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
             message: "",
             sentAt: since,
             ended: { at: since, ending: TurnDone.make({}) },
-            parts: [TextPart.make({ text: "Check the timezone first." })],
+            parts: [TextPart.make({ text: reply })],
             context: Update.make({
               subscriptions: [
                 {
@@ -713,25 +719,45 @@ it("attributes a Report snapshot to the renamed Thread and shows it as a result 
   )
 
   const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
-  expect(screen.getByText("Check the timezone first.")).toBeTruthy()
-  expect(screen.queryByRole("button", { name: /background update/ })).toBeNull()
-  expect(update.getAllByText(/finished/)).toHaveLength(1)
-  expect(update.queryByText("The draft")).toBeNull()
+  expect(update.queryAllByText(/finished/)).toHaveLength(finishes)
 
-  await user.click(update.getByRole("button", { name: "finished · Left the draft uncommitted." }))
-  expect(await update.findByText("Left the draft uncommitted.")).toBeTruthy()
-  expect(update.getByText("The draft")).toBeTruthy()
+  expect(screen.queryAllByText("Check the timezone first.")).toHaveLength(finishes === 0 ? 1 : 0)
 
   await user.click(update.getByRole("button", { name: "failed · The login expired." }))
   expect(await update.findByText("The login expired.", { selector: "p" })).toBeTruthy()
+})
 
-  const card = within(await update.findByRole("article", { name: `Result of ${working.name}` }))
-  expect(card.getByRole("link", { name: working.name })).toBeTruthy()
-  expect(card.getByRole("button", { name: "Issue 1" })).toBeTruthy()
-  expect(card.getByText(report.changed)).toBeTruthy()
-  expect(card.getByText(/Outdated/)).toBeTruthy()
-  expect(card.getByText("The fixture uses UTC.", { exact: false })).toBeTruthy()
-  expect(update.queryByRole("img", { name: "The draft" })).toBeNull()
+it("folds a finish the Lead had nothing to say about, with its Report under the renamed Thread", async () => {
+  const report = new Report({
+    changed: "Kept the next run on Monday.",
+    checked: [],
+    unchecked: [{ claim: "Daylight saving time", why: "The fixture uses UTC." }],
+    commit: "abc1234",
+    writtenAt: since,
+  })
+
+  const event = ThreadFinishedEvent.make({
+    threadId: working.id,
+    name: "agent/temporary",
+    endedAt: since,
+    report: ThreadReport.make({ report, outdated: true }),
+  })
+
+  const { user } = mount(
+    { seed: Effect.andThen(leadThreads, seedTranscript(lead.id, toldTurn("told", event))) },
+    `/threads/${lead.id}`,
+  )
+
+  const fold = await screen.findByRole("button", { name: "1 background update" })
+  expect(screen.queryByText(/Kept the next run/)).toBeNull()
+
+  await user.click(fold)
+  const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
+  expect(update.getByRole("link", { name: `${working.name} · Issue 1` })).toBeTruthy()
+
+  await user.click(update.getByRole("button", { name: "finished · Kept the next run on Monday." }))
+  expect(await update.findByText("The fixture uses UTC.")).toBeTruthy()
+  expect(update.getByText(/^Outdated/)).toBeTruthy()
 })
 
 it("says in the transcript why a Lead started working again after a cut-off Turn", async () => {
@@ -812,18 +838,20 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
   expect(await screen.findByText(/glass-demo\/greeter#512 merged/)).toBeTruthy()
 })
 
-const askedFinish = ThreadFinishedEvent.make({
+const finishedWithoutReport = ThreadFinishedEvent.make({
   threadId: working.id,
   name: working.name,
   endedAt: since,
   lastMessage: "No, they share the idea.",
-  askedByUser: true,
 })
 
-it("folds a finish the user asked for", async () => {
+it("folds a finish without a Report over its agent's last message", async () => {
   const { user } = mount(
     {
-      seed: Effect.andThen(leadThreads, seedTranscript(lead.id, toldTurn("asked", askedFinish))),
+      seed: Effect.andThen(
+        leadThreads,
+        seedTranscript(lead.id, toldTurn("asked", finishedWithoutReport)),
+      ),
     },
     `/threads/${lead.id}`,
   )
@@ -833,23 +861,6 @@ it("folds a finish the user asked for", async () => {
 
   await user.click(fold)
   expect(await screen.findByText(/No, they share the idea/)).toBeTruthy()
-})
-
-it("shows only the Lead's reply to a finish the user asked for", async () => {
-  const reply = [TextPart.make({ text: "The PR is ready." })]
-
-  mount(
-    {
-      seed: Effect.andThen(
-        leadThreads,
-        seedTranscript(lead.id, toldTurn("asked", askedFinish, reply)),
-      ),
-    },
-    `/threads/${lead.id}`,
-  )
-
-  expect(await screen.findByText("The PR is ready.")).toBeTruthy()
-  expect(screen.queryByText(/No, they share the idea/)).toBeNull()
 })
 
 it("keeps every saved Turn visible when its Update holds no Events", async () => {
@@ -1130,6 +1141,14 @@ it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", a
   expect(within(pane).queryByRole("region", { name: "Needs you" })).toBeNull()
   expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull()
   expect(screen.queryByText(/waiting on you/)).toBeNull()
+
+  const leads = screen.getByRole("region", { name: "Leads" })
+  expect(
+    within(leads).getByRole("link", {
+      name: lead.name,
+      description: "1 ready · 1 working",
+    }),
+  ).toBeTruthy()
 
   await openPage(user, pane, "Pull requests")
   const page = await within(pane).findByRole("list", { name: "Pull requests" })

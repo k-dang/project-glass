@@ -6,7 +6,7 @@ import {
   referenceKey,
   type Thread,
 } from "@glass/contracts"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { cn } from "cn"
 import { DateTime, Option, Predicate } from "effect"
@@ -25,12 +25,17 @@ import {
   pickedRequestAtom,
   minimisedAtom,
 } from "./leadRequests"
-import { type LeadPullRequest, leadPullRequestsAtom, readyLook } from "./leadPullRequests"
+import {
+  type LeadPullRequest,
+  leadPullRequestsAtom,
+  pullRequestsOfLeadAtom,
+  readyLook,
+} from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { settle } from "./LeadSettling"
 import { issueName, type LeadThread, leadRow, ThreadLines } from "./Leads"
 import { useOpenDecision } from "./issueDecision"
-import { IssueSteps, ResultRow, useResultsToLookAt } from "./Results"
+import { IssueSteps } from "./Results"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import {
   finishedLook,
@@ -195,41 +200,15 @@ function Home(
     working: ReadonlyArray<Thread>
   },
 ) {
-  const { lead, issues, started, show, openPullRequests, working } = props
+  const { lead, issues, started, openPullRequests, working } = props
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
   const titleOf = (number: number | null) => issues.find((issue) => issue.number === number)?.title
-  const navigate = useNavigate()
 
-  const results = useResultsToLookAt(started)
-
-  const quiet =
-    asks.length === 0 &&
-    results.length === 0 &&
-    openPullRequests.length === 0 &&
-    working.length === 0
+  const quiet = asks.length === 0 && openPullRequests.length === 0 && working.length === 0
 
   return (
     <>
       <NeedsYou {...props} titleOf={titleOf} />
-      {results.length > 0 && (
-        <Group label="Results to look at" count={results.length}>
-          {results.map((result) => (
-            <li key={result.thread.id}>
-              <ResultRow
-                result={result}
-                onOpen={() =>
-                  result.thread.issue === null || !result.onIssuePage
-                    ? void navigate({
-                        to: "/threads/$threadId",
-                        params: { threadId: result.thread.id },
-                      })
-                    : show({ page: "issues", issue: result.thread.issue })
-                }
-              />
-            </li>
-          ))}
-        </Group>
-      )}
       {openPullRequests.length > 0 && (
         <Group label="Pull requests" count={openPullRequests.length}>
           <PullRequestItems leadId={lead.id} pullRequests={openPullRequests} />
@@ -334,8 +313,8 @@ function IssuesPage(props: LeadWork) {
   })
 }
 
-function PullRequestsPage({ lead, issues, started }: LeadWork) {
-  const all = useAtomValue(leadPullRequestsAtom)(issues, started)
+function PullRequestsPage({ lead }: LeadWork) {
+  const all = useAtomValue(pullRequestsOfLeadAtom(lead.id))
 
   if (all.length === 0) return <Empty>No pull requests yet.</Empty>
 
@@ -539,7 +518,7 @@ export function LeadPane(props: { lead: LeadThread }) {
   const standingOf = useAtomValue(standingsAtom)
   const started = listed.filter(({ startedBy }) => startedBy === lead.id)
   const working = started.filter(({ id }) => isBusy(standingOf(id)))
-  const openPullRequests = useAtomValue(leadPullRequestsAtom)(issues, started).filter(isOpen)
+  const openPullRequests = useAtomValue(pullRequestsOfLeadAtom(lead.id)).filter(isOpen)
   const now = useMinuteClock()
   const body = useRef<HTMLDivElement>(null)
 
