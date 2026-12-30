@@ -406,7 +406,7 @@ const SendThreadMessage = Tool.make("send_thread_message", {
 
 const StopThread = Tool.make("stop_thread", {
   description:
-    "For a Lead: stops the running Turn of a Thread you started, as the user would from the Thread. The Thread, its branch and the work so far stay, its background tasks keep running, and you can send it new work. This returns once the Turn ended; Glass sends you no Update for a stopped Turn. It also cancels the messages you sent the Thread that its agent hasn't taken in, so send again what still holds. Messages from the user or other agents stay queued and run after the next Turn. On an idle Thread there is no Turn to stop.",
+    "Stops the running Turn of a Thread you started, and returns once it ended. Its branch, its work so far and its background tasks stay, and Glass sends you no Update for a stopped Turn. This also cancels messages you sent that its agent hasn't taken in. Messages from the user or other agents stay queued and run after its next Turn.",
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({ description: "The id of the Thread to stop." }),
   }),
