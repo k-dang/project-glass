@@ -1032,51 +1032,49 @@ it.live("keeps a branch's merged PR beside the next one opened from it", () =>
   }),
 )
 
-it.live("refreshes the PR lists after a Turn only when the PR on the Thread's branch changed", () =>
+it.live("reads only the Thread's repository when its Turn ends, and keeps the others' PRs", () =>
   Effect.gen(function* () {
-    const f = yield* threadWithPullRequest
+    const f = yield* threadsFixture
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+    yield* f.client.FollowRepository({ input: "glass-demo/other" })
+    f.github.seedPullRequest({ ...greeterPullRequest(3, "feature/other"), repo: "other" })
 
-    const reads = () =>
-      f.github.graphQLRequests.flatMap(({ operationName }) =>
-        operationName === "OpenBranchPullRequests" || operationName === "SearchPullRequests"
-          ? [operationName]
-          : [],
-      )
+    const thread = yield* f.start("hold:first")
+    yield* f.transcript(thread.id, holding)
+    yield* f.client.ListPullRequests()
 
-    yield* eventually(Effect.sync(() => assert.include(reads(), "OpenBranchPullRequests")))
+    const listRequests = () =>
+      f.github.graphQLRequests.flatMap((request) => {
+        if (request.operationName === "RepositoryPullRequests")
+          return [`${request.variables.owner}/${request.variables.name}`]
 
-    const before = reads().length
-    const since = () => reads().slice(before)
+        return request.operationName === "SearchPullRequests" ? [request.variables.query] : []
+      })
 
-    yield* f.send(f.thread.id, "Explain the greeting")
-    yield* f.transcript(f.thread.id, settled(2))
-    yield* eventually(
-      Effect.sync(() => assert.deepStrictEqual(since(), ["OpenBranchPullRequests"])),
+    const beforeEnd = listRequests().length
+    const opened = f.github.seedPullRequest(greeterPullRequest(7, thread.branch!))
+    f.github.unindexedPullRequests.add(opened.id)
+    yield* f.release("first")
+
+    yield* until(
+      f.client.WatchThreadPullRequests().pipe(listValues),
+      (listed) => listed.some(({ threadId, ref }) => threadId === thread.id && ref.number === 7),
+      "the PR search can't see yet",
     )
 
-    f.github.unavailableRepositories.add("glass-demo/greeter")
-    yield* f.send(f.thread.id, "Explain it again")
-    yield* f.transcript(f.thread.id, settled(3))
-    yield* eventually(
-      Effect.sync(() =>
-        assert.deepStrictEqual(since(), ["OpenBranchPullRequests", "OpenBranchPullRequests"]),
-      ),
-    )
+    assert.deepStrictEqual(listRequests().slice(beforeEnd), ["glass-demo/greeter"])
 
-    f.github.unavailableRepositories.clear()
-    f.pullRequest.push({ head: { sha: "h8", files: {} } })
-    yield* f.send(f.thread.id, "Push a fix")
-    yield* f.transcript(f.thread.id, settled(4))
-
-    yield* eventually(
-      Effect.sync(() =>
-        assert.deepStrictEqual(since(), [
-          "OpenBranchPullRequests",
-          "OpenBranchPullRequests",
-          "OpenBranchPullRequests",
-          "SearchPullRequests",
-        ]),
-      ),
+    const latest = yield* until(f.client.WatchPullRequests())
+    assert(Predicate.isTagged(latest, "Listed"))
+    assert.deepStrictEqual(
+      latest.listings["my-prs"].map(({ repository: { repo }, pullRequests }) => [
+        repo,
+        pullRequests.map(({ ref }) => ref.number),
+      ]),
+      [
+        ["greeter", [7]],
+        ["other", [3]],
+      ],
     )
   }),
 )
@@ -1090,7 +1088,9 @@ it.live("settles a Thread whose agent opened and merged its PR within one Turn, 
 
     const reads = () =>
       f.github.graphQLRequests.flatMap(({ operationName }) =>
-        operationName === "EndedBranchPullRequests" || operationName === "SearchPullRequests"
+        operationName === "RepositoryPullRequests" ||
+        operationName === "EndedBranchPullRequests" ||
+        operationName === "SearchPullRequests"
           ? [operationName]
           : [],
       )
@@ -1103,11 +1103,8 @@ it.live("settles a Thread whose agent opened and merged its PR within one Turn, 
     yield* f.release("first")
     yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
 
-    assert.deepStrictEqual(reads().slice(beforeEnd), [
-      "EndedBranchPullRequests",
-      "SearchPullRequests",
-      "EndedBranchPullRequests",
-    ])
+    const turnEnd = ["RepositoryPullRequests", "EndedBranchPullRequests"]
+    assert.deepStrictEqual(reads().slice(beforeEnd), turnEnd)
 
     const merged = { ...greeterPullRequest(8, thread.branch!), state: "MERGED" } as const
     f.github.seedPullRequest({ ...merged, author: "colleague" })
@@ -1122,7 +1119,7 @@ it.live("settles a Thread whose agent opened and merged its PR within one Turn, 
         Effect.sync(() =>
           assert.deepStrictEqual(
             reads().slice(beforeLater),
-            Array.from({ length: turns - 1 }, () => "EndedBranchPullRequests"),
+            Array.from({ length: turns - 1 }, () => turnEnd).flat(),
           ),
         ),
       )
@@ -1509,6 +1506,19 @@ it.live("keeps a PR merged from Glass merged when an older refresh lands, and te
     yield* f.transcript(next.id, settled(1))
     const follower = yield* f.start(subscribe("Watch it", pullRequest, ["PullRequestMerged"]))
     yield* f.transcript(follower.id, settled(1))
+
+    yield* eventually(
+      Effect.sync(() =>
+        assert.lengthOf(
+          f.github.graphQLRequests.filter(
+            ({ operationName }) => operationName === "RepositoryPullRequests",
+          ),
+          4,
+        ),
+      ),
+    )
+    yield* f.client.ListPullRequests()
+
     f.github.seedPullRequest(greeterPullRequest(8, next.branch!))
 
     older = true
