@@ -109,13 +109,7 @@ import {
 import { HEAD_MOVED, type MergedPullRequest, mergedIn, mergeOperation } from "./merging"
 import { toPullRequestStatus } from "./pullRequestStatus"
 import { type LookedUpPullRequest, QueuedPullRequests } from "./queuedPullRequests"
-import {
-  type Branch,
-  EndedBranchPullRequests,
-  type EndedPullRequest,
-  OpenBranchPullRequests,
-  type OpenPullRequest,
-} from "./branchPullRequests"
+import { type Branch, EndedBranchPullRequests, type EndedPullRequest } from "./branchPullRequests"
 import {
   type AliasedLookup,
   aliasedAnswers,
@@ -333,9 +327,6 @@ export class GitHubClient extends Context.Service<
     readonly queuedPullRequests: (
       refs: ReadonlyArray<PullRequestRef>,
     ) => Effect.Effect<ReadonlyArray<LookedUpPullRequest | null>, ConnectionError>
-    readonly openBranchPullRequests: (
-      branches: ReadonlyArray<Branch>,
-    ) => Effect.Effect<ReadonlyArray<ReadonlyArray<OpenPullRequest> | null>, ConnectionError>
     readonly endedBranchPullRequests: (
       branches: ReadonlyArray<Branch>,
     ) => Effect.Effect<ReadonlyArray<ReadonlyArray<EndedPullRequest> | null>, ConnectionError>
@@ -961,10 +952,6 @@ export class GitHubClient extends Context.Service<
         (refs: ReadonlyArray<PullRequestRef>) => aliasedBatches(QueuedPullRequests, refs),
       )
 
-      const openBranchPullRequests = Effect.fn("GitHubClient.openBranchPullRequests")(
-        (branches: ReadonlyArray<Branch>) => aliasedBatches(OpenBranchPullRequests, branches),
-      )
-
       const endedBranchPullRequests = Effect.fn("GitHubClient.endedBranchPullRequests")(
         (branches: ReadonlyArray<Branch>) => aliasedBatches(EndedBranchPullRequests, branches),
       )
@@ -1392,7 +1379,6 @@ export class GitHubClient extends Context.Service<
         pullRequestObservations,
         subscribedPullRequests,
         queuedPullRequests,
-        openBranchPullRequests,
         endedBranchPullRequests,
         reviewRequests,
         viewerTeams,

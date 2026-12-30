@@ -22,6 +22,7 @@ import {
   workspaceScenario,
 } from "../apps/server/test/demoHome.ts"
 
+import { freePort } from "../apps/server/test/ports.ts"
 import { devBuild } from "./devBuild.ts"
 import { electronArgs } from "./electronLaunch.ts"
 
@@ -194,6 +195,8 @@ const pickRendererPort = async () => {
 }
 
 const RENDERER_PORT = await pickRendererPort()
+
+const DEBUGGING_PORT = await freePort()
 
 const devServerUrl = `http://127.0.0.1:${RENDERER_PORT}`
 
@@ -369,6 +372,8 @@ const launchElectron = () => {
     userData: fakeHome && join(fakeHome, "user-data"),
     preloads: fakeHome ? [demoWindowPreload] : [],
   })
+
+  args.unshift(`--remote-debugging-port=${DEBUGGING_PORT}`)
 
   if (fake) console.log(`[dev] Starting Electron at ${Math.round(performance.now())} ms`)
 

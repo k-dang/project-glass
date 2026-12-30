@@ -10,34 +10,34 @@ const WindowsProcesses = Schema.fromJsonString(Schema.Array(CheckoutProcess))
 const LIST_WINDOWS_PROCESSES = String.raw`
 ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | Where-Object {
   $_.Name -in 'node.exe', 'electron.exe' -and $_.CommandLine -and
-  $_.CommandLine.ToLower().Replace('/', '\').Contains($env:GLASS_CHECKOUT)
+  $_.CommandLine.ToLower().Replace('/', '\').Contains($env:PROCESS_TEXT)
 } | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; command = $_.CommandLine } })
 `
 
-const listWindows = (root: string) =>
+const listWindows = (text: string) =>
   Schema.decodeUnknownSync(WindowsProcesses)(
     spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", LIST_WINDOWS_PROCESSES], {
       encoding: "utf8",
-      env: { ...process.env, GLASS_CHECKOUT: root.toLowerCase().replaceAll("/", "\\") },
+      env: { ...process.env, PROCESS_TEXT: text.toLowerCase().replaceAll("/", "\\") },
     }).stdout,
   )
 
-const parsePs = (output: string, root: string): ReadonlyArray<CheckoutProcess> =>
+const parsePs = (output: string, text: string): ReadonlyArray<CheckoutProcess> =>
   output.split("\n").flatMap((line) => {
     const match = /^\s*(\d+)\s+(.*)$/.exec(line)
     const command = match?.[2] ?? ""
 
-    return command.includes(root) &&
-      /(^|\/)(node|electron)(\s|$)/i.test(command.split(" ")[0] ?? "")
+    return command.includes(text) &&
+      /(^|\/)(node|electron)(\s|$)/i.test(command.split(" -", 1)[0] ?? "")
       ? [{ pid: Number(match?.[1]), command }]
       : []
   })
 
-const listUnix = (root: string) =>
-  parsePs(spawnSync("ps", ["-ww", "-eo", "pid=,args="], { encoding: "utf8" }).stdout, root)
+const listUnix = (text: string) =>
+  parsePs(spawnSync("ps", ["-ww", "-eo", "pid=,args="], { encoding: "utf8" }).stdout, text)
 
-export const checkoutProcesses = (root: string) =>
-  (process.platform === "win32" ? listWindows(root) : listUnix(root)).filter(
+export const processesMentioning = (text: string) =>
+  (process.platform === "win32" ? listWindows(text) : listUnix(text)).filter(
     (listed) => listed.pid !== process.pid,
   )
 

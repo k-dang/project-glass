@@ -84,11 +84,11 @@ const presented = {
 
 const asked = IssueNeedsYou.make(presented)
 
-const issue = (standing: IssueStanding) =>
+const issue = (standing: IssueStanding, number = 5, title = "Retry failed webhooks") =>
   new Issue({
     leadId: lead.id,
-    number: 5,
-    title: "Retry failed webhooks",
+    number,
+    title,
     description: "Failed webhooks are lost today.",
     standing,
     pullRequests: [],
@@ -255,6 +255,37 @@ it("marks what a revision changed and asks those questions again", async () => {
   expect(view.getByText(/^Revised/)).toBeTruthy()
   expect(view.getByRole("radio", { name: /Retry inline/, checked: true })).toBeTruthy()
   expect(view.getAllByRole("radio", { checked: true })).toHaveLength(1)
+})
+
+it("comes back to the Decision you had picked once its view closes", async () => {
+  const pick = asksUser(
+    lead,
+    "Which chart?",
+    ["Lines", "Bars"],
+    [{ mermaid: "graph LR; a-->b", caption: "Both charts" }],
+  )
+
+  const other = issue(pick, 6, "Name the chart")
+
+  const { user } = mount(
+    { seed: Effect.all([seedThreads([lead]), seedIssues([other, issue(pick)])]) },
+    `/threads/${lead.id}`,
+  )
+
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  const inDock = (name: string) => dock.queryByRole("button", { name })
+
+  if (inDock("Issue 5 · Retry failed webhooks") === null)
+    await user.click(dock.getByRole("button", { name: "Next request" }))
+
+  await user.click(dock.getByRole("button", { name: "Open" }))
+  const dialog = within(await screen.findByRole("dialog"))
+  const beside = within(await dialog.findByRole("region", { name: "Lead requests" }))
+  expect(beside.getByText("Issue 6 · Name the chart")).toBeTruthy()
+
+  await user.click(dialog.getByRole("button", { name: "Close" }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(inDock("Issue 5 · Retry failed webhooks")).toBeTruthy()
 })
 
 it("lets a pick be taken back, leaving only the user's own words", async () => {

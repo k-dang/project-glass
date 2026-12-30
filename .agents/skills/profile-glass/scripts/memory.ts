@@ -1,7 +1,7 @@
 import { Option, Predicate, Schema } from "effect"
 import { spawnSync } from "node:child_process"
-import type { Cdp } from "./cdp.ts"
-import { table } from "./table.ts"
+import type { Cdp } from "../../verify-glass/scripts/cdp.ts"
+import { MiB, mib, table } from "./table.ts"
 
 const HeapUsage = Schema.Struct({
   usedSize: Schema.Number,
@@ -49,8 +49,6 @@ const ALWAYS_GROWING_COUNTERS = new Set([
 type ProcessRole = "main" | "renderer" | "gpu" | "backend" | "utility" | "child" | "other"
 
 const KiB = 1024
-
-const MiB = 1024 * KiB
 
 interface ProcessMemory {
   readonly rssBytes: number | null
@@ -368,8 +366,6 @@ export const startSampler = async (page: Cdp, rootPid: number | undefined): Prom
     },
   }
 }
-
-const mib = (bytes: number | null) => (bytes === null ? "-" : `${(bytes / MiB).toFixed(1)} MiB`)
 
 export const formatSummary = (
   samples: ReadonlyArray<MemorySample>,

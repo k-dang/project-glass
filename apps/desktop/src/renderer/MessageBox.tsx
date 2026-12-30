@@ -345,7 +345,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
         setComposed((current) => ({ ...current, images: [...current.images, ...images] }))
     })
 
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.isComposing) return false
 
     if (event.key === "Enter" && event.shiftKey) {
@@ -384,7 +384,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
     } else return false
 
     return true
-  }
+  })
 
   const takeImages = (data: DataTransfer | null) => {
     const files = imageFiles(data)
@@ -395,16 +395,16 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
     return true
   }
 
-  const onPaste = (view: EditorView, { clipboardData }: ClipboardEvent) => {
+  const onPaste = useEffectEvent((view: EditorView, { clipboardData }: ClipboardEvent) => {
     const { from, to } = view.state.selection
 
     return (
       takeImages(clipboardData) ||
       (!holdsChips(clipboardData) && takeText(view, clipboardData, from, to))
     )
-  }
+  })
 
-  const onDrop = (view: EditorView, event: DragEvent, moved: boolean) => {
+  const onDrop = useEffectEvent((view: EditorView, event: DragEvent, moved: boolean) => {
     const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos
 
     const taken =
@@ -420,12 +420,6 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
     }
 
     return taken
-  }
-
-  const handlers = useRef({ onKeyDown, onPaste, onDrop })
-
-  useLayoutEffect(() => {
-    handlers.current = { onKeyDown, onPaste, onDrop }
   })
 
   const { label, placeholder } = props
@@ -444,9 +438,9 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
         handleDOMEvents: {
           keydown: (_view, event) => event.key === "Escape" && picker.isOpen(),
         },
-        handleKeyDown: (_view, event) => handlers.current.onKeyDown(event),
-        handlePaste: (view, event) => handlers.current.onPaste(view, event),
-        handleDrop: (view, event, _slice, moved) => handlers.current.onDrop(view, event, moved),
+        handleKeyDown: (_view, event) => onKeyDown(event),
+        handlePaste: (view, event) => onPaste(view, event),
+        handleDrop: (view, event, _slice, moved) => onDrop(view, event, moved),
         transformPasted: (slice) => Slice.maxOpen(slice.content),
         clipboardTextSerializer: (slice) => copiedText(toMessage(slice.content)),
       },

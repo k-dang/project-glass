@@ -21,3 +21,8 @@ export const percent = (fraction: number) => `${(fraction * 100).toFixed(0)}%`
 
 export const shown = (value: number) =>
   Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(1)
+
+export const MiB = 1024 * 1024
+
+export const mib = (bytes: number | null) =>
+  bytes === null ? "-" : `${(bytes / MiB).toFixed(1)} MiB`

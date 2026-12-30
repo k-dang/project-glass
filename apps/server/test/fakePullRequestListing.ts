@@ -41,7 +41,7 @@ export const ListingRequest = Schema.Union([
     variables: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Number])),
   }),
   Schema.Struct({
-    operationName: Schema.Literals(["OpenBranchPullRequests", "EndedBranchPullRequests"]),
+    operationName: Schema.Literal("EndedBranchPullRequests"),
     variables: Schema.Record(Schema.String, Schema.String),
   }),
 ])
@@ -301,8 +301,7 @@ const queuedPullRequests = (
   return errors.length === 0 ? { data } : { data, errors }
 }
 
-const branchPullRequests = (
-  wanted: (pr: FakePullRequest) => boolean,
+const endedBranchPullRequests = (
   variables: Readonly<Record<string, string>>,
   pullRequests: ReadonlyArray<FakePullRequest>,
   unavailableRepositories: ReadonlySet<string>,
@@ -328,7 +327,9 @@ const branchPullRequests = (
         }
 
         const nodes = pullRequests
-          .filter((pr) => inRepo(owner, name)(pr) && pr.headBranch === branch && wanted(pr))
+          .filter(
+            (pr) => inRepo(owner, name)(pr) && pr.headBranch === branch && pr.state !== "OPEN",
+          )
           .toSorted((a, b) => b.number - a.number)
           .map((pr) => ({
             number: pr.number,
@@ -449,21 +450,8 @@ export const answerListing = (
         timingOutRepositories,
       )
 
-    case "OpenBranchPullRequests":
-      return branchPullRequests(
-        (pr) => pr.state === "OPEN",
-        request.variables,
-        pullRequests,
-        unavailableRepositories,
-      )
-
     case "EndedBranchPullRequests":
-      return branchPullRequests(
-        (pr) => pr.state !== "OPEN",
-        request.variables,
-        pullRequests,
-        unavailableRepositories,
-      )
+      return endedBranchPullRequests(request.variables, pullRequests, unavailableRepositories)
 
     default:
       return absurd<never>(request)

@@ -54,14 +54,14 @@ jobs:
         run: |
           harness="$BASE"
           git diff --quiet "$(git -C "$BASE" rev-parse HEAD)" "$HEAD_SHA" -- \
-            .github/workflows/bench.yml .agents/skills/verify-glass/scripts \
+            .github/workflows/bench.yml .agents/skills/{profile,verify}-glass/scripts \
             scripts/{devBuild,electronLaunch,pinBuild}.ts scripts/electronPreload.cjs \
             apps/desktop/e2e/background.cjs \
             apps/server/test/{demoControls,demoHome,demoWorkspace,glassHome}.ts \
             apps/server/test/demoWindow.cjs || harness="$GITHUB_WORKSPACE"
           # -ac: the demo starts Electron without XAUTHORITY, so the display can't ask for it.
           xvfb-run -a -s "-screen 0 1280x1024x24 -nolisten tcp -ac" \
-            node "$harness/.agents/skills/verify-glass/scripts/glass-verify.ts" bench \
+            node "$harness/.agents/skills/profile-glass/scripts/glass-profile.ts" bench \
             --base "$BASE" --head "$GITHUB_WORKSPACE" --base-sha "$BASE_SHA" \
             --runner ubuntu-latest --out "$OUT"
       - name: Report

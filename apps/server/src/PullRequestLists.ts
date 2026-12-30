@@ -155,6 +155,7 @@ export class PullRequestLists extends Context.Service<
     readonly list: () => Effect.Effect<PullRequestListings, SettingsError | ConnectionError>
     readonly watch: () => Stream.Stream<LatestPullRequestListings>
     readonly refreshSoon: Effect.Effect<void>
+    readonly refreshRepository: (repository: FollowedRepository) => Effect.Effect<void>
   }
 >()("@glass/server/PullRequestLists") {
   static readonly layer = Layer.effect(
@@ -218,12 +219,16 @@ export class PullRequestLists extends Context.Service<
         Predicate.isTagged(latest, "Listed") ? latest.listings : noListings,
       )
 
-      const list = Effect.fn("PullRequestLists.list")(() =>
+      const list = Effect.fn("PullRequestLists.list")((only?: FollowedRepository) =>
         listsLock.step(listsKey, {
           check: Effect.gen(function* () {
             const startedAt = yield* Clock.currentTimeMillis
 
-            yield* SubscriptionRef.update(pace, (current) => ({ ...current, syncedAt: startedAt }))
+            if (only === undefined)
+              yield* SubscriptionRef.update(pace, (current) => ({
+                ...current,
+                syncedAt: startedAt,
+              }))
 
             const tracked = yield* trackedRepositories.list
 
@@ -232,11 +237,15 @@ export class PullRequestLists extends Context.Service<
             const { login } = yield* github.viewer
             const touched = yield* touchedBy(login)
 
-            const { failures } = yield* pullRequests.sync(login, tracked, (synced) =>
-              shownIn(classify(synced, tracked, viewerOf(synced, login, touched.touched))),
+            const { failures, read } = yield* pullRequests.sync(
+              login,
+              tracked,
+              (synced) =>
+                shownIn(classify(synced, tracked, viewerOf(synced, login, touched.touched))),
+              only,
             )
 
-            return { kind: "synced" as const, failures }
+            return { kind: "synced" as const, failures, read }
           }).pipe(
             Effect.tapError((problem) =>
               SubscriptionRef.update(lastSync, ({ failures }) => ({ failures, problem })).pipe(
@@ -254,21 +263,28 @@ export class PullRequestLists extends Context.Service<
             ),
           apply: (prepared) =>
             holdingLists(
-              SubscriptionRef.set(
-                lastSync,
-                prepared.kind === "empty"
-                  ? { failures: new Map(), problem: null }
-                  : { failures: prepared.failures, problem: null },
-              ).pipe(Effect.andThen(listed)),
+              SubscriptionRef.update(lastSync, (before) => ({
+                failures:
+                  prepared.kind === "empty"
+                    ? new Map()
+                    : new Map([
+                        ...[...before.failures].filter(([key]) => !prepared.read.has(key)),
+                        ...prepared.failures,
+                      ]),
+                problem: null,
+              })).pipe(Effect.andThen(listed)),
             ),
         }),
       )
 
-      const refresh = list().pipe(
-        Effect.provideService(BackgroundGitHubRequest, true),
-        withUnit("PullRequestLists.refresh"),
-        Effect.catch((error) => warn("Couldn't refresh the PR lists", error)),
-      )
+      const refresh = (only?: FollowedRepository) =>
+        list(only).pipe(
+          Effect.provideService(BackgroundGitHubRequest, true),
+          withUnit(
+            only === undefined ? "PullRequestLists.refresh" : "PullRequestLists.refreshRepository",
+          ),
+          Effect.catch((error) => warn("Couldn't refresh the PR lists", error)),
+        )
 
       const dueAt = ({ watchers, syncedAt }: Pace) =>
         watchers > 0
@@ -296,7 +312,7 @@ export class PullRequestLists extends Context.Service<
             }),
           ),
         ),
-        Stream.runForEach(() => refresh),
+        Stream.runForEach(() => refresh()),
         Effect.forkScoped,
       )
 
@@ -309,6 +325,7 @@ export class PullRequestLists extends Context.Service<
       return PullRequestLists.of({
         list,
         refreshSoon,
+        refreshRepository: (repository) => Effect.asVoid(refresh(repository)),
         watch: () =>
           Stream.zipLatestAll(
             pullRequests.changes,
