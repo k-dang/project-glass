@@ -48,7 +48,12 @@ export const threadLink = (words: string, name: string) =>
 
 const decodeMade = Schema.decodeUnknownOption(
   Schema.fromJsonString(
-    Schema.Struct({ thread: Schema.Struct({ id: Schema.String, name: Schema.String }) }),
+    Schema.Struct({
+      thread: Schema.Union([
+        Schema.Struct({ id: Schema.String, name: Schema.String }),
+        Schema.Struct({ id: Schema.String, unstarted: Schema.Struct({ name: Schema.String }) }),
+      ]),
+    }),
   ),
 )
 
@@ -62,7 +67,10 @@ export const withThreadIds = (
     messages
       .filter(({ role }) => role === "tool")
       .flatMap((result) => Option.toArray(decodeMade(textOf(result))))
-      .map(({ thread }) => [thread.name, thread.id] as const),
+      .map(
+        ({ thread }) =>
+          ["unstarted" in thread ? thread.unstarted.name : thread.name, thread.id] as const,
+      ),
   )
 
   const fill = (text: string) =>
