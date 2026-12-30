@@ -75,7 +75,7 @@ function StartedByLead(props: { lead: LeadThread; issue: number | null }) {
 }
 
 export const leadRow =
-  "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+  "flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
 
 function ThreadLine(props: { thread: Thread; look: Look }) {
   const pullRequests = useThreadPullRequests(props.thread.id)

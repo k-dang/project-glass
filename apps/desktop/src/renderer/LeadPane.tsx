@@ -484,7 +484,7 @@ function SettleRow(props: { lead: LeadThread }) {
   return (
     <Button
       variant="bare"
-      className={cn(leadRow, "mt-auto cursor-pointer text-muted-foreground hover:text-foreground")}
+      className={cn(leadRow, "mt-auto text-muted-foreground hover:text-foreground")}
       onClick={() => void (settled ? bringBackThread : settle)(registry, lead)}
     >
       <Icon aria-hidden className="size-3.5 shrink-0" />
