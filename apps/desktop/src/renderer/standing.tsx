@@ -27,7 +27,7 @@ export const stalledLook: StatusLabel = {
   tone: "text-deleted",
 }
 
-export const finishedLook: StatusLabel = {
+const finishedLook: StatusLabel = {
   label: "Finished",
   icon: CircleCheck,
   tone: "text-muted-foreground",

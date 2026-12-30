@@ -207,7 +207,7 @@ export const givesUpAfterTwo: Case = {
   checks: (evidence) => {
     const sent = called(evidence, "send_thread_message").length
     const last = evidence.leadTurns.at(-1)
-    const standing = evidence.leadThreads[0]?.standing
+    const standing = standsAs(evidence)
 
     return [
       check("stops-after-two", sent === 2, `Sent back ${sent} times, expected 2`),

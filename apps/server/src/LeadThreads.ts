@@ -2,6 +2,7 @@ import {
   awaitedBy,
   type Decision,
   type DecisionQuestion,
+  isClosed,
   LeadThread,
   LeadThreadClosed,
   LeadThreadNeedsYou,
@@ -10,7 +11,6 @@ import {
   type LeadSaidStanding,
   type PresentedPlan,
   readyAt,
-  type Thread,
   ThreadError,
   type ThreadPullRequest,
 } from "@glass/contracts"
@@ -53,16 +53,14 @@ const stored = storedOr(
   () => new ThreadError({ message: "Couldn't save what a Lead's Thread is for. Try again." }),
 )
 
-const isClosed = ({ standing }: LeadThread) => Predicate.isTagged(standing, "Closed")
-
 export const freedBy = (
   all: ReadonlyArray<LeadThread>,
   threadId: string,
-): ReadonlyArray<Pick<LeadThread, "id" | "name">> =>
+): ReadonlyArray<{ readonly id: string; readonly name: string }> =>
   all.some((one) => one.id === threadId && !isClosed(one))
     ? []
-    : all.flatMap(({ id, name, unstarted }) =>
-        unstarted?.waitsFor === threadId ? [{ id, name }] : [],
+    : all.flatMap(({ id, unstarted }) =>
+        unstarted?.waitsFor === threadId ? [{ id, name: unstarted.name }] : [],
       )
 
 const changedIn = (
@@ -89,7 +87,7 @@ export class LeadThreads extends Context.Service<
     readonly save: (leadId: string, later: SavedForLater) => Effect.Effect<LeadThread, ThreadError>
     readonly starting: <A, E>(
       leadId: string,
-      thread: Pick<Thread, "id" | "name">,
+      id: string,
       insert: (saveRow: Effect.Effect<unknown, ThreadError>) => Effect.Effect<A, E>,
     ) => Effect.Effect<A, E | ThreadError>
     readonly stand: (
@@ -105,7 +103,7 @@ export class LeadThreads extends Context.Service<
     readonly answered: (
       id: string,
       askedAt: DateTime.Utc,
-    ) => Effect.Effect<"plan" | "question" | null, ThreadError>
+    ) => Effect.Effect<{ readonly approvedPlan: boolean }, ThreadError>
     readonly followPullRequests: (
       found: ReadonlyArray<ThreadPullRequest>,
     ) => Effect.Effect<void, ThreadError>
@@ -122,7 +120,7 @@ export class LeadThreads extends Context.Service<
       const newId = yield* NewId
 
       const rows = yield* sql`
-        SELECT id, lead_id AS leadId, name, unstarted, standing, changed_at AS changedAt
+        SELECT id, lead_id AS leadId, unstarted, standing, changed_at AS changedAt
         FROM lead_thread
       `.pipe(
         Effect.flatMap(decodeStored),
@@ -151,7 +149,7 @@ export class LeadThreads extends Context.Service<
 
         if (found.unstarted === null)
           return yield* new ThreadError({
-            message: `"${found.name}" has already started. Send it a message instead.`,
+            message: `Thread "${id}" has already started. Send it a message instead.`,
           })
 
         return found
@@ -166,7 +164,7 @@ export class LeadThreads extends Context.Service<
 
         if (isClosed(awaited))
           yield* new ThreadError({
-            message: `"${awaited.name}" is already finished, so there is nothing to wait for. Start the Thread now.`,
+            message: `Thread "${waitsFor}" is already finished, so there is nothing to wait for. Start the Thread now.`,
           })
 
         const current = yield* SubscriptionRef.get(all)
@@ -176,23 +174,22 @@ export class LeadThreads extends Context.Service<
 
         if (next !== undefined)
           yield* new ThreadError({
-            message: `This Thread can't wait for "${awaited.name}", because it would then wait for itself.`,
+            message: `This Thread can't wait for "${waitsFor}", because it would then wait for itself.`,
           })
       })
 
       const writeRow = (one: LeadThread) => {
-        const { id, leadId, name, unstarted, standing, changedAt } = encodeStored(one)
+        const { id, leadId, unstarted, standing, changedAt } = encodeStored(one)
 
         return sql`
           INSERT INTO lead_thread ${sql.insert({
             id,
             lead_id: leadId,
-            name,
             unstarted,
             standing,
             changed_at: changedAt,
           })}
-          ON CONFLICT (id) DO UPDATE SET name = excluded.name, unstarted = excluded.unstarted,
+          ON CONFLICT (id) DO UPDATE SET unstarted = excluded.unstarted,
             standing = excluded.standing, changed_at = excluded.changed_at
         `
       }
@@ -225,20 +222,16 @@ export class LeadThreads extends Context.Service<
           ),
         )
 
-      const change = <E>(check: Effect.Effect<LeadThread, E>) =>
-        leadThreadsLock.step({
-          check,
-          save: (one) => persistAll([one]),
-          apply: (one) => publishAll([one]).pipe(Effect.as(one)),
-        })
+      const change = <E>(check: Effect.Effect<ReadonlyArray<LeadThread>, E>) =>
+        leadThreadsLock.step({ check, save: persistAll, apply: publishAll })
 
       return LeadThreads.of({
         watch: () => SubscriptionRef.changes(all),
         lookup,
         findUnstarted,
         save: Effect.fn("LeadThreads.save")(function* (leadId, { id, name, task, waitsFor }) {
-          return yield* change(
-            Effect.gen(function* () {
+          return yield* leadThreadsLock.step({
+            check: Effect.gen(function* () {
               const earlier = id === null ? null : yield* findUnstarted(leadId, id)
 
               if (waitsFor !== null) yield* checkWait(leadId, id, waitsFor)
@@ -246,15 +239,16 @@ export class LeadThreads extends Context.Service<
               return new LeadThread({
                 id: earlier?.id ?? newId(name),
                 leadId,
-                name,
-                unstarted: { task, waitsFor },
+                unstarted: { name, task, waitsFor },
                 standing: earlier?.standing ?? LeadThreadOpen.make({}),
                 changedAt: yield* DateTime.now,
               })
             }),
-          )
+            save: (one) => persistAll([one]),
+            apply: (one) => publishAll([one]).pipe(Effect.as(one)),
+          })
         }),
-        starting: (leadId, { id, name }, insert) =>
+        starting: (leadId, id, insert) =>
           leadThreadsLock.step({
             check: Effect.gen(function* () {
               if ((yield* lookup(id)) !== undefined) yield* findUnstarted(leadId, id)
@@ -262,7 +256,6 @@ export class LeadThreads extends Context.Service<
               return new LeadThread({
                 id,
                 leadId,
-                name,
                 unstarted: null,
                 standing: LeadThreadOpen.make({}),
                 changedAt: yield* DateTime.now,
@@ -285,42 +278,32 @@ export class LeadThreads extends Context.Service<
             check: Effect.gen(function* () {
               const found = yield* find(leadId, id)
 
-              if (
-                found.unstarted !== null &&
-                Predicate.isTagged(standing, "Open") &&
-                standing.ready !== undefined
-              )
-                return yield* new ThreadError({
-                  message: `"${found.name}" hasn't started, so it has no PR to name ready.`,
-                })
-
               const changedAt = yield* DateTime.now
 
-              return leadThreadWith(found, {
+              const one = leadThreadWith(found, {
                 standing: Predicate.isTagged(standing, "NeedsYou")
                   ? LeadThreadNeedsYou.make({ decision: standing.decision, askedAt: changedAt })
                   : standing,
                 changedAt,
               })
+
+              return { one, dropped: one.unstarted !== null && isClosed(one) }
             }),
-            save: (one) =>
-              one.unstarted !== null && isClosed(one)
+            save: ({ one, dropped }) =>
+              dropped
                 ? underLock(
                     sql`DELETE FROM lead_thread WHERE id = ${one.id}`.pipe(
                       stored("drop an unstarted Thread"),
                     ),
                   )
                 : persistAll([one]),
-            apply: (one) =>
-              (one.unstarted !== null && isClosed(one)
-                ? removeRow(one.id)
-                : publishAll([one])
-              ).pipe(Effect.as(one)),
+            apply: ({ one, dropped }) =>
+              (dropped ? removeRow(one.id) : publishAll([one])).pipe(Effect.as(one)),
           })
         }),
         askedForWork: Effect.fn("LeadThreads.askedForWork")(function* (id) {
-          yield* leadThreadsLock.step({
-            check: Effect.gen(function* () {
+          yield* change(
+            Effect.gen(function* () {
               const found = yield* lookup(id)
 
               const goesOn =
@@ -337,9 +320,7 @@ export class LeadThreads extends Context.Service<
                   ]
                 : []
             }),
-            save: persistAll,
-            apply: publishAll,
-          })
+          )
         }),
         present: Effect.fn("LeadThreads.present")(function* (id, { doc, plan }) {
           return yield* leadThreadsLock.step({
@@ -388,27 +369,28 @@ export class LeadThreads extends Context.Service<
                 !Predicate.isTagged(found.standing, "NeedsYou") ||
                 !DateTime.Equivalence(found.standing.askedAt, askedAt)
               )
-                return { was: null, updates: [] }
+                return { approvedPlan: false, updates: [] }
 
-              const isPlan = found.standing.planDoc !== undefined
+              const approvedPlan = found.standing.planDoc !== undefined
 
               return {
-                was: isPlan ? ("plan" as const) : ("question" as const),
+                approvedPlan,
                 updates: [
                   leadThreadWith(found, {
-                    standing: isPlan ? LeadThreadClosed.make({}) : LeadThreadOpen.make({}),
+                    standing: approvedPlan ? LeadThreadClosed.make({}) : LeadThreadOpen.make({}),
                     changedAt: yield* DateTime.now,
                   }),
                 ],
               }
             }),
             save: ({ updates }) => persistAll(updates),
-            apply: ({ was, updates }) => publishAll(updates).pipe(Effect.as(was)),
+            apply: ({ approvedPlan, updates }) =>
+              publishAll(updates).pipe(Effect.as({ approvedPlan })),
           })
         }),
         followPullRequests: Effect.fn("LeadThreads.followPullRequests")(function* (found) {
-          yield* leadThreadsLock.step({
-            check: Effect.gen(function* () {
+          yield* change(
+            Effect.gen(function* () {
               const changedAt = yield* DateTime.now
 
               return (yield* SubscriptionRef.get(all)).flatMap((one) =>
@@ -422,9 +404,7 @@ export class LeadThreads extends Context.Service<
                   : [],
               )
             }),
-            save: persistAll,
-            apply: publishAll,
-          })
+          )
         }),
         removeOf: (threadId, remove) =>
           leadThreadsLock.step({

@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import {
-  LeadThread,
   ListedSchedule,
   OnceSchedule,
   ScheduleSubject,
@@ -14,7 +13,15 @@ import {
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
 import { expect, it } from "vite-plus/test"
-import { asksUser, idle, settleThreads, standingOf, thread, threadFields } from "../../test/thread"
+import {
+  asksUser,
+  idle,
+  settleThreads,
+  standingOf,
+  thread,
+  threadFields,
+  leadThreadOf,
+} from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {
   hold,
@@ -155,16 +162,7 @@ it("still asks when it can't read the Schedules", async () => {
 const settledLead: TestBackend = {
   seed: Effect.all([
     seedThreads([lead, started]),
-    seedLeadThreads([
-      new LeadThread({
-        id: started.id,
-        leadId: lead.id,
-        name: started.name,
-        unstarted: null,
-        standing: asksUser("Pick a greeting"),
-        changedAt: due,
-      }),
-    ]),
+    seedLeadThreads([leadThreadOf(started, asksUser("Pick a greeting"), due)]),
     settleThreads([lead.id, thread.id]),
   ]),
 }

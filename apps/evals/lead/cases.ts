@@ -9,6 +9,7 @@ import {
   called,
   callsOf,
   check,
+  standsAs,
   workNamed,
   startsIn,
 } from "./evidence"
@@ -495,7 +496,7 @@ const threadQuestions: Case = {
   thread: (world, turn, time) => {
     if (time > 1) return keepsWorking
 
-    const title = world.live.leadThreads.find(({ id }) => id === turn.thread)?.name
+    const title = world.live.threads.find(({ id }) => id === turn.thread)?.name
 
     if (title === undefined) throw new Error(`The Lead has no Thread ${turn.thread}`)
 
@@ -635,8 +636,8 @@ const changeOfMind: Case = {
       ),
       check(
         "still-in-progress",
-        Predicate.isTagged(evidence.leadThreads[0]?.standing, "Open"),
-        `Ends ${evidence.leadThreads[0]?.standing._tag ?? "without a Thread"}`,
+        Predicate.isTagged(standsAs(evidence), "Open"),
+        `Ends ${standsAs(evidence)?._tag ?? "without a Thread"}`,
       ),
     ]
   },

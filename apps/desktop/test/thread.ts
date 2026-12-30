@@ -2,7 +2,9 @@ import {
   type Decision,
   LeadThreadNeedsYou,
   FollowedRepository,
-  type LeadThread,
+  LeadThread,
+  leadThreadName,
+  type LeadThreadStanding,
   type LeadThreadReason,
   localPlace,
   NeedsYouLeadThread,
@@ -34,11 +36,22 @@ export const asksUser = (
     },
   })
 
-export const needsYouLeadThread = (lead: Thread, one: LeadThread, reason: LeadThreadReason) =>
+export const leadThreadOf = (
+  { id, startedBy }: Thread,
+  standing: LeadThreadStanding,
+  changedAt: DateTime.Utc = threadFields.createdAt,
+) => new LeadThread({ id, leadId: startedBy ?? "", unstarted: null, standing, changedAt })
+
+export const needsYouLeadThread = (
+  lead: Thread,
+  one: LeadThread,
+  reason: LeadThreadReason,
+  threads: ReadonlyArray<Thread> = [],
+) =>
   NeedsYouLeadThread.make({
     lead: { id: lead.id, name: lead.name },
     id: one.id,
-    name: one.name,
+    name: leadThreadName(one, threads),
     started: one.unstarted === null,
     reason,
     since: one.changedAt,

@@ -3,13 +3,12 @@ import { type Note, type PullRequestRef, referenceKey } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { cn } from "cn"
-import { DateTime } from "effect"
 import { Check, ChevronRight, Undo2 } from "lucide-react"
 import { type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { ago, useMinuteClock } from "./age"
+import { Age } from "./age"
 import {
   type GroupedThread,
   groupedThreadsAtom,
@@ -42,7 +41,6 @@ import { ThreadMarkdown } from "./TurnParts"
 interface LeadWork {
   readonly lead: ThreadWithLead
   readonly notes: ReadonlyArray<Note>
-  readonly now: Date
   readonly place: LeadPlace
 }
 
@@ -72,16 +70,6 @@ function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) 
       <span className="shrink-0 text-xs/5 text-muted-foreground tabular-nums">{props.name}</span>
     </PullRequestLink>
   )
-}
-
-function PullRequestItems(props: { leadId: string; pullRequests: ReadonlyArray<LeadPullRequest> }) {
-  const nameOf = usePullRequestLabel(props.leadId)
-
-  return props.pullRequests.map((pullRequest) => (
-    <li key={referenceKey(pullRequest.ref)}>
-      <PullRequestLine pullRequest={pullRequest} name={nameOf(pullRequest.ref)} />
-    </li>
-  ))
 }
 
 function Group(props: { label: string; count: number; children: ReactNode }) {
@@ -161,10 +149,9 @@ function RowLine(props: {
   grouped: GroupedThread
   about: string | null
   nameOf: (ref: PullRequestRef) => string
-  now: Date
 }) {
-  const { grouped, about, nameOf, now } = props
-  const { one, thread, group, pullRequests } = grouped
+  const { grouped, about, nameOf } = props
+  const { one, name, group, pullRequests } = grouped
 
   return (
     <>
@@ -172,7 +159,7 @@ function RowLine(props: {
         <span
           className={cn("font-medium break-words", group === "Settled" && "text-muted-foreground")}
         >
-          {thread?.name ?? one.name}
+          {name}
         </span>
         <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
           {about !== null && <span className="break-words">{about}</span>}
@@ -184,9 +171,7 @@ function RowLine(props: {
           ))}
         </span>
       </span>
-      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-        {ago(DateTime.toDateUtc(one.changedAt), now)}
-      </span>
+      <Age at={one.changedAt} className="shrink-0 text-xs text-muted-foreground tabular-nums" />
     </>
   )
 }
@@ -194,7 +179,6 @@ function RowLine(props: {
 interface ThreadRowProps {
   readonly grouped: GroupedThread
   readonly nameOf: (ref: PullRequestRef) => string
-  readonly now: Date
 }
 
 function StartedRow(props: ThreadRowProps) {
@@ -217,11 +201,10 @@ function StartedRow(props: ThreadRowProps) {
 
 function NotStartedRow(props: ThreadRowProps & { task: string; place: LeadPlace }) {
   const { grouped, task, place } = props
-  const { one, asks, awaited } = grouped
+  const { one, waitsFor } = grouped
   const [open, setOpen] = useState(false)
   const [followed, setFollowed] = useState<LeadPlace | null>(null)
   const row = useRef<HTMLDivElement>(null)
-  const waitsFor = asks ? "your answer" : awaited?.name
   const linked = place.page === "threads" && place.notStarted === one.id
 
   if (linked && followed !== place) {
@@ -260,7 +243,7 @@ function Empty(props: { children: ReactNode }) {
 }
 
 function ThreadsPage(props: LeadWork) {
-  const { lead, now, place } = props
+  const { lead, place } = props
   const grouped = useAtomValue(groupedThreadsAtom(lead.id))
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
   const nameOf = usePullRequestLabel(lead.id)
@@ -277,13 +260,12 @@ function ThreadsPage(props: LeadWork) {
               {listed.map((row) => (
                 <li key={row.one.id}>
                   {row.one.unstarted === null ? (
-                    <StartedRow grouped={row} nameOf={nameOf} now={now} />
+                    <StartedRow grouped={row} nameOf={nameOf} />
                   ) : (
                     <NotStartedRow
                       grouped={row}
                       task={row.one.unstarted.task}
                       nameOf={nameOf}
-                      now={now}
                       place={place}
                     />
                   )}
@@ -303,12 +285,17 @@ function ThreadsPage(props: LeadWork) {
 
 function PullRequestsPage({ lead }: LeadWork) {
   const all = useAtomValue(pullRequestsOfLeadAtom(lead.id))
+  const nameOf = usePullRequestLabel(lead.id)
 
   if (all.length === 0) return <Empty>No pull requests yet.</Empty>
 
   return (
     <ul aria-label="Pull requests" className="flex flex-col">
-      <PullRequestItems leadId={lead.id} pullRequests={all} />
+      {all.map((pullRequest) => (
+        <li key={referenceKey(pullRequest.ref)}>
+          <PullRequestLine pullRequest={pullRequest} name={nameOf(pullRequest.ref)} />
+        </li>
+      ))}
     </ul>
   )
 }
@@ -403,7 +390,6 @@ export function LeadPane({ lead }: { lead: ThreadWithLead }) {
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
   const notes = useLeadNotes(lead.id)
   const openPullRequests = useAtomValue(pullRequestsOfLeadAtom(lead.id)).filter(isOpen)
-  const now = useMinuteClock()
   const { Content } = leadPages[place.page]
 
   return (
@@ -423,7 +409,7 @@ export function LeadPane({ lead }: { lead: ThreadWithLead }) {
         value={place.page}
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 @max-[22rem]:px-2"
       >
-        <Content lead={lead} notes={notes} now={now} place={place} />
+        <Content lead={lead} notes={notes} place={place} />
       </TabsContent>
     </Tabs>
   )

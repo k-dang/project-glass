@@ -296,6 +296,39 @@ it.live("starts no Thread for a Lead that is settled while the Thread is being m
   }),
 )
 
+it.live("keeps other Leads' Threads changing while a new Thread waits for its busy Lead", () =>
+  Effect.gen(function* () {
+    const { f, lead, start } = yield* servicesWithALead
+    const entered = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined).pipe(Effect.asVoid))
+    yield* start()
+
+    const settling = yield* Effect.forkChild(
+      f.threads.settle(lead.id, () =>
+        Deferred.succeed(entered, undefined).pipe(
+          Effect.andThen(Deferred.await(release)),
+          Effect.as(false),
+        ),
+      ),
+    )
+
+    yield* Deferred.await(entered)
+    const starting = yield* Effect.forkChild(start(), { startImmediately: true })
+
+    yield* f.leadThreads.save("other-lead", {
+      id: null,
+      name: "Greet",
+      task: "Say hello.",
+      waitsFor: null,
+    })
+
+    yield* Deferred.succeed(release, undefined)
+    yield* Fiber.join(settling)
+    assert.isTrue(Exit.isFailure(yield* Fiber.await(starting)))
+  }),
+)
+
 it.live("lets no message from the Lead reach its Thread while they are being settled", () =>
   Effect.gen(function* () {
     const held = yield* Deferred.make<void>()

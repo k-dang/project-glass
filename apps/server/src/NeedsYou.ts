@@ -2,6 +2,7 @@ import {
   NeedsYouThread,
   NeedsYouLeadThread,
   type LeadThread,
+  leadThreadName,
   LeadThreadStalled,
   type LeadOf,
   NeedsYouGlobalChat,
@@ -75,20 +76,19 @@ const leadThreadItems = (
   leads: ReadonlyMap<string, LeadOf>,
   { threads, standings, leadThreads, stalled }: Waiting,
 ) => {
-  const names = new Map(threads.map(({ id, name }) => [id, name]))
-
   const settled = new Set(
     standings.flatMap(({ threadId, standing }) =>
       Predicate.isTagged(standing, "Settled") ? [threadId] : [],
     ),
   )
 
-  return leadThreads.flatMap(({ id, leadId, name, unstarted, standing }) => {
+  return leadThreads.flatMap((one) => {
+    const { id, leadId, unstarted, standing } = one
     const lead = leads.get(leadId)
 
     if (lead === undefined) return []
 
-    const item = { lead, id, name: names.get(id) ?? name, started: unstarted === null }
+    const item = { lead, id, name: leadThreadName(one, threads), started: unstarted === null }
 
     return Match.valueTags(standing, {
       NeedsYou: (needs) => [

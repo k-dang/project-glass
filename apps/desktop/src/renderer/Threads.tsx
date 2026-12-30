@@ -833,11 +833,7 @@ function LeadRow(
   const summaryId = useId()
   const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
 
-  const stalled = useAtomValue(
-    leadRequestsAtom(lead.id),
-    (requests) => requests.asks.length - requests.waiting,
-  )
-
+  const stalled = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.stalled)
   const waiting = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.waiting)
   const ready = useAtomValue(readyPullRequestCountAtom(lead.id))
   const needing = waiting + Number(marker === waitingLook)

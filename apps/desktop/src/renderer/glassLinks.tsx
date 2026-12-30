@@ -1,10 +1,12 @@
+import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import { Link } from "@tanstack/react-router"
+import { AsyncResult } from "effect/reactivity"
+import { Option } from "effect"
 import type { Nodes, Root } from "mdast"
-import { createContext, type ReactNode, use } from "react"
-import { Button } from "@/components/ui/button"
+import { type ReactNode, use } from "react"
+import { requestedPaneAtom } from "./sidePanelState"
 import { childrenOf } from "./ThreadFiles"
-
-export const NotStartedLinks = createContext<(threadId: string) => (() => void) | null>(() => null)
+import { leadPlaceAtom, leadThreadsAtom } from "./threadsArea"
 
 const WRITTEN = /^glass:\/\/thread\/([^/?#\s]+)$/
 
@@ -27,15 +29,29 @@ export const threadLinkedBy = (href: string | undefined): string | null =>
 
 export function ThreadLink(props: { threadId: string; className: string; children: ReactNode }) {
   const { threadId, className, children } = props
-  const openNotStarted = use(NotStartedLinks)(threadId)
+  const registry = use(RegistryContext)
 
-  return openNotStarted === null ? (
-    <Link to="/threads/$threadId" params={{ threadId }} className={className}>
+  const savedBy = useAtomValue(
+    leadThreadsAtom,
+    (all) =>
+      Option.getOrUndefined(AsyncResult.value(all))?.find(
+        ({ id, unstarted }) => id === threadId && unstarted !== null,
+      )?.leadId,
+  )
+
+  const showNotStarted = (leadId: string) => {
+    registry.set(leadPlaceAtom(leadId), { page: "threads", notStarted: threadId })
+    registry.set(requestedPaneAtom(leadId), { kind: "lead" })
+  }
+
+  return (
+    <Link
+      to="/threads/$threadId"
+      params={{ threadId: savedBy ?? threadId }}
+      className={className}
+      onClick={() => savedBy !== undefined && showNotStarted(savedBy)}
+    >
       {children}
     </Link>
-  ) : (
-    <Button variant="bare" className={className} onClick={openNotStarted}>
-      {children}
-    </Button>
   )
 }

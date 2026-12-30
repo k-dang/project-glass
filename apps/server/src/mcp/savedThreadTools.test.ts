@@ -47,7 +47,7 @@ const decodeListed = decodeCall(
               name: Schema.String,
               standing: Schema.String,
               notStarted: Schema.optionalKey(
-                Schema.Struct({ task: Schema.String, waitsFor: Schema.optionalKey(Schema.String) }),
+                Schema.Struct({ waitsFor: Schema.optionalKey(Schema.String) }),
               ),
               needsYou: Schema.optionalKey(Schema.String),
               questions: Schema.optionalKey(
@@ -256,7 +256,7 @@ describe("A Lead's Threads", () => {
         {
           name: "Greet in German",
           standing: "NeedsYou",
-          notStarted: { task: "Greet in German, as the user asked." },
+          notStarted: {},
           needsYou: "Pick a greeting",
           questions: [{ ask: "Pick a greeting", options: ["Hallo", "Guten Tag"] }],
         },

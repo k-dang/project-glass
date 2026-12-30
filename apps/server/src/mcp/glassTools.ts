@@ -1,5 +1,7 @@
 import {
   awaitedBy,
+  isClosed,
+  leadThreadName,
   decisionSummary,
   type ActivityLogError,
   type LeadThread,
@@ -145,10 +147,10 @@ const LeadThreadSummary = Schema.Struct({
   name: Schema.String,
   standing: Schema.Literals(["Open", "NeedsYou", "Closed"]),
   notStarted: Schema.optionalKey(
-    Schema.Struct({ task: Schema.String, waitsFor: Schema.optionalKey(Schema.String) }),
+    Schema.Struct({ waitsFor: Schema.optionalKey(Schema.String) }),
   ).annotate({
     description:
-      "Set while the Lead only saved this Thread for later: its task, and the id of the Thread that must finish first, left out once it has.",
+      "Set while the Lead only saved this Thread for later, with the id of the Thread that must finish first, left out once it has.",
   }),
   needsYou: Schema.optionalKey(Schema.String).annotate({
     description:
@@ -190,11 +192,17 @@ const ListedThread = Schema.Struct({
   }),
 })
 
+const waitOf = (one: LeadThread, all: ReadonlyArray<LeadThread>) => {
+  const awaited = awaitedBy(one, all)
+
+  return awaited === undefined ? {} : { waitsFor: awaited.id }
+}
+
 const summaryOf = (
   one: LeadThread,
   name: string,
   stalled: boolean,
-  awaited: LeadThread | undefined,
+  all: ReadonlyArray<LeadThread>,
   openHead: (pullRequest: PullRequestRef) => string | null | undefined,
 ): typeof LeadThreadSummary.Type => {
   const { id, unstarted, standing, changedAt } = one
@@ -203,12 +211,7 @@ const summaryOf = (
     id,
     name,
     standing: standing._tag,
-    ...(unstarted !== null && {
-      notStarted: {
-        task: unstarted.task,
-        ...(awaited !== undefined && { waitsFor: awaited.id }),
-      },
-    }),
+    ...(unstarted !== null && { notStarted: waitOf(one, all) }),
     stalled,
     changedAt,
   }
@@ -245,7 +248,9 @@ const SavedItem = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   task: Schema.String,
-  waitsFor: Schema.NullOr(Schema.String),
+  waitsFor: Schema.optionalKey(Schema.String).annotate({
+    description: "The id of the Thread that must finish first, left out once it has.",
+  }),
 })
 
 const ListStartedWork = Tool.make("list_started_work", {
@@ -757,27 +762,16 @@ export const GlassToolHandlers = GlassTools.toLayer(
             return found && Predicate.isTagged(found.state, "Open") ? found.state.head : undefined
           }
 
-          const names = new Map(listed.map(({ id, name }) => [id, name]))
-
           const threadsOf = (leadId: string) =>
             ofLeads
               .filter(
                 (one) =>
                   one.leadId === leadId &&
-                  !(
-                    Predicate.isTagged(one.standing, "Closed") &&
-                    DateTime.isLessThan(one.changedAt, closedSince)
-                  ),
+                  !(isClosed(one) && DateTime.isLessThan(one.changedAt, closedSince)),
               )
               .toSorted((a, b) => DateTime.Order(a.changedAt, b.changedAt))
               .map((one) =>
-                summaryOf(
-                  one,
-                  names.get(one.id) ?? one.name,
-                  stalled.has(one.id),
-                  awaitedBy(one, ofLeads),
-                  openHead,
-                ),
+                summaryOf(one, leadThreadName(one, listed), stalled.has(one.id), ofLeads, openHead),
               )
 
           return {
@@ -799,11 +793,19 @@ export const GlassToolHandlers = GlassTools.toLayer(
             .list(starter.value.startedBy)
             .pipe(Effect.mapError(explained))
 
-          const saved = (yield* first(leadThreads.watch())).flatMap(
-            ({ id, leadId, name, unstarted }) =>
-              leadId === starter.value.startedBy && unstarted !== null
-                ? [{ id, name, ...unstarted }]
-                : [],
+          const all = yield* first(leadThreads.watch())
+
+          const saved = all.flatMap((one) =>
+            one.leadId === starter.value.startedBy && one.unstarted !== null
+              ? [
+                  {
+                    id: one.id,
+                    name: one.unstarted.name,
+                    task: one.unstarted.task,
+                    ...waitOf(one, all),
+                  },
+                ]
+              : [],
           )
 
           return {
@@ -893,7 +895,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           const sender = senderOf(yield* McpCaller.current)
 
           const thread = yield* recordedFor(
-            threads.createFrom(sender, created, { name: name ?? null, saved: saved ?? null }),
+            threads.createFrom(sender, created, { name, saved }),
             (starter, since, { id }) => startedWork.linkThread(starter, id, since),
           )
 

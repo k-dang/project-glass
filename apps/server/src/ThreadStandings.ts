@@ -1,4 +1,5 @@
 import {
+  isClosed,
   type LeadThread,
   KeptThread,
   type Thread,
@@ -12,7 +13,6 @@ import {
 import {
   Array as Arr,
   Context,
-  type DateTime,
   Effect,
   Exit,
   Layer,
@@ -32,16 +32,7 @@ import { warn } from "./diagnosticLog"
 const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
 
 const closedAt = (one: LeadThread | undefined) =>
-  one !== undefined && Predicate.isTagged(one.standing, "Closed") ? one.changedAt : undefined
-
-const closedByLead = (all: ReadonlyArray<LeadThread>): ReadonlyMap<string, DateTime.Utc> =>
-  new Map(
-    all.flatMap((one): ReadonlyArray<[string, DateTime.Utc]> => {
-      const at = closedAt(one)
-
-      return at === undefined ? [] : [[one.id, at]]
-    }),
-  )
+  one !== undefined && isClosed(one) ? one.changedAt : undefined
 
 const pullRequestsByThread = (listed: ReadonlyArray<ThreadPullRequest>) =>
   Arr.groupBy(listed, ({ threadId }) => threadId)
@@ -90,7 +81,7 @@ export class ThreadStandings extends Context.Service<
       const standings = Stream.zipLatestAll(
         threads.watch().pipe(Stream.orDie),
         pullRequests.watch().pipe(Stream.map(pullRequestsByThread)),
-        leadThreads.watch().pipe(Stream.map(closedByLead)),
+        leadThreads.watch().pipe(Stream.map((all) => new Map(all.map((one) => [one.id, one])))),
         transcripts.running,
         transcripts.backgrounded,
         transcripts.waiting,
@@ -106,7 +97,7 @@ export class ThreadStandings extends Context.Service<
             [
               all,
               states,
-              closed,
+              ofLead,
               running,
               backgrounded,
               waiting,
@@ -134,7 +125,7 @@ export class ThreadStandings extends Context.Service<
                 lastEnd: unseen.get(id) ?? ended.get(id),
                 lastEndUnseen: unseen.has(id),
                 pullRequests: (states[id] ?? []).map(({ state }) => state),
-                closedByLead: closed.get(id),
+                closedByLead: closedAt(ofLead.get(id)),
                 keptGoing: keptGoing.get(id),
                 settledByHand: settledByHand.get(id),
               }

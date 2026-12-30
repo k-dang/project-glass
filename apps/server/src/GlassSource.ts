@@ -1,5 +1,6 @@
 import {
   type Event,
+  isClosed,
   type LeadThread,
   referenceKey,
   ThreadFailedEvent,
@@ -83,8 +84,7 @@ const endedPullRequestEvents = (
             mergedAt,
             ...(Arr.isReadonlyArrayNonEmpty(frees)
               ? { frees }
-              : one !== undefined &&
-                Predicate.isTagged(one.standing, "Closed") && { closedFor: one.leadId }),
+              : one !== undefined && isClosed(one) && { closedFor: one.leadId }),
           }),
         )
       },

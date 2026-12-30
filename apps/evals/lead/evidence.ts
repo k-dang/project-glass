@@ -39,7 +39,7 @@ export interface Evidence {
     readonly threads: ReadonlyArray<StartedThread>
     readonly notes: Readonly<Record<string, string>>
   }>
-  readonly leadThreads: ReadonlyArray<typeof LeadThread.Encoded>
+  readonly leadThreads: ReadonlyArray<typeof LeadThread.Encoded & { readonly name: string }>
   readonly threads: ReadonlyArray<StartedThread>
   readonly notes: Readonly<Record<string, string>>
   readonly pullRequests: ReadonlyArray<{

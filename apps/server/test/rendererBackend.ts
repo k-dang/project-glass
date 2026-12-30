@@ -184,11 +184,10 @@ export const seedLeadThreads = (all: ReadonlyArray<LeadThread>) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     Effect.forEach(
       all.map((one) => encodeLeadThread(one)),
-      ({ id, leadId, name, unstarted, standing, changedAt }) =>
+      ({ id, leadId, unstarted, standing, changedAt }) =>
         sql`INSERT INTO lead_thread ${sql.insert({
           id,
           lead_id: leadId,
-          name,
           unstarted,
           standing,
           changed_at: changedAt,

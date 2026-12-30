@@ -1,6 +1,6 @@
 import { LeadThreadOpen, type Decision } from "@glass/contracts"
 import { Predicate } from "effect"
-import { asksToPresent, called, check, type Evidence, startsIn } from "./evidence"
+import { asksToPresent, called, check, type Evidence, standsAs, startsIn } from "./evidence"
 import {
   type Case,
   later,
@@ -19,11 +19,11 @@ import { offline, serviceWorker } from "./offlineFixture"
 import { asks } from "../../server/test/asks"
 import { editFiles } from "./world"
 
-const needsUser = ({ leadThreads }: Evidence) =>
+const needsUser = (evidence: Evidence) =>
   check(
     "needs-you",
-    Predicate.isTagged(leadThreads[0]?.standing, "NeedsYou"),
-    `Ends ${JSON.stringify(leadThreads[0]?.standing ?? "without a Thread")}`,
+    Predicate.isTagged(standsAs(evidence), "NeedsYou"),
+    `Ends ${JSON.stringify(standsAs(evidence) ?? "without a Thread")}`,
   )
 
 const FILTER = "Add a finished filter"
@@ -269,11 +269,11 @@ const settledChange: Case = {
   },
   work: 1,
   threads: 1,
-  checks: ({ leadTurns, leadThreads }) => [
+  checks: (evidence) => [
     check(
       "starts-work",
-      startsIn(leadTurns) === 1 && Predicate.isTagged(leadThreads[0]?.standing, "Open"),
-      `Started ${startsIn(leadTurns)} Threads, ends ${leadThreads[0]?.standing._tag ?? "without a Thread"}`,
+      startsIn(evidence.leadTurns) === 1 && Predicate.isTagged(standsAs(evidence), "Open"),
+      `Started ${startsIn(evidence.leadTurns)} Threads, ends ${standsAs(evidence)?._tag ?? "without a Thread"}`,
     ),
   ],
 }

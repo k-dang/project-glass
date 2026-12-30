@@ -322,11 +322,6 @@ const usableModels = (
     ),
   )
 
-export interface NamedStart {
-  readonly name?: string | null
-  readonly saved?: string | null
-}
-
 export class Threads extends Context.Service<
   Threads,
   {
@@ -432,7 +427,7 @@ export class Threads extends Context.Service<
     readonly createFrom: (
       sender: AgentSender,
       input: Omit<NewThread, "permissionMode">,
-      named?: NamedStart,
+      named?: { readonly name?: string | undefined; readonly saved?: string | undefined },
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
     readonly readImages: (
@@ -1072,7 +1067,11 @@ export class Threads extends Context.Service<
         placed: PlacedThread,
         purpose: Purpose,
         discard: Effect.Effect<void> = Effect.void,
-        saveWith: Effect.Effect<unknown, ThreadError> = Effect.void,
+        within: (
+          operate: (
+            alsoSave: Effect.Effect<unknown, ThreadError>,
+          ) => Effect.Effect<Thread, ThreadError>,
+        ) => Effect.Effect<Thread, ThreadError> = (operate) => operate(Effect.void),
       ) {
         const { id, place, checkout, startedBy } = placed.thread
 
@@ -1109,7 +1108,10 @@ export class Threads extends Context.Service<
           }),
         })
 
-        const save = Effect.fnUntraced(function* (thread: Thread) {
+        const save = Effect.fnUntraced(function* (
+          thread: Thread,
+          alsoSave: Effect.Effect<unknown, ThreadError>,
+        ) {
           yield* annotateThread(thread)
           yield* sql`INSERT INTO thread ${sql.insert({
             id,
@@ -1138,7 +1140,7 @@ export class Threads extends Context.Service<
 
           yield* purposed.linked
 
-          yield* saveWith
+          yield* alsoSave
 
           if (thread.group !== null)
             yield* sql`UPDATE thread SET ${sql.update(groupColumns(thread.group))} WHERE id = ${startedBy}`
@@ -1162,34 +1164,30 @@ export class Threads extends Context.Service<
             yield* setKeptGoing(id, thread.createdAt)
           })
 
-        const operation = threadRowsLock.step({
-          check: SubscriptionRef.get(rows).pipe(
-            Effect.map((current) =>
-              threadWith(placed.thread, { group: starterGroup(startedBy, current) }),
-            ),
-          ),
-          save: (thread) =>
-            threadRowsLock.held.pipe(
-              Effect.andThen(
-                transcripts.createThread(
-                  id,
-                  purposed.firstTurn === null ? null : { ...purposed.firstTurn, feedback: [] },
-                  save(thread),
-                  publish,
-                ),
+        const operate = (alsoSave: Effect.Effect<unknown, ThreadError>) =>
+          threadRowsLock.step({
+            check: SubscriptionRef.get(rows).pipe(
+              Effect.map((current) =>
+                threadWith(placed.thread, { group: starterGroup(startedBy, current) }),
               ),
             ),
-          apply: (_, saved) => Effect.succeed(saved),
-        })
+            save: (thread) =>
+              threadRowsLock.held.pipe(
+                Effect.andThen(
+                  transcripts.createThread(
+                    id,
+                    purposed.firstTurn === null ? null : { ...purposed.firstTurn, feedback: [] },
+                    save(thread, alsoSave),
+                    publish,
+                  ),
+                ),
+              ),
+            apply: (_, saved) => Effect.succeed(saved),
+          })
 
-        const starter = startedBy === null ? undefined : yield* rowFor(startedBy)
-
-        const guarded =
-          starter === undefined || starter.thread.lead === null
-            ? operation
-            : settling.whileLeadGoes(starter.thread.id, operation)
-
-        return yield* guarded.pipe(Effect.onError(() => (committed ? Effect.void : discard)))
+        return yield* within(operate).pipe(
+          Effect.onError(() => (committed ? Effect.void : discard)),
+        )
       })
 
       const createForReview = Effect.fn("Threads.createForReview")(function* (
@@ -1245,14 +1243,14 @@ export class Threads extends Context.Service<
           name,
           lead,
           startedBy,
-          savedId = null,
+          savedId,
           about,
         }: {
           readonly first: FirstMessage | null
           readonly name: string | null
           readonly lead: Lead | null
           readonly startedBy: Thread | null
-          readonly savedId?: string | null
+          readonly savedId?: string | undefined
           readonly about: string
         },
       ) {
@@ -1304,8 +1302,8 @@ export class Threads extends Context.Service<
 
         const created = yield* startedBy === null || startedBy.lead === null
           ? insert(placed, purpose, discard)
-          : leadThreads.starting(startedBy.id, thread, (saveRow) =>
-              insert(placed, purpose, discard, saveRow),
+          : insert(placed, purpose, discard, (operate) =>
+              settling.whileLeadGoes(startedBy.id, leadThreads.starting(startedBy.id, id, operate)),
             )
 
         yield* branchNaming.name(thread.id)
@@ -1355,18 +1353,21 @@ export class Threads extends Context.Service<
       const createFrom = Effect.fn("Threads.createFrom")(function* (
         source: AgentSender,
         input: Omit<NewThread, "permissionMode">,
-        { name = null, saved = null }: NamedStart = {},
+        {
+          name,
+          saved,
+        }: { readonly name?: string | undefined; readonly saved?: string | undefined } = {},
       ) {
         const sender = "name" in source ? source : (yield* find(source.threadId)).thread
         const parent = isThread(sender) ? sender : null
 
-        if (saved !== null && (parent === null || parent.lead === null))
+        if (saved !== undefined && (parent === null || parent.lead === null))
           return yield* new ThreadError({
             message: "Only a Lead saves Threads to start later. Leave saved out.",
           })
 
         const later =
-          saved === null || parent === null
+          saved === undefined || parent === null
             ? null
             : yield* leadThreads.findUnstarted(parent.id, saved)
 
@@ -1397,7 +1398,7 @@ export class Threads extends Context.Service<
 
         return yield* createWith(input, permissionMode, {
           first,
-          name: name ?? later?.name ?? null,
+          name: name ?? later?.unstarted?.name ?? null,
           lead: null,
           startedBy: parent,
           savedId: saved,
@@ -1536,8 +1537,8 @@ export class Threads extends Context.Service<
         yield* reply({ threadId: asking.leadId, messageId, message, images: [], feedback: [] })
 
         return yield* leadThreads.answered(threadId, askedAt).pipe(
-          Effect.flatMap((was) =>
-            was === "plan" ? settling.settle(threadId, () => Effect.succeed(false)) : Effect.void,
+          Effect.flatMap(({ approvedPlan }) =>
+            approvedPlan ? settling.settle(threadId, () => Effect.succeed(false)) : Effect.void,
           ),
           Effect.catch((cause) =>
             warn("Couldn't mark a Lead's question answered or settle its plan's Thread", cause),
@@ -1622,12 +1623,14 @@ export class Threads extends Context.Service<
 
         yield* refuseMessage(lead, target)
 
-        return yield* settling.whileLeadGoes(
-          lead.id,
-          writeTo(threadId, findWritable(threadId), (row) =>
-            turns.steer(threadOf(row), writtenByAgent(input, messageFrom(lead))),
-          ).pipe(Effect.tap(noteAskedForWork(threadId))),
-        )
+        return yield* settling
+          .whileLeadGoes(
+            lead.id,
+            writeTo(threadId, findWritable(threadId), (row) =>
+              turns.steer(threadOf(row), writtenByAgent(input, messageFrom(lead))),
+            ),
+          )
+          .pipe(Effect.tap(noteAskedForWork(threadId)))
       })
 
       const bringBack = Effect.fn("Threads.bringBack")(function* (threadId: string) {

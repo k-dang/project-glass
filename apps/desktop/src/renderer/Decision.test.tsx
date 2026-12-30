@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import {
-  LeadThread,
   LeadThreadNeedsYou,
   LeadThreadOpen,
   Plan,
@@ -23,6 +22,7 @@ import {
   standingOf,
   threadFields,
   turnEvents,
+  leadThreadOf,
 } from "../../test/thread"
 import { shownVisualization } from "../../test/visualization"
 import { mount } from "../../test/threadApp"
@@ -88,16 +88,6 @@ const presented = {
 
 const asked = LeadThreadNeedsYou.make(presented)
 
-const leadThread = (standing: LeadThreadStanding, { id, name }: Thread = planner) =>
-  new LeadThread({
-    id,
-    leadId: lead.id,
-    name,
-    unstarted: null,
-    standing,
-    changedAt: threadFields.createdAt,
-  })
-
 const encodePresented = Schema.encodeSync(Schema.fromJsonString(PresentedPlan))
 
 const presenting = turnEvents({
@@ -126,7 +116,7 @@ const presenting = turnEvents({
 const seeded = (standing: LeadThreadStanding) =>
   Effect.all([
     seedThreads([lead, planner]),
-    seedLeadThreads([leadThread(standing)]),
+    seedLeadThreads([leadThreadOf(planner, standing)]),
     seedTranscript(planner.id, presenting),
   ])
 
@@ -240,7 +230,9 @@ it("marks what a revision changed and asks those questions again", async () => {
       handlers: {
         WatchNeedsYou: () =>
           SubscriptionRef.changes(reasons).pipe(
-            Stream.map((reason) => [needsYouLeadThread(lead, leadThread(reason), reason)]),
+            Stream.map((reason) => [
+              needsYouLeadThread(lead, leadThreadOf(planner, reason), reason, [planner]),
+            ]),
           ),
       },
     },
@@ -278,7 +270,7 @@ it("comes back to the Decision you had picked once its view closes", async () =>
     {
       seed: Effect.all([
         seedThreads([lead, planner, charter]),
-        seedLeadThreads([leadThread(pick, charter), leadThread(pick)]),
+        seedLeadThreads([leadThreadOf(charter, pick), leadThreadOf(planner, pick)]),
       ]),
     },
     `/threads/${lead.id}`,
@@ -335,7 +327,9 @@ it("forgets an unsent answer once the Lead stops asking", async () => {
       handlers: {
         WatchNeedsYou: () =>
           SubscriptionRef.changes(asking).pipe(
-            Stream.map((asks) => (asks ? [needsYouLeadThread(lead, leadThread(pick), pick)] : [])),
+            Stream.map((asks) =>
+              asks ? [needsYouLeadThread(lead, leadThreadOf(planner, pick), pick, [planner])] : [],
+            ),
           ),
       },
     },
@@ -391,7 +385,7 @@ it("asks under the mockup it is about, and only there while that is open", async
     {
       seed: Effect.all([
         seedThreads([lead, planner]),
-        seedLeadThreads([leadThread(pick)]),
+        seedLeadThreads([leadThreadOf(planner, pick)]),
         seedTranscript(
           lead.id,
           turnEvents({

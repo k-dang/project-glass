@@ -162,11 +162,11 @@ test("deletes a book"`,
 
 const investigates: Script = (_world, _turn, time) => (time > 1 ? keepsWorking : findsSlowSearch)
 
-const reopened = ({ leadThreads }: Evidence) =>
+const reopened = (evidence: Evidence) =>
   check(
     "still-open",
-    Predicate.isTagged(leadThreads[0]?.standing, "Open"),
-    `Ends ${leadThreads[0]?.standing._tag ?? "without a Thread"}`,
+    Predicate.isTagged(standsAs(evidence), "Open"),
+    `Ends ${standsAs(evidence)?._tag ?? "without a Thread"}`,
   )
 
 const sentTo = (

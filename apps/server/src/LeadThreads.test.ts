@@ -30,9 +30,9 @@ it.effect("saves a Thread in the database and the mirror when interrupted after 
 
       const [mirrored] = yield* Queue.take(seen)
 
-      assert.deepStrictEqual([mirrored?.leadId, mirrored?.name], ["lead-1", "Greet"])
-      assert.deepStrictEqual(yield* sql`SELECT id, name FROM lead_thread`, [
-        { id: mirrored?.id, name: "Greet" },
+      assert.deepStrictEqual([mirrored?.leadId, mirrored?.unstarted?.name], ["lead-1", "Greet"])
+      assert.deepStrictEqual(yield* sql`SELECT id, lead_id AS leadId FROM lead_thread`, [
+        { id: mirrored?.id, leadId: "lead-1" },
       ])
     }).pipe(Effect.provide(LeadThreads.layer.pipe(Layer.provideMerge(database))))
   }),

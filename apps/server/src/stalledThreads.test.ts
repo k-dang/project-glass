@@ -85,7 +85,7 @@ const threadStartedInALeadsTurn = Effect.gen(function* () {
 
   const leadThreads = Context.get(services, LeadThreads)
 
-  yield* leadThreads.starting(LEAD, { id: WORKER, name: "Greet in French" }, (saveRow) =>
+  yield* leadThreads.starting(LEAD, WORKER, (saveRow) =>
     sql`INSERT INTO thread ${sql.insert({
       id: WORKER,
       name: WORKER,

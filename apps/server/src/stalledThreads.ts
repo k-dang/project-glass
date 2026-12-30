@@ -1,4 +1,4 @@
-import type { TurnEnd } from "@glass/contracts"
+import { awaitedBy, type LeadThread, type TurnEnd } from "@glass/contracts"
 import { Array as Arr, DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { EventLog } from "./EventLog"
@@ -14,22 +14,17 @@ import { warn } from "./diagnosticLog"
 
 export type Stalled = ReadonlyMap<string, DateTime.Utc>
 
-const GoingThread = Schema.Struct({
-  id: Schema.String,
-  leadId: Schema.String,
-  changedAt: Schema.DateTimeUtcFromString,
-})
-
-type GoingThread = typeof GoingThread.Type
-
-const decodeGoing = Schema.decodeUnknownEffect(Schema.Array(GoingThread))
+const isGoing = (one: LeadThread, all: ReadonlyArray<LeadThread>) =>
+  Predicate.isTagged(one.standing, "Open") &&
+  one.unstarted?.waitsFor !== null &&
+  awaitedBy(one, all) === undefined
 
 const sameStalled = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.DateTimeUtc))
 
 const threadOf = (state: SubscriptionState) =>
   Predicate.isTagged(state.subject, "Thread") ? [state.subject.threadId] : []
 
-const stalledSince = ({ id, leadId, changedAt }: GoingThread, ends: ReadonlyMap<string, TurnEnd>) =>
+const stalledSince = ({ id, leadId, changedAt }: LeadThread, ends: ReadonlyMap<string, TurnEnd>) =>
   Arr.reduce(
     [leadId, id].flatMap((threadId) => {
       const ended = ends.get(threadId)
@@ -101,20 +96,11 @@ export const stalledThreads = Effect.gen(function* () {
       ),
     )
 
+    const all = yield* leadThreads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+    const going = all.filter((one) => isGoing(one, all))
+
     return yield* sql.withTransaction(
       Effect.gen(function* () {
-        const going = yield* sql`
-          SELECT t.id, t.lead_id AS leadId, t.changed_at AS changedAt
-          FROM lead_thread t JOIN lead l ON l.thread_id = t.lead_id
-          WHERE json_extract(t.standing, '$._tag') = 'Open'
-            AND (t.unstarted = 'null' OR json_extract(t.unstarted, '$.waitsFor') IS NOT NULL)
-            AND NOT EXISTS (
-              SELECT 1 FROM lead_thread awaited
-              WHERE awaited.id = json_extract(t.unstarted, '$.waitsFor')
-                AND json_extract(awaited.standing, '$._tag') <> 'Closed'
-            )
-        `.pipe(Effect.flatMap(decodeGoing))
-
         const running = new Set(
           (yield* transcripts.unfinishedTurns).map(({ threadId }) => threadId),
         )

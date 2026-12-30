@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { LeadThread, Thread, ThreadError } from "@glass/contracts"
+import { Thread, ThreadError } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Deferred, Effect, SubscriptionRef } from "effect"
 import { expect, it } from "vite-plus/test"
 import { seedLeadThreads, seedThreads } from "../../test/testBackend"
-import { asksUser, needsYouLeadThread, threadFields } from "../../test/thread"
+import { asksUser, needsYouLeadThread, threadFields, leadThreadOf } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import { minimisedKey } from "./leadRequests"
 
@@ -19,14 +19,11 @@ const started = (number: number, name: string) =>
   new Thread({ ...threadFields, id: `started-${number}`, name, startedBy: lead.id })
 
 const decision = (number: number, name: string, choices?: ReadonlyArray<string>) =>
-  new LeadThread({
-    id: `started-${number}`,
-    leadId: lead.id,
-    name,
-    unstarted: null,
-    standing: asksUser("Pick a greeting", choices),
-    changedAt: DateTime.makeUnsafe(`2026-10-26T12:0${number}:00Z`),
-  })
+  leadThreadOf(
+    started(number, name),
+    asksUser("Pick a greeting", choices),
+    DateTime.makeUnsafe(`2026-10-26T12:0${number}:00Z`),
+  )
 
 it("stays minimised for its Lead after you leave, and opens on the request you left", async ({
   onTestFinished,
@@ -137,7 +134,7 @@ it("answers a Decision in the user's own words, with or without choices, keeping
 
 it("keeps a half-typed answer when the Lead renames the Thread", async () => {
   const asking = (title: string) =>
-    needsYouLeadThread(lead, decision(1, title), asksUser("Pick a greeting"))
+    needsYouLeadThread(lead, decision(1, title), asksUser("Pick a greeting"), [started(1, title)])
 
   const needsYou = Effect.runSync(SubscriptionRef.make([asking("Greet in French")]))
 

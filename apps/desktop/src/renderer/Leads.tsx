@@ -1,10 +1,10 @@
-import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { RegistryContext } from "@effect/atom-react"
 import { type Lead, type Thread, workplaceOf } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { FolderGit2 } from "lucide-react"
 import { useContext } from "react"
 import { Mark, MarkPicker } from "./leadMark"
-import { changeLead, leadPlaceAtom, repositoryName, threadsOfLeadAtom } from "./threadsArea"
+import { changeLead, repositoryName } from "./threadsArea"
 
 export type ThreadWithLead = Thread & { readonly lead: Lead }
 
@@ -53,16 +53,3 @@ export function StartedByLink({ starter }: { starter: Thread }) {
 
 export const leadRow =
   "flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-
-export const useOpenNotStarted = (leadId: string, openPane: () => void) => {
-  const all = useAtomValue(threadsOfLeadAtom(leadId))
-  const show = useAtomSet(leadPlaceAtom(leadId))
-
-  return (threadId: string) =>
-    all.some(({ id, unstarted }) => id === threadId && unstarted !== null)
-      ? () => {
-          show({ page: "threads", notStarted: threadId })
-          openPane()
-        }
-      : null
-}

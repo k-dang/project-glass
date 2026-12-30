@@ -7,7 +7,6 @@ import {
   LeadThreadClosed,
   LeadThreadOpen,
   LeadThreadStalled,
-  type LeadThreadStanding,
   LoggedEvent,
   MAX_NOTE_CHARS,
   Note,
@@ -49,6 +48,7 @@ import {
   settleThreads,
   thread,
   threadFields,
+  leadThreadOf,
 } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {
@@ -169,7 +169,7 @@ const waitingOn = (...threads: ReadonlyArray<Thread>) =>
 const withListing = (...threads: Thread[]) =>
   Stream.map(waitingOn(...threads), (items) => [
     ...items,
-    needsYouLeadThread(lead, listing, asksUser("Pick a default time")),
+    needsYouLeadThread(lead, listing, asksUser("Pick a default time"), [working]),
   ])
 
 const agentHost = {
@@ -599,9 +599,6 @@ it("names its Lead in a started Thread's title, linking to it", async () => {
 
 const daysAgo = (days: number) => DateTime.subtract(DateTime.nowUnsafe(), { days })
 
-const leadThreadOf = ({ id, name }: Thread, standing: LeadThreadStanding, changedAt = daysAgo(0)) =>
-  new LeadThread({ id, leadId: lead.id, name, unstarted: null, standing, changedAt })
-
 const savedFor = (
   name: string,
   waitsFor: string | null = null,
@@ -611,8 +608,7 @@ const savedFor = (
   new LeadThread({
     id,
     leadId: lead.id,
-    name,
-    unstarted: { task, waitsFor },
+    unstarted: { name, task, waitsFor },
     standing: LeadThreadOpen.make({}),
     changedAt: daysAgo(0),
   })
@@ -995,6 +991,7 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
               lead,
               listing,
               asksUser("Choose the default time", ["Morning", "Evening"]),
+              [working],
             ),
           ]),
         AnswerLeadThread: ({ threadId, message }) =>
@@ -1068,7 +1065,7 @@ it("lists a Stalled Thread on its Lead after what needs an answer, and asks the 
           Stream.make([lead, asking, working].map((one) => standingOf(one, idle))),
         WatchNeedsYou: () =>
           Stream.map(withListing(), (items) => [
-            needsYouLeadThread(lead, editing, LeadThreadStalled.make({})),
+            needsYouLeadThread(lead, editing, LeadThreadStalled.make({}), [asking]),
             ...items,
           ]),
         AnswerLeadThread: ({ threadId, message }) =>
@@ -1211,7 +1208,7 @@ it("lists a Thread still running in the background as Working even when its last
 })
 
 it("groups a Lead's Threads, and unfolds the task of one not started", async () => {
-  const removed = new Thread({ ...threadFields, id: "removed-1", name: "agent/removed" })
+  const removed = new Thread({ ...threadFields, id: "removed-1", startedBy: lead.id })
 
   const closed = new Thread({
     ...threadFields,
@@ -1327,13 +1324,13 @@ it("links the Threads a Lead's message mentions, unfolding one not started besid
   )
 
   await user.click(await screen.findByRole("button", { name: "Close Lead" }))
-  await user.click(await screen.findByRole("button", { name: "the theme" }))
+  await user.click(await screen.findByRole("link", { name: "the theme" }))
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   expect(await within(pane).findByText("Dark mode, as the user asked.")).toBeTruthy()
 
   const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
-  await user.click(screen.getByRole("button", { name: "the theme" }))
+  await user.click(screen.getByRole("link", { name: "the theme" }))
   const row = within(pane).getByRole("button", { name: /^Dark mode/ })
   await waitFor(() =>
     expect(
@@ -1449,7 +1446,7 @@ it("shows a Lead's Notes and saved tasks as Markdown with their line breaks and 
   expect(within(mandate).getByRole("textbox")).toHaveProperty("value", written)
 
   await user.click(within(mandate).getByRole("button", { name: "Cancel" }))
-  await user.click(within(mandate).getByRole("button", { name: "the goal" }))
+  await user.click(within(mandate).getByRole("link", { name: "the goal" }))
   expect(await within(pane).findByRole("heading", { name: "Goal" })).toBeTruthy()
   expect(within(pane).getByText("Setup (docs/setup.md)")).toBeTruthy()
 })

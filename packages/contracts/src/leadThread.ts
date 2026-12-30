@@ -1,7 +1,7 @@
 import { Option, Predicate, Schema } from "effect"
 import { Decision } from "./decision"
 import { PullRequestRef, sameReference } from "./pullRequest"
-import type { ToolCallPart } from "./thread"
+import type { Thread, ToolCallPart } from "./thread"
 
 export const ReadyPullRequest = Schema.Struct({
   pullRequest: PullRequestRef,
@@ -66,21 +66,29 @@ export const ThreadTask = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMax
 export class LeadThread extends Schema.Class<LeadThread>("LeadThread")({
   id: Schema.String,
   leadId: Schema.String,
-  name: Schema.String,
   unstarted: Schema.NullOr(
-    Schema.Struct({ task: ThreadTask, waitsFor: Schema.NullOr(Schema.String) }),
+    Schema.Struct({
+      name: Schema.String,
+      task: ThreadTask,
+      waitsFor: Schema.NullOr(Schema.String),
+    }),
   ),
   standing: LeadThreadStanding,
   changedAt: Schema.DateTimeUtcFromString,
 }) {}
 
+export const isClosed = ({ standing }: Pick<LeadThread, "standing">) =>
+  Predicate.isTagged(standing, "Closed")
+
+export const leadThreadName = (
+  { id, unstarted }: LeadThread,
+  threads: ReadonlyArray<Pick<Thread, "id" | "name">>,
+) => unstarted?.name ?? threads.find((thread) => thread.id === id)?.name ?? id
+
 export const awaitedBy = (
   { unstarted }: LeadThread,
   all: ReadonlyArray<LeadThread>,
-): LeadThread | undefined =>
-  all.find(
-    ({ id, standing }) => id === unstarted?.waitsFor && !Predicate.isTagged(standing, "Closed"),
-  )
+): LeadThread | undefined => all.find((one) => one.id === unstarted?.waitsFor && !isClosed(one))
 
 export const PRESENT_PLAN_TOOL = "present_plan"
 

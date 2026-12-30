@@ -121,7 +121,7 @@ the same scenario without restarting the build watchers. The dev terminal prints
 Use `--scenario everyday` for a seeded workspace. Its first launch, and the first after the demo data changes, takes longer while it seeds. To explore Leads, open **Threads** and select **Greeter** or **Docs**.
 In Greeter, expand a blue **Report** below the Lead’s reply to see what the Thread changed and left unchecked.
 Open **background updates** for routine completions and merges, or page through **Needs you** above the composer.
-In Docs, choose `docs/` or `guides/` in **Needs you** and check Issue 2 and the guides.md Note.
+In Docs, choose `docs/` or `guides/` in **Needs you** and watch the saved Thread start, then check the guides.md Note.
 The window opens on finished history with no Thread running. Start or continue a Thread yourself, or
 choose **Start live Threads** in the demo controls for waiting Claude Code requests,
 outside agent questions in the Inbox, a working Thread, a failed Turn and a Global chat question.

@@ -20,7 +20,7 @@ import { createImageViewer, ImageViewer, type ImageViewerController } from "./Im
 import { imageSrc } from "./pastedImages"
 import { ShortSha } from "./shortSha"
 
-export const threadReportAtom = Atom.family((threadId: string) =>
+const threadReportAtom = Atom.family((threadId: string) =>
   watchBackend((backend) => backend.WatchThreadReport({ threadId })),
 )
 
@@ -62,7 +62,7 @@ function Picture(props: { id: string; label: string; viewer: ImageViewerControll
   return (
     <figure className="flex flex-col gap-1">
       {src === null ? (
-        <span className={cn("block rounded-md border bg-muted", "h-28 w-44")} />
+        <span className="block h-28 w-44 rounded-md border bg-muted" />
       ) : (
         <DialogTrigger
           controller={props.viewer}
@@ -74,7 +74,7 @@ function Picture(props: { id: string; label: string; viewer: ImageViewerControll
             src={src}
             alt=""
             decoding="async"
-            className={cn("rounded-md border object-cover object-top", "h-28 w-44")}
+            className="h-28 w-44 rounded-md border object-cover object-top"
           />
         </DialogTrigger>
       )}
@@ -83,7 +83,7 @@ function Picture(props: { id: string; label: string; viewer: ImageViewerControll
   )
 }
 
-export function Pictures(props: { claim: CheckedClaim; viewer: ImageViewerController }) {
+function Pictures(props: { claim: CheckedClaim; viewer: ImageViewerController }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       {picturesOf(props.claim).map(({ side, id }, index) => (

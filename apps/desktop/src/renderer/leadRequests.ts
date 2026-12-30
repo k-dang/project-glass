@@ -1,9 +1,9 @@
 import {
   awaitedBy,
+  leadThreadName,
   type LeadThread,
   NeedsYouLeadThread,
   NeedsYouThread,
-  type Thread,
 } from "@glass/contracts"
 import { Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -28,6 +28,8 @@ interface AskedThread {
 
 const needsDecision = ({ item }: AskedThread) => Predicate.isTagged(item.reason, "NeedsYou")
 
+const isStalled = ({ item }: AskedThread) => Predicate.isTagged(item.reason, "Stalled")
+
 const requestsWith = <Request extends { readonly key: string }>(
   requests: ReadonlyArray<Request>,
   asked: ReadonlyArray<AskedThread>,
@@ -36,6 +38,7 @@ const requestsWith = <Request extends { readonly key: string }>(
   asked,
   asks: [...requests, ...asked],
   waiting: requests.length + asked.filter(needsDecision).length,
+  stalled: asked.filter(isStalled).length,
 })
 
 export const leadRequestsAtom = Atom.family((leadId: string) =>
@@ -65,10 +68,7 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
       .filter(({ lead }) => lead.id === leadId)
       .map((item) => ({ key: `thread-${item.id}`, item }))
 
-    return requestsWith(requests, [
-      ...asked.filter(needsDecision),
-      ...asked.filter((one) => !needsDecision(one)),
-    ])
+    return requestsWith(requests, [...asked.filter(needsDecision), ...asked.filter(isStalled)])
   }),
 )
 
@@ -100,11 +100,11 @@ export type LeadThreadGroup = "Ready to merge" | "In progress" | "Not started" |
 
 export interface GroupedThread {
   readonly one: LeadThread
-  readonly thread: Thread | undefined
+  readonly name: string
   readonly group: LeadThreadGroup
   readonly asks: boolean
   readonly pullRequests: ReadonlyArray<LeadPullRequest>
-  readonly awaited: LeadThread | undefined
+  readonly waitsFor: string | undefined
 }
 
 export const groupedThreadsAtom = Atom.family((leadId: string) =>
@@ -115,6 +115,8 @@ export const groupedThreadsAtom = Atom.family((leadId: string) =>
       ...requests.map(({ started }) => started.id),
       ...asked.map(({ item }) => item.id),
     ])
+
+    const deciding = new Set(asked.filter(needsDecision).map(({ item }) => item.id))
 
     const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => [])
     const settled = get(settledThreadsAtom)
@@ -140,7 +142,20 @@ export const groupedThreadsAtom = Atom.family((leadId: string) =>
           : "In progress"
       }
 
-      return [{ one, thread, group: group(), asks, pullRequests, awaited: awaitedBy(one, all) }]
+      const awaited = awaitedBy(one, all)
+
+      return [
+        {
+          one,
+          name: leadThreadName(one, threads),
+          group: group(),
+          asks,
+          pullRequests,
+          waitsFor: deciding.has(one.id)
+            ? "your answer"
+            : awaited && leadThreadName(awaited, threads),
+        },
+      ]
     })
   }),
 )

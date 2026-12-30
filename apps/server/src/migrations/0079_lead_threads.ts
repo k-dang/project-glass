@@ -8,7 +8,6 @@ export default Effect.gen(function* () {
     CREATE TABLE lead_thread (
       id TEXT PRIMARY KEY,
       lead_id TEXT NOT NULL,
-      name TEXT NOT NULL,
       unstarted TEXT NOT NULL,
       standing TEXT NOT NULL,
       changed_at TEXT NOT NULL

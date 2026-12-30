@@ -12,7 +12,7 @@ agent logins are the crown jewels.
 
 Agents also run without the user writing to them. Threads subscribe to PRs and set times
 (`Subscriptions.ts`), and `Updates.ts` starts a Turn when an Event comes in from GitHub, the clock or
-another Thread. A Lead is a Thread that files Issues, keeps Notes and starts other Threads.
+another Thread. A Lead is a Thread that saves Threads for later, keeps Notes and starts other Threads.
 
 ## Auth shape
 
