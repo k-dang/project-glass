@@ -1122,6 +1122,56 @@ it.live("settles a Thread whose agent opened and merged its PR within one Turn, 
   }),
 )
 
+it.live("keeps a PR closed when a check from before it closed answers after the refresh", () =>
+  Effect.gen(function* () {
+    const lookingUp = yield* Deferred.make<void>()
+    const answered = yield* Deferred.make<void>()
+    let next: "nothing" | "turn check" | "its lookup" = "nothing"
+
+    const f = yield* threadsFixtureWith({
+      beforeRequest: ({ graphql }) => {
+        if (next === "turn check" && graphql?.operationName === "OpenBranchPullRequests")
+          next = "its lookup"
+
+        if (next !== "its lookup" || graphql?.operationName !== "EndedBranchPullRequests")
+          return undefined
+
+        next = "nothing"
+
+        return Deferred.succeed(lookingUp, undefined).pipe(
+          Effect.andThen(Deferred.await(answered)),
+          Effect.as(undefined),
+        )
+      },
+    })
+
+    yield* Effect.addFinalizer(() => Deferred.succeed(answered, undefined))
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+    const { thread, pullRequest } = yield* pullRequestFor(f, 7)
+
+    const statesOnce = (number: number, tag: string) =>
+      until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
+        listed.some(({ ref, state }) => ref.number === number && state._tag === tag),
+      ).pipe(Effect.map((listed) => listed.map(({ ref, state }) => [ref.number, state._tag])))
+
+    next = "turn check"
+    yield* f.send(thread.id, "Explain the greeting")
+    yield* Deferred.await(lookingUp)
+
+    pullRequest.edit({ state: "CLOSED" })
+    yield* f.client.ListPullRequests()
+    yield* statesOnce(7, "Closed")
+
+    f.github.seedPullRequest({ ...greeterPullRequest(8, thread.branch!), state: "MERGED" })
+    yield* Deferred.succeed(answered, undefined)
+
+    assert.deepStrictEqual(yield* statesOnce(8, "Merged"), [
+      [7, "Closed"],
+      [8, "Merged"],
+    ])
+  }),
+)
+
 it.live("finds the PR of the base branch its agent switched to once the Turn ends", () =>
   Effect.gen(function* () {
     const f = yield* threadWithPullRequest

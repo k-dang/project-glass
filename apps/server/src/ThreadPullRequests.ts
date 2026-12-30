@@ -398,7 +398,9 @@ export class ThreadPullRequests extends Context.Service<
           const ended = yield* lookUpEnded(lookups)
 
           yield* saveEnded((before) =>
-            pullRequestsToSave([thread], visited, mirrored, ended, before),
+            pullRequestsToSave([thread], visited, mirrored, ended, before).filter(
+              (pullRequest) => pullRequest.ended !== null,
+            ),
           )
         }).pipe(
           Effect.provideService(BackgroundGitHubRequest, true),
