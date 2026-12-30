@@ -90,9 +90,6 @@ export class GlassToolFailure extends Schema.TaggedError<GlassToolFailure>()("Gl
   message: Schema.String,
 }) {}
 
-const toldOfThreads =
-  "When you are a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait. When the Thread is a Lead, Glass tells you only until it replies: after its next finish or failure, you hear nothing more unless you message it again. When you aren't a Thread, Glass doesn't tell you: read_thread_transcript shows its progress."
-
 const MAX_TURNS = 20
 
 const MAX_DIFF_CHARS = 60_000
@@ -379,12 +376,15 @@ const CreateThread = Tool.make("create_thread", {
 }).annotateMerge(acting)
 
 const SendThreadMessage = Tool.make("send_thread_message", {
-  description: `Sends a message to one of the user's Threads, labelled as from you, not the user. To-do and quote links in it arrive as plain text. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} The exception is the Thread that started you: Glass sends you no update about it, and its answer, if you need one, comes as a message. A Thread can't message itself, or one that asks the user less than it does, with two exceptions on auto: any Thread can message one in a Sandbox, and a Lead can message any pi Thread. One in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
+  description:
+    "Sends a Thread a message, labelled as from you, not the user. An idle Thread starts a Turn with it; a busy one queues it until its running Turn ends. Returns once the message is accepted, without waiting for an answer; read_thread_transcript shows its progress. A call that was cut off may still have sent it.",
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",
     }),
-    message: MessageText,
+    message: MessageText.annotate({
+      description: "To-do and quote links in it arrive as plain text.",
+    }),
     images: ImagePaths,
     steer: Schema.optionalKey(
       Schema.Boolean.annotate({
