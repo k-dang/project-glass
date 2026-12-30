@@ -276,18 +276,6 @@ function ScrollToSent(props: { sent: Turn | undefined }) {
   return null
 }
 
-function LatestEnding(props: { ending: Ending; justSent: boolean }) {
-  const online = useAtomValue(backendReachableAtom)
-
-  return (
-    (online || !props.justSent) && (
-      <Trace>
-        <TurnEnding ending={props.ending} />
-      </Trace>
-    )
-  )
-}
-
 function TurnMessage(props: { turn: Turn; lead: LeadThread | null }) {
   const { turn } = props
 
@@ -401,6 +389,19 @@ const replyOf = (parts: ReadonlyArray<TurnPart>) => {
 
 const awaitingInput = (turn: Turn) => turn.ended === null && turn.parts.some(isWaiting)
 
+const railEndingOf = (
+  sentAt: DateTime.Utc,
+  ended: TurnEnd | null,
+  status: string | null,
+  stillRunningInBackground: boolean,
+): Pick<RailTurn, "ending" | "endingKey"> => {
+  if (ended === null) return { ending: workingTitle(status), endingKey: `working:${status ?? ""}` }
+
+  const { look, title } = endingOf(sentAt, ended, stillRunningInBackground)
+
+  return { ending: title, endingKey: `${look}:${DateTime.toEpochMillis(ended.at)}` }
+}
+
 const railTurnsOf = (
   rows: ReadonlyArray<Row>,
   status: string | null,
@@ -433,19 +434,13 @@ const railTurnsOf = (
       latest &&
       toolCallsOf(parts).some((call) => callStatus(call, backgroundCalls) === "background")
 
-    const rowStatus = latest ? status : null
-    const ending = endingOf(first.sentAt, ended, rowStatus, stillRunningInBackground)
-
     return {
       id: first.id,
       label: turnLabel(first),
       reply: replyOf(parts),
-      ending: waiting ? waitingLook.label : ending.title,
-      endingKey: waiting
-        ? "waiting"
-        : ended === null
-          ? `working:${rowStatus ?? ""}`
-          : `${ending.look}:${DateTime.toEpochMillis(ended.at)}`,
+      ...(waiting
+        ? { ending: waitingLook.label, endingKey: "waiting" }
+        : railEndingOf(first.sentAt, ended, latest ? status : null, stillRunningInBackground)),
     }
   })
 
@@ -475,6 +470,7 @@ function ChainedTurn(props: {
   parts?: ReadonlyArray<TurnPart>
   last: boolean
   latest: boolean
+  working?: string | undefined
 }) {
   const { turn } = props
 
@@ -487,10 +483,11 @@ function ChainedTurn(props: {
         parts={props.parts ?? turn.parts}
         streaming={turn.ended === null}
         eagerMarkdown={props.last && props.latest}
+        working={props.working}
       />
       {!props.last && turn.ended !== null && !Predicate.isTagged(turn.ended.ending, "Done") && (
         <Trace>
-          <TurnEnding ending={endingOf(turn.sentAt, turn.ended, null, false)} />
+          <TurnEnding ending={endingOf(turn.sentAt, turn.ended, false)} />
         </Trace>
       )}
     </>
@@ -518,10 +515,18 @@ const TurnChain = memo(
         : emptyParts,
     )
 
-    const ending = endingOf(first.sentAt, last.ended, props.status, stillRunningInBackground)
+    const ending =
+      last.ended === null ? null : endingOf(first.sentAt, last.ended, stillRunningInBackground)
+
+    const showsProgress =
+      useAtomValue(backendReachableAtom, (online) => online || !props.justSent) &&
+      !settingUp &&
+      !awaitingInput(last)
+
+    const working = showsProgress && ending === null ? workingTitle(props.status) : undefined
     const isShown = useIsShown()
 
-    const worked = ending.look === "Done" ? splitWork(turns, isShown) : null
+    const worked = ending?.look === "Done" ? splitWork(turns, isShown) : null
 
     return (
       <MessageScrollerItem
@@ -547,10 +552,13 @@ const TurnChain = memo(
                       turn={turn}
                       last={turn === last}
                       latest={props.latest}
+                      working={turn === last ? working : undefined}
                     />
                   ))}
-                  {!settingUp && !awaitingInput(last) && (
-                    <LatestEnding ending={ending} justSent={props.justSent} />
+                  {showsProgress && ending !== null && (
+                    <Trace>
+                      <TurnEnding ending={ending} />
+                    </Trace>
                   )}
                 </>
               ) : (
@@ -600,18 +608,17 @@ const TurnChain = memo(
 )
 
 type Ending = {
-  look: "Working" | "StillRunning" | TurnEnd["ending"]["_tag"]
+  look: "StillRunning" | TurnEnd["ending"]["_tag"]
   title: ReactNode
 }
 
+const workingTitle = (status: string | null) => `${status ?? "Working"}…`
+
 const endingOf = (
   sentAt: DateTime.Utc,
-  ended: TurnEnd | null,
-  status: string | null,
+  ended: TurnEnd,
   stillRunningInBackground: boolean,
 ): Ending => {
-  if (ended === null) return { look: "Working", title: `${status ?? "Working"}…` }
-
   const duration = elapsed(sentAt, ended)
 
   if (Predicate.isTagged(ended.ending, "Done") && stillRunningInBackground)
@@ -640,7 +647,6 @@ const endingLooks: Record<
   Ending["look"],
   { icon: ReactNode; status: "running" | "error" | undefined }
 > = {
-  Working: { icon: <LoaderCircle className="animate-spin" />, status: "running" },
   StillRunning: { icon: <LoaderCircle className="animate-spin" />, status: "running" },
   Done: { icon: <CircleCheck />, status: undefined },
   Failed: { icon: <CircleX />, status: "error" },

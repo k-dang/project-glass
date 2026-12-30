@@ -55,6 +55,30 @@ it("re-renders only what changed as a running Turn grows", () => {
   expect(statusReads).toBe(readsWhenFirstShown)
 })
 
+it("shows one Working line, which takes in the steps only while they come last", () => {
+  const steps = [call("only", { status: "running" })]
+  const { rerender } = render(<TurnParts streaming working="Working…" parts={[]} />)
+
+  expect(screen.getByText("Working…")).toBeTruthy()
+
+  rerender(<TurnParts streaming working="Working…" parts={steps} />)
+
+  expect(screen.getAllByText(/Working…/)).toHaveLength(1)
+  fireEvent.click(screen.getByRole("button", { name: "Working… · 1 tool call" }))
+  expect(screen.getByRole("button", { name: /^Running: bash/ })).toBeTruthy()
+
+  rerender(
+    <TurnParts
+      streaming
+      working="Working…"
+      parts={[call("only"), TextPart.make({ text: "Tests pass." })]}
+    />,
+  )
+
+  expect(screen.getByText("Working…")).toBeTruthy()
+  expect(screen.getByRole("button", { name: /^Done: bash/ })).toBeTruthy()
+})
+
 it("keeps an open subagent's nested calls up to date in a group", () => {
   const subagents = [call("one", { name: SUBAGENT_TOOL }), call("two", { name: SUBAGENT_TOOL })]
   const nested = { name: "read", parentToolCallId: "one" }
