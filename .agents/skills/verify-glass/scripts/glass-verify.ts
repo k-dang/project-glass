@@ -1468,6 +1468,14 @@ const main = async (args: Array<string>): Promise<void> => {
     return Number.isInteger(value) && value > 0 ? value : fail(`--${option} is a positive integer`)
   }
 
+  const readsMemory = command === "memory" || command === "heap"
+
+  if (values.dev && (!readsMemory || values.sweep))
+    fail("--dev only reads: use it with heap, or memory without --sweep")
+
+  if (values.dev ? values.run !== undefined : values.port !== undefined)
+    fail("choose a dev window with --dev and --port, or a run with --run")
+
   switch (command) {
     case "__fake-github":
       return serveFakeGitHub(
@@ -1526,14 +1534,6 @@ const main = async (args: Array<string>): Promise<void> => {
 
   if (values.pane && !PANE_COMMANDS.includes(command))
     fail(`--pane works with ${PANE_COMMANDS.join(", ")}`)
-
-  const readsMemory = command === "memory" || command === "heap"
-
-  if (values.dev && (!readsMemory || values.sweep))
-    fail("--dev only reads: use it with heap, or memory without --sweep")
-
-  if (values.dev ? values.run !== undefined : values.port !== undefined)
-    fail("choose a dev window with --dev and --port, or a run with --run")
 
   if (readsMemory) {
     const target = await (values.dev
