@@ -16,6 +16,7 @@ import {
   type Transcript,
   type TranscriptUpdate,
   type TurnContext,
+  TurnCutOff,
   type TurnEnd,
   TurnDone,
   TurnEnded,
@@ -161,6 +162,11 @@ it.live("counts a Lead's Update as unseen only once the Lead writes something", 
       yield* endUpdate("lead-1", 5, null, TurnFailed.make({ reason: "It broke." })),
       5,
     )
+    assert.isUndefined(yield* endUpdate("lead-1", 6, null))
+
+    yield* endUpdate("lead-1", 7, "Pick a color.")
+    yield* endUpdate("lead-1", 8, null, TurnCutOff.make({}))
+    assert.strictEqual(yield* endUpdate("lead-1", 9, null), 7)
   }).pipe(Effect.provide(transcriptsLayer.pipe(Layer.provideMerge(database)))),
 )
 

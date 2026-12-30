@@ -632,7 +632,18 @@ const restarting = issueOf(3, "Keep Schedules across a restart", IssueDone.make(
 
 const naming = issueOf(4, "Name the Schedules", IssueDone.make({}), 30)
 
-it("keeps finishes out of the Lead's chat, beside a failure it shows on one line", async () => {
+it.each([
+  {
+    does: "shows only the failure beside a reply",
+    reply: "Check the timezone first.",
+    finishes: 0,
+  },
+  {
+    does: "shows the finishes told with a failure when the Lead is silent",
+    reply: "",
+    finishes: 3,
+  },
+])("$does", async ({ reply, finishes }) => {
   const report = new Report({
     changed: "Kept the next run on Monday.",
     checked: [],
@@ -659,7 +670,7 @@ it("keeps finishes out of the Lead's chat, beside a failure it shows on one line
             message: "",
             sentAt: since,
             ended: { at: since, ending: TurnDone.make({}) },
-            parts: [TextPart.make({ text: "Check the timezone first." })],
+            parts: [TextPart.make({ text: reply })],
             context: Update.make({
               subscriptions: [
                 {
@@ -713,9 +724,9 @@ it("keeps finishes out of the Lead's chat, beside a failure it shows on one line
   )
 
   const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
-  expect(screen.getByText("Check the timezone first.")).toBeTruthy()
-  expect(update.queryByText(/finished/)).toBeNull()
-  expect(update.queryByText(/Kept the next run/)).toBeNull()
+  expect(update.queryAllByText(/finished/)).toHaveLength(finishes)
+
+  expect(screen.queryAllByText("Check the timezone first.")).toHaveLength(finishes === 0 ? 1 : 0)
 
   await user.click(update.getByRole("button", { name: "failed · The login expired." }))
   expect(await update.findByText("The login expired.", { selector: "p" })).toBeTruthy()
@@ -855,23 +866,6 @@ it("folds a finish without a Report over its agent's last message", async () => 
 
   await user.click(fold)
   expect(await screen.findByText(/No, they share the idea/)).toBeTruthy()
-})
-
-it("shows only the Lead's reply to a finish", async () => {
-  const reply = [TextPart.make({ text: "The PR is ready." })]
-
-  mount(
-    {
-      seed: Effect.andThen(
-        leadThreads,
-        seedTranscript(lead.id, toldTurn("asked", finishedWithoutReport, reply)),
-      ),
-    },
-    `/threads/${lead.id}`,
-  )
-
-  expect(await screen.findByText("The PR is ready.")).toBeTruthy()
-  expect(screen.queryByText(/No, they share the idea/)).toBeNull()
 })
 
 it("keeps every saved Turn visible when its Update holds no Events", async () => {

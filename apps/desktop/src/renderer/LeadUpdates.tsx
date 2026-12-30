@@ -226,8 +226,6 @@ export function transcriptRows(
       context.subscriptions.every(({ events }) => events.every(({ event }) => isMerge(event))) &&
       !parts.some((part) => Predicate.isTagged(part, "ToolCall"))
 
-    const news = { ...context, subscriptions: visible }
-
     const update = {
       id: turn.id,
       sentAt: turn.sentAt,
@@ -235,6 +233,12 @@ export function transcriptRows(
       reply: reply.filter(
         (part) => !Predicate.isTagged(part, "Text") || part.text.trim().length > 0,
       ),
+    }
+
+    const news = {
+      ...context,
+      subscriptions:
+        visible.length > 0 && update.reply.length === 0 ? context.subscriptions : visible,
     }
 
     if (showsNews(news) || (update.reply.length > 0 && !onlyAcknowledgesMerge)) {

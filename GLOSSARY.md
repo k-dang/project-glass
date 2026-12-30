@@ -240,7 +240,8 @@ What a Thread is doing now, one of five: Waiting on the user, Working on a Turn,
 Turn ended, and a background task still runs or has ended and is about to start a Turn), Idle, or
 Settled. A Thread also counts as Waiting while a Side chat of its waits, and as Backgrounded while one
 works. All but Waiting and Working also say how its last Turn ended and whether that is unseen. A
-Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
+Lead's Update that finishes without a word to the user leaves nothing unseen, though a reply before it
+stays unseen until read. A Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
 Threads list folds Working Threads, those still starting, and Backgrounded ones into a Working
 section, but not a Backgrounded one with an unseen Failed, Cut off or Interrupted ending; Leads that
 aren't Settled and the Threads they started stay under Leads, and grouped Threads in their Thread group. An Issue has a

@@ -637,6 +637,9 @@ export class Transcripts extends Context.Service<
             t.ended IS NULL
             OR a.turn_seen_at IS NULL
             OR json_extract(t.ended, '$.at') > a.turn_seen_at
+          ) AND (
+            json_extract(t.ended, '$.ending._tag') = 'Done'
+            OR t.rowid = (SELECT MAX(rowid) FROM thread_turn WHERE thread_id = a.id)
           ) AND NOT ${silentLeadUpdate}`,
         )
 
