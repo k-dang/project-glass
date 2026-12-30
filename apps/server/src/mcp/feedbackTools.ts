@@ -15,7 +15,7 @@ const MAX_DETAILS_CHARS = 10_000
 
 const GiveFeedback = Tool.make("give_feedback", {
   description:
-    "Gives feedback on Glass itself, for whoever improves it. Use it when one of Glass's tools, its description, or Glass's instructions misled you, or when Glass lacks something you needed, and when the user tells you something about Glass is broken or could be better. It isn't for problems in the user's repository, in other tools, or for a failed call whose message told you what to do. Give each problem once, then carry on: nobody answers it, and it changes nothing about your work. Glass keeps it on the user's device with the id of your Thread or chat, so leave out secrets and what the transcript already shows.",
+    "Gives feedback on Glass itself. Use it when one of Glass's tools, descriptions or instructions misled you, when Glass lacks something you needed, or when the user says something about Glass is broken or could be better. It isn't for the user's repository, other tools, or a failed call whose message told you what to do. Give each problem once, then carry on: nobody answers it. Glass keeps it with your Thread's or chat's id, so leave out secrets and what the transcript already shows.",
   parameters: Schema.Struct({
     summary: Schema.Trimmed.check(
       Schema.isNonEmpty(),
