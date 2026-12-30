@@ -28,7 +28,7 @@ const parsePs = (output: string, text: string): ReadonlyArray<CheckoutProcess> =
     const command = match?.[2] ?? ""
 
     return command.includes(text) &&
-      /(^|\/)(node|electron)(\s|$)/i.test(command.split(" ")[0] ?? "")
+      /(^|\/)(node|electron)(\s|$)/i.test(command.split(" -", 1)[0] ?? "")
       ? [{ pid: Number(match?.[1]), command }]
       : []
   })
