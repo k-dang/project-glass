@@ -77,7 +77,9 @@ export const inputs = (app: string, sources: string[], config: string) => {
   return `${config}:${hash.digest("hex")}`
 }
 
-export const devBuildDist = (app: string) => join(app, "dist-dev")
+export const DEV_BUILD_FOLDER = "dist-dev"
+
+export const devBuildDist = (app: string) => join(app, DEV_BUILD_FOLDER)
 
 export const devBuildManifest = (app: string) => join(devBuildDist(app), "installed")
 

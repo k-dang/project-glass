@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { Cdp, cdpJson } from "./cdp.ts"
 import { Metrics, rendererMemory, startSampler } from "./memory.ts"
 import { listenerPid } from "./processes.ts"
-import { percent, shown, table } from "./table.ts"
+import { MiB, percent, shown, table } from "./table.ts"
 import { readWindow, spansSize } from "./trace.ts"
 import { judge, median, spread, THRESHOLDS } from "./verdict.ts"
 
@@ -42,8 +42,6 @@ const spans: Measurement = (spansFile) => {
     return { estimatedLaterJsonKiB: bytes / 1024 }
   }
 }
-
-const MiB = 1024 * 1024
 
 const memory: Measurement = () => async ({ page, cdpPort }) => {
   await page.send("HeapProfiler.collectGarbage", Schema.Struct({}))

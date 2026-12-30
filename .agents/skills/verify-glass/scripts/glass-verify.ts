@@ -20,8 +20,9 @@ import { electronArgs } from "../../../../scripts/electronLaunch.ts"
 import { pinDesktop, pinServer, workspaceBuild } from "../../../../scripts/pinBuild.ts"
 import { type Builds, buildApps, checkBuilds, currentBuilds } from "./builds.ts"
 import { Cdp, cdpJson } from "./cdp.ts"
-import { checkoutProcesses, isAlive, killTree, listenerPid } from "./processes.ts"
+import { processesMentioning, devWindows, isAlive, killTree, listenerPid } from "./processes.ts"
 import { formatAreas, formatSummary, type MemorySample, startSampler } from "./memory.ts"
+import { summarizeHeap, takeHeapSnapshot } from "./heap.ts"
 import { githubMode } from "./launch-options.ts"
 import { FAKE_MODES, isFakeMode, serveFakeGitHub } from "./fake-github.ts"
 import { folderPickerPid, setFolderPick } from "./folder-pick.ts"
@@ -129,6 +130,10 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          --gc collects garbage before each sample, so DOM
                                          counts and commit show what is retained, not what
                                          the collector has not reached yet
+  heap [--out <name>]                    snapshot the renderer's heap, which freezes the window
+                                         meanwhile, and print which objects hold the most memory;
+                                         --out keeps evidence/<name>.heapsnapshot, which can hold
+                                         private data and the backend's token
   trace [--seconds <n>] [--out <name>]   record the spans that end in the next <n> seconds
                                          (default 30) to evidence/<name>.jsonl, then report
                                          SQL, slowest RPCs, stalls, and streams
@@ -176,6 +181,8 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   list                                   show runs with live state
 
 snapshot, click, type and wait take --pane to act on the page open in a Browser pane.
+memory (without --sweep) and heap take --dev to read the window of a running pnpm dev from any
+checkout, and --port <n> to choose one of several; evidence goes to .verify/dev/evidence.
 Every command except launch/list takes --run <id>; it defaults to the only live run.`
 
 interface RunState {
@@ -258,7 +265,7 @@ const portIsOpen = (port: number) =>
 const glassPid = (run: RunState) => listenerPid(run.cdpPort)
 
 const listProcesses = () => {
-  const processes = checkoutProcesses(root)
+  const processes = processesMentioning(root)
 
   if (processes.length === 0)
     return console.log("(no node or Electron processes from this checkout)")
@@ -287,11 +294,11 @@ const CdpTarget = Schema.Struct({
 
 const EmptyResponse = Schema.Struct({})
 
-const listTargets = (run: RunState) =>
-  cdpJson(`http://127.0.0.1:${run.cdpPort}/json/list`, Schema.Array(CdpTarget))
+const listTargets = (cdpPort: number) =>
+  cdpJson(`http://127.0.0.1:${cdpPort}/json/list`, Schema.Array(CdpTarget))
 
 const findWindow = async (run: RunState) =>
-  (await listTargets(run)).find(
+  (await listTargets(run.cdpPort)).find(
     (target) => target.type === "page" && target.url.split("#", 1)[0] === RENDERER_URL,
   )
 
@@ -318,7 +325,7 @@ const openWindow = async (run: RunState) =>
 const PANE_COMMANDS = ["snapshot", "click", "type", "wait"]
 
 const tryOpenPane = async (run: RunState) => {
-  const target = (await listTargets(run)).find(
+  const target = (await listTargets(run.cdpPort)).find(
     ({ type, url }) => type === "webview" && url !== "about:blank",
   )
 
@@ -560,8 +567,8 @@ const pasteImage = async (page: Cdp, file: string) => {
   return result.value
 }
 
-const evidenceDir = (run: RunState) => {
-  const dir = runPaths(run.id).evidence
+const evidenceDir = (id: string) => {
+  const dir = runPaths(id).evidence
   mkdirSync(dir, { recursive: true })
 
   return dir
@@ -1239,7 +1246,7 @@ const showsText = async (page: Cdp, text: string) =>
 const trace = (run: RunState, seconds: number, out: string | undefined) => {
   if (!Number.isFinite(seconds) || seconds <= 0) fail("--seconds is a positive number")
   const spansFile = runPaths(run.id).spans
-  const outFile = join(evidenceDir(run), `${out ?? stamped("trace")}.jsonl`)
+  const outFile = join(evidenceDir(run.id), `${out ?? stamped("trace")}.jsonl`)
 
   if (resolve(outFile).toLowerCase() === resolve(spansFile).toLowerCase())
     fail("--out would overwrite the run's evidence/spans.jsonl")
@@ -1249,7 +1256,7 @@ const trace = (run: RunState, seconds: number, out: string | undefined) => {
 
 const saveSnapshot = async (run: RunState, page: Cdp, name: string) => {
   const tree = formatAxTree(await axTree(page))
-  const file = join(evidenceDir(run), `${name}.aria.txt`)
+  const file = join(evidenceDir(run.id), `${name}.aria.txt`)
   writeFileSync(file, `${tree}\n`)
 
   return { tree, file }
@@ -1262,7 +1269,7 @@ const saveScreenshot = async (run: RunState, page: Cdp, name: string) => {
     { format: "png" },
   )
 
-  const file = join(evidenceDir(run), `${name}.png`)
+  const file = join(evidenceDir(run.id), `${name}.png`)
   writeFileSync(file, Buffer.from(data, "base64"))
 
   return file
@@ -1286,6 +1293,123 @@ const captureFailure = async (run: RunState) => {
   )
 }
 
+interface MemoryOptions {
+  readonly page: Cdp
+  readonly pid: number | undefined
+  readonly evidence: string
+  readonly samples: string
+  readonly interval: string
+  readonly dwell: string
+  readonly sweep: boolean
+  readonly gc: boolean
+  readonly out?: string | undefined
+}
+
+const sampleMemory = async ({ page, pid, evidence, ...options }: MemoryOptions) => {
+  const samples = Number(options.samples)
+  const interval = Number(options.interval)
+  const dwell = Number(options.dwell)
+
+  if (!Number.isInteger(samples) || samples < 1) fail("--samples is a positive integer")
+
+  if (!Number.isFinite(interval) || interval < 0) fail("--interval is milliseconds")
+
+  if (options.sweep && (!Number.isInteger(dwell) || dwell < 1))
+    fail("--dwell is a positive integer")
+  const name = options.out ?? stamped("memory")
+  const file = join(evidence, `${name}.jsonl`)
+  writeFileSync(file, "")
+  const sampler = await startSampler(page, pid)
+  const started = Date.now()
+  const collected: Array<MemorySample> = []
+  let seq = 0
+
+  const takeSample = async (label?: string) => {
+    if (options.gc) await page.send("HeapProfiler.collectGarbage", Schema.Struct({}))
+    const sample = await sampler.sample(++seq, label)
+    collected.push(sample)
+    writeFileSync(file, `${JSON.stringify(sample)}\n`, { flag: "a" })
+    process.stdout.write(".")
+  }
+
+  try {
+    if (options.sweep) {
+      const areas = ["Dashboard", "Reviews", "To-dos", "Threads", "Activity", "Settings"]
+
+      for (const [index, area] of [...areas, "Dashboard"].entries()) {
+        const label = index === areas.length ? "Dashboard again" : area
+        await jsClick(page, `nav a[aria-label="${area}"]`)
+        console.log(`\n${label}: settling`)
+        await sleep(2000)
+
+        for (let taken = 0; taken < dwell; taken++) {
+          if (taken > 0) await sleep(interval)
+          await takeSample(label)
+        }
+      }
+    } else {
+      for (let taken = 1; taken <= samples; taken++) {
+        const wait = started + (taken - 1) * interval - Date.now()
+
+        if (wait > 0) await sleep(wait)
+        await takeSample()
+      }
+    }
+  } finally {
+    sampler.close()
+  }
+
+  process.stdout.write("\n")
+
+  return console.log(
+    options.sweep
+      ? formatAreas(collected, file, Date.now() - started)
+      : formatSummary(collected, file, Date.now() - started),
+  )
+}
+
+const inspectHeap = async (page: Cdp, evidence: string, out: string | undefined) => {
+  const snapshot = await takeHeapSnapshot(page)
+
+  if (out !== undefined) {
+    const file = join(evidence, `${out}.heapsnapshot`)
+    writeFileSync(file, snapshot, { mode: 0o600 })
+    console.log(`Kept ${file}. Delete it when you are done.\n`)
+  }
+
+  console.log(summarizeHeap(snapshot))
+}
+
+const openDevWindow = async (port: string | undefined) => {
+  const running = devWindows()
+  const windows = port === undefined ? running : running.filter((dev) => dev.port === Number(port))
+
+  if (windows.length > 1)
+    fail(
+      `several dev windows; pass --port <n>\n${windows.map((dev) => `  ${dev.port}  ${dev.command}`).join("\n")}`,
+    )
+
+  const dev =
+    windows[0] ?? fail("no dev window with a debugging port; restart pnpm dev on current code")
+
+  const target =
+    (await listTargets(dev.port)).find(
+      ({ type, url }) => type === "page" && url.startsWith("http://127.0.0.1:"),
+    ) ?? fail(`pid ${dev.pid} has no Glass window`)
+
+  return {
+    pid: dev.pid,
+    page: await Cdp.open(target.webSocketDebuggerUrl),
+    evidence: evidenceDir("dev"),
+  }
+}
+
+const openRunWindow = async (run: RunState) => ({
+  pid: glassPid(run),
+  page: await openWindow(run),
+  evidence: evidenceDir(run.id),
+})
+
 const main = async (args: Array<string>): Promise<void> => {
   const { values, positionals } = parseArgs({
     args,
@@ -1305,6 +1429,8 @@ const main = async (args: Array<string>): Promise<void> => {
       meta: { type: "boolean", default: false },
       shift: { type: "boolean", default: false },
       pane: { type: "boolean", default: false },
+      dev: { type: "boolean", default: false },
+      port: { type: "string" },
       times: { type: "string", default: "1" },
       role: { type: "string" },
       selector: { type: "string" },
@@ -1341,6 +1467,14 @@ const main = async (args: Array<string>): Promise<void> => {
 
     return Number.isInteger(value) && value > 0 ? value : fail(`--${option} is a positive integer`)
   }
+
+  const readsMemory = command === "memory" || command === "heap"
+
+  if (values.dev && (!readsMemory || values.sweep))
+    fail("--dev only reads: use it with heap, or memory without --sweep")
+
+  if (values.dev ? values.run !== undefined : values.port !== undefined)
+    fail("choose a dev window with --dev and --port, or a run with --run")
 
   switch (command) {
     case "__fake-github":
@@ -1400,6 +1534,20 @@ const main = async (args: Array<string>): Promise<void> => {
 
   if (values.pane && !PANE_COMMANDS.includes(command))
     fail(`--pane works with ${PANE_COMMANDS.join(", ")}`)
+
+  if (readsMemory) {
+    const target = await (values.dev
+      ? openDevWindow(values.port)
+      : openRunWindow(loadRun(values.run)))
+
+    try {
+      return await (command === "heap"
+        ? inspectHeap(target.page, target.evidence, values.out)
+        : sampleMemory({ ...target, ...values }))
+    } finally {
+      target.page.close()
+    }
+  }
 
   const run = loadRun(values.run)
 
@@ -1566,69 +1714,6 @@ const main = async (args: Array<string>): Promise<void> => {
         return console.log(`Scrolled by ${by}px at ${x},${y}`)
       }
 
-      case "memory": {
-        const samples = Number(values.samples)
-        const interval = Number(values.interval)
-        const dwell = Number(values.dwell)
-
-        if (!Number.isInteger(samples) || samples < 1) fail("--samples is a positive integer")
-
-        if (!Number.isFinite(interval) || interval < 0) fail("--interval is milliseconds")
-
-        if (values.sweep && (!Number.isInteger(dwell) || dwell < 1))
-          fail("--dwell is a positive integer")
-        const name = values.out ?? stamped("memory")
-        const file = join(evidenceDir(run), `${name}.jsonl`)
-        writeFileSync(file, "")
-        const sampler = await startSampler(page, glassPid(run))
-        const started = Date.now()
-        const collected: Array<MemorySample> = []
-        let seq = 0
-
-        const takeSample = async (label?: string) => {
-          if (values.gc) await page.send("HeapProfiler.collectGarbage", Schema.Struct({}))
-          const sample = await sampler.sample(++seq, label)
-          collected.push(sample)
-          writeFileSync(file, `${JSON.stringify(sample)}\n`, { flag: "a" })
-          process.stdout.write(".")
-        }
-
-        try {
-          if (values.sweep) {
-            const areas = ["Dashboard", "Reviews", "To-dos", "Threads", "Activity", "Settings"]
-
-            for (const [index, area] of [...areas, "Dashboard"].entries()) {
-              const label = index === areas.length ? "Dashboard again" : area
-              await jsClick(page, `nav a[aria-label="${area}"]`)
-              console.log(`\n${label}: settling`)
-              await sleep(2000)
-
-              for (let taken = 0; taken < dwell; taken++) {
-                if (taken > 0) await sleep(interval)
-                await takeSample(label)
-              }
-            }
-          } else {
-            for (let taken = 1; taken <= samples; taken++) {
-              const wait = started + (taken - 1) * interval - Date.now()
-
-              if (wait > 0) await sleep(wait)
-              await takeSample()
-            }
-          }
-        } finally {
-          sampler.close()
-        }
-
-        process.stdout.write("\n")
-
-        return console.log(
-          values.sweep
-            ? formatAreas(collected, file, Date.now() - started)
-            : formatSummary(collected, file, Date.now() - started),
-        )
-      }
-
       case "snapshot": {
         if (!arg) return fail("snapshot needs a name")
 
@@ -1681,7 +1766,7 @@ const main = async (args: Array<string>): Promise<void> => {
           page,
           seconds,
           invalidations: values.invalidations,
-          outBase: join(evidenceDir(run), values.out ?? stamped("profile")),
+          outBase: join(evidenceDir(run.id), values.out ?? stamped("profile")),
           rendererDir: join(runPaths(run.id).state, "apps/desktop/dist/renderer"),
         })
       }
