@@ -7,7 +7,6 @@ import {
   type Image,
   isWaiting,
   type Issue,
-  LeadAsks,
   LeadSaidStanding,
   listValues,
   type NewThread,
@@ -411,13 +410,6 @@ export const lastSettled = (message: string) => (turns: ReadonlyArray<Turn>) =>
 export const glassCall = (name: string, args: Schema.Json) => `call:${name} ${JSON.stringify(args)}`
 
 const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
-
-export const asks = (ask: string, options?: ReadonlyArray<string>) =>
-  LeadAsks.make({
-    decision: {
-      questions: [{ ask, ...(options && { options: options.map((label) => ({ label })) }) }],
-    },
-  })
 
 export const sayingWhereIssueStands = (number: number, standing: LeadSaidStanding) =>
   glassCall("say_where_issue_stands", { number, standing: standingJson(standing) })

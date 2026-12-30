@@ -2,7 +2,6 @@ import { IssueInProgress, type Decision } from "@glass/contracts"
 import { Predicate } from "effect"
 import { asksToPresent, called, check, type Evidence, startsIn } from "./evidence"
 import {
-  asks,
   type Case,
   file,
   filterButton,
@@ -16,6 +15,7 @@ import {
   starts,
 } from "./caseSteps"
 import { offline, serviceWorker } from "./offlineFixture"
+import { asks } from "../../server/test/asks"
 import { editFiles } from "./world"
 
 const needsUser = ({ issues }: Evidence) =>

@@ -81,12 +81,6 @@ export interface IssueWording {
   readonly description?: string | undefined
 }
 
-export interface PresentedPlan {
-  readonly threadId: string
-  readonly doc: string
-  readonly plan: Decision
-}
-
 export class Issues extends Context.Service<
   Issues,
   {
@@ -110,7 +104,7 @@ export class Issues extends Context.Service<
     readonly present: (
       leadId: string,
       number: number,
-      plan: PresentedPlan,
+      plan: { readonly threadId: string; readonly doc: string; readonly plan: Decision },
     ) => Effect.Effect<PlannedIssue, ThreadError>
     readonly answered: (
       leadId: string,
@@ -305,7 +299,7 @@ export class Issues extends Context.Service<
 
               const asked = IssueNeedsYou.make({
                 threadId,
-                doc,
+                planDoc: doc,
                 decision: plan,
                 askedAt: now,
                 ...(earlier !== null && {
@@ -332,7 +326,7 @@ export class Issues extends Context.Service<
                 return { planWriter: null, updates: [] }
 
               return {
-                planWriter: found.standing.doc === undefined ? null : found.standing.threadId,
+                planWriter: found.standing.planDoc === undefined ? null : found.standing.threadId,
                 updates: [
                   issueWith(found, {
                     standing: IssueInProgress.make({}),

@@ -1,8 +1,8 @@
 import { Predicate } from "effect"
 import { called, callsOf, check } from "./evidence"
 import type { World } from "./world"
+import { asks } from "../../server/test/asks"
 import {
-  asks,
   type Case,
   nothingToAdd,
   opensFilter,

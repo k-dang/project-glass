@@ -14,7 +14,6 @@ import {
 } from "./evidence"
 import { API_REPO, OWNER, REPO, type World } from "./world"
 import {
-  asks,
   type Case,
   file,
   findsSlowSearch,
@@ -34,6 +33,7 @@ import {
 import { askingCases } from "./askingCases"
 import { filingCases } from "./filingCases"
 import { givesUpAfterTwo, incompleteWork } from "./sendBackCases"
+import { asks } from "../../server/test/asks"
 import { learningCases } from "./learningCases"
 
 const startsFixes: ReadonlyArray<Step> = [

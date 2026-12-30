@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
-  hasMoreToSee,
+  type IssueNeedsYou,
   type NeedsYouIssue,
   type NeedsYouItems,
   type PlannedIssue,
@@ -13,6 +13,12 @@ import { artifactViewAtom } from "./artifactView"
 import { needsYouItemsAtom } from "./needsYou"
 import { threadsAtom, type TranscriptResult } from "./threadsArea"
 import { madeByToolsAtom } from "./toolCalls"
+
+const hasMoreToSee = ({ decision: { figures = [] }, planDoc }: IssueNeedsYou) =>
+  planDoc !== undefined || figures.length > 0
+
+export const decisionTitle = (number: number, { planDoc }: IssueNeedsYou) =>
+  planDoc === undefined ? `Decision for Issue ${number}` : `Plan for Issue ${number}`
 
 export const useOpenDecision = () => {
   const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
@@ -57,12 +63,19 @@ export const useDecisionsOf = (
     : [...asking, { ...called, asking: null }]
 }
 
+export const decisionShowing = (
+  decisions: ReadonlyArray<DecisionOfThread>,
+  visualization: string,
+) =>
+  decisions.find(
+    ({ asked, asking }) =>
+      asking !== null && visualizationsIn(asked.decision).includes(visualization),
+  )
+
 export const useDecisionShowing = (threadId: string | undefined, visualization: string) => {
   const items = useAtomValue(needsYouItemsAtom)
 
   return threadId === undefined
     ? undefined
-    : askingIn(items, threadId).find(({ asked }) =>
-        visualizationsIn(asked.decision).includes(visualization),
-      )
+    : decisionShowing(askingIn(items, threadId), visualization)
 }

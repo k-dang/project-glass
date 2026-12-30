@@ -14,7 +14,6 @@ import { Effect, Predicate, Schema } from "effect"
 import { VIEWER } from "../../test/fakePullRequest"
 import { issuePullRequestFor } from "../../test/threadWithPullRequest"
 import {
-  asks,
   calledBy,
   callsFrom,
   callsIn,
@@ -34,6 +33,7 @@ import {
   threadsFixture,
 } from "../../test/threadsFixture"
 import { settledWhen } from "../../test/standings"
+import { asks } from "../../test/asks"
 import { until } from "../../test/until"
 
 const decodeIssue = decodeCall(Schema.Struct({ issue: Issue }))
@@ -479,7 +479,7 @@ describe("A Lead's Issues", () => {
         ? presented.standing
         : undefined
 
-      assert.deepInclude(asked, { threadId: thread.id, doc: "french-plan" })
+      assert.deepInclude(asked, { threadId: thread.id, planDoc: "french-plan" })
 
       const again = yield* fromThread(presentingPlan("french-plan", "Say salut."))
       assert.equal(again.status, "done", again.text)

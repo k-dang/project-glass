@@ -77,7 +77,7 @@ const plan = Plan.make({
 
 const presented = {
   threadId: planner.id,
-  doc: "webhook-retries",
+  planDoc: "webhook-retries",
   decision: plan,
   askedAt: threadFields.createdAt,
 }

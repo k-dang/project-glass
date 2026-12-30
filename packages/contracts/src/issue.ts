@@ -30,7 +30,7 @@ export const IssueNeedsYou = Schema.TaggedStruct("NeedsYou", {
   threadId: Schema.String,
   decision: Decision,
   askedAt: Schema.DateTimeUtcFromString,
-  doc: Schema.optionalKey(Schema.String),
+  planDoc: Schema.optionalKey(Schema.String),
   changed: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 

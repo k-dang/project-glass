@@ -1,5 +1,4 @@
 import {
-  type DecisionQuestion,
   NeedsYouGlobalChat,
   NeedsYouIssue,
   type NeedsYouItem,
@@ -7,7 +6,7 @@ import {
   NeedsYouThread,
   type TurnSeen,
 } from "@glass/contracts"
-import { Match, Option, Predicate, Schema } from "effect"
+import { Match, Option, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { answerDraftsAtom, draftKey } from "./answerDraft"
 import { Backend, backendRuntime, watchBackend } from "./backend"
@@ -35,17 +34,11 @@ export const markTurnSeenAtom = backendRuntime.fn((seen: TurnSeen) =>
 export const issueAskKey = ({ lead, number, reason }: NeedsYouIssue) =>
   JSON.stringify([lead.id, number, reason])
 
-export const questionDraftKey = ({ lead, number }: NeedsYouIssue, question: DecisionQuestion) =>
-  JSON.stringify([lead.id, number, question])
-
 const draftKeysOf = (item: NeedsYouItem) =>
   Match.valueTags(item, {
     Thread: ({ thread, requests }) =>
       requests.map(({ requestId }) => draftKey(thread.id, requestId)),
-    Issue: (issue) =>
-      Predicate.isTagged(issue.reason, "NeedsYou")
-        ? issue.reason.decision.questions.map((question) => questionDraftKey(issue, question))
-        : [],
+    Issue: () => [],
     GlobalChat: () => [],
   })
 

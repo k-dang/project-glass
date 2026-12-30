@@ -10,27 +10,19 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
 import { Age } from "./age"
 import { AnswerDraftsContext } from "./answerDraft"
+import { answerLabel } from "./decisionAnswer"
 import { DecisionQuestions } from "./DecisionQuestions"
 import { IssueLinks } from "./glassLinks"
 import { useOpenDecision } from "./issueDecision"
 import { useDecisionAnswer, useIssueReply } from "./issueReply"
 import { dockedRequestsAtom, minimisedAtom, pickedRequestAtom } from "./leadRequests"
 import { needsYouDraftsAtom } from "./needsYou"
+import { Problem } from "./Problem"
 import { RequestCard } from "./RequestCard"
 import { StandingIcon, stalledLook, waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { useSelectedKey } from "./useSelectedKey"
-
-function Problem({ problem }: { problem: string | null }) {
-  return (
-    problem !== null && (
-      <p role="alert" className="text-xs text-destructive">
-        {problem}
-      </p>
-    )
-  )
-}
 
 function StalledAsk({ issue }: { issue: NeedsYouIssue }) {
   const { sending, problem, reply } = useIssueReply(issue)
@@ -62,14 +54,14 @@ function StalledAsk({ issue }: { issue: NeedsYouIssue }) {
 function DecisionAsk({ issue, asked }: { issue: NeedsYouIssue; asked: IssueNeedsYou }) {
   const open = useOpenDecision()(issue)
   const { answers, change, ready, sending, problem, send } = useDecisionAnswer(issue, asked)
-  const { decision, doc } = asked
+  const { decision, planDoc } = asked
 
   if (open !== null)
     return (
       <>
         <p className="text-muted-foreground break-words">{decisionSummary(decision)}</p>
         <Button size="sm" className="mt-2" onClick={open}>
-          {doc === undefined ? "Open" : "Open plan"}
+          {planDoc === undefined ? "Open" : "Open plan"}
         </Button>
       </>
     )
@@ -94,7 +86,7 @@ function DecisionAsk({ issue, asked }: { issue: NeedsYouIssue; asked: IssueNeeds
       />
       <ConfirmationActions>
         <ConfirmationAction type="submit" disabled={!ready}>
-          {doc === undefined ? "Answer" : "Approve and build"}
+          {answerLabel(asked)}
         </ConfirmationAction>
       </ConfirmationActions>
       <Problem problem={problem} />

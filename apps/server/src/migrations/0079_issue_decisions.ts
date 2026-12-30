@@ -33,7 +33,7 @@ const Asked = Schema.TaggedStruct("NeedsYou", {
   threadId: Schema.String,
   decision: Schema.Unknown,
   askedAt: Schema.String,
-  doc: Schema.optionalKey(Schema.String),
+  planDoc: Schema.optionalKey(Schema.String),
   changed: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 
@@ -42,7 +42,7 @@ const askedByPlan = ({ threadId, doc, plan, presentedAt, changed }: typeof Prese
     threadId,
     decision: plan,
     askedAt: presentedAt,
-    doc,
+    planDoc: doc,
     ...(changed !== undefined && { changed }),
   })
 

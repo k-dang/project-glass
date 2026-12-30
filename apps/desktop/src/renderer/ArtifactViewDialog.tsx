@@ -1,11 +1,5 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import {
-  type Highlights,
-  isWebAddress,
-  shownVisualizationOf,
-  type Thread,
-  visualizationsIn,
-} from "@glass/contracts"
+import { type Highlights, isWebAddress, shownVisualizationOf, type Thread } from "@glass/contracts"
 import { Link, useMatch, useRouter } from "@tanstack/react-router"
 import { Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -28,8 +22,13 @@ import { isForArtifactView, useOpenTarget } from "./HighlightCards"
 import { highlightItems, placeOf, useHighlights } from "./HighlightsPane"
 import { artifactKey, type Artifact, artifactViewAtom, VisualizationsAsLinks } from "./artifactView"
 import { KeptView } from "./inBackground"
-import { Decision, decisionTitle, NoLongerAsking } from "./Decision"
-import { type DecisionOfThread, useDecisionsOf } from "./issueDecision"
+import { Decision, NoLongerAsking } from "./Decision"
+import {
+  type DecisionOfThread,
+  decisionShowing,
+  decisionTitle,
+  useDecisionsOf,
+} from "./issueDecision"
 import { refusedHeldEscape } from "./refusedHeldEscape"
 import { PaneHeader, SidePanel, SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom, useThreadAtoms } from "./thread"
@@ -56,22 +55,22 @@ interface Entry {
   readonly note?: string | undefined
 }
 
-const visualizationsAtom = madeByToolsAtom((call): Entry | null => {
+const visualizationsAtom = madeByToolsAtom((call) => {
   const shown = shownVisualizationOf(call)
 
   return shown === null
     ? null
-    : { artifact: { kind: "visualization", ...shown }, title: shown.title }
+    : { artifact: { kind: "visualization", ...shown } as const, title: shown.title }
 })
 
-const isShownIn = (decisions: ReadonlyArray<DecisionOfThread>, artifact: Artifact) =>
-  artifact.kind === "visualization" &&
-  decisions.some(({ asked }) => visualizationsIn(asked.decision).includes(artifact.id))
+interface VisualizationEntry extends Entry {
+  readonly artifact: Extract<Artifact, { kind: "visualization" }>
+}
 
 const entriesOf = (
   decisions: ReadonlyArray<DecisionOfThread>,
   highlights: Highlights,
-  visualizations: ReadonlyArray<Entry>,
+  visualizations: ReadonlyArray<VisualizationEntry>,
 ): ReadonlyArray<Entry> => [
   ...decisions.map(({ number, title, asked }) => ({
     artifact: { kind: "decision", issue: number } as const,
@@ -85,7 +84,9 @@ const entriesOf = (
       title,
       note,
     })),
-  ...visualizations.filter(({ artifact }) => !isShownIn(decisions, artifact)).toReversed(),
+  ...visualizations
+    .filter(({ artifact: { id } }) => decisionShowing(decisions, id) === undefined)
+    .toReversed(),
 ]
 
 const titleOf = (artifact: Artifact) => {

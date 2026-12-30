@@ -12,11 +12,12 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ConfirmationAction } from "@/components/ui/confirmation"
 import { Age } from "./age"
 import { artifactViewAtom } from "./artifactView"
-import { progress } from "./decisionAnswer"
+import { answerLabel, progress } from "./decisionAnswer"
 import { DecisionQuestions } from "./DecisionQuestions"
-import type { DecisionOfThread } from "./issueDecision"
+import { type DecisionOfThread, decisionTitle } from "./issueDecision"
 import { useDecisionAnswer } from "./issueReply"
 import { MermaidDiagram } from "./MermaidDiagram"
+import { Problem } from "./Problem"
 import { isBusy, standingsAtom } from "./standing"
 import { VisualizationFrame } from "./Visualization"
 
@@ -73,7 +74,7 @@ function OwnChoices({ choices }: { choices: ReadonlyArray<string> }) {
 const column = "mx-auto w-full max-w-3xl"
 
 function DecisionPage(props: { asked: IssueNeedsYou; questions: ReactNode; footer: ReactNode }) {
-  const { decision, doc, askedAt, changed } = props.asked
+  const { decision, planDoc, askedAt, changed } = props.asked
   const { answer, figures = [], ownChoices } = decision
   const hasPage = visualizationsIn(decision).length > 0
 
@@ -91,7 +92,7 @@ function DecisionPage(props: { asked: IssueNeedsYou; questions: ReactNode; foote
           <p className="text-xs text-muted-foreground">
             {changed === undefined ? "Asked " : "Revised "}
             <Age at={askedAt} className="tabular-nums" />
-            {doc !== undefined && ` · Saved whole in the Doc ${doc}`}
+            {planDoc !== undefined && ` · Saved whole in the Doc ${planDoc}`}
           </p>
           {answer !== undefined && (
             <p className="text-lg leading-snug font-medium text-pretty">{answer}</p>
@@ -118,10 +119,10 @@ function DecisionPage(props: { asked: IssueNeedsYou; questions: ReactNode; foote
 }
 
 function OpenDecision({ asked, asking }: { asked: IssueNeedsYou; asking: NeedsYouIssue }) {
-  const { decision, doc, changed, threadId } = asked
+  const { decision, planDoc, changed, threadId } = asked
   const { answers, change, ready, sending, problem, send } = useDecisionAnswer(asking, asked)
   const show = useAtomSet(artifactViewAtom)
-  const revising = isBusy(useAtomValue(standingsAtom)(threadId)) && doc !== undefined
+  const revising = isBusy(useAtomValue(standingsAtom)(threadId)) && planDoc !== undefined
 
   return (
     <form
@@ -149,14 +150,10 @@ function OpenDecision({ asked, asking }: { asked: IssueNeedsYou; asking: NeedsYo
                 {revising ? "The Thread is still working on it" : progress(decision, answers)}
               </span>
               <ConfirmationAction type="submit" disabled={revising || !ready}>
-                {doc === undefined ? "Answer" : "Approve and build"}
+                {answerLabel(asked)}
               </ConfirmationAction>
             </div>
-            {problem !== null && (
-              <p role="alert" className="text-xs text-destructive">
-                {problem}
-              </p>
-            )}
+            <Problem problem={problem} />
           </>
         }
       />
@@ -189,9 +186,6 @@ export function Decision({ number, asked, asking }: DecisionOfThread) {
     </article>
   )
 }
-
-export const decisionTitle = (number: number, { doc }: IssueNeedsYou) =>
-  doc === undefined ? `Decision for Issue ${number}` : `Plan for Issue ${number}`
 
 export function NoLongerAsking() {
   return <p className="text-xs text-muted-foreground">No longer asking</p>

@@ -18,8 +18,6 @@ export const minimisedAtom = Atom.family((leadId: string) =>
   localStorageBooleanAtom(minimisedKey(leadId)),
 )
 
-const issueRequestKey = (number: number) => `issue-${number}`
-
 export const leadRequestsAtom = Atom.family((leadId: string) =>
   Atom.make((get) => {
     const items = get(needsYouItemsAtom)
@@ -45,7 +43,7 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
     const asked = items
       .filter(Schema.is(NeedsYouIssue))
       .filter(({ lead }) => lead.id === leadId)
-      .map((issue) => ({ key: issueRequestKey(issue.number), issue }))
+      .map((issue) => ({ key: `issue-${issue.number}`, issue }))
 
     const needing = asked.filter(({ issue }) => Predicate.isTagged(issue.reason, "NeedsYou"))
     const stalled = asked.filter(({ issue }) => Predicate.isTagged(issue.reason, "Stalled"))
@@ -69,14 +67,10 @@ export const dockedRequestsAtom = Atom.family((leadId: string) =>
 
     if (!open || shown?.threadId !== leadId || shown.artifact.kind !== "decision") return found
 
-    const inView = issueRequestKey(shown.artifact.issue)
-    const isElsewhere = ({ key }: { readonly key: string }) => key !== inView
+    const { issue: inView } = shown.artifact
+    const issues = found.issues.filter(({ issue }) => issue.number !== inView)
 
-    return {
-      ...found,
-      issues: found.issues.filter(isElsewhere),
-      asks: found.asks.filter(isElsewhere),
-    }
+    return { ...found, issues, asks: [...found.requests, ...issues] }
   }),
 )
 

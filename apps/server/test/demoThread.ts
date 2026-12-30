@@ -10,7 +10,6 @@ import {
   jobFailure,
   IssueInProgress,
   type Decision,
-  LeadAsks,
   type LeadSaidStanding,
   PRESENT_PLAN_TOOL,
   type NewLead,
@@ -94,6 +93,7 @@ import { listsUnfinished, needsYouWhen, requestsOf } from "./needsYouWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
 import { installedProgram } from "./replay"
 import { watchSettledIds } from "./standings"
+import { asks } from "./asks"
 import { until } from "./until"
 
 const bundledPiPackage = new URL(
@@ -1281,16 +1281,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       {
         title: "Decide where the guides live",
         description: "Guides sit in two folders. Pick one before more are written.",
-        standing: LeadAsks.make({
-          decision: {
-            questions: [
-              {
-                ask: "Where should new guides go?",
-                options: [{ label: "docs/" }, { label: "guides/" }],
-              },
-            ],
-          },
-        }),
+        standing: asks("Where should new guides go?", ["docs/", "guides/"]),
       },
       {
         title: "Keep the docs from going stale",

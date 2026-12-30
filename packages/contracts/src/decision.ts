@@ -38,7 +38,7 @@ export const DecisionLevel = Schema.Literals(["Low", "Medium", "High"])
 
 export type DecisionLevel = typeof DecisionLevel.Type
 
-export const DecisionTradeoff = Schema.Struct({
+const DecisionTradeoff = Schema.Struct({
   quality: Label.check(Schema.isMaxLength(30)).annotate({
     description:
       'A quality the options differ in, worded so that High is always better, such as "Survives a restart".',
@@ -48,8 +48,6 @@ export const DecisionTradeoff = Schema.Struct({
     description: 'Why, in a few words, such as "a restart loses retries".',
   }),
 })
-
-export type DecisionTradeoff = typeof DecisionTradeoff.Type
 
 export const DecisionOption = Schema.Struct({
   label: Label.annotate({
@@ -184,14 +182,6 @@ export const Plan = Decision.check(completePlan)
 
 export const decisionSummary = ({ answer, questions }: Decision) =>
   answer ?? questions[0]?.ask ?? ""
-
-export const hasMoreToSee = ({
-  decision,
-  doc,
-}: {
-  readonly decision: Decision
-  readonly doc?: string
-}) => doc !== undefined || (decision.figures ?? []).length > 0
 
 export const visualizationsIn = ({ figures = [] }: Decision) =>
   figures.flatMap((figure) => ("visualization" in figure ? [figure.visualization] : []))

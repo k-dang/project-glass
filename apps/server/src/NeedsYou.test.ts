@@ -12,7 +12,6 @@ import {
 } from "@glass/contracts"
 import { DateTime, Deferred, Effect, Predicate, Ref, Schema, Stream } from "effect"
 import {
-  asks,
   callsFrom,
   callsIn,
   createdBy,
@@ -28,6 +27,7 @@ import {
   threadsFixture,
 } from "../test/threadsFixture"
 import { startBackend } from "../test/harness"
+import { asks } from "../test/asks"
 import { listsUnfinished, needsYouWhen, requestsOf, threadItem } from "../test/needsYouWhen"
 
 type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]

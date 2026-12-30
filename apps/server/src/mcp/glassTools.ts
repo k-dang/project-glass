@@ -201,14 +201,14 @@ const leadIssueOf = (
       ready !== undefined && readyAt(standing, ready.pullRequest, openHead(ready.pullRequest))
         ? { ...fields, readyPullRequest: ready.pullRequest }
         : fields,
-    NeedsYou: ({ decision, doc }) => ({
+    NeedsYou: ({ decision, planDoc }) => ({
       ...fields,
       needsYou: decisionSummary(decision),
       questions: decision.questions.map(({ ask, options = [] }) => ({
         ask,
         options: options.map(({ label }) => label),
       })),
-      ...(doc !== undefined && { planDoc: doc }),
+      ...(planDoc !== undefined && { planDoc }),
     }),
     Done: () => fields,
   })

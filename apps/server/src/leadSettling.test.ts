@@ -8,7 +8,6 @@ import { issuePullRequestFor } from "../test/threadWithPullRequest"
 import { needsYouWhen } from "../test/needsYouWhen"
 import { settledWhen, watchWorkingIds } from "../test/standings"
 import {
-  asks,
   callsFrom,
   createdBy,
   cutOffIn,
@@ -31,6 +30,7 @@ import {
   SqlStepGate,
   threadServicesFixture,
 } from "../test/threadServicesFixture"
+import { asks } from "../test/asks"
 import { until } from "../test/until"
 
 const allEnded = (turns: ReadonlyArray<Turn>) =>

@@ -1,4 +1,5 @@
 import type { Decision, DecisionQuestion, IssueNeedsYou } from "@glass/contracts"
+import { writtenAnswer } from "./answerDraft"
 import { counted } from "./plural"
 
 export interface QuestionAnswer {
@@ -8,11 +9,10 @@ export interface QuestionAnswer {
 
 export const noAnswer: QuestionAnswer = { picked: null, text: "" }
 
-const linesOf = ({ picked, text }: QuestionAnswer) =>
-  [picked ?? "", text.trim()].filter((line) => line !== "")
+const textOf = ({ picked, text }: QuestionAnswer) =>
+  writtenAnswer(picked === null ? [] : [picked], text)
 
-const isAnswered = (answer: QuestionAnswer | undefined) =>
-  answer !== undefined && linesOf(answer).length > 0
+const isAnswered = (answer: QuestionAnswer = noAnswer) => textOf(answer) !== ""
 
 export const unanswered = (
   { questions }: Decision,
@@ -22,22 +22,25 @@ export const unanswered = (
 
 const written = ({ options = [] }: DecisionQuestion, answer: QuestionAnswer = noAnswer) =>
   isAnswered(answer)
-    ? linesOf(answer).join("\n").replaceAll("\n", "\n  ")
+    ? textOf(answer).replaceAll("\n", "\n  ")
     : `${options.find((option) => option.recommended)?.label} (the default)`
 
 export const decisionMessage = (
   number: number,
-  { decision, doc }: IssueNeedsYou,
+  { decision, planDoc }: IssueNeedsYou,
   answers: ReadonlyArray<QuestionAnswer>,
 ): string =>
   [
-    doc === undefined
+    planDoc === undefined
       ? `For Issue ${number}:`
-      : `For Issue ${number}, I approve the plan in the Doc ${doc}:`,
+      : `For Issue ${number}, I approve the plan in the Doc ${planDoc}:`,
     ...decision.questions.map(
       (question, index) => `- ${question.ask} ${written(question, answers[index])}`,
     ),
   ].join("\n")
+
+export const answerLabel = ({ planDoc }: IssueNeedsYou) =>
+  planDoc === undefined ? "Answer" : "Approve and build"
 
 export const progress = (decision: Decision, answers: ReadonlyArray<QuestionAnswer>) => {
   const { questions } = decision

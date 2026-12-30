@@ -1,7 +1,6 @@
 import {
   IssueInProgress,
   type Decision,
-  LeadAsks,
   LeadSaidStanding,
   localPlace,
   PullRequestRef,
@@ -74,13 +73,6 @@ export const tell = (threadId: string | undefined, message: string, steer = fals
 })
 
 const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
-
-export const asks = (ask: string, options?: ReadonlyArray<string>) =>
-  LeadAsks.make({
-    decision: {
-      questions: [{ ask, ...(options && { options: options.map((label) => ({ label })) }) }],
-    },
-  })
 
 export const stand = (number: number, standing: typeof LeadSaidStanding.Type): Step => ({
   call: "say_where_issue_stands",
