@@ -428,7 +428,7 @@ const ReadAgentReview = Tool.make("read_agent_review", {
 
 const StartAgentReview = Tool.make("start_agent_review", {
   description:
-    "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Glass doesn't tell you when it is done. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one.",
+    "Starts an Agent review of a PR at a Revision, which appears beside the PR's diff once written. Returns once the review started; writing it takes minutes, and read_agent_review shows its progress and result, or why it failed. It replaces any review being written for the PR, so ask the user before replacing one.",
   parameters: Schema.Struct({
     pullRequest: PullRequestRef,
     revision: Revision.annotate({
