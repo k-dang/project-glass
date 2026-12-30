@@ -223,6 +223,9 @@ describe("A Lead's Threads", () => {
       assert.include((yield* waiting("Loop", third.id, second.id)).text, "wait for itself")
       assert.include((yield* waiting("Lost", "nowhere")).text, 'You have no Thread "nowhere"')
 
+      const asking = savedBy(yield* waiting("Greet in Danish", first.id))
+      yield* fromLead(sayingWhereThreadStands(asking.id, asks("Formal or casual?")))
+
       const closed = yield* fromLead(sayingWhereThreadStands(first.id, LeadThreadClosed.make({})))
 
       assert.equal(

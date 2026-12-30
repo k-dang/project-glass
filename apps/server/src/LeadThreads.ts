@@ -59,8 +59,10 @@ export const freedBy = (
 ): ReadonlyArray<{ readonly id: string; readonly name: string }> =>
   all.some((one) => one.id === threadId && !isClosed(one))
     ? []
-    : all.flatMap(({ id, unstarted }) =>
-        unstarted?.waitsFor === threadId ? [{ id, name: unstarted.name }] : [],
+    : all.flatMap(({ id, unstarted, standing }) =>
+        unstarted?.waitsFor === threadId && Predicate.isTagged(standing, "Open")
+          ? [{ id, name: unstarted.name }]
+          : [],
       )
 
 const changedIn = (
@@ -96,7 +98,7 @@ export class LeadThreads extends Context.Service<
     readonly save: (leadId: string, later: SavedForLater) => Effect.Effect<LeadThread, ThreadError>
     readonly starting: <A, E>(
       leadId: string,
-      id: string,
+      thread: { readonly id: string; readonly saved: boolean },
       insert: (saveRow: Statement.Statement<unknown>) => Effect.Effect<A, E>,
     ) => Effect.Effect<A, E | ThreadError>
     readonly stand: (
@@ -257,10 +259,10 @@ export class LeadThreads extends Context.Service<
             apply: (one) => publishAll([one]).pipe(Effect.as(one)),
           })
         }),
-        starting: (leadId, id, insert) =>
+        starting: (leadId, { id, saved }, insert) =>
           leadThreadsLock.step({
             check: Effect.gen(function* () {
-              if ((yield* lookup(id)) !== undefined) yield* findUnstarted(leadId, id)
+              if (saved) yield* findUnstarted(leadId, id)
 
               return new LeadThread({
                 id,

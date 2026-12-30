@@ -1067,7 +1067,7 @@ export class Threads extends Context.Service<
         placed: PlacedThread,
         purpose: Purpose,
         discard: Effect.Effect<void> = Effect.void,
-        leadId: string | null = null,
+        forLead: { readonly id: string; readonly saved: boolean } | null = null,
       ) {
         const { id, place, checkout, startedBy } = placed.thread
 
@@ -1182,9 +1182,12 @@ export class Threads extends Context.Service<
           })
 
         const operation =
-          leadId === null
+          forLead === null
             ? operate(Effect.void)
-            : settling.whileLeadGoes(leadId, leadThreads.starting(leadId, id, operate))
+            : settling.whileLeadGoes(
+                forLead.id,
+                leadThreads.starting(forLead.id, { id, saved: forLead.saved }, operate),
+              )
 
         return yield* operation.pipe(Effect.onError(() => (committed ? Effect.void : discard)))
       })
@@ -1299,8 +1302,12 @@ export class Threads extends Context.Service<
         const placed = { thread, folder, forReview: false }
         const purpose = Purpose.Work({ first, lead, naming })
 
-        const leadId = startedBy !== null && startedBy.lead !== null ? startedBy.id : null
-        const created = yield* insert(placed, purpose, discard, leadId)
+        const forLead =
+          startedBy !== null && startedBy.lead !== null
+            ? { id: startedBy.id, saved: savedId !== undefined }
+            : null
+
+        const created = yield* insert(placed, purpose, discard, forLead)
 
         yield* branchNaming.name(thread.id)
 

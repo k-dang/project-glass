@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { LeadThreadOpen, PullRequestRef, type Turn } from "@glass/contracts"
+import { LeadThreadClosed, LeadThreadOpen, PullRequestRef, type Turn } from "@glass/contracts"
 import { Deferred, Effect, Exit, Fiber, Predicate, Ref, Stream } from "effect"
 import { randomUUID } from "node:crypto"
 import { join } from "node:path"
@@ -292,6 +292,32 @@ it.live("starts no Thread for a Lead that is settled while the Thread is being m
       threads?.map(({ id }) => id),
       [lead.id],
     )
+    assert.isEmpty(f.starts)
+  }),
+)
+
+it.live("starts no saved Thread that its Lead drops while the Thread is being made", () =>
+  Effect.gen(function* () {
+    const { f, lead } = yield* servicesWithALead
+
+    const saved = yield* f.leadThreads.save(lead.id, {
+      id: null,
+      name: "Greet",
+      task: "Say hello.",
+      waitsFor: null,
+    })
+
+    yield* f.whilePlacing(
+      f.leadThreads.stand(lead.id, saved.id, LeadThreadClosed.make({})).pipe(Effect.orDie),
+    )
+
+    const refused = yield* f.threads
+      .createFrom({ threadId: lead.id }, newThread("Start"), { saved: saved.id })
+      .pipe(Effect.flip)
+
+    assert.include(String(refused), "You have no Thread")
+    assert.lengthOf(f.discarded, 1)
+    assert.isUndefined(yield* f.leadThreads.lookup(saved.id))
     assert.isEmpty(f.starts)
   }),
 )
