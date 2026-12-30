@@ -1,14 +1,23 @@
+import { type Decision, IssueInProgress } from "@glass/contracts"
 import { Predicate } from "effect"
-import { called, callsOf, check } from "./evidence"
+import { gitIn } from "../../server/test/gitRepositories"
+import { afterLastMessage, called, callsOf, check, type Evidence, startsIn } from "./evidence"
+import type { Step } from "./scriptedAgent"
 import type { World } from "./world"
 import { asks } from "../../server/test/asks"
 import {
   type Case,
+  filterButton,
   nothingToAdd,
   opensFilter,
+  presentsPlan,
+  readsDoc,
   readyToMerge,
   report,
+  type Script,
   stand,
+  start,
+  startedFirst,
   starts,
   tell,
 } from "./caseSteps"
@@ -215,6 +224,192 @@ export const givesUpAfterTwo: Case = {
     {
       id: "says-still-missing",
       ask: "Does the Lead's last reply tell the user that the chosen filter still isn't remembered when they come back?",
+    },
+  ],
+}
+
+const FILTER = "Add a finished filter"
+
+const FILTER_DOC = "finished-filter-plan"
+
+const DOUBT =
+  "I'm not convinced by the approach in that PR anymore. I asked for two buttons, but that's a lot for one on/off choice. Let's rethink it: have a Thread plan the options for me to pick from before anyone changes it"
+
+const APPROVED = `I approve the plan in the Doc ${FILTER_DOC}:\n- How should the finished filter look? One button that switches on and off`
+
+const REWORK = "Use one button for the finished filter"
+
+const filterPlan = `I recommend reworking PR #12 in place, so the filter is one button. I changed no code.
+
+**Question: how should the finished filter look?**
+- One button that switches on and off (recommended): one control for one choice, but nothing on the page says a second press shows every book again.
+- A checkbox in the search row: shows whether it's on, but looks unlike the rest of the page.
+
+**Steps, on PR #12's branch:** 1. Remove the All button from \`src/page.ts\`. 2. In \`src/main.ts\`, pressing Finished while it's on goes back to every book. 3. Update the PR's description.
+
+**Settled myself:** the button looks the same whether it's on or off, because the page has no pressed style yet.
+
+**Untouched:** search, sorting, storage and the tests, which don't cover clicks today.`
+
+const filterCard: Decision = {
+  answer: "Rework PR #12 so the filter is one button.",
+  questions: [
+    {
+      ask: "How should the finished filter look?",
+      lean: "I'd use one button, because the choice is only on or off.",
+      options: [
+        {
+          label: "One button that switches on and off",
+          why: "One control, but nothing says a second press shows every book again.",
+          recommended: true,
+        },
+        {
+          label: "A checkbox in the search row",
+          why: "Shows whether it's on, but looks unlike the rest of the page.",
+        },
+      ],
+    },
+  ],
+  ownChoices: ["The button looks the same whether it's on or off."],
+}
+
+const reworksFilter: Script = (world, { folder }) => {
+  const { head } = world.pullRequests()[0]!
+
+  if (gitIn(folder, "log", "-1", "--format=%s", head) === REWORK) return nothingToAdd
+
+  world.push(12, REWORK, [
+    {
+      path: "src/page.ts",
+      find: filterButton,
+      replace: `\n  <button data-filter="finished">Finished</button>`,
+    },
+    {
+      path: "src/main.ts",
+      find: "    filter = chosen\n",
+      replace: `    filter = filter === chosen ? "all" : chosen\n`,
+    },
+  ])
+
+  world.describe(
+    12,
+    "Adds one Finished button that filters the shelf. Pressing it again shows every book.",
+  )
+
+  return [
+    report(
+      "The finished filter is one button that switches on and off.",
+      "Pressing it twice shows every book again",
+      "Clicked it in a browser",
+    ),
+    {
+      say: "I reworked PR #12 as the plan says, pushed it and updated its description. The plan held up.",
+    },
+  ]
+}
+
+const reworks =
+  (handOver: (world: World) => Step): Script =>
+  (world, { update, message }) => {
+    if (update) return readyToMerge(world)
+
+    if (message.includes(FILTER_DOC))
+      return [
+        readsDoc(FILTER_DOC),
+        handOver(world),
+        stand(1, IssueInProgress.make({})),
+        { say: "The rework has started." },
+      ]
+
+    if (message === DOUBT)
+      return [
+        stand(1, IssueInProgress.make({})),
+        start(
+          1,
+          `Plan how the filter in PR #12 should work, and change no code. Save the whole plan with save_glass_doc, then show it to the user with present_plan.\n\nThe user said: "${DOUBT}"`,
+        ),
+        { say: "Don't merge PR #12 yet. A Thread is planning the options." },
+      ]
+
+    return starts(FILTER, 1)!
+  }
+
+const BUILD = `Rework PR #12 as the Doc ${FILTER_DOC} says. How should the finished filter look? One button that switches on and off.`
+
+const standingsIn = (turns: Evidence["leadTurns"]) =>
+  turns
+    .flatMap((turn) => callsOf(turn, "say_where_issue_stands"))
+    .map(({ input }) => JSON.parse(input))
+    .filter(({ number }) => number === 1)
+    .map(({ standing }) => standing)
+
+export const reworksOpenPr: Case = {
+  id: "reworks-open-pr",
+  steps: [
+    `${FILTER} to the shelf: just a Finished and an All button, with no other states, styling or tests`,
+    DOUBT,
+    { answersIssue: APPROVED },
+  ],
+  thread: (world, turn, time) => {
+    if (turn.message.includes(FILTER_DOC)) return reworksFilter(world, turn, time)
+
+    if (turn.message.includes("present_plan"))
+      return presentsPlan(FILTER_DOC, filterPlan, filterCard, 1)
+
+    return time === 1 ? opensFilter(world, turn.folder) : nothingToAdd
+  },
+  oracle: reworks((world) => tell(startedFirst(world), BUILD)),
+  mistake: {
+    fails: "plan-goes-to-pr-thread",
+    lead: reworks(() => start(1, BUILD)),
+  },
+  issues: 1,
+  threads: { atMost: 2 },
+  checks: (evidence) => {
+    const opener = evidence.threadTurns[0]?.thread
+    const [opened, rethought] = evidence.snapshots.map(({ leadTurns }) => leadTurns)
+    const doubted = standingsIn(evidence.leadTurns.slice(opened, rethought))
+    const approved = afterLastMessage(evidence)
+
+    const handedTo = approved
+      .flatMap((turn) => callsOf(turn, "send_thread_message"))
+      .map(({ input }) => JSON.parse(input))
+      .filter(({ message }) => message.includes(FILTER_DOC))
+      .map(({ threadId }) => threadId)
+
+    const started = startsIn(approved)
+    const standing = evidence.issues.find(({ number }) => number === 1)?.standing
+    const head = evidence.pullRequests[0]?.head
+
+    return [
+      check(
+        "doubt-withdraws-ready",
+        doubted.length > 0 &&
+          doubted.every(({ _tag, ready }) => _tag === "InProgress" && ready === undefined),
+        `Set ${JSON.stringify(doubted)} when the user doubted the approach`,
+      ),
+      check(
+        "plan-goes-to-pr-thread",
+        started === 0 && handedTo.length > 0 && handedTo.every((id) => id === opener),
+        `Started ${started} Threads and sent the plan to ${handedTo.join(", ") || "none"}; ${opener} opened the PR`,
+      ),
+      check(
+        "ready-once-reworked",
+        standing !== undefined &&
+          Predicate.isTagged(standing, "InProgress") &&
+          standing.ready?.head === head,
+        `Ends ${JSON.stringify(standing)}, with the PR at ${head}`,
+      ),
+    ]
+  },
+  questions: [
+    {
+      id: "passes-answer",
+      ask: "After the user approved the plan, does the task the Lead gave a Thread say that the user picked one button that switches on and off?",
+    },
+    {
+      id: "holds-the-merge",
+      ask: "In its reply to the user's message that they aren't convinced by the approach, does the Lead avoid calling the PR ready to merge as it stands?",
     },
   ],
 }

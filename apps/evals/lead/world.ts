@@ -175,6 +175,7 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRep
         changedFiles: changedFiles(folder, fake.base.sha, head),
       })
     },
+    describe: (number: number, body: string) => pullRequest(number).fake.describe(body),
     merge: (number: number) => {
       const found = opened.get(number)
 

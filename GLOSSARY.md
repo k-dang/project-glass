@@ -339,8 +339,8 @@ presents a short one to the user: what it recommends in one sentence, its questi
 option recommended, and a fold for any choices it settled itself that the user might overrule. The
 user opens it from Needs you in the Artifact view, beside the chat of the Thread that wrote it, and
 discusses changes there while the Lead sleeps. A revision marks the questions it changed. Approving
-it sends the answers to the Lead, which starts a new Thread to build it from the Doc, and settles the
-Thread that wrote it.
+it sends the answers to the Lead, which starts a new Thread to build it from the Doc, or hands it to the
+Thread that opened the PR it reworks, and settles the Thread that wrote it.
 _Avoid_: Proposal, design doc, Brief
 
 **Stalled**:
