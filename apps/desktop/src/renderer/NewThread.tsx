@@ -146,7 +146,7 @@ function Draft(props: { setup: Setup }) {
   return (
     <ThreadFrame
       label="New Thread"
-      className="[&_[data-slot=input-group]]:bg-card [&_[data-slot=input-group]]:[view-transition-name:new-thread-composer]"
+      className="[&_[data-slot=input-group]]:[view-transition-name:new-thread-composer]"
       heading={
         <h1 className="truncate font-medium">
           {starting === null ? "New Thread" : "Starting Thread…"}
