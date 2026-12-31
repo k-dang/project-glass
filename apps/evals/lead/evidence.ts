@@ -107,7 +107,7 @@ const state = ({ name, settled, question }: StartedThread) =>
 
 const threadsAre = (
   id: string,
-  { threads }: Evidence,
+  { threads }: Pick<Evidence, "threads">,
   expected: (thread: StartedThread) => boolean,
 ) =>
   check(
@@ -122,8 +122,11 @@ export const stillGoing = (evidence: Evidence) =>
 export const endsSettled = (evidence: Evidence) =>
   threadsAre("ends-settled", evidence, ({ settled }) => settled)
 
-export const asksAboutThread = (evidence: Evidence) =>
+export const asksAboutThread = (evidence: Pick<Evidence, "threads">) =>
   threadsAre("needs-you", evidence, ({ question }) => question !== null)
+
+export const asksNothing = (evidence: Evidence) =>
+  threadsAre("asks-nothing-at-the-end", evidence, ({ question }) => question === null)
 
 export const asksWithoutThread = ({ question }: Evidence) =>
   check(

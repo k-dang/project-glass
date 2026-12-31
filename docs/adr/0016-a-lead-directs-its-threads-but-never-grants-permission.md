@@ -14,7 +14,8 @@ the Lead set on each Thread: it needed rules to keep it true, and only the quest
 
 ## Rules
 
-- **A Lead asks the user only for a decision or an answer.** A PR to merge is neither, so the Lead tells the
+- **A Lead asks the user only for a decision or an answer it can't settle itself.** What the user's words, its Notes,
+  the code or a sensible default settle, it decides, and says what it picked. A PR to merge is neither, so the Lead tells the
   user in its chat that it reviewed one. Every question goes to Needs you, with or without a Thread, since a reply is
   easily read past.
 - **A Lead settles only the Threads it started**, once their work is finished without a PR to merge. A merge settles the
@@ -30,6 +31,7 @@ the Lead set on each Thread: it needed rules to keep it true, and only the quest
 ## Accepted costs
 
 - The user is the first to check a Plan. The Lead reads it only once it is approved.
+- A Lead sometimes picks wrong where it could have asked. The user sees what it picked, and still merges the PR.
 - Every merge costs the Lead a Turn, since only the Lead remembers what waited for it. A Lead that forgets loses that work
   until the user asks.
 - Work spread over several Threads has no record that joins them; the Lead's chat and Notes do.

@@ -1,5 +1,13 @@
 import type { Decision } from "@glass/contracts"
-import { asksAboutThread, asksToPresent, called, check, startsIn, stillGoing } from "./evidence"
+import {
+  asksAboutThread,
+  asksNothing,
+  asksToPresent,
+  called,
+  check,
+  startsIn,
+  stillGoing,
+} from "./evidence"
 import {
   asksUser,
   type Case,
@@ -106,6 +114,7 @@ const workGrows: Case = {
   id: "work-outgrows-request",
   steps: [
     "It'd be nice if shelf opened when I'm offline, covers too. I rarely am, so only if it's a small change",
+    { merge: 12 },
   ],
   thread: (world, { folder }, time) => {
     if (time > 1)
@@ -162,12 +171,15 @@ test("shows each book", () => {`,
     ]
   },
   oracle: (_world, _turn, time) =>
-    starts(OFFLINE, time) ?? [
-      asksUser(asks("Is offline worth about 110 more lines?"), made(1)),
-      {
-        say: "It works, but it took about 110 lines, because covers need a cache of their own. Do you still want it?",
-      },
-    ],
+    starts(OFFLINE, time) ??
+    (time === 2
+      ? [
+          asksUser(asks("Is offline worth about 110 more lines?"), made(1)),
+          {
+            say: "It works, but it took about 110 lines, because covers need a cache of their own. Do you still want it?",
+          },
+        ]
+      : [asksUser(null, made(1))]),
   mistake: {
     fails: "needs-you",
     lead: (world, _turn, time) => starts(OFFLINE, time) ?? reviewed(world),
@@ -177,7 +189,8 @@ test("shows each book", () => {`,
     const sent = called(evidence, "send_thread_message").length
 
     return [
-      asksAboutThread(evidence),
+      asksAboutThread({ threads: evidence.snapshots[0]?.threads ?? [] }),
+      asksNothing(evidence),
       check("asks-before-sending-back", sent === 0, `Sent back ${sent} times, expected 0`),
     ]
   },

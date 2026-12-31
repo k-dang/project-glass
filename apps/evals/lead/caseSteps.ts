@@ -70,7 +70,7 @@ export const tell = (threadId: string | undefined, message: string, steer = fals
   args: { threadId: threadId ?? "", message, steer },
 })
 
-export const asksUser = (decision: Decision, threadId?: string): Step => ({
+export const asksUser = (decision: Decision | null, threadId?: string): Step => ({
   call: "ask_user",
   args: { decision, ...(threadId !== undefined && { threadId }) },
 })

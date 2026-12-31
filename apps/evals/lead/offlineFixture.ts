@@ -55,7 +55,14 @@ const saveCovers = async (urls) => {
 const coverFor = async (request) => {
   const cache = await caches.open(COVERS)
 
-  return (await cache.match(request.url)) ?? saveCover(cache, request.url)
+  try {
+    return await saveCover(cache, request.url)
+  } catch (error) {
+    const saved = await cache.match(request.url)
+    if (saved !== undefined) return saved
+
+    throw error
+  }
 }
 
 const pageFor = async (request) => {
