@@ -1,4 +1,10 @@
-import type { CutOffWork, Turn, TurnEnd, Update } from "@glass/contracts"
+import {
+  type CutOffWork,
+  saidDirectly,
+  type Turn,
+  type TurnEnd,
+  type Update,
+} from "@glass/contracts"
 import { Array as Arr, Predicate } from "effect"
 
 const WAKES_AT_MOST = 3
@@ -31,7 +37,7 @@ const agentWasBusy = ({ ended }: PastTurn) =>
   Predicate.isTagged(ended?.ending, "Failed") && ended.ending.undelivered === true
 
 const reachedByUser = (turn: PastTurn) =>
-  !turn.unprompted && turn.context === null && !agentWasBusy(turn)
+  !turn.unprompted && saidDirectly(turn.context) && !agentWasBusy(turn)
 
 const messagesOf = ({ message, context, unprompted }: PastTurn): CutOffWork["messages"] =>
   unprompted || Predicate.isTagged(context, "Update")

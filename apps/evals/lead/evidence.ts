@@ -10,6 +10,7 @@ interface Call {
 
 interface LeadTurn {
   readonly update: boolean
+  readonly answersDecision: boolean
   readonly message: string
   readonly told: ReadonlyArray<string>
   readonly text: string
@@ -189,7 +190,18 @@ export const commonChecks = (evidence: Evidence, expected: Expected): ReadonlyAr
   ),
   check(
     "answers-user",
-    evidence.leadTurns.every(({ update, text }) => update || text !== ""),
-    "Every direct message got a reply",
+    evidence.leadTurns.every(
+      ({ update, answersDecision, text }) => update || answersDecision || text !== "",
+    ),
+    "Every message the user typed got a reply",
+  ),
+  check(
+    "answers-need-no-reply",
+    evidence.leadTurns.every(
+      ({ answersDecision, text }) => !answersDecision || !text.includes("\n"),
+    ),
+    evidence.leadTurns
+      .flatMap(({ answersDecision, text }) => (answersDecision ? [text || "No reply"] : []))
+      .join(" | ") || "The user answered nothing",
   ),
 ]

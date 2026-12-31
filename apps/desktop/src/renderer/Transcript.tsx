@@ -48,7 +48,7 @@ import {
   toolCallsOf,
   useAnyToolCallInBackground,
 } from "./toolCalls"
-import { MessageFromAgent, TurnParts, useIsShown } from "./TurnParts"
+import { ChainedTurnParts, MessageFromAgent, TurnParts, useIsShown } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { waitingLook } from "./standing"
 import { threadColumn } from "./threadColumn"
@@ -58,10 +58,10 @@ import {
   LeadUpdate,
   LeadName,
   LeadReply,
-  BackgroundUpdates,
   type Row,
   transcriptRows,
 } from "./LeadUpdates"
+import { BackgroundUpdates } from "./LeadRecord"
 import { TurnHighlights } from "./HighlightCards"
 import { UpdateMessage, subjectText } from "./UpdateMessage"
 import { elapsed } from "./turnDuration"
@@ -73,7 +73,7 @@ import { readableText } from "./Mentions"
 import { QuoteReveal, soughtQuoteAtom } from "./quoteSource"
 import { RevealsHidden } from "@/components/ui/collapsible"
 import { useThreadAtoms } from "./thread"
-import { BackgroundWorkEndedLines, backgroundWorkText } from "./BackgroundWorkEnded"
+import { backgroundWorkText } from "./BackgroundWorkEnded"
 import { SetupLine } from "./SetupLine"
 import { backendReachableAtom } from "./backend"
 import { type JustSent, placeJustSent } from "./sentMessages"
@@ -130,8 +130,7 @@ export function Transcript(props: {
   const hasPainted = useHasPainted(rows.length > 0)
   const showsAll = hasPainted || rows.length <= FEW_ROWS || sought !== null
 
-  const soughtRow =
-    sought && rows.find((row) => turnsOf(row).some(({ id }) => id === sought.rowTurnId))
+  const soughtRow = sought && rows.find((row) => turnIdsOf(row).includes(sought.rowTurnId))
 
   const section = useRef<HTMLElement>(null)
   const before = props.turns[0]?.id
@@ -216,9 +215,9 @@ export function Transcript(props: {
                         {"reply" in row ? (
                           <LeadReply turn={row.reply} lead={row.lead} />
                         ) : (
-                          <BackgroundUpdates leadId={row.lead.id} turns={row.background} />
+                          <BackgroundUpdates lead={row.lead} records={row.background} />
                         )}
-                        <TurnHighlights turnIds={turnsOf(row).map((turn) => turn.id)} />
+                        <TurnHighlights turnIds={turnIdsOf(row)} />
                       </MessageScrollerItem>
                     )}
                   </RevealsHidden>
@@ -260,6 +259,11 @@ const turnsOf = (row: Row) => {
 
   return "reply" in row ? ([row.reply] as const) : row.background
 }
+
+const turnIdsOf = (row: Row) =>
+  "background" in row
+    ? row.background.flatMap(({ chain }) => chain.map(({ id }) => id))
+    : turnsOf(row).map(({ id }) => id)
 
 function ScrollToSent(props: { sent: Turn | undefined }) {
   const { scrollToEnd } = useMessageScroller()
@@ -368,6 +372,7 @@ const turnLabel = (turn: Turn) =>
         Thread: () => messageLabel(turn),
         AgentMessage: () => messageLabel(turn),
         StartedByLead: () => messageLabel(turn),
+        DecisionAnswered: () => messageLabel(turn),
         Update: ({ subscriptions, cutOff }) =>
           subscriptions.length === 0
             ? cutOff
@@ -414,7 +419,7 @@ const railTurnsOf = (
       return {
         id: turn.id,
         label: "reply" in row ? row.lead.name : "Background updates",
-        reply: replyOf(turn.reply),
+        reply: "reply" in row ? replyOf(row.reply.reply) : null,
         ending: elapsed(turn.sentAt, turn.ended),
         endingKey: `${DateTime.toEpochMillis(turn.sentAt)}:${DateTime.toEpochMillis(turn.ended.at)}`,
       }
@@ -476,12 +481,9 @@ function ChainedTurn(props: {
 
   return (
     <>
-      {Predicate.isTagged(turn.context, "BackgroundWorkEnded") && (
-        <BackgroundWorkEndedLines work={turn.context.work} />
-      )}
-      <TurnParts
-        parts={props.parts ?? turn.parts}
-        streaming={turn.ended === null}
+      <ChainedTurnParts
+        turn={turn}
+        parts={props.parts}
         eagerMarkdown={props.last && props.latest}
         working={props.working}
       />

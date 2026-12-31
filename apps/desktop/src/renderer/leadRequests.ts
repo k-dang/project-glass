@@ -1,4 +1,4 @@
-import { NeedsYouLeadQuestion, NeedsYouThread, type Thread } from "@glass/contracts"
+import { NeedsYouLeadQuestion, NeedsYouReport, NeedsYouThread, type Thread } from "@glass/contracts"
 import { Option, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { artifactViewAtom } from "./artifactView"
@@ -21,13 +21,20 @@ interface AskedThread {
   readonly item: NeedsYouLeadQuestion
 }
 
+interface UnreadReport {
+  readonly key: string
+  readonly report: NeedsYouReport
+}
+
 const requestsWith = <Request extends { readonly key: string }>(
   requests: ReadonlyArray<Request>,
   asked: ReadonlyArray<AskedThread>,
+  reports: ReadonlyArray<UnreadReport>,
 ) => ({
   requests,
   asked,
-  asks: [...requests, ...asked],
+  reports,
+  asks: [...requests, ...asked, ...reports],
 })
 
 export const leadRequestsAtom = Atom.family((leadId: string) =>
@@ -57,7 +64,12 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
       .filter((item) => item.leadId === leadId)
       .map((item) => ({ key: `thread-${item.id}`, item }))
 
-    return requestsWith(requests, asked)
+    const reports = items
+      .filter(Schema.is(NeedsYouReport))
+      .filter((report) => report.leadId === leadId)
+      .map((report) => ({ key: `report-${report.turnId}`, report }))
+
+    return requestsWith(requests, asked, reports)
   }),
 )
 
@@ -73,6 +85,7 @@ export const dockedRequestsAtom = Atom.family((leadId: string) =>
     return requestsWith(
       found.requests,
       found.asked.filter(({ item }) => item.id !== of),
+      found.reports,
     )
   }),
 )

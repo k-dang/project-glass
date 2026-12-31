@@ -44,6 +44,9 @@ import {
   type MessageDelivery,
   type AnswerLeadQuestionInput,
   type Decision,
+  DecisionAnswered,
+  decisionSummary,
+  type NeedsYouReport,
   isStartedByLead,
   type PresentedPlan,
   type SendThreadMessage,
@@ -361,6 +364,8 @@ export class Threads extends Context.Service<
       threadId: string,
       endedAt: DateTime.Utc,
     ) => Effect.Effect<void, ThreadError>
+    readonly watchUnreadReports: () => Stream.Stream<ReadonlyArray<NeedsYouReport>>
+    readonly markReportRead: (leadId: string, turnId: string) => Effect.Effect<void, ThreadError>
     readonly markTurnUnseen: (threadId: string) => Effect.Effect<void, ThreadError>
     readonly readTranscript: (
       threadId: string,
@@ -1469,13 +1474,10 @@ export class Threads extends Context.Service<
       const findWritable = (threadId: string) =>
         find(threadId).pipe(Effect.tap(() => sandboxes.refuseIfGone(threadId)))
 
-      const reply = Effect.fn("Threads.reply")(function* ({
-        threadId,
-        messageId,
-        message,
-        images,
-        feedback,
-      }: typeof SendThreadMessage.Type) {
+      const reply = Effect.fn("Threads.reply")(function* (
+        { threadId, messageId, message, images, feedback }: typeof SendThreadMessage.Type,
+        context: typeof DecisionAnswered.Type | null = null,
+      ) {
         const check = Effect.gen(function* () {
           const receipts =
             yield* sql`SELECT 1 FROM thread_receipt WHERE thread_id = ${threadId} AND message_id = ${messageId}`.pipe(
@@ -1491,7 +1493,7 @@ export class Threads extends Context.Service<
           turns
             .send(
               threadId,
-              { message, images, context: null },
+              { message, images, context },
               notes.take(threadNotes(threadId), feedback),
               messageId,
             )
@@ -1515,7 +1517,15 @@ export class Threads extends Context.Service<
             message: "The questions changed before your answer arrived. Look at them again.",
           })
 
-        yield* reply({ threadId: asker, messageId, message, images: [], feedback: [] })
+        yield* reply(
+          { threadId: asker, messageId, message, images: [], feedback: [] },
+          question === null
+            ? null
+            : DecisionAnswered.make({
+                asked: decisionSummary(question.decision),
+                isPlan: question.planDoc !== undefined,
+              }),
+        )
 
         return yield* question === null
           ? Effect.void
@@ -2230,6 +2240,8 @@ export class Threads extends Context.Service<
         confirmThreadCleanup: removals.cleaned,
         watchFailedRemovals: removals.watchFailed,
         markTurnSeen: transcripts.markSeen,
+        watchUnreadReports: () => transcripts.unreadReports,
+        markReportRead: transcripts.markReportRead,
         markTurnUnseen: transcripts.markUnseen,
         followBranch,
         whenIdle: turns.whenIdle,

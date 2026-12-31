@@ -1,21 +1,23 @@
 import {
   type Event,
-  type PullRequestRef,
+  type LeadRecord,
+  type NeedsYouReport,
   type Turn,
   type TurnEnd,
   type TurnPart,
   type Update,
   type UpdatedSubscription,
+  isMerge,
+  isReply,
+  recordOf,
 } from "@glass/contracts"
-import { Array as Arr, Option, Predicate, Filter } from "effect"
-import { Bell, ChevronRight } from "lucide-react"
+import { Array as Arr, Option, Predicate } from "effect"
+import { Bell } from "lucide-react"
 import { callStatus } from "./toolCalls"
 import { FileLinks } from "./ThreadFiles"
 import { ThreadMarkdown, TurnParts } from "./TurnParts"
 import { firstParagraph } from "./firstParagraph"
-import { eventText, GAVE_UP_TEXT, subjectText } from "./UpdateMessage"
-import { plural } from "./plural"
-import { usePullRequestLabel } from "./pullRequestLabel"
+import { eventsText, eventText, GAVE_UP_TEXT, subjectText } from "./UpdateMessage"
 import { useAtomValue } from "@effect/atom-react"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { threadsAtom } from "./threadsArea"
@@ -23,8 +25,6 @@ import type { ThreadWithLead } from "./Leads"
 import { Mark } from "./leadMark"
 import { Link } from "@tanstack/react-router"
 import { Fragment } from "react"
-import { useHoldScrollPosition } from "@/components/message-scroller"
-import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible"
 import {
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -36,6 +36,32 @@ const participantsAtom = Atom.make((get) => {
 
   return new Map(threads.map((thread) => [thread.id, thread]))
 })
+
+const useSubjectText = () => {
+  const participants = useAtomValue(participantsAtom)
+
+  return (updated: UpdatedSubscription) =>
+    (Predicate.isTagged(updated.subject, "Thread")
+      ? participants.get(updated.subject.threadId)?.name
+      : undefined) ?? subjectText(updated)
+}
+
+export const useReportTitle = () => {
+  const subjectOf = useSubjectText()
+
+  return ({ update: { subscriptions } }: NeedsYouReport) =>
+    [...new Set(subscriptions.map(subjectOf))].join(", ") || "Report"
+}
+
+export const useUpdateText = () => {
+  const subjectOf = useSubjectText()
+
+  return ({ subscriptions, cutOff }: Update) =>
+    [
+      ...(cutOff === undefined ? [] : ["A Turn was cut off"]),
+      ...subscriptions.map((updated) => `${subjectOf(updated)} ${eventsText(updated)}`),
+    ].join(" · ") || "Update from Glass"
+}
 
 const showsNews = ({ cutOff, subscriptions }: Update) =>
   cutOff !== undefined || subscriptions.length > 0
@@ -140,57 +166,81 @@ export function LeadUpdate(
 
 export type Chain = Arr.NonEmptyReadonlyArray<Turn>
 
-type CompletedUpdate = {
+type Completed = {
   id: string
   sentAt: Turn["sentAt"]
   ended: TurnEnd
-  reply: readonly TurnPart[]
 }
 
-type ReplyTurn = CompletedUpdate & { context: Update }
+type ReplyTurn = Completed & { reply: readonly TurnPart[]; context: Update }
 
-type BackgroundTurn = CompletedUpdate & {
-  background: UpdatedSubscription[]
-  steps: readonly TurnPart[]
-}
+export type FoldedRecord = Completed & LeadRecord<Turn> & { chain: Chain }
 
 export type Row =
   | { chain: Chain }
   | { reply: ReplyTurn; lead: ThreadWithLead }
-  | { background: Arr.NonEmptyArray<BackgroundTurn>; lead: ThreadWithLead }
-
-const isMerge = Predicate.or(
-  Predicate.isTagged("ThreadPullRequestMerged"),
-  Predicate.isTagged("PullRequestMerged"),
-)
+  | { background: Arr.NonEmptyArray<FoldedRecord>; lead: ThreadWithLead }
 
 const routineEvent = (event: Event) =>
   Predicate.isTagged(event, "ThreadFinished") ||
   isMerge(event) ||
   Predicate.isTagged(event, "MergeConflictCleared")
 
-function splitUpdates(subscriptions: Update["subscriptions"]) {
-  const visible: UpdatedSubscription[] = []
-  const background: UpdatedSubscription[] = []
+const importantNews = (subscriptions: Update["subscriptions"]) =>
+  subscriptions.flatMap((sub): UpdatedSubscription[] => {
+    if (sub.gaveUp) return [sub]
 
-  for (const sub of subscriptions) {
-    if (sub.gaveUp) {
-      visible.push(sub)
-      continue
-    }
+    const events = sub.events.filter(({ event }) => !routineEvent(event))
 
-    const [routine, important] = Arr.partition(
-      sub.events,
-      Filter.fromPredicate(({ event }) => routineEvent(event)),
+    return Arr.isArrayNonEmpty(events) ? [{ ...sub, events }] : []
+  })
+
+const isDone = ({ ended }: Turn) => Predicate.isTagged(ended?.ending, "Done")
+
+const tellsUnreported = ({ context, reports }: LeadRecord<Turn>) =>
+  Predicate.isTagged(context, "Update") &&
+  reports.length === 0 &&
+  showsNews({ ...context, subscriptions: importantNews(context.subscriptions) })
+
+function replyTo(
+  chain: Chain,
+  running: ReadonlySet<string>,
+  isShown: (part: TurnPart) => boolean,
+): ReplyTurn | null {
+  const [{ id, sentAt, context, ended, parts }] = chain
+
+  if (
+    chain.length !== 1 ||
+    !Predicate.isTagged(context, "Update") ||
+    ended === null ||
+    !Predicate.isTagged(ended.ending, "Done") ||
+    !parts.every(
+      (part) =>
+        Predicate.isTagged(part, "Thinking") ||
+        Predicate.isTagged(part, "Text") ||
+        (Predicate.isTagged(part, "ToolCall") && callStatus(part, running) === "done"),
     )
+  )
+    return null
 
-    if (Arr.isArrayNonEmpty(important)) visible.push({ ...sub, events: important })
+  const reply = parts.filter((part) =>
+    Predicate.isTagged(part, "Text") ? part.text.trim().length > 0 : isShown(part),
+  )
 
-    if (Arr.isArrayNonEmpty(routine)) background.push({ ...sub, events: routine })
-  }
+  const important = importantNews(context.subscriptions)
 
-  return { visible, background }
+  const subscriptions =
+    important.length > 0 && reply.length === 0 ? context.subscriptions : important
+
+  return { id, sentAt, ended, reply, context: { ...context, subscriptions } }
 }
+
+const withoutReply = (turn: Turn): Turn => ({
+  ...turn,
+  parts: turn.parts.filter(
+    (part) => !isReply(part) && !Predicate.isTagged(part, "BackgroundReply"),
+  ),
+})
 
 export function transcriptRows(
   chains: Chain[],
@@ -201,59 +251,29 @@ export function transcriptRows(
   const rows: Row[] = []
 
   for (const chain of chains) {
-    const [turn] = chain
-    const { context, ended, parts } = turn
+    const record = lead ? recordOf(chain) : null
+    const [{ id, sentAt, ended }] = chain
 
-    if (
-      !lead ||
-      chain.length !== 1 ||
-      !Predicate.isTagged(context, "Update") ||
-      ended === null ||
-      !Predicate.isTagged(ended.ending, "Done") ||
-      !parts.every(
-        (part) =>
-          Predicate.isTagged(part, "Thinking") ||
-          Predicate.isTagged(part, "Text") ||
-          (Predicate.isTagged(part, "ToolCall") && callStatus(part, running) === "done"),
-      )
-    ) {
-      rows.push({ chain })
+    if (!lead || record === null) {
+      const reply = lead ? replyTo(chain, running, isShown) : null
+
+      rows.push(reply && lead ? { reply, lead } : { chain })
       continue
     }
 
-    const [reply, steps] = Arr.partition(
-      parts,
-      Filter.fromPredicate((part) => Predicate.isTagged(part, "Text") || isShown(part)),
-    )
-
-    const { visible, background } = splitUpdates(context.subscriptions)
-
-    const onlyAcknowledgesMerge =
-      background.length > 0 &&
-      context.subscriptions.every(({ events }) => events.every(({ event }) => isMerge(event))) &&
-      !parts.some((part) => Predicate.isTagged(part, "ToolCall"))
-
-    const update = {
-      id: turn.id,
-      sentAt: turn.sentAt,
-      ended,
-      reply: reply.filter(
-        (part) => !Predicate.isTagged(part, "Text") || part.text.trim().length > 0,
-      ),
-    }
-
-    const news = {
-      ...context,
-      subscriptions:
-        visible.length > 0 && update.reply.length === 0 ? context.subscriptions : visible,
-    }
-
-    if (showsNews(news) || (update.reply.length > 0 && !onlyAcknowledgesMerge)) {
-      rows.push({ reply: { ...update, context: news }, lead })
+    if (Arr.lastNonEmpty(chain).ended === null) {
+      rows.push({ chain: Arr.map(chain, withoutReply) })
       continue
     }
 
-    const folded = { ...update, background, steps: [...steps, ...update.reply] }
+    if (ended === null || !chain.every(isDone) || tellsUnreported(record)) {
+      const reply = replyTo(chain, running, isShown)
+
+      rows.push(reply ? { reply, lead } : { chain })
+      continue
+    }
+
+    const folded = { id, sentAt, ended, chain, ...record }
     const previous = rows.at(-1)
 
     if (previous && "background" in previous) previous.background.push(folded)
@@ -285,48 +305,5 @@ export function LeadReply({ turn, lead }: { turn: ReplyTurn; lead: ThreadWithLea
       )}
       {showsNews(turn.context) && <LeadUpdate {...turn.context} compact />}
     </div>
-  )
-}
-
-function backgroundTitle(
-  subscriptions: UpdatedSubscription[],
-  label: (ref: PullRequestRef) => string,
-) {
-  const merges = subscriptions.flatMap((sub) =>
-    sub.events.flatMap(({ event }) =>
-      isMerge(event) ? [`${label(event.pullRequest)} merged`] : [],
-    ),
-  )
-
-  const count = subscriptions.reduce((total, sub) => total + sub.events.length, 0)
-
-  return [plural(count, "background update"), ...new Set(merges)].join(" · ")
-}
-
-export function BackgroundUpdates({ leadId, turns }: { leadId: string; turns: BackgroundTurn[] }) {
-  const events = turns.flatMap((turn) => turn.background)
-  const label = usePullRequestLabel(leadId)
-  const holdScrollPosition = useHoldScrollPosition()
-
-  return (
-    <Collapsible className="border-t pt-3" onOpenChange={holdScrollPosition}>
-      <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-        <ChevronRight
-          aria-hidden
-          className="size-3.5 transition-transform duration-150 ease-out group-data-open:rotate-90 motion-reduce:transition-none"
-        />
-        {events.length > 0 ? backgroundTitle(events, label) : "Background updates"}
-      </CollapsibleTrigger>
-      <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
-        <div className="flex flex-col gap-3 pt-3">
-          {turns.map((turn) => (
-            <div key={turn.id}>
-              {turn.background.length > 0 && <LeadUpdate subscriptions={turn.background} compact />}
-              <TurnParts parts={turn.steps} />
-            </div>
-          ))}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
   )
 }

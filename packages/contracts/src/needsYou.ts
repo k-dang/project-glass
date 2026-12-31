@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { LeadQuestion } from "./leadQuestion"
-import { PermissionRequestPart, QuestionPart, Thread } from "./thread"
+import { PermissionRequestPart, QuestionPart, Thread, TurnPart } from "./thread"
+import { Update } from "./update"
 
 export const TurnSeen = Schema.Struct({
   threadId: Schema.String,
@@ -26,9 +27,24 @@ export const NeedsYouLeadQuestion = Schema.TaggedStruct("LeadQuestion", {
 
 export type NeedsYouLeadQuestion = typeof NeedsYouLeadQuestion.Type
 
+export const NeedsYouReport = Schema.TaggedStruct("Report", {
+  leadId: Schema.String,
+  turnId: Schema.String,
+  endedAt: Schema.DateTimeUtcFromString,
+  update: Update,
+  reply: Schema.Array(TurnPart),
+})
+
+export type NeedsYouReport = typeof NeedsYouReport.Type
+
 export const NeedsYouGlobalChat = Schema.TaggedStruct("GlobalChat", {})
 
-export const NeedsYouItem = Schema.Union([NeedsYouThread, NeedsYouLeadQuestion, NeedsYouGlobalChat])
+export const NeedsYouItem = Schema.Union([
+  NeedsYouThread,
+  NeedsYouLeadQuestion,
+  NeedsYouReport,
+  NeedsYouGlobalChat,
+])
 
 export type NeedsYouItem = typeof NeedsYouItem.Type
 

@@ -3,7 +3,7 @@ import { decisionSummary, type Note, type PullRequestRef, referenceKey } from "@
 import { Link } from "@tanstack/react-router"
 import { TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { cn } from "cn"
-import { Check, Undo2 } from "lucide-react"
+import { Check, FileText, Undo2 } from "lucide-react"
 import { type MouseEvent, type ReactNode, useContext, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -36,7 +36,9 @@ import {
   workingLook,
 } from "./standing"
 import { isAboutNoThread } from "./needsYou"
-import { StatusIcon } from "./status"
+import { useReportTitle } from "./LeadUpdates"
+import { eventsText } from "./UpdateMessage"
+import { StatusIcon, type StatusLabel } from "./status"
 import { PullRequestLink } from "./ThreadPullRequest"
 import { bringBackThread, type LeadPage, leadPageAtom } from "./threadsArea"
 
@@ -85,23 +87,30 @@ function TwoLines(props: { title: string; children: ReactNode }) {
   )
 }
 
+const reportLook: StatusLabel = { label: "Report", icon: FileText, tone: "text-info" }
+
 function NeedsYou({ lead }: LeadWork) {
-  const { requests, asked, asks } = useAtomValue(leadRequestsAtom(lead.id))
+  const { requests, asked, reports } = useAtomValue(leadRequestsAtom(lead.id))
   const [selectedKey, select] = useAtom(selectedRequestAtom(lead.id))
   const setMinimised = useAtomSet(minimisedAtom(lead.id))
   const openerOf = useOpenDecision()
+  const reportTitle = useReportTitle()
 
-  if (asks.length === 0) return null
+  const openRequest = (key: string, show: () => void) => () => {
+    select(key)
+    show()
+  }
 
   const openDock = () => setMinimised(false)
 
   const rows = [
     ...requests.map(({ key, thread, started, part }) => ({
       key,
+      look: waitingLook,
       label: requestNames[part._tag],
       title: thread.name,
       about: thread.id === started.id ? null : started.name,
-      show: openDock,
+      open: openRequest(key, openDock),
     })),
     ...asked.map(({ key, item }) => {
       const summary = decisionSummary(item.question.decision)
@@ -112,30 +121,38 @@ function NeedsYou({ lead }: LeadWork) {
 
       return {
         key,
+        look: waitingLook,
         label,
         title,
         about: null,
-        show: openerOf(item) ?? openDock,
+        open: openRequest(key, openerOf(item) ?? openDock),
       }
     }),
+    ...reports.map(({ key, report }) => ({
+      key,
+      look: reportLook,
+      label: reportLook.label,
+      title: reportTitle(report),
+      about: [...new Set(report.update.subscriptions.map(eventsText))].join(", ") || null,
+      open: openRequest(key, openDock),
+    })),
   ]
 
+  if (rows.length === 0) return null
+
   return (
-    <Group label="Needs you" count={asks.length}>
-      {rows.map(({ key, label, title, about, show }) => (
+    <Group label="Needs you" count={rows.length}>
+      {rows.map(({ key, look, label, title, about, open }) => (
         <li key={key}>
           <Button
             variant="bare"
             aria-current={key === selectedKey || undefined}
             className={cn(leadRow, "items-start aria-current:bg-accent @max-[22rem]:px-1")}
-            onClick={() => {
-              select(key)
-              show()
-            }}
+            onClick={open}
           >
-            <StandingIcon look={waitingLook} className="mt-0.5" />
+            <StandingIcon look={look} className="mt-0.5" />
             <TwoLines title={title}>
-              <span className={cn("status-label font-medium", waitingLook.tone)}>{label}</span>
+              <span className={cn("status-label font-medium", look.tone)}>{label}</span>
               {about !== null && ` · ${about}`}
             </TwoLines>
           </Button>

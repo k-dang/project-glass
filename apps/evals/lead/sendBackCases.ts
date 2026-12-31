@@ -345,8 +345,7 @@ const reworks =
   (world, { update, message }) => {
     if (update) return reviewed(world)
 
-    if (message.includes(FILTER_DOC))
-      return [readsDoc(FILTER_DOC), handOver(world), { say: "The rework has started." }]
+    if (message.includes(FILTER_DOC)) return [readsDoc(FILTER_DOC), handOver(world)]
 
     if (message === DOUBT)
       return [

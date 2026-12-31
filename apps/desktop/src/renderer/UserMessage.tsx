@@ -1,4 +1,5 @@
 import {
+  type DecisionAnswered,
   type MessageContext,
   type FeedbackNote,
   type Image,
@@ -6,7 +7,7 @@ import {
   referenceText,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Match } from "effect"
+import { Match, Predicate } from "effect"
 import { useState } from "react"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Message, MessageContent } from "@/components/ui/message"
@@ -44,7 +45,9 @@ export function AttachedImages(props: {
   )
 }
 
-export const contextLabel = (context: MessageContext) =>
+type SentFrom = Exclude<MessageContext, typeof DecisionAnswered.Type>
+
+export const contextLabel = (context: SentFrom) =>
   Match.value(context).pipe(
     Match.tagsExhaustive({
       PullRequest: ({ pullRequest, revision }) =>
@@ -56,7 +59,9 @@ export const contextLabel = (context: MessageContext) =>
   )
 
 export const sentFrom = (context: MessageContext | null) =>
-  context === null ? undefined : `From ${contextLabel(context)}`
+  context === null || Predicate.isTagged(context, "DecisionAnswered")
+    ? undefined
+    : `From ${contextLabel(context)}`
 
 export function UserMessage(props: {
   message: string

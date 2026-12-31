@@ -10,6 +10,7 @@ import {
 import { Context, DateTime, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
 import { storedOr } from "./storedOr"
+import { saidDirectlySql } from "./Transcripts"
 import { WriteLock } from "./writeLock"
 
 export const MAX_NOTES = 50
@@ -93,6 +94,7 @@ export class LeadNotes extends Context.Service<
     LeadNotes,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
+      const saidDirectly = saidDirectlySql(sql)
       const writes = yield* SubscriptionRef.make(0)
 
       const wrote = SubscriptionRef.update(writes, (written) => written + 1)
@@ -135,7 +137,7 @@ export class LeadNotes extends Context.Service<
               SELECT n.version, substr(n.text, 1, n.user_length) AS userText,
                 EXISTS (SELECT 1 FROM thread_turn t
                   WHERE t.id = ${writer?.turnId ?? null} AND t.thread_id = l.thread_id
-                    AND t.ended IS NULL AND t.unprompted = 0 AND t.context IS NULL) AS direct,
+                    AND t.ended IS NULL AND ${saidDirectly}) AS direct,
                 (SELECT COUNT(*) FROM lead_note WHERE lead_id = l.thread_id) AS notes
               FROM lead l
               LEFT JOIN lead_note n ON n.lead_id = l.thread_id AND n.name = ${name}

@@ -27,7 +27,8 @@ instead: see Needs you.
 What Glass's own work waits on the user for: a Thread's Question, Permission request or Turn that
 didn't finish, what a Lead asks, a Plan from one of its Threads, and the Global chat's Question. Each
 is answered where it lives, in the Thread, the Lead or the Global chat, and the left rail marks
-Threads and the Global chat while one waits.
+Threads and the Global chat while one waits. A Lead's unread Reports wait there too, in the Lead
+alone, without marking the rail.
 _Avoid_: Inbox
 
 ### Resuming work
@@ -297,10 +298,18 @@ Thread for each piece, notes what has to wait, and tells the user only what need
 Thread is a Lead from its start, by the user's choice alone. The user can settle it, which keeps
 its chat and its Notes, and once it is Settled remove it, which deletes them.
 When only the user can answer something, the Lead asks it as a Decision in Needs you, about one of its
-Threads or about none. The Lead reviews each PR its Threads open and tells the user in its chat. When a Thread is finished
-without a PR, the Lead tells the user what came of it and settles it. It hears of every merge, so it can
+Threads or about none. The Lead reviews each PR its Threads open and tells the user in a Report. When a Thread is finished
+without a PR, the Lead reports what came of it and settles it. Its chat shows its replies only to
+what the user typed there. It hears of every merge, so it can
 start what waited for it.
 _Avoid_: Captain, orchestrator, manager, parent Thread
+
+**Report**:
+What a Lead writes to the user in an Update. It waits in Needs you until the user marks it read
+there, or opens the line the Update leaves in the Lead's chat, which shows no message for it. A reply that only
+acknowledges a merge isn't one. What a Lead writes after the user answers a Decision or approves a
+Plan is folded under a line in its chat too, but isn't a Report.
+_Avoid_: Notification, update, Doc
 
 **Mandate**:
 A Lead's purpose and standing instructions, including which repositories its area covers. The Lead keeps this Note current from what the user

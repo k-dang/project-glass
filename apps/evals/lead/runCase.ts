@@ -363,6 +363,7 @@ const run = Effect.gen(function* () {
   const evidence: Evidence = {
     leadTurns: live.transcript.turns.map(({ message, context, parts }) => ({
       update: Predicate.isTagged(context, "Update"),
+      answersDecision: Predicate.isTagged(context, "DecisionAnswered"),
       message,
       told: Predicate.isTagged(context, "Update")
         ? context.subscriptions.flatMap(({ events }) => events.map(({ event }) => event._tag))

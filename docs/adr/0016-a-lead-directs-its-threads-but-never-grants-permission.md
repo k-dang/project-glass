@@ -2,7 +2,7 @@
 
 **Decision.** On Threads it started, a Lead can answer a Question, Steer and stop a Turn. Permission requests stay the
 user's alone. The Lead's Threads are its only record of work. Beside them Glass saves only what waits for the
-user's answer, and reads the rest from the Thread and GitHub. What has to wait is in the Lead's Notes. The Lead does the
+user's answer and which Reports the user has read, and reads the rest from the Thread and GitHub. What has to wait is in the Lead's Notes. The Lead does the
 asking, except that a Thread that wrote a Plan asks the user about it directly, and the Lead sleeps until the user
 approves it.
 
@@ -15,9 +15,12 @@ the Lead set on each Thread: it needed rules to keep it true, and only the quest
 ## Rules
 
 - **A Lead asks the user only for a decision or an answer it can't settle itself.** What the user's words, its Notes,
-  the code or a sensible default settle, it decides, and says what it picked. A PR to merge is neither, so the Lead tells the
-  user in its chat that it reviewed one. Every question goes to Needs you, with or without a Thread, since a reply is
+  the code or a sensible default settle, it decides, and says what it picked. A PR to merge is neither, so the Lead
+  reports that it reviewed one. Every question goes to Needs you, with or without a Thread, since a reply is
   easily read past.
+- **A Lead's chat shows its reply only to what the user typed.** What it writes in an Update waits in Needs you as a
+  Report until the user marks it read, and what it writes after an answer is folded. Otherwise the chat becomes a feed of
+  notifications.
 - **A Lead settles only the Threads it started**, once their work is finished without a PR to merge. A merge settles the
   others.
 - **Only a direct message from the user can change a Lead's Mandate or its Rules**, and the Lead can't edit text the
@@ -35,7 +38,7 @@ the Lead set on each Thread: it needed rules to keep it true, and only the quest
 - Every merge costs the Lead a Turn, since only the Lead remembers what waited for it. A Lead that forgets loses that work
   until the user asks.
 - Work spread over several Threads has no record that joins them; the Lead's chat and Notes do.
-- Nothing shows which commit the Lead reviewed, so what it said of a PR still stands in the chat after a new push.
+- Nothing shows which commit the Lead reviewed, so what a Report said of a PR still stands after a new push.
 - A Thread that its Lead forgot shows as Finished, and nothing calls it out.
 
 ## Rejected
@@ -48,7 +51,9 @@ the Lead set on each Thread: it needed rules to keep it true, and only the quest
   Lead spent calls on it, and Glass had to correct it after every push, merge and message.
 - **Flagging a Thread nothing works on**: it took most of the rules about what a Lead will still hear, for something
   the user can see in the list.
-- **Asking for the merge in Needs you**: PRs waiting on reviewers crowded out real decisions.
+- **Keeping a PR in Needs you until it merges**: PRs waiting on reviewers crowded out real decisions. A Report of one
+  leaves once it is read.
+- **Counting a Report as read once the Lead's chat is seen**: it would leave Needs you unread.
 - **The Lead checks each Plan and presents it**: a Turn for every revision, between the user and the Thread that knows
   the answer.
 - **The Thread that planned builds too**: its context is full of the options that lost.

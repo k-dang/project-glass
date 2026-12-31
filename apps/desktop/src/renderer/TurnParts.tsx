@@ -8,6 +8,7 @@ import {
   shownVisualizationOf,
   SUBAGENT_TOOL,
   type ToolCallPart,
+  type Turn,
   type TurnPart,
 } from "@glass/contracts"
 import { cn } from "cn"
@@ -63,7 +64,7 @@ import {
 import { InlineVideo } from "./ThreadVideo"
 import { Visualization } from "./Visualization"
 import { PlanLine } from "./PlanLine"
-import { BackgroundReply } from "./BackgroundWorkEnded"
+import { BackgroundReply, BackgroundWorkEndedLines } from "./BackgroundWorkEnded"
 import {
   BackgroundToolCalls,
   callStatus,
@@ -263,6 +264,29 @@ export const useIsShown = () => {
     Predicate.isTagged(part, "ToolCall") &&
     part.parentToolCallId === null &&
     toolCallView(part) !== null
+}
+
+export function ChainedTurnParts(props: {
+  turn: Turn
+  parts?: ReadonlyArray<TurnPart> | undefined
+  eagerMarkdown?: boolean
+  working?: string | undefined
+}) {
+  const { turn } = props
+
+  return (
+    <>
+      {Predicate.isTagged(turn.context, "BackgroundWorkEnded") && (
+        <BackgroundWorkEndedLines work={turn.context.work} />
+      )}
+      <TurnParts
+        parts={props.parts ?? turn.parts}
+        streaming={turn.ended === null}
+        eagerMarkdown={props.eagerMarkdown === true}
+        working={props.working}
+      />
+    </>
+  )
 }
 
 export function TurnParts(props: {

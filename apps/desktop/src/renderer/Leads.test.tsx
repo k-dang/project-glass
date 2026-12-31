@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import {
   AnswerQuestion,
+  applyThreadEvent,
+  emptyTranscript,
+  TranscriptSnapshot,
+  DecisionAnswered,
   type Event,
   NeedsYouThread,
   LoggedEvent,
@@ -596,18 +600,7 @@ const listing = askedAbout(working, {
   askedAt: daysAgo(1),
 })
 
-it.each([
-  {
-    does: "shows only the failure beside a reply",
-    reply: "Check the timezone first.",
-    finishes: 0,
-  },
-  {
-    does: "shows the finishes told with a failure when the Lead is silent",
-    reply: "",
-    finishes: 3,
-  },
-])("$does", async ({ reply, finishes }) => {
+it("shows the finishes told with a failure when the Lead is silent", async () => {
   const event = ThreadFinishedEvent.make({
     threadId: working.id,
     name: "agent/temporary",
@@ -626,7 +619,7 @@ it.each([
             message: "",
             sentAt: since,
             ended: { at: since, ending: TurnDone.make({}) },
-            parts: [TextPart.make({ text: reply })],
+            parts: [],
             context: Update.make({
               subscriptions: [
                 {
@@ -680,9 +673,7 @@ it.each([
   )
 
   const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
-  expect(update.queryAllByText(/finished/)).toHaveLength(finishes)
-
-  expect(screen.queryAllByText("Check the timezone first.")).toHaveLength(finishes === 0 ? 1 : 0)
+  expect(update.queryAllByText(/finished/)).toHaveLength(3)
 
   await user.click(update.getByRole("button", { name: "failed · The login expired." }))
   expect(await update.findByText("The login expired.", { selector: "p" })).toBeTruthy()
@@ -705,6 +696,9 @@ it("folds a finish the Lead had nothing to say about over its agent's last messa
   expect(screen.queryByText(/Kept the next run/)).toBeNull()
 
   await user.click(fold)
+  await user.click(
+    await screen.findByRole("button", { name: new RegExp(`${working.name} finished$`) }),
+  )
   const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
   expect(update.getByRole("link", { name: working.name })).toBeTruthy()
 
@@ -807,7 +801,14 @@ const toldTurn = (id: string, event: Event, parts: ReadonlyArray<TurnPart> = [])
     }),
   })
 
-it("folds adjacent routine Lead turns, keeping merges and substantive replies visible", async () => {
+const expectOnlyInDock = async (text: string) => {
+  const dock = await screen.findByRole("region", { name: "Lead requests" })
+  const shown = await screen.findAllByText(text)
+
+  expect(shown.every((element) => dock.contains(element))).toBe(true)
+}
+
+it("folds adjacent routine Lead turns and Reports under one line that names the merges", async () => {
   const finished = ThreadFinishedEvent.make({
     threadId: working.id,
     name: working.name,
@@ -830,15 +831,18 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
     `/threads/${lead.id}`,
   )
 
-  const first = await screen.findByRole("button", { name: "2 background updates · #512 merged" })
-  expect(screen.getByText("No action needed.")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "1 background update" })).toBeTruthy()
+  const fold = await screen.findByRole("button", { name: "4 background updates · #512 merged" })
+  await expectOnlyInDock("No action needed.")
+  expect(screen.queryByRole("button", { name: /Desktop reported$/ })).toBeNull()
 
-  await user.click(first)
+  await user.click(fold)
   expect(await screen.findByText(/glass-demo\/greeter#512 merged/)).toBeTruthy()
+  expect(
+    screen.getByRole("button", { name: /agent\/schedule-list finished · Desktop reported$/ }),
+  ).toBeTruthy()
 })
 
-it("keeps every saved Turn visible when its Update holds no Events", async () => {
+it("keeps every saved Turn under the fold when its Update holds no Events", async () => {
   const events = ["Kept the Thread open.", null].flatMap((text, i) =>
     turnEvents({
       id: "turn-" + i,
@@ -850,24 +854,28 @@ it("keeps every saved Turn visible when its Update holds no Events", async () =>
     }),
   )
 
-  mount(
+  const { user } = mount(
     { seed: Effect.andThen(itsThreads, seedTranscript(lead.id, events)) },
     `/threads/${lead.id}`,
   )
 
-  expect(await screen.findByText("Kept the Thread open.")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Background updates" })).toBeTruthy()
+  await user.click(await screen.findByRole("button", { name: "2 background updates" }))
+
+  expect(
+    await screen.findByRole("button", { name: /Update from Glass · Desktop reported$/ }),
+  ).toBeTruthy()
+  expect(screen.getByRole("button", { name: /Update from Glass$/ })).toBeTruthy()
 })
 
 it.each([
-  { does: "folds a reply that only acknowledges a merge", calls: [], folded: true },
+  { does: "folds a reply that only acknowledges a merge", calls: [], did: "replied" },
   {
-    does: "shows a Visualization with the reply to a merge",
+    does: "reports a Visualization with the reply to a merge",
     calls: [shownVisualization],
-    folded: false,
+    did: "reported",
   },
   {
-    does: "shows the reply to a merge the Lead acted on",
+    does: "reports the reply to a merge the Lead acted on",
     calls: [
       ToolCallPart.make({
         toolCallId: "call",
@@ -879,9 +887,9 @@ it.each([
         parentToolCallId: null,
       }),
     ],
-    folded: false,
+    did: "reported",
   },
-])("$does", async ({ calls, folded }) => {
+])("$does", async ({ calls, did }) => {
   const event = ThreadPullRequestMergedEvent.make({
     threadId: working.id,
     name: working.name,
@@ -899,18 +907,114 @@ it.each([
     `/threads/${lead.id}`,
   )
 
-  if (folded)
-    await user.click(
-      await screen.findByRole("button", { name: "1 background update · #512 merged" }),
-    )
+  await user.click(await screen.findByRole("button", { name: "1 background update · #512 merged" }))
+
+  await user.click(
+    await screen.findByRole("button", {
+      name: new RegExp(`glass-demo/greeter#512 merged · Desktop ${did}$`),
+    }),
+  )
 
   expect(await screen.findByText("That completes the work.")).toBeTruthy()
-  expect(screen.queryAllByRole("button", { name: /background update/ })).toHaveLength(
-    folded ? 1 : 0,
-  )
   expect(screen.queryAllByTitle("Latency by week")).toHaveLength(
     calls.includes(shownVisualization) ? 1 : 0,
   )
+})
+
+const mountWithReport = () => {
+  const finished = ThreadFinishedEvent.make({
+    threadId: working.id,
+    name: working.name,
+    endedAt: since,
+  })
+
+  return mount(
+    {
+      seed: Effect.andThen(
+        itsThreads,
+        seedTranscript(
+          lead.id,
+          toldTurn("told", finished, [TextPart.make({ text: "Merge the Schedule list." })]),
+        ),
+      ),
+    },
+    `/threads/${lead.id}`,
+  )
+}
+
+it("keeps a Report out of the chat, in Needs you until you mark it read", async () => {
+  const { user } = mountWithReport()
+
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
+  const needsYou = await within(pane).findByRole("region", { name: "Needs you" })
+  expect(rowsOf(needsYou)).toEqual([`${working.name}Report · finished`])
+  await screen.findByRole("button", { name: "1 background update" })
+  await expectOnlyInDock("Merge the Schedule list.")
+
+  await user.click(within(needsYou).getByRole("button"))
+
+  const dock = await screen.findByRole("region", { name: "Lead requests" })
+
+  await user.click(within(dock).getByRole("button", { name: "Mark as read" }))
+
+  await waitFor(() => expect(within(pane).queryByRole("region", { name: "Needs you" })).toBeNull())
+})
+
+it("reads a Report from its line in the chat", async () => {
+  const { user } = mountWithReport()
+
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
+  await within(pane).findByRole("region", { name: "Needs you" })
+
+  await user.click(await screen.findByRole("button", { name: "1 background update" }))
+  await user.click(await screen.findByRole("button", { name: /Desktop reported$/ }))
+
+  const chat = await screen.findByRole("region", { name: "Transcript" })
+  expect(await within(chat).findByText("Merge the Schedule list.")).toBeTruthy()
+  await waitFor(() => expect(within(pane).queryByRole("region", { name: "Needs you" })).toBeNull())
+})
+
+it("folds the Lead's reply to an answered Decision, hiding it while the Lead writes", async () => {
+  const [started, ...written] = turnEvents({
+    id: "answered",
+    message: "- Which folder? docs/",
+    context: DecisionAnswered.make({ asked: "Which folder?", isPlan: false }),
+    sentAt: since,
+    parts: [TextPart.make({ text: "You picked docs." })],
+    ended: { at: since, ending: TurnDone.make({}) },
+  })
+
+  const events = [started, ...written].filter((event) => event !== undefined)
+  const finish = Promise.withResolvers<void>()
+
+  mount(
+    {
+      seed: itsThreads,
+      handlers: {
+        WatchTranscript: () =>
+          Stream.concat(
+            Stream.make(
+              TranscriptSnapshot.make({
+                ...emptyTranscript,
+                turns: events.slice(0, -1).reduce(applyThreadEvent, emptyTranscript.turns),
+              }),
+            ),
+            Stream.fromEffect(Effect.promise(() => finish.promise)).pipe(
+              Stream.flatMap(() => Stream.fromIterable(events.slice(-1))),
+            ),
+          ),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  expect(await screen.findByText("- Which folder? docs/")).toBeTruthy()
+  expect(screen.queryByText("You picked docs.")).toBeNull()
+
+  finish.resolve()
+
+  await screen.findByRole("button", { name: "1 background update" })
+  expect(screen.queryByText("You picked docs.")).toBeNull()
 })
 
 it("keeps an unfinished answer while paging through a Lead’s requests and routes it to the asking Thread", async () => {
