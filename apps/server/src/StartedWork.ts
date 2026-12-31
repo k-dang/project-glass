@@ -8,7 +8,7 @@ import {
   type TurnEnd,
   type TurnEnding,
 } from "@glass/contracts"
-import { Context, DateTime, Effect, Layer, Match, Option, Schema, Stream } from "effect"
+import { Context, DateTime, Effect, Layer, Match, Option, Order, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { AgentReviews } from "./AgentReviews"
 import { storedOr } from "./storedOr"
@@ -48,9 +48,6 @@ const StartedThread = Schema.TaggedStruct("Thread", {
       state: Schema.Literals(["Open", "Merged", "Closed"]),
     }),
   ).annotate({ description: "The PRs of the Thread's branches, and whether each has ended." }),
-  settled: Schema.Boolean.annotate({
-    description: "Whether the Thread is Settled: its work is finished and Glass lists it apart.",
-  }),
   ...startedFields,
 })
 
@@ -60,6 +57,51 @@ const StartedAgentReview = Schema.TaggedStruct("AgentReview", {
 })
 
 export const StartedItem = Schema.Union([StartedThread, StartedAgentReview])
+
+export const SETTLED_PAGE_SIZE = 20
+
+export const StartedList = Schema.Struct({
+  items: Schema.Array(StartedItem),
+  moreSettled: Schema.Int.annotate({
+    description: "How many Settled Threads and ended Agent reviews remain to be listed.",
+  }),
+})
+
+interface StartedPage {
+  readonly settled?: boolean
+  readonly before?: DateTime.Utc
+}
+
+interface Started {
+  readonly startedAt: DateTime.Utc
+  readonly settled: boolean
+}
+
+const oldestFirst = Order.mapInput(DateTime.Order, ({ startedAt }: Started) => startedAt)
+
+const pageOf = <A extends Started>(
+  started: ReadonlyArray<A>,
+  { settled = false, before }: StartedPage,
+) => {
+  const sorted = started.toSorted(oldestFirst)
+  const ended = sorted.filter((item) => item.settled)
+
+  if (!settled && before === undefined)
+    return { shown: sorted.filter((item) => !item.settled), moreSettled: ended.length }
+
+  const left = ended
+    .filter(({ startedAt }) => before === undefined || DateTime.isLessThan(startedAt, before))
+    .toReversed()
+
+  const last = left[SETTLED_PAGE_SIZE - 1]
+
+  const shown =
+    last === undefined
+      ? left
+      : left.filter(({ startedAt }) => DateTime.isGreaterThanOrEqualTo(startedAt, last.startedAt))
+
+  return { shown, moreSettled: left.length - shown.length }
+}
 
 const ThreadRow = Schema.Struct({
   thread_id: Schema.String,
@@ -141,7 +183,8 @@ export class StartedWork extends Context.Service<
     ) => Effect.Effect<void, ThreadError>
     readonly list: (
       startedBy: string,
-    ) => Effect.Effect<ReadonlyArray<typeof StartedItem.Type>, ThreadError | AgentReviewFailure>
+      asked: StartedPage,
+    ) => Effect.Effect<typeof StartedList.Type, ThreadError | AgentReviewFailure>
   }
 >()("@glass/server/StartedWork") {
   static readonly layer = Layer.effect(
@@ -220,64 +263,83 @@ export class StartedWork extends Context.Service<
                 SET asked_with = excluded.asked_with, started_at = excluded.started_at
             `.pipe(stored("save a started Agent review"))
           }),
-        list: (startedBy) =>
+        list: (startedBy, asked) =>
           Effect.gen(function* () {
             const { threadRows, reviewRows } = yield* rowsOf(startedBy)
 
-            const [listed, ends, waiting, pullRequests] = yield* Effect.all(
+            const listed = yield* threads
+              .watch()
+              .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+
+            const byId = new Map(listed.map((thread) => [thread.id, thread]))
+
+            const startedThreads = yield* Effect.forEach(
+              threadRows.flatMap(({ thread_id, asked_with, started_at }) => {
+                const thread = byId.get(thread_id)
+
+                return thread === undefined
+                  ? []
+                  : [{ thread, askedWith: asked_with, startedAt: started_at }]
+              }),
+              (started) =>
+                standings
+                  .isSettled(started.thread.id)
+                  .pipe(Effect.map((settled) => ({ ...started, settled }))),
+              { concurrency: "unbounded" },
+            )
+
+            const startedReviews = yield* Effect.forEach(
+              reviewRows,
+              (row) =>
+                reviewNow(row).pipe(
+                  Effect.map(({ job }) => {
+                    const review = StartedAgentReview.make({
+                      pullRequest: pullRequestOf(row),
+                      state: reviewStates[job.status],
+                      askedWith: row.asked_with,
+                      startedAt: row.started_at,
+                    })
+
+                    return {
+                      review,
+                      startedAt: review.startedAt,
+                      settled: review.state !== "running",
+                    }
+                  }),
+                ),
+              { concurrency: "unbounded" },
+            )
+
+            const { shown, moreSettled } = pageOf([...startedThreads, ...startedReviews], asked)
+
+            const [ends, waiting, pullRequests] = yield* Effect.all(
               [
-                threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
-                transcripts.lastEnds(threadRows.map(({ thread_id }) => thread_id)),
+                transcripts.lastEnds(
+                  shown.flatMap((started) => ("thread" in started ? [started.thread.id] : [])),
+                ),
                 transcripts.waitingNow,
                 threadPullRequests.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
               ],
               { concurrency: "unbounded" },
             )
 
-            const byId = new Map(listed.map((thread) => [thread.id, thread]))
+            const items = shown.map((started) => {
+              if ("review" in started) return started.review
 
-            const threadItems = yield* Effect.forEach(
-              threadRows,
-              Effect.fnUntraced(function* (row) {
-                const thread = byId.get(row.thread_id)
+              const { thread, askedWith, startedAt } = started
 
-                return thread === undefined
-                  ? []
-                  : [
-                      StartedThread.make({
-                        thread,
-                        pullRequests: pullRequests.flatMap(({ threadId, ref, state }) =>
-                          threadId === thread.id ? [{ pullRequest: ref, state: state._tag }] : [],
-                        ),
-                        settled: yield* standings.isSettled(thread.id),
-                        state: threadState(ends.get(thread.id), waiting.has(thread.id)),
-                        askedWith: row.asked_with,
-                        startedAt: row.started_at,
-                      }),
-                    ]
-              }),
-              { concurrency: "unbounded" },
-            )
-
-            const reviews = yield* Effect.forEach(
-              reviewRows,
-              (row) =>
-                reviewNow(row).pipe(
-                  Effect.map((state) =>
-                    StartedAgentReview.make({
-                      pullRequest: pullRequestOf(row),
-                      state: reviewStates[state.job.status],
-                      askedWith: row.asked_with,
-                      startedAt: row.started_at,
-                    }),
-                  ),
+              return StartedThread.make({
+                thread,
+                pullRequests: pullRequests.flatMap(({ threadId, ref, state }) =>
+                  threadId === thread.id ? [{ pullRequest: ref, state: state._tag }] : [],
                 ),
-              { concurrency: "unbounded" },
-            )
+                state: threadState(ends.get(thread.id), waiting.has(thread.id)),
+                askedWith,
+                startedAt,
+              })
+            })
 
-            return [...threadItems.flat(), ...reviews].toSorted((a, b) =>
-              DateTime.Order(a.startedAt, b.startedAt),
-            )
+            return { items, moreSettled }
           }),
       })
     }),

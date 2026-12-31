@@ -1,5 +1,8 @@
 import { assert, it } from "@effect/vitest"
-import { Effect, Predicate, Schema } from "effect"
+import { PullRequestRef, referenceText } from "@glass/contracts"
+import { DateTime, Effect, Predicate, type Schema } from "effect"
+import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import {
   calledBy,
   callsIn,
@@ -16,12 +19,12 @@ import {
 } from "../test/threadsFixture"
 import { watchUnseenTurns } from "../test/standings"
 import { until } from "../test/until"
-import { connectMcp, decodeStructured } from "../test/mcpClient"
+import { connectGlobalChat, connectMcp, decodeStructured } from "../test/mcpClient"
 import { PI_CLIENT_NAME } from "./agentHost/piGlassTools"
 import { GlobalChatCaller } from "./mcp/McpCredentials"
-import { StartedItem } from "./StartedWork"
+import { SETTLED_PAGE_SIZE, StartedList } from "./StartedWork"
 
-const decodeListed = decodeStructured(Schema.Struct({ items: Schema.Array(StartedItem) }))
+const decodeListed = decodeStructured(StartedList)
 
 it.live(
   "lists the Threads the Global chat created or messaged, with the message that asked, after a restart",
@@ -119,5 +122,87 @@ it.live(
         yield* until(client.WatchSubscriptions({ subscriber: globalChat.id })),
         [],
       )
+    }),
+)
+
+const at = (nth: number) => new Date(Date.UTC(2026, 0, 1) + nth * 60_000).toISOString()
+
+const threadsDown = (from: number, to: number) =>
+  Array.from({ length: from - to + 1 }, (_, index) => `thread-${from - index}`)
+
+it.live(
+  "lists settled work newest first, a page at a time, skipping none started at the same moment",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const { id } = yield* f.start("Say hello")
+      yield* f.transcript(id, settled(1))
+      yield* f.quit
+
+      const count = SETTLED_PAGE_SIZE * 2 + 2
+      const lastOnFirstPage = count - SETTLED_PAGE_SIZE
+      const review = new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 })
+
+      const database = new DatabaseSync(join(f.home, ".project-glass", "glass.db"))
+      const thread = database.prepare("SELECT * FROM thread WHERE id = ?").get(id)!
+      const columns = Object.keys(thread)
+
+      const insertThread = database.prepare(
+        `INSERT INTO thread (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+      )
+
+      const insertStarted = database.prepare(
+        "INSERT INTO started_thread VALUES ('global-chat', ?, 'Do it', ?)",
+      )
+
+      for (let nth = 1; nth <= count; nth++) {
+        const row: typeof thread = {
+          ...thread,
+          id: `thread-${nth}`,
+          kept_going_at: null,
+          settled_at: nth === 1 || nth === count ? null : at(nth),
+        }
+
+        insertThread.run(...columns.map((column) => row[column]!))
+        insertStarted.run(`thread-${nth}`, at(nth))
+      }
+
+      database
+        .prepare("INSERT INTO started_agent_review VALUES ('global-chat', ?, ?, ?, NULL, ?)")
+        .run(review.owner, review.repo, review.number, at(lastOnFirstPage))
+      database.close()
+
+      const { call } = yield* connectGlobalChat(yield* f.restartBackend)
+
+      const page = (args: Schema.JsonObject) =>
+        call("list_started_work", args).pipe(
+          Effect.map(decodeListed),
+          Effect.map(({ items, moreSettled }) => ({
+            ids: items.map((item) =>
+              Predicate.isTagged(item, "Thread") ? item.thread.id : referenceText(item.pullRequest),
+            ),
+            before: items.length === 0 ? null : DateTime.formatIso(items.at(-1)!.startedAt),
+            moreSettled,
+          })),
+        )
+
+      assert.deepStrictEqual(yield* page({}), {
+        ids: ["thread-1", `thread-${count}`],
+        before: at(count),
+        moreSettled: count - 1,
+      })
+
+      const first = yield* page({ settled: true })
+      assert.sameMembers(first.ids, [
+        ...threadsDown(count - 1, lastOnFirstPage),
+        referenceText(review),
+      ])
+      assert.strictEqual(first.moreSettled, SETTLED_PAGE_SIZE)
+
+      assert.deepStrictEqual(yield* page({ before: first.before }), {
+        ids: threadsDown(lastOnFirstPage - 1, 2),
+        before: at(2),
+        moreSettled: 0,
+      })
     }),
 )

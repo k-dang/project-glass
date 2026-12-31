@@ -331,7 +331,7 @@ it.live(
 
       assert.deepStrictEqual(
         [subscriptions, started],
-        [{ subscriptions: [] }, { items: [] }].map((result) => ({
+        [{ subscriptions: [] }, { items: [], moreSettled: 0 }].map((result) => ({
           status: "done" as const,
           text: JSON.stringify(result),
         })),
@@ -552,7 +552,7 @@ it.live.each([
       [thread.id],
     )
 
-    const listing = glassCall("list_started_work", {})
+    const listing = glassCall("list_started_work", { settled: true })
     assert.include((yield* fromLead(listing)).text, '"state":"Merged"')
   }),
 )

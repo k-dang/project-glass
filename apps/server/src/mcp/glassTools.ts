@@ -64,7 +64,7 @@ import { forEveryoneButThreads, forLeads, forThreadsAndTheGlobalChat } from "./t
 import { callingThreadId, McpCaller, type McpCallerIdentity } from "./McpCredentials"
 
 import { Sandboxes } from "../Sandboxes"
-import { type Starter, StartedItem, StartedWork } from "../StartedWork"
+import { SETTLED_PAGE_SIZE, type Starter, StartedList, StartedWork } from "../StartedWork"
 import { PullRequestLists } from "../PullRequestLists"
 import { Queue } from "../Queue"
 import type { HighlightRefused } from "../Highlights"
@@ -171,8 +171,17 @@ const ListThreads = Tool.make("list_threads", {
 
 const ListStartedWork = Tool.make("list_started_work", {
   description:
-    "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it, and each Thread with its PRs. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
-  success: Schema.Struct({ items: Schema.Array(StartedItem) }),
+    "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you: each with its state now and the user's message that asked for it, and each Thread with its PRs. Without arguments, it lists what isn't settled, oldest first, and moreSettled counts what it left out: Settled Threads, and Agent reviews that ended. When the work you look for isn't there and moreSettled is above 0, pass settled. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
+  parameters: Schema.Struct({
+    settled: Schema.optionalKey(Schema.Boolean).annotate({
+      description: `true lists only Settled Threads and Agent reviews that ended, the most recently started first, ${SETTLED_PAGE_SIZE} at a time.`,
+    }),
+    before: Schema.optionalKey(Schema.DateTimeUtcFromString).annotate({
+      description:
+        "The startedAt of the last settled item you got, to list those started before it, while moreSettled is above 0.",
+    }),
+  }),
+  success: StartedList,
   failure: GlassToolFailure,
 }).annotateMerge(readOnly.pipe(Context.merge(forThreadsAndTheGlobalChat)))
 
@@ -651,14 +660,14 @@ export const GlassToolHandlers = GlassTools.toLayer(
             })),
           }
         }).pipe(Effect.mapError(explained)),
-      list_started_work: () =>
+      list_started_work: (asked) =>
         Effect.gen(function* () {
           const starter = starterOf(yield* McpCaller.current)
 
-          if (Option.isNone(starter)) return { items: [] }
+          if (Option.isNone(starter)) return { items: [], moreSettled: 0 }
 
-          const items = yield* startedWork
-            .list(starter.value.startedBy)
+          const { items, moreSettled } = yield* startedWork
+            .list(starter.value.startedBy, asked)
             .pipe(Effect.mapError(explained))
 
           return {
@@ -666,6 +675,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
               ...item,
               askedWith: item.askedWith === null ? null : withoutLongMiddle(item.askedWith),
             })),
+            moreSettled,
           }
         }),
       read_thread_transcript: ({ threadId, turns, before }) =>
