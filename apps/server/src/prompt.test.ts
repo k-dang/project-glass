@@ -593,7 +593,7 @@ it("tells a Lead to look at a finished Thread's checks when Glass couldn't read 
   const line = "Glass couldn't read the checks on this Thread's PR"
 
   assert.include(
-    finishedUpdate(ThreadFinishedEvent.make({ ...finished, checksUnread: true })),
+    finishedUpdate(ThreadFinishedEvent.make({ ...finished, openPullRequests: "unread" })),
     line,
   )
   assert.notInclude(finishedUpdate(ThreadFinishedEvent.make(finished)), line)

@@ -178,17 +178,9 @@ const eventLines = (event: Event): ReadonlyArray<string> =>
     MergeConflictCleared: () => ["The PR's merge conflict cleared."],
     PullRequestMerged: () => ["The PR merged."],
     PullRequestClosed: () => ["The PR closed without merging."],
-    ThreadFinished: ({
-      threadId,
-      endedAt,
-      name,
-      lastMessage,
-      openPullRequests = [],
-      checksUnread = false,
-    }) => [
+    ThreadFinished: ({ threadId, endedAt, name, lastMessage, openPullRequests = [] }) => [
       `The Thread "${withoutBlockTags(name)}" finished its Turn.`,
-      ...openPullRequests.map(checksLine),
-      ...(checksUnread ? [CHECKS_UNREAD] : []),
+      ...(openPullRequests === "unread" ? [CHECKS_UNREAD] : openPullRequests.map(checksLine)),
       ...(lastMessage === undefined ? [] : lastMessageLines({ threadId, endedAt }, lastMessage)),
     ],
     ThreadFailed: ({ name, reason }) => [
@@ -474,6 +466,7 @@ export const promptText = ({ written, blocks }: Prompt) =>
 export interface LeadMandate {
   readonly name: string
   readonly mandate: string
+  readonly wasSettled: boolean
 }
 
 const mandateBlock = ({ name, mandate }: LeadMandate) =>
@@ -550,7 +543,6 @@ export const prompt = (
     context = null,
     feedback = [],
     mandate = null,
-    wasSettled = false,
     leftOut = null,
     failedSetup = null,
   }: {
@@ -558,7 +550,6 @@ export const prompt = (
     readonly context?: TurnContext | null
     readonly feedback?: ReadonlyArray<FeedbackNote>
     readonly mandate?: LeadMandate | null
-    readonly wasSettled?: boolean
     readonly leftOut?: Turn | null
     readonly failedSetup?: FailedSetup | null
   },
@@ -589,7 +580,7 @@ export const prompt = (
         ]),
     mentionsModel ? modelsBlock : null,
     mandate === null ? null : mandateBlock(mandate),
-    wasSettled ? settledBlock : null,
+    mandate?.wasSettled ? settledBlock : null,
     leftOut === null ? null : leftOutBlock(leftOut),
     failedSetup === null ? null : setupBlock(failedSetup),
   ]

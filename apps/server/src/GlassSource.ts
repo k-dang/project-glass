@@ -196,9 +196,7 @@ export const GlassSource = Layer.effectDiscard(
         event: ThreadFinishedEvent.make({
           ...turn,
           ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
-          ...(openPullRequests === "unread"
-            ? { checksUnread: true as const }
-            : openPullRequests.length > 0 && { openPullRequests }),
+          ...(openPullRequests.length > 0 && { openPullRequests }),
           ...(planFor !== null && { planFor }),
         }),
       }

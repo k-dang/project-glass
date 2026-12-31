@@ -384,7 +384,9 @@ const finishesTold = (turns: ReadonlyArray<Turn>, threadId: string) =>
 
 const checksIn = (events: ReadonlyArray<typeof ThreadFinishedEvent.Type>) =>
   events.map(({ openPullRequests = [] }) =>
-    openPullRequests.map(({ pullRequest, checks }) => [pullRequest.number, checks]),
+    openPullRequests === "unread"
+      ? openPullRequests
+      : openPullRequests.map(({ pullRequest, checks }) => [pullRequest.number, checks]),
   )
 
 it.live.each([
@@ -483,10 +485,7 @@ it.live("tells a Lead that a Thread finished after 15 minutes without reaching G
 
     const turns = yield* f.transcript(lead.id, (all) => finishesTold(all, thread.id).length > 0)
 
-    assert.deepStrictEqual(
-      finishesTold(turns, thread.id).map(({ checksUnread }) => checksUnread),
-      [true],
-    )
+    assert.deepStrictEqual(checksIn(finishesTold(turns, thread.id)), ["unread"])
   }),
 )
 
