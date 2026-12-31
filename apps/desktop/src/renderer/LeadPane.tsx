@@ -210,7 +210,7 @@ function ThreadsPage(props: LeadWork) {
       {grouped.length === 0 && asks.length === 0 && (
         <Empty>No Threads yet. Message {lead.name} with what you want done.</Empty>
       )}
-      <SettleRow lead={lead} />
+      <SettleLeadButton lead={lead} />
     </>
   )
 }
@@ -296,7 +296,7 @@ function PageTabs(props: {
   )
 }
 
-function SettleRow(props: { lead: ThreadWithLead }) {
+function SettleLeadButton(props: { lead: ThreadWithLead }) {
   const { lead } = props
   const registry = useContext(RegistryContext)
   const settled = useAtomValue(settledThreadsAtom, (ids) => ids.has(lead.id))
@@ -304,11 +304,12 @@ function SettleRow(props: { lead: ThreadWithLead }) {
 
   return (
     <Button
-      variant="bare"
-      className={cn(leadRow, "mt-auto text-muted-foreground hover:text-foreground")}
+      variant="ghost"
+      size="sm"
+      className="mt-auto max-w-full self-end text-muted-foreground"
       onClick={() => void (settled ? bringBackThread : settle)(registry, lead)}
     >
-      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <Icon aria-hidden />
       <span className="min-w-0 truncate">
         {settled ? "Bring back" : "Settle"} {lead.name}
       </span>
