@@ -408,10 +408,6 @@ export class Transcripts extends Context.Service<
       turnId: string | null,
     ) => Effect.Effect<boolean, ThreadError>
     readonly lastMessageTurn: (threadId: string) => Effect.Effect<string | null, ThreadError>
-    readonly isFirstSinceSettled: (
-      threadId: string,
-      turnId: string,
-    ) => Effect.Effect<boolean, ThreadError>
     readonly messageSenderBetween: (
       threadId: string,
       after: DateTime.Utc,
@@ -1648,18 +1644,6 @@ export class Transcripts extends Context.Service<
               Effect.flatMap(decodeTurnIds),
               Effect.map(([turn]) => turn?.id ?? null),
             ),
-          ),
-        isFirstSinceSettled: (threadId, turnId) =>
-          stored("read the first Turn since a Thread was settled")(
-            idsIn(sql`
-              SELECT t.id FROM thread_turn t
-              JOIN thread ON thread.id = t.thread_id
-              WHERE t.thread_id = ${threadId} AND t.sent_at > thread.settled_at
-                AND (t.ended IS NULL OR (
-                  t.host_ended = 1 AND json_extract(t.ended, '$.ending._tag') != 'Failed'
-                ))
-              ORDER BY t.rowid LIMIT 1
-            `).pipe(Effect.map(([first]) => first === turnId)),
           ),
         messageSenderBetween: (threadId, after, until) => {
           const sentBetween = sql`

@@ -51,7 +51,6 @@ const blockTags = [
   "review_comment",
   "user_comment",
   "glass_mandate",
-  "glass_settled",
   "glass_notes",
   "glass_setup",
   "last_message",
@@ -466,7 +465,6 @@ export const promptText = ({ written, blocks }: Prompt) =>
 export interface LeadMandate {
   readonly name: string
   readonly mandate: string
-  readonly wasSettled: boolean
 }
 
 const mandateBlock = ({ name, mandate }: LeadMandate) =>
@@ -476,10 +474,6 @@ const mandateBlock = ({ name, mandate }: LeadMandate) =>
       ? "No Mandate yet. When the user describes your area, read the Mandate Note and save its purpose with write_note."
       : withoutBlockTags(mandate),
   ])
-
-const settledBlock = block("glass_settled", [
-  "The user settled you, which stopped any Turn of yours, settled every Thread you started, and ended your Subscriptions and Schedules. You are back now, but Glass restored none of that. Say what was left unfinished and ask what to pick up again.",
-])
 
 const RUNNING_TURN_STEPS = 20
 
@@ -580,7 +574,6 @@ export const prompt = (
         ]),
     mentionsModel ? modelsBlock : null,
     mandate === null ? null : mandateBlock(mandate),
-    mandate?.wasSettled ? settledBlock : null,
     leftOut === null ? null : leftOutBlock(leftOut),
     failedSetup === null ? null : setupBlock(failedSetup),
   ]

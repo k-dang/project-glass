@@ -121,7 +121,6 @@ Work that has to wait is in the Lead's Notes.
 You settle a Lead by hand. One transaction saves the Lead and every Thread it started as Settled and ends their
 Subscriptions, and then Glass stops their work, or finishes stopping it when it opens again. The Lead can't start or
 message a Thread meanwhile. Its Decisions leave Needs you until you bring it back.
-The first message it gets then says what settling ended, so it can ask you what to pick up again.
 
 Code: [`leadQuestions.ts`](../apps/server/src/leadQuestions.ts), [`leadQuestion.ts`](../packages/contracts/src/leadQuestion.ts),
 [`cutOffTurns.ts`](../apps/server/src/cutOffTurns.ts),

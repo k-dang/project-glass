@@ -945,13 +945,10 @@ export class Threads extends Context.Service<
                 : yield* boundHostCall(transcripts.startedTurn(sideChat.of, leftOut))
             }),
           settings: { model, effort, permissionMode },
-          mandate: (turnId) =>
+          mandate:
             lead === null
               ? Effect.succeed(null)
-              : Effect.all(
-                  [leadNotes.text(id, MANDATE_NOTE), transcripts.isFirstSinceSettled(id, turnId)],
-                  { concurrency: "unbounded" },
-                ).pipe(Effect.map(([mandate, wasSettled]) => ({ name, mandate, wasSettled }))),
+              : leadNotes.text(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
           setUp: (turnId) =>
             checkout === null
               ? Effect.succeed(null)

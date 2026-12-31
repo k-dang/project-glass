@@ -71,7 +71,7 @@ export interface ClaimedThread {
   readonly withDelivery: (deliver: Effect.Effect<Delivery>) => Effect.Effect<Delivery, ThreadError>
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<Turn | null, HostCallError>
   readonly settings: TurnSettings
-  readonly mandate: (turnId: string) => Effect.Effect<LeadMandate | null, ThreadError>
+  readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
   readonly setUp: (turnId: string) => Effect.Effect<FailedSetup | null, ThreadError>
   readonly prepareHost: Effect.Effect<ThreadHost, ThreadError>
   readonly connectedHost: Effect.Effect<Option.Option<ThreadHost>>
@@ -306,7 +306,7 @@ export class ThreadTurns extends Context.Service<
           Effect.yieldNow.pipe(Effect.andThen(settleUndelivered(thread.id, turnId, refused(error))))
 
         const start = (client: ThreadHost, failedSetup: FailedSetup | null) =>
-          Effect.all([thread.ensureStarted(client), thread.mandate(turnId)], {
+          Effect.all([thread.ensureStarted(client), thread.mandate], {
             concurrency: "unbounded",
           }).pipe(
             Effect.flatMap(([leftOut, mandate]) =>
