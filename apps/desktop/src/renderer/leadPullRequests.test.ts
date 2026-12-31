@@ -1,9 +1,4 @@
-import {
-  PullRequestClosed,
-  PullRequestMerged,
-  PullRequestOpen,
-  PullRequestRef,
-} from "@glass/contracts"
+import { PullRequestMerged, PullRequestOpen, PullRequestRef } from "@glass/contracts"
 import { Array as Arr, DateTime } from "effect"
 import { expect, it } from "vite-plus/test"
 import { inOrder, type LeadPullRequest, needsAttention, openStatus } from "./leadPullRequests"
