@@ -203,16 +203,12 @@ export const GlassSource = Layer.effectDiscard(
     ) {
       const waitsSince = DateTime.subtractDuration(now, STOPS_WAITING_AFTER)
 
-      const recent = about.filter(({ logged }) =>
-        DateTime.isGreaterThan(logged.occurredAt, waitsSince),
-      )
-
       const undetailed = new Set(withoutDetails.map(referenceKey))
       const states = yield* subscriptions.states(threadId)
 
       const stillToHear = states.some(
         (state) =>
-          isTelling(pendingFor(state, recent, null, now, false)) ||
+          isTelling(pendingFor(state, about, null, now, false)) ||
           (state.source === "github" &&
             undetailed.has(state.subjectKey) &&
             DateTime.isGreaterThan(DateTime.max(state.createdAt, endedAt), waitsSince)),

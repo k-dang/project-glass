@@ -556,8 +556,8 @@ export class ThreadPullRequests extends Context.Service<
 
         return {
           open,
-          withoutDetails: mirroredOpen.flatMap(({ ref, details }) =>
-            details === null ? [ref] : [],
+          withoutDetails: mirroredOpen.flatMap(({ ref, details, detailsReadFailed }) =>
+            details === null || detailsReadFailed ? [ref] : [],
           ),
           readAt: checksRead ? (mirrorOf(mirrored, checkout.repository)?.syncedAt ?? null) : null,
         }

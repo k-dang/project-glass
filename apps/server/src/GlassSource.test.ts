@@ -534,6 +534,28 @@ it.live("holds a failing check from a Lead while Glass can't read which check fa
   }),
 )
 
+it.live("tells a Lead of a failing check Glass couldn't read more about for 15 minutes", () =>
+  Effect.gen(function* () {
+    const clock = yield* TestClock.make()
+    yield* clock.setTime(Date.now())
+
+    const { f, lead, thread, pullRequest } = yield* leadOpening(checksRunning, {
+      clock,
+      beforeRequest: ({ graphql }) =>
+        graphql?.operationName === "SubscribedPullRequests" ? 503 : undefined,
+    })
+
+    fail(pullRequest, failed("lint"))
+    yield* clock.adjust("1 minute")
+    yield* f.client.ListPullRequests()
+    yield* clock.adjust("20 minutes")
+
+    const heard = yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length > 0)
+
+    assert.deepStrictEqual(checksIn(finishesTold(heard, thread.id)), [[[7, "failing"]]])
+  }),
+)
+
 it.live("tells a Lead at once of a failing check when its Thread's bell is off", () =>
   Effect.gen(function* () {
     const { f, lead, thread, pullRequest } = yield* leadOpening(checksRunning)
