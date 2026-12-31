@@ -1032,7 +1032,9 @@ it("lists a Lead's PRs with what GitHub says of each, open ones first, and group
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   const open = within(await within(pane).findByRole("region", { name: "Open PRs" }))
-  await open.findByRole("link", { name: /schedule-note.*#511 Checks passing/ })
+  await open.findByRole("link", {
+    name: /schedule-note.*#514 Open · #513 Checks running · #511 Checks passing · #510 Merged/,
+  })
   expect(open.getByRole("link", { name: /schedule-list.*#512 Thread still working/ })).toBeTruthy()
 
   expect(within(pane).queryByRole("region", { name: "Needs you" })).toBeNull()
