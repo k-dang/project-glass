@@ -2,6 +2,7 @@ import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { decisionSummary, type NeedsYouLeadQuestion, type NeedsYouReport } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
+import { Predicate } from "effect"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -191,7 +192,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
               <LeadQuestionAsk item={item} />
             </div>
           ))}
-          {"report" in current && (
+          {Predicate.isTagged(current, "Report") && (
             <div key={current.key} className="shrink-0">
               <ReportAsk report={current.report} />
             </div>

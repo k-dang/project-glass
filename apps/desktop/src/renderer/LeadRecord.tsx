@@ -1,8 +1,9 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtomSet } from "@effect/atom-react"
 import {
   CREATE_THREAD_TOOL,
   type DecisionAnswered,
   isMerge,
+  isWritten,
   type PullRequestRef,
   SEND_THREAD_MESSAGE_TOOL,
   type TurnPart,
@@ -12,7 +13,6 @@ import { ChevronRight } from "lucide-react"
 import type { ReactNode } from "react"
 import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { leadRequestsAtom } from "./leadRequests"
 import { type FoldedRecord, LeadUpdate, useUpdateText } from "./LeadUpdates"
 import { plural } from "./plural"
 import { usePullRequestLabel } from "./pullRequestLabel"
@@ -33,18 +33,16 @@ const leadDid = (parts: ReadonlyArray<TurnPart>) => {
 
   if (called(CREATE_THREAD_TOOL)) return "started a Thread"
 
-  return parts.some((part) => Predicate.isTagged(part, "Text") && part.text.trim() !== "")
-    ? "replied"
-    : null
+  return parts.some(isWritten) ? "replied" : null
 }
 
 function backgroundTitle(
   records: ReadonlyArray<FoldedRecord>,
   label: (ref: PullRequestRef) => string,
 ) {
-  const merges = records.flatMap(({ context }) =>
-    Predicate.isTagged(context, "Update")
-      ? context.subscriptions.flatMap(({ events }) =>
+  const merges = records.flatMap(({ record }) =>
+    Predicate.isTagged(record, "Update")
+      ? record.update.subscriptions.flatMap(({ events }) =>
           events.flatMap(({ event }) =>
             isMerge(event) ? [`${label(event.pullRequest)} merged`] : [],
           ),
@@ -97,25 +95,33 @@ export function BackgroundUpdates({
 
   return (
     <LeadFold title={backgroundTitle(records, label)}>
-      {records.map((record) => (
-        <LeadRecord key={record.id} record={record} lead={lead} />
+      {records.map((folded) => (
+        <LeadRecord key={folded.id} folded={folded} lead={lead} />
       ))}
     </LeadFold>
   )
 }
 
-function LeadRecord({ record, lead }: { record: FoldedRecord; lead: ThreadWithLead }) {
-  const { chain, context, reports } = record
+function LeadRecord({ folded, lead }: { folded: FoldedRecord; lead: ThreadWithLead }) {
+  const { chain, record } = folded
   const updateText = useUpdateText()
   const markRead = useAtomSet(markReportReadAtom)
-  const unread = useAtomValue(leadRequestsAtom(lead.id)).reports
   const [{ message, images }] = chain
-  const did = reports.length > 0 ? "reported" : leadDid(chain.flatMap(({ parts }) => parts))
-  const at = DateTime.toDateUtc(record.sentAt)
+  const at = DateTime.toDateUtc(folded.sentAt)
 
-  const whatHappened = Predicate.isTagged(context, "Update")
-    ? updateText(context)
-    : answerText(context)
+  const { whatHappened, reports, told } = Predicate.isTagged(record, "Update")
+    ? {
+        whatHappened: updateText(record.update),
+        reports: record.reports,
+        told: <LeadUpdate {...record.update} compact />,
+      }
+    : {
+        whatHappened: answerText(record.answered),
+        reports: [],
+        told: <UserMessage message={message} images={images} />,
+      }
+
+  const did = reports.length > 0 ? "reported" : leadDid(chain.flatMap(({ parts }) => parts))
 
   return (
     <LeadFold
@@ -135,16 +141,10 @@ function LeadRecord({ record, lead }: { record: FoldedRecord; lead: ThreadWithLe
         </>
       }
       onOpen={() => {
-        for (const { id } of reports)
-          if (unread.some(({ report }) => report.turnId === id))
-            markRead({ leadId: lead.id, turnId: id })
+        for (const { id } of reports) markRead({ leadId: lead.id, turnId: id })
       }}
     >
-      {Predicate.isTagged(context, "Update") ? (
-        <LeadUpdate {...context} compact />
-      ) : (
-        <UserMessage message={message} images={images} />
-      )}
+      {told}
       {chain.map((turn) => (
         <div key={turn.id} className="flex flex-col gap-3">
           <ChainedTurnParts turn={turn} />

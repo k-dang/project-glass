@@ -9,9 +9,10 @@ import {
   type UpdatedSubscription,
   isMerge,
   isReply,
+  isWritten,
   recordOf,
 } from "@glass/contracts"
-import { Array as Arr, Option, Predicate } from "effect"
+import { Array as Arr, Data, Option, Predicate } from "effect"
 import { Bell } from "lucide-react"
 import { callStatus } from "./toolCalls"
 import { FileLinks } from "./ThreadFiles"
@@ -174,33 +175,38 @@ type Completed = {
 
 type ReplyTurn = Completed & { reply: readonly TurnPart[]; context: Update }
 
-export type FoldedRecord = Completed & LeadRecord<Turn> & { chain: Chain }
+export type FoldedRecord = Completed & { chain: Chain; record: LeadRecord }
 
-export type Row =
-  | { chain: Chain }
-  | { reply: ReplyTurn; lead: ThreadWithLead }
-  | { background: Arr.NonEmptyArray<FoldedRecord>; lead: ThreadWithLead }
+export type Row = Data.TaggedEnum<{
+  Chain: { chain: Chain }
+  Reply: { reply: ReplyTurn; lead: ThreadWithLead }
+  Background: { records: Arr.NonEmptyReadonlyArray<FoldedRecord>; lead: ThreadWithLead }
+}>
+
+export const Row = Data.taggedEnum<Row>()
 
 const routineEvent = (event: Event) =>
   Predicate.isTagged(event, "ThreadFinished") ||
   isMerge(event) ||
   Predicate.isTagged(event, "MergeConflictCleared")
 
-const importantNews = (subscriptions: Update["subscriptions"]) =>
-  subscriptions.flatMap((sub): UpdatedSubscription[] => {
+const importantNews = (update: Update): Update => ({
+  ...update,
+  subscriptions: update.subscriptions.flatMap((sub): UpdatedSubscription[] => {
     if (sub.gaveUp) return [sub]
 
     const events = sub.events.filter(({ event }) => !routineEvent(event))
 
     return Arr.isArrayNonEmpty(events) ? [{ ...sub, events }] : []
-  })
+  }),
+})
 
 const isDone = ({ ended }: Turn) => Predicate.isTagged(ended?.ending, "Done")
 
-const tellsUnreported = ({ context, reports }: LeadRecord<Turn>) =>
-  Predicate.isTagged(context, "Update") &&
-  reports.length === 0 &&
-  showsNews({ ...context, subscriptions: importantNews(context.subscriptions) })
+const tellsUnreported = (record: LeadRecord) =>
+  Predicate.isTagged(record, "Update") &&
+  record.reports.length === 0 &&
+  showsNews(importantNews(record.update))
 
 function replyTo(
   chain: Chain,
@@ -223,16 +229,14 @@ function replyTo(
   )
     return null
 
-  const reply = parts.filter((part) =>
-    Predicate.isTagged(part, "Text") ? part.text.trim().length > 0 : isShown(part),
-  )
+  const reply = parts.filter((part) => isWritten(part) || isShown(part))
+  const important = importantNews(context)
 
-  const important = importantNews(context.subscriptions)
+  if (!showsNews(important)) return null
 
-  const subscriptions =
-    important.length > 0 && reply.length === 0 ? context.subscriptions : important
+  const news = important.subscriptions.length > 0 && reply.length === 0 ? context : important
 
-  return { id, sentAt, ended, reply, context: { ...context, subscriptions } }
+  return { id, sentAt, ended, reply, context: news }
 }
 
 const withoutReply = (turn: Turn): Turn => ({
@@ -242,42 +246,66 @@ const withoutReply = (turn: Turn): Turn => ({
   ),
 })
 
+function reportedWhenEnded(chain: Chain, at: number) {
+  const upTo = chain.slice(0, at + 1)
+  const record = Arr.isArrayNonEmpty(upTo) ? recordOf(upTo) : null
+
+  return (
+    Predicate.isTagged(record, "Update") && record.reports.some(({ id }) => id === chain[at]?.id)
+  )
+}
+
+function leadRow(
+  chain: Chain,
+  lead: ThreadWithLead,
+  running: ReadonlySet<string>,
+  isShown: (part: TurnPart) => boolean,
+): Row {
+  const record = recordOf(chain)
+  const [{ id, sentAt }] = chain
+  const { ended } = Arr.lastNonEmpty(chain)
+
+  const shown = (): Row => {
+    const reply = replyTo(chain, running, isShown)
+
+    return reply
+      ? Row.Reply({ reply, lead })
+      : Row.Chain({
+          chain: Arr.map(chain, (turn, at) =>
+            reportedWhenEnded(chain, at) ? withoutReply(turn) : turn,
+          ),
+        })
+  }
+
+  if (record === null) return shown()
+
+  if (ended === null) return Row.Chain({ chain: Arr.map(chain, withoutReply) })
+
+  if (!chain.every(isDone) || tellsUnreported(record)) return shown()
+
+  return Row.Background({ records: [{ id, sentAt, ended, chain, record }], lead })
+}
+
 export function transcriptRows(
   chains: Chain[],
   lead: ThreadWithLead | null | undefined,
   running: ReadonlySet<string>,
   isShown: (part: TurnPart) => boolean,
 ) {
+  if (!lead) return chains.map((chain) => Row.Chain({ chain }))
+
   const rows: Row[] = []
 
   for (const chain of chains) {
-    const record = lead ? recordOf(chain) : null
-    const [{ id, sentAt, ended }] = chain
-
-    if (!lead || record === null) {
-      const reply = lead ? replyTo(chain, running, isShown) : null
-
-      rows.push(reply && lead ? { reply, lead } : { chain })
-      continue
-    }
-
-    if (Arr.lastNonEmpty(chain).ended === null) {
-      rows.push({ chain: Arr.map(chain, withoutReply) })
-      continue
-    }
-
-    if (ended === null || !chain.every(isDone) || tellsUnreported(record)) {
-      const reply = replyTo(chain, running, isShown)
-
-      rows.push(reply ? { reply, lead } : { chain })
-      continue
-    }
-
-    const folded = { id, sentAt, ended, chain, ...record }
+    const row = leadRow(chain, lead, running, isShown)
     const previous = rows.at(-1)
 
-    if (previous && "background" in previous) previous.background.push(folded)
-    else rows.push({ background: [folded], lead })
+    if (Predicate.isTagged(row, "Background") && Predicate.isTagged(previous, "Background"))
+      rows[rows.length - 1] = Row.Background({
+        records: [...previous.records, ...row.records],
+        lead,
+      })
+    else rows.push(row)
   }
 
   return rows

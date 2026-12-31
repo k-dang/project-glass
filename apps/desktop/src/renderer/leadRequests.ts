@@ -17,11 +17,13 @@ export const minimisedAtom = Atom.family((leadId: string) =>
 )
 
 interface AskedThread {
+  readonly _tag: "Asked"
   readonly key: string
   readonly item: NeedsYouLeadQuestion
 }
 
 interface UnreadReport {
+  readonly _tag: "Report"
   readonly key: string
   readonly report: NeedsYouReport
 }
@@ -52,6 +54,7 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
         if (started?.startedBy !== leadId) return []
 
         return parts.map((part) => ({
+          _tag: "Request" as const,
           key: `request-${thread.id}-${part.requestId}`,
           thread,
           started,
@@ -62,12 +65,12 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
     const asked = items
       .filter(Schema.is(NeedsYouLeadQuestion))
       .filter((item) => item.leadId === leadId)
-      .map((item) => ({ key: `thread-${item.id}`, item }))
+      .map((item) => ({ _tag: "Asked" as const, key: `thread-${item.id}`, item }))
 
     const reports = items
       .filter(Schema.is(NeedsYouReport))
       .filter((report) => report.leadId === leadId)
-      .map((report) => ({ key: `report-${report.turnId}`, report }))
+      .map((report) => ({ _tag: "Report" as const, key: `report-${report.turnId}`, report }))
 
     return requestsWith(requests, asked, reports)
   }),

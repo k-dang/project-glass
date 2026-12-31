@@ -1,16 +1,16 @@
-import { type Array as Arr, Predicate } from "effect"
+import { type Array as Arr, Data, Predicate } from "effect"
 import type { DecisionAnswered, QueuedContext, Turn, TurnPart } from "./thread"
 import type { Update } from "./update"
 import { shownVisualizationOf } from "./visualization"
 
-type TurnContent = Pick<Turn, "context" | "ended" | "parts">
+type Told = Pick<Turn, "id" | "context" | "ended" | "parts">
 
 const typedByUser = (context: typeof QueuedContext.Type | null) =>
   context === null ||
   Predicate.isTagged(context, "PullRequest") ||
   Predicate.isTagged(context, "Thread")
 
-const steeredByUser = ({ parts }: TurnContent) =>
+const steeredByUser = ({ parts }: Told) =>
   parts.some((part) => Predicate.isTagged(part, "Steer") && typedByUser(part.context))
 
 const givesBackUserMessage = ({ cutOff }: Update) =>
@@ -30,32 +30,34 @@ export const isReply = (part: TurnPart) =>
   Predicate.isTagged(part, "Text") ||
   (Predicate.isTagged(part, "ToolCall") && shownVisualizationOf(part) !== null)
 
-const wroteReply = ({ parts }: TurnContent) =>
-  parts.some((part) => Predicate.isTagged(part, "Text") && part.text.trim() !== "")
+export const isWritten = (part: TurnPart) =>
+  Predicate.isTagged(part, "Text") && part.text.trim() !== ""
 
-export interface LeadRecord<Told extends TurnContent> {
-  readonly context: Update | typeof DecisionAnswered.Type
-  readonly reports: ReadonlyArray<Told>
-}
+export type LeadRecord = Data.TaggedEnum<{
+  Update: { readonly update: Update; readonly reports: ReadonlyArray<Told> }
+  DecisionAnswered: { readonly answered: typeof DecisionAnswered.Type }
+}>
 
-export const recordOf = <Told extends TurnContent>(
-  chain: Arr.NonEmptyReadonlyArray<Told>,
-): LeadRecord<Told> | null => {
+export const LeadRecord = Data.taggedEnum<LeadRecord>()
+
+export const recordOf = (chain: Arr.NonEmptyReadonlyArray<Told>): LeadRecord | null => {
   const [{ context }] = chain
 
   if (chain.some(steeredByUser)) return null
 
-  if (Predicate.isTagged(context, "DecisionAnswered")) return { context, reports: [] }
+  if (Predicate.isTagged(context, "DecisionAnswered"))
+    return LeadRecord.DecisionAnswered({ answered: context })
 
   if (!Predicate.isTagged(context, "Update") || givesBackUserMessage(context)) return null
 
   const acted = (turn: Told) =>
     !tellsOnlyOfMerges(context) || turn.parts.some(Predicate.isTagged("ToolCall"))
 
-  return {
-    context,
+  return LeadRecord.Update({
+    update: context,
     reports: chain.filter(
-      (turn) => Predicate.isTagged(turn.ended?.ending, "Done") && wroteReply(turn) && acted(turn),
+      (turn) =>
+        Predicate.isTagged(turn.ended?.ending, "Done") && turn.parts.some(isWritten) && acted(turn),
     ),
-  }
+  })
 }

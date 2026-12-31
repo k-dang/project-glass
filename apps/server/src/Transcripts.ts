@@ -77,6 +77,7 @@ import type { HostEvent } from "./agentHost/protocol"
 import type { SavedThrough } from "./hostJournal"
 import { type Held, WriteLock } from "./writeLock"
 import { givenBack, type OwedWork, owedWork } from "./cutOffTurns"
+import { saidDirectlySql } from "./saidDirectlySql"
 import {
   stateOf,
   stepTurn,
@@ -216,27 +217,19 @@ const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ coun
 
 const decodeTurnIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String })))
 
-const reportIn = (leadId: string, chain: ReadonlyArray<Turn>): ReadonlyArray<NeedsYouReport> => {
-  const head = chain[0]
-  const told = chain.at(-1)
-
-  return Predicate.isTagged(head?.context, "Update") && told?.ended
-    ? [
-        NeedsYouReport.make({
-          leadId,
-          turnId: told.id,
-          endedAt: told.ended.at,
-          update: head.context,
-          reply: told.parts.filter(isReply),
-        }),
-      ]
-    : []
-}
-
-export const saidDirectlySql = (sql: SqlClient.SqlClient) => sql`(
-  t.unprompted = 0
-  AND (t.context IS NULL OR json_extract(t.context, '$._tag') = 'DecisionAnswered')
-)`
+const reportOf = (
+  leadId: string,
+  update: Update,
+  told: Pick<Turn, "id" | "parts">,
+  endedAt: DateTime.Utc,
+) =>
+  NeedsYouReport.make({
+    leadId,
+    turnId: told.id,
+    endedAt,
+    update,
+    reply: told.parts.filter(isReply),
+  })
 
 const decodeMessages = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ message: Schema.String })),
@@ -530,8 +523,6 @@ export class Transcripts extends Context.Service<
           OR json_extract(t.context, '$._tag') IN ${sql.in(messageContextTags)}
         )
       )`
-
-      const saidDirectly = saidDirectlySql(sql)
 
       const messageReached = sql`(
         ${messageStarted}
@@ -1090,7 +1081,7 @@ export class Transcripts extends Context.Service<
           WHERE t.thread_id = ${threadId} AND ${stillGoing}
             AND t.rowid >= COALESCE(
               (${lastTurnWhere(isUpdate)}),
-              (${lastTurnWhere(sql`${saidDirectly} AND json_extract(t.ended, '$.ending.undelivered') IS NULL`)}),
+              (${lastTurnWhere(sql`t.unprompted = 0 AND ${saidDirectlySql(sql, sql`t.context`)} AND json_extract(t.ended, '$.ending.undelivered') IS NULL`)}),
               0
             )
           ORDER BY t.rowid
@@ -1304,15 +1295,15 @@ export class Transcripts extends Context.Service<
 
             const nextUpdates = [...next.flatMap(({ updates }) => updates), ...requeued]
 
-            return [[decided, ended, reports] as const, nextUpdates, reported] as const
+            return [{ decided, ended, reports }, nextUpdates, reported] as const
           }),
-          ([, , reports]) =>
+          ({ reports }) =>
             reports.length === 0
               ? Effect.void
               : SubscriptionRef.update(unreadReports, (unread) => [...unread, ...reports]),
         ).pipe(
           stored("save a transcript"),
-          Effect.flatMap(([decided, ended]) =>
+          Effect.flatMap(({ decided, ended }) =>
             Effect.forEach(ended, (event) => recordTurn(threadId, event), {
               concurrency: 1,
               discard: true,
@@ -1407,10 +1398,13 @@ export class Transcripts extends Context.Service<
         const turns = [...found]
 
         while (turns[0] !== undefined && startedOnItsOwn(turns[0])) {
-          const [previous] = yield* turnsBefore(threadId, 1, turns[0].id)
+          const earlier = yield* turnsBefore(threadId, RECENT_TURNS, turns[0].id)
 
-          if (previous === undefined) break
-          turns.unshift(previous)
+          if (earlier.length === 0) break
+
+          const start = earlier.findLastIndex((turn) => !startedOnItsOwn(turn))
+
+          turns.unshift(...earlier.slice(Math.max(start, 0)))
         }
 
         return turns
@@ -1421,13 +1415,10 @@ export class Transcripts extends Context.Service<
           Effect.flatMap((turns) => backToRowStart(threadId, turns)),
         )
 
-      const pageOf = Effect.fnUntraced(function* (
-        threadId: string,
+      const withParts = Effect.fnUntraced(function* (
         turns: Readonly<Effect.Success<ReturnType<typeof turnsBefore>>>,
       ) {
-        const first = turns[0]
-
-        if (first === undefined) return { turns: [], earlierTurns: 0 }
+        if (turns.length === 0) return []
 
         const parts = yield* decodeParts(
           yield* sql`
@@ -1440,6 +1431,28 @@ export class Transcripts extends Context.Service<
           `,
         )
 
+        const byTurn = Map.groupBy(parts, ({ turnId }) => turnId)
+
+        return turns.map(({ id, message, images, context, feedback, sentAt, ended }) => ({
+          id,
+          message,
+          images,
+          context,
+          feedback,
+          sentAt,
+          ended,
+          parts: (byTurn.get(id) ?? []).map(({ part }) => part),
+        }))
+      })
+
+      const pageOf = Effect.fnUntraced(function* (
+        threadId: string,
+        turns: Readonly<Effect.Success<ReturnType<typeof turnsBefore>>>,
+      ) {
+        const first = turns[0]
+
+        if (first === undefined) return { turns: [], earlierTurns: 0 }
+
         const [earlier] = yield* decodeCount(
           yield* sql`
             SELECT COUNT(*) AS count FROM thread_turn
@@ -1447,29 +1460,14 @@ export class Transcripts extends Context.Service<
           `,
         )
 
-        const byTurn = Map.groupBy(parts, ({ turnId }) => turnId)
-
-        return {
-          turns: turns.map(({ id, message, images, context, feedback, sentAt, ended }) => ({
-            id,
-            message,
-            images,
-            context,
-            feedback,
-            sentAt,
-            ended,
-            parts: (byTurn.get(id) ?? []).map(({ part }) => part),
-          })),
-          earlierTurns: earlier?.count ?? 0,
-        }
+        return { turns: yield* withParts(turns), earlierTurns: earlier?.count ?? 0 }
       })
 
       const chainEndingAt = (threadId: string, turnId: string) =>
         sql`${pagedTurns} WHERE thread_id = ${threadId} AND id = ${turnId}`.pipe(
           Effect.flatMap(decodePagedTurns),
           Effect.flatMap((ended) => backToRowStart(threadId, ended)),
-          Effect.flatMap((chain) => pageOf(threadId, chain)),
-          Effect.map(({ turns }) => turns),
+          Effect.flatMap(withParts),
         )
 
       const reportWritten = Effect.fnUntraced(function* (
@@ -1483,16 +1481,17 @@ export class Transcripts extends Context.Service<
         if (leads.length === 0) return []
 
         const chain = yield* chainEndingAt(threadId, turnId)
+        const record = Arr.isReadonlyArrayNonEmpty(chain) ? recordOf(chain) : null
 
-        if (
-          !Arr.isReadonlyArrayNonEmpty(chain) ||
-          !recordOf(chain)?.reports.some(({ id }) => id === turnId)
-        )
-          return []
+        if (!Predicate.isTagged(record, "Update")) return []
+
+        const told = record.reports.find(({ id }) => id === turnId)
+
+        if (told === undefined) return []
 
         yield* writing(sql`UPDATE thread_turn SET report_read = 0 WHERE id = ${turnId}`)
 
-        return reportIn(threadId, chain)
+        return [reportOf(threadId, record.update, told, ended.at)]
       })
 
       const unreadReports = yield* SubscriptionRef.make<ReadonlyArray<NeedsYouReport>>(
@@ -1504,7 +1503,14 @@ export class Transcripts extends Context.Service<
           Effect.flatMap(
             Effect.forEach(
               ({ leadId, turnId }) =>
-                Effect.map(chainEndingAt(leadId, turnId), (chain) => reportIn(leadId, chain)),
+                Effect.map(chainEndingAt(leadId, turnId), (chain) => {
+                  const update = chain[0]?.context
+                  const told = chain.at(-1)
+
+                  return Predicate.isTagged(update, "Update") && told?.ended
+                    ? [reportOf(leadId, update, told, told.ended.at)]
+                    : []
+                }),
               { concurrency: 1 },
             ),
           ),

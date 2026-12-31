@@ -1476,7 +1476,7 @@ export class Threads extends Context.Service<
 
       const reply = Effect.fn("Threads.reply")(function* (
         { threadId, messageId, message, images, feedback }: typeof SendThreadMessage.Type,
-        context: typeof DecisionAnswered.Type | null = null,
+        context: typeof DecisionAnswered.Type | null,
       ) {
         const check = Effect.gen(function* () {
           const receipts =
@@ -2193,7 +2193,7 @@ export class Threads extends Context.Service<
           ),
         ),
         dropReviewCheckout,
-        reply,
+        reply: (input) => reply(input, null),
         answerLeadQuestion,
         ask: questions.ask,
         presentPlan: questions.presentPlan,
