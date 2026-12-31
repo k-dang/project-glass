@@ -1,13 +1,17 @@
 import {
+  defaultSubscriptionKinds,
+  isStartedByLead,
   type OpenPullRequestChecks,
   PullRequestEnded,
   PullRequestOpen,
   PullRequestRef,
+  PullRequestSubject,
   referenceKey,
   repositoryKey,
   githubCheckoutOf,
   sameReference,
   type Thread,
+  type ThreadError,
   ThreadPullRequest,
 } from "@glass/contracts"
 import {
@@ -39,6 +43,7 @@ import {
   mirrorOf,
   PullRequestMirror,
 } from "./PullRequestMirror"
+import { isAbout, Subscriptions } from "./Subscriptions"
 import { Transcripts } from "./Transcripts"
 import { annotateUnit, withUnit } from "./wideEvents"
 import { WriteLock } from "./writeLock"
@@ -69,6 +74,9 @@ const encodeEnded = Schema.encodeSync(Schema.fromJsonString(PullRequestEnded))
 const sameSaved = Schema.toEquivalence(SavedPullRequest)
 
 const sameList = Schema.toEquivalence(Schema.Array(ThreadPullRequest))
+
+const SUBSCRIBED_NOTE =
+  "Glass turned this Subscription on because a Lead started this Thread and the Thread opened this PR: look after your own PR, and never merge it."
 
 const savedLock = WriteLock.single("ThreadPullRequests.save")
 
@@ -196,6 +204,23 @@ const pullRequestsToSave = (
     })
 }
 
+const openedByLeadThreads = (
+  threads: ReadonlyArray<Thread>,
+  found: ReadonlyArray<SavedPullRequest>,
+  before: Saved,
+): ReadonlyArray<SavedPullRequest> => {
+  const known = [...before.values()]
+
+  return Arr.dedupeWith(
+    found.filter(({ ref }) => !known.some((other) => sameReference(other.ref, ref))),
+    (a, b) => sameReference(a.ref, b.ref),
+  ).filter(
+    ({ threadId, ended }) =>
+      ended === null &&
+      threads.some((thread) => thread.id === threadId && isStartedByLead(thread, threads)),
+  )
+}
+
 const openState = (pr: MirroredPullRequest | undefined) =>
   PullRequestOpen.make({
     head: pr?.head ?? null,
@@ -263,9 +288,11 @@ export class ThreadPullRequests extends Context.Service<
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<ThreadPullRequest>>
     readonly ofThread: (threadId: string) => Effect.Effect<ReadonlyArray<ThreadPullRequest>>
-    readonly openOf: (thread: Thread) => Effect.Effect<OpenPullRequests | null>
+    readonly openOf: (thread: Thread) => Effect.Effect<OpenPullRequests | null, ThreadError>
     readonly refreshes: Stream.Stream<unknown>
-    readonly recordMerged: (merged: MergedPullRequest) => Effect.Effect<void, SqlError.SqlError>
+    readonly recordMerged: (
+      merged: MergedPullRequest,
+    ) => Effect.Effect<void, SqlError.SqlError | ThreadError>
   }
 >()("@glass/server/ThreadPullRequests") {
   static readonly layer = Layer.effect(
@@ -277,6 +304,7 @@ export class ThreadPullRequests extends Context.Service<
       const lists = yield* PullRequestLists
       const transcripts = yield* Transcripts
       const github = yield* GitHubClient
+      const subscriptions = yield* Subscriptions
 
       const stored = yield* sql`
         SELECT thread_id AS threadId, owner, repo, number, branch, url, title,
@@ -347,15 +375,35 @@ export class ThreadPullRequests extends Context.Service<
         return new Map(branches.map((branch, index) => [branchKey(branch), answers[index] ?? []]))
       })
 
-      const save = (toSave: (before: Saved) => ReadonlyArray<SavedPullRequest>) =>
+      const subscribe = ({ threadId, ref, openedAt }: SavedPullRequest) =>
+        subscriptions.follow(threadId, {
+          subject: PullRequestSubject.make({ pullRequest: ref }),
+          kinds: defaultSubscriptionKinds,
+          note: SUBSCRIBED_NOTE,
+          since: openedAt,
+        })
+
+      const save = (
+        toSave: (before: Saved) => ReadonlyArray<SavedPullRequest>,
+        current: ReadonlyArray<Thread> = [],
+      ) =>
         savedLock.step({
-          check: Ref.get(saved).pipe(Effect.map(toSave)),
-          save: (found) =>
+          check: Ref.get(saved).pipe(
+            Effect.map((before) => {
+              const found = toSave(before)
+
+              return { found, toFollow: openedByLeadThreads(current, found, before) }
+            }),
+          ),
+          save: ({ found, toFollow }) =>
             Effect.when(
               sql.withTransaction(
                 Effect.forEach(
                   found,
-                  ({ threadId, ref, branch, url, title, openedAt, ended: end }) => sql`
+                  (pullRequest) => {
+                    const { threadId, ref, branch, url, title, openedAt, ended: end } = pullRequest
+
+                    return sql`
                     INSERT INTO thread_pull_request
                       (thread_id, owner, repo, number, branch, url, title, opened_at, ended)
                     SELECT id, ${ref.owner}, ${ref.repo}, ${ref.number}, ${branch}, ${url}, ${title},
@@ -364,19 +412,28 @@ export class ThreadPullRequests extends Context.Service<
                     ON CONFLICT DO UPDATE
                     SET branch = excluded.branch, url = excluded.url, title = excluded.title,
                       ended = excluded.ended
-                  `,
+                    RETURNING thread_id
+                  `.pipe(
+                      Effect.flatMap((rows) =>
+                        rows.length > 0 && toFollow.includes(pullRequest)
+                          ? subscribe(pullRequest)
+                          : Effect.void,
+                      ),
+                    )
+                  },
                   { concurrency: 1, discard: true },
                 ),
               ),
               Effect.succeed(found.length > 0),
             ),
-          apply: (found) =>
+          apply: ({ found, toFollow }) =>
             savedLock.held.pipe(
               Effect.andThen(
                 found.length === 0
                   ? Effect.void
                   : Ref.update(saved, (before): Saved => new Map([...before, ...byKey(found)])),
               ),
+              Effect.andThen(toFollow.length === 0 ? Effect.void : lists.refreshSoon),
               Effect.as(found.length > 0),
             ),
         })
@@ -395,7 +452,7 @@ export class ThreadPullRequests extends Context.Service<
           )
 
           const saveWith = (ended: Ended) =>
-            save((before) => pullRequestsToSave(current, visited, mirrored, ended, before))
+            save((before) => pullRequestsToSave(current, visited, mirrored, ended, before), current)
 
           if (lookups.length > 0)
             yield* Effect.gen(function* () {
@@ -479,11 +536,17 @@ export class ThreadPullRequests extends Context.Service<
             : [],
         )
 
+        const followed = yield* subscriptions.states(thread.id)
+
         const checksRead =
           mirrored !== undefined &&
-          !open.some(
-            ({ pullRequest }) => mirroredPullRequest(mirrored, pullRequest)?.checksReadFailed,
-          )
+          !open.some(({ pullRequest }) => {
+            const pr = mirroredPullRequest(mirrored, pullRequest)
+
+            return (
+              pr?.checksReadFailed || (pr?.details === null && followed.some(isAbout(pullRequest)))
+            )
+          })
 
         return {
           open,

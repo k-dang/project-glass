@@ -183,8 +183,8 @@ _Avoid_: Integration, feed, provider (a Sandbox provider makes Sandboxes)
 **Subscription**:
 A standing instruction that a Thread be told about the Events on one subject, such as a PR or a
 Thread it started, with a note in plain words on what to do about them. A Thread's agent makes one
-for itself, Glass makes one for a Thread that starts another, and the user can turn one on for a
-Thread's open PR. One about a PR ends after a few Updates in a row without a word from the user, and
+for itself, Glass makes one for a Thread that starts another and one for a Thread a Lead started, to
+the PR it opens, and the user can turn one on for a Thread's open PR. One about a PR ends after a few Updates in a row without a word from the user, and
 stays off until someone turns it on again. The Global chat has none.
 _Avoid_: Watch, trigger, rule, hook
 

@@ -4,7 +4,9 @@ import {
   EventSource,
   isSchedule,
   ScheduleSubject,
+  type PullRequestRef,
   type PullRequestSubject,
+  sameReference,
   type ThreadSubject,
   Subscription,
   SubscriptionSubject,
@@ -18,6 +20,7 @@ import {
   Effect,
   Layer,
   Match,
+  Predicate,
   Schema,
   Stream,
   Struct,
@@ -84,6 +87,11 @@ export type ScheduleState = Extract<SubscriptionState, { readonly source: "clock
 
 export const isScheduleState = (state: SubscriptionState): state is ScheduleState =>
   state.source === "clock"
+
+export const isAbout =
+  (pullRequest: PullRequestRef) =>
+  ({ subject }: SubscriptionState) =>
+    Predicate.isTagged(subject, "PullRequest") && sameReference(subject.pullRequest, pullRequest)
 
 const isoOrNull = (at: DateTime.Utc | null) => (at === null ? null : DateTime.formatIso(at))
 

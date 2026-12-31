@@ -51,7 +51,6 @@ import {
   openPullRequest,
   pressMerge,
 } from "../test/threadWithPullRequest"
-import type { FakeGitHubOptions } from "../test/fakeGitHub"
 import { threadItem } from "../test/needsYouWhen"
 import { until } from "../test/until"
 import { checksToTell, toldIn } from "./GlassSource"
@@ -365,9 +364,9 @@ it.live.each([
 
 const leadOpening = Effect.fnUntraced(function* (
   seed?: Partial<FakePullRequestSeed>,
-  beforeRequest?: FakeGitHubOptions["beforeRequest"],
+  options: Parameters<typeof threadsFixtureWith>[0] = {},
 ) {
-  const f = yield* threadsFixtureWith({ beforeRequest })
+  const f = yield* threadsFixtureWith(options)
   yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
   const lead = yield* f.startLead("The greeting.")
   const fromLead = callsFrom(f, lead.id)
@@ -418,14 +417,146 @@ it.live.each([
     }),
 )
 
+const endSubscriptions = Effect.fnUntraced(function* (f: Fixture, threadId: string) {
+  const subscriptions = yield* until(
+    f.client.WatchSubscriptions({ subscriber: threadId }),
+    (all) => all.length > 0,
+  )
+
+  for (const { id } of subscriptions)
+    yield* f.client.EndSubscription({ subscriber: threadId, subscriptionId: id })
+})
+
+const finishTimes = (turns: ReadonlyArray<Turn>, threadId: string) =>
+  finishesTold(turns, threadId).map((event) => DateTime.formatIso(event.endedAt))
+
+const takeEveryUpdateSlot = Effect.fnUntraced(function* (f: Fixture) {
+  const pullRequest = f.github.seedPullRequest(greeterPullRequest(8, "feature/busy"))
+
+  const busy = yield* Effect.forEach([1, 2, 3], () =>
+    f.start(subscribe("Keep it green\nduring-update:hold:busy", pullRequest)),
+  )
+
+  for (const { id } of busy) yield* f.transcript(id, settled(1))
+  fail(pullRequest, failed("lint"))
+  yield* f.client.ListPullRequests()
+
+  for (const { id } of busy)
+    yield* f.transcript(id, (turns) => turns.length === 2 && holding(turns.slice(-1)))
+})
+
+it.live("tells a Lead of a failing check only once its Thread has dealt with it", () =>
+  Effect.gen(function* () {
+    const { f, lead, fromLead, thread, pullRequest } = yield* leadOpening(checksRunning)
+    yield* takeEveryUpdateSlot(f)
+
+    fail(pullRequest, failed("lint"))
+    yield* f.client.ListPullRequests()
+
+    const other = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("No PR"))))
+    yield* (yield* recordedFinishes(f, other.id)).recorded(1)
+    assert.isEmpty(yield* (yield* recordedFinishes(f, thread.id)).finishes)
+
+    yield* f.release("busy")
+    const worked = yield* f.transcript(thread.id, settled(2))
+
+    const heard = yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length > 0)
+
+    assert.deepStrictEqual(checksIn(finishesTold(heard, thread.id)), [[[7, "failing"]]])
+    assert.deepStrictEqual(finishTimes(heard, thread.id), endedAt(worked, [1]))
+  }),
+)
+
+it.live(
+  "tells a Lead of a check that failed after it heard of the finish, once Glass gave up",
+  () =>
+    Effect.gen(function* () {
+      const { f, lead, thread, pullRequest } = yield* leadOpening()
+      yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length === 1)
+
+      for (const run of [1, 2, 3]) {
+        fail(pullRequest, failed("lint", run))
+        yield* f.client.ListPullRequests()
+        yield* f.transcript(thread.id, settled(1 + run))
+        yield* f.client.ListPullRequests()
+        yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length === 1 + run)
+        rerun(pullRequest)
+        yield* f.client.ListPullRequests()
+      }
+
+      yield* until(
+        f.client.WatchSubscriptions({ subscriber: thread.id }),
+        (subscriptions) => subscriptions.length === 0,
+      )
+
+      const worked = yield* f.transcript(thread.id, settled(4))
+
+      const heard = yield* f.transcript(
+        lead.id,
+        (turns) => finishesTold(turns, thread.id).length === 4,
+      )
+
+      assert.deepStrictEqual(finishTimes(heard, thread.id), endedAt(worked, [0, 1, 2, 3]))
+      assert.deepStrictEqual(checksIn(finishesTold(heard, thread.id)), [
+        [[7, "passing"]],
+        ...[1, 2, 3].map(() => [[7, "failing"]]),
+      ])
+    }),
+)
+
+it.live("tells a Lead at once of a failing check when its Thread's bell is off", () =>
+  Effect.gen(function* () {
+    const { f, lead, thread, pullRequest } = yield* leadOpening(checksRunning)
+    yield* endSubscriptions(f, thread.id)
+
+    fail(pullRequest, failed("lint"))
+    yield* f.client.ListPullRequests()
+
+    const heard = yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length > 0)
+
+    assert.deepStrictEqual(checksIn(finishesTold(heard, thread.id)), [[[7, "failing"]]])
+    assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
+  }),
+)
+
+it.live("tells a Lead of a check that fails after 15 minutes when its Thread's bell is off", () =>
+  Effect.gen(function* () {
+    const clock = yield* TestClock.make()
+    yield* clock.setTime(Date.now())
+    const { f, lead, thread, pullRequest } = yield* leadOpening(checksRunning, { clock })
+    yield* endSubscriptions(f, thread.id)
+
+    yield* clock.adjust("1 minute")
+    yield* f.client.ListPullRequests()
+    yield* clock.adjust("20 minutes")
+    yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length === 1)
+
+    fail(pullRequest, failed("lint"))
+    yield* f.client.ListPullRequests()
+
+    const heard = yield* f.transcript(
+      lead.id,
+      (turns) => finishesTold(turns, thread.id).length === 2,
+    )
+
+    assert.deepStrictEqual(checksIn(finishesTold(heard, thread.id)), [
+      [[7, "running"]],
+      [[7, "failing"]],
+    ])
+    assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
+  }),
+)
+
 it.live("doesn't tell a Lead the old checks of a PR whose rerun checks Glass couldn't read", () =>
   Effect.gen(function* () {
     let failing = false
 
     const { f, lead, fromLead, thread, pullRequest } = yield* leadOpening(
       { checks: "FAILURE", checkContexts: [failed("lint")] },
-      ({ graphql }) =>
-        failing && graphql?.operationName === "PullRequestObservations" ? 503 : undefined,
+      {
+        beforeRequest: ({ graphql }) =>
+          failing && graphql?.operationName === "PullRequestObservations" ? 503 : undefined,
+      },
     )
 
     yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length === 1)
@@ -433,7 +564,7 @@ it.live("doesn't tell a Lead the old checks of a PR whose rerun checks Glass cou
     failing = true
     rerun(pullRequest)
     yield* f.send(thread.id, "Rerun the checks")
-    yield* f.transcript(thread.id, settled(2))
+    yield* f.transcript(thread.id, settled(3))
     yield* f.client.ListPullRequests()
 
     const other = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("No PR"))))
