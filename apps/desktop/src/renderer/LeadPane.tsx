@@ -268,9 +268,10 @@ function PageTabs(props: {
       <TabsIndicator
         onTransitionEnd={() => setSlidTo(null)}
         className={cn(
-          "pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left transform-[translateX(calc(var(--active-tab-left)+var(--tab-inset)))_scaleX(calc((var(--active-tab-width)-2*var(--tab-inset))/1px))] bg-foreground",
+          "pointer-events-none absolute bottom-0 left-[calc(var(--active-tab-left)+var(--tab-inset))] h-0.5 w-[calc(var(--active-tab-width)-2*var(--tab-inset))] bg-foreground",
+          // WARNING: Sliding with transform runs on Chromium's compositor, which leaves white specks behind when another click cuts the slide short.
           slidTo === open &&
-            "transition-transform duration-180 ease-in-out motion-reduce:transition-none",
+            "transition-[left,width] duration-180 ease-in-out motion-reduce:transition-none",
         )}
       />
     </TabsList>
