@@ -41,6 +41,7 @@ import {
   fail,
   failed,
   pass,
+  rerun,
   subscribe,
 } from "../test/pullRequestUpdates"
 import type { FakePullRequest, FakePullRequestSeed } from "../test/fakePullRequest"
@@ -50,6 +51,7 @@ import {
   openPullRequest,
   pressMerge,
 } from "../test/threadWithPullRequest"
+import type { FakeGitHubOptions } from "../test/fakeGitHub"
 import { threadItem } from "../test/needsYouWhen"
 import { until } from "../test/until"
 import { checksToTell, toldIn } from "./GlassSource"
@@ -361,8 +363,11 @@ it.live.each([
   }),
 )
 
-const leadOpening = Effect.fnUntraced(function* (seed?: Partial<FakePullRequestSeed>) {
-  const f = yield* threadsFixture
+const leadOpening = Effect.fnUntraced(function* (
+  seed?: Partial<FakePullRequestSeed>,
+  beforeRequest?: FakeGitHubOptions["beforeRequest"],
+) {
+  const f = yield* threadsFixtureWith({ beforeRequest })
   yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
   const lead = yield* f.startLead("The greeting.")
   const fromLead = callsFrom(f, lead.id)
@@ -411,6 +416,46 @@ it.live.each([
 
       assert.deepStrictEqual(checksIn(finishesTold(after, thread.id)), [[[7, checks]]])
     }),
+)
+
+it.live("doesn't tell a Lead the old checks of a PR whose rerun checks Glass couldn't read", () =>
+  Effect.gen(function* () {
+    let failing = false
+
+    const { f, lead, fromLead, thread, pullRequest } = yield* leadOpening(
+      { checks: "FAILURE", checkContexts: [failed("lint")] },
+      ({ graphql }) =>
+        failing && graphql?.operationName === "PullRequestObservations" ? 503 : undefined,
+    )
+
+    yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length === 1)
+
+    failing = true
+    rerun(pullRequest)
+    yield* f.send(thread.id, "Rerun the checks")
+    yield* f.transcript(thread.id, settled(2))
+    yield* f.client.ListPullRequests()
+
+    const other = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("No PR"))))
+
+    const before = yield* f.transcript(
+      lead.id,
+      (turns) => finishesTold(turns, other.id).length > 0 && settled(turns.length)(turns),
+    )
+
+    assert.deepStrictEqual(checksIn(finishesTold(before, thread.id)), [[[7, "failing"]]])
+
+    failing = false
+    pass(pullRequest)
+    yield* f.client.ListPullRequests()
+
+    const after = yield* f.transcript(
+      lead.id,
+      (turns) => finishesTold(turns, thread.id).length === 2,
+    )
+
+    assert.deepStrictEqual(checksIn(finishesTold(after, thread.id)).at(-1), [[7, "passing"]])
+  }),
 )
 
 it.live("tells a Lead that a Thread finished after 15 minutes without reaching GitHub", () =>

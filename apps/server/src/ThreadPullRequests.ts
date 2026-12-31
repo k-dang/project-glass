@@ -473,13 +473,21 @@ export class ThreadPullRequests extends Context.Service<
 
         const { pullRequests, mirrored } = yield* SubscriptionRef.get(listed)
 
+        const open = pullRequests.flatMap(({ threadId, ref, state }) =>
+          threadId === thread.id && Predicate.isTagged(state, "Open")
+            ? [{ pullRequest: ref, checks: state.checks }]
+            : [],
+        )
+
+        const checksRead =
+          mirrored !== undefined &&
+          !open.some(
+            ({ pullRequest }) => mirroredPullRequest(mirrored, pullRequest)?.checksReadFailed,
+          )
+
         return {
-          open: pullRequests.flatMap(({ threadId, ref, state }) =>
-            threadId === thread.id && Predicate.isTagged(state, "Open")
-              ? [{ pullRequest: ref, checks: state.checks }]
-              : [],
-          ),
-          readAt: (mirrored && mirrorOf(mirrored, checkout.repository)?.syncedAt) ?? null,
+          open,
+          readAt: checksRead ? (mirrorOf(mirrored, checkout.repository)?.syncedAt ?? null) : null,
         }
       })
 
