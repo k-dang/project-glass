@@ -1,8 +1,10 @@
 import { assert, it } from "@effect/vitest"
 import {
+  type Checks,
   type NeedsYouItems,
   listValues,
   LoggedEvent,
+  PullRequestRef,
   ThreadFinishedEvent,
   ThreadSubject,
   ThreadWaitingEvent,
@@ -14,11 +16,14 @@ import {
   Update,
 } from "@glass/contracts"
 import { DateTime, Effect, Predicate } from "effect"
+import { TestClock } from "effect/testing"
 import {
   callsFrom,
+  createdBy,
   type Fixture,
   thisDevice,
   threadsFixture,
+  threadsFixtureWith,
   glassCall,
   holding,
   presentingPlan,
@@ -30,24 +35,35 @@ import {
 } from "../test/threadsFixture"
 import { eventually } from "../test/eventually"
 import { settledWhen } from "../test/standings"
-import { eventsTool, fail, failed, subscribe } from "../test/pullRequestUpdates"
-import type { FakePullRequest } from "../test/fakePullRequest"
+import {
+  checksRunning,
+  eventsTool,
+  fail,
+  failed,
+  pass,
+  rerun,
+  subscribe,
+} from "../test/pullRequestUpdates"
+import type { FakePullRequest, FakePullRequestSeed } from "../test/fakePullRequest"
 import {
   greeterPullRequest,
   leadPullRequestFor,
   openPullRequest,
   pressMerge,
 } from "../test/threadWithPullRequest"
+import type { FakeGitHubOptions } from "../test/fakeGitHub"
 import { threadItem } from "../test/needsYouWhen"
 import { until } from "../test/until"
-import { toldIn } from "./GlassSource"
+import { checksToTell, toldIn } from "./GlassSource"
 
 const hiddenFromScriptedAskUser = (json: string) => json.replaceAll("ask", "\\u0061sk")
 
 const createThread = (message: string) =>
   `call:create_thread ${hiddenFromScriptedAskUser(JSON.stringify(thisDevice(message)))}`
 
-const startedThreadWithPullRequest = Effect.fnUntraced(function* () {
+const startedThreadWithPullRequest = Effect.fnUntraced(function* (
+  seed: Partial<FakePullRequestSeed> = {},
+) {
   const f = yield* threadsFixture
   yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
   yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
@@ -56,7 +72,7 @@ const startedThreadWithPullRequest = Effect.fnUntraced(function* () {
   const thread = (yield* f.threads).find(({ id }) => id !== starter.id)
   assert.isDefined(thread)
 
-  return { ...f, starter, ...(yield* openPullRequest(f, thread, 7, {})) }
+  return { ...f, starter, ...(yield* openPullRequest(f, thread, 7, seed)) }
 })
 
 const startedWorkUpdates = (turns: ReadonlyArray<Turn>) =>
@@ -347,15 +363,172 @@ it.live.each([
   }),
 )
 
-const leadWithAPullRequest = Effect.gen(function* () {
-  const f = yield* threadsFixture
+const leadOpening = Effect.fnUntraced(function* (
+  seed?: Partial<FakePullRequestSeed>,
+  beforeRequest?: FakeGitHubOptions["beforeRequest"],
+) {
+  const f = yield* threadsFixtureWith({ beforeRequest })
   yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
   const lead = yield* f.startLead("The greeting.")
   const fromLead = callsFrom(f, lead.id)
 
-  const { thread, pullRequest } = yield* leadPullRequestFor(f, fromLead, 7)
+  const { thread, pullRequest } = yield* leadPullRequestFor(f, fromLead, 7, seed)
 
   return { f, lead, fromLead, thread, pullRequest }
+})
+
+const finishesTold = (turns: ReadonlyArray<Turn>, threadId: string) =>
+  startedWorkTold(turns).flatMap(({ event }) =>
+    Predicate.isTagged(event, "ThreadFinished") && event.threadId === threadId ? [event] : [],
+  )
+
+const checksIn = (events: ReadonlyArray<typeof ThreadFinishedEvent.Type>) =>
+  events.map(({ openPullRequests = [] }) =>
+    openPullRequests.map(({ pullRequest, checks }) => [pullRequest.number, checks]),
+  )
+
+it.live.each([
+  ["passing", pass],
+  ["failing", (pullRequest: FakePullRequest) => fail(pullRequest, failed("lint"))],
+] as const)(
+  "tells a Lead once that a Thread finished, after its PR's checks end %s",
+  ([checks, end]) =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, thread, pullRequest } = yield* leadOpening(checksRunning)
+
+      const other = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("No PR"))))
+
+      const before = yield* f.transcript(
+        lead.id,
+        (turns) => finishesTold(turns, other.id).length > 0 && settled(turns.length)(turns),
+      )
+
+      assert.deepStrictEqual(checksIn(finishesTold(before, other.id)), [[]])
+      assert.deepStrictEqual(finishesTold(before, thread.id), [])
+
+      end(pullRequest)
+      yield* f.client.ListPullRequests()
+      yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length > 0)
+
+      yield* f.client.ListPullRequests()
+      yield* f.send(lead.id, "Thanks")
+      const after = yield* f.transcript(lead.id, lastSettled("Thanks"))
+
+      assert.deepStrictEqual(checksIn(finishesTold(after, thread.id)), [[[7, checks]]])
+    }),
+)
+
+it.live("doesn't tell a Lead the old checks of a PR whose rerun checks Glass couldn't read", () =>
+  Effect.gen(function* () {
+    let failing = false
+
+    const { f, lead, fromLead, thread, pullRequest } = yield* leadOpening(
+      { checks: "FAILURE", checkContexts: [failed("lint")] },
+      ({ graphql }) =>
+        failing && graphql?.operationName === "PullRequestObservations" ? 503 : undefined,
+    )
+
+    yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length === 1)
+
+    failing = true
+    rerun(pullRequest)
+    yield* f.send(thread.id, "Rerun the checks")
+    yield* f.transcript(thread.id, settled(2))
+    yield* f.client.ListPullRequests()
+
+    const other = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("No PR"))))
+
+    const before = yield* f.transcript(
+      lead.id,
+      (turns) => finishesTold(turns, other.id).length > 0 && settled(turns.length)(turns),
+    )
+
+    assert.deepStrictEqual(checksIn(finishesTold(before, thread.id)), [[[7, "failing"]]])
+
+    failing = false
+    pass(pullRequest)
+    yield* f.client.ListPullRequests()
+
+    const after = yield* f.transcript(
+      lead.id,
+      (turns) => finishesTold(turns, thread.id).length === 2,
+    )
+
+    assert.deepStrictEqual(checksIn(finishesTold(after, thread.id)).at(-1), [[7, "passing"]])
+  }),
+)
+
+it.live("tells a Lead that a Thread finished after 15 minutes without reaching GitHub", () =>
+  Effect.gen(function* () {
+    const clock = yield* TestClock.make()
+    yield* clock.setTime(Date.now())
+    let offline = false
+
+    const f = yield* threadsFixtureWith({
+      clock,
+      beforeRequest: () => (offline ? "disconnect" : undefined),
+    })
+
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+    const lead = yield* f.startLead("The greeting.")
+    offline = true
+
+    const thread = createdBy(
+      yield* callsFrom(f, lead.id)(glassCall("create_thread", thisDevice("Say hi"))),
+    )
+
+    yield* f.transcript(thread.id, settled(1))
+    yield* Effect.flip(f.client.ListPullRequests())
+    yield* clock.adjust("20 minutes")
+
+    const turns = yield* f.transcript(lead.id, (all) => finishesTold(all, thread.id).length > 0)
+
+    assert.deepStrictEqual(checksIn(finishesTold(turns, thread.id)), [[]])
+  }),
+)
+
+it.live("tells a Thread that isn't a Lead at once, while the PR's checks still run", () =>
+  Effect.gen(function* () {
+    const f = yield* startedThreadWithPullRequest(checksRunning)
+
+    const turns = yield* f.transcript(
+      f.starter.id,
+      (all) => finishesTold(all, f.thread.id).length > 0,
+    )
+
+    assert.deepStrictEqual(checksIn(finishesTold(turns, f.thread.id)), [[]])
+  }),
+)
+
+const ENDED_AT = DateTime.makeUnsafe("2026-12-31T17:00:00Z")
+
+const seconds = (after: number) => DateTime.add(ENDED_AT, { seconds: after })
+
+it.each<[string, ReadonlyArray<Checks>, number | null, number, "wait" | "tell" | "tell nothing"]>([
+  ["GitHub was never read", [], null, 60, "wait"],
+  ["GitHub was last read as the Turn ended", ["passing"], 0, 60, "wait"],
+  ["there is no PR", [], 1, 2, "tell"],
+  ["checks run", ["running"], 60, 61, "wait"],
+  ["checks passed", ["passing"], 1, 2, "tell"],
+  ["checks failed", ["failing"], 1, 2, "tell"],
+  ["checks may not have appeared yet", ["unavailable"], 15, 60, "wait"],
+  ["there are no checks", ["unavailable"], 16, 60, "tell"],
+  ["one of two PRs has running checks", ["passing", "running"], 60, 61, "wait"],
+  ["checks ran for almost 15 minutes", ["running"], 890, 899, "wait"],
+  ["checks ran for 15 minutes", ["running"], 890, 900, "tell"],
+  ["GitHub wasn't read for 15 minutes", ["passing"], 0, 900, "tell nothing"],
+])("decides which checks to tell a Lead when %s", (_when, checks, readAt, now, expected) => {
+  const open = checks.map((one, index) => ({
+    pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: index + 1 }),
+    checks: one,
+  }))
+
+  const read = { open, readAt: readAt === null ? null : seconds(readAt) }
+
+  assert.deepStrictEqual(
+    checksToTell(read, ENDED_AT, seconds(now)),
+    { wait: "wait" as const, tell: open, "tell nothing": [] }[expected],
+  )
 })
 
 const mergeOnGitHub = (_client: Fixture["client"], pullRequest: FakePullRequest) =>
@@ -366,7 +539,7 @@ it.live.each([
   ["from Glass", pressMerge],
 ] as const)("settles a Lead's Thread once its PR merges %s, and tells the Lead", ([, merge]) =>
   Effect.gen(function* () {
-    const { f, lead, fromLead, thread, pullRequest } = yield* leadWithAPullRequest
+    const { f, lead, fromLead, thread, pullRequest } = yield* leadOpening()
 
     yield* merge(f.client, pullRequest)
     yield* f.client.ListPullRequests()
@@ -388,7 +561,7 @@ it.live(
   "keeps a Lead's Thread going while another of its PRs is open, and tells the Lead of each merge",
   () =>
     Effect.gen(function* () {
-      const { f, lead, thread, pullRequest } = yield* leadWithAPullRequest
+      const { f, lead, thread, pullRequest } = yield* leadOpening()
       const second = f.github.seedPullRequest(greeterPullRequest(8, thread.branch!))
       yield* f.client.ListPullRequests()
 

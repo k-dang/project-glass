@@ -1,4 +1,5 @@
 import {
+  type OpenPullRequestChecks,
   PullRequestEnded,
   PullRequestOpen,
   PullRequestRef,
@@ -252,11 +253,18 @@ const listOf = (
   })
 }
 
+export interface OpenPullRequests {
+  readonly open: ReadonlyArray<OpenPullRequestChecks>
+  readonly readAt: DateTime.Utc | null
+}
+
 export class ThreadPullRequests extends Context.Service<
   ThreadPullRequests,
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<ThreadPullRequest>>
     readonly ofThread: (threadId: string) => Effect.Effect<ReadonlyArray<ThreadPullRequest>>
+    readonly openOf: (thread: Thread) => Effect.Effect<OpenPullRequests | null>
+    readonly refreshes: Stream.Stream<unknown>
     readonly recordMerged: (merged: MergedPullRequest) => Effect.Effect<void, SqlError.SqlError>
   }
 >()("@glass/server/ThreadPullRequests") {
@@ -294,12 +302,15 @@ export class ThreadPullRequests extends Context.Service<
 
       const atStart = yield* threads.watch().pipe(Stream.runHead, Effect.orDie)
 
-      const listedFrom = yield* Ref.make(yield* mirror.saved)
+      const savedMirror = yield* mirror.saved
 
-      const listed = yield* listFrom(
-        Option.getOrElse(atStart, () => []),
-        yield* Ref.get(listedFrom),
-      ).pipe(Effect.flatMap(SubscriptionRef.make))
+      const listed = yield* SubscriptionRef.make({
+        pullRequests: yield* listFrom(
+          Option.getOrElse(atStart, () => []),
+          savedMirror,
+        ),
+        mirrored: savedMirror,
+      })
 
       const asked = yield* Ref.make<{
         readonly mirrored: Mirror
@@ -370,9 +381,6 @@ export class ThreadPullRequests extends Context.Service<
             ),
         })
 
-      const list = (...from: Parameters<typeof listFrom>) =>
-        listFrom(...from).pipe(Effect.flatMap((found) => SubscriptionRef.set(listed, found)))
-
       const publish = Effect.fnUntraced(function* (
         current: ReadonlyArray<Thread>,
         visited: Visited,
@@ -390,11 +398,15 @@ export class ThreadPullRequests extends Context.Service<
             save((before) => pullRequestsToSave(current, visited, mirrored, ended, before))
 
           if (lookups.length > 0)
-            yield* saveWith(new Map()).pipe(
-              Effect.andThen(Ref.get(listedFrom)),
-              Effect.flatMap((beforeLookUp) => list(current, mirrored, beforeLookUp)),
-              Effect.catch((error) => warn("Couldn't save the Threads' PRs", error)),
-            )
+            yield* Effect.gen(function* () {
+              yield* saveWith(new Map())
+              const before = yield* SubscriptionRef.get(listed)
+
+              yield* SubscriptionRef.set(listed, {
+                ...before,
+                pullRequests: yield* listFrom(current, mirrored, before.mirrored),
+              })
+            }).pipe(Effect.catch((error) => warn("Couldn't save the Threads' PRs", error)))
 
           const ended =
             lookups.length === 0
@@ -417,8 +429,10 @@ export class ThreadPullRequests extends Context.Service<
           )
         }
 
-        yield* list(current, mirrored)
-        yield* Ref.set(listedFrom, mirrored)
+        yield* SubscriptionRef.set(listed, {
+          pullRequests: yield* listFrom(current, mirrored),
+          mirrored,
+        })
       })
 
       const merges = yield* SubscriptionRef.make(0)
@@ -452,12 +466,46 @@ export class ThreadPullRequests extends Context.Service<
         Effect.forkScoped,
       )
 
+      const openOf = Effect.fnUntraced(function* (thread: Thread) {
+        const checkout = githubCheckoutOf(thread)
+
+        if (checkout === null) return null
+
+        const { pullRequests, mirrored } = yield* SubscriptionRef.get(listed)
+
+        const open = pullRequests.flatMap(({ threadId, ref, state }) =>
+          threadId === thread.id && Predicate.isTagged(state, "Open")
+            ? [{ pullRequest: ref, checks: state.checks }]
+            : [],
+        )
+
+        const checksRead =
+          mirrored !== undefined &&
+          !open.some(
+            ({ pullRequest }) => mirroredPullRequest(mirrored, pullRequest)?.checksReadFailed,
+          )
+
+        return {
+          open,
+          readAt: checksRead ? (mirrorOf(mirrored, checkout.repository)?.syncedAt ?? null) : null,
+        }
+      })
+
       return ThreadPullRequests.of({
         recordMerged,
-        watch: () => SubscriptionRef.changes(listed).pipe(Stream.changesWith(sameList)),
+        openOf,
+        refreshes: SubscriptionRef.changes(listed).pipe(
+          Stream.changesWith((a, b) => a.mirrored === b.mirrored),
+          Stream.merge(lists.failedRefreshes),
+        ),
+        watch: () =>
+          SubscriptionRef.changes(listed).pipe(
+            Stream.map(({ pullRequests }) => pullRequests),
+            Stream.changesWith(sameList),
+          ),
         ofThread: (threadId) =>
           SubscriptionRef.get(listed).pipe(
-            Effect.map((all) => all.filter((pr) => pr.threadId === threadId)),
+            Effect.map(({ pullRequests }) => pullRequests.filter((pr) => pr.threadId === threadId)),
           ),
       })
     }),

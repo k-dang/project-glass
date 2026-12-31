@@ -66,6 +66,7 @@ const MirroredPullRequest = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
   checks: Checks,
+  checksReadFailed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   mergeConflict: Schema.NullOr(Schema.Boolean).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
@@ -246,6 +247,7 @@ export class PullRequestMirror extends Context.Service<
         return {
           ...fields,
           checks: known?.head === fields.head ? known.checks : "unavailable",
+          checksReadFailed: false,
           mergeConflict: null,
           changesRequested: known?.changesRequested ?? false,
           details: known?.details ?? null,
@@ -337,22 +339,22 @@ export class PullRequestMirror extends Context.Service<
         const subscribed = yield* subscribedIn(mirror)
         const subscribedIds = new Set(subscribed.map((pr) => pr.id))
         const others = shown.filter((pr) => !subscribedIds.has(pr.id))
+        const requested = [...others, ...subscribed].map((pr) => pr.id)
+        const requestedIds = new Set(requested)
 
-        const latestObservations = github
-          .pullRequestObservations([...others, ...subscribed].map((pr) => pr.id))
-          .pipe(
-            Effect.tapError((error) => warn("Couldn't read PR states and checks", error)),
-            Effect.match({
-              onSuccess: (observations) => ({
-                observations,
-                reason: "GitHub couldn't find one of these PRs, or your login can't see it.",
-              }),
-              onFailure: (error) => ({
-                observations: new Map<string, PullRequestObservation>(),
-                reason: error.message,
-              }),
+        const latestObservations = github.pullRequestObservations(requested).pipe(
+          Effect.tapError((error) => warn("Couldn't read PR states and checks", error)),
+          Effect.match({
+            onSuccess: (observations) => ({
+              observations,
+              reason: "GitHub couldn't find one of these PRs, or your login can't see it.",
             }),
-          )
+            onFailure: (error) => ({
+              observations: new Map<string, PullRequestObservation>(),
+              reason: error.message,
+            }),
+          }),
+        )
 
         const [result, ofSubscribed] = yield* Effect.all(
           [latestObservations, latestSubscribed(subscribed)],
@@ -391,6 +393,7 @@ export class PullRequestMirror extends Context.Service<
                     isDraft: observed?.isDraft ?? pr.isDraft,
                     head: observed?.head ?? pr.head,
                     checks: observed?.checks ?? pr.checks,
+                    checksReadFailed: observed === undefined && requestedIds.has(pr.id),
                     mergeConflict: observed?.mergeConflict ?? null,
                     changesRequested: observed?.changesRequested ?? pr.changesRequested,
                     details: subscribedIds.has(pr.id) ? details : null,

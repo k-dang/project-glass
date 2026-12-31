@@ -117,6 +117,11 @@ const commit = (folder: string, message: string, edits: ReadonlyArray<Edit>) => 
   return gitIn(folder, "rev-parse", "HEAD")
 }
 
+const checksEnding = (conclusion: "SUCCESS" | "FAILURE") => ({
+  checks: conclusion,
+  checkContexts: [{ kind: "CheckRun" as const, name: "test", workflow: "test", conclusion }],
+})
+
 export type World = ReturnType<typeof createWorld>
 
 export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRepository>) => {
@@ -137,6 +142,7 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRep
     title: string,
     body: string,
     edits: ReadonlyArray<Edit>,
+    checks: "SUCCESS" | "FAILURE" = "SUCCESS",
   ) => {
     const base = gitIn(folder, "rev-parse", "origin/main")
     const head = commit(folder, title, edits)
@@ -150,8 +156,7 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRep
       bodyHtml: `<p>${body}</p>`,
       author: VIEWER.login,
       headBranch: gitIn(folder, "rev-parse", "--abbrev-ref", "HEAD"),
-      checks: "SUCCESS",
-      checkContexts: [{ kind: "CheckRun", name: "test", workflow: "test", conclusion: "SUCCESS" }],
+      ...checksEnding(checks),
       base: { sha: base, files: filesAt(folder, base) },
       head: { sha: head, files: filesAt(folder, head) },
       changedFiles: changedFiles(folder, base, head),
@@ -172,6 +177,7 @@ export const createWorld = (github: FakeGitHub, clone: ReturnType<typeof seedRep
         head: { sha: head, files: filesAt(folder, head) },
         changedFiles: changedFiles(folder, fake.base.sha, head),
       })
+      Object.assign(fake, checksEnding("SUCCESS"))
     },
     describe: (number: number, body: string) => pullRequest(number).fake.describe(body),
     merge: (number: number) => {

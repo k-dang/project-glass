@@ -285,8 +285,9 @@ _Avoid_: Past chat, Past conversation, history, archived chat
 An Update carrying the Events of a Thread another Thread started: it finished for the
 first time or in answer to a message, failed, asks a Question, one of its PRs merged or closed, or, unless
 the starter is a Lead, it waits on a Permission request. A Turn that ends with background tasks still
-running isn't a finish. Messaging a Thread counts as starting work, except when a Thread messages the one
-that started it.
+running isn't a finish. A Lead hears of a finish once the checks on that Thread's open PRs have ended, or
+after 15 minutes. Messaging a Thread counts as starting work, except when a Thread messages the one that
+started it.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:
