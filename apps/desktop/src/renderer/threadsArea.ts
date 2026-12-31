@@ -112,12 +112,8 @@ export const threadsListFoldsAtom = Atom.make((get): ThreadsListFolds => ({
 
 export type LeadPage = "threads" | "pullRequests" | "notes"
 
-export interface LeadPlace {
-  readonly page: LeadPage
-}
-
-export const leadPlaceAtom = Atom.family((_leadId: string) =>
-  Atom.make<LeadPlace>({ page: "threads" }).pipe(Atom.keepAlive),
+export const leadPageAtom = Atom.family((_leadId: string) =>
+  Atom.make<LeadPage>("threads").pipe(Atom.keepAlive),
 )
 
 export const placeKey = (place: ThreadPlace) =>

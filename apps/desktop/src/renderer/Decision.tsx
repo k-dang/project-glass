@@ -33,7 +33,7 @@ function Diagram({ mermaid }: { mermaid: string }) {
   )
 }
 
-export function Figure({ figure }: { figure: DecisionFigure }) {
+function Figure({ figure }: { figure: DecisionFigure }) {
   return (
     <figure className="flex flex-col gap-1.5">
       {"visualization" in figure ? (

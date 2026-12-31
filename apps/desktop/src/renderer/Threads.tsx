@@ -35,7 +35,6 @@ import {
 import { cn } from "cn"
 import {
   createContext,
-  Fragment,
   memo,
   type ReactNode,
   type RefObject,
@@ -106,6 +105,7 @@ import {
 } from "./threadRowParts"
 import { useShift } from "./useShift"
 import { streamProblem } from "./problems"
+import { plural } from "./plural"
 import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { useShortcuts } from "./useShortcuts"
@@ -842,11 +842,11 @@ function LeadRow(
   )
 
   const counts = [
-    { count: needing, label: "waiting on you", look: waitingLook },
-    { count: working, label: "working", look: workingLook },
+    { count: needing, text: `${needing} waiting on you`, look: waitingLook },
+    { count: working, text: `${working} working`, look: workingLook },
     {
       count: openPullRequests,
-      label: openPullRequests === 1 ? "open PR" : "open PRs",
+      text: plural(openPullRequests, "open PR"),
       look: pullRequestOpenLook,
     },
   ].filter(({ count }) => count > 0)
@@ -914,12 +914,7 @@ function LeadRow(
             {counts.length > 0 && ownMarker !== null && (
               <span className="sr-only">{ownMarker.label} </span>
             )}
-            {counts.map(({ count, label }, index) => (
-              <Fragment key={label}>
-                {index > 0 && " · "}
-                {`${count} ${label}`}
-              </Fragment>
-            ))}
+            {counts.map(({ text }) => text).join(" · ")}
             {counts.length === 0 && (ownMarker?.label ?? "All quiet")}
           </span>
         </div>

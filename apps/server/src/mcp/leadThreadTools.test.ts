@@ -162,7 +162,9 @@ describe("A Lead redirecting the Threads it started", () => {
           refused(
             "You didn't start that Thread, so you can't stop it. Only the user, or the Lead that started it, can.",
           ),
-          cannotSettle,
+          refused(
+            "You didn't start that Thread, so you can't settle it. Only the user, or the Lead that started it, can.",
+          ),
           refused(
             "Only a Lead steers the Threads it started, and you aren't one. Send the message without steer.",
           ),

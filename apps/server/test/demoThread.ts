@@ -1030,11 +1030,10 @@ export const backdateDemoHistory = Effect.fnUntraced(function* (
 interface Asked {
   readonly name: string
   readonly message: string
-  readonly saved?: string
   readonly harness?: NewThread["harness"]
 }
 
-const createThread = ({ name, message, saved, harness = "pi" }: Asked) =>
+const createThread = ({ name, message, harness = "pi" }: Asked) =>
   glassTool("create_thread", {
     repository: DEMO_REPOSITORY,
     baseBranch: "main",
@@ -1044,7 +1043,6 @@ const createThread = ({ name, message, saved, harness = "pi" }: Asked) =>
     effort: null,
     name,
     message,
-    ...(saved !== undefined && { saved }),
   })
 
 const leadKeepsWorking: Asked = {

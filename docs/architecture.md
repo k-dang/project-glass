@@ -108,8 +108,9 @@ Thread it is about, or on the Lead when it is about none. The rest is read from 
 Work that has to wait is in the Lead's Notes.
 
 - **The Lead asks you a Decision, or the Thread presents a Plan.** It waits in Needs you until you answer, the Lead
-  withdraws it, or the Thread it is about is settled. You discuss a Plan with that Thread, and the Lead isn't woken until you
-  approve it. Approving it settles that Thread.
+  withdraws it, or you or the Lead settle the Thread it is about. A merge that settles the Thread leaves it for the Lead to
+  withdraw. You discuss a Plan with that Thread, and the Lead isn't woken until you approve it. Approving it settles that
+  Thread.
 - **The Lead has reviewed a PR.** It tells you in its chat. Glass keeps no record of the review.
 - **You merge the PR.** That settles its Thread, unless it has another PR open. The Lead hears of every merge in an
   Update, so it can start what waited for it.

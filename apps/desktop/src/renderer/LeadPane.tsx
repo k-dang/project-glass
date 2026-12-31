@@ -34,7 +34,7 @@ import {
 import { isAboutNoThread } from "./needsYou"
 import { StatusIcon } from "./status"
 import { isOpen, PullRequestLink } from "./ThreadPullRequest"
-import { bringBackThread, type LeadPage, type LeadPlace, leadPlaceAtom } from "./threadsArea"
+import { bringBackThread, type LeadPage, leadPageAtom } from "./threadsArea"
 
 interface LeadWork {
   readonly lead: ThreadWithLead
@@ -94,7 +94,7 @@ function NeedsYou({ lead }: LeadWork) {
   const rows = [
     ...requests.map(({ key, thread, started, part }) => ({
       key,
-      look: { ...waitingLook, label: requestNames[part._tag] },
+      label: requestNames[part._tag],
       title: thread.name,
       about: thread.id === started.id ? null : started.name,
       show: openDock,
@@ -108,7 +108,7 @@ function NeedsYou({ lead }: LeadWork) {
 
       return {
         key,
-        look: { ...waitingLook, label },
+        label,
         title,
         about: null,
         show: openerOf(item) ?? openDock,
@@ -118,7 +118,7 @@ function NeedsYou({ lead }: LeadWork) {
 
   return (
     <Group label="Needs you" count={asks.length}>
-      {rows.map(({ key, look, title, about, show }) => (
+      {rows.map(({ key, label, title, about, show }) => (
         <li key={key}>
           <Button
             variant="bare"
@@ -129,9 +129,9 @@ function NeedsYou({ lead }: LeadWork) {
               show()
             }}
           >
-            <StandingIcon look={look} className="mt-0.5" />
+            <StandingIcon look={waitingLook} className="mt-0.5" />
             <TwoLines title={title}>
-              <span className={cn("status-label font-medium", look.tone)}>{look.label}</span>
+              <span className={cn("status-label font-medium", waitingLook.tone)}>{label}</span>
               {about !== null && ` · ${about}`}
             </TwoLines>
           </Button>
@@ -141,44 +141,8 @@ function NeedsYou({ lead }: LeadWork) {
   )
 }
 
-function RowLine(props: {
-  grouped: GroupedThread
-  about: string | null
-  nameOf: (ref: PullRequestRef) => string
-}) {
-  const { grouped, about, nameOf } = props
-  const { thread, group, pullRequests } = grouped
-
-  return (
-    <>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span
-          className={cn("font-medium break-words", group === "Settled" && "text-muted-foreground")}
-        >
-          {thread.name}
-        </span>
-        <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
-          {about !== null && <span className="break-words">{about}</span>}
-          {pullRequests.map(({ ref, status }) => (
-            <span key={referenceKey(ref)} className="flex items-center gap-1">
-              <StatusIcon status={status} className="size-3 shrink-0" />
-              {nameOf(ref)} {status.label}
-            </span>
-          ))}
-        </span>
-      </span>
-      <Age at={thread.createdAt} className="shrink-0 text-xs text-muted-foreground tabular-nums" />
-    </>
-  )
-}
-
-interface ThreadRowProps {
-  readonly grouped: GroupedThread
-  readonly nameOf: (ref: PullRequestRef) => string
-}
-
-function ThreadRow(props: ThreadRowProps) {
-  const { thread, pullRequests } = props.grouped
+function ThreadRow(props: { grouped: GroupedThread; nameOf: (ref: PullRequestRef) => string }) {
+  const { thread, group, pullRequests } = props.grouped
   const lookOf = useAtomValue(standingLooksAtom)
   const busy = useAtomValue(busyThreadsAtom, (ids) => ids.has(thread.id))
   const look = busy ? workingLook : lookOf(thread.id)
@@ -190,7 +154,23 @@ function ThreadRow(props: ThreadRowProps) {
       className={cn(leadRow, "items-start")}
     >
       <StandingIcon look={look} className="mt-0.5" />
-      <RowLine {...props} about={pullRequests.length === 0 ? look.label : null} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span
+          className={cn("font-medium break-words", group === "Settled" && "text-muted-foreground")}
+        >
+          {thread.name}
+        </span>
+        <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
+          {pullRequests.length === 0 && <span className="break-words">{look.label}</span>}
+          {pullRequests.map(({ ref, status }) => (
+            <span key={referenceKey(ref)} className="flex items-center gap-1">
+              <StatusIcon status={status} className="size-3 shrink-0" />
+              {props.nameOf(ref)} {status.label}
+            </span>
+          ))}
+        </span>
+      </span>
+      <Age at={thread.createdAt} className="shrink-0 text-xs text-muted-foreground tabular-nums" />
     </Link>
   )
 }
@@ -263,18 +243,18 @@ const pageTab =
   "flex h-full shrink-0 cursor-pointer items-center gap-1 rounded-sm @max-[25rem]:gap-0.75 px-(--tab-inset) text-xs whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:text-foreground"
 
 function PageTabs(props: {
-  place: LeadPlace
+  page: LeadPage
   counts: Record<LeadPage, number>
-  onOpen: (place: LeadPlace) => void
+  onOpen: (page: LeadPage) => void
 }) {
-  const { place, counts, onOpen } = props
-  const [slidTo, setSlidTo] = useState<LeadPlace | null>(null)
+  const { page: open, counts, onOpen } = props
+  const [slidTo, setSlidTo] = useState<LeadPage | null>(null)
 
-  const pressOpens = (next: LeadPlace) => (event: MouseEvent) => {
+  const pressOpens = (next: LeadPage) => (event: MouseEvent) => {
     const byPointer = event.detail > 0
     onOpen(next)
 
-    if (byPointer) setSlidTo(next)
+    if (byPointer && next !== open) setSlidTo(next)
   }
 
   return (
@@ -287,7 +267,7 @@ function PageTabs(props: {
           key={page}
           value={page}
           className={cn(pageTab, "group/page-tab")}
-          onClick={pressOpens({ page })}
+          onClick={pressOpens(page)}
         >
           <span
             data-label={leadPages[page].label}
@@ -304,7 +284,7 @@ function PageTabs(props: {
         onTransitionEnd={() => setSlidTo(null)}
         className={cn(
           "pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left transform-[translateX(calc(var(--active-tab-left)+var(--tab-inset)))_scaleX(calc((var(--active-tab-width)-2*var(--tab-inset))/1px))] bg-foreground",
-          slidTo === place &&
+          slidTo === open &&
             "transition-transform duration-180 ease-in-out motion-reduce:transition-none",
         )}
       />
@@ -333,27 +313,27 @@ function SettleRow(props: { lead: ThreadWithLead }) {
 }
 
 export function LeadPane({ lead }: { lead: ThreadWithLead }) {
-  const [place, setPlace] = useAtom(leadPlaceAtom(lead.id))
+  const [page, setPage] = useAtom(leadPageAtom(lead.id))
   const grouped = useAtomValue(groupedThreadsAtom(lead.id))
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
   const notes = useLeadNotes(lead.id)
   const openPullRequests = useAtomValue(pullRequestsOfLeadAtom(lead.id)).filter(isOpen)
-  const { Content } = leadPages[place.page]
+  const { Content } = leadPages[page]
 
   return (
-    <Tabs value={place.page} className="@container min-h-0 flex-1 gap-0">
+    <Tabs value={page} className="@container min-h-0 flex-1 gap-0">
       <PageTabs
-        place={place}
+        page={page}
         counts={{
           threads: asks.length + grouped.filter(({ group }) => group !== "Settled").length,
           pullRequests: openPullRequests.length,
           notes: notes.length,
         }}
-        onOpen={setPlace}
+        onOpen={setPage}
       />
       <TabsContent
-        key={place.page}
-        value={place.page}
+        key={page}
+        value={page}
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 @max-[22rem]:px-2"
       >
         <Content lead={lead} notes={notes} />

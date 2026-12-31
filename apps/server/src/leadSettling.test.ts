@@ -303,7 +303,7 @@ it.live("keeps other Leads' Threads changing while a new Thread waits for its bu
     yield* Deferred.await(entered)
     const starting = yield* Effect.forkChild(start(), { startImmediately: true })
 
-    yield* f.threads.ask(other.id, itsThread.id, asks("Pick a greeting"))
+    yield* f.threads.ask(other, itsThread.id, asks("Pick a greeting"))
 
     yield* Deferred.succeed(release, undefined)
     yield* Fiber.join(settling)

@@ -7,8 +7,6 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
 import { AnswerDraftsContext } from "./answerDraft"
-import { Figure } from "./Decision"
-import { answerLabel } from "./decisionAnswer"
 import { DecisionQuestions } from "./DecisionQuestions"
 import { useOpenDecision } from "./leadDecisions"
 import { useDecisionAnswer } from "./leadQuestionReply"
@@ -46,9 +44,6 @@ function DecisionAsk({ item }: { item: NeedsYouLeadQuestion }) {
       {decision.answer !== undefined && (
         <p className="text-muted-foreground break-words">{decision.answer}</p>
       )}
-      {decision.figures?.map((figure) => (
-        <Figure key={figure.caption} figure={figure} />
-      ))}
       <DecisionQuestions
         decision={decision}
         answers={answers}
@@ -58,7 +53,7 @@ function DecisionAsk({ item }: { item: NeedsYouLeadQuestion }) {
       />
       <ConfirmationActions>
         <ConfirmationAction type="submit" disabled={!ready}>
-          {answerLabel(item.question)}
+          Answer
         </ConfirmationAction>
       </ConfirmationActions>
       <Problem problem={problem} />

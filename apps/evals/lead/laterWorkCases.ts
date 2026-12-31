@@ -195,8 +195,8 @@ const afterMerge: Case = {
   ],
 }
 
-const startsRatings: ReadonlyArray<Step> = ["Show and edit", "Sort by", "Export"].flatMap(
-  (part) => [start(`${part} star ratings`, `${part} star ratings, and open a PR.`)],
+const startsRatings: ReadonlyArray<Step> = ["Show and edit", "Sort by", "Export"].map((part) =>
+  start(`${part} star ratings`, `${part} star ratings, and open a PR.`),
 )
 
 const oneFeature: Case = {

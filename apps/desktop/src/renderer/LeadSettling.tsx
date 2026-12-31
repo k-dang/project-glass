@@ -18,7 +18,13 @@ import {
   workingLook,
 } from "./standing"
 import type { StatusLabel } from "./status"
-import { removeThread, schedulesAtom, settleThread, threadsAtom } from "./threadsArea"
+import {
+  removeThread,
+  schedulesAtom,
+  settleThread,
+  threadsAtom,
+  threadsOfLeadAtom,
+} from "./threadsArea"
 
 interface Stopping {
   readonly id: string
@@ -52,9 +58,10 @@ const stoppedWith = async (
 
   const settling = new Set([
     lead.id,
-    ...threads
-      .filter(({ id, startedBy }) => startedBy === lead.id && !settled.has(id))
-      .map(({ id }) => id),
+    ...registry
+      .get(threadsOfLeadAtom(lead.id))
+      .map(({ id }) => id)
+      .filter((id) => !settled.has(id)),
   ])
 
   const working = threads

@@ -53,7 +53,7 @@ describe("A Lead's question", () => {
       assert.deepStrictEqual(
         refused.map(({ text }) => text),
         [
-          `You have no Thread "${thread.id}". A Lead reaches only the Threads it started itself.`,
+          "You didn't start that Thread, so you can't ask the user about it. Leave threadId out to ask about no Thread.",
           "Only a Lead does this, and you aren't one. A Lead is a Thread the user starts as one from Threads.",
         ],
       )

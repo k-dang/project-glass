@@ -173,9 +173,7 @@ const ListThreads = Tool.make("list_threads", {
 const ListStartedWork = Tool.make("list_started_work", {
   description:
     "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it, and each Thread with its PRs. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
-  success: Schema.Struct({
-    items: Schema.Array(StartedItem),
-  }),
+  success: Schema.Struct({ items: Schema.Array(StartedItem) }),
   failure: GlassToolFailure,
 }).annotateMerge(readOnly.pipe(Context.merge(forThreadsAndTheGlobalChat)))
 
@@ -276,10 +274,6 @@ export const acting = Context.make(Tool.Readonly, false).pipe(
   Context.add(Tool.Strict, true),
 )
 
-const ThreadName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)).annotate({
-  description: "What the work is, in a few plain words.",
-})
-
 const ImagePaths = Schema.optionalKey(
   Schema.Array(Schema.String).check(Schema.isMaxLength(4)).annotate({
     description:
@@ -314,7 +308,9 @@ const CreateThread = Tool.make("create_thread", {
     }),
     message: MessageText.annotate({ description: "The Thread's first message: its task." }),
     images: ImagePaths,
-    name: Schema.optionalKey(ThreadName).annotate({
+    name: Schema.optionalKey(
+      Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
+    ).annotate({
       description: "What the work is, in a few plain words. Left out, Glass names it.",
     }),
   }),

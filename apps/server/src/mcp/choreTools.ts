@@ -117,26 +117,6 @@ export const ChoreToolHandlers = ChoreTools.toLayer(
       return { toDo }
     })
 
-    const startedByCallingLead = (id: string) =>
-      callingLead(threads, onlyLeadsSettle).pipe(
-        Effect.flatMap((lead) =>
-          threads.startedBy(id).pipe(
-            Effect.filterOrFail(
-              (starter) => starter === lead.id,
-              () => onlyLeadsSettle,
-            ),
-          ),
-        ),
-        Effect.asVoid,
-      )
-
-    const mayBeSettled = (id: string) =>
-      McpCaller.current.pipe(
-        Effect.flatMap((caller) =>
-          Predicate.isTagged(caller, "GlobalChat") ? Effect.void : startedByCallingLead(id),
-        ),
-      )
-
     return ChoreTools.of({
       add_to_do: ({ title, notes }) =>
         asGlobalChat(toDos.add(title, notes, [])).pipe(Effect.map(({ id }) => ({ id }))),
@@ -152,10 +132,15 @@ export const ChoreToolHandlers = ChoreTools.toLayer(
       rename_thread: ({ threadId: id, name }) =>
         asGlobalChat(threads.rename(id, name)).pipe(Effect.as({ name })),
       settle_thread: ({ threadId: id }) =>
-        mayBeSettled(id).pipe(
-          Effect.andThen(standings.settle(id).pipe(Effect.mapError(explained))),
-          Effect.as({ settled: true }),
-        ),
+        Effect.gen(function* () {
+          const settling = Predicate.isTagged(yield* McpCaller.current, "GlobalChat")
+            ? standings.settle(id)
+            : standings.settleFrom(yield* callingLead(threads, onlyLeadsSettle), id)
+
+          yield* settling.pipe(Effect.mapError(explained))
+
+          return { settled: true }
+        }),
       bring_back_thread: ({ threadId: id }) =>
         asGlobalChat(threads.bringBack(id)).pipe(Effect.as({ settled: false })),
     })

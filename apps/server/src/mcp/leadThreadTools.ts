@@ -92,9 +92,7 @@ export const LeadThreadToolHandlers = LeadThreadTools.toLayer(
 
           if (decision !== null) yield* checkFigures(decision)
 
-          yield* threads
-            .ask(lead.id, threadId ?? lead.id, decision)
-            .pipe(Effect.mapError(explained))
+          yield* threads.ask(lead, threadId ?? lead.id, decision).pipe(Effect.mapError(explained))
 
           return { asking: decision !== null }
         }),

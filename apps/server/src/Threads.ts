@@ -145,7 +145,7 @@ import { NewId } from "./NewId"
 import { type FilePart, type PlacedFile, ReviewBrief } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { ToDos } from "./ToDos"
-import { leadQuestions, questionColumn } from "./leadQuestions"
+import { leadQuestions } from "./leadQuestions"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
 import {
   reviewThreadHosting,
@@ -341,6 +341,11 @@ export class Threads extends Context.Service<
       threadId: string,
       isSettled: (startedId: string) => Effect.Effect<boolean>,
     ) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly settleFrom: (
+      lead: Thread,
+      threadId: string,
+      isSettled: (startedId: string) => Effect.Effect<boolean>,
+    ) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly isSettledLead: (threadId: string) => Effect.Effect<boolean>
     readonly saveFor: (
       threadId: string,
@@ -468,14 +473,14 @@ export class Threads extends Context.Service<
       input: typeof AnswerLeadQuestionInput.Type,
     ) => Effect.Effect<void, ThreadNotFound | RequestWaiting | ThreadError>
     readonly ask: (
-      leadId: string,
+      lead: Thread,
       threadId: string,
       decision: Decision | null,
-    ) => Effect.Effect<void, ThreadError>
+    ) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly presentPlan: (
       threadId: string,
       plan: { readonly doc: string; readonly plan: Decision },
-    ) => Effect.Effect<PresentedPlan, ThreadError>
+    ) => Effect.Effect<PresentedPlan, ThreadNotFound | ThreadError>
     readonly sendFrom: (
       sender: AgentSender,
       threadId: string,
@@ -999,8 +1004,6 @@ export class Threads extends Context.Service<
           )
         })
 
-      const questions = leadQuestions({ sql, lock: threadRowsLock, rows, stored })
-
       const replace = (thread: Thread) =>
         Effect.gen(function* () {
           yield* threadRowsLock.held
@@ -1009,6 +1012,16 @@ export class Threads extends Context.Service<
             current.map((row) => (row.thread.id === thread.id ? { ...row, thread } : row)),
           )
         })
+
+      const questions = leadQuestions({
+        sql,
+        lock: threadRowsLock,
+        rows,
+        find,
+        findStartedBy,
+        replace,
+        stored,
+      })
 
       const saveHead = (threadId: string, head: string, visited: ReadonlyArray<string>) =>
         threadRowsLock.step({
@@ -1135,7 +1148,6 @@ export class Threads extends Context.Service<
             created_at: DateTime.formatIso(thread.createdAt),
             kept_going_at: DateTime.formatIso(thread.createdAt),
             started_by: thread.startedBy,
-            ...questionColumn(thread.question),
             ...groupColumns(thread.group),
             side_chat_of: thread.sideChat?.of ?? null,
             branch_naming: encodeBranchNaming(purposed.naming),
@@ -1255,7 +1267,7 @@ export class Threads extends Context.Service<
           readonly first: FirstMessage | null
           readonly name: string | null
           readonly lead: Lead | null
-          readonly startedBy: Thread | null
+          readonly startedBy: string | null
           readonly about: string
         },
       ) {
@@ -1275,8 +1287,6 @@ export class Threads extends Context.Service<
 
         const { folder, discard } = yield* placement.place(id, from, placeholder)
 
-        const createdAt = yield* DateTime.now
-
         const thread = new Thread({
           id,
           name: name ?? (usersFolder === null ? placeholder : folderName(usersFolder)),
@@ -1289,10 +1299,10 @@ export class Threads extends Context.Service<
           effort,
           permissionMode,
           localSkills: sendsLocalSkills(place, input.localSkills),
-          createdAt,
+          createdAt: yield* DateTime.now,
           sandbox: null,
           lead,
-          startedBy: startedBy?.id ?? null,
+          startedBy,
         })
 
         const naming =
@@ -1304,10 +1314,11 @@ export class Threads extends Context.Service<
                 nameChosen: name !== null,
               })
 
-        const placed = { thread, folder, forReview: false }
-        const purpose = Purpose.Work({ first, lead, naming })
-
-        const created = yield* insert(placed, purpose, discard)
+        const created = yield* insert(
+          { thread, folder, forReview: false },
+          Purpose.Work({ first, lead, naming }),
+          discard,
+        )
 
         yield* branchNaming.name(thread.id)
 
@@ -1356,7 +1367,7 @@ export class Threads extends Context.Service<
       const createFrom = Effect.fn("Threads.createFrom")(function* (
         source: AgentSender,
         input: Omit<NewThread, "permissionMode">,
-        name: string | null = null,
+        name?: string,
       ) {
         const sender = "name" in source ? source : (yield* find(source.threadId)).thread
         const parent = isThread(sender) ? sender : null
@@ -1388,9 +1399,9 @@ export class Threads extends Context.Service<
 
         return yield* createWith(input, permissionMode, {
           first,
-          name,
+          name: name ?? null,
           lead: null,
-          startedBy: parent,
+          startedBy: parent?.id ?? null,
           about: first.message,
         })
       })
@@ -1591,11 +1602,25 @@ export class Threads extends Context.Service<
         threadId: string,
         isSettled: (startedId: string) => Effect.Effect<boolean>,
       ) {
-        const { lead, question } = (yield* find(threadId)).thread
-
         yield* settling.settle(threadId, isSettled)
 
+        const { lead, question } = (yield* find(threadId)).thread
+
         if (question !== null && lead === null) yield* questions.withdraw(threadId, question)
+      })
+
+      const settleFrom = Effect.fnUntraced(function* (
+        lead: Thread,
+        threadId: string,
+        isSettled: (startedId: string) => Effect.Effect<boolean>,
+      ) {
+        yield* findStartedBy(
+          lead,
+          threadId,
+          "You didn't start that Thread, so you can't settle it. Only the user, or the Lead that started it, can.",
+        )
+
+        yield* settle(threadId, isSettled)
       })
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {
@@ -2100,6 +2125,7 @@ export class Threads extends Context.Service<
           }
         }),
         settle,
+        settleFrom,
         isSettledLead: settling.isSettledLead,
         saveFor: (threadId, { check, save }) =>
           threadWriteLock.step(threadId, {
