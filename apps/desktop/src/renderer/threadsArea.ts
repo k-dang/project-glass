@@ -111,7 +111,7 @@ export const threadsListFoldsAtom = Atom.make((get): ThreadsListFolds => ({
   settledGroups: get(openSettledGroupsAtom),
 }))
 
-export type LeadPage = "threads" | "notes"
+export type LeadPage = "threads" | "pullRequests" | "notes"
 
 export const leadPageAtom = Atom.family((_leadId: string) =>
   Atom.make<LeadPage>("threads").pipe(Atom.keepAlive),

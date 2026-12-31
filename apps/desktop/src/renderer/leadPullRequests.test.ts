@@ -1,8 +1,8 @@
 import { PullRequestMerged, PullRequestOpen, PullRequestRef } from "@glass/contracts"
 import { Array as Arr, DateTime } from "effect"
 import { expect, it } from "vite-plus/test"
-import { inOrder, type LeadPullRequest, needsAttention, openStatus } from "./leadPullRequests"
-import { closedLabel, mergedLabel } from "./status"
+import { inOrder, type LeadPullRequest, openStatus } from "./leadPullRequests"
+import { mergedLabel } from "./status"
 import { openWith } from "../../../server/test/openWith"
 
 const clear = openWith("passing")
@@ -17,7 +17,7 @@ const pullRequest = (
   status: LeadPullRequest["status"],
 ): LeadPullRequest => ({
   ref: new PullRequestRef({ owner: "glass-demo", repo, number }),
-  url: `https://github.com/glass-demo/${repo}/pull/${number}`,
+  title: "Greet",
   state,
   status,
 })
@@ -50,13 +50,6 @@ it("shows the status most in the way as each one above it clears", () => {
   expect(label({ mergeConflict: null, checks: "running" }, true)).toBe("Thread still working")
   expect(label({ mergeConflict: null, checks: "running" }, false)).toBe("Checks running")
   expect(label({ mergeConflict: null, checks: "unavailable" }, false)).toBe("Checks unavailable")
-})
-
-it("needs attention only for failing checks or conflicts", () => {
-  expect(needsAttention(openStatus({ ...clear, checks: "failing" }, false))).toBe(true)
-  expect(needsAttention(openStatus({ ...clear, mergeConflict: true }, false))).toBe(true)
-  expect(needsAttention(openStatus({ ...clear, changesRequested: true }, false))).toBe(false)
-  expect(needsAttention(closedLabel)).toBe(false)
 })
 
 it("orders open PRs first, then the rest, whatever order they came in", () => {

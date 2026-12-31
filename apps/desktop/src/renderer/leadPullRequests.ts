@@ -3,7 +3,6 @@ import {
   type PullRequestRef,
   referenceKey,
   repositoryKey,
-  type Thread,
   type ThreadPullRequestState,
 } from "@glass/contracts"
 import { Array as Arr, Match, Order } from "effect"
@@ -21,15 +20,13 @@ import {
 import { isOpen } from "./ThreadPullRequest"
 import { threadsOfLeadAtom, pullRequestsOfThreadAtom } from "./threadsArea"
 
-const checksFailingLabel: StatusLabel = { ...checksLabels.failing, label: "Checks failing" }
-
 export const openStatus = (
   { checks, isDraft, mergeConflict, changesRequested }: Omit<PullRequestOpen, "_tag" | "head">,
   threadIsWorking: boolean,
 ): StatusLabel => {
   if (mergeConflict === true) return conflictsLabel
 
-  if (checks === "failing") return checksFailingLabel
+  if (checks === "failing") return { ...checksLabels.failing, label: "Checks failing" }
 
   if (changesRequested) return changesRequestedLabel
 
@@ -52,13 +49,10 @@ export const openStatus = (
 
 export interface LeadPullRequest {
   readonly ref: PullRequestRef
-  readonly url: string
+  readonly title: string
   readonly state: ThreadPullRequestState
   readonly status: StatusLabel
 }
-
-export const needsAttention = (status: StatusLabel) =>
-  status === conflictsLabel || status === checksFailingLabel
 
 export const inOrder: Order.Order<LeadPullRequest> = Order.combineAll([
   Order.mapInput(Order.Number, (pullRequest: LeadPullRequest) => (isOpen(pullRequest) ? 0 : 1)),
@@ -66,41 +60,41 @@ export const inOrder: Order.Order<LeadPullRequest> = Order.combineAll([
   Order.mapInput(Order.flip(Order.Number), ({ ref }: LeadPullRequest) => ref.number),
 ])
 
-export const leadPullRequestsAtom = Atom.make((get) => {
-  const pullRequestsOf = get(pullRequestsOfThreadAtom)
+export const pullRequestsOfLeadAtom = Atom.family((leadId: string) =>
+  Atom.make((get): ReadonlyArray<LeadPullRequest> => {
+    const pullRequestsOf = get(pullRequestsOfThreadAtom)
 
-  const workedOn = new Set(
-    Array.from(get(busyThreadsAtom))
-      .flatMap(pullRequestsOf)
-      .map(({ ref }) => referenceKey(ref)),
-  )
+    const workedOn = new Set(
+      Array.from(get(busyThreadsAtom))
+        .flatMap(pullRequestsOf)
+        .map(({ ref }) => referenceKey(ref)),
+    )
 
-  const statusOf = (ref: PullRequestRef, state: ThreadPullRequestState) =>
-    Match.valueTags(state, {
-      Open: (open) => openStatus(open, workedOn.has(referenceKey(ref))),
-      Merged: () => mergedLabel,
-      Closed: () => closedLabel,
-    })
+    const statusOf = (ref: PullRequestRef, state: ThreadPullRequestState) =>
+      Match.valueTags(state, {
+        Open: (open) => openStatus(open, workedOn.has(referenceKey(ref))),
+        Merged: () => mergedLabel,
+        Closed: () => closedLabel,
+      })
 
-  return (threads: ReadonlyArray<Thread>): ReadonlyArray<LeadPullRequest> => {
     const unique = new Map(
-      threads.flatMap(({ id }) => pullRequestsOf(id)).map((one) => [referenceKey(one.ref), one]),
+      get(threadsOfLeadAtom(leadId))
+        .flatMap(({ id }) => pullRequestsOf(id))
+        .map((one) => [referenceKey(one.ref), one]),
     )
 
     return Arr.sort(
-      Array.from(unique.values(), ({ ref, url, state }) => ({
+      Array.from(unique.values(), ({ ref, title, state }) => ({
         ref,
-        url,
+        title,
         state,
         status: statusOf(ref, state),
       })),
       inOrder,
     )
-  }
-})
+  }),
+)
 
 export const openPullRequestCountAtom = Atom.family((leadId: string) =>
-  Atom.make(
-    (get) => get(leadPullRequestsAtom)(get(threadsOfLeadAtom(leadId))).filter(isOpen).length,
-  ),
+  Atom.map(pullRequestsOfLeadAtom(leadId), (pullRequests) => pullRequests.filter(isOpen).length),
 )

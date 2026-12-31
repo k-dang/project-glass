@@ -1,10 +1,10 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { decisionSummary, type Note, type PullRequestRef, referenceKey } from "@glass/contracts"
+import { decisionSummary, type Note, referenceKey } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { cn } from "cn"
 import { Check, Undo2 } from "lucide-react"
-import { Fragment, type MouseEvent, type ReactNode, useContext, useId, useState } from "react"
+import { type MouseEvent, type ReactNode, useContext, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { Age } from "./age"
@@ -16,7 +16,11 @@ import {
   minimisedAtom,
   selectedRequestAtom,
 } from "./leadRequests"
-import { type LeadPullRequest, needsAttention } from "./leadPullRequests"
+import {
+  type LeadPullRequest,
+  openPullRequestCountAtom,
+  pullRequestsOfLeadAtom,
+} from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { settle } from "./LeadSettling"
 import { type ThreadWithLead, leadRow } from "./Leads"
@@ -32,6 +36,7 @@ import {
   workingLook,
 } from "./standing"
 import { isAboutNoThread } from "./needsYou"
+import { StatusIcon } from "./status"
 import { PullRequestLink } from "./ThreadPullRequest"
 import { bringBackThread, type LeadPage, leadPageAtom } from "./threadsArea"
 
@@ -40,7 +45,24 @@ interface LeadWork {
   readonly notes: ReadonlyArray<Note>
 }
 
-const groupOrder: ReadonlyArray<LeadThreadGroup> = ["Open PRs", "In progress", "Settled"]
+const groupOrder: ReadonlyArray<LeadThreadGroup> = ["In progress", "Settled"]
+
+function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) {
+  const { ref, title, status } = props.pullRequest
+
+  return (
+    <PullRequestLink
+      href={`https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`}
+      pullRequest={ref}
+      aria-label={`${props.name} ${title}, ${status.label}`}
+      className={cn(leadRow, "items-start")}
+    >
+      <StatusIcon status={status} className="mt-0.5 size-3.5 shrink-0" />
+      <TwoLines title={title}>{status.label}</TwoLines>
+      <span className="shrink-0 text-xs/5 text-muted-foreground tabular-nums">{props.name}</span>
+    </PullRequestLink>
+  )
+}
 
 function Group(props: { label: string; count: number; children: ReactNode }) {
   return (
@@ -123,37 +145,17 @@ function NeedsYou({ lead }: LeadWork) {
   )
 }
 
-function RowPullRequest(props: { pullRequest: LeadPullRequest; name: string }) {
-  const { ref, url, status } = props.pullRequest
-
-  return (
-    <PullRequestLink
-      href={url}
-      pullRequest={ref}
-      className="relative rounded-sm box-decoration-clone py-0.5 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <span className="sr-only">PR </span>
-      {props.name} <span className={cn(needsAttention(status) && status.tone)}>{status.label}</span>
-    </PullRequestLink>
-  )
-}
-
-function ThreadRow(props: { grouped: GroupedThread; nameOf: (ref: PullRequestRef) => string }) {
-  const { thread, group, pullRequests } = props.grouped
+function ThreadRow({ thread, group }: GroupedThread) {
   const ownLook = useAtomValue(standingLooksAtom, (lookOf) => lookOf(thread.id))
   const busy = useAtomValue(busyThreadsAtom, (ids) => ids.has(thread.id))
   const look = busy ? workingLook : ownLook
-  const statusId = useId()
 
   return (
-    <div className={cn(leadRow, "relative items-start")}>
-      <Link
-        to="/threads/$threadId"
-        params={{ threadId: thread.id }}
-        aria-label={thread.name}
-        aria-describedby={statusId}
-        className="absolute inset-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      />
+    <Link
+      to="/threads/$threadId"
+      params={{ threadId: thread.id }}
+      className={cn(leadRow, "items-start")}
+    >
       <StandingIcon look={look} className="mt-0.5" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span
@@ -161,27 +163,21 @@ function ThreadRow(props: { grouped: GroupedThread; nameOf: (ref: PullRequestRef
         >
           {thread.name}
         </span>
-        <span id={statusId} className="text-xs break-words text-muted-foreground tabular-nums">
-          {pullRequests.length === 0
-            ? look.label
-            : pullRequests.map((pullRequest, index) => (
-                <Fragment key={referenceKey(pullRequest.ref)}>
-                  {index > 0 && " · "}
-                  <RowPullRequest pullRequest={pullRequest} name={props.nameOf(pullRequest.ref)} />
-                </Fragment>
-              ))}
-        </span>
+        <span className="text-xs text-muted-foreground">{look.label}</span>
       </span>
       <Age at={thread.createdAt} className="shrink-0 text-xs text-muted-foreground tabular-nums" />
-    </div>
+    </Link>
   )
+}
+
+function Empty(props: { children: ReactNode }) {
+  return <p className="px-2 text-sm text-muted-foreground">{props.children}</p>
 }
 
 function ThreadsPage(props: LeadWork) {
   const { lead } = props
   const grouped = useAtomValue(groupedThreadsAtom(lead.id))
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
-  const nameOf = usePullRequestLabel(lead.id)
 
   return (
     <>
@@ -194,7 +190,7 @@ function ThreadsPage(props: LeadWork) {
             <Group key={group} label={group} count={listed.length}>
               {listed.map((row) => (
                 <li key={row.thread.id}>
-                  <ThreadRow grouped={row} nameOf={nameOf} />
+                  <ThreadRow {...row} />
                 </li>
               ))}
             </Group>
@@ -202,12 +198,27 @@ function ThreadsPage(props: LeadWork) {
         )
       })}
       {grouped.length === 0 && asks.length === 0 && (
-        <p className="px-2 text-sm text-muted-foreground">
-          No Threads yet. Message {lead.name} with what you want done.
-        </p>
+        <Empty>No Threads yet. Message {lead.name} with what you want done.</Empty>
       )}
       <SettleLeadButton lead={lead} />
     </>
+  )
+}
+
+function PullRequestsPage({ lead }: LeadWork) {
+  const all = useAtomValue(pullRequestsOfLeadAtom(lead.id))
+  const nameOf = usePullRequestLabel(lead.id)
+
+  if (all.length === 0) return <Empty>No pull requests yet.</Empty>
+
+  return (
+    <ul aria-label="Pull requests" className="flex flex-col">
+      {all.map((pullRequest) => (
+        <li key={referenceKey(pullRequest.ref)}>
+          <PullRequestLine pullRequest={pullRequest} name={nameOf(pullRequest.ref)} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -216,10 +227,11 @@ const leadPages: Record<
   { readonly label: string; readonly Content: (props: LeadWork) => ReactNode }
 > = {
   threads: { label: "Threads", Content: ThreadsPage },
+  pullRequests: { label: "Pull requests", Content: PullRequestsPage },
   notes: { label: "Notes", Content: LeadNotes },
 }
 
-const pageOrder: ReadonlyArray<LeadPage> = ["threads", "notes"]
+const pageOrder: ReadonlyArray<LeadPage> = ["threads", "pullRequests", "notes"]
 
 const pageTab =
   "flex h-full shrink-0 cursor-pointer items-center gap-1 rounded-sm @max-[25rem]:gap-0.75 px-(--tab-inset) text-xs whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:text-foreground"
@@ -301,6 +313,7 @@ export function LeadPane({ lead }: { lead: ThreadWithLead }) {
   const grouped = useAtomValue(groupedThreadsAtom(lead.id))
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
   const notes = useLeadNotes(lead.id)
+  const openPullRequests = useAtomValue(openPullRequestCountAtom(lead.id))
   const { Content } = leadPages[page]
 
   return (
@@ -309,6 +322,7 @@ export function LeadPane({ lead }: { lead: ThreadWithLead }) {
         page={page}
         counts={{
           threads: asks.length + grouped.filter(({ group }) => group !== "Settled").length,
+          pullRequests: openPullRequests,
           notes: notes.length,
         }}
         onOpen={setPage}
