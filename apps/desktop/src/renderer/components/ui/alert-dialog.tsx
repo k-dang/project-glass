@@ -9,7 +9,7 @@ import {
   AlertDialogTitle as AlertDialogTitlePrimitive,
 } from "@ui-sdk/react/alert-dialog"
 import { cn } from "cn"
-import { backdropClass } from "@/components/ui/popup"
+import { backdropClass, centeredClass } from "@/components/ui/popup"
 import type { Styled } from "@/components/ui/styled"
 
 import { Button } from "@/components/ui/button"
@@ -33,7 +33,8 @@ function AlertDialogContent({ className, ...props }: Styled<typeof AlertDialogCo
       <AlertDialogBackdrop className={backdropClass} />
       <AlertDialogContentPrimitive
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-xs -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-popover-foreground ring-1 ring-foreground/10 popup-motion outline-none sm:max-w-sm",
+          centeredClass,
+          "z-50 grid w-full max-w-xs gap-4 rounded-xl bg-popover p-4 text-popover-foreground ring-1 ring-foreground/10 popup-motion outline-none sm:max-w-sm",
           className,
         )}
         {...props}
