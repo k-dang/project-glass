@@ -995,7 +995,14 @@ it("shows a Lead's task in a bubble that opens as Markdown, and leaves the user'
   expect(screen.getByText(/run `pnpm check`/)).toBeTruthy()
 
   await user.click(bubble)
-  expect((await screen.findByText("pnpm test")).tagName).toBe("CODE")
+  const command = await screen.findByText("pnpm test")
+  expect(command.tagName).toBe("CODE")
+
+  await user.click(command)
+  const arrow = screen.getByRole("button", { name: /^From Work/, expanded: true })
+
+  await user.click(arrow)
+  await waitFor(() => expect(screen.queryByText("pnpm test")).toBeNull())
 })
 
 it("names the Lead that started the Thread as it's called now", async () => {
