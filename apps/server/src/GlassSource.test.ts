@@ -383,7 +383,9 @@ const finishesTold = (turns: ReadonlyArray<Turn>, threadId: string) =>
 
 const checksIn = (events: ReadonlyArray<typeof ThreadFinishedEvent.Type>) =>
   events.map(({ openPullRequests = [] }) =>
-    openPullRequests.map(({ pullRequest, checks }) => [pullRequest.number, checks]),
+    openPullRequests === "unread"
+      ? openPullRequests
+      : openPullRequests.map(({ pullRequest, checks }) => [pullRequest.number, checks]),
   )
 
 it.live.each([
@@ -666,8 +668,63 @@ it.live("tells a Lead that a Thread finished after 15 minutes without reaching G
 
     const turns = yield* f.transcript(lead.id, (all) => finishesTold(all, thread.id).length > 0)
 
-    assert.deepStrictEqual(checksIn(finishesTold(turns, thread.id)), [[]])
+    assert.deepStrictEqual(checksIn(finishesTold(turns, thread.id)), ["unread"])
   }),
+)
+
+it.live(
+  "still tells a Thread, then its Lead, of a failing check while Glass can't read checks",
+  () =>
+    Effect.gen(function* () {
+      const clock = yield* TestClock.make()
+      yield* clock.setTime(Date.now())
+      let unreadable = false
+
+      const { f, lead, fromLead, thread, pullRequest } = yield* leadOpening(undefined, {
+        clock,
+        beforeRequest: ({ graphql }) =>
+          unreadable && graphql?.operationName === "PullRequestObservations" ? 503 : undefined,
+      })
+
+      const other = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("hold:other"))))
+
+      yield* clock.adjust("1 minute")
+      yield* f.client.ListPullRequests()
+      yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length === 1)
+      yield* takeEveryUpdateSlot(f)
+
+      fail(pullRequest, failed("lint"))
+      yield* f.client.ListPullRequests()
+      unreadable = true
+      yield* f.client.ListPullRequests()
+      yield* clock.adjust("20 minutes")
+
+      yield* f.release("other")
+      yield* f.transcript(other.id, settled(1))
+      yield* f.client.ListPullRequests()
+      yield* (yield* recordedFinishes(f, other.id)).recorded(1)
+      const { finishes, recorded } = yield* recordedFinishes(f, thread.id)
+      assert.lengthOf(yield* finishes, 1)
+
+      yield* f.release("busy")
+      const worked = yield* f.transcript(thread.id, settled(2))
+      yield* recorded(2)
+
+      unreadable = false
+      yield* f.client.ListPullRequests()
+
+      const heard = yield* f.transcript(
+        lead.id,
+        (turns) => finishesTold(turns, thread.id).length === 3,
+      )
+
+      assert.deepStrictEqual(checksIn(finishesTold(heard, thread.id)), [
+        [[7, "passing"]],
+        "unread",
+        [[7, "failing"]],
+      ])
+      assert.deepStrictEqual(finishTimes(heard, thread.id), endedAt(worked, [0, 1, 1]))
+    }),
 )
 
 it.live("tells a Thread that isn't a Lead at once, while the PR's checks still run", () =>
@@ -687,7 +744,9 @@ const ENDED_AT = DateTime.makeUnsafe("2026-12-31T17:00:00Z")
 
 const seconds = (after: number) => DateTime.add(ENDED_AT, { seconds: after })
 
-it.each<[string, ReadonlyArray<Checks>, number | null, number, "wait" | "tell" | "tell nothing"]>([
+it.each<
+  [string, ReadonlyArray<Checks>, number | null, number, "wait" | "tell" | "say they're unread"]
+>([
   ["GitHub was never read", [], null, 60, "wait"],
   ["GitHub was last read as the Turn ended", ["passing"], 0, 60, "wait"],
   ["there is no PR", [], 1, 2, "tell"],
@@ -699,7 +758,7 @@ it.each<[string, ReadonlyArray<Checks>, number | null, number, "wait" | "tell" |
   ["one of two PRs has running checks", ["passing", "running"], 60, 61, "wait"],
   ["checks ran for almost 15 minutes", ["running"], 890, 899, "wait"],
   ["checks ran for 15 minutes", ["running"], 890, 900, "tell"],
-  ["GitHub wasn't read for 15 minutes", ["passing"], 0, 900, "tell nothing"],
+  ["GitHub wasn't read for 15 minutes", ["passing"], 0, 900, "say they're unread"],
 ])("decides which checks to tell a Lead when %s", (_when, checks, readAt, now, expected) => {
   const open = checks.map((one, index) => ({
     pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: index + 1 }),
@@ -710,7 +769,7 @@ it.each<[string, ReadonlyArray<Checks>, number | null, number, "wait" | "tell" |
 
   assert.deepStrictEqual(
     checksToTell(read, ENDED_AT, seconds(now)),
-    { wait: "wait" as const, tell: open, "tell nothing": [] }[expected],
+    { wait: "wait" as const, tell: open, "say they're unread": "unread" as const }[expected],
   )
 })
 

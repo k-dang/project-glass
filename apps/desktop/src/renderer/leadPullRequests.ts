@@ -3,7 +3,6 @@ import {
   type PullRequestRef,
   referenceKey,
   repositoryKey,
-  type Thread,
   type ThreadPullRequestState,
 } from "@glass/contracts"
 import { Array as Arr, Match, Order } from "effect"
@@ -61,25 +60,27 @@ export const inOrder: Order.Order<LeadPullRequest> = Order.combineAll([
   Order.mapInput(Order.flip(Order.Number), ({ ref }: LeadPullRequest) => ref.number),
 ])
 
-export const leadPullRequestsAtom = Atom.make((get) => {
-  const pullRequestsOf = get(pullRequestsOfThreadAtom)
+export const pullRequestsOfLeadAtom = Atom.family((leadId: string) =>
+  Atom.make((get): ReadonlyArray<LeadPullRequest> => {
+    const pullRequestsOf = get(pullRequestsOfThreadAtom)
 
-  const workedOn = new Set(
-    Array.from(get(busyThreadsAtom))
-      .flatMap(pullRequestsOf)
-      .map(({ ref }) => referenceKey(ref)),
-  )
+    const workedOn = new Set(
+      Array.from(get(busyThreadsAtom))
+        .flatMap(pullRequestsOf)
+        .map(({ ref }) => referenceKey(ref)),
+    )
 
-  const statusOf = (ref: PullRequestRef, state: ThreadPullRequestState) =>
-    Match.valueTags(state, {
-      Open: (open) => openStatus(open, workedOn.has(referenceKey(ref))),
-      Merged: () => mergedLabel,
-      Closed: () => closedLabel,
-    })
+    const statusOf = (ref: PullRequestRef, state: ThreadPullRequestState) =>
+      Match.valueTags(state, {
+        Open: (open) => openStatus(open, workedOn.has(referenceKey(ref))),
+        Merged: () => mergedLabel,
+        Closed: () => closedLabel,
+      })
 
-  return (threads: ReadonlyArray<Thread>): ReadonlyArray<LeadPullRequest> => {
     const unique = new Map(
-      threads.flatMap(({ id }) => pullRequestsOf(id)).map((one) => [referenceKey(one.ref), one]),
+      get(threadsOfLeadAtom(leadId))
+        .flatMap(({ id }) => pullRequestsOf(id))
+        .map((one) => [referenceKey(one.ref), one]),
     )
 
     return Arr.sort(
@@ -91,11 +92,7 @@ export const leadPullRequestsAtom = Atom.make((get) => {
       })),
       inOrder,
     )
-  }
-})
-
-export const pullRequestsOfLeadAtom = Atom.family((leadId: string) =>
-  Atom.make((get) => get(leadPullRequestsAtom)(get(threadsOfLeadAtom(leadId)))),
+  }),
 )
 
 export const openPullRequestCountAtom = Atom.family((leadId: string) =>

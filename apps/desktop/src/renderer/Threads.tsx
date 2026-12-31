@@ -119,7 +119,6 @@ import { Mark } from "./leadMark"
 import {
   isBusy,
   markerOf,
-  pullRequestOpenLook,
   StandingIcon,
   standingsAtom,
   threadsWithStandingAtom,
@@ -843,19 +842,15 @@ function LeadRow(
   )
 
   const counts = [
-    { count: needing, text: `${needing} waiting on you`, look: waitingLook },
-    { count: working, text: `${working} working`, look: workingLook },
-    {
-      count: openPullRequests,
-      text: plural(openPullRequests, "open PR"),
-      look: pullRequestOpenLook,
-    },
+    { count: needing, text: `${needing} waiting on you` },
+    { count: working, text: `${working} working` },
+    { count: openPullRequests, text: plural(openPullRequests, "open PR") },
   ].filter(({ count }) => count > 0)
 
   const ownMarker =
     marker === waitingLook || (needing > 0 && marker === turnEndingLooks.Done) ? null : marker
 
-  const look = ownMarker ?? counts[0]?.look ?? null
+  const look = needing > 0 ? waitingLook : marker
 
   const fold = () =>
     setFolded((current) => {

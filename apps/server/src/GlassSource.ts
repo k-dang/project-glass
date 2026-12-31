@@ -87,18 +87,20 @@ const CHECKS_APPEAR_WITHIN = Duration.seconds(15)
 
 const STOPS_WAITING_AFTER = Duration.minutes(15)
 
+type ToldChecks = NonNullable<(typeof ThreadFinishedEvent.Type)["openPullRequests"]>
+
 export const checksToTell = (
   { open, readAt }: Pick<OpenPullRequests, "open" | "readAt">,
   endedAt: DateTime.Utc,
   now: DateTime.Utc,
-): ReadonlyArray<OpenPullRequestChecks> | "wait" => {
+): ToldChecks | "wait" => {
   const stopsWaiting = DateTime.isGreaterThanOrEqualTo(
     now,
     DateTime.addDuration(endedAt, STOPS_WAITING_AFTER),
   )
 
   if (readAt === null || DateTime.isLessThanOrEqualTo(readAt, endedAt))
-    return stopsWaiting ? [] : "wait"
+    return stopsWaiting ? "unread" : "wait"
 
   const checksMayAppear = DateTime.isLessThanOrEqualTo(
     readAt,
@@ -123,20 +125,21 @@ interface ToldFinish {
   readonly event: typeof ThreadFinishedEvent.Type
 }
 
+const failingIn = (checks: ToldChecks) =>
+  checks === "unread" ? [] : checks.filter((one) => one.checks === "failing")
+
 const failedSince = (
   last: ToldFinish,
-  open: ReadonlyArray<OpenPullRequestChecks>,
+  openPullRequests: ToldChecks,
   about: ReadonlyArray<SubjectEvent>,
 ) =>
   about.some(
     ({ logged: { id, event } }) => id > last.id && Predicate.isTagged(event, "ChecksFailed"),
   ) ||
-  open.some(
-    ({ pullRequest, head, checks }) =>
-      checks === "failing" &&
-      !(last.event.openPullRequests ?? []).some(
+  failingIn(openPullRequests).some(
+    ({ pullRequest, head }) =>
+      !failingIn(last.event.openPullRequests ?? []).some(
         (told) =>
-          told.checks === "failing" &&
           sameReference(told.pullRequest, pullRequest) &&
           (told.head === undefined || told.head === head),
       ),
@@ -260,7 +263,7 @@ export const GlassSource = Layer.effectDiscard(
 
       if (openPullRequests === "wait") return null
 
-      const about = yield* eventsAbout(openPullRequests)
+      const about = yield* eventsAbout(read?.open ?? [])
 
       if (!asked) {
         if (!failedSince(last, openPullRequests, about)) return null
