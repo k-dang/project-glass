@@ -75,11 +75,10 @@ export const leadPullRequestFor = Effect.fnUntraced(function* (
   f: Fixture,
   fromLead: ReturnType<typeof callsFrom>,
   number: number,
-  seed: Partial<FakePullRequestSeed> = {},
 ) {
   const created = yield* fromLead(glassCall("create_thread", thisDevice(`hold:${gateOf(number)}`)))
 
-  return yield* openPullRequest(f, createdBy(created), number, seed)
+  return yield* openPullRequest(f, createdBy(created), number)
 })
 
 export const threadWithPullRequest = Effect.gen(function* () {

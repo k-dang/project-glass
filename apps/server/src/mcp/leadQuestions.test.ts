@@ -88,7 +88,7 @@ describe("A Lead's question", () => {
         )
 
         assert(asked !== undefined)
-        assert.deepStrictEqual([asked.id, asked.lead.id], [lead.id, lead.id])
+        assert.deepStrictEqual([asked.id, asked.leadId], [lead.id, lead.id])
         assert.isNull(yield* questionWhen(f, thread.id, () => true))
 
         yield* f.client.SettleThread({ threadId: lead.id })
@@ -192,17 +192,6 @@ describe("A Lead's question", () => {
 
       const asksMore = yield* fromThread(presentingPlan("french-plan", "Say salut.", "Hello?"))
       assert.include(asksMore.text, '"changed":["Hello?"]')
-
-      const stale = yield* f.client
-        .AnswerLeadQuestion({
-          threadId: thread.id,
-          askedAt: asked.askedAt,
-          messageId: crypto.randomUUID(),
-          message: "I approve the plan.",
-        })
-        .pipe(Effect.flip)
-
-      assert.include(stale.message, "The questions changed")
 
       yield* fromLead(askingUserAbout(thread.id, asks("Pick a greeting")))
       const overLead = yield* fromThread(presentingPlan("french-plan"))

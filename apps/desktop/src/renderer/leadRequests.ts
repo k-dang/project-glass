@@ -54,7 +54,7 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
 
     const asked = items
       .filter(Schema.is(NeedsYouLeadQuestion))
-      .filter(({ lead }) => lead.id === leadId)
+      .filter((item) => item.leadId === leadId)
       .map((item) => ({ key: `thread-${item.id}`, item }))
 
     return requestsWith(requests, asked)

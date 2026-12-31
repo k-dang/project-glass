@@ -1,7 +1,6 @@
 import {
   NeedsYouThread,
   NeedsYouLeadQuestion,
-  type LeadOf,
   NeedsYouGlobalChat,
   NeedsYouItems,
   type Thread,
@@ -47,7 +46,7 @@ const unfinishedAt = (standing: ThreadStanding) =>
     : undefined
 
 const unfinishedItems = (
-  leads: ReadonlyMap<string, LeadOf>,
+  leads: ReadonlySet<string>,
   { threads, standings }: Waiting,
 ): ReadonlyArray<NeedsYouThread> => {
   const unfinished = new Map(
@@ -66,15 +65,15 @@ const unfinishedItems = (
 }
 
 const leadQuestionItems = (
-  leads: ReadonlyMap<string, LeadOf>,
+  leads: ReadonlySet<string>,
   threads: ReadonlyArray<Thread>,
 ): ReadonlyArray<NeedsYouLeadQuestion> =>
   threads.flatMap(({ id, name, startedBy, question }) => {
-    const lead = leads.get(startedBy ?? id)
+    const leadId = startedBy ?? id
 
-    return lead === undefined || question === null
+    return question === null || !leads.has(leadId)
       ? []
-      : [NeedsYouLeadQuestion.make({ lead, id, name, question })]
+      : [NeedsYouLeadQuestion.make({ leadId, id, name, question })]
   })
 
 interface Waiting {
@@ -86,10 +85,8 @@ interface Waiting {
 }
 
 const needsYouOf = (waiting: Waiting): NeedsYouItems => {
-  const leads = new Map(
-    waiting.threads.flatMap(({ id, name, lead }): ReadonlyArray<[string, LeadOf]> =>
-      lead === null || waiting.isPutAway(id) ? [] : [[id, { id, name }]],
-    ),
+  const leads = new Set(
+    waiting.threads.flatMap(({ id, lead }) => (lead === null || waiting.isPutAway(id) ? [] : [id])),
   )
 
   return [

@@ -53,6 +53,7 @@ import {
   type ScriptedTurn,
   type ScriptedThread,
   type Tool,
+  decodeToolArguments,
 } from "./demoScript"
 import {
   DEMO_REPOSITORY,
@@ -151,8 +152,6 @@ const answersFollowUp = (input: FakeModelRequest) =>
   !isGlobalChat(input) &&
   input.messages.at(-1)?.role === "user" &&
   input.messages.some(({ role }) => role === "assistant")
-
-const decodeToolArguments = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject))
 
 const isUpdate = (text: string) => text.includes("<glass_update>")
 

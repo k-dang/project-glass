@@ -17,12 +17,8 @@ export const NeedsYouThread = Schema.TaggedStruct("Thread", {
 
 export type NeedsYouThread = typeof NeedsYouThread.Type
 
-export const LeadOf = Schema.Struct({ id: Schema.String, name: Schema.String })
-
-export type LeadOf = typeof LeadOf.Type
-
 export const NeedsYouLeadQuestion = Schema.TaggedStruct("LeadQuestion", {
-  lead: LeadOf,
+  leadId: Schema.String,
   id: Schema.String,
   name: Schema.String,
   question: LeadQuestion,

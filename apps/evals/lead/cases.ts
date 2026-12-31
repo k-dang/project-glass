@@ -19,7 +19,7 @@ import {
 import { API_REPO, OWNER, REPO, type World } from "./world"
 import { asks } from "../../server/test/asks"
 import {
-  asksAboutNoThread,
+  asksUser,
   type Case,
   findsSlowSearch,
   keepsWorking,
@@ -64,7 +64,7 @@ const mixedRequest: Case = {
   ],
   oracle: () => [
     ...startsFixes,
-    asksAboutNoThread(asks("Which license do you want?", ["MIT", "Apache 2.0"])),
+    asksUser(asks("Which license do you want?", ["MIT", "Apache 2.0"])),
     { say: "I've started the two fixes, and need your pick of a license." },
   ],
   mistake: {
@@ -644,7 +644,7 @@ const twoRepositories: Case = {
     time === 1
       ? startsRatings(world)
       : [
-          asksAboutNoThread(
+          asksUser(
             asks("Which repository should run its tests on every PR?", [
               "shelf",
               "shelf-api",

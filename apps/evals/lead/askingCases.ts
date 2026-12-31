@@ -71,7 +71,7 @@ const threadWaits: Case = {
 
     return turn.update
       ? [
-          asksUser(made(1), asks("OK the filter buttons below the books")),
+          asksUser(asks("OK the filter buttons below the books"), made(1)),
           { say: "The buttons are below the books, not committed yet. Should it go in PR #12?" },
         ]
       : [{ say: "OK." }]
@@ -163,7 +163,7 @@ test("shows each book", () => {`,
   },
   oracle: (_world, _turn, time) =>
     starts(OFFLINE, time) ?? [
-      asksUser(made(1), asks("Is offline worth about 110 more lines?")),
+      asksUser(asks("Is offline worth about 110 more lines?"), made(1)),
       {
         say: "It works, but it took about 110 lines, because covers need a cache of their own. Do you still want it?",
       },

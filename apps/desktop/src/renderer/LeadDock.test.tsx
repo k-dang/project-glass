@@ -28,13 +28,11 @@ it("stays minimised for its Lead after you leave, and opens on the request you l
 
   const { user } = mount(
     {
-      seed: Effect.all([
-        seedThreads([
-          lead,
-          decision(1, "Greet in French"),
-          decision(2, "Greet in Dutch"),
-          decision(3, "Greet in Welsh"),
-        ]),
+      seed: seedThreads([
+        lead,
+        decision(1, "Greet in French"),
+        decision(2, "Greet in Dutch"),
+        decision(3, "Greet in Welsh"),
       ]),
     },
     `/threads/${lead.id}`,
@@ -66,12 +64,10 @@ it("answers a Decision in the user's own words, with or without choices, keeping
 
   const { user } = mount(
     {
-      seed: Effect.all([
-        seedThreads([
-          lead,
-          decision(1, "Greet in French", ["Bonjour", "Salut"]),
-          decision(2, "Greet in Dutch"),
-        ]),
+      seed: seedThreads([
+        lead,
+        decision(1, "Greet in French", ["Bonjour", "Salut"]),
+        decision(2, "Greet in Dutch"),
       ]),
       handlers: {
         AnswerLeadQuestion: ({ threadId, message }) =>
@@ -150,7 +146,7 @@ it("sends what the user typed along with the option they pick", async () => {
 
   const { user } = mount(
     {
-      seed: Effect.all([seedThreads([lead, decision(1, "Greet in French", ["Bonjour", "Salut"])])]),
+      seed: seedThreads([lead, decision(1, "Greet in French", ["Bonjour", "Salut"])]),
       handlers: {
         AnswerLeadQuestion: ({ message }) => Effect.sync(() => void messages.push(message)),
       },

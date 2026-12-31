@@ -1,10 +1,10 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { DecisionQuestion, NeedsYouLeadQuestion } from "@glass/contracts"
-import { Exit, Predicate } from "effect"
+import { DateTime, Exit, Predicate } from "effect"
 import { Atom } from "effect/reactivity"
 import { Backend, backendRuntime } from "./backend"
 import { decisionMessage, noAnswer, type QuestionAnswer, unanswered } from "./decisionAnswer"
-import { isAboutNoThread, leadQuestionKey, needsYouItemsAtom } from "./needsYou"
+import { isAboutNoThread, needsYouItemsAtom } from "./needsYou"
 import { problemText, settledProblem } from "./problems"
 
 const answerAtom = Atom.family((_askKey: string) =>
@@ -23,7 +23,7 @@ const answerAtom = Atom.family((_askKey: string) =>
 )
 
 function useLeadQuestionReply(item: NeedsYouLeadQuestion) {
-  const atom = answerAtom(leadQuestionKey(item))
+  const atom = answerAtom(`${item.id} ${DateTime.formatIso(item.question.askedAt)}`)
   const result = useAtomValue(atom)
   const send = useAtomSet(atom, { mode: "promiseExit" })
   const problem = settledProblem(result)

@@ -2,8 +2,9 @@
 
 **Decision.** On Threads it started, a Lead can answer a Question, Steer and stop a Turn. Permission requests stay the
 user's alone. The Lead's Threads are its only record of work. Beside them Glass saves only what waits for the
-user's answer, and reads the rest from the Thread and GitHub. What has to wait is in the Lead's Notes. The one exception: a Thread that wrote a Plan asks the user about it directly, and the Lead sleeps
-until the user approves it.
+user's answer, and reads the rest from the Thread and GitHub. What has to wait is in the Lead's Notes. The Lead does the
+asking, except that a Thread that wrote a Plan asks the user about it directly, and the Lead sleeps until the user
+approves it.
 
 **Why.** The user shouldn't answer what the Lead already knows, or wait for the wrong work to finish. But an agent
 allowing another agent's tool call would bypass the Permission mode the user chose. A Lead that passes a Plan on spends
@@ -32,7 +33,6 @@ the Lead set on each Thread: it needed rules to keep it true, and only the quest
 - Every merge costs the Lead a Turn, since only the Lead remembers what waited for it. A Lead that forgets loses that work
   until the user asks.
 - Work spread over several Threads has no record that joins them; the Lead's chat and Notes do.
-
 - Nothing shows which commit the Lead reviewed, so what it said of a PR still stands in the chat after a new push.
 - A Thread that its Lead forgot shows as Finished, and nothing calls it out.
 

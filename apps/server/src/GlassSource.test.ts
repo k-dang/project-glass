@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest"
 import {
-  localPlace,
   type NeedsYouItems,
   listValues,
   LoggedEvent,
@@ -18,6 +17,7 @@ import { DateTime, Effect, Predicate } from "effect"
 import {
   callsFrom,
   type Fixture,
+  thisDevice,
   threadsFixture,
   glassCall,
   holding,
@@ -26,7 +26,6 @@ import {
   leadWithAThread,
   startedWorkTold,
   threadEventsTold,
-  repository,
   settled,
   writingReport,
 } from "../test/threadsFixture"
@@ -48,17 +47,7 @@ import { toldIn } from "./GlassSource"
 const hiddenFromScriptedAskUser = (json: string) => json.replaceAll("ask", "\\u0061sk")
 
 const createThread = (message: string) =>
-  `call:create_thread ${hiddenFromScriptedAskUser(
-    JSON.stringify({
-      repository: { owner: repository.owner, repo: repository.repo },
-      baseBranch: "main",
-      place: localPlace,
-      harness: "pi",
-      model: null,
-      effort: null,
-      message,
-    }),
-  )}`
+  `call:create_thread ${hiddenFromScriptedAskUser(JSON.stringify(thisDevice(message)))}`
 
 const startedThreadWithPullRequest = Effect.fnUntraced(function* () {
   const f = yield* threadsFixture

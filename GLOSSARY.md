@@ -299,7 +299,7 @@ Thread is a Lead from its start, by the user's choice alone. The user can settle
 its chat and its Notes, and once it is Settled remove it, which deletes them.
 When only the user can answer something, the Lead asks it as a Decision in Needs you, about one of its
 Threads or about none. The Lead reviews each PR its Threads open and tells the user in its chat. When a Thread is finished
-without one, the Lead tells the user what came of it and settles it. It hears of every merge, so it can
+without a PR, the Lead tells the user what came of it and settles it. It hears of every merge, so it can
 start what waited for it.
 _Avoid_: Captain, orchestrator, manager, parent Thread
 
@@ -310,7 +310,7 @@ text they saved in Notes.
 _Avoid_: Scope, role, system prompt, instructions
 
 **Decision**:
-What a Lead asks the user about one of its Threads: one to four questions, each with two to four options or none, which the
+What a Lead asks the user, about one of its Threads or about none: one to four questions, each with two to four options or none, which the
 user answers by picking one, in their own words, or both. A question marked skippable falls back to its
 recommended option. It can come with what to look at: small diagrams, or a Visualization such as a
 mockup of the options. The user then answers it under those in the Artifact view, opened from Needs

@@ -257,7 +257,7 @@ it("comes back to the Decision you had picked once its view closes", async () =>
 
   const { user } = mount(
     {
-      seed: Effect.all([seedThreads([lead, askedAbout(planner, pick), askedAbout(charter, pick)])]),
+      seed: seedThreads([lead, askedAbout(planner, pick), askedAbout(charter, pick)]),
     },
     `/threads/${lead.id}`,
   )

@@ -35,7 +35,8 @@ mistake each case's checks must catch. They check the eval itself; mistakes asks
 about $1. Naming a variant runs the real Lead on the prompt in src/agentHost/leadInstructions.ts
 and the tools in src/mcp/leadThreadTools.ts, or on those files at --ref, with your Claude Code login,
 and costs money. The text shared with Threads, in threadInstructions.ts, is always the working
-tree's, even with --ref. Finished runs are kept, so a second call continues. Run one at a time.
+tree's, even with --ref, and so is settle_thread, in src/mcp/choreTools.ts. Finished runs are kept,
+so a second call continues. Run one at a time.
 --filing runs only the cases on whether the Lead takes on new work when it should, and no more.`
 
 const { values } = parseArgs({
@@ -92,6 +93,8 @@ const promptPath = "apps/server/src/agentHost/leadInstructions.ts"
 const sharedPromptFile = join(repository, "apps/server/src/agentHost/threadInstructions.ts")
 
 const toolsPath = "apps/server/src/mcp/leadThreadTools.ts"
+
+const choreToolsFile = join(repository, "apps/server/src/mcp/choreTools.ts")
 
 const TOOLS_IMPORT = "./leadThreadTools"
 
@@ -330,7 +333,7 @@ const measuredPrompt = measured(promptPath)
 const measuredTools = measured(toolsPath)
 
 const promptHash = hash(
-  `${measuredPrompt}\n${readFileSync(sharedPromptFile, "utf8")}\n${measuredTools}`,
+  `${measuredPrompt}\n${readFileSync(sharedPromptFile, "utf8")}\n${measuredTools}\n${readFileSync(choreToolsFile, "utf8")}`,
 )
 
 if (values.ref !== undefined) {

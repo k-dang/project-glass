@@ -54,7 +54,9 @@ const decodeMade = Schema.decodeUnknownOption(
   ),
 )
 
-const decodeArguments = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject))
+export const decodeToolArguments = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.JsonObject),
+)
 
 export const withThreadIds = (
   deltas: ReadonlyArray<FakeModelDelta>,
@@ -70,7 +72,7 @@ export const withThreadIds = (
   const fill = (text: string) =>
     text.replace(/\{\{(.+?)\}\}/g, (_, name: string) => ids.get(name) ?? name)
 
-  const fillArguments = (args: Schema.JsonObject) => decodeArguments(fill(JSON.stringify(args)))
+  const fillArguments = (args: Schema.JsonObject) => decodeToolArguments(fill(JSON.stringify(args)))
 
   return deltas.map((delta) => {
     if ("text" in delta) return { text: fill(delta.text) }

@@ -34,7 +34,7 @@ export const askedAbout = (of: Thread, question: LeadQuestion | null) =>
   new Thread({ ...of, question })
 
 export const needsYouLeadQuestion = (lead: Thread, { id, name }: Thread, question: LeadQuestion) =>
-  NeedsYouLeadQuestion.make({ lead: { id: lead.id, name: lead.name }, id, name, question })
+  NeedsYouLeadQuestion.make({ leadId: lead.id, id, name, question })
 
 export const threadFields = {
   id: "agent-1",

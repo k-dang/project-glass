@@ -57,10 +57,6 @@ export class ThreadStandings extends Context.Service<
     readonly watchSettled: () => Stream.Stream<ReadonlyArray<string>>
     readonly isSettled: (threadId: string) => Effect.Effect<boolean>
     readonly settle: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
-    readonly settleFrom: (
-      lead: Thread,
-      threadId: string,
-    ) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly removeSettled: (
       threadIds: ReadonlyArray<string>,
       force: boolean,
@@ -203,7 +199,6 @@ export class ThreadStandings extends Context.Service<
           ),
         isSettled: settledById,
         settle: (threadId) => threads.settle(threadId, settledById),
-        settleFrom: (lead, threadId) => threads.settleFrom(lead, threadId, settledById),
         removeSettled,
       })
     }),

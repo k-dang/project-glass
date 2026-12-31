@@ -141,8 +141,8 @@ const creating = (message: string, name?: string) =>
 const leadQuestionsListed = (items: NeedsYouItems) =>
   items
     .flatMap((item) => (Predicate.isTagged(item, "LeadQuestion") ? [item] : []))
-    .map(({ lead, id, name, question }) => ({
-      lead: lead.id,
+    .map(({ leadId, id, name, question }) => ({
+      lead: leadId,
       id,
       name,
       asks: decisionSummary(question.decision),

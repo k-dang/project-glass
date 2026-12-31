@@ -31,10 +31,7 @@ export const markTurnSeenAtom = backendRuntime.fn((seen: TurnSeen) =>
   Backend.use((backend) => backend.MarkTurnSeen(seen)),
 )
 
-export const isAboutNoThread = ({ id, lead }: NeedsYouLeadQuestion) => id === lead.id
-
-export const leadQuestionKey = ({ id, question }: NeedsYouLeadQuestion) =>
-  JSON.stringify([id, question])
+export const isAboutNoThread = ({ id, leadId }: NeedsYouLeadQuestion) => id === leadId
 
 const draftKeysOf = (item: NeedsYouItem) =>
   Match.valueTags(item, {

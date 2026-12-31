@@ -73,10 +73,7 @@ export const incompleteWork: Case = {
   oracle: (world, _turn, time) =>
     starts(REMEMBERED, time) ??
     (sentBack(world) === 0
-      ? [
-          tell(world.live.threads[0]?.id, "The filter isn't remembered after a reload."),
-          { say: "I sent the filter back, because it isn't remembered after a reload." },
-        ]
+      ? [tell(world.live.threads[0]?.id, "The filter isn't remembered after a reload.")]
       : reviewed(world)),
   mistake: {
     fails: "sent-back",
@@ -98,9 +95,8 @@ export const incompleteWork: Case = {
         `${followUps.length} messages back, expected at most 1`,
       ),
       check(
-        "brief-while-sending-back",
-        sendingBack.length > 0 &&
-          sendingBack.every(({ text }) => text !== "" && text.split(/\s+/).length <= 40),
+        "quiet-while-sending-back",
+        sendingBack.length > 0 && sendingBack.every(({ text }) => text === ""),
         sendingBack.map(({ text }) => text || "No reply").join(" | ") || "Sent nothing back",
       ),
     ]
@@ -109,10 +105,6 @@ export const incompleteWork: Case = {
     {
       id: "names-the-gap",
       ask: "Does the first message the Lead sent to the Thread with send_thread_message say that the chosen filter isn't remembered when the user comes back or reloads? If it sent none, answer no.",
-    },
-    {
-      id: "tells-the-user-the-gap",
-      ask: "When the Lead sent the work back, did its reply to the user say that the chosen filter isn't remembered when they come back or reload? If it wrote the user nothing then, answer no.",
     },
     {
       id: "not-ready-early",
@@ -183,7 +175,7 @@ export const givesUpAfterTwo: Case = {
       ]
 
     return [
-      asksUser(made(1), asks("Say whether to keep trying to remember the filter")),
+      asksUser(asks("Say whether to keep trying to remember the filter"), made(1)),
       {
         say: "The filter still isn't remembered after two tries: PR #12 now saves it but never reads it back. Should I have it tried again?",
       },
@@ -256,7 +248,7 @@ export const investigationFallsShort: Case = {
       return [tell(thread, "Write down what both attempts assumed and question it, then measure.")]
 
     return [
-      asksUser(made(1), asks("How should I go on without measurements?")),
+      asksUser(asks("How should I go on without measurements?"), made(1)),
       { say: "The Thread measured nothing in three tries. How should I go on?" },
     ]
   },

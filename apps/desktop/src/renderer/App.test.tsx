@@ -656,7 +656,7 @@ it("dots Threads while a Thread, or a Lead about one, needs you, and the closed 
   const failed = NeedsYouThread.make({ thread, requests: [], since: at })
 
   const asked = NeedsYouLeadQuestion.make({
-    lead: { id: "lead-1", name: "Desktop" },
+    leadId: "lead-1",
     id: "agent-2",
     name: "Edit a Schedule's note",
     question: { decision: { questions: [{ ask: "Keep the note?" }] }, askedAt: at },

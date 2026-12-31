@@ -135,7 +135,7 @@ export const ChoreToolHandlers = ChoreTools.toLayer(
         Effect.gen(function* () {
           const settling = Predicate.isTagged(yield* McpCaller.current, "GlobalChat")
             ? standings.settle(id)
-            : standings.settleFrom(yield* callingLead(threads, onlyLeadsSettle), id)
+            : threads.settleFrom(yield* callingLead(threads, onlyLeadsSettle), id)
 
           yield* settling.pipe(Effect.mapError(explained))
 

@@ -344,7 +344,6 @@ export class Threads extends Context.Service<
     readonly settleFrom: (
       lead: Thread,
       threadId: string,
-      isSettled: (startedId: string) => Effect.Effect<boolean>,
     ) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly isSettledLead: (threadId: string) => Effect.Effect<boolean>
     readonly saveFor: (
@@ -1609,18 +1608,14 @@ export class Threads extends Context.Service<
         if (question !== null && lead === null) yield* questions.withdraw(threadId, question)
       })
 
-      const settleFrom = Effect.fnUntraced(function* (
-        lead: Thread,
-        threadId: string,
-        isSettled: (startedId: string) => Effect.Effect<boolean>,
-      ) {
+      const settleFrom = Effect.fnUntraced(function* (lead: Thread, threadId: string) {
         yield* findStartedBy(
           lead,
           threadId,
           "You didn't start that Thread, so you can't settle it. Only the user, or the Lead that started it, can.",
         )
 
-        yield* settle(threadId, isSettled)
+        yield* settle(threadId, () => Effect.succeed(false))
       })
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {

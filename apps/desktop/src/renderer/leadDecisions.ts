@@ -21,8 +21,8 @@ const hasMoreToSee = ({ decision: { figures = [] }, planDoc }: LeadQuestion) =>
 export const decisionTitle = (name: string, { planDoc }: LeadQuestion) =>
   `${planDoc === undefined ? "Decision" : "Plan"}: ${name}`
 
-const askerOf = ({ id, lead, question }: NeedsYouLeadQuestion) =>
-  question.planDoc === undefined ? lead.id : id
+const askerOf = ({ id, leadId, question }: NeedsYouLeadQuestion) =>
+  question.planDoc === undefined ? leadId : id
 
 export const useOpenDecision = () => {
   const show = useAtomSet(artifactViewAtom)

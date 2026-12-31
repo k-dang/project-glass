@@ -20,6 +20,7 @@ import {
   callsSettled,
   createdIn,
   glassCall,
+  thisDevice,
   threadsFixture,
   threadsWithGit,
   holding,
@@ -51,16 +52,6 @@ const startGlass = Effect.fnUntraced(function* (fixture: typeof threadsFixture =
   return { ...f, call }
 })
 
-const onThisDevice = (message: string) => ({
-  repository: { owner: repository.owner, repo: repository.repo },
-  baseBranch: "main",
-  place: localPlace,
-  harness: "pi",
-  model: null,
-  effort: null,
-  message,
-})
-
 const decodeCreated = decodeStructured(Schema.Struct({ thread: Thread }))
 
 const decodeStarted = decodeStructured(Schema.Struct({ items: Schema.Array(StartedItem) }))
@@ -90,7 +81,7 @@ describe("Glass's Thread tools over MCP", () => {
       const f = yield* startGlass()
 
       const result = yield* f.call("create_thread", {
-        ...onThisDevice("Investigate"),
+        ...thisDevice("Investigate"),
         place: SandboxPlace.make({ providerId: "fake" }),
         harness: "claude-code",
         model: "default",
@@ -106,7 +97,7 @@ describe("Glass's Thread tools over MCP", () => {
       const f = yield* startGlass()
 
       const result = yield* f.call("create_thread", {
-        ...onThisDevice("Investigate"),
+        ...thisDevice("Investigate"),
         place: SandboxPlace.make({ providerId: "fake" }),
         harness: "claude-code",
         lead: { name: "Greeter" },
@@ -124,7 +115,7 @@ describe("Glass's Thread tools over MCP", () => {
       Effect.gen(function* () {
         const f = yield* startGlass(threadsWithGit)
 
-        const unlinked = yield* f.call("create_thread", onThisDevice("Investigate"))
+        const unlinked = yield* f.call("create_thread", thisDevice("Investigate"))
 
         yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
 
@@ -137,18 +128,18 @@ describe("Glass's Thread tools over MCP", () => {
         })
 
         const model = yield* f.call("create_thread", {
-          ...onThisDevice("Investigate"),
+          ...thisDevice("Investigate"),
           model: "imagined",
         })
 
         const effort = yield* f.call("create_thread", {
-          ...onThisDevice("Investigate"),
+          ...thisDevice("Investigate"),
           model: "scripted",
           effort: "high",
         })
 
         const effortOnDefaultModel = yield* f.call("create_thread", {
-          ...onThisDevice("Investigate"),
+          ...thisDevice("Investigate"),
           effort: "high",
         })
 
@@ -473,7 +464,7 @@ describe("Glass's Thread tools called by a Thread", () => {
     Effect.gen(function* () {
       const f = yield* threadsFixture
 
-      const parent = yield* f.start(glassCall("create_thread", onThisDevice("Say hi")))
+      const parent = yield* f.start(glassCall("create_thread", thisDevice("Say hi")))
 
       yield* f.transcript(parent.id, settled(2))
       const [child] = (yield* f.threads).filter(({ id }) => id !== parent.id)
@@ -490,7 +481,7 @@ describe("Glass's Thread tools called by a Thread", () => {
   it.live("gives a Thread it creates its own Permission mode, never one asking less", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
-      const claude = { ...onThisDevice("Investigate"), harness: "claude-code" }
+      const claude = { ...thisDevice("Investigate"), harness: "claude-code" }
 
       const parent = yield* f.start(glassCall("create_thread", claude), {
         harness: "claude-code",
@@ -508,7 +499,7 @@ describe("Glass's Thread tools called by a Thread", () => {
         }),
       )
       yield* f.transcript(parent.id, callsSettled(2))
-      yield* f.send(parent.id, glassCall("create_thread", onThisDevice("Investigate")))
+      yield* f.send(parent.id, glassCall("create_thread", thisDevice("Investigate")))
       const [local, inSandbox, pi] = callsIn(yield* f.transcript(parent.id, callsSettled(3)))
 
       assert.equal(createdIn(local).permissionMode, "default")
@@ -527,7 +518,7 @@ describe("Glass's Thread tools called by a Thread", () => {
       Effect.gen(function* () {
         const f = yield* threadsFixture
 
-        const parent = yield* f.start(glassCall("create_thread", onThisDevice("Investigate")), {
+        const parent = yield* f.start(glassCall("create_thread", thisDevice("Investigate")), {
           harness: "claude-code",
           model: null,
           effort: null,
@@ -559,7 +550,7 @@ describe("Glass's Thread tools called by a Thread", () => {
 
       const parent = yield* f.start(
         glassCall("create_thread", {
-          ...onThisDevice("Investigate"),
+          ...thisDevice("Investigate"),
           harness: "claude-code",
           place: SandboxPlace.make({ providerId: "fake" }),
         }),
@@ -664,10 +655,10 @@ describe("A Lead", () => {
   it.live("is named as the starter of the Threads it creates, as they are of their own", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
-      const nested = glassCall("create_thread", onThisDevice("Say hi"))
+      const nested = glassCall("create_thread", thisDevice("Say hi"))
 
       const lead = yield* f.startLead("The greeting.")
-      yield* f.send(lead.id, glassCall("create_thread", onThisDevice(nested)))
+      yield* f.send(lead.id, glassCall("create_thread", thisDevice(nested)))
 
       const [created] = callsIn(yield* f.transcript(lead.id, callsSettled(1)))
       const child = createdIn(created)
@@ -689,7 +680,7 @@ describe("A Lead", () => {
       const f = yield* threadsFixture
 
       const lead = yield* f.startLead("The greeting.")
-      yield* f.send(lead.id, glassCall("create_thread", onThisDevice("Say hi")))
+      yield* f.send(lead.id, glassCall("create_thread", thisDevice("Say hi")))
 
       const child = createdIn(callsIn(yield* f.transcript(lead.id, callsSettled(1)))[0])
 

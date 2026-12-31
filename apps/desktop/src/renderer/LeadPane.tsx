@@ -16,7 +16,11 @@ import {
   minimisedAtom,
   selectedRequestAtom,
 } from "./leadRequests"
-import { type LeadPullRequest, pullRequestsOfLeadAtom } from "./leadPullRequests"
+import {
+  type LeadPullRequest,
+  openPullRequestCountAtom,
+  pullRequestsOfLeadAtom,
+} from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { settle } from "./LeadSettling"
 import { type ThreadWithLead, leadRow } from "./Leads"
@@ -33,7 +37,7 @@ import {
 } from "./standing"
 import { isAboutNoThread } from "./needsYou"
 import { StatusIcon } from "./status"
-import { isOpen, PullRequestLink } from "./ThreadPullRequest"
+import { PullRequestLink } from "./ThreadPullRequest"
 import { bringBackThread, type LeadPage, leadPageAtom } from "./threadsArea"
 
 interface LeadWork {
@@ -143,9 +147,9 @@ function NeedsYou({ lead }: LeadWork) {
 
 function ThreadRow(props: { grouped: GroupedThread; nameOf: (ref: PullRequestRef) => string }) {
   const { thread, group, pullRequests } = props.grouped
-  const lookOf = useAtomValue(standingLooksAtom)
+  const ownLook = useAtomValue(standingLooksAtom, (lookOf) => lookOf(thread.id))
   const busy = useAtomValue(busyThreadsAtom, (ids) => ids.has(thread.id))
-  const look = busy ? workingLook : lookOf(thread.id)
+  const look = busy ? workingLook : ownLook
 
   return (
     <Link
@@ -317,7 +321,7 @@ export function LeadPane({ lead }: { lead: ThreadWithLead }) {
   const grouped = useAtomValue(groupedThreadsAtom(lead.id))
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
   const notes = useLeadNotes(lead.id)
-  const openPullRequests = useAtomValue(pullRequestsOfLeadAtom(lead.id)).filter(isOpen)
+  const openPullRequests = useAtomValue(openPullRequestCountAtom(lead.id))
   const { Content } = leadPages[page]
 
   return (
@@ -326,7 +330,7 @@ export function LeadPane({ lead }: { lead: ThreadWithLead }) {
         page={page}
         counts={{
           threads: asks.length + grouped.filter(({ group }) => group !== "Settled").length,
-          pullRequests: openPullRequests.length,
+          pullRequests: openPullRequests,
           notes: notes.length,
         }}
         onOpen={setPage}

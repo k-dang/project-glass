@@ -8,23 +8,13 @@ import {
   createdBy,
   decodeCall,
   glassCall,
-  repository,
   settled,
+  thisDevice,
   threadsFixture,
 } from "../../test/threadsFixture"
 import { until } from "../../test/until"
 
 type Fixture = Effect.Success<typeof threadsFixture>
-
-const asked = (message: string, place: ThreadPlace) => ({
-  repository: { owner: repository.owner, repo: repository.repo },
-  baseBranch: "main",
-  place,
-  harness: "pi",
-  model: null,
-  effort: null,
-  message,
-})
 
 const inSandbox = SandboxPlace.make({ providerId: "fake" })
 
@@ -60,7 +50,7 @@ const startFor = Effect.fnUntraced(function* (
   message: string,
   place: ThreadPlace = localPlace,
 ) {
-  const created = yield* call(f, leadId, "create_thread", asked(message, place))
+  const created = yield* call(f, leadId, "create_thread", { ...thisDevice(message), place })
   const thread = createdBy(created)
   yield* f.transcript(thread.id, settled(1))
 

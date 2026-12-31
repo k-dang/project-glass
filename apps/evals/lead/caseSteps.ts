@@ -70,14 +70,9 @@ export const tell = (threadId: string | undefined, message: string, steer = fals
   args: { threadId: threadId ?? "", message, steer },
 })
 
-export const asksUser = (threadId: string, decision: Decision): Step => ({
+export const asksUser = (decision: Decision, threadId?: string): Step => ({
   call: "ask_user",
-  args: { threadId, decision },
-})
-
-export const asksAboutNoThread = (decision: Decision): Step => ({
-  call: "ask_user",
-  args: { decision },
+  args: { decision, ...(threadId !== undefined && { threadId }) },
 })
 
 export const settles = (threadId: string): Step => ({ call: "settle_thread", args: { threadId } })

@@ -38,7 +38,6 @@ export interface Evidence {
   readonly snapshots: ReadonlyArray<{
     readonly leadTurns: number
     readonly threads: ReadonlyArray<StartedThread>
-    readonly notes: Readonly<Record<string, string>>
   }>
   readonly threads: ReadonlyArray<StartedThread>
   readonly question: Decision | null

@@ -343,7 +343,6 @@ const run = Effect.gen(function* () {
     snapshots.push({
       leadTurns: live.transcript.turns.length,
       threads: threadsNow(),
-      notes: notesNow(),
     })
   }
 
