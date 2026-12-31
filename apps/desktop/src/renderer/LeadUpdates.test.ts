@@ -19,6 +19,7 @@ import {
 import { DateTime } from "effect"
 import { expect, it } from "vite-plus/test"
 import { threadFields } from "../../test/thread"
+import { shownVisualization } from "../../test/visualization"
 import { Row, transcriptRows } from "./LeadUpdates"
 import { isLead } from "./Leads"
 
@@ -83,6 +84,13 @@ it.each<{
   { turn: "an Update with a reply", context: news, parts: [reply], row: "Background", reports: 1 },
   { turn: "an Update without one", context: news, parts: [], row: "Background", reports: 0 },
   {
+    turn: "an Update that only shows a Visualization",
+    context: news,
+    parts: [shownVisualization],
+    row: "Background",
+    reports: 1,
+  },
+  {
     turn: "an Update whose call failed",
     context: news,
     parts: [failedCall, reply],
@@ -145,7 +153,7 @@ it.each<{
   expect(record?._tag === "Update" ? record.reports : []).toHaveLength(reports)
 })
 
-it("keeps a Report out of the chat when later background work in its chain fails", () => {
+it("folds a Report apart from later background work in its chain that fails", () => {
   const turn: Turn = {
     id: "reported",
     message: "",
@@ -165,12 +173,8 @@ it("keeps a Report out of the chat when later background work in its chain fails
     ended: { at, ending: TurnFailed.make({ reason: "It broke." }) },
   }
 
-  const [shown] = transcriptRows(
-    [[turn, failed]],
-    isLead(lead) ? lead : null,
-    new Set(),
-    () => false,
-  )
+  const rows = transcriptRows([[turn, failed]], isLead(lead) ? lead : null, new Set(), () => false)
 
-  expect(shown).toEqual(Row.Chain({ chain: [{ ...turn, parts: [] }, failed] }))
+  expect(rows.map(({ _tag }) => _tag)).toEqual(["Background", "Chain"])
+  expect(rows[1]).toEqual(Row.Chain({ chain: [failed] }))
 })

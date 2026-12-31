@@ -33,6 +33,9 @@ export const isReply = (part: TurnPart) =>
 export const isWritten = (part: TurnPart) =>
   Predicate.isTagged(part, "Text") && part.text.trim() !== ""
 
+const saysSomething = (part: TurnPart) =>
+  Predicate.isTagged(part, "Text") ? isWritten(part) : isReply(part)
+
 export type LeadRecord = Data.TaggedEnum<{
   Update: { readonly update: Update; readonly reports: ReadonlyArray<Told> }
   DecisionAnswered: { readonly answered: typeof DecisionAnswered.Type }
@@ -57,7 +60,9 @@ export const recordOf = (chain: Arr.NonEmptyReadonlyArray<Told>): LeadRecord | n
     update: context,
     reports: chain.filter(
       (turn) =>
-        Predicate.isTagged(turn.ended?.ending, "Done") && turn.parts.some(isWritten) && acted(turn),
+        Predicate.isTagged(turn.ended?.ending, "Done") &&
+        turn.parts.some(saysSomething) &&
+        acted(turn),
     ),
   })
 }

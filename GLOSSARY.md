@@ -306,7 +306,7 @@ start what waited for it.
 _Avoid_: Captain, orchestrator, manager, parent Thread
 
 **Report**:
-What a Lead writes to the user in an Update. It waits in Needs you until the user marks it read
+What a Lead writes or shows to the user in an Update. It waits in Needs you until the user marks it read
 there, or opens the line the Update leaves in the Lead's chat, which shows no message for it. A reply that only
 acknowledges a merge isn't one. What a Lead writes after the user answers a Decision or approves a
 Plan is folded under a line in its chat too, but isn't a Report.

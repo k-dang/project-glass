@@ -255,35 +255,39 @@ function reportedWhenEnded(chain: Chain, at: number) {
   )
 }
 
-function leadRow(
+function leadRows(
   chain: Chain,
   lead: ThreadWithLead,
   running: ReadonlySet<string>,
   isShown: (part: TurnPart) => boolean,
-): Row {
+): Row[] {
   const record = recordOf(chain)
   const [{ id, sentAt }] = chain
   const { ended } = Arr.lastNonEmpty(chain)
 
-  const shown = (): Row => {
+  const shown = (): Row[] => {
+    const reported = chain.slice(
+      0,
+      chain.findLastIndex((_, at) => reportedWhenEnded(chain, at)) + 1,
+    )
+
+    const later = chain.slice(reported.length)
+
+    if (Arr.isArrayNonEmpty(reported) && Arr.isArrayNonEmpty(later) && reported.every(isDone))
+      return [...leadRows(reported, lead, running, isShown), Row.Chain({ chain: later })]
+
     const reply = replyTo(chain, running, isShown)
 
-    return reply
-      ? Row.Reply({ reply, lead })
-      : Row.Chain({
-          chain: Arr.map(chain, (turn, at) =>
-            reportedWhenEnded(chain, at) ? withoutReply(turn) : turn,
-          ),
-        })
+    return [reply ? Row.Reply({ reply, lead }) : Row.Chain({ chain })]
   }
 
   if (record === null) return shown()
 
-  if (ended === null) return Row.Chain({ chain: Arr.map(chain, withoutReply) })
+  if (ended === null) return [Row.Chain({ chain: Arr.map(chain, withoutReply) })]
 
   if (!chain.every(isDone) || tellsUnreported(record)) return shown()
 
-  return Row.Background({ records: [{ id, sentAt, ended, chain, record }], lead })
+  return [Row.Background({ records: [{ id, sentAt, ended, chain, record }], lead })]
 }
 
 export function transcriptRows(
@@ -296,8 +300,7 @@ export function transcriptRows(
 
   const rows: Row[] = []
 
-  for (const chain of chains) {
-    const row = leadRow(chain, lead, running, isShown)
+  for (const row of chains.flatMap((chain) => leadRows(chain, lead, running, isShown))) {
     const previous = rows.at(-1)
 
     if (Predicate.isTagged(row, "Background") && Predicate.isTagged(previous, "Background"))
