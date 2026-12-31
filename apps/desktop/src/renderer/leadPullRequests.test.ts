@@ -57,16 +57,11 @@ it("shows the status most in the way as each one above it clears", () => {
   expect(label({ mergeConflict: null, checks: "unavailable" }, false)).toBe("Checks unavailable")
 })
 
-const needs = (state: LeadPullRequest["state"]) =>
-  needsAttention(pullRequest("greeter", 9, state, closedLabel))
-
-it("needs attention only while open with failing checks or conflicts", () => {
-  expect(needs({ ...clear, checks: "failing" })).toBe(true)
-  expect(needs({ ...clear, mergeConflict: true })).toBe(true)
-  expect(needs({ ...clear, changesRequested: true })).toBe(false)
-  expect(
-    needs(PullRequestClosed.make({ closedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z") })),
-  ).toBe(false)
+it("needs attention only for failing checks or conflicts", () => {
+  expect(needsAttention(openStatus({ ...clear, checks: "failing" }, false))).toBe(true)
+  expect(needsAttention(openStatus({ ...clear, mergeConflict: true }, false))).toBe(true)
+  expect(needsAttention(openStatus({ ...clear, changesRequested: true }, false))).toBe(false)
+  expect(needsAttention(closedLabel)).toBe(false)
 })
 
 it("orders open PRs first, then the rest, whatever order they came in", () => {

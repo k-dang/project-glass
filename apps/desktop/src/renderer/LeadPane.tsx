@@ -124,8 +124,7 @@ function NeedsYou({ lead }: LeadWork) {
 }
 
 function RowPullRequest(props: { pullRequest: LeadPullRequest; name: string }) {
-  const { pullRequest, name } = props
-  const { ref, url, status } = pullRequest
+  const { ref, url, status } = props.pullRequest
 
   return (
     <PullRequestLink
@@ -134,7 +133,7 @@ function RowPullRequest(props: { pullRequest: LeadPullRequest; name: string }) {
       className="relative rounded-sm box-decoration-clone py-0.5 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="sr-only">PR </span>
-      {name} <span className={cn(needsAttention(pullRequest) && status.tone)}>{status.label}</span>
+      {props.name} <span className={cn(needsAttention(status) && status.tone)}>{status.label}</span>
     </PullRequestLink>
   )
 }
@@ -178,10 +177,6 @@ function ThreadRow(props: { grouped: GroupedThread; nameOf: (ref: PullRequestRef
   )
 }
 
-function Empty(props: { children: ReactNode }) {
-  return <p className="px-2 text-sm text-muted-foreground">{props.children}</p>
-}
-
 function ThreadsPage(props: LeadWork) {
   const { lead } = props
   const grouped = useAtomValue(groupedThreadsAtom(lead.id))
@@ -207,7 +202,9 @@ function ThreadsPage(props: LeadWork) {
         )
       })}
       {grouped.length === 0 && asks.length === 0 && (
-        <Empty>No Threads yet. Message {lead.name} with what you want done.</Empty>
+        <p className="px-2 text-sm text-muted-foreground">
+          No Threads yet. Message {lead.name} with what you want done.
+        </p>
       )}
       <SettleLeadButton lead={lead} />
     </>

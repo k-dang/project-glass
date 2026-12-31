@@ -137,17 +137,6 @@ const question = QuestionPart.make({
   answers: null,
 })
 
-const openPage = async (
-  user: ReturnType<typeof mount>["user"],
-  pane: HTMLElement,
-  name: "Threads" | "Notes",
-) => {
-  await user.click(await within(pane).findByRole("tab", { name: new RegExp(`^${name}`) }))
-  await within(pane).findByRole("tabpanel", { name: new RegExp(`^${name}`) })
-
-  return pane
-}
-
 const waitingOn = (...threads: ReadonlyArray<Thread>) =>
   Stream.make(
     threads.map((waiting) =>
@@ -980,27 +969,22 @@ it("lands on the Lead's Threads, bringing up a request in the card above the com
   expect(within(card).getByRole("link", { name: working.name })).toBeTruthy()
 })
 
-const pullRequestOf = (
-  threadId: string,
-  number: number,
-  title: string,
-  state: ThreadPullRequest["state"],
-) =>
+const pullRequestOf = (threadId: string, number: number, state: ThreadPullRequest["state"]) =>
   new ThreadPullRequest({
     threadId,
     ref: greeter(number),
     url: `https://github.com/glass-demo/greeter/pull/${number}`,
-    title,
+    title: "Change the list",
     state,
   })
 
 it("links each PR in a Thread's row with what GitHub says of it, open ones first, apart from the link to the Thread, asking nothing of you", async () => {
   const pullRequests = [
-    pullRequestOf(asking.id, 510, "Drop the old list", PullRequestMerged.make({ mergedAt: since })),
-    pullRequestOf(asking.id, 511, "Rename a Schedule", openWith("passing")),
-    pullRequestOf(asking.id, 514, "Sort the list", openWith("unavailable")),
-    pullRequestOf(asking.id, 513, "Widen the list", openWith("running")),
-    pullRequestOf(working.id, 512, "List every Schedule", openWith("passing")),
+    pullRequestOf(asking.id, 510, PullRequestMerged.make({ mergedAt: since })),
+    pullRequestOf(asking.id, 511, openWith("passing")),
+    pullRequestOf(asking.id, 514, openWith("unavailable")),
+    pullRequestOf(asking.id, 513, openWith("running")),
+    pullRequestOf(working.id, 512, openWith("passing")),
   ]
 
   mount(
@@ -1148,9 +1132,10 @@ const noteOf = (name: string, text: string, changedBy: string | null) =>
 
 const notesPage = async (user: ReturnType<typeof mount>["user"], count: number) => {
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  await within(pane).findByRole("tab", { name: `Notes ${count}` })
+  await user.click(await within(pane).findByRole("tab", { name: `Notes ${count}` }))
+  await within(pane).findByRole("tabpanel", { name: /^Notes/ })
 
-  return openPage(user, pane, "Notes")
+  return pane
 }
 
 const openNote = async (

@@ -6,7 +6,7 @@ import {
   type Thread,
   type ThreadPullRequestState,
 } from "@glass/contracts"
-import { Array as Arr, Match, Order, Predicate } from "effect"
+import { Array as Arr, Match, Order } from "effect"
 import { Atom } from "effect/reactivity"
 import { CircleDashed, GitPullRequestDraft } from "lucide-react"
 import { busyThreadsAtom, pullRequestOpenLook, workingLook } from "./standing"
@@ -21,13 +21,15 @@ import {
 import { isOpen } from "./ThreadPullRequest"
 import { threadsOfLeadAtom, pullRequestsOfThreadAtom } from "./threadsArea"
 
+const checksFailingLabel: StatusLabel = { ...checksLabels.failing, label: "Checks failing" }
+
 export const openStatus = (
   { checks, isDraft, mergeConflict, changesRequested }: Omit<PullRequestOpen, "_tag" | "head">,
   threadIsWorking: boolean,
 ): StatusLabel => {
   if (mergeConflict === true) return conflictsLabel
 
-  if (checks === "failing") return { ...checksLabels.failing, label: "Checks failing" }
+  if (checks === "failing") return checksFailingLabel
 
   if (changesRequested) return changesRequestedLabel
 
@@ -55,8 +57,8 @@ export interface LeadPullRequest {
   readonly status: StatusLabel
 }
 
-export const needsAttention = ({ state }: LeadPullRequest) =>
-  Predicate.isTagged(state, "Open") && (state.mergeConflict === true || state.checks === "failing")
+export const needsAttention = (status: StatusLabel) =>
+  status === conflictsLabel || status === checksFailingLabel
 
 export const inOrder: Order.Order<LeadPullRequest> = Order.combineAll([
   Order.mapInput(Order.Number, (pullRequest: LeadPullRequest) => (isOpen(pullRequest) ? 0 : 1)),
