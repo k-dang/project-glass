@@ -16,6 +16,7 @@ import {
 import { type FileTreePreparedInput, prepareFileTreeInput } from "@pierre/trees"
 import { Match, Predicate } from "effect"
 import type { DraftView } from "./draftSync"
+import { lineCountsOf } from "./LineCounts"
 import type { LineNotePlace } from "./lineNotePlace"
 
 export type LineNote =
@@ -150,6 +151,20 @@ export interface CollapseChoices {
 }
 
 export const noneCollapsedWhenSuggested: ReadonlySet<string> = new Set()
+
+const SMALL_CHANGE_FILES = 5
+
+const SMALL_CHANGE_LINES = 100
+
+export const isSmallChange = (files: ReadonlyArray<ChangedFile>) => {
+  const { additions, deletions } = lineCountsOf(files)
+
+  return (
+    files.length <= SMALL_CHANGE_FILES &&
+    additions + deletions <= SMALL_CHANGE_LINES &&
+    !files.some(({ patch }) => Predicate.isTagged(patch, "PatchTooLarge"))
+  )
+}
 
 const isCollapsed = (entry: ParsedFile, choices: CollapseChoices) => {
   const { path } = entry.file

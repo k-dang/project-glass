@@ -36,7 +36,7 @@ Each feature file has an H1 title, one paragraph of user-visible behavior, then 
 - [PR workspace](./pr-workspace.md): pasting a PR URL to open its metadata and description pinned to a Revision, Reload, and the open errors.
 - [Activity log](./activity-log.md): the read-only Activity area listing what the user did in Glass by day, newest first, with Load more.
 - [Inbox](./inbox.md): requests from agents outside Glass, stepping through them, and answering one.
-- [Leads](./leads.md): a Lead's chat, the requests it needs answered, its Issues and Notes, and starting a new Lead.
+- [Leads](./leads.md): a Lead's chat, the requests it needs answered, its Threads and Notes, and starting a new Lead.
 - [App navigation](./app-navigation.md): the icon rail, app routes, keeping a PR workspace while switching areas, and Dashboard's Continue card restoring the Saved place.
 - [Changed files](./changed-files.md): the changed-files tree and each file's diff or placeholder.
 - [Merge](./merge.md): merging a PR from its header, auto-merge, and the merge queue, against the fake GitHub.

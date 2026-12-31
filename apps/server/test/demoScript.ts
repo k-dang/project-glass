@@ -1,5 +1,5 @@
 import type { Image } from "@glass/contracts"
-import { Predicate, type Schema } from "effect"
+import { Option, Predicate, Schema } from "effect"
 import { GLASS_MCP_PREFIX } from "../src/agentHost/toolCalls"
 import {
   type FakeModelDelta,
@@ -40,6 +40,48 @@ export const glassTool = (name: string, args: Schema.JsonObject): Tool => ({
   name: `${GLASS_MCP_PREFIX}${name}`,
   arguments: args,
 })
+
+export const idOf = (name: string) => `{{${name}}}`
+
+export const threadLink = (words: string, name: string) =>
+  `[${words}](glass://thread/${idOf(name)})`
+
+const decodeMade = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      thread: Schema.Struct({ id: Schema.String, name: Schema.String }),
+    }),
+  ),
+)
+
+export const decodeToolArguments = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.JsonObject),
+)
+
+export const withThreadIds = (
+  deltas: ReadonlyArray<FakeModelDelta>,
+  { messages }: FakeModelRequest,
+): ReadonlyArray<FakeModelDelta> => {
+  const ids = new Map(
+    messages
+      .filter(({ role }) => role === "tool")
+      .flatMap((result) => Option.toArray(decodeMade(textOf(result))))
+      .map(({ thread }) => [thread.name, thread.id] as const),
+  )
+
+  const fill = (text: string) =>
+    text.replace(/\{\{(.+?)\}\}/g, (_, name: string) => ids.get(name) ?? name)
+
+  const fillArguments = (args: Schema.JsonObject) => decodeToolArguments(fill(JSON.stringify(args)))
+
+  return deltas.map((delta) => {
+    if ("text" in delta) return { text: fill(delta.text) }
+
+    return "toolCall" in delta
+      ? { toolCall: { ...delta.toolCall, arguments: fillArguments(delta.toolCall.arguments) } }
+      : delta
+  })
+}
 
 export const lines = (...parts: ReadonlyArray<string>) => parts.join("\n")
 

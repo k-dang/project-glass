@@ -3,7 +3,6 @@ import {
   listChanges,
   ListedStanding,
   ThreadPullRequest,
-  Issue,
   ToDo,
   threadChanges,
 } from "@glass/contracts"
@@ -14,11 +13,9 @@ import { CliAccess } from "./access"
 import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
 import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
-import { Reports } from "./Reports"
 import { HarnessUpgrades } from "./HarnessUpgrades"
 import { Highlights } from "./Highlights"
 import { Threads } from "./Threads"
-import { Issues } from "./Issues"
 import { GitHubClient } from "./github/GitHubClient"
 import { mergePullRequest } from "./mergePullRequest"
 import { GlobalChat } from "./GlobalChat"
@@ -46,15 +43,12 @@ import { ThreadStandings } from "./ThreadStandings"
 import { ScheduleList } from "./ScheduleList"
 import { subscribeThreadToPullRequest } from "./subscribeThreadToPullRequest"
 import { Subscriptions } from "./Subscriptions"
-import { issueKey } from "./stalledIssues"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
 import { Tours } from "./Tours"
 import { tracingDetails } from "./wideEvents"
 
 const standingChanges = listChanges(ListedStanding, ({ threadId }) => threadId)
-
-const issueChanges = listChanges(Issue, issueKey)
 
 const associationChanges = listChanges(ThreadPullRequest, threadPullRequestKey)
 
@@ -120,7 +114,6 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const savedPlaces = yield* SavedPlaces
     const threads = yield* Threads
     const harnessUpgrades = yield* HarnessUpgrades
-    const issues = yield* Issues
     const leadNotes = yield* LeadNotes
     const globalChat = yield* GlobalChat
     const sandboxes = yield* Sandboxes
@@ -129,7 +122,6 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const inbox = yield* Inbox
     const needsYou = yield* NeedsYou
     const threadPullRequests = yield* ThreadPullRequests
-    const reports = yield* Reports
     const highlights = yield* Highlights
     const standings = yield* ThreadStandings
     const subscriptions = yield* Subscriptions
@@ -279,13 +271,10 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       CreateLead: (input) => threads.createLead(input),
       OpenSideChat: ({ threadId }) => threads.openSideChat(threadId),
       CloseSideChat: ({ threadId }) => threads.closeSideChat(threadId),
-      WatchIssues: tracingValues(() => issues.watch().pipe(issueChanges)),
       WatchThreadPullRequests: tracingValues(() =>
         threadPullRequests.watch().pipe(associationChanges),
       ),
-      WatchThreadReport: tracingValues(({ threadId }) => reports.watchThread(threadId)),
       WatchHighlights: tracingValues(({ threadId }) => highlights.watch(threadId)),
-      ReadReportPicture: ({ id }) => reports.picture(id),
       WatchThreadStandings: tracingValues(() => standings.watch().pipe(standingChanges)),
       WatchSubscriptions: tracingValues(({ subscriber }) => subscriptions.watch(subscriber)),
       SubscribeToPullRequest: ({ threadId, pullRequest }) =>
@@ -321,7 +310,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       AnswerRequest: ({ threadId, requestId, answer }) =>
         threads.answer(threadId, requestId, answer),
       SendMessage: (input) => threads.reply(input),
-      AnswerIssue: (input) => threads.answerIssue(input),
+      AnswerLeadQuestion: (input) => threads.answerLeadQuestion(input),
       Steer: ({ threadId, message, images }) => threads.steer(threadId, { message, images }),
       CancelQueuedMessage: ({ threadId, queuedMessageId }) =>
         threads.cancelQueued(threadId, queuedMessageId),

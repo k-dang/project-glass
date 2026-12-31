@@ -12,7 +12,7 @@ agent logins are the crown jewels.
 
 Agents also run without the user writing to them. Threads subscribe to PRs and set times
 (`Subscriptions.ts`), and `Updates.ts` starts a Turn when an Event comes in from GitHub, the clock or
-another Thread. A Lead is a Thread that files Issues, keeps Notes and starts other Threads.
+another Thread. A Lead is a Thread that keeps Notes and starts other Threads.
 
 ## Auth shape
 
@@ -27,7 +27,7 @@ another Thread. A Lead is a Thread that files Issues, keeps Notes and starts oth
   from its Threads, and the backend decides the calling Thread per connection, not from the host's word.
 - Lead tools: `LeadsOnly` (`mcp/toolAudience.ts`) only hides a tool in the agent host. The check that
   counts is in the backend's handler: `callingLead` for a Lead, `callingUnderLead` for a Lead or a
-  Thread it started.
+  Thread it started. `settle_thread` serves the Global chat for any Thread, and a Lead only for one it started.
 - `OutsideAgents`: agents Glass didn't launch get a user-approved bearer with a 30-day TTL, stored digested.
 - Electron windows use `contextIsolation`, `sandbox`, no `nodeIntegration`, plus `setWindowOpenHandler`
   and `will-navigate` guards (`main/index.ts`, `main/browserPanes.ts`).
@@ -58,7 +58,7 @@ resolve to this device or a private network, but Chromium resolves the name agai
 - Building a shell command line from PR, branch, path or agent input (`processes.ts` runs `.cmd`
   files through `shell: true` on Windows with its own escaping); path traversal out of a Thread's
   folder in `threadFilesHttp`.
-- Text from GitHub, a Report or another Thread put in a prompt (`prompt.ts`) without `withoutBlockTags`
+- Text from GitHub or another Thread put in a prompt (`prompt.ts`) without `withoutBlockTags`
   or `attribute`, so it could close its block and pose as Glass or the user. A `UserComment` Event
   is told as the user's own request, so it must only ever carry a comment the user's account wrote.
 - A Lead or Notes tool whose handler skips `callingLead` or `callingUnderLead`, or a Thread adding a

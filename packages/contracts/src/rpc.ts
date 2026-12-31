@@ -44,7 +44,7 @@ import {
   RequestNotWaiting,
   RequestWaiting,
   SandboxProviderInfo,
-  AnswerIssueInput,
+  AnswerLeadQuestionInput,
   SendThreadMessage,
   SentMessage,
   StartFreshRefused,
@@ -72,7 +72,6 @@ import { CheckInAnswer, CheckInChanges, CheckInError, CheckInNotWaiting } from "
 import { FollowedRepository, InvalidRepositoryInput, ThreadRepository } from "./followedRepository"
 import { MergeAction, MergePullRequestError } from "./merge"
 import { InputAttachment, InboxItems, AgentInputAnswer, AgentInputNotWaiting } from "./inbox"
-import { Issue } from "./issue"
 import { ListChange } from "./listChange"
 import { NeedsYouItems, TurnSeen } from "./needsYou"
 import {
@@ -98,7 +97,6 @@ import { ReviewDecision, SubmitReviewError } from "./review"
 import { Revision, RevisionSide, StaleRevision } from "./revision"
 import { ResumableDestination, SavedPlaceError } from "./savedPlace"
 import { InvalidWorktreesFolder, SettingsError } from "./settings"
-import { ThreadReport } from "./report"
 import { Highlights } from "./highlight"
 import { StorageError, StorageItem } from "./storage"
 import { ListedSchedule, Subscription } from "./subscription"
@@ -415,26 +413,15 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("ConfirmThreadCleanup", { payload: { threadId: Schema.String }, error: ThreadError }),
   Rpc.make("WatchFailedRemovals", { success: Schema.Array(FailedRemoval), stream: true }),
   Rpc.make("WatchThreadStandings", { success: ListChange(ListedStanding), stream: true }),
-  Rpc.make("WatchIssues", { success: ListChange(Issue), stream: true }),
   Rpc.make("BringBackThread", {
     payload: { threadId: Schema.String },
     error: Schema.Union([ThreadNotFound, ThreadError]),
-  }),
-  Rpc.make("WatchThreadReport", {
-    payload: { threadId: Schema.String },
-    success: Schema.NullOr(ThreadReport),
-    stream: true,
   }),
   Rpc.make("WatchHighlights", {
     payload: { threadId: Schema.String },
     success: Highlights,
     error: Schema.Union([ThreadNotFound, ThreadError]),
     stream: true,
-  }),
-  Rpc.make("ReadReportPicture", {
-    payload: { id: Schema.String },
-    success: Image,
-    error: ThreadError,
   }),
   Rpc.make("SettleThread", {
     payload: { threadId: Schema.String },
@@ -650,8 +637,8 @@ export class GlassRpcs extends RpcGroup.make(
     payload: SendThreadMessage,
     error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),
   }),
-  Rpc.make("AnswerIssue", {
-    payload: AnswerIssueInput,
+  Rpc.make("AnswerLeadQuestion", {
+    payload: AnswerLeadQuestionInput,
     error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),
   }),
   Rpc.make("Steer", {

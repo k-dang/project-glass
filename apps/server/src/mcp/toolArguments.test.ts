@@ -31,3 +31,14 @@ it("makes every tool refuse unknown arguments", () => {
 it("offers null for no tool's optional argument", () => {
   assert.deepStrictEqual(tools.flatMap(optionalOfferingNull), [])
 })
+
+const MAX_DESCRIPTION_CHARS = 600
+
+it("keeps tool descriptions short, leaving details to arguments and refusals", () => {
+  assert.deepStrictEqual(
+    tools.flatMap(({ name, description = "" }) =>
+      description.length > MAX_DESCRIPTION_CHARS ? [`${name}: ${description.length}`] : [],
+    ),
+    [],
+  )
+})

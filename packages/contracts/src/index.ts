@@ -46,7 +46,7 @@ export * from "./inbox"
 
 export * from "./needsYou"
 
-export * from "./issue"
+export * from "./leadQuestion"
 
 export * from "./leadNote"
 
@@ -65,8 +65,6 @@ export * from "./update"
 export * from "./pullRequestUrl"
 
 export * from "./queue"
-
-export * from "./report"
 
 export * from "./highlight"
 

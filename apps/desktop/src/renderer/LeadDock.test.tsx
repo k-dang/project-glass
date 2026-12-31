@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { Issue, Thread, ThreadError } from "@glass/contracts"
+import { Thread, ThreadError } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Deferred, Effect, SubscriptionRef } from "effect"
 import { expect, it } from "vite-plus/test"
-import { seedIssues, seedThreads } from "../../test/testBackend"
-import { asksUser, needsYouIssue, threadFields } from "../../test/thread"
+import { seedThreads } from "../../test/testBackend"
+import { asksUser, askedAbout, needsYouLeadQuestion, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import { minimisedKey } from "./leadRequests"
 
@@ -15,15 +15,10 @@ const lead = new Thread({
   lead: { mark: "compass", color: "violet" },
 })
 
-const decision = (number: number, title: string, choices?: ReadonlyArray<string>) =>
-  new Issue({
-    leadId: lead.id,
-    number,
-    title,
-    description: `${title}, as the user asked.`,
-    standing: asksUser(lead, "Pick a greeting", choices),
-    pullRequests: [],
-    changedAt: DateTime.makeUnsafe(`2026-10-26T12:0${number}:00Z`),
+const decision = (number: number, name: string, choices?: ReadonlyArray<string>) =>
+  askedAbout(new Thread({ ...threadFields, id: `started-${number}`, name, startedBy: lead.id }), {
+    ...asksUser("Pick a greeting", choices),
+    askedAt: DateTime.makeUnsafe(`2026-10-26T12:0${number}:00Z`),
   })
 
 it("stays minimised for its Lead after you leave, and opens on the request you left", async ({
@@ -33,23 +28,21 @@ it("stays minimised for its Lead after you leave, and opens on the request you l
 
   const { user } = mount(
     {
-      seed: Effect.all([
-        seedThreads([lead]),
-        seedIssues([
-          decision(1, "Greet in French"),
-          decision(2, "Greet in Dutch"),
-          decision(3, "Greet in Welsh"),
-        ]),
+      seed: seedThreads([
+        lead,
+        decision(1, "Greet in French"),
+        decision(2, "Greet in Dutch"),
+        decision(3, "Greet in Welsh"),
       ]),
     },
     `/threads/${lead.id}`,
   )
 
   const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
-  await dock.findByRole("button", { name: /Greet in French/ })
+  await dock.findByRole("link", { name: /Greet in French/ })
   await user.click(dock.getByRole("button", { name: "Next request" }))
   await user.click(dock.getByRole("button", { name: "Needs you" }))
-  expect(dock.queryByRole("button", { name: /Greet in Dutch/ })).toBeNull()
+  expect(dock.queryByRole("link", { name: /Greet in Dutch/ })).toBeNull()
   expect(localStorage.getItem(minimisedKey(lead.id))).toBe("true")
 
   await user.click(screen.getByRole("link", { name: "Dashboard" }))
@@ -58,31 +51,29 @@ it("stays minimised for its Lead after you leave, and opens on the request you l
 
   const again = within(await screen.findByRole("region", { name: "Lead requests" }))
   expect(again.getByText("2/3")).toBeTruthy()
-  expect(again.queryByRole("button", { name: /Greet in Dutch/ })).toBeNull()
+  expect(again.queryByRole("link", { name: /Greet in Dutch/ })).toBeNull()
 
   await user.click(again.getByRole("button", { name: "Needs you" }))
-  expect(await again.findByRole("button", { name: /Greet in Dutch/ })).toBeTruthy()
+  expect(await again.findByRole("link", { name: /Greet in Dutch/ })).toBeTruthy()
 })
 
-it("answers Issues in the user's own words, with or without choices, keeping a draft while stepping, after a failed send, and when you leave the Lead", async () => {
+it("answers a Decision in the user's own words, with or without choices, keeping a draft while stepping, after a failed send, and when you leave the Lead", async () => {
   const messages: string[] = []
   const arrived = Effect.runSync(Deferred.make<void>())
   let offline = true
 
   const { user } = mount(
     {
-      seed: Effect.all([
-        seedThreads([lead]),
-        seedIssues([
-          decision(1, "Greet in French", ["Bonjour", "Salut"]),
-          decision(2, "Greet in Dutch"),
-        ]),
+      seed: seedThreads([
+        lead,
+        decision(1, "Greet in French", ["Bonjour", "Salut"]),
+        decision(2, "Greet in Dutch"),
       ]),
       handlers: {
-        AnswerIssue: ({ leadId, message }) =>
+        AnswerLeadQuestion: ({ threadId, message }) =>
           Effect.suspend(() => {
             if (offline) return Effect.fail(new ThreadError({ message: "The disk is full." }))
-            messages.push(`${leadId} ${message}`)
+            messages.push(`${threadId} ${message}`)
 
             return Deferred.await(arrived)
           }),
@@ -122,15 +113,15 @@ it("answers Issues in the user's own words, with or without choices, keeping a d
   await user.click(again.getByRole("button", { name: "Answer" }))
   await waitFor(() =>
     expect(messages).toEqual([
-      "lead-1 For Issue 2:\n- Pick a greeting Hoi\n  hey",
-      "lead-1 For Issue 1:\n- Pick a greeting Coucou",
+      'started-2 For "Greet in Dutch":\n- Pick a greeting Hoi\n  hey',
+      'started-1 For "Greet in French":\n- Pick a greeting Coucou',
     ]),
   )
 })
 
-it("keeps a half-typed answer when the Lead rewords its Issue", async () => {
+it("keeps a half-typed answer when the Lead renames the Thread", async () => {
   const asking = (title: string) =>
-    needsYouIssue(lead, decision(1, title), asksUser(lead, "Pick a greeting"))
+    needsYouLeadQuestion(lead, decision(1, title), asksUser("Pick a greeting"))
 
   const needsYou = Effect.runSync(SubscriptionRef.make([asking("Greet in French")]))
 
@@ -146,7 +137,7 @@ it("keeps a half-typed answer when the Lead rewords its Issue", async () => {
   await user.type(await dock.findByRole("textbox", { name: "Your answer" }), "Coucou")
 
   Effect.runSync(SubscriptionRef.set(needsYou, [asking("Say hello in French")]))
-  await dock.findByRole("button", { name: /Say hello in French/ })
+  await dock.findByRole("link", { name: /Say hello in French/ })
   expect(dock.getByRole("textbox", { name: "Your answer" })).toHaveProperty("value", "Coucou")
 })
 
@@ -155,12 +146,9 @@ it("sends what the user typed along with the option they pick", async () => {
 
   const { user } = mount(
     {
-      seed: Effect.all([
-        seedThreads([lead]),
-        seedIssues([decision(1, "Greet in French", ["Bonjour", "Salut"])]),
-      ]),
+      seed: seedThreads([lead, decision(1, "Greet in French", ["Bonjour", "Salut"])]),
       handlers: {
-        AnswerIssue: ({ message }) => Effect.sync(() => void messages.push(message)),
+        AnswerLeadQuestion: ({ message }) => Effect.sync(() => void messages.push(message)),
       },
     },
     `/threads/${lead.id}`,
@@ -171,6 +159,31 @@ it("sends what the user typed along with the option they pick", async () => {
   await user.click(dock.getByRole("radio", { name: "Bonjour" }))
   await user.click(dock.getByRole("button", { name: "Answer" }))
   await waitFor(() =>
-    expect(messages).toEqual(["For Issue 1:\n- Pick a greeting Bonjour\n  Only before noon"]),
+    expect(messages).toEqual([
+      'For "Greet in French":\n- Pick a greeting Bonjour\n  Only before noon',
+    ]),
   )
+})
+
+it("shows what the Lead asks about no Thread as its own, and sends the answer without a Thread's name", async () => {
+  const messages: string[] = []
+
+  const { user } = mount(
+    {
+      seed: seedThreads([askedAbout(lead, asksUser("Which license?", ["MIT", "Apache 2.0"]))]),
+      handlers: {
+        AnswerLeadQuestion: ({ threadId, message }) =>
+          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  await user.click(await dock.findByRole("radio", { name: "MIT" }))
+  expect(dock.queryByRole("link")).toBeNull()
+  expect(await screen.findByRole("button", { name: "Which license? Question" })).toBeTruthy()
+
+  await user.click(dock.getByRole("button", { name: "Answer" }))
+  await waitFor(() => expect(messages).toEqual([`${lead.id} - Which license? MIT`]))
 })

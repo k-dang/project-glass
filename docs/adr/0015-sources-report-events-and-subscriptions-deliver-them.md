@@ -12,9 +12,10 @@ Thread had woken. With one log, delivery doesn't care where Events come from.
   Events are told again when the agent never got them, and when a Lead lost the Turn that told it, even if it had
   started on them.
 - **Glass doesn't judge whether an Event still holds.** The agent reads what happened and decides.
-- **Updates about a PR give up after a few in a row** until the user writes, so a fix that keeps failing can't run
-  forever. Updates about a Thread never do: its finish is news only after someone sent it a message or it did new
-  work, so holding one back hides work the subscriber or the user asked for.
+- **A Subscription to a PR ends after a few Updates in a row** without a word from the user, so a fix that keeps
+  failing can't run forever. The last Update says so, and someone has to turn it on again. One about a Thread never
+  gives up: after its first finish, a finish is news only once someone sent it a message, so ending it hides work
+  the subscriber or the user asked for.
 - **Glass doesn't follow every PR a Thread opens**, since each Update costs a Turn. The user or the agent asks.
 - **Only people with write access, and bots, count as review feedback**, since anyone can comment on a public
   PR and an Update puts their words before an agent.
@@ -29,6 +30,8 @@ Thread had woken. With one log, delivery doesn't care where Events come from.
 
 ## Rejected
 
+- **Holding a PR's Events until the user writes again**: the Subscription still looked on while the Thread heard
+  nothing, and old news came with an unrelated message.
 - **Subscriptions for the Global chat**: the user reads it in passing, so its Updates mostly repeated what
   Threads and the Queue show, and marked failed Threads seen. Its Turn ends when Glass quits, so an
   Update it was on had to be delivered again. A Lead is the place for work that carries on without the user.

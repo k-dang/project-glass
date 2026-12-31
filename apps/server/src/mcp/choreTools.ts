@@ -1,13 +1,14 @@
 import { MessageText, PullRequestRef, QueueAddition, ToDo, ToDoTitle } from "@glass/contracts"
-import { Context, Effect, Schema } from "effect"
+import { Context, Effect, Predicate, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { Queue } from "../Queue"
 import { Threads } from "../Threads"
 import { ThreadStandings } from "../ThreadStandings"
 import { ToDos } from "../ToDos"
-import { acting, explained, GlassToolFailure } from "./glassTools"
+import { acting, callingLead, explained, GlassToolFailure } from "./glassTools"
 import { asGlobalChat } from "./globalChatCaller"
-import { forTheGlobalChat } from "./toolAudience"
+import { McpCaller } from "./McpCredentials"
+import { forLeadsAndTheGlobalChat, forTheGlobalChat } from "./toolAudience"
 
 const actingForTheGlobalChat = acting.pipe(Context.merge(forTheGlobalChat))
 
@@ -67,11 +68,11 @@ const RenameThread = Tool.make("rename_thread", {
 
 const SettleThread = Tool.make("settle_thread", {
   description:
-    "Settles a Thread, moving it out of the Threads still going. This stops its running Turn and background tasks and ends its Subscriptions, so if it is working, ask the user first. Its branch and transcript stay. Settling a Lead also settles every Thread it started and ends its Schedules, so ask first if any of them is working or it has a Schedule. Its Issues and Notes stay.",
+    "Settles a Thread, moving it out of the Threads still going. This stops its running Turn and background tasks and ends its Subscriptions, so if it is working, first make sure the user wants that. Its branch and transcript stay, and a new message brings it back. A Lead settles only Threads it started. Settling a Lead also settles every Thread it started and ends its Schedules, so ask first if any of them is working or it has a Schedule. Its Notes stay.",
   parameters: Schema.Struct({ threadId }),
   success: Schema.Struct({ settled: Schema.Boolean }),
   failure: GlassToolFailure,
-}).annotateMerge(actingForTheGlobalChat)
+}).annotateMerge(acting.pipe(Context.merge(forLeadsAndTheGlobalChat)))
 
 const BringBackThread = Tool.make("bring_back_thread", {
   description:
@@ -80,6 +81,11 @@ const BringBackThread = Tool.make("bring_back_thread", {
   success: Schema.Struct({ settled: Schema.Boolean }),
   failure: GlassToolFailure,
 }).annotateMerge(actingForTheGlobalChat)
+
+const onlyLeadsSettle = new GlassToolFailure({
+  message:
+    "You didn't start that Thread as a Lead, so you can't settle it. Only the user, or the Lead that started it, can.",
+})
 
 export const ChoreTools = Toolkit.make(
   AddToDo,
@@ -126,7 +132,15 @@ export const ChoreToolHandlers = ChoreTools.toLayer(
       rename_thread: ({ threadId: id, name }) =>
         asGlobalChat(threads.rename(id, name)).pipe(Effect.as({ name })),
       settle_thread: ({ threadId: id }) =>
-        asGlobalChat(standings.settle(id)).pipe(Effect.as({ settled: true })),
+        Effect.gen(function* () {
+          const settling = Predicate.isTagged(yield* McpCaller.current, "GlobalChat")
+            ? standings.settle(id)
+            : threads.settleFrom(yield* callingLead(threads, onlyLeadsSettle), id)
+
+          yield* settling.pipe(Effect.mapError(explained))
+
+          return { settled: true }
+        }),
       bring_back_thread: ({ threadId: id }) =>
         asGlobalChat(threads.bringBack(id)).pipe(Effect.as({ settled: false })),
     })

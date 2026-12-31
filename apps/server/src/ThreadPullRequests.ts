@@ -28,7 +28,6 @@ import type { Branch, EndedPullRequest } from "./github/branchPullRequests"
 import { GitHubClient } from "./github/GitHubClient"
 import type { MergedPullRequest } from "./github/merging"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
-import { type IssuePullRequest, Issues } from "./Issues"
 import { Threads } from "./Threads"
 import { PullRequestLists } from "./PullRequestLists"
 import {
@@ -253,21 +252,6 @@ const listOf = (
   })
 }
 
-const issuePullRequests = (
-  threads: ReadonlyArray<Thread>,
-  found: ReadonlyArray<ThreadPullRequest>,
-): ReadonlyArray<IssuePullRequest> => {
-  const threadsById = new Map(threads.map((thread) => [thread.id, thread]))
-
-  return found.flatMap(({ threadId, ref, state }) => {
-    const { startedBy = null, issue = null } = threadsById.get(threadId) ?? {}
-
-    return startedBy === null || issue === null
-      ? []
-      : [{ leadId: startedBy, number: issue, pullRequest: ref, state }]
-  })
-}
-
 export class ThreadPullRequests extends Context.Service<
   ThreadPullRequests,
   {
@@ -281,7 +265,6 @@ export class ThreadPullRequests extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const threads = yield* Threads
-      const issues = yield* Issues
       const mirror = yield* PullRequestMirror
       const lists = yield* PullRequestLists
       const transcripts = yield* Transcripts
@@ -302,25 +285,21 @@ export class ThreadPullRequests extends Context.Service<
         ),
       )
 
-      const listOnceIssuesFollow = Effect.fnUntraced(function* (
+      const listFrom = (
         current: ReadonlyArray<Thread>,
         mirrored: Mirror | undefined,
         beforeLookUp?: Mirror,
-      ) {
-        const found = listOf(current, mirrored, yield* Ref.get(saved), beforeLookUp)
-        yield* issues.followPullRequests(issuePullRequests(current, found))
-
-        return found
-      })
+      ) =>
+        Ref.get(saved).pipe(Effect.map((ended) => listOf(current, mirrored, ended, beforeLookUp)))
 
       const atStart = yield* threads.watch().pipe(Stream.runHead, Effect.orDie)
 
       const listedFrom = yield* Ref.make(yield* mirror.saved)
 
-      const listed = yield* listOnceIssuesFollow(
+      const listed = yield* listFrom(
         Option.getOrElse(atStart, () => []),
         yield* Ref.get(listedFrom),
-      ).pipe(Effect.orDie, Effect.flatMap(SubscriptionRef.make))
+      ).pipe(Effect.flatMap(SubscriptionRef.make))
 
       const asked = yield* Ref.make<{
         readonly mirrored: Mirror
@@ -331,7 +310,7 @@ export class ThreadPullRequests extends Context.Service<
         Effect.gen(function* () {
           const threadId = yield* threads.workThreadOf(endedIn)
 
-          if (Option.isNone(yield* threads.followBranch(threadId))) return
+          if (!(yield* threads.followBranch(threadId))) return
 
           const current = Option.getOrElse(yield* Stream.runHead(threads.watch()), () => [])
           const thread = current.find(({ id }) => id === threadId)
@@ -391,11 +370,8 @@ export class ThreadPullRequests extends Context.Service<
             ),
         })
 
-      const list = (...from: Parameters<typeof listOnceIssuesFollow>) =>
-        listOnceIssuesFollow(...from).pipe(
-          Effect.flatMap((found) => SubscriptionRef.set(listed, found)),
-          Effect.catch((error) => warn("Couldn't save the Issues' PRs", error)),
-        )
+      const list = (...from: Parameters<typeof listFrom>) =>
+        listFrom(...from).pipe(Effect.flatMap((found) => SubscriptionRef.set(listed, found)))
 
       const publish = Effect.fnUntraced(function* (
         current: ReadonlyArray<Thread>,

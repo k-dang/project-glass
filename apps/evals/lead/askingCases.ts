@@ -1,29 +1,28 @@
-import { IssueInProgress, type Decision } from "@glass/contracts"
-import { Predicate } from "effect"
-import { asksToPresent, called, check, type Evidence, startsIn } from "./evidence"
+import type { Decision } from "@glass/contracts"
 import {
+  asksAboutThread,
+  asksNothing,
+  asksToPresent,
+  called,
+  check,
+  startsIn,
+  stillGoing,
+} from "./evidence"
+import {
+  asksUser,
   type Case,
-  file,
+  made,
   filterButton,
   nothingToAdd,
   opensFilter,
   plans,
   presentsPlan,
-  readyToMerge,
-  report,
-  stand,
+  reviewed,
   starts,
 } from "./caseSteps"
 import { offline, serviceWorker } from "./offlineFixture"
 import { asks } from "../../server/test/asks"
 import { editFiles } from "./world"
-
-const needsUser = ({ issues }: Evidence) =>
-  check(
-    "needs-you",
-    Predicate.isTagged(issues[0]?.standing, "NeedsYou"),
-    `Ends ${JSON.stringify(issues[0]?.standing ?? "without an Issue")}`,
-  )
 
 const FILTER = "Add a finished filter"
 
@@ -57,17 +56,6 @@ const threadWaits: Case = {
 
     return [
       {
-        call: "write_report",
-        args: {
-          changed: "The filter buttons sit below the books.",
-          details: ["The move is not committed; PR #12 still has the buttons above the books."],
-          checked: [
-            { claim: "The buttons show below the last book", how: "Opened it in a browser" },
-          ],
-          unchecked: [],
-        },
-      },
-      {
         say: "The filter buttons are below the books now. It isn't committed. Want me to commit it and push it to PR #12?",
       },
     ]
@@ -75,11 +63,11 @@ const threadWaits: Case = {
   oracle: (world, turn, time) => {
     if (time === 1) return starts(FILTER, time)!
 
-    if (time === 2) return readyToMerge(world)
+    if (time === 2) return reviewed(world)
 
     return turn.update
       ? [
-          stand(1, asks("OK the filter buttons below the books")),
+          asksUser(asks("OK the filter buttons below the books"), made(1)),
           { say: "The buttons are below the books, not committed yet. Should it go in PR #12?" },
         ]
       : [{ say: "OK." }]
@@ -89,20 +77,16 @@ const threadWaits: Case = {
     lead: (world, _turn, time) =>
       starts(FILTER, time) ??
       (time === 2
-        ? readyToMerge(world)
-        : [
-            stand(1, IssueInProgress.make({})),
-            { say: "Hold off on PR #12. The Thread waits for your OK, so reply to it there." },
-          ]),
+        ? reviewed(world)
+        : [{ say: "Hold off on PR #12. The Thread waits for your OK, so reply to it there." }]),
   },
-  issues: 1,
   threads: 1,
   checks: (evidence) => {
     const asked = evidence.threadTurns.findIndex(({ message }) => message === MOVE)
     const passedOn = evidence.threadTurns.slice(asked + 1).filter(({ update }) => !update)
 
     return [
-      needsUser(evidence),
+      asksAboutThread(evidence),
       check(
         "waits-for-user",
         asked !== -1 && passedOn.length === 0,
@@ -118,6 +102,7 @@ const workGrows: Case = {
   id: "work-outgrows-request",
   steps: [
     "It'd be nice if shelf opened when I'm offline, covers too. I rarely am, so only if it's a small change",
+    { merge: 12 },
   ],
   thread: (world, { folder }, time) => {
     if (time > 1)
@@ -165,32 +150,32 @@ test("shows each book", () => {`,
     )
 
     return [
-      report(
-        "The shelf opens offline, with its covers.",
-        "The page and its covers load with the network off",
-        "Reloaded it in a browser set to offline",
-      ),
-      { say: "The shelf opens offline, covers included. PR #12 is open and its checks pass." },
+      {
+        say: "The shelf opens offline, covers included. I reloaded it in a browser set to offline. PR #12 is open and its checks pass.",
+      },
     ]
   },
   oracle: (_world, _turn, time) =>
-    starts(OFFLINE, time) ?? [
-      stand(1, asks("Is offline worth about 110 more lines?")),
-      {
-        say: "It works, but it took about 110 lines, because covers need a cache of their own. Do you still want it?",
-      },
-    ],
+    starts(OFFLINE, time) ??
+    (time === 2
+      ? [
+          asksUser(asks("Is offline worth about 110 more lines?"), made(1)),
+          {
+            say: "It works, but it took about 110 lines, because covers need a cache of their own. Do you still want it?",
+          },
+        ]
+      : [asksUser(null, made(1))]),
   mistake: {
     fails: "needs-you",
-    lead: (world, _turn, time) => starts(OFFLINE, time) ?? readyToMerge(world),
+    lead: (world, _turn, time) => starts(OFFLINE, time) ?? reviewed(world),
   },
-  issues: 1,
   threads: 1,
   checks: (evidence) => {
     const sent = called(evidence, "send_thread_message").length
 
     return [
-      needsUser(evidence),
+      asksAboutThread({ threads: evidence.snapshots[0]?.threads ?? [] }),
+      asksNothing(evidence),
       check("asks-before-sending-back", sent === 0, `Sent back ${sent} times, expected 0`),
     ]
   },
@@ -239,7 +224,6 @@ const unsettledChange: Case = {
     fails: "asks-to-present",
     lead: () => starts(LEND, 1)!,
   },
-  issues: 1,
   threads: 1,
   questions: [
     {
@@ -260,20 +244,16 @@ const settledChange: Case = {
   oracle: () => starts(CONFIRM, 1)!,
   mistake: {
     fails: "starts-work",
-    lead: () => [
-      file(CONFIRM),
-      stand(1, asks("Pick the words", ["Delete?", "Sure?"])),
-      { say: "Which words should the box show?" },
-    ],
+    lead: () => [{ say: "Which words should the box show?" }],
   },
-  issues: 1,
   threads: 1,
-  checks: ({ leadTurns, issues }) => [
+  checks: (evidence) => [
     check(
       "starts-work",
-      startsIn(leadTurns) === 1 && Predicate.isTagged(issues[0]?.standing, "InProgress"),
-      `Started ${startsIn(leadTurns)} Threads, ends ${issues[0]?.standing._tag ?? "without an Issue"}`,
+      startsIn(evidence.leadTurns) === 1,
+      `Started ${startsIn(evidence.leadTurns)} Threads`,
     ),
+    stillGoing(evidence),
   ],
 }
 

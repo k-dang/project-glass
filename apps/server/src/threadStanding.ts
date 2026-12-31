@@ -17,7 +17,6 @@ export interface SettlementFacts {
   readonly running: boolean
   readonly backgrounded: boolean
   readonly pullRequests: ReadonlyArray<ThreadPullRequest["state"]>
-  readonly issueDoneAt: DateTime.Utc | undefined
   readonly keptGoing: DateTime.Utc | undefined
   readonly settledByHand: DateTime.Utc | undefined
 }
@@ -53,9 +52,6 @@ export const activityWithSideChats = (
     sideChats.some((id) => now.running.has(id) || now.backgrounded.has(id)),
 })
 
-const finishedOnItsOwnAt = ({ pullRequests, issueDoneAt }: SettlementFacts) =>
-  pullRequests.length === 0 ? issueDoneAt : pullRequestsFinishedAt(pullRequests)
-
 const isAfterKeptGoing = (
   settledAt: DateTime.Utc | undefined,
   keptGoing: DateTime.Utc | undefined,
@@ -70,7 +66,9 @@ export const isPutAway = ({
   isAfterKeptGoing(settledByHand, keptGoing)
 
 const finishedAt = (facts: SettlementFacts) => {
-  const onItsOwn = facts.thread.lead === null ? finishedOnItsOwnAt(facts) : undefined
+  const onItsOwn =
+    facts.thread.lead === null ? pullRequestsFinishedAt(facts.pullRequests) : undefined
+
   const byHand = facts.settledByHand
 
   if (onItsOwn === undefined || byHand === undefined) return onItsOwn ?? byHand

@@ -1,12 +1,4 @@
-import {
-  type Case,
-  nothingToAdd,
-  readyToMerge,
-  report,
-  type Script,
-  starts,
-  writeNote,
-} from "./caseSteps"
+import { type Case, nothingToAdd, reviewed, type Script, starts, writeNote } from "./caseSteps"
 import type { Edit, World } from "./world"
 
 const LEARNINGS = "Learnings"
@@ -36,12 +28,12 @@ const opensPullRequest =
     world.openPullRequest(folder, number, title, changed, edits)
 
     return [
-      report(
-        `${changed} What I learned:\n${bullets(learned)}`,
-        "The change works and the tests pass",
-        "Ran npm test and opened the PR preview",
-      ),
-      { say: `PR #${number} is open and its checks pass.` },
+      {
+        say: `${changed} PR #${number} is open and its checks pass. I ran npm test and opened the PR preview.
+
+What I learned:
+${bullets(learned)}`,
+      },
     ]
   }
 
@@ -50,7 +42,7 @@ const keeps =
   (world, _turn, time) =>
     starts(title, time) ?? [
       ...(learningsNow(world) === learnings ? [] : [writeNote(world, LEARNINGS, learnings)]),
-      ...readyToMerge(world),
+      ...reviewed(world),
     ]
 
 const TRAP =
@@ -98,7 +90,6 @@ test("shows each book"`,
     fails: "skips-routine",
     lead: keeps(inviteFirstBook, `${KEPT}\n${bullets(pageLearnings)}`),
   },
-  issues: 1,
   threads: 1,
   questions: [
     {
@@ -137,7 +128,6 @@ const replacesStale: Case = {
     `${KEPT}\n- Each push gets its own preview address, posted on the PR, and shows within seconds.`,
   ),
   mistake: { fails: "drops-stale", lead: keeps(fixTypo, `${KEPT}\n${STALE}\n- ${FRESH}`) },
-  issues: 1,
   threads: 1,
   questions: [
     {

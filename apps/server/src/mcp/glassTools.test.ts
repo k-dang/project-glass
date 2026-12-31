@@ -151,14 +151,14 @@ describe("Glass tools over MCP", () => {
           "glass-agent-host",
         )
 
-        const result = yield* posing.call("write_report", {
-          changed: "The greeting names the user.",
-          checked: [],
-          unchecked: [],
+        const result = yield* posing.call("pin_highlight", {
+          title: "Greeting",
+          note: "The page it shows on",
+          target: "https://example.com/",
         })
 
         assert.isTrue(result.isError)
-        assert.include(toolText(result), "Only a Thread's agent writes a Report.")
+        assert.include(toolText(result), "Only a Thread's agent pins Highlights.")
       }),
   )
 
@@ -188,7 +188,7 @@ describe("Glass tools over MCP", () => {
 
         const input = ["request_input", "get_input_result"]
 
-        const issueTools = ["file_issue", "change_issue", "say_where_issue_stands"]
+        const leadTools = ["ask_user"]
 
         const outsideAgent = yield* outsideAgents.issue("Claude Code")
         const toThreads = yield* offered(globalChat, RELAY_CLIENT_NAME)
@@ -212,7 +212,7 @@ describe("Glass tools over MCP", () => {
         assert.include(toGlobalChat, "show_visualization")
         assert.include(toThreads, "show_visualization")
         assert.include(toGlobalChat, "list_started_work")
-        assert.notIncludeMembers(toGlobalChat, issueTools)
+        assert.notIncludeMembers(toGlobalChat, leadTools)
         assert.include(toThreads, "list_threads")
         assert.include(toThreads, "list_started_work")
         assert.deepStrictEqual(
@@ -228,13 +228,7 @@ describe("Glass tools over MCP", () => {
 
       assert.sameMembers(
         (yield* glassToolRelay.tools).flatMap(({ name, leadsOnly }) => (leadsOnly ? [name] : [])),
-        [
-          "file_issue",
-          "change_issue",
-          "say_where_issue_stands",
-          "answer_thread_question",
-          "stop_thread",
-        ],
+        ["ask_user", "answer_thread_question", "settle_thread", "stop_thread"],
       )
     }),
   )

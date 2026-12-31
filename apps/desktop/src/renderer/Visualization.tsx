@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
 import { artifactViewAtom, TranscriptThread, VisualizationsAsLinks } from "./artifactView"
-import { useDecisionShowing } from "./issueDecision"
+import { useDecisionShowing } from "./leadDecisions"
 import { useOpenPullRequest } from "./ThreadPullRequest"
 
 const MIN_HEIGHT = 80
@@ -118,7 +118,7 @@ export const Visualization = memo(function Visualization(props: VisualizationPro
         artifact:
           decision === undefined
             ? { kind: "visualization", id: props.id, title: props.title }
-            : { kind: "decision", issue: decision.number },
+            : { kind: "decision", of: decision.threadId },
       })
   }
 

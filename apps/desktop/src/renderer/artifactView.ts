@@ -5,10 +5,10 @@ import { createContext } from "react"
 export type Artifact =
   | { readonly kind: "target"; readonly target: string }
   | { readonly kind: "visualization"; readonly id: string; readonly title: string }
-  | { readonly kind: "decision"; readonly issue: number }
+  | { readonly kind: "decision"; readonly of: string }
 
 export const artifactKey = (artifact: Artifact) => {
-  if (artifact.kind === "decision") return `decision:${artifact.issue}`
+  if (artifact.kind === "decision") return `decision:${artifact.of}`
 
   return artifact.kind === "target" ? artifact.target : `visualization:${artifact.id}`
 }

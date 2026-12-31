@@ -1,13 +1,8 @@
 import { assert, it } from "@effect/vitest"
 import {
-  localPlace,
   type NeedsYouItems,
-  IssueDone,
-  IssueInProgress,
   listValues,
-  type IssueStanding,
   LoggedEvent,
-  PullRequestRef,
   ThreadFinishedEvent,
   ThreadSubject,
   ThreadWaitingEvent,
@@ -18,32 +13,31 @@ import {
   TurnInterrupted,
   Update,
 } from "@glass/contracts"
-import { DateTime, Deferred, Effect, Logger, Predicate } from "effect"
-import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
+import { DateTime, Effect, Predicate } from "effect"
 import {
   callsFrom,
-  filing,
   type Fixture,
+  thisDevice,
   threadsFixture,
   glassCall,
   holding,
-  issuesWhere,
   presentingPlan,
   lastSettled,
   leadWithAThread,
   startedWorkTold,
   threadEventsTold,
-  repository,
-  sayingWhereIssueStands,
   settled,
-  writingReport,
 } from "../test/threadsFixture"
 import { eventually } from "../test/eventually"
+import { settledWhen } from "../test/standings"
 import { eventsTool, fail, failed, subscribe } from "../test/pullRequestUpdates"
 import type { FakePullRequest } from "../test/fakePullRequest"
-import { commitIn } from "../test/syntheticCheckout"
-import { issuePullRequestFor, openPullRequest, pressMerge } from "../test/threadWithPullRequest"
+import {
+  greeterPullRequest,
+  leadPullRequestFor,
+  openPullRequest,
+  pressMerge,
+} from "../test/threadWithPullRequest"
 import { threadItem } from "../test/needsYouWhen"
 import { until } from "../test/until"
 import { toldIn } from "./GlassSource"
@@ -51,17 +45,7 @@ import { toldIn } from "./GlassSource"
 const hiddenFromScriptedAskUser = (json: string) => json.replaceAll("ask", "\\u0061sk")
 
 const createThread = (message: string) =>
-  `call:create_thread ${hiddenFromScriptedAskUser(
-    JSON.stringify({
-      repository: { owner: repository.owner, repo: repository.repo },
-      baseBranch: "main",
-      place: localPlace,
-      harness: "pi",
-      model: null,
-      effort: null,
-      message,
-    }),
-  )}`
+  `call:create_thread ${hiddenFromScriptedAskUser(JSON.stringify(thisDevice(message)))}`
 
 const startedThreadWithPullRequest = Effect.fnUntraced(function* () {
   const f = yield* threadsFixture
@@ -240,145 +224,27 @@ const anotherFinishes = Effect.fnUntraced(function* (
   return endedAt(yield* f.transcript(other.id, settled(1)), [0])
 })
 
-it.live(
-  "passes over a started Thread's finish that only an Update woke and that left its report as it was",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* startedThreadWithPullRequest()
-      const { finishes, recorded } = yield* recordedFinishes(f)
-
-      yield* recorded(1)
-      yield* f.send(f.thread.id, subscribe("Keep it green", f.pullRequest, ["ChecksFailed"]))
-      yield* f.transcript(f.thread.id, settled(2))
-      yield* recorded(2)
-
-      fail(f.pullRequest, failed("lint"))
-      yield* f.client.ListPullRequests()
-      const woken = yield* f.transcript(f.thread.id, settled(3))
-      assert.strictEqual(woken[2]?.context?._tag, "Update")
-
-      yield* f.send(f.thread.id, "After")
-      const turns = yield* f.transcript(f.thread.id, settled(4))
-      yield* recorded(3)
-
-      assert.sameMembers(yield* finishes, endedAt(turns, [0, 1, 3]))
-    }),
-)
-
-it.live(
-  "tells a started Thread's finish that only an Update woke once its branch moved past its report",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* startedThreadWithPullRequest()
-      const { finished, finishes, recorded } = yield* recordedFinishes(f)
-
-      yield* recorded(1)
-      yield* callsFrom(
-        f,
-        f.thread.id,
-      )(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
-      yield* recorded(2)
-      yield* f.send(f.thread.id, subscribe("Keep it green", f.pullRequest, ["ChecksFailed"]))
-      yield* f.transcript(f.thread.id, settled(3))
-      yield* recorded(3)
-
-      commitIn(f.worktree(f.thread.id))
-      fail(f.pullRequest, failed("lint"))
-      yield* f.client.ListPullRequests()
-      const turns = yield* f.transcript(f.thread.id, settled(4))
-      assert.strictEqual(turns[3]?.context?._tag, "Update")
-      yield* recorded(4)
-
-      assert.sameMembers(yield* finishes, endedAt(turns, [0, 1, 2, 3]))
-
-      const [moved] = yield* finished
-      assert.isTrue(moved?.report?.outdated)
-      assert.match(moved?.lastMessage ?? "", /^Reply to: /)
-    }),
-)
-
-const reportIn = ({ report }: typeof ThreadFinishedEvent.Type) => report?.report.changed
-
-it.live("tells a started Thread's Report once, however many messages it answers after it", () =>
+it.live("passes over a started Thread's finish that only an Update woke", () =>
   Effect.gen(function* () {
     const f = yield* startedThreadWithPullRequest()
-    const { finished, recorded } = yield* recordedFinishes(f)
-    const call = callsFrom(f, f.thread.id)
+    const { finishes, recorded } = yield* recordedFinishes(f)
 
     yield* recorded(1)
-    yield* call(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
+    yield* f.send(f.thread.id, subscribe("Keep it green", f.pullRequest, ["ChecksFailed"]))
+    yield* f.transcript(f.thread.id, settled(2))
     yield* recorded(2)
-    yield* f.send(f.thread.id, "Why did you settle?")
+
+    fail(f.pullRequest, failed("lint"))
+    yield* f.client.ListPullRequests()
+    const woken = yield* f.transcript(f.thread.id, settled(3))
+    assert.strictEqual(woken[2]?.context?._tag, "Update")
+
+    yield* f.send(f.thread.id, "After")
+    const turns = yield* f.transcript(f.thread.id, settled(4))
     yield* recorded(3)
-    yield* f.send(f.thread.id, "Will it happen again?")
-    yield* recorded(4)
-    yield* call(writingReport({ changed: "Kept it open.", checked: [], unchecked: [] }))
-    yield* recorded(5)
 
-    const told = (yield* finished).map((event) => reportIn(event) ?? event.lastMessage)
-
-    assert.deepStrictEqual(told.slice(0, 4), [
-      "Kept it open.",
-      "Reply to: Will it happen again?",
-      "Reply to: Why did you settle?",
-      "Opened the PR.",
-    ])
+    assert.sameMembers(yield* finishes, endedAt(turns, [0, 1, 3]))
   }),
-)
-
-it.live("tells a Report again once another Thread follows the Thread that wrote it", () =>
-  Effect.gen(function* () {
-    const f = yield* startedThreadWithPullRequest()
-    const { recorded } = yield* recordedFinishes(f)
-
-    yield* recorded(1)
-    yield* callsFrom(
-      f,
-      f.thread.id,
-    )(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
-    yield* recorded(2)
-
-    const follower = yield* f.start("Say hello")
-    yield* f.transcript(follower.id, settled(1))
-    yield* f.send(
-      follower.id,
-      glassCall("send_thread_message", { threadId: f.thread.id, message: "Go on" }),
-    )
-
-    const turns = yield* f.transcript(follower.id, (all) => startedWorkTold(all).length > 0)
-
-    assert.deepStrictEqual(
-      startedWorkTold(turns).flatMap(({ event }) =>
-        Predicate.isTagged(event, "ThreadFinished") ? [reportIn(event)] : [],
-      ),
-      ["Opened the PR."],
-    )
-  }),
-)
-
-it.live(
-  "passes over a started Thread's finish while its background work runs, until it writes a new report",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* startedThreadWithPullRequest()
-      const { finishes, recorded } = yield* recordedFinishes(f)
-
-      yield* recorded(1)
-      yield* f.send(f.thread.id, "start a background task")
-      yield* f.transcript(f.thread.id, settled(2))
-
-      const otherFinish = yield* anotherFinishes(f)
-      yield* recorded(2)
-
-      yield* callsFrom(
-        f,
-        f.thread.id,
-      )(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
-      const turns = yield* f.transcript(f.thread.id, settled(3))
-      yield* recorded(3)
-
-      assert.sameMembers(yield* finishes, [...endedAt(turns, [0, 2]), ...otherFinish])
-    }),
 )
 
 it.live("tells a started Thread's finish once the background work it waited on is stopped", () =>
@@ -481,35 +347,15 @@ it.live.each([
   }),
 )
 
-const checkedHead = "7".repeat(40)
-
-const markedReady = Effect.fnUntraced(function* (mergeFinishesIssue: boolean) {
+const leadWithAPullRequest = Effect.gen(function* () {
   const f = yield* threadsFixture
   yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
   const lead = yield* f.startLead("The greeting.")
   const fromLead = callsFrom(f, lead.id)
-  yield* fromLead(filing("Greet in French"))
 
-  const { thread, pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7, {
-    head: { sha: checkedHead, files: {} },
-  })
+  const { thread, pullRequest } = yield* leadPullRequestFor(f, fromLead, 7)
 
-  const ready = IssueInProgress.make({
-    ready: {
-      pullRequest: new PullRequestRef(pullRequest),
-      head: checkedHead,
-      mergeFinishesIssue,
-    },
-  })
-
-  yield* fromLead(sayingWhereIssueStands(1, ready))
-
-  const standingWhere = (arrived: (standing: IssueStanding) => boolean) =>
-    issuesWhere(f, ([issue]) => (issue === undefined ? false : arrived(issue.standing))).pipe(
-      Effect.map(([issue]) => issue?.standing),
-    )
-
-  return { f, lead, fromLead, thread, pullRequest, ready, standingWhere }
+  return { f, lead, fromLead, thread, pullRequest }
 })
 
 const mergeOnGitHub = (_client: Fixture["client"], pullRequest: FakePullRequest) =>
@@ -518,48 +364,50 @@ const mergeOnGitHub = (_client: Fixture["client"], pullRequest: FakePullRequest)
 it.live.each([
   ["on GitHub", mergeOnGitHub],
   ["from Glass", pressMerge],
-] as const)(
-  "finishes an Issue once when its checked PR merges %s, without waking its Lead",
-  ([, merge]) =>
-    Effect.gen(function* () {
-      const { f, lead, fromLead, thread, pullRequest, standingWhere } = yield* markedReady(true)
+] as const)("settles a Lead's Thread once its PR merges %s, and tells the Lead", ([, merge]) =>
+  Effect.gen(function* () {
+    const { f, lead, fromLead, thread, pullRequest } = yield* leadWithAPullRequest
 
-      yield* merge(f.client, pullRequest)
+    yield* merge(f.client, pullRequest)
+    yield* f.client.ListPullRequests()
+
+    yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
+
+    const turns = yield* f.transcript(lead.id, (all) => mergesTold(all).length > 0)
+    assert.deepStrictEqual(
+      mergesTold(turns).map(({ threadId }) => threadId),
+      [thread.id],
+    )
+
+    const listing = glassCall("list_started_work", {})
+    assert.include((yield* fromLead(listing)).text, '"state":"Merged"')
+  }),
+)
+
+it.live(
+  "keeps a Lead's Thread going while another of its PRs is open, and tells the Lead of each merge",
+  () =>
+    Effect.gen(function* () {
+      const { f, lead, thread, pullRequest } = yield* leadWithAPullRequest
+      const second = f.github.seedPullRequest(greeterPullRequest(8, thread.branch!))
       yield* f.client.ListPullRequests()
 
-      assert.deepStrictEqual(
-        yield* standingWhere(Predicate.not(Predicate.isTagged("InProgress"))),
-        IssueDone.make({}),
-      )
+      yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (all) => all.length === 2)
 
-      const { events } = yield* eventsTool(f)
+      for (const merging of [pullRequest, second]) {
+        merging.edit({ state: "MERGED" })
+        yield* f.client.ListPullRequests()
+        yield* f.transcript(lead.id, (turns) =>
+          mergesTold(turns).some(({ pullRequest: { number } }) => number === merging.number),
+        )
 
-      const merged = yield* eventually(
-        events().pipe(
-          Effect.map((found) =>
-            found.flatMap((event) =>
-              Predicate.isTagged(event, "ThreadPullRequestMerged")
-                ? [[event.threadId, event.doneIssueOf]]
-                : [],
-            ),
-          ),
-          Effect.filterOrFail(
-            (found) => found.length > 0,
-            () => "Glass hasn't recorded the merge yet",
-          ),
-        ),
-      )
+        const ids = yield* settledWhen(
+          f.client,
+          (all) => merging === pullRequest || all.includes(thread.id),
+        )
 
-      assert.deepStrictEqual(merged, [[thread.id, lead.id]])
-
-      const listing = glassCall("list_started_work", {})
-      assert.include((yield* fromLead(listing)).text, '"state":"Merged"')
-
-      const turns = yield* f.transcript(lead.id, lastSettled(listing))
-      assert.notInclude(
-        threadEventsTold(turns).map(([, kind]) => kind),
-        "ThreadPullRequestMerged",
-      )
+        assert.strictEqual(ids.includes(thread.id), merging === second)
+      }
     }),
 )
 
@@ -573,40 +421,6 @@ const mergesTold = (turns: ReadonlyArray<Turn>) =>
         )
       : [],
   )
-
-it.live(
-  "finishes each Issue a merged PR was ready for, and wakes the Lead for those it leaves open",
-  () =>
-    Effect.gen(function* () {
-      const { f, lead, fromLead, thread, pullRequest, ready } = yield* markedReady(true)
-      yield* fromLead(filing("Greet in German"))
-      yield* fromLead(filing("Greet in Dutch"))
-      yield* fromLead(filing("Announce the greetings"))
-      yield* fromLead(sayingWhereIssueStands(2, ready))
-      yield* fromLead(
-        sayingWhereIssueStands(
-          3,
-          IssueInProgress.make({ ready: { ...ready.ready!, mergeFinishesIssue: false } }),
-        ),
-      )
-      yield* fromLead(sayingWhereIssueStands(4, IssueInProgress.make({ waitsFor: 1 })))
-
-      yield* mergeOnGitHub(f.client, pullRequest)
-      yield* f.client.ListPullRequests()
-
-      const turns = yield* f.transcript(lead.id, (all) => mergesTold(all).length > 0)
-      assert.deepStrictEqual(
-        mergesTold(turns).map(({ threadId, leavesIssues }) => [threadId, leavesIssues?.toSorted()]),
-        [[thread.id, [3, 4]]],
-      )
-
-      const standings = (yield* issuesWhere(f, () => true))
-        .toSorted((a, b) => a.number - b.number)
-        .map(({ standing }) => standing._tag)
-
-      assert.deepStrictEqual(standings, ["Done", "Done", "InProgress", "InProgress"])
-    }),
-)
 
 it.live(
   "leaves a Lead asleep while the user discusses a plan, unless the Lead asks the planner",
@@ -628,7 +442,7 @@ it.live(
 
       yield* recorded(5)
       assert.sameOrderedMembers(
-        (yield* finished).map(({ planOnIssueOf }) => planOnIssueOf ?? null),
+        (yield* finished).map(({ planFor }) => planFor ?? null),
         [null, lead.id, lead.id, null, null],
       )
 
@@ -644,54 +458,4 @@ it.live(
 
       assert.lengthOf(heard(turns), 3)
     }),
-)
-
-it.live("doesn't list a PR as merged when its Issue can't be saved as Done", () =>
-  Effect.gen(function* () {
-    const refused = yield* Deferred.make<void>()
-
-    const logger = Logger.make(({ message }) => {
-      if (String(message).includes("Couldn't save the Issues' PRs"))
-        Deferred.doneUnsafe(refused, Effect.void)
-    })
-
-    const { f, pullRequest } = yield* markedReady(true).pipe(Effect.provide(Logger.layer([logger])))
-
-    const database = new DatabaseSync(join(f.home, ".project-glass", "glass.db"))
-    database.exec(`
-      CREATE TRIGGER refuse_done BEFORE INSERT ON issue
-      WHEN json_extract(NEW.standing, '$._tag') = 'Done'
-      BEGIN SELECT RAISE(ABORT, 'refused'); END
-    `)
-    database.close()
-
-    pullRequest.edit({ state: "MERGED" })
-    yield* f.client.ListPullRequests()
-    yield* Deferred.await(refused)
-
-    const listed = yield* until(f.client.WatchThreadPullRequests().pipe(listValues))
-    assert.deepStrictEqual(
-      listed.map(({ state }) => state._tag),
-      ["Open"],
-    )
-  }),
-)
-
-it.live.each([
-  ["more waits on the merge", false, checkedHead],
-  ["the PR merged at a commit the Lead didn't check", true, "8".repeat(40)],
-] as const)("wakes the Lead about a merge when %s", ([, mergeFinishesIssue, head]) =>
-  Effect.gen(function* () {
-    const { f, lead, pullRequest, ready, standingWhere } = yield* markedReady(mergeFinishesIssue)
-
-    pullRequest.push({ head: { sha: head, files: {} } })
-    pullRequest.edit({ state: "MERGED" })
-    yield* f.client.ListPullRequests()
-
-    yield* f.transcript(lead.id, (turns) =>
-      threadEventsTold(turns).some(([, kind]) => kind === "ThreadPullRequestMerged"),
-    )
-
-    assert.deepStrictEqual(yield* standingWhere(() => true), ready)
-  }),
 )

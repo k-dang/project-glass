@@ -2,7 +2,7 @@
 
 **Decision.** A Thread's Browser pane is for the user: a `<webview>` beside the Thread, where they can leave
 Feedback notes on the page. Agents get no tools for it. An agent that needs a browser runs its own in its
-folder or Sandbox and attaches screenshots to its Report.
+folder or Sandbox.
 
 **Why.** Glass shipped agent-driven panes, using Playwright over CDP. Chromium paints no frames for a page that
 isn't on screen, so screenshots of a hidden page hung, and every workaround cost more than a feature the

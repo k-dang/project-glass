@@ -3,7 +3,6 @@ import { ThreadError, TurnDone, TurnEnded } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Predicate, Stream, SubscriptionRef } from "effect"
 import { newLead, noneSettled, threadServicesFixture } from "../test/threadServicesFixture"
 import { until } from "../test/until"
-import { Issues } from "./Issues"
 import { ThreadStandings } from "./ThreadStandings"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
@@ -58,7 +57,6 @@ it.live(
           }),
         ),
         Layer.provide(Layer.succeed(Transcripts, f.transcripts)),
-        Layer.provide(Layer.mock(Issues)({ watch: () => Stream.succeed([]) })),
         Layer.provide(
           Layer.succeed(ThreadPullRequests, {
             watch: () =>
@@ -109,7 +107,6 @@ it.live(
             running: SubscriptionRef.changes(running),
           }),
         ),
-        Layer.provide(Layer.mock(Issues)({ watch: () => Stream.succeed([]) })),
         Layer.provide(
           Layer.mock(ThreadPullRequests)({
             watch: () =>

@@ -23,7 +23,6 @@ import { ThreadFileRoutes } from "./threadFilesHttp"
 import { VisualizationRoutes } from "./visualizationsHttp"
 import { Visualizations } from "./Visualizations"
 import { Threads } from "./Threads"
-import { Issues } from "./Issues"
 import { ThreadTurns } from "./ThreadTurns"
 import { FeedbackNotes } from "./FeedbackNotes"
 import { LeadNotes } from "./LeadNotes"
@@ -35,7 +34,6 @@ import { GitHubAuth } from "./github/GitHubAuth"
 import { ClockSource } from "./ClockSource"
 import { GitHubSource } from "./GitHubSource"
 import { GlassSource } from "./GlassSource"
-import { Reports } from "./Reports"
 import { HarnessUpgrades } from "./HarnessUpgrades"
 import { Highlights } from "./Highlights"
 import { GitHubClient } from "./github/GitHubClient"
@@ -160,7 +158,6 @@ const ThreadsLive = followReattachedHost.pipe(
   Layer.provideMerge(Subscriptions.layer),
   Layer.provideMerge(Transcripts.layer),
   Layer.provide(ToDos.layer),
-  Layer.provideMerge(Issues.layer),
   Layer.provideMerge(LocalCheckouts.layer),
 )
 
@@ -188,7 +185,7 @@ const services = (
         Layer.merge(Inbox.layer, NeedsYou.layer).pipe(Layer.provideMerge(GitHubSource.layer)),
       ),
       Layer.provide(
-        Layer.mergeAll(Reports.layer, Highlights.layer, StartedWork.layer).pipe(
+        Layer.mergeAll(Highlights.layer, StartedWork.layer).pipe(
           Layer.provideMerge(ThreadStandings.layer),
           Layer.provideMerge(ThreadPullRequests.layer),
         ),

@@ -45,7 +45,7 @@ describe("A Lead answering its Threads' Questions", () => {
         const { f, lead, fromLead, thread: asking } = yield* leadWithAThread()
         yield* f.send(asking.id, "Please ask a question")
         const question = yield* waitingIn(f, asking.id)
-        const [, , , update] = yield* f.transcript(lead.id, settled(4))
+        const [, , update] = yield* f.transcript(lead.id, settled(3))
 
         const answered = yield* fromLead(answering(asking.id, question.requestId, onlySourceFiles))
         const carriedOn = yield* f.transcript(asking.id, settled(2))
@@ -124,7 +124,7 @@ describe("A Lead answering its Threads' Questions", () => {
         const { f, lead, fromLead, thread: asking } = yield* leadWithAThread()
         yield* f.send(asking.id, "Please ask a question")
         const question = yield* waitingIn(f, asking.id)
-        yield* f.transcript(lead.id, settled(4))
+        yield* f.transcript(lead.id, settled(3))
 
         const misfit = yield* fromLead(
           answering(asking.id, question.requestId, [{ chosen: ["Every file"], text: null }]),

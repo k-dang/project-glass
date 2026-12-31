@@ -272,7 +272,7 @@ it.effect(
 )
 
 it.effect(
-  "gives up after three Updates in a row, and tells what it held back once the user sends a message",
+  "stops following a PR with the third Update in a row, saying so, and stays quiet after a message",
   () =>
     Effect.gen(function* () {
       const s = yield* sending
@@ -287,22 +287,23 @@ it.effect(
         yield* s.endTurn("thread")
       }
 
-      yield* s.record(checksFailed(7, 4))
-      yield* s.considered("thread")
-      const gaveUp = yield* s.told("thread")
-
       yield* s.send("thread", "Pin the linter instead")
       yield* s.endTurn("thread")
-      yield* s.updateStarted("thread")
+      yield* s.record(checksFailed(7, 4))
+      const turns = yield* s.considered("thread")
 
-      const threeUpdates = [1, 2, 3].map((run) => [["PR 7", checksFailed(7, run)]])
-
-      assert.deepStrictEqual(gaveUp, threeUpdates)
       assert.deepStrictEqual(yield* s.told("thread"), [
-        ...threeUpdates,
+        ...[1, 2, 3].map((run) => [["PR 7", checksFailed(7, run)]]),
         "Pin the linter instead",
-        [["PR 7", checksFailed(7, 4)]],
       ])
+      assert.deepStrictEqual(
+        turns.flatMap(({ context }) =>
+          Predicate.isTagged(context, "Update")
+            ? context.subscriptions.map(({ gaveUp }) => gaveUp)
+            : [],
+        ),
+        [undefined, undefined, true],
+      )
     }),
 )
 

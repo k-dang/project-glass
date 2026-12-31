@@ -4,6 +4,7 @@ import {
   repositoryKey,
   Thread,
   type ThreadGroup,
+  LeadQuestion,
   type ThreadPlace,
   FollowedRepository,
   LocalFolder,
@@ -19,7 +20,6 @@ import { type BranchNaming, BranchNamingJson } from "./threadBranchNaming"
 
 export interface ThreadRow extends PlacedThread {
   readonly branchNaming: BranchNaming
-  readonly head: string | null
   readonly visited: ReadonlyArray<string>
 }
 
@@ -44,14 +44,13 @@ const StoredThread = Schema.Struct({
   leadMark: Schema.NullOr(LeadMark),
   leadColor: Schema.NullOr(LeadColor),
   startedBy: Schema.NullOr(Schema.String),
+  question: Schema.NullOr(Schema.fromJsonString(LeadQuestion)),
   sideChatOf: Schema.NullOr(Schema.String),
   used: Schema.BooleanFromBit,
   removing: Schema.BooleanFromBit,
-  issue: Schema.NullOr(Schema.Int),
   groupId: Schema.NullOr(Schema.String),
   groupName: Schema.NullOr(Schema.String),
   branchNaming: BranchNamingJson,
-  head: Schema.NullOr(Schema.String),
   visited: Schema.fromJsonString(Schema.Array(Schema.String)),
 })
 
@@ -98,7 +97,6 @@ export const toRow = ({
   groupId,
   groupName,
   branchNaming,
-  head,
   visited,
   ...thread
 }: Omit<typeof StoredThread.Type, "removing">): ThreadRow => {
@@ -120,7 +118,6 @@ export const toRow = ({
     folder,
     forReview,
     branchNaming,
-    head,
     visited,
   }
 }

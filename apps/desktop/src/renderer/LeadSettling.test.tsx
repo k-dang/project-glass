@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import {
-  Issue,
   ListedSchedule,
   OnceSchedule,
   ScheduleSubject,
@@ -14,16 +13,17 @@ import {
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
 import { expect, it } from "vite-plus/test"
-import { asksUser, idle, settleThreads, standingOf, thread, threadFields } from "../../test/thread"
-import { mount } from "../../test/threadApp"
 import {
-  hold,
-  next,
-  seedIssues,
-  seedThreads,
-  type HeldCall,
-  type TestBackend,
-} from "../../test/testBackend"
+  asksUser,
+  idle,
+  settleThreads,
+  standingOf,
+  thread,
+  threadFields,
+  askedAbout,
+} from "../../test/thread"
+import { mount } from "../../test/threadApp"
+import { hold, next, seedThreads, type HeldCall, type TestBackend } from "../../test/testBackend"
 
 const lead = new Thread({
   ...threadFields,
@@ -103,7 +103,7 @@ it.each(["Home", "its menu"])(
     }
 
     const dialog = await screen.findByRole("alertdialog", { name: "Settle Greeter?" })
-    expect(dialog.textContent).toContain("The chat, Issues, Notes and branches stay")
+    expect(dialog.textContent).toContain("The chat, Notes and branches stay")
     expect(
       within(dialog)
         .getAllByRole("listitem")
@@ -152,18 +152,7 @@ it("still asks when it can't read the Schedules", async () => {
 
 const settledLead: TestBackend = {
   seed: Effect.all([
-    seedThreads([lead, started]),
-    seedIssues([
-      new Issue({
-        leadId: lead.id,
-        number: 1,
-        title: "Greet in French",
-        description: "As the user asked.",
-        standing: asksUser(lead, "Pick a greeting"),
-        pullRequests: [],
-        changedAt: due,
-      }),
-    ]),
+    seedThreads([lead, askedAbout(started, { ...asksUser("Pick a greeting"), askedAt: due })]),
     settleThreads([lead.id, thread.id]),
   ]),
 }
@@ -206,22 +195,16 @@ it("offers no bulk removal when only a Lead is Settled", async () => {
   expect(within(section).queryByRole("button", { name: "Remove Settled Threads" })).toBeNull()
 })
 
-it("keeps a Settled Lead's Issues out of Needs you until it is brought back", async () => {
+it("keeps a Settled Lead's Decisions out of Needs you until it is brought back", async () => {
   const { user } = mount(settledLead, `/threads/${lead.id}`)
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   const bringBack = await within(pane).findByRole("button", { name: "Bring back Greeter" })
 
-  await user.click(screen.getByRole("tab", { name: /^Issues/ }))
-  expect(await screen.findByText("Greet in French")).toBeTruthy()
+  expect(await within(pane).findByRole("region", { name: "In progress" })).toBeTruthy()
   expect(screen.queryByText("Needs you")).toBeNull()
   expect(screen.queryByText("Pick a greeting")).toBeNull()
 
-  await user.click(screen.getByRole("tab", { name: "Home" }))
-  await user.click(
-    bringBack.isConnected
-      ? bringBack
-      : await screen.findByRole("button", { name: "Bring back Greeter" }),
-  )
+  await user.click(bringBack)
   expect(await screen.findByRole("button", { name: "Settle Greeter" })).toBeTruthy()
   expect((await screen.findAllByText("Pick a greeting")).length).toBeGreaterThan(0)
 })
@@ -233,7 +216,7 @@ it("removes a Settled Lead from its menu, saying what goes with it, and leaves i
   await user.click(within(menu).getByRole("menuitem", { name: "Remove Lead" }))
 
   const dialog = await screen.findByRole("alertdialog", { name: "Remove Greeter?" })
-  expect(dialog.textContent).toContain("deletes its transcript, Issues and Notes")
+  expect(dialog.textContent).toContain("deletes its transcript and its Notes")
   expect(dialog.textContent).toContain("along with its worktree")
   expect(dialog.textContent).toContain("The Threads it started stay.")
 

@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, FileSystem } from "effect"
 import { symlinkSync } from "node:fs"
 import { basename, join } from "node:path"
-import { demoSketch, readDemoImage } from "../test/demoImages"
+import { demoSketch, readDemoSketch } from "../test/demoImages"
 import { networkLinks } from "../test/networkLinks"
 import { MAX_IMAGE_BYTES, readImageFiles } from "./imageFiles"
 
@@ -18,7 +18,7 @@ describe("readImageFiles", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = join(yield* fs.makeTempDirectoryScoped(), "sketch.jpg")
-      yield* fs.writeFile(path, readDemoImage("sketch"))
+      yield* fs.writeFile(path, readDemoSketch())
 
       assert.deepStrictEqual(yield* readImageFiles([path]), [demoSketch()])
     }).pipe(Effect.provide(NodeFileSystem.layer)),
@@ -31,7 +31,7 @@ describe("readImageFiles", () => {
       const secret = join(folder, "secret.png")
       yield* fs.writeFileString(secret, "API_KEY=abc123")
       const image = join(folder, "image.png")
-      yield* fs.writeFile(image, readDemoImage("sketch"))
+      yield* fs.writeFile(image, readDemoSketch())
       const linked = join(folder, "linked.png")
       yield* fs.link(image, linked)
       const symlinked = join(folder, "symlinked.png")
@@ -55,7 +55,7 @@ describe("readImageFiles", () => {
       const real = join(home, "real")
       const linked = join(home, "linked")
       yield* fs.makeDirectory(real)
-      yield* fs.writeFile(join(real, "image.png"), readDemoImage("sketch"))
+      yield* fs.writeFile(join(real, "image.png"), readDemoSketch())
       symlinkSync(real, linked, "junction")
 
       assert.deepStrictEqual(yield* readImageFiles([join(linked, "image.png")]), [demoSketch()])
@@ -96,9 +96,9 @@ describe("readImageFiles", () => {
       const fs = yield* FileSystem.FileSystem
       const folder = yield* fs.makeTempDirectoryScoped()
       const image = join(folder, "image.png")
-      yield* fs.writeFile(image, readDemoImage("sketch"))
+      yield* fs.writeFile(image, readDemoSketch())
       const large = join(folder, "large.png")
-      yield* fs.writeFile(large, readDemoImage("sketch"))
+      yield* fs.writeFile(large, readDemoSketch())
       yield* fs.truncate(large, MAX_IMAGE_BYTES)
 
       assert.lengthOf(yield* readImageFiles([large]), 1)

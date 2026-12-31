@@ -1,11 +1,9 @@
 import {
   type Decision,
-  IssueNeedsYou,
   FollowedRepository,
-  type Issue,
-  type IssueReason,
+  type LeadQuestion,
   localPlace,
-  NeedsYouIssue,
+  NeedsYouLeadQuestion,
   PartSet,
   StandingIdle,
   Thread,
@@ -15,6 +13,7 @@ import {
   TurnStarted,
 } from "@glass/contracts"
 import { DateTime } from "effect"
+import { asks } from "../../server/test/asks"
 import { seedSettledThreads } from "../../server/test/desktopTests"
 
 export const idle = StandingIdle.make({ ended: null, unseen: false })
@@ -22,28 +21,20 @@ export const idle = StandingIdle.make({ ended: null, unseen: false })
 export const standingOf = (of: Thread, standing: ThreadStanding) => ({ threadId: of.id, standing })
 
 export const asksUser = (
-  lead: Thread,
   ask: string,
   options?: ReadonlyArray<string>,
   figures?: Decision["figures"],
-) =>
-  IssueNeedsYou.make({
-    threadId: lead.id,
-    askedAt: threadFields.createdAt,
-    decision: {
-      questions: [{ ask, ...(options && { options: options.map((label) => ({ label })) }) }],
-      ...(figures && { figures }),
-    },
-  })
+): LeadQuestion => ({
+  askedAt: threadFields.createdAt,
+  decision: { ...asks(ask, options), ...(figures && { figures }) },
+})
 
-export const needsYouIssue = (lead: Thread, issue: Issue, reason: IssueReason) =>
-  NeedsYouIssue.make({
-    lead: { id: lead.id, name: lead.name },
-    number: issue.number,
-    title: issue.title,
-    reason,
-    since: issue.changedAt,
-  })
+export const askedAbout = (of: Thread, question: LeadQuestion | null) =>
+  // oxlint-disable-next-line typescript/no-misused-spread -- The fields go straight back into Thread.
+  new Thread({ ...of, question })
+
+export const needsYouLeadQuestion = (lead: Thread, { id, name }: Thread, question: LeadQuestion) =>
+  NeedsYouLeadQuestion.make({ leadId: lead.id, id, name, question })
 
 export const threadFields = {
   id: "agent-1",

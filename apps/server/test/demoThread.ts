@@ -5,12 +5,9 @@ import {
   type Image,
   applyTranscriptUpdate,
   emptyTranscript,
-  IssueDone,
   jobBusy,
   jobFailure,
-  IssueInProgress,
-  type Decision,
-  LeadSaidStanding,
+  Decision,
   PRESENT_PLAN_TOOL,
   type NewLead,
   MANDATE_NOTE,
@@ -43,16 +40,20 @@ import type { FakePullRequest } from "./fakePullRequest"
 import { artifactsThread } from "./demoArtifacts"
 import { syntheticReview } from "./demoAgentReview"
 import { longThread } from "./demoLongThread"
-import { changelogThread, greetingHeadingThread, type ReadyPullRequest } from "./demoReports"
+import type { ReadyPullRequest } from "./demoReadyPullRequests"
 import {
   bash,
   glassTool,
   lines,
   scriptedThread,
   slowReply,
+  idOf,
+  threadLink,
+  withThreadIds,
   type ScriptedTurn,
   type ScriptedThread,
   type Tool,
+  decodeToolArguments,
 } from "./demoScript"
 import {
   DEMO_REPOSITORY,
@@ -152,8 +153,6 @@ const answersFollowUp = (input: FakeModelRequest) =>
   input.messages.at(-1)?.role === "user" &&
   input.messages.some(({ role }) => role === "assistant")
 
-const decodeToolArguments = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject))
-
 const isUpdate = (text: string) => text.includes("<glass_update>")
 
 const GLASS_CALL = "demo-glass-"
@@ -171,22 +170,34 @@ const nextCall = (
     : [{ toolCall: { id: `${prefix}${messages.length}`, ...next } }]
 }
 
-const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
+const decisionJson = Schema.encodeSync(Schema.toCodecJson(Decision))
+
+const failThePr = "Fail the PR"
+
+const warnOnPr = "Warn on the PR"
+
+const reviewDocsMonthly = "Review docs monthly"
+
+const setupGuide = "Draft the local setup guide"
+
+const oneFolder = "Move the old guides into one folder"
+
+const asksAbout = (name: string, decision: Decision) =>
+  glassTool("ask_user", { threadId: idOf(name), decision: decisionJson(decision) })
+
+const settles = (name: string) => glassTool("settle_thread", { threadId: idOf(name) })
 
 const docsUpdates = [
   {
-    heard: 'The Thread "Draft the local setup guide" finished',
-    issue: 1,
-    standing: IssueInProgress.make({ waitsFor: 2 }),
-    reply:
-      "The [setup guide](glass://issue/1) is drafted. It waits for your pick in [Issue 2](glass://issue/2), so it lands in the right folder.",
+    heard: `The Thread "${setupGuide}" finished`,
+    calls: [],
+    reply: `The ${threadLink("setup guide", setupGuide)} is drafted. It waits for your pick, so it lands in the right folder.`,
   },
-  {
-    heard: "For Issue 3, I approve the plan",
-    issue: 3,
-    standing: IssueDone.make({}),
-    reply: "What you picked is in place, so I closed [Issue 3](glass://issue/3).",
-  },
+  ...[failThePr, warnOnPr, reviewDocsMonthly].map((name) => ({
+    heard: `The Thread "${name}" finished`,
+    calls: [settles(name)],
+    reply: `What you picked is in place, so I settled ${threadLink("its Thread", name)}.`,
+  })),
 ]
 
 const leadUpdateReply = (
@@ -198,31 +209,25 @@ const leadUpdateReply = (
   if (!isUpdate(update)) return undefined
 
   const heard = [
-    ...ready.map(({ heard: words, issue, reply, pullRequest }) => ({
-      heard: words,
-      issue,
+    ...ready.map(({ thread, reply }) => ({
+      heard: `The Thread "${thread.name}" finished`,
       reply,
-      standing: IssueInProgress.make({
-        ready: {
-          pullRequest: new PullRequestRef(pullRequest),
-          head: pullRequest.head.sha,
-          mergeFinishesIssue: true,
-        },
-      }),
+      calls: [],
     })),
+    {
+      heard: `The Thread "${mapGreeterCode.name}" finished`,
+      calls: [settles(mapGreeterCode.name)],
+      reply: `The ${threadLink("map of the greeter", mapGreeterCode.name)} is done, so I settled its Thread. It saved where the greeting is built and tested in Notes.`,
+    },
     ...docsUpdates,
   ].filter((one) => update.includes(one.heard))
 
   if (heard.length === 0 && update.includes("asks a Question"))
     return [{ text: "I need your call on how broadly to search. Answer in Needs you below." }]
 
-  const calls = heard.map(({ issue, standing }) =>
-    glassTool("say_where_issue_stands", { number: issue, standing: standingJson(standing) }),
-  )
-
   return (
     nextCall(
-      calls,
+      heard.flatMap(({ calls }) => calls),
       input.messages.slice(askedIndex(input)).filter(({ role }) => role === "tool").length,
       input,
       "demo-update-",
@@ -374,13 +379,10 @@ export interface DemoShowcase {
   readonly ready: ReadonlyArray<ReadyPullRequest>
 }
 
-export const demoShowcase = (
-  site: string,
-  ready: ReadonlyArray<ReadyPullRequest>,
-): DemoShowcase => ({
+export const demoShowcase = (ready: ReadonlyArray<ReadyPullRequest>): DemoShowcase => ({
   pendingReplies: new Map(),
   leads: [],
-  seeded: [longThread, artifactsThread, greetingHeadingThread(site), changelogThread],
+  seeded: [longThread, artifactsThread],
   ready,
 })
 
@@ -413,17 +415,9 @@ const greeterBrief =
 const docsBrief =
   "Write a local setup guide, check where we should keep future guides, and plan how to stop the docs going stale."
 
-const DOCS_PLAN_ISSUE = 3
-
 const whereGuidesGo = "Where should new guides go?"
 
 const whenDocBreaks = "What happens when a command in the docs breaks?"
-
-const failThePr = "Fail the PR"
-
-const warnOnPr = "Warn on the PR"
-
-const reviewDocsMonthly = "Review docs monthly"
 
 const docsPlan: Decision = {
   answer: "Run the commands in the docs on every PR, and fail the PR when one breaks.",
@@ -577,6 +571,16 @@ const rememberGreeter = "Save the entry point and CI details for the next Thread
 const draftRunningLocally = "Draft docs/running-locally.md from what you can find."
 
 const scriptedReply = (showcase: DemoShowcase) => {
+  const reply = scriptedDeltas(showcase)
+
+  return (input: FakeModelRequest) => {
+    const deltas = reply(input)
+
+    return deltas && withThreadIds(deltas, input)
+  }
+}
+
+const scriptedDeltas = (showcase: DemoShowcase) => {
   const scripts = [
     mapGreeterCode,
     docsPlanner,
@@ -1010,13 +1014,6 @@ export const backdateDemoHistory = Effect.fnUntraced(function* (
             )
           WHERE thread_id = ${id} AND ended IS NOT NULL
         `
-        yield* sql`
-          UPDATE thread_report SET report = json_set(
-            report, '$.writtenAt',
-            strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(report, '$.writtenAt'), ${by})
-          )
-          WHERE thread_id = ${id}
-        `
       }),
       { concurrency: 1, discard: true },
     ),
@@ -1026,11 +1023,10 @@ export const backdateDemoHistory = Effect.fnUntraced(function* (
 interface Asked {
   readonly name: string
   readonly message: string
-  readonly issue: number
   readonly harness?: NewThread["harness"]
 }
 
-const createThread = ({ message, issue, harness = "pi" }: Asked) =>
+const createThread = ({ name, message, harness = "pi" }: Asked) =>
   glassTool("create_thread", {
     repository: DEMO_REPOSITORY,
     baseBranch: "main",
@@ -1038,27 +1034,24 @@ const createThread = ({ message, issue, harness = "pi" }: Asked) =>
     harness,
     model: null,
     effort: null,
+    name,
     message,
-    issue,
   })
 
 const leadKeepsWorking: Asked = {
   name: "Locate the greeting tests",
   message: "Locate the greeting tests.",
-  issue: 1,
 }
 
 const leadAsks: Asked = {
   name: "Check README test coverage",
   message: "Check which greeting tests cover the README.",
-  issue: 1,
   harness: "claude-code",
 }
 
 const checkCommand: Asked = {
   name: "Check how the tests start",
   message: "Check how the test suite starts.",
-  issue: 1,
   harness: "claude-code",
 }
 
@@ -1114,25 +1107,6 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
 ) {
   const { client, thread } = yield* connectDemo(port, token, named)
 
-  interface Filed {
-    readonly title: string
-    readonly description: string
-    readonly standing: typeof LeadSaidStanding.Type
-  }
-
-  const fileIssue = ({ title, description }: Filed) =>
-    glassTool("file_issue", { title, description })
-
-  const sayWhereIssueStands = ({ standing }: Filed, index: number) =>
-    Predicate.isTagged(standing, "InProgress")
-      ? []
-      : [
-          glassTool("say_where_issue_stands", {
-            number: index + 1,
-            standing,
-          }),
-        ]
-
   const awaited = standalone.map(([name]): string => name)
 
   const startedBy = Effect.fnUntraced(function* (
@@ -1151,8 +1125,8 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       readonly reply: string
       readonly followUps?: ReadonlyArray<ScriptedTurn>
     },
-    filed: ReadonlyArray<Filed>,
     asked: ReadonlyArray<Asked>,
+    after: ReadonlyArray<Tool>,
   ) {
     yield* Effect.forEach(asked, (one) => named(one.name, one.message, Effect.void))
 
@@ -1175,11 +1149,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
     yield* client.WriteNote({ threadId: lead.id, name: MANDATE_NOTE, text: mandate, version: 1 })
     yield* client.WriteNote({ threadId: lead.id, name: RULES_NOTE, text: rules, version: 1 })
 
-    const tools = [
-      ...filed.map(fileIssue),
-      ...asked.map(createThread),
-      ...filed.flatMap(sayWhereIssueStands),
-    ]
+    const tools = [...asked.map(createThread), ...after]
 
     showcase.leads.push(
       scriptedThread({
@@ -1207,8 +1177,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
     {
       name: "Greeter",
       brief: greeterBrief,
-      reply:
-        "I’ve split this into five Issues. I’ll keep the [tests](glass://issue/1) running while I review the [README](glass://issue/2) and [health check](glass://issue/5) changes.",
+      reply: `I’ve started a Thread for each piece. I’ll keep the ${threadLink("tests", leadKeepsWorking.name)} running while I review the README and health check changes.`,
       followUps: [
         [
           rememberGreeter,
@@ -1233,46 +1202,17 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       rules: "- Keep each PR to one change.\n- Run the tests before you open a PR.",
     },
     [
-      {
-        title: "Keep the greeting tests running",
-        description:
-          "The greeting tests stall on a cold start. Find where and keep them running until they pass.",
-        standing: IssueInProgress.make({}),
-      },
-      {
-        title: "Fix the typo in the README",
-        description: "The README says Helo. Pick up the open PR that fixes it.",
-        standing: IssueInProgress.make({}),
-      },
-      {
-        title: "Move CI to Node 22",
-        description: "CI and the engines field still name Node 20.",
-        standing: IssueDone.make({}),
-      },
-      {
-        title: "Map the greeter's code",
-        description: "Write down where the greeting is built and tested, for the next Threads.",
-        standing: IssueDone.make({}),
-      },
-      {
-        title: "Answer the load balancer's health check",
-        description:
-          "The load balancer pings /health and gets a 404, so it marks the greeter down. Pick up the open PR that adds it.",
-        standing: IssueInProgress.make({}),
-      },
-    ],
-    [
       leadKeepsWorking,
       leadAsks,
       checkCommand,
-      ...showcase.ready.map(({ issue, thread: { name, opening } }) => ({
+      ...showcase.ready.map(({ thread: { name, opening } }) => ({
         name,
         message: opening,
-        issue,
       })),
-      ...(merged === undefined ? [] : [{ name: merged.title, message: merged.title, issue: 3 }]),
-      { name: mapGreeterCode.name, message: mapGreeterCode.opening, issue: 4 },
+      ...(merged === undefined ? [] : [{ name: merged.title, message: merged.title }]),
+      { name: mapGreeterCode.name, message: mapGreeterCode.opening },
     ],
+    [],
   )
 
   yield* client.SendMessage({
@@ -1286,34 +1226,21 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
     {
       name: "Docs",
       brief: docsBrief,
-      reply:
-        "The [setup guide](glass://issue/1) is underway. For [Issue 2](glass://issue/2), should we put future guides in docs/ or guides/? Reply with either folder. A Thread is planning [Issue 3](glass://issue/3) and will show you the plan.",
+      reply: `The ${threadLink("setup guide", setupGuide)} is underway. Should we put future guides in docs/ or guides/? I noted moving the old ones for after that. A Thread is ${threadLink("planning", docsPlanner.name)} how to keep the docs fresh and will show you the plan.`,
       lead: { mark: "leaf", color: "emerald" },
       mandate: "The docs folder: keep it accurate and short.",
       rules: "- Plain words; no marketing.",
     },
     [
-      {
-        title: "Write down how to run the greeter locally",
-        description:
-          "The README stops at npm install. Nobody wrote down the env file, the seed data or the dev server, so each new person asks in chat. Draft docs/running-locally.md.",
-        standing: IssueInProgress.make({}),
-      },
-      {
-        title: "Decide where the guides live",
-        description: "Guides sit in two folders. Pick one before more are written.",
-        standing: asks(whereGuidesGo, ["docs/", "guides/"]),
-      },
-      {
-        title: "Keep the docs from going stale",
-        description:
-          "Commands in the docs break without anyone noticing. Choose how to catch that before starting work.",
-        standing: IssueInProgress.make({}),
-      },
+      { name: setupGuide, message: draftRunningLocally },
+      { name: docsPlanner.name, message: docsPlanner.opening },
     ],
     [
-      { name: "Draft the local setup guide", message: draftRunningLocally, issue: 1 },
-      { name: docsPlanner.name, message: docsPlanner.opening, issue: DOCS_PLAN_ISSUE },
+      writeNote(
+        "later.md",
+        "Once the setup guide is in the folder the user picks, move the other guides there and fix the links to them.",
+      ),
+      asksAbout(setupGuide, asks(whereGuidesGo, ["docs/", "guides/"])),
     ],
   )
 
@@ -1373,11 +1300,11 @@ class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: s
 class DemoTurnFailed extends Data.TaggedError("DemoTurnFailed")<{ message: string }> {}
 
 const pickDocsPlan = (label: string, message: string): ScriptedTurn => [
-  `For Issue ${DOCS_PLAN_ISSUE}, I approve the plan in the Doc ${DOCS_PLAN}:\n- ${whenDocBreaks} ${label}\n`,
+  `I approve the plan in the Doc ${DOCS_PLAN}:\n- ${whenDocBreaks} ${label}\n`,
   [
-    { tools: [createThread({ name: label, message, issue: DOCS_PLAN_ISSUE })] },
+    { tools: [createThread({ name: label, message })] },
     {
-      text: `Started a Thread for [Issue ${DOCS_PLAN_ISSUE}](glass://issue/${DOCS_PLAN_ISSUE}): ${label}.`,
+      text: `Started ${threadLink("a Thread to build it", label)}: ${label}.`,
     },
   ],
 ]
@@ -1389,22 +1316,23 @@ export const scriptDocsChoices = (showcase: DemoShowcase) => {
       turns: [
         [docsBrief, []],
         ...["docs/", "guides/"].flatMap((folder) =>
-          [folder, folder.slice(0, -1), `For Issue 2:\n- ${whereGuidesGo} ${folder}`].map(
+          [folder, folder.slice(0, -1), `For "${setupGuide}":\n- ${whereGuidesGo} ${folder}`].map(
             (answer): ScriptedTurn => {
               return [
                 answer,
                 [
                   { tools: [writeNote("guides.md", "Keep new guides in " + folder + ".")] },
-                  ...[2, 1].map((number) => ({
+                  { tools: [settles(setupGuide)] },
+                  {
                     tools: [
-                      glassTool("say_where_issue_stands", {
-                        number,
-                        standing: IssueDone.make({}),
+                      createThread({
+                        name: oneFolder,
+                        message: `Move the old guides into ${folder} and fix the links to them.`,
                       }),
                     ],
-                  })),
+                  },
                   {
-                    text: `Recorded ${folder} in Notes and closed [Issue 2](glass://issue/2). The [setup guide](glass://issue/1) only waited for that, so it's done too.`,
+                    text: `Recorded ${folder} in Notes and closed the ${threadLink("setup guide", setupGuide)}. Next is ${threadLink("moving the old guides", oneFolder)}, which I started.`,
                   },
                 ],
               ]

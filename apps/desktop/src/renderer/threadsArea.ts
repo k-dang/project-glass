@@ -13,7 +13,6 @@ import {
   workplaceOf,
   applyTranscriptUpdate,
   emptyTranscript,
-  type Issue,
   type LeadChange,
   type MessageInput,
   type ModelChoice,
@@ -111,14 +110,10 @@ export const threadsListFoldsAtom = Atom.make((get): ThreadsListFolds => ({
   settledGroups: get(openSettledGroupsAtom),
 }))
 
-export type LeadPage = "issues" | "pullRequests" | "threads" | "notes"
+export type LeadPage = "threads" | "pullRequests" | "notes"
 
-export type LeadPlace =
-  | { readonly page: "home" | Exclude<LeadPage, "issues"> }
-  | { readonly page: "issues"; readonly issue?: number }
-
-export const leadPlaceAtom = Atom.family((_leadId: string) =>
-  Atom.make<LeadPlace>({ page: "home" }).pipe(Atom.keepAlive),
+export const leadPageAtom = Atom.family((_leadId: string) =>
+  Atom.make<LeadPage>("threads").pipe(Atom.keepAlive),
 )
 
 export const placeKey = (place: ThreadPlace) =>
@@ -155,17 +150,13 @@ export const threadStandingsAtom = watchBackend((backend) =>
   ),
 ).pipe(Atom.keepAlive)
 
-export const issuesAtom = watchBackend((backend) => backend.WatchIssues().pipe(listValues)).pipe(
-  Atom.keepAlive,
-)
+const noThreads: ReadonlyArray<Thread> = []
 
-const noIssues: ReadonlyArray<Issue> = []
-
-export const leadIssuesAtom = Atom.family((leadId: string) =>
+export const threadsOfLeadAtom = Atom.family((leadId: string) =>
   Atom.make((get) =>
-    Option.getOrElse(AsyncResult.value(get(issuesAtom)), () => noIssues)
-      .filter((issue) => issue.leadId === leadId)
-      .toSorted((a, b) => DateTime.Order(b.changedAt, a.changedAt)),
+    Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => noThreads)
+      .filter(({ startedBy }) => startedBy === leadId)
+      .toSorted((a, b) => DateTime.Order(b.createdAt, a.createdAt)),
   ),
 )
 

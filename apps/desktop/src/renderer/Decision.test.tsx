@@ -1,12 +1,9 @@
 // @vitest-environment happy-dom
 import {
-  Issue,
-  IssueInProgress,
-  IssueNeedsYou,
+  type LeadQuestion,
   Plan,
-  PlannedIssue,
+  PresentedPlan,
   PRESENT_PLAN_TOOL,
-  type IssueStanding,
   StandingWorking,
   TextPart,
   Thread,
@@ -16,8 +13,15 @@ import {
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Schema, Stream, SubscriptionRef } from "effect"
 import { expect, it } from "vite-plus/test"
-import { seedIssues, seedThreads, seedTranscript } from "../../test/testBackend"
-import { asksUser, needsYouIssue, standingOf, threadFields, turnEvents } from "../../test/thread"
+import { seedThreads, seedTranscript } from "../../test/testBackend"
+import {
+  asksUser,
+  needsYouLeadQuestion,
+  standingOf,
+  threadFields,
+  turnEvents,
+  askedAbout,
+} from "../../test/thread"
 import { shownVisualization } from "../../test/visualization"
 import { mount } from "../../test/threadApp"
 
@@ -33,7 +37,6 @@ const planner = new Thread({
   id: "planner-1",
   name: "Plan webhook retries",
   startedBy: lead.id,
-  issue: 5,
 })
 
 const plan = Plan.make({
@@ -75,27 +78,13 @@ const plan = Plan.make({
   ownChoices: ["Retries keep the order the webhooks arrived in."],
 })
 
-const presented = {
-  threadId: planner.id,
+const asked: LeadQuestion = {
   planDoc: "webhook-retries",
   decision: plan,
   askedAt: threadFields.createdAt,
 }
 
-const asked = IssueNeedsYou.make(presented)
-
-const issue = (standing: IssueStanding, number = 5, title = "Retry failed webhooks") =>
-  new Issue({
-    leadId: lead.id,
-    number,
-    title,
-    description: "Failed webhooks are lost today.",
-    standing,
-    pullRequests: [],
-    changedAt: threadFields.createdAt,
-  })
-
-const encodePresented = Schema.encodeSync(Schema.fromJsonString(PlannedIssue))
+const encodePresented = Schema.encodeSync(Schema.fromJsonString(PresentedPlan))
 
 const presenting = turnEvents({
   id: "turn-1",
@@ -112,7 +101,7 @@ const presenting = turnEvents({
       name: PRESENT_PLAN_TOOL,
       inputSummary: "",
       input: "{}",
-      output: encodePresented({ number: 5, title: issue(asked).title, asked }),
+      output: encodePresented({ threadId: planner.id, asked }),
       status: "done",
       parentToolCallId: null,
     }),
@@ -120,15 +109,14 @@ const presenting = turnEvents({
   ],
 })
 
-const seeded = (standing: IssueStanding) =>
+const seeded = (question: LeadQuestion | null) =>
   Effect.all([
-    seedThreads([lead, planner]),
-    seedIssues([issue(standing)]),
+    seedThreads([lead, askedAbout(planner, question)]),
     seedTranscript(planner.id, presenting),
   ])
 
 const planView = async () =>
-  within(await screen.findByRole("article", { name: "Plan for Issue 5" }))
+  within(await screen.findByRole("article", { name: "Plan: Plan webhook retries" }))
 
 const openFromNeedsYou = async (user: ReturnType<typeof mount>["user"]) => {
   const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
@@ -145,8 +133,8 @@ it("shows a plan beside the chat of the Thread that wrote it, and sends its appr
     {
       seed: seeded(asked),
       handlers: {
-        AnswerIssue: ({ leadId, message }) =>
-          Effect.sync(() => void messages.push(`${leadId} ${message}`)),
+        AnswerLeadQuestion: ({ threadId, message }) =>
+          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
         SendMessage: ({ threadId, message }) =>
           Effect.sync(() => void chatted.push(`${threadId} ${message}`)),
       },
@@ -179,8 +167,8 @@ it("approves once the questions that need a pick have one, and closes", async ()
     {
       seed: seeded(asked),
       handlers: {
-        AnswerIssue: ({ leadId, message }) =>
-          Effect.sync(() => void messages.push(`${leadId} ${message}`)),
+        AnswerLeadQuestion: ({ threadId, message }) =>
+          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
       },
     },
     `/threads/${lead.id}`,
@@ -200,7 +188,7 @@ it("approves once the questions that need a pick have one, and closes", async ()
   await waitFor(() =>
     expect(messages).toEqual([
       [
-        "lead-1 For Issue 5, I approve the plan in the Doc webhook-retries:",
+        "planner-1 I approve the plan in the Doc webhook-retries:",
         "- How should a failed webhook retry? Retry inline\n  Keep the order",
         "- When should it give up? After a day (the default)",
       ].join("\n"),
@@ -223,21 +211,17 @@ it("marks what a revision changed and asks those questions again", async () => {
     ],
   })
 
-  const revision = IssueNeedsYou.make({
-    ...presented,
-    decision: revised,
-    changed: [giveUp!.ask],
-  })
+  const revision: LeadQuestion = { ...asked, decision: revised, changed: [giveUp!.ask] }
 
-  const reasons = Effect.runSync(SubscriptionRef.make(asked))
+  const questions = Effect.runSync(SubscriptionRef.make(asked))
 
   const { user } = mount(
     {
       seed: seeded(asked),
       handlers: {
         WatchNeedsYou: () =>
-          SubscriptionRef.changes(reasons).pipe(
-            Stream.map((reason) => [needsYouIssue(lead, issue(reason), reason)]),
+          SubscriptionRef.changes(questions).pipe(
+            Stream.map((question) => [needsYouLeadQuestion(lead, planner, question)]),
           ),
       },
     },
@@ -249,7 +233,7 @@ it("marks what a revision changed and asks those questions again", async () => {
   await user.click(view.getByText("Retry inline"))
   await user.click(view.getByText("After a day"))
 
-  Effect.runSync(SubscriptionRef.set(reasons, revision))
+  Effect.runSync(SubscriptionRef.set(questions, revision))
 
   expect(await view.findByText("Changed")).toBeTruthy()
   expect(view.getByText(/^Revised/)).toBeTruthy()
@@ -259,33 +243,38 @@ it("marks what a revision changed and asks those questions again", async () => {
 
 it("comes back to the Decision you had picked once its view closes", async () => {
   const pick = asksUser(
-    lead,
     "Which chart?",
     ["Lines", "Bars"],
     [{ mermaid: "graph LR; a-->b", caption: "Both charts" }],
   )
 
-  const other = issue(pick, 6, "Name the chart")
+  const charter = new Thread({
+    ...threadFields,
+    id: "charter-1",
+    name: "Name the chart",
+    startedBy: lead.id,
+  })
 
   const { user } = mount(
-    { seed: Effect.all([seedThreads([lead]), seedIssues([other, issue(pick)])]) },
+    {
+      seed: seedThreads([lead, askedAbout(planner, pick), askedAbout(charter, pick)]),
+    },
     `/threads/${lead.id}`,
   )
 
   const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
-  const inDock = (name: string) => dock.queryByRole("button", { name })
+  const picked = () => dock.queryByRole("link", { name: planner.name })
 
-  if (inDock("Issue 5 · Retry failed webhooks") === null)
-    await user.click(dock.getByRole("button", { name: "Next request" }))
+  if (picked() === null) await user.click(dock.getByRole("button", { name: "Next request" }))
 
   await user.click(dock.getByRole("button", { name: "Open" }))
   const dialog = within(await screen.findByRole("dialog"))
   const beside = within(await dialog.findByRole("region", { name: "Lead requests" }))
-  expect(beside.getByText("Issue 6 · Name the chart")).toBeTruthy()
+  expect(beside.getByText(charter.name)).toBeTruthy()
 
   await user.click(dialog.getByRole("button", { name: "Close" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  expect(inDock("Issue 5 · Retry failed webhooks")).toBeTruthy()
+  expect(picked()).toBeTruthy()
 })
 
 it("lets a pick be taken back, leaving only the user's own words", async () => {
@@ -293,9 +282,9 @@ it("lets a pick be taken back, leaving only the user's own words", async () => {
 
   const { user } = mount(
     {
-      seed: seeded(asksUser(lead, "Which chart?", ["Lines", "Bars"])),
+      seed: seeded(asksUser("Which chart?", ["Lines", "Bars"])),
       handlers: {
-        AnswerIssue: ({ message }) => Effect.sync(() => void messages.push(message)),
+        AnswerLeadQuestion: ({ message }) => Effect.sync(() => void messages.push(message)),
       },
     },
     `/threads/${lead.id}`,
@@ -309,11 +298,13 @@ it("lets a pick be taken back, leaving only the user's own words", async () => {
   expect(dock.queryByRole("radio", { checked: true })).toBeNull()
 
   await user.click(dock.getByRole("button", { name: "Answer" }))
-  await waitFor(() => expect(messages).toEqual(["For Issue 5:\n- Which chart? Neither"]))
+  await waitFor(() =>
+    expect(messages).toEqual(['For "Plan webhook retries":\n- Which chart? Neither']),
+  )
 })
 
-it("forgets an unsent answer once the Issue stops asking", async () => {
-  const pick = asksUser(lead, "Which chart?", ["Lines", "Bars"])
+it("forgets an unsent answer once the Lead stops asking", async () => {
+  const pick = asksUser("Which chart?", ["Lines", "Bars"])
   const asking = Effect.runSync(SubscriptionRef.make(true))
 
   const { user } = mount(
@@ -322,7 +313,7 @@ it("forgets an unsent answer once the Issue stops asking", async () => {
       handlers: {
         WatchNeedsYou: () =>
           SubscriptionRef.changes(asking).pipe(
-            Stream.map((asks) => (asks ? [needsYouIssue(lead, issue(pick), pick)] : [])),
+            Stream.map((asks) => (asks ? [needsYouLeadQuestion(lead, planner, pick)] : [])),
           ),
       },
     },
@@ -355,7 +346,7 @@ it("waits with approval while the Thread is still working on the plan", async ()
 })
 
 it("opens an answered plan again from the chat of the Thread that wrote it", async () => {
-  const { user } = mount({ seed: seeded(IssueInProgress.make({})) }, `/threads/${planner.id}`)
+  const { user } = mount({ seed: seeded(null) }, `/threads/${planner.id}`)
 
   await user.click(await screen.findByRole("button", { name: "Open plan" }))
 
@@ -369,7 +360,6 @@ it("asks under the mockup it is about, and only there while that is open", async
   const messages: Array<string> = []
 
   const pick = asksUser(
-    lead,
     "Which chart?",
     ["Lines", "Bars"],
     [{ visualization: "visualization-1", caption: "Both charts" }],
@@ -378,8 +368,7 @@ it("asks under the mockup it is about, and only there while that is open", async
   const { user } = mount(
     {
       seed: Effect.all([
-        seedThreads([lead]),
-        seedIssues([issue(pick)]),
+        seedThreads([lead, askedAbout(planner, pick)]),
         seedTranscript(
           lead.id,
           turnEvents({
@@ -393,7 +382,7 @@ it("asks under the mockup it is about, and only there while that is open", async
         ),
       ]),
       handlers: {
-        AnswerIssue: ({ message }) => Effect.sync(() => void messages.push(message)),
+        AnswerLeadQuestion: ({ message }) => Effect.sync(() => void messages.push(message)),
       },
     },
     `/threads/${lead.id}`,
@@ -405,7 +394,11 @@ it("asks under the mockup it is about, and only there while that is open", async
   await user.click(await screen.findByRole("button", { name: "Expand Latency by week" }))
 
   const dialog = within(await screen.findByRole("dialog"))
-  const view = within(await dialog.findByRole("article", { name: "Decision for Issue 5" }))
+
+  const view = within(
+    await dialog.findByRole("article", { name: "Decision: Plan webhook retries" }),
+  )
+
   expect(view.getByTitle("Both charts")).toBeTruthy()
   expect(dialog.queryByRole("region", { name: "Lead requests" })).toBeNull()
   expect(await dialog.findByRole("button", { name: "Latency by week" })).toBeTruthy()
@@ -413,7 +406,9 @@ it("asks under the mockup it is about, and only there while that is open", async
 
   await user.click(view.getByRole("radio", { name: "Bars" }))
   await user.click(view.getByRole("button", { name: "Answer" }))
-  await waitFor(() => expect(messages).toEqual(["For Issue 5:\n- Which chart? Bars"]))
+  await waitFor(() =>
+    expect(messages).toEqual(['For "Plan webhook retries":\n- Which chart? Bars']),
+  )
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 })
 

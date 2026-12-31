@@ -10,11 +10,9 @@ import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
 import {
   instructionsForLeads,
   instructionsWithoutCheckout,
-  PICTURES,
   sideChatInstructions,
   threadInstructions,
 } from "./threadInstructions"
-import { join } from "node:path"
 import {
   Context,
   DateTime,
@@ -60,7 +58,6 @@ import {
   type SkillSource,
   type TurnSettings,
 } from "./protocol"
-import { warn } from "../diagnosticLog"
 
 const threadLock = WriteLock.keyed("HostThreads.thread")
 
@@ -131,32 +128,6 @@ export class HostThreads extends Context.Service<
         writeSentSkills(folder, skills).pipe(Effect.provideService(FileSystem.FileSystem, fs))
 
       const freshCommands = yield* cachedFreshCommands(written)
-
-      const keepPicturesOutOfGit = (folder: string) =>
-        Effect.gen(function* () {
-          const ignore = `${PICTURES}/.gitignore`
-
-          for (const path of [PICTURES, ignore])
-            if (yield* fs.readLink(join(folder, path)).pipe(Effect.isSuccess))
-              yield* new HostThreadError({
-                message: `${path} in the Thread's folder is a link, and Glass doesn't write through links. Delete it there, then try again.`,
-              })
-
-          yield* fs.makeDirectory(join(folder, PICTURES), { recursive: true })
-          yield* fs.writeFileString(join(folder, ignore), "*\n")
-        }).pipe(
-          Effect.catchTag("PlatformError", (cause) =>
-            warn("Couldn't make a Thread's picture folder", cause).pipe(
-              Effect.andThen(
-                Effect.fail(
-                  new HostThreadError({
-                    message: "Glass couldn't make the Thread's picture folder. Try again.",
-                  }),
-                ),
-              ),
-            ),
-          ),
-        )
 
       const hostScope = yield* Scope.Scope
       const threadScopes = yield* Scope.fork(hostScope, "parallel")
@@ -338,8 +309,6 @@ export class HostThreads extends Context.Service<
             }
 
             if (review !== null) return yield* adapter.startReview({ ...options, review })
-
-            if (hasCheckout) yield* keepPicturesOutOfGit(folder)
 
             const tools = yield* glassTools.access({
               threadId,

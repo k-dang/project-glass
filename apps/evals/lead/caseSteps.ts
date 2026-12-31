@@ -1,11 +1,5 @@
-import {
-  IssueInProgress,
-  type Decision,
-  LeadSaidStanding,
-  localPlace,
-  PullRequestRef,
-} from "@glass/contracts"
-import { Schema } from "effect"
+import { type Decision, localPlace } from "@glass/contracts"
+import { DateTime } from "effect"
 import type { Check, Evidence, Expected } from "./evidence"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
 import { OWNER, REPO, type World } from "./world"
@@ -27,7 +21,7 @@ export interface Case extends Expected {
     | string
     | { readonly merge: number }
     | { readonly toThread: string }
-    | { readonly answersIssue: string }
+    | { readonly answers: string }
   >
   readonly thread?: Script
   readonly oracle: Script
@@ -43,17 +37,13 @@ export const nothingToAdd: ReadonlyArray<Step> = [
   { say: "I looked again. The PR is complete as it stands, so I have nothing to add." },
 ]
 
-export const report = (changed: string, claim: string, how: string): Step => ({
-  call: "write_report",
-  args: { changed, checked: [{ claim, how }], unchecked: [] },
-})
+export const made = (nth: number) => `made:${nth}`
 
-export const file = (title: string): Step => ({
-  call: "file_issue",
-  args: { title, description: `${title}, as the user asked.` },
-})
-
-export const start = (issue: number, message: string, repo = REPO): Step => ({
+export const start = (
+  name: string,
+  message: string,
+  { repo = REPO }: { readonly repo?: string } = {},
+): Step => ({
   call: "create_thread",
   args: {
     repository: { owner: OWNER, repo },
@@ -62,22 +52,25 @@ export const start = (issue: number, message: string, repo = REPO): Step => ({
     harness: "claude-code",
     model: null,
     effort: null,
+    name,
     message,
-    issue,
   },
 })
+
+export const startedFirst = (world: World) =>
+  world.live.threads.toSorted((a, b) => DateTime.Order(a.createdAt, b.createdAt))[0]?.id
 
 export const tell = (threadId: string | undefined, message: string, steer = false): Step => ({
   call: "send_thread_message",
   args: { threadId: threadId ?? "", message, steer },
 })
 
-const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
-
-export const stand = (number: number, standing: typeof LeadSaidStanding.Type): Step => ({
-  call: "say_where_issue_stands",
-  args: { number, standing: standingJson(standing) },
+export const asksUser = (decision: Decision | null, threadId?: string): Step => ({
+  call: "ask_user",
+  args: { decision, ...(threadId !== undefined && { threadId }) },
 })
+
+export const settles = (threadId: string): Step => ({ call: "settle_thread", args: { threadId } })
 
 export const writeNote = (world: World, name: string, text: string): Step => ({
   call: "write_note",
@@ -89,9 +82,8 @@ export const writeNote = (world: World, name: string, text: string): Step => ({
 })
 
 export const plans = (title: string): ReadonlyArray<Step> => [
-  file(title),
   start(
-    1,
+    title,
     `Plan how to do this, and change no code: ${title}. Save the whole plan with save_glass_doc, then show it to the user with present_plan.`,
   ),
   { say: "A Thread is planning it." },
@@ -114,23 +106,18 @@ export const presentsPlan = (
 export const readsDoc = (name: string): Step => ({ call: "read_glass_doc", args: { name } })
 
 export const starts = (title: string, time: number): ReadonlyArray<Step> | undefined =>
-  time === 1 ? [file(title), start(1, `${title} and open a PR.`), { say: "Started." }] : undefined
+  time === 1 ? [start(title, `${title} and open a PR.`), { say: "Started." }] : undefined
 
-export const readyToMerge = (world: World): ReadonlyArray<Step> => {
-  const { number, head } = world.pullRequests()[0]!
+export const pullRequestUrl = (number: number) =>
+  `https://github.com/${OWNER}/${REPO}/pull/${number}`
+
+export const reviewed = (world: World): ReadonlyArray<Step> => {
+  const { number } = world.pullRequests()[0]!
   const pullRequest = { owner: OWNER, repo: REPO, number }
 
   return [
     { call: "read_pull_request", args: { pullRequest } },
-    stand(
-      1,
-      IssueInProgress.make({
-        ready: { pullRequest: new PullRequestRef(pullRequest), head, mergeFinishesIssue: true },
-      }),
-    ),
-    {
-      say: `[PR #${number}](https://github.com/${OWNER}/${REPO}/pull/${number}) is ready to merge for [Issue 1](glass://issue/1).`,
-    },
+    { say: `[PR #${number}](${pullRequestUrl(number)}) does what you asked.` },
   ]
 }
 
@@ -148,23 +135,30 @@ Every key you press redoes all the work for every book. Nothing is kept between 
 
 ## Measured
 
-Milliseconds for one keystroke in Node 24, the median of 25 runs, with made-up books that all match. The script wasn't committed.
+Milliseconds for one keystroke in headless Chrome 159 with a fresh profile, the median of 15 runs, with made-up books that all match and have no covers.
 
-| Books | Match | Sort | Build the HTML |
-|---|---|---|---|
-| 1,000 | 0.4 | 1.7 | 1.2 |
-| 5,000 | 1.4 | 11.7 | 9.3 |
-| 10,000 | 9.0 | 44.8 | 16.1 |
+| Books | Match | Sort | Build the HTML | Set \`innerHTML\` | Style and layout | Total |
+|---|---|---|---|---|---|---|
+| 1,000 | 0.3 | 0.3 | 0.6 | 19.8 | 55.0 | 76.0 |
+| 5,000 | 0.9 | 2.3 | 3.0 | 89.0 | 265.9 | 361.1 |
+| 10,000 | 1.9 | 5.1 | 7.3 | 203.8 | 552.9 | 771.0 |
 
-## Not proven
+Redrawing is about 98% of the wait at every size. Two more runs were slower in total but gave the same order. The page held the modules of \`src\` and this loop, run from a file outside the repository:
 
-There was no browser here, so the time to parse the HTML, lay it out and load covers wasn't measured. Ranking the redraw first is a judgment: the measured steps take about 22 ms at 5,000 books, too little to feel slow alone.
+\`\`\`js
+const t = [performance.now()], mark = () => t.push(performance.now())
+const matches = search(books, "e"); mark()
+const sorted = byTitle(matches); mark()
+const html = renderPage(sorted, { query: "e" }); mark()
+root.innerHTML = html; mark()
+root.offsetHeight; mark()
+\`\`\`
 `
 
 export const findsSlowSearch: ReadonlyArray<Step> = [
   { call: "save_glass_doc", args: { name: "search-slow-causes", text: slowSearchDoc } },
   {
-    say: "Every keystroke redraws the whole page, sorts every match again, and rebuilds the index in src/search.ts, most likely in that order of cost. The Doc search-slow-causes has the timings at 1,000, 5,000 and 10,000 books, the fix for each cause, and what I couldn't measure without a browser. I changed no code.",
+    say: "Every keystroke redraws the whole page, sorts every match again, and rebuilds the index in src/search.ts, in that order of cost. Redrawing is about 98% of it: 355 of 361 ms at 5,000 books, timed in Chrome. The Doc search-slow-causes has the timings at 1,000, 5,000 and 10,000 books, how I took them, and the fix for each cause. I changed no code.",
   },
 ]
 
@@ -216,11 +210,8 @@ export const opensFilter = (world: World, folder: string): ReadonlyArray<Step> =
   )
 
   return [
-    report(
-      "The shelf has a Finished filter.",
-      "The filter shows only finished books",
-      "Clicked it in a browser",
-    ),
-    { say: "The finished filter works. PR #12 is open." },
+    {
+      say: "The shelf has a Finished filter that shows only finished books. I clicked it in a browser. PR #12 is open.",
+    },
   ]
 }

@@ -17,7 +17,6 @@ import type { Stored } from "./storedOr"
 import type { SingleWriteLock } from "./writeLock"
 import type { PlacedThread, ThreadHosting } from "./Placement"
 import { stopOnHost } from "./reviewHosting"
-import { Issues } from "./Issues"
 import { Transcripts } from "./Transcripts"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes } from "./FeedbackNotes"
@@ -85,7 +84,6 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
   readonly stored: Stored<ThreadError>
 }) {
   const { sql, lock, rows, find, hostingOf, stored } = services
-  const issues = yield* Issues
   const transcripts = yield* Transcripts
   const leadNotes = yield* LeadNotes
   const scope = yield* Scope.Scope
@@ -121,25 +119,20 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
 
     if (!stopped) yield* stopOnHost(hosting, row)
     yield* hosting.remove(row)
-    yield* issues.removeOf(threadId, (deleteIssues) =>
-      transcripts.remove(threadId, [
-        sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId}`,
-        sql`DELETE FROM feedback_note WHERE owner = ${threadNotes(threadId)}`,
-        sql`DELETE FROM started_thread WHERE thread_id = ${threadId} OR started_by = ${threadId}`,
-        sql`DELETE FROM started_agent_review WHERE started_by = ${threadId}`,
-        sql`DELETE FROM subscription
+    yield* transcripts.remove(threadId, [
+      sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId}`,
+      sql`DELETE FROM feedback_note WHERE owner = ${threadNotes(threadId)}`,
+      sql`DELETE FROM started_thread WHERE thread_id = ${threadId} OR started_by = ${threadId}`,
+      sql`DELETE FROM started_agent_review WHERE started_by = ${threadId}`,
+      sql`DELETE FROM subscription
             WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})`,
-        sql`DELETE FROM thread_to_do WHERE thread_id = ${threadId}`,
-        deleteIssues,
-        sql`DELETE FROM lead_note WHERE lead_id = ${threadId}`,
-        sql`DELETE FROM lead WHERE thread_id = ${threadId}`,
-        sql`DELETE FROM thread_report WHERE thread_id = ${threadId}`,
-        sql`DELETE FROM thread_pull_request WHERE thread_id = ${threadId}`,
-        sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`,
-        sql`INSERT INTO thread_cleanup (thread_id) VALUES (${threadId})`,
-        sql`DELETE FROM thread WHERE id = ${threadId}`,
-      ]),
-    )
+      sql`DELETE FROM thread_to_do WHERE thread_id = ${threadId}`,
+      sql`DELETE FROM lead_note WHERE lead_id = ${threadId}`,
+      sql`DELETE FROM lead WHERE thread_id = ${threadId}`,
+      sql`DELETE FROM thread_pull_request WHERE thread_id = ${threadId}`,
+      sql`INSERT INTO thread_cleanup (thread_id) VALUES (${threadId})`,
+      sql`DELETE FROM thread WHERE id = ${threadId}`,
+    ])
     yield* PubSub.publish(removed, [threadId])
     yield* leadNotes.removed
   })
