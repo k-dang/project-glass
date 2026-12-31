@@ -3,7 +3,6 @@ import {
   NeedsYouLeadQuestion,
   NeedsYouGlobalChat,
   NeedsYouItems,
-  type NeedsYouReport,
   type Thread,
   type ThreadStanding,
   type ThreadStandingList,
@@ -14,7 +13,6 @@ import {
   DateTime,
   Effect,
   Layer,
-  Match,
   Order,
   Predicate,
   Schema,
@@ -25,13 +23,8 @@ import { isPutAway } from "./threadStanding"
 import { ThreadStandings } from "./ThreadStandings"
 import { GlobalChat } from "./GlobalChat"
 
-const oldestFirst = Order.mapInput(
-  DateTime.Order,
-  Match.typeTags<NeedsYouThread | NeedsYouLeadQuestion | NeedsYouReport>()({
-    Thread: ({ since }) => since,
-    LeadQuestion: ({ question }) => question.askedAt,
-    Report: ({ endedAt }) => endedAt,
-  }),
+const oldestFirst = Order.mapInput(DateTime.Order, (item: NeedsYouThread | NeedsYouLeadQuestion) =>
+  Predicate.isTagged(item, "Thread") ? item.since : item.question.askedAt,
 )
 
 const waitingItem = ({ thread, requests }: WaitingThread) =>
@@ -87,7 +80,6 @@ interface Waiting {
   readonly threads: ReadonlyArray<Thread>
   readonly standings: ThreadStandingList
   readonly asking: ReadonlyArray<WaitingThread>
-  readonly reports: ReadonlyArray<NeedsYouReport>
   readonly globalChat: boolean
   readonly isPutAway: (threadId: string) => boolean
 }
@@ -103,7 +95,6 @@ const needsYouOf = (waiting: Waiting): NeedsYouItems => {
         ...waiting.asking.map(waitingItem),
         ...leadQuestionItems(leads, waiting.threads),
         ...unfinishedItems(leads, waiting),
-        ...waiting.reports.filter(({ leadId }) => leads.has(leadId)),
       ],
       oldestFirst,
     ),
@@ -130,17 +121,15 @@ export class NeedsYou extends Context.Service<
             threads.watch().pipe(Stream.orDie),
             standings.watch(),
             threads.watchWaiting(),
-            threads.watchUnreadReports(),
             globalChat.waiting,
             threads.settledByHand,
             threads.keptGoing,
           ).pipe(
-            Stream.map(([all, standing, asking, reports, chatWaiting, settled, kept]) =>
+            Stream.map(([all, standing, asking, chatWaiting, settled, kept]) =>
               needsYouOf({
                 threads: all,
                 standings: standing,
                 asking,
-                reports,
                 globalChat: chatWaiting,
                 isPutAway: (id) =>
                   isPutAway({ settledByHand: settled.get(id), keptGoing: kept.get(id) }),

@@ -16,7 +16,7 @@
 <text x="465" y="207" text-anchor="middle" font-family="-apple-system, 'Inter', system-ui, sans-serif" font-size="12.5" fill="#1f2937" opacity="0.75">one area of your work</text>
 <rect x="340" y="335" width="250" height="100" rx="10" fill="#fff" stroke="#d97706" stroke-width="1.5" filter="url(#shadow)"></rect>
 <text x="465" y="380.5" text-anchor="middle" font-family="-apple-system, 'Inter', system-ui, sans-serif" font-size="16" font-weight="650" fill="#1f2937">What waits for you</text>
-<text x="465" y="402.5" text-anchor="middle" font-family="-apple-system, 'Inter', system-ui, sans-serif" font-size="12.5" fill="#1f2937" opacity="0.75">a Decision, Plan or Report</text>
+<text x="465" y="402.5" text-anchor="middle" font-family="-apple-system, 'Inter', system-ui, sans-serif" font-size="12.5" fill="#1f2937" opacity="0.75">a Decision or a Plan</text>
 <rect x="720" y="125" width="235" height="110" rx="10" fill="#fff" stroke="#16a34a" stroke-width="1.5" filter="url(#shadow)"></rect>
 <text x="837.5" y="166" text-anchor="middle" font-family="-apple-system, 'Inter', system-ui, sans-serif" font-size="16" font-weight="650" fill="#1f2937">Thread</text>
 <text x="837.5" y="188" text-anchor="middle" font-family="-apple-system, 'Inter', system-ui, sans-serif" font-size="12.5" fill="#1f2937" opacity="0.75">does one piece of work</text>
@@ -52,5 +52,5 @@
 <path d="M150,325 L150,525 L837,525 L837,435" fill="none" stroke="#374151" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#head)"></path>
 <rect x="456.3" y="515.5" width="73.4" height="19" rx="9" fill="#111827"></rect>
 <text x="493" y="529" text-anchor="middle" font-family="-apple-system, 'Inter', system-ui, sans-serif" font-size="11.5" fill="#fff">you merge</text>
-<text x="500" y="600" text-anchor="middle" font-family="-apple-system, 'Inter', system-ui, sans-serif" font-size="13" fill="#6b7280">A Lead asks you only for a decision or an answer. It reports a PR to merge, until you read it.</text>
+<text x="500" y="600" text-anchor="middle" font-family="-apple-system, 'Inter', system-ui, sans-serif" font-size="13" fill="#6b7280">A Lead asks you only for a decision or an answer. It tells you in its chat about a PR to merge.</text>
 </svg>

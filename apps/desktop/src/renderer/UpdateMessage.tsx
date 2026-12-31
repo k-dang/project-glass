@@ -41,11 +41,6 @@ export const subjectText = ({ subject, note, events }: UpdatedSubscription) =>
     Schedule: () => firstLine(note),
   })
 
-export const eventsText = ({ events, gaveUp }: UpdatedSubscription) =>
-  [...new Set(events.map(({ event }) => eventText(event))), ...(gaveUp ? [GAVE_UP_TEXT] : [])].join(
-    ", ",
-  )
-
 export const GAVE_UP_TEXT = "stopped following after too many Updates in a row"
 
 export function UpdateMessage(props: { subscriptions: ReadonlyArray<UpdatedSubscription> }) {
@@ -60,7 +55,9 @@ export function UpdateMessage(props: { subscriptions: ReadonlyArray<UpdatedSubsc
             <li key={updated.subscriptionId} className="flex items-center gap-1.5">
               <Bell aria-hidden className="size-3.5 shrink-0" />
               <span>
-                {subjectText(updated)}: {eventsText(updated)}
+                {subjectText(updated)}:{" "}
+                {updated.events.map(({ event }) => eventText(event)).join(", ")}
+                {updated.gaveUp && `, ${GAVE_UP_TEXT}`}
               </span>
             </li>
           ))}

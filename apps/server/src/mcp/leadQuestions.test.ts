@@ -83,9 +83,9 @@ describe("A Lead's question", () => {
         const { f, lead, fromLead, thread } = yield* leadWithAThread()
         yield* fromLead(askingUserAbout(undefined, asks("Which license?", ["MIT", "Apache 2.0"])))
 
-        const asked = (yield* until(f.client.WatchNeedsYou(), (items) =>
-          items.some(Schema.is(NeedsYouLeadQuestion)),
-        )).find(Schema.is(NeedsYouLeadQuestion))
+        const asked = (yield* until(f.client.WatchNeedsYou(), (items) => items.length > 0)).find(
+          Schema.is(NeedsYouLeadQuestion),
+        )
 
         assert(asked !== undefined)
         assert.deepStrictEqual([asked.id, asked.leadId], [lead.id, lead.id])

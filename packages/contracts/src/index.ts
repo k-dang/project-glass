@@ -48,8 +48,6 @@ export * from "./needsYou"
 
 export * from "./leadQuestion"
 
-export * from "./leadReport"
-
 export * from "./leadNote"
 
 export * from "./outsideAgent"

@@ -14,7 +14,6 @@ import lastMessageForNoReport from "./migrations/0077_last_message_for_no_report
 import leadColors from "./migrations/0078_lead_colors"
 import leadThreads from "./migrations/0079_lead_threads"
 import noReports from "./migrations/0080_no_reports"
-import reportRead from "./migrations/0081_report_read"
 
 const migrations = {
   "0066_baseline": baseline,
@@ -32,7 +31,6 @@ const migrations = {
   "0078_lead_colors": leadColors,
   "0079_lead_threads": leadThreads,
   "0080_no_reports": noReports,
-  "0081_report_read": reportRead,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

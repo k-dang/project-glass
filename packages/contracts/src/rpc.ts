@@ -473,10 +473,6 @@ export class GlassRpcs extends RpcGroup.make(
     payload: TurnSeen,
     error: ThreadError,
   }),
-  Rpc.make("MarkReportRead", {
-    payload: { leadId: Schema.String, turnId: Schema.String },
-    error: ThreadError,
-  }),
   Rpc.make("MarkTurnUnseen", {
     payload: { threadId: Schema.String },
     error: ThreadError,

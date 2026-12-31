@@ -41,9 +41,6 @@ import {
   TurnPart,
   TurnStarted,
   type Update,
-  isReply,
-  NeedsYouReport,
-  recordOf,
 } from "@glass/contracts"
 import {
   Array as Arr,
@@ -217,20 +214,6 @@ const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ coun
 
 const decodeTurnIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String })))
 
-const reportOf = (
-  leadId: string,
-  update: Update,
-  told: Pick<Turn, "id" | "parts">,
-  endedAt: DateTime.Utc,
-) =>
-  NeedsYouReport.make({
-    leadId,
-    turnId: told.id,
-    endedAt,
-    update,
-    reply: told.parts.filter(isReply),
-  })
-
 const decodeMessages = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ message: Schema.String })),
 )
@@ -266,10 +249,6 @@ export interface EndedUpdate {
   readonly update: Update
   readonly ended: TurnEnd
 }
-
-const decodeUnread = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ leadId: Schema.String, turnId: Schema.String })),
-)
 
 const decodePositions = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -487,8 +466,6 @@ export class Transcripts extends Context.Service<
     readonly backgroundedNow: Effect.Effect<ReadonlySet<string>>
     readonly backgroundTasks: (threadId: string) => Effect.Effect<ReadonlyArray<BackgroundTask>>
     readonly markSeen: (threadId: string, endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
-    readonly unreadReports: Stream.Stream<ReadonlyArray<NeedsYouReport>>
-    readonly markReportRead: (leadId: string, turnId: string) => Effect.Effect<void, ThreadError>
     readonly markUnseen: (threadId: string) => Effect.Effect<void, ThreadError>
     readonly setStatus: (threadId: string, status: string | null) => Effect.Effect<void>
     readonly turnOver: (threadId: string, turnId: string) => Effect.Effect<void, ThreadError>
@@ -1262,12 +1239,6 @@ export class Transcripts extends Context.Service<
 
             const ended = written.filter((event) => Predicate.isTagged(event, "TurnEnded"))
 
-            const reports = (yield* Effect.forEach(
-              ended,
-              (event) => reportWritten(threadId, event),
-              { concurrency: 1 },
-            )).flat()
-
             const next = yield* Effect.forEach(
               ended,
               ({ turnId, ended: { ending }, steersNotTakenIn = [] }) =>
@@ -1295,15 +1266,11 @@ export class Transcripts extends Context.Service<
 
             const nextUpdates = [...next.flatMap(({ updates }) => updates), ...requeued]
 
-            return [{ decided, ended, reports }, nextUpdates, reported] as const
+            return [[decided, ended] as const, nextUpdates, reported] as const
           }),
-          ({ reports }) =>
-            reports.length === 0
-              ? Effect.void
-              : SubscriptionRef.update(unreadReports, (unread) => [...unread, ...reports]),
         ).pipe(
           stored("save a transcript"),
-          Effect.flatMap(({ decided, ended }) =>
+          Effect.flatMap(([decided, ended]) =>
             Effect.forEach(ended, (event) => recordTurn(threadId, event), {
               concurrency: 1,
               discard: true,
@@ -1391,34 +1358,26 @@ export class Transcripts extends Context.Service<
         return latestFirst.toReversed()
       })
 
-      const backToRowStart = Effect.fnUntraced(function* (
-        threadId: string,
-        found: Readonly<Effect.Success<ReturnType<typeof turnsBefore>>>,
-      ) {
-        const turns = [...found]
+      const wholeRowsBefore = Effect.fnUntraced(function* (threadId: string, before?: string) {
+        const turns = yield* turnsBefore(threadId, RECENT_TURNS, before)
 
         while (turns[0] !== undefined && startedOnItsOwn(turns[0])) {
-          const earlier = yield* turnsBefore(threadId, RECENT_TURNS, turns[0].id)
+          const [previous] = yield* turnsBefore(threadId, 1, turns[0].id)
 
-          if (earlier.length === 0) break
-
-          const start = earlier.findLastIndex((turn) => !startedOnItsOwn(turn))
-
-          turns.unshift(...earlier.slice(Math.max(start, 0)))
+          if (previous === undefined) break
+          turns.unshift(previous)
         }
 
         return turns
       })
 
-      const wholeRowsBefore = (threadId: string, before?: string) =>
-        turnsBefore(threadId, RECENT_TURNS, before).pipe(
-          Effect.flatMap((turns) => backToRowStart(threadId, turns)),
-        )
-
-      const withParts = Effect.fnUntraced(function* (
+      const pageOf = Effect.fnUntraced(function* (
+        threadId: string,
         turns: Readonly<Effect.Success<ReturnType<typeof turnsBefore>>>,
       ) {
-        if (turns.length === 0) return []
+        const first = turns[0]
+
+        if (first === undefined) return { turns: [], earlierTurns: 0 }
 
         const parts = yield* decodeParts(
           yield* sql`
@@ -1431,28 +1390,6 @@ export class Transcripts extends Context.Service<
           `,
         )
 
-        const byTurn = Map.groupBy(parts, ({ turnId }) => turnId)
-
-        return turns.map(({ id, message, images, context, feedback, sentAt, ended }) => ({
-          id,
-          message,
-          images,
-          context,
-          feedback,
-          sentAt,
-          ended,
-          parts: (byTurn.get(id) ?? []).map(({ part }) => part),
-        }))
-      })
-
-      const pageOf = Effect.fnUntraced(function* (
-        threadId: string,
-        turns: Readonly<Effect.Success<ReturnType<typeof turnsBefore>>>,
-      ) {
-        const first = turns[0]
-
-        if (first === undefined) return { turns: [], earlierTurns: 0 }
-
         const [earlier] = yield* decodeCount(
           yield* sql`
             SELECT COUNT(*) AS count FROM thread_turn
@@ -1460,71 +1397,22 @@ export class Transcripts extends Context.Service<
           `,
         )
 
-        return { turns: yield* withParts(turns), earlierTurns: earlier?.count ?? 0 }
+        const byTurn = Map.groupBy(parts, ({ turnId }) => turnId)
+
+        return {
+          turns: turns.map(({ id, message, images, context, feedback, sentAt, ended }) => ({
+            id,
+            message,
+            images,
+            context,
+            feedback,
+            sentAt,
+            ended,
+            parts: (byTurn.get(id) ?? []).map(({ part }) => part),
+          })),
+          earlierTurns: earlier?.count ?? 0,
+        }
       })
-
-      const chainEndingAt = (threadId: string, turnId: string) =>
-        sql`${pagedTurns} WHERE thread_id = ${threadId} AND id = ${turnId}`.pipe(
-          Effect.flatMap(decodePagedTurns),
-          Effect.flatMap((ended) => backToRowStart(threadId, ended)),
-          Effect.flatMap(withParts),
-        )
-
-      const reportWritten = Effect.fnUntraced(function* (
-        threadId: string,
-        { turnId, ended }: typeof TurnEnded.Type,
-      ) {
-        if (!Predicate.isTagged(ended.ending, "Done")) return []
-
-        const leads = yield* sql`SELECT 1 FROM lead WHERE thread_id = ${threadId}`
-
-        if (leads.length === 0) return []
-
-        const chain = yield* chainEndingAt(threadId, turnId)
-        const record = Arr.isReadonlyArrayNonEmpty(chain) ? recordOf(chain) : null
-
-        if (!Predicate.isTagged(record, "Update")) return []
-
-        const told = record.reports.find(({ id }) => id === turnId)
-
-        if (told === undefined) return []
-
-        yield* writing(sql`UPDATE thread_turn SET report_read = 0 WHERE id = ${turnId}`)
-
-        return [reportOf(threadId, record.update, told, ended.at)]
-      })
-
-      const unreadReports = yield* SubscriptionRef.make<ReadonlyArray<NeedsYouReport>>(
-        yield* sql`
-          SELECT thread_id AS leadId, id AS turnId FROM thread_turn
-          WHERE report_read = 0 ORDER BY rowid
-        `.pipe(
-          Effect.flatMap(decodeUnread),
-          Effect.flatMap(
-            Effect.forEach(
-              ({ leadId, turnId }) =>
-                Effect.map(chainEndingAt(leadId, turnId), (chain) => {
-                  const update = chain[0]?.context
-                  const told = chain.at(-1)
-
-                  return Predicate.isTagged(update, "Update") && told?.ended
-                    ? [reportOf(leadId, update, told, told.ended.at)]
-                    : []
-                }),
-              { concurrency: 1 },
-            ),
-          ),
-          Effect.map((reports) => reports.flat()),
-          Effect.catch((cause) =>
-            warn("Couldn't read the unread reports", cause).pipe(Effect.as([])),
-          ),
-        ),
-      )
-
-      const dropReports = (gone: (report: NeedsYouReport) => boolean) =>
-        SubscriptionRef.updateSome(unreadReports, (unread) =>
-          unread.some(gone) ? Option.some(unread.filter((report) => !gone(report))) : Option.none(),
-        )
 
       const turnWithId = (threadId: string, turnId: string) =>
         withThread(
@@ -2051,21 +1939,6 @@ export class Transcripts extends Context.Service<
             ),
           )
         },
-        unreadReports: SubscriptionRef.changes(unreadReports),
-        markReportRead: (leadId, turnId) =>
-          stored("mark a report read")(
-            threadLock.step(leadId, {
-              check: Effect.void,
-              save: () =>
-                writing(
-                  sql`
-                    UPDATE thread_turn SET report_read = 1
-                    WHERE id = ${turnId} AND thread_id = ${leadId} AND report_read = 0
-                  `,
-                ),
-              apply: () => dropReports((report) => report.turnId === turnId),
-            }),
-          ),
         markUnseen: (threadId) =>
           stored("mark a Turn unseen")(
             changeSeen(threadId, sql`UPDATE thread SET turn_seen_at = NULL WHERE id = ${threadId}`),
@@ -2132,7 +2005,6 @@ export class Transcripts extends Context.Service<
                 agentStatuses.delete(threadId)
                 yield* markWaiting(threadId, [])
                 yield* setUnseen(threadId, undefined)
-                yield* dropReports(({ leadId }) => leadId === threadId)
                 yield* setLastEnded(threadId, undefined)
                 yield* setRunning(threadId, false)
                 yield* setBackgrounded(threadId, false)

@@ -1,4 +1,4 @@
-import { NeedsYouLeadQuestion, NeedsYouReport, NeedsYouThread, type Thread } from "@glass/contracts"
+import { NeedsYouLeadQuestion, NeedsYouThread, type Thread } from "@glass/contracts"
 import { Option, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { artifactViewAtom } from "./artifactView"
@@ -15,26 +15,17 @@ export const minimisedAtom = Atom.family((leadId: string) =>
 )
 
 interface AskedThread {
-  readonly _tag: "Asked"
   readonly key: string
   readonly item: NeedsYouLeadQuestion
-}
-
-interface UnreadReport {
-  readonly _tag: "Report"
-  readonly key: string
-  readonly report: NeedsYouReport
 }
 
 const requestsWith = <Request extends { readonly key: string }>(
   requests: ReadonlyArray<Request>,
   asked: ReadonlyArray<AskedThread>,
-  reports: ReadonlyArray<UnreadReport>,
 ) => ({
   requests,
   asked,
-  reports,
-  asks: [...requests, ...asked, ...reports],
+  asks: [...requests, ...asked],
 })
 
 export const leadRequestsAtom = Atom.family((leadId: string) =>
@@ -52,7 +43,6 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
         if (started?.startedBy !== leadId) return []
 
         return parts.map((part) => ({
-          _tag: "Request" as const,
           key: `request-${thread.id}-${part.requestId}`,
           thread,
           started,
@@ -63,14 +53,9 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
     const asked = items
       .filter(Schema.is(NeedsYouLeadQuestion))
       .filter((item) => item.leadId === leadId)
-      .map((item) => ({ _tag: "Asked" as const, key: `thread-${item.id}`, item }))
+      .map((item) => ({ key: `thread-${item.id}`, item }))
 
-    const reports = items
-      .filter(Schema.is(NeedsYouReport))
-      .filter((report) => report.leadId === leadId)
-      .map((report) => ({ _tag: "Report" as const, key: `report-${report.turnId}`, report }))
-
-    return requestsWith(requests, asked, reports)
+    return requestsWith(requests, asked)
   }),
 )
 
@@ -86,7 +71,6 @@ export const dockedRequestsAtom = Atom.family((leadId: string) =>
     return requestsWith(
       found.requests,
       found.asked.filter(({ item }) => item.id !== of),
-      found.reports,
     )
   }),
 )

@@ -1,8 +1,7 @@
-import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { decisionSummary, type NeedsYouLeadQuestion, type NeedsYouReport } from "@glass/contracts"
+import { useAtom, useAtomValue } from "@effect/atom-react"
+import { decisionSummary, type NeedsYouLeadQuestion } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Predicate } from "effect"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -12,14 +11,12 @@ import { DecisionQuestions } from "./DecisionQuestions"
 import { useOpenDecision } from "./leadDecisions"
 import { useDecisionAnswer } from "./leadQuestionReply"
 import { dockedRequestsAtom, minimisedAtom, selectedRequestAtom } from "./leadRequests"
-import { useReportTitle } from "./LeadUpdates"
-import { isAboutNoThread, markReportReadAtom, needsYouDraftsAtom } from "./needsYou"
+import { isAboutNoThread, needsYouDraftsAtom } from "./needsYou"
 import { Problem } from "./Problem"
 import { RequestCard } from "./RequestCard"
 import { StandingIcon, waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
-import { TurnParts } from "./TurnParts"
 
 function DecisionAsk({ item }: { item: NeedsYouLeadQuestion }) {
   const open = useOpenDecision()(item)
@@ -79,21 +76,6 @@ function LeadQuestionAsk({ item }: { item: NeedsYouLeadQuestion }) {
         </Link>
       )}
       <DecisionAsk item={item} />
-    </div>
-  )
-}
-
-function ReportAsk({ report }: { report: NeedsYouReport }) {
-  const title = useReportTitle()
-  const markRead = useAtomSet(markReportReadAtom)
-
-  return (
-    <div className="flex flex-col gap-2 text-sm">
-      <p className="font-medium break-words">{title(report)}</p>
-      <TurnParts parts={report.reply} eagerMarkdown />
-      <ConfirmationActions>
-        <ConfirmationAction onClick={() => markRead(report)}>Mark as read</ConfirmationAction>
-      </ConfirmationActions>
     </div>
   )
 }
@@ -192,11 +174,6 @@ export function LeadDock({ leadId }: { leadId: string }) {
               <LeadQuestionAsk item={item} />
             </div>
           ))}
-          {Predicate.isTagged(current, "Report") && (
-            <div key={current.key} className="shrink-0">
-              <ReportAsk report={current.report} />
-            </div>
-          )}
         </CollapsibleContent>
       </Collapsible>
     </div>

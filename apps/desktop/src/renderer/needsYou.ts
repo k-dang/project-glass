@@ -3,7 +3,6 @@ import {
   NeedsYouLeadQuestion,
   type NeedsYouItem,
   type NeedsYouItems,
-  type NeedsYouReport,
   NeedsYouThread,
   type TurnSeen,
 } from "@glass/contracts"
@@ -32,12 +31,6 @@ export const markTurnSeenAtom = backendRuntime.fn((seen: TurnSeen) =>
   Backend.use((backend) => backend.MarkTurnSeen(seen)),
 )
 
-export const markReportReadAtom = backendRuntime.fn(
-  (report: Pick<NeedsYouReport, "leadId" | "turnId">) =>
-    Backend.use((backend) => backend.MarkReportRead(report)),
-  { concurrent: true },
-)
-
 export const isAboutNoThread = ({ id, leadId }: NeedsYouLeadQuestion) => id === leadId
 
 const draftKeysOf = (item: NeedsYouItem) =>
@@ -45,7 +38,6 @@ const draftKeysOf = (item: NeedsYouItem) =>
     Thread: ({ thread, requests }) =>
       requests.map(({ requestId }) => draftKey(thread.id, requestId)),
     LeadQuestion: () => [],
-    Report: () => [],
     GlobalChat: () => [],
   })
 

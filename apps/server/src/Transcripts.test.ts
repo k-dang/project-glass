@@ -362,37 +362,6 @@ it.effect("marks a tool call failed in the Turn that started it, after that Turn
   }).pipe(Effect.provide(transcriptsLayer)),
 )
 
-it.live("reports what a Lead writes once background work from an Update ends", () =>
-  Effect.gen(function* () {
-    const transcripts = yield* Transcripts
-    const sql = yield* SqlClient.SqlClient
-    yield* insertThread(sql, "lead-1")
-    yield* sql`INSERT INTO lead (thread_id, mark) VALUES ('lead-1', 'compass')`
-    const at = yield* DateTime.now
-    const update = Update.make({ subscriptions: [] })
-
-    const workEnded = BackgroundWorkEnded.make({
-      work: [{ kind: "command", description: "pnpm test", outcome: "completed" }],
-    })
-
-    const turn = (turnId: string, context: TurnContext, text: string | null) => [
-      TurnStarted.make({ turnId, message: "", images: [], context, feedback: [], sentAt: at }),
-      ...(text === null ? [] : [PartSet.make({ turnId, index: 0, part: TextPart.make({ text }) })]),
-      TurnEnded.make({ turnId, ended: { at, ending: TurnDone.make({}) } }),
-    ]
-
-    yield* transcripts.save("lead-1", turn("told", update, null))
-    yield* transcripts.save("lead-1", turn("after", workEnded, "The tests pass."))
-
-    const reports = yield* until(transcripts.unreadReports, (unread) => unread.length > 0)
-
-    assert.deepStrictEqual(
-      reports.map(({ turnId, update: about }) => [turnId, about]),
-      [["after", update]],
-    )
-  }).pipe(Effect.provide(transcriptsLayer.pipe(Layer.provideMerge(database)))),
-)
-
 const turnIds = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => `turn-${from + index}`)
 

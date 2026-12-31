@@ -48,7 +48,7 @@ import {
   toolCallsOf,
   useAnyToolCallInBackground,
 } from "./toolCalls"
-import { ChainedTurnParts, MessageFromAgent, TurnParts, useIsShown } from "./TurnParts"
+import { MessageFromAgent, TurnParts, useIsShown } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { waitingLook } from "./standing"
 import { threadColumn } from "./threadColumn"
@@ -59,10 +59,10 @@ import {
   LeadUpdate,
   LeadName,
   LeadReply,
+  BackgroundUpdates,
   type Row,
   transcriptRows,
 } from "./LeadUpdates"
-import { BackgroundUpdates } from "./LeadRecord"
 import { TurnHighlights } from "./HighlightCards"
 import { UpdateMessage, subjectText } from "./UpdateMessage"
 import { elapsed } from "./turnDuration"
@@ -74,7 +74,7 @@ import { readableText } from "./Mentions"
 import { QuoteReveal, soughtQuoteAtom } from "./quoteSource"
 import { RevealsHidden } from "@/components/ui/collapsible"
 import { useThreadAtoms } from "./thread"
-import { backgroundWorkText } from "./BackgroundWorkEnded"
+import { BackgroundWorkEndedLines, backgroundWorkText } from "./BackgroundWorkEnded"
 import { SetupLine } from "./SetupLine"
 import { backendReachableAtom } from "./backend"
 import { type JustSent, placeJustSent } from "./sentMessages"
@@ -131,7 +131,8 @@ export function Transcript(props: {
   const hasPainted = useHasPainted(rows.length > 0)
   const showsAll = hasPainted || rows.length <= FEW_ROWS || sought !== null
 
-  const soughtRow = sought && rows.find((row) => turnIdsOf(row).includes(sought.rowTurnId))
+  const soughtRow =
+    sought && rows.find((row) => turnsOf(row).some(({ id }) => id === sought.rowTurnId))
 
   const section = useRef<HTMLElement>(null)
   const before = props.turns[0]?.id
@@ -168,7 +169,7 @@ export function Transcript(props: {
         <QuoteReveal
           quote={sought}
           transcript={section}
-          rowId={soughtRow ? rowId(soughtRow) : null}
+          rowId={soughtRow ? turnsOf(soughtRow)[0].id : null}
           canLoadMore={props.earlierTurns > 0}
           onShowEarlier={showEarlier}
         />
@@ -194,11 +195,11 @@ export function Transcript(props: {
               )}
               {(showsAll ? rows : rows.slice(-FIRST_ROWS)).map((row) => {
                 const latest = row === rows.at(-1)
-                const id = rowId(row)
+                const { id } = turnsOf(row)[0]
 
                 return (
                   <RevealsHidden key={id} value={row === soughtRow}>
-                    {Predicate.isTagged(row, "Chain") ? (
+                    {"chain" in row ? (
                       <TurnChain
                         lead={props.lead ?? null}
                         turns={row.chain}
@@ -213,12 +214,12 @@ export function Transcript(props: {
                       />
                     ) : (
                       <MessageScrollerItem messageId={id} scrollAnchor={false} exactHeight={latest}>
-                        {Predicate.isTagged(row, "Reply") ? (
+                        {"reply" in row ? (
                           <LeadReply turn={row.reply} lead={row.lead} />
                         ) : (
-                          <BackgroundUpdates lead={row.lead} records={row.records} />
+                          <BackgroundUpdates lead={row.lead} turns={row.background} />
                         )}
-                        <TurnHighlights turnIds={turnIdsOf(row)} />
+                        <TurnHighlights turnIds={turnsOf(row).map((turn) => turn.id)} />
                       </MessageScrollerItem>
                     )}
                   </RevealsHidden>
@@ -255,17 +256,11 @@ export function Transcript(props: {
   )
 }
 
-const turnIdsOf = Match.typeTags<Row, ReadonlyArray<string>>()({
-  Chain: ({ chain }) => chain.map(({ id }) => id),
-  Reply: ({ reply }) => [reply.id],
-  Background: ({ records }) => records.flatMap(({ chain }) => chain.map(({ id }) => id)),
-})
+const turnsOf = (row: Row) => {
+  if ("chain" in row) return row.chain
 
-const rowId = Match.typeTags<Row, string>()({
-  Chain: ({ chain }) => chain[0].id,
-  Reply: ({ reply }) => reply.id,
-  Background: ({ records }) => records[0].id,
-})
+  return "reply" in row ? ([row.reply] as const) : row.background
+}
 
 function ScrollToSent(props: { sent: Turn | undefined }) {
   const { scrollToEnd } = useMessageScroller()
@@ -418,15 +413,13 @@ const railTurnsOf = (
   backgroundCalls: ReadonlySet<string>,
 ) =>
   rows.map((row, index): RailTurn => {
-    if (!Predicate.isTagged(row, "Chain")) {
-      const { turn, label, reply } = Predicate.isTagged(row, "Reply")
-        ? { turn: row.reply, label: row.lead.name, reply: replyOf(row.reply.reply) }
-        : { turn: row.records[0], label: "Background updates", reply: null }
+    if (!("chain" in row)) {
+      const turn = "reply" in row ? row.reply : row.background[0]
 
       return {
         id: turn.id,
-        label,
-        reply,
+        label: "reply" in row ? row.lead.name : "Background updates",
+        reply: replyOf(turn.reply),
         ending: elapsed(turn.sentAt, turn.ended),
         endingKey: `${DateTime.toEpochMillis(turn.sentAt)}:${DateTime.toEpochMillis(turn.ended.at)}`,
       }
@@ -488,9 +481,12 @@ function ChainedTurn(props: {
 
   return (
     <>
-      <ChainedTurnParts
-        turn={turn}
-        parts={props.parts}
+      {Predicate.isTagged(turn.context, "BackgroundWorkEnded") && (
+        <BackgroundWorkEndedLines work={turn.context.work} />
+      )}
+      <TurnParts
+        parts={props.parts ?? turn.parts}
+        streaming={turn.ended === null}
         eagerMarkdown={props.last && props.latest}
         working={props.working}
       />

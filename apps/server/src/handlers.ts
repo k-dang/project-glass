@@ -290,7 +290,6 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       RenameThreadGroup: (group) => threads.renameGroup(group),
       WatchInbox: tracingValues(() => inbox.watch()),
       WatchNeedsYou: tracingValues(() => needsYou.watch()),
-      MarkReportRead: ({ leadId, turnId }) => threads.markReportRead(leadId, turnId),
       MarkTurnSeen: ({ threadId, endedAt }) => threads.markTurnSeen(threadId, endedAt),
       MarkTurnUnseen: ({ threadId }) => threads.markTurnUnseen(threadId),
       GetInputAttachments: ({ id }) => agentInputs.attachments(id),

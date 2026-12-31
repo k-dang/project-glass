@@ -46,7 +46,6 @@ import {
   type Decision,
   DecisionAnswered,
   decisionSummary,
-  type NeedsYouReport,
   isStartedByLead,
   type PresentedPlan,
   type SendThreadMessage,
@@ -364,8 +363,6 @@ export class Threads extends Context.Service<
       threadId: string,
       endedAt: DateTime.Utc,
     ) => Effect.Effect<void, ThreadError>
-    readonly watchUnreadReports: () => Stream.Stream<ReadonlyArray<NeedsYouReport>>
-    readonly markReportRead: (leadId: string, turnId: string) => Effect.Effect<void, ThreadError>
     readonly markTurnUnseen: (threadId: string) => Effect.Effect<void, ThreadError>
     readonly readTranscript: (
       threadId: string,
@@ -2240,8 +2237,6 @@ export class Threads extends Context.Service<
         confirmThreadCleanup: removals.cleaned,
         watchFailedRemovals: removals.watchFailed,
         markTurnSeen: transcripts.markSeen,
-        watchUnreadReports: () => transcripts.unreadReports,
-        markReportRead: transcripts.markReportRead,
         markTurnUnseen: transcripts.markUnseen,
         followBranch,
         whenIdle: turns.whenIdle,

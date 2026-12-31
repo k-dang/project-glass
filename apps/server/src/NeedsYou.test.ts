@@ -6,7 +6,6 @@ import {
   AnswerQuestion,
   isWaiting,
   NeedsYouLeadQuestion,
-  NeedsYouReport,
   type NeedsYouItems,
 } from "@glass/contracts"
 import { DateTime, Effect, Predicate, Schema } from "effect"
@@ -136,8 +135,6 @@ it.live("lists the Global chat while its own Question waits, until the user answ
   }),
 )
 
-const reportsListed = (items: NeedsYouItems) => items.filter(Schema.is(NeedsYouReport))
-
 const creating = (message: string, name?: string) =>
   glassCall("create_thread", { ...thisDevice(message), ...(name !== undefined && { name }) })
 
@@ -263,38 +260,6 @@ describe("Leads", () => {
           ["Pick another greeting"],
         )
       }),
-  )
-
-  it.live("lists what a Lead wrote in an Update until it is read, past a look and a relaunch", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const lead = yield* f.startLead("The greeting.")
-      const thread = createdBy(yield* callsFrom(f, lead.id)(creating("Say hi")))
-      const turns = yield* f.transcript(lead.id, settled(2))
-      const told = turns.at(-1)
-      assert(told?.ended)
-
-      const [report] = reportsListed(
-        yield* needsYouWhen(f.client, (items) => reportsListed(items).length > 0),
-      )
-
-      assert(report !== undefined)
-      assert.deepStrictEqual([report.leadId, report.turnId], [lead.id, told.id])
-      assert.deepStrictEqual(report.update, told.context)
-      assert.deepStrictEqual(report.reply, told.parts.filter(Predicate.isTagged("Text")))
-      assert.include(JSON.stringify(report.update), thread.id)
-
-      yield* f.client.MarkTurnSeen({ threadId: lead.id, endedAt: told.ended.at })
-      yield* f.quit
-      const relaunched = yield* f.restart
-      assert.deepStrictEqual(reportsListed(yield* current(relaunched)), [report])
-
-      yield* relaunched.MarkReportRead(report)
-      yield* needsYouWhen(relaunched, (items) => reportsListed(items).length === 0)
-
-      yield* f.quit
-      assert.deepStrictEqual(reportsListed(yield* current(yield* f.restart)), [])
-    }),
   )
 
   it.live("leaves out what a Lead's Threads finish or fail, but lists their Questions", () =>
