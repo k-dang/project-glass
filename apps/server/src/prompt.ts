@@ -207,13 +207,8 @@ const eventLines = (event: Event): ReadonlyArray<string> =>
     ThreadWaiting: ({ name }) => [
       `The Thread "${withoutBlockTags(name)}" waits for the user to allow or deny a Permission request.`,
     ],
-    ThreadPullRequestMerged: ({ name, pullRequest, leavesIssues }) => [
+    ThreadPullRequestMerged: ({ name, pullRequest }) => [
       `The PR ${referenceText(pullRequest)} of the Thread "${withoutBlockTags(name)}" merged.`,
-      ...(leavesIssues === undefined
-        ? []
-        : [
-            `It also carried work for these Issues of the Thread's Lead, or finished what they waited for, and they are still in progress: ${leavesIssues.map((number) => `Issue ${number}`).join(", ")}. If they are yours, go on with them now.`,
-          ]),
     ],
     ThreadPullRequestClosed: ({ name, pullRequest }) => [
       `The PR ${referenceText(pullRequest)} of the Thread "${withoutBlockTags(name)}" closed without merging.`,
@@ -286,7 +281,7 @@ const subscriptionEntry = (updated: UpdatedSubscription) => {
 }
 
 const cutOffLines = ({ messages }: CutOffWork) => [
-  "A Turn of yours was cut off, because Glass or the process that runs its agents stopped. Part of its work may already be done, so check what is before you continue: your Issues and Notes, the Threads you started and what you sent them. Don't start a Thread or send a message a second time. Then carry on with what is left.",
+  "A Turn of yours was cut off, because Glass or the process that runs its agents stopped. Part of its work may already be done, so check what is before you continue: your Notes, the Threads you started and what you sent them. Don't start a Thread or send a message a second time. Then carry on with what is left.",
   ...(messages.length === 0
     ? []
     : [

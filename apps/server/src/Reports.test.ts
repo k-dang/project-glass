@@ -10,8 +10,7 @@ import {
   callsSettled,
   createdBy,
   type Fixture,
-  filing,
-  forIssue,
+  thisDevice,
   glassCall,
   holding,
   reportWhen,
@@ -218,14 +217,13 @@ describe("A Thread's Report", () => {
         const f = yield* threadsFixture
         const lead = yield* f.startLead("The greeting.")
         const fromLead = callsFrom(f, lead.id)
-        yield* fromLead(filing("Greet in French"))
 
         const reporting = createdBy(
-          yield* fromLead(glassCall("create_thread", forIssue("hold:reporting", 1))),
+          yield* fromLead(glassCall("create_thread", thisDevice("hold:reporting"))),
         )
 
         const silent = createdBy(
-          yield* fromLead(glassCall("create_thread", forIssue("hold:silent", 1))),
+          yield* fromLead(glassCall("create_thread", thisDevice("hold:silent"))),
         )
 
         yield* f.transcript(reporting.id, holding)

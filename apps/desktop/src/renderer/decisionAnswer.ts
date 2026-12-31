@@ -1,4 +1,4 @@
-import type { Decision, DecisionQuestion, IssueNeedsYou } from "@glass/contracts"
+import type { Decision, DecisionQuestion, LeadQuestion } from "@glass/contracts"
 import { writtenAnswer } from "./answerDraft"
 import { counted } from "./plural"
 
@@ -26,20 +26,22 @@ const written = ({ options = [] }: DecisionQuestion, answer: QuestionAnswer = no
     : `${options.find((option) => option.recommended)?.label} (the default)`
 
 export const decisionMessage = (
-  number: number,
-  { decision, planDoc }: IssueNeedsYou,
+  thread: string | null,
+  { decision, planDoc }: LeadQuestion,
   answers: ReadonlyArray<QuestionAnswer>,
 ): string =>
   [
-    planDoc === undefined
-      ? `For Issue ${number}:`
-      : `For Issue ${number}, I approve the plan in the Doc ${planDoc}:`,
+    ...(planDoc !== undefined
+      ? [`I approve the plan in the Doc ${planDoc}:`]
+      : thread === null
+        ? []
+        : [`For "${thread}":`]),
     ...decision.questions.map(
       (question, index) => `- ${question.ask} ${written(question, answers[index])}`,
     ),
   ].join("\n")
 
-export const answerLabel = ({ planDoc }: IssueNeedsYou) =>
+export const answerLabel = ({ planDoc }: LeadQuestion) =>
   planDoc === undefined ? "Answer" : "Approve and build"
 
 export const progress = (decision: Decision, answers: ReadonlyArray<QuestionAnswer>) => {

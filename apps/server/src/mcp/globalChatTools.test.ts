@@ -99,7 +99,7 @@ describe("The Global chat's own tools", () => {
       assert.notIncludeMembers(yield* namesOffered(toOutsideAgent), names)
       assert.deepStrictEqual(
         toThreads.filter((name) => names.includes(name)),
-        [],
+        ["settle_thread"],
       )
 
       const posing = yield* connectMcp(baseUrl, outsideAgent, PI_CLIENT_NAME)
@@ -107,7 +107,10 @@ describe("The Global chat's own tools", () => {
       for (const [name, args] of Object.entries(calls)) {
         const result = yield* posing.call(name, args)
         assert.isTrue(result.isError, name)
-        assert.include(toolText(result), "Only the Global chat can use this tool.")
+        assert.include(
+          toolText(result),
+          name === "settle_thread" ? "so you can't settle it" : "Only the Global chat can use this",
+        )
       }
 
       assert.equal(yield* client.GetReviewPrompt(), defaultReviewPrompt)

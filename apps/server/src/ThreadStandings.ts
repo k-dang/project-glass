@@ -1,5 +1,4 @@
 import {
-  type Issue,
   KeptThread,
   type Thread,
   type ThreadError,
@@ -12,7 +11,6 @@ import {
 import {
   Array as Arr,
   Context,
-  type DateTime,
   Effect,
   Exit,
   Layer,
@@ -22,7 +20,6 @@ import {
   Stream,
 } from "effect"
 import { activityWithSideChats } from "./threadStanding"
-import { Issues } from "./Issues"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { isSettledBy, standingOf, type StandingFacts } from "./threadStanding"
@@ -30,24 +27,6 @@ import { Transcripts } from "./Transcripts"
 import { warn } from "./diagnosticLog"
 
 const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
-
-type DoneIssues = ReadonlyMap<string, ReadonlyMap<number, DateTime.Utc>>
-
-const doneAt = (issue: Issue) =>
-  Predicate.isTagged(issue.standing, "Done") ? issue.changedAt : undefined
-
-const doneIssues = (issues: ReadonlyArray<Issue>): DoneIssues => {
-  const done = new Map<string, Map<number, DateTime.Utc>>()
-
-  for (const issue of issues) {
-    const at = doneAt(issue)
-
-    if (at !== undefined)
-      done.set(issue.leadId, (done.get(issue.leadId) ?? new Map()).set(issue.number, at))
-  }
-
-  return done
-}
 
 const pullRequestsByThread = (listed: ReadonlyArray<ThreadPullRequest>) =>
   Arr.groupBy(listed, ({ threadId }) => threadId)
@@ -68,7 +47,6 @@ const sameFacts = (a: StandingFacts, b: StandingFacts) =>
   a.lastEnd === b.lastEnd &&
   a.lastEndUnseen === b.lastEndUnseen &&
   sameStates(a.pullRequests, b.pullRequests) &&
-  a.issueDoneAt === b.issueDoneAt &&
   a.keptGoing === b.keptGoing &&
   a.settledByHand === b.settledByHand
 
@@ -91,12 +69,10 @@ export class ThreadStandings extends Context.Service<
       const pullRequests = yield* ThreadPullRequests
       const threads = yield* Threads
       const transcripts = yield* Transcripts
-      const issues = yield* Issues
 
       const standings = Stream.zipLatestAll(
         threads.watch().pipe(Stream.orDie),
         pullRequests.watch().pipe(Stream.map(pullRequestsByThread)),
-        issues.watch().pipe(Stream.map(doneIssues)),
         transcripts.running,
         transcripts.backgrounded,
         transcripts.waiting,
@@ -109,18 +85,7 @@ export class ThreadStandings extends Context.Service<
           () => new Map<string, StandingRow>(),
           (
             previous,
-            [
-              all,
-              states,
-              done,
-              running,
-              backgrounded,
-              waiting,
-              unseen,
-              ended,
-              keptGoing,
-              settledByHand,
-            ],
+            [all, states, running, backgrounded, waiting, unseen, ended, keptGoing, settledByHand],
           ) => {
             const next = new Map<string, StandingRow>()
             const settled: Thread[] = []
@@ -131,7 +96,7 @@ export class ThreadStandings extends Context.Service<
             )
 
             const listed = all.map((thread) => {
-              const { id, startedBy, issue } = thread
+              const { id } = thread
               const beside = (sideChats[id] ?? []).map((sideChat) => sideChat.id)
 
               const facts: StandingFacts = {
@@ -140,10 +105,6 @@ export class ThreadStandings extends Context.Service<
                 lastEnd: unseen.get(id) ?? ended.get(id),
                 lastEndUnseen: unseen.has(id),
                 pullRequests: (states[id] ?? []).map(({ state }) => state),
-                issueDoneAt:
-                  startedBy === null || issue === null
-                    ? undefined
-                    : done.get(startedBy)?.get(issue),
                 keptGoing: keptGoing.get(id),
                 settledByHand: settledByHand.get(id),
               }
@@ -185,11 +146,6 @@ export class ThreadStandings extends Context.Service<
         const { thread, keptGoing, settledByHand, sideChats } = history
         const opened = yield* pullRequests.ofThread(threadId)
 
-        const linked =
-          opened.length === 0 && thread.startedBy !== null && thread.issue !== null
-            ? yield* issues.lookup(thread.startedBy, thread.issue)
-            : undefined
-
         const waiting = yield* transcripts.waitingNow
         const running = yield* transcripts.runningNow
         const backgrounded = yield* transcripts.backgroundedNow
@@ -198,7 +154,6 @@ export class ThreadStandings extends Context.Service<
           thread,
           ...activityWithSideChats(threadId, sideChats, { waiting, running, backgrounded }),
           pullRequests: opened.map(({ state }) => state),
-          issueDoneAt: linked === undefined ? undefined : doneAt(linked),
           keptGoing,
           settledByHand,
         })

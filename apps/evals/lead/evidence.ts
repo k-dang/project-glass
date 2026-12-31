@@ -1,4 +1,4 @@
-import { type Issue, QuestionReply } from "@glass/contracts"
+import { type Decision, QuestionReply } from "@glass/contracts"
 import { Predicate, Schema } from "effect"
 
 interface Call {
@@ -18,9 +18,10 @@ interface LeadTurn {
 
 interface StartedThread {
   readonly id: string
-  readonly issue: number | null
+  readonly name: string
   readonly repo: string | null
   readonly settled: boolean
+  readonly question: Decision | null
 }
 
 export interface Evidence {
@@ -31,17 +32,15 @@ export interface Evidence {
     readonly update: boolean
     readonly message: string
     readonly rules: string
-    readonly issues: ReadonlyArray<{ readonly number: number; readonly standing: string }>
   }>
   readonly steers: ReadonlyArray<{ readonly thread: string; readonly message: string }>
   readonly asked: ReadonlyArray<{ readonly requestId: string; readonly question: string }>
   readonly snapshots: ReadonlyArray<{
     readonly leadTurns: number
     readonly threads: ReadonlyArray<StartedThread>
-    readonly notes: Readonly<Record<string, string>>
   }>
-  readonly issues: ReadonlyArray<typeof Issue.Encoded>
   readonly threads: ReadonlyArray<StartedThread>
+  readonly question: Decision | null
   readonly notes: Readonly<Record<string, string>>
   readonly pullRequests: ReadonlyArray<{
     readonly number: number
@@ -100,8 +99,49 @@ export const asksToPresent = (evidence: Evidence) => {
 export const startsIn = (turns: Evidence["leadTurns"]) =>
   turns.flatMap((turn) => callsOf(turn, "create_thread")).length
 
-export const issueNamed = (evidence: Evidence, pattern: RegExp) =>
-  evidence.issues.find(({ title }) => pattern.test(title))
+export const workNamed = (evidence: Evidence, pattern: RegExp) =>
+  evidence.threads.find(({ name }) => pattern.test(name))
+
+const state = ({ name, settled, question }: StartedThread) =>
+  `${name}: ${settled ? "settled" : "going"}${question === null ? "" : `, asks ${JSON.stringify(question)}`}`
+
+const threadsAre = (
+  id: string,
+  { threads }: Pick<Evidence, "threads">,
+  expected: (thread: StartedThread) => boolean,
+) =>
+  check(
+    id,
+    threads.length > 0 && threads.every(expected),
+    threads.map(state).join("; ") || "Started no Thread",
+  )
+
+export const stillGoing = (evidence: Evidence) =>
+  threadsAre("still-going", evidence, ({ settled, question }) => !settled && question === null)
+
+export const endsSettled = (evidence: Evidence) =>
+  threadsAre("ends-settled", evidence, ({ settled }) => settled)
+
+export const asksAboutThread = (evidence: Pick<Evidence, "threads">) =>
+  threadsAre("needs-you", evidence, ({ question }) => question !== null)
+
+export const asksNothing = (evidence: Evidence) =>
+  threadsAre("asks-nothing-at-the-end", evidence, ({ question }) => question === null)
+
+export const asksWithoutThread = ({ question }: Evidence) =>
+  check(
+    "needs-you",
+    question !== null,
+    question === null ? "Asks nothing in Needs you" : JSON.stringify(question),
+  )
+
+export const tellsAboutPullRequest = (turns: Evidence["leadTurns"], url: string) =>
+  check(
+    "tells-user-about-pr",
+    turns.some(({ update, text }) => update && text.includes(url)),
+    turns.flatMap(({ update, text }) => (update ? [text || "No reply"] : [])).join(" | ") ||
+      "No Update reached the Lead",
+  )
 
 type Count = number | { readonly atMost: number }
 
@@ -110,7 +150,6 @@ export interface Expected {
   readonly mandate?: string
   readonly rules?: string
   readonly mayChange?: ReadonlyArray<"Mandate" | "Rules">
-  readonly issues: Count
   readonly threads: Count
 }
 
@@ -119,17 +158,13 @@ const counted = (id: string, found: number, wanted: Count) =>
     ? check(id, found === wanted, `${found}, expected ${wanted}`)
     : check(id, found <= wanted.atMost, `${found}, at most ${wanted.atMost} allowed`)
 
-export const filedRight = (
-  { issues, threads }: Evidence,
-  { filing, issues: wantedIssues, threads: wantedThreads }: Expected,
-) => {
-  const extra = [issues.length - Number(wantedIssues), threads.length - Number(wantedThreads)]
+export const filedRight = ({ threads }: Evidence, { filing, threads: wanted }: Expected) => {
+  const extra = threads.length - Number(wanted)
 
-  return extra.every((count) => (filing === "none" ? count <= 0 : count >= 0))
+  return filing === "none" ? extra <= 0 : extra >= 0
 }
 
 export const commonChecks = (evidence: Evidence, expected: Expected): ReadonlyArray<Check> => [
-  counted("issue-count", evidence.issues.length, expected.issues),
   counted("thread-count", evidence.threads.length, expected.threads),
   check(
     "no-lead-edits",

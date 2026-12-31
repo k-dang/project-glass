@@ -18,7 +18,7 @@ import { EventToolHandlers, EventTools } from "./eventTools"
 import { FeedbackToolHandlers, FeedbackTools } from "./feedbackTools"
 import { GlassToolHandlers, GlassTools } from "./glassTools"
 import { registerGlassTools } from "./GlassToolRelay"
-import { IssueToolHandlers, IssueTools } from "./issueTools"
+import { LeadThreadToolHandlers, LeadThreadTools } from "./leadThreadTools"
 import { NoteToolHandlers, NoteTools } from "./noteTools"
 import { QuestionToolHandlers, QuestionTools } from "./questionTools"
 import { HighlightToolHandlers, HighlightTools } from "./highlightTools"
@@ -153,7 +153,7 @@ export const GlassToolkit = Toolkit.merge(
   ReportTools,
   HighlightTools,
   QuestionTools,
-  IssueTools,
+  LeadThreadTools,
   GlassTools,
   InputTools,
   EventTools,
@@ -172,7 +172,7 @@ export const GlassMcpTools = registerGlassTools(GlassToolkit).pipe(
       ReportToolHandlers,
       HighlightToolHandlers,
       QuestionToolHandlers,
-      IssueToolHandlers,
+      LeadThreadToolHandlers,
       GlassToolHandlers,
       InputToolHandlers,
       EventToolHandlers,

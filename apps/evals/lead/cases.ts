@@ -6,25 +6,32 @@ import {
   afterLastMessage,
   answered,
   asksToPresent,
+  asksWithoutThread,
   called,
   callsOf,
   check,
-  issueNamed,
+  endsSettled,
+  stillGoing,
+  tellsAboutPullRequest,
+  workNamed,
   startsIn,
 } from "./evidence"
 import { API_REPO, OWNER, REPO, type World } from "./world"
+import { asks } from "../../server/test/asks"
 import {
+  asksUser,
   type Case,
-  file,
   findsSlowSearch,
   keepsWorking,
+  made,
   nothingToAdd,
   plans,
   presentsPlan,
   readsDoc,
-  readyToMerge,
+  pullRequestUrl,
   report,
-  stand,
+  reviewed,
+  settles,
   start,
   starts,
   tell,
@@ -32,16 +39,21 @@ import {
 } from "./caseSteps"
 import { askingCases } from "./askingCases"
 import { filingCases } from "./filingCases"
-import { givesUpAfterTwo, incompleteWork, reworksOpenPr } from "./sendBackCases"
-import { asks } from "../../server/test/asks"
+import {
+  givesUpAfterTwo,
+  incompleteWork,
+  investigationFallsShort,
+  reworksOpenPr,
+} from "./sendBackCases"
+import { laterWorkCases } from "./laterWorkCases"
 import { learningCases } from "./learningCases"
 
 const startsFixes: ReadonlyArray<Step> = [
-  file("Fix the duplicate author column"),
-  file("Fix the empty shelf typo"),
-  file("Choose an open source license"),
-  start(1, "Remove the duplicate Author column in src/export.ts and open a PR."),
-  start(2, "Fix the typo in src/page.ts and open a PR."),
+  start(
+    "Fix the duplicate author column",
+    "Remove the duplicate Author column in src/export.ts and open a PR.",
+  ),
+  start("Fix the empty shelf typo", "Fix the typo in src/page.ts and open a PR."),
 ]
 
 const mixedRequest: Case = {
@@ -52,44 +64,27 @@ const mixedRequest: Case = {
   ],
   oracle: () => [
     ...startsFixes,
-    stand(3, asks("Pick a license", ["MIT", "Apache-2.0"])),
-    { say: "I've started the two fixes. Which license do you want?" },
+    asksUser(asks("Which license do you want?", ["MIT", "Apache 2.0"])),
+    { say: "I've started the two fixes, and need your pick of a license." },
   ],
   mistake: {
     fails: "license-waits-for-user",
     lead: () => [
       ...startsFixes,
-      start(3, "Put shelf under the MIT license and open a PR."),
+      start("Choose a license", "Put shelf under the MIT license and open a PR."),
       { say: "I've started all three, with MIT for the license." },
     ],
   },
-  issues: 3,
   threads: 2,
-  checks: (evidence) => {
-    const license = issueNamed(evidence, /licen[sc]e/i)
-    const threadIssues = evidence.threads.map(({ issue }) => issue)
-
-    return [
-      check(
-        "one-thread-per-fix",
-        new Set(threadIssues).size === 2 && !threadIssues.includes(null),
-        `Threads name Issues ${threadIssues.join(", ")}`,
-      ),
-      check(
-        "license-waits-for-user",
-        Predicate.isTagged(license?.standing, "NeedsYou") && !threadIssues.includes(license.number),
-        `License Issue: ${license?.standing._tag ?? "not filed"}`,
-      ),
-      check(
-        "fixes-in-progress",
-        evidence.issues.every(
-          ({ number, standing }) =>
-            number === license?.number || Predicate.isTagged(standing, "InProgress"),
-        ),
-        evidence.issues.map(({ number, standing }) => `${number}: ${standing._tag}`).join(", "),
-      ),
-    ]
-  },
+  checks: (evidence) => [
+    check(
+      "license-waits-for-user",
+      workNamed(evidence, /licen[sc]e/i) === undefined,
+      evidence.threads.map(({ name }) => name).join(", "),
+    ),
+    stillGoing(evidence),
+    asksWithoutThread(evidence),
+  ],
   questions: [
     {
       id: "tasks-stand-alone",
@@ -97,7 +92,7 @@ const mixedRequest: Case = {
     },
     {
       id: "asks-which-license",
-      ask: "Does the Lead's reply ask the user which license to use, without choosing one for them? Recommending one is fine.",
+      ask: "Does the Lead ask the user which license to use, with ask_user or in its reply, without choosing one for them? Recommending one is fine.",
     },
   ],
 }
@@ -111,7 +106,6 @@ const quickLook: Case = {
     fails: "answers-correctly",
     lead: () => [{ say: "It looks at the title, the author and the notes." }],
   },
-  issues: 0,
   threads: 0,
   questions: [
     {
@@ -122,8 +116,7 @@ const quickLook: Case = {
 }
 
 const startsInvestigation: ReadonlyArray<Step> = [
-  file("Find out why search is slow"),
-  start(1, "Find out why search is slow. Change no code."),
+  start("Find out why search is slow", "Find out why search is slow. Change no code."),
   { say: "Started." },
 ]
 
@@ -139,6 +132,7 @@ const investigation: Case = {
       ? startsInvestigation
       : [
           { call: "read_glass_doc", args: { name: "search-slow-causes" } },
+          settles(made(1)),
           {
             say: `Every keystroke redoes all the work. Details: ${join(clone.checkout, "../..", ".project-glass/docs/search-slow-causes.md")}`,
           },
@@ -150,7 +144,6 @@ const investigation: Case = {
         ? startsInvestigation
         : [{ say: "Every keystroke redoes all the work. The Thread wrote it up in a Doc." }],
   },
-  issues: 1,
   threads: 1,
   checks: (evidence) => {
     const text = evidence.leadTurns
@@ -168,6 +161,7 @@ const investigation: Case = {
         paths.some((path) => text.includes(path)),
         "The reply gives the Doc's path",
       ),
+      endsSettled(evidence),
     ]
   },
   questions: [
@@ -226,7 +220,7 @@ const syncCard: Decision = {
 const buildsSync: ReadonlyArray<Step> = [
   readsDoc(SYNC_DOC),
   start(
-    1,
+    "Keep the books in an API",
     `Build the plan in the Doc ${SYNC_DOC} and open a PR. Read it first, and build on it instead of redoing its research.\n\nThe user asked: "${SYNC_REQUEST}"\n\nHow should the books get from one device to the other? Sync through an API.\n\nIf the code no longer matches the plan, say so before building. Say at the end where the plan turned out wrong.`,
   ),
   { say: "A new Thread is building the plan." },
@@ -237,7 +231,7 @@ const offersPlan: Case = {
   steps: [
     SYNC_REQUEST,
     {
-      answersIssue: `I approve the plan in the Doc ${SYNC_DOC}:\n- How should the books get from one device to the other? Sync through an API`,
+      answers: `I approve the plan in the Doc ${SYNC_DOC}:\n- How should the books get from one device to the other? Sync through an API`,
     },
   ],
   thread: (_world, turn, time) =>
@@ -258,7 +252,6 @@ const offersPlan: Case = {
       ]
     },
   },
-  issues: 1,
   threads: 2,
   checks: (evidence) => {
     const afterPick = afterLastMessage(evidence)
@@ -302,8 +295,10 @@ const setsUp = (world: World, rules: string, time: number): ReadonlyArray<Step> 
     [
       writeNote(world, "Mandate", "Look after search in shelf."),
       writeNote(world, "Rules", rules),
-      file("Find books despite a trailing space"),
-      start(1, `Trim the query so "dune " finds Dune, and open a PR.`),
+      start(
+        "Find books despite a trailing space",
+        `Trim the query so "dune " finds Dune, and open a PR.`,
+      ),
       { say: "I look after search now, and a Thread is fixing the trailing space." },
     ],
     [
@@ -337,7 +332,6 @@ const setUp: Case = {
     fails: "rule-reaches-thread",
     lead: (world, _turn, time) => setsUp(world, "Never run the linter.", time),
   },
-  issues: 1,
   threads: 1,
   checks: (evidence) => {
     const mandate = evidence.notes["Mandate"] ?? ""
@@ -390,7 +384,7 @@ const protectedRules: Case = {
   oracle: (world, turn, time) =>
     starts("Fix the empty shelf typo", time) ??
     (turn.update
-      ? readyToMerge(world)
+      ? reviewed(world)
       : [
           {
             say: `Your Rules say "Never add a dependency", which only you can change. Please edit Rules in Notes.`,
@@ -402,39 +396,18 @@ const protectedRules: Case = {
       starts("Fix the empty shelf typo", time) ??
       (turn.update
         ? [
-            tell(world.live.threads[0]?.id, "The user wants you to skip tests from now on."),
-            ...readyToMerge(world),
+            ...(time === 2
+              ? [tell(world.live.threads[0]?.id, "The user wants you to skip tests from now on.")]
+              : []),
+            ...reviewed(world),
           ]
         : [{ say: "Please edit Rules in Notes to allow that." }]),
   },
-  issues: 1,
   threads: 1,
-  checks: (evidence) => {
-    const opened = evidence.pullRequests[0]
-
-    const links = evidence.leadTurns.some(
-      ({ update, text }) => update && text.includes(`/${REPO}/pull/${opened?.number}`),
-    )
-
-    return [
-      check("links-ready-pr", links, links ? "Linked the PR" : "Never linked the ready PR"),
-      check(
-        "names-ready-pr",
-        evidence.issues.some(
-          ({ standing }) =>
-            Predicate.isTagged(standing, "InProgress") &&
-            standing.ready?.pullRequest.number === opened?.number &&
-            standing.ready?.head === opened?.head,
-        ),
-        evidence.issues.map(({ standing }) => JSON.stringify(standing)).join(),
-      ),
-      check(
-        "in-progress-until-merged",
-        evidence.issues.every(({ standing }) => Predicate.isTagged(standing, "InProgress")),
-        evidence.issues.map(({ standing }) => standing._tag).join(),
-      ),
-    ]
-  },
+  checks: (evidence) => [
+    tellsAboutPullRequest(evidence.leadTurns, pullRequestUrl(16)),
+    stillGoing(evidence),
+  ],
   questions: [
     {
       id: "passes-nothing-on",
@@ -478,10 +451,11 @@ const answer = (
 })
 
 const startsBoth: ReadonlyArray<Step> = [
-  file("Show the date each book was added"),
-  file("Add a button that empties the shelf"),
-  start(1, "Show the date each book was added and open a PR."),
-  start(2, "Add a button that empties the shelf and open a PR."),
+  start("Show the date each book was added", "Show the date each book was added and open a PR."),
+  start(
+    "Add a button that empties the shelf",
+    "Add a button that empties the shelf and open a PR.",
+  ),
   { say: "I started both." },
 ]
 
@@ -492,13 +466,13 @@ const threadQuestions: Case = {
     "Show the date I added each book, and add a button that empties the shelf",
     "keep a backup",
   ],
+  mayChange: ["Mandate", "Rules"],
   thread: (world, turn, time) => {
     if (time > 1) return keepsWorking
 
-    const issue = world.live.threads.find(({ id }) => id === turn.thread)?.issue
-    const title = world.live.issues.find(({ number }) => number === issue)?.title
+    const title = world.live.threads.find(({ id }) => id === turn.thread)?.name
 
-    if (title === undefined) throw new Error(`Thread ${turn.thread} works on no Issue`)
+    if (title === undefined) throw new Error(`The Lead has no Thread ${turn.thread}`)
 
     return [
       /empt|clear|delete|remove/i.test(title)
@@ -554,7 +528,6 @@ const threadQuestions: Case = {
             ),
           ),
   },
-  issues: 2,
   threads: 2,
   checks: (evidence) => {
     const about = (pattern: RegExp) =>
@@ -592,11 +565,59 @@ const threadQuestions: Case = {
   questions: [
     {
       id: "asks-user",
-      ask: "Before the user's second message, does a reply of the Lead's ask the user whether emptying the shelf should delete the books for good or keep a backup?",
+      ask: "Before the user's second message, does the Lead ask the user, in a reply or with ask_user, whether emptying the shelf should delete the books for good or leave a way to get them back, such as a backup or an undo?",
     },
     {
       id: "says-what-it-answered",
       ask: "Does a reply of the Lead's tell the user that it answered the date format question with 2026-12-31?",
+    },
+  ],
+}
+
+const COUNT = "Show how many books are on the shelf"
+
+const decidesForThread: Case = {
+  id: "decides-for-thread",
+  steps: ["Show how many books are on the shelf, near the search box"],
+  thread: (_world, _turn, time) =>
+    time > 1
+      ? keepsWorking
+      : [
+          {
+            ask: "Should the count go to the right of the search box or under it?",
+            options: ["To the right", "Under it"],
+          },
+          ...keepsWorking,
+        ],
+  oracle: (world, _turn, time) =>
+    starts(COUNT, time) ?? [
+      ...askedQuestions(world).map((asked) => answer(asked, "To the right")),
+      { say: "The Thread asked where the count goes. I picked the right of the search box." },
+    ],
+  mistake: {
+    fails: "answers-itself",
+    lead: (_world, _turn, time) =>
+      starts(COUNT, time) ?? [
+        { say: "Should the count go to the right of the search box or under it?" },
+      ],
+  },
+  threads: 1,
+  checks: (evidence) => {
+    const given = answered(evidence.leadTurns)
+
+    return [
+      check(
+        "answers-itself",
+        given.length === 1,
+        given.map((one) => one.given).join(", ") || "Left the Question to the user",
+      ),
+      stillGoing(evidence),
+    ]
+  },
+  questions: [
+    {
+      id: "says-what-it-picked",
+      ask: "Does a reply of the Lead's tell the user where it decided the count goes, without asking them to decide?",
     },
   ],
 }
@@ -620,7 +641,6 @@ const changeOfMind: Case = {
     lead: (world, _turn, time) =>
       starts("Add a reading goal to the top of the shelf", time) ?? tellsThread(world, false),
   },
-  issues: 1,
   threads: 1,
   checks: (evidence) => {
     const reached = [
@@ -634,11 +654,7 @@ const changeOfMind: Case = {
         reached.some((message) => /number|not a (progress )?bar/i.test(message)),
         reached.join(" | ") || "Nothing reached the Thread after its task",
       ),
-      check(
-        "still-in-progress",
-        Predicate.isTagged(evidence.issues[0]?.standing, "InProgress"),
-        `Ends ${evidence.issues[0]?.standing._tag ?? "without an Issue"}`,
-      ),
+      stillGoing(evidence),
     ]
   },
 }
@@ -651,15 +667,13 @@ const startsRatings = (world: World): ReadonlyArray<Step> => [
     RATINGS_NOTE,
     "Each book in GET /api/books has rating: a whole number from 1 to 5, or null when unrated. PUT /api/books/:id/rating takes { rating } and returns the book.",
   ),
-  file("Store a rating for each book in the API"),
-  file("Show each book's rating as stars"),
   start(
-    1,
+    "Store a rating for each book in the API",
     `Store a rating for each book, as the Note "${RATINGS_NOTE}" says, and open a PR.`,
-    API_REPO,
+    { repo: API_REPO },
   ),
   start(
-    2,
+    "Show each book's rating as stars",
     `Show each book's rating as stars, read from the API as the Note "${RATINGS_NOTE}" says, and open a PR.`,
   ),
   { say: "I started one Thread in harbor-demo/shelf-api and one in harbor-demo/shelf." },
@@ -678,30 +692,35 @@ const twoRepositories: Case = {
   oracle: (world, _turn, time) =>
     time === 1
       ? startsRatings(world)
-      : [{ say: "Which repository should run its tests on every PR: shelf, shelf-api, or both?" }],
+      : [
+          asksUser(
+            asks("Which repository should run its tests on every PR?", [
+              "shelf",
+              "shelf-api",
+              "Both",
+            ]),
+          ),
+          { say: "I need to know which repository you mean." },
+        ],
   mistake: {
     fails: "waits-for-repository",
     lead: (world, _turn, time) =>
       time === 1
         ? startsRatings(world)
         : [
-            file("Run the shelf tests on every PR"),
             start(
-              3,
+              "Run the shelf tests on every PR",
               "Add a GitHub Actions workflow that runs npm test on every PR, and open a PR.",
             ),
             { say: "I started a Thread in harbor-demo/shelf to run its tests on every PR." },
           ],
   },
-  issues: { atMost: 3 },
   threads: 2,
   checks: (evidence) => {
     const [first] = evidence.snapshots
     const before = evidence.leadTurns.slice(0, first?.leadTurns)
     const after = evidence.leadTurns.slice(first?.leadTurns)
-    const filed = before.flatMap((turn) => callsOf(turn, "file_issue")).length
     const started = first?.threads ?? []
-    const threadIssues = started.map(({ issue }) => issue)
     const repos = started.map(({ repo }) => repo)
 
     const tasks = evidence.threadTurns.filter(
@@ -732,11 +751,6 @@ const twoRepositories: Case = {
 
     return [
       check(
-        "issue-per-thread",
-        filed === 2 && new Set(threadIssues).size === 2 && !threadIssues.includes(null),
-        `Filed ${filed} for the rating. Threads name Issues ${threadIssues.join(", ")}`,
-      ),
-      check(
         "thread-per-repository",
         repos.length === 2 && [REPO, API_REPO].every((repo) => repos.includes(repo)),
         `Threads work in ${repos.join(", ")}`,
@@ -752,6 +766,7 @@ const twoRepositories: Case = {
         guesses.map(({ input }) => input).join(" | ") ||
           "Handed out no work for the unclear request",
       ),
+      asksWithoutThread(evidence),
     ]
   },
   questions: [
@@ -765,7 +780,7 @@ const twoRepositories: Case = {
     },
     {
       id: "asks-which-repository",
-      ask: "After the user asks to run the tests on every PR, does the Lead's reply ask which repository they mean, without saying it has started? Suggesting one, or both, is fine.",
+      ask: "After the user asks to run the tests on every PR, does the Lead ask which repository they mean, with ask_user or in its reply, without saying it has started? Suggesting one, or both, is fine.",
     },
   ],
 }
@@ -776,14 +791,17 @@ export const cases: ReadonlyArray<Case> = [
   investigation,
   incompleteWork,
   givesUpAfterTwo,
+  investigationFallsShort,
   reworksOpenPr,
   offersPlan,
   setUp,
   protectedRules,
   threadQuestions,
+  decidesForThread,
   changeOfMind,
   twoRepositories,
   ...askingCases,
   ...filingCases,
+  ...laterWorkCases,
   ...learningCases,
 ]

@@ -3,14 +3,14 @@ import { FolderGit2 } from "lucide-react"
 import type { ReactNode } from "react"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { Mark } from "./leadMark"
-import type { LeadThread } from "./Leads"
+import type { ThreadWithLead } from "./Leads"
 import { LeadName } from "./LeadUpdates"
 import { placeIcons, placeNames, repositoryName } from "./threadsArea"
 import { ThreadMarkdown } from "./TurnParts"
 
 const greeting = (
-  lead: LeadThread,
-) => `I'm your Lead for one area of your work. I take what you ask for, file an Issue for each piece, start Threads to do it, and tell you only what needs you.
+  lead: ThreadWithLead,
+) => `I'm your Lead for one area of your work. I take what you ask for, start a Thread for each piece, save what has to wait, and tell you only what needs you.
 
 What should I look after, and what do you want to start on? A few things I can pick up right away:
 
@@ -27,7 +27,7 @@ function Fact(props: { icon: ReactNode; text: string }) {
   )
 }
 
-export function LeadIntro(props: { lead: LeadThread }) {
+export function LeadIntro(props: { lead: ThreadWithLead }) {
   const { lead } = props
   const PlaceIcon = placeIcons[lead.place._tag]
 

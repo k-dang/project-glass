@@ -4,8 +4,6 @@ import {
   Activity,
   AgentReview,
   type FollowedRepository,
-  Issue,
-  IssueStanding,
   type Note,
   type PullRequestRef,
   Report,
@@ -30,6 +28,7 @@ import { type HostEvent, ReviewBrief } from "../src/agentHost/protocol"
 import { DatabaseLive } from "../src/Database"
 import { reviewColumns } from "../src/reviewHosting"
 import { repositoryColumns } from "../src/threadRows"
+import { questionColumn } from "../src/leadQuestions"
 import { RecordJson, type SandboxRecord } from "../src/sandboxRecord"
 import type { serve } from "../src/server"
 import { SettingsStore } from "../src/SettingsStore"
@@ -92,7 +91,7 @@ export const seedThreads = (threads: ReadonlyArray<Thread>) =>
         created_at: DateTime.formatIso(thread.createdAt),
         kept_going_at: DateTime.formatIso(thread.createdAt),
         started_by: thread.startedBy,
-        issue: thread.issue,
+        ...questionColumn(thread.question),
         group_id: thread.group?.id ?? null,
         group_name: thread.group?.name ?? null,
         side_chat_of: thread.sideChat?.of ?? null,
@@ -172,28 +171,6 @@ export const seedPullRequestJob = (
         status: job.status,
         failure: job.status === "failed" ? encodeTourFailure(job.failure) : null,
       })}`,
-  )
-
-const encodeStanding = Schema.encodeSync(Schema.fromJsonString(IssueStanding))
-
-const encodePullRequests = Schema.encodeSync(Schema.fromJsonString(Issue.fields.pullRequests))
-
-export const seedIssues = (issues: ReadonlyArray<Issue>) =>
-  Effect.flatMap(SqlClient.SqlClient, (sql) =>
-    Effect.forEach(
-      issues,
-      (issue) =>
-        sql`INSERT INTO issue ${sql.insert({
-          lead_id: issue.leadId,
-          number: issue.number,
-          title: issue.title,
-          description: issue.description,
-          standing: encodeStanding(issue.standing),
-          pull_requests: encodePullRequests(issue.pullRequests),
-          changed_at: DateTime.formatIso(issue.changedAt),
-        })}`,
-      { discard: true },
-    ),
   )
 
 const encodeSubject = Schema.encodeSync(Schema.fromJsonString(SubscriptionSubject))

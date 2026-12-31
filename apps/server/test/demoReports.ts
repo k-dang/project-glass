@@ -1,5 +1,5 @@
 import { type ReportInput, WRITE_REPORT_TOOL } from "@glass/contracts"
-import { bash, glassTool, scriptedThread } from "./demoScript"
+import { bash, glassTool, scriptedThread, threadLink } from "./demoScript"
 import type { FakePullRequest } from "./fakePullRequest"
 
 const commit = (message: string) =>
@@ -118,10 +118,8 @@ export const changelogThread = scriptedThread({
 })
 
 export interface ReadyPullRequest {
-  readonly issue: number
   readonly thread: ReturnType<typeof scriptedThread>
   readonly heard: string
-  readonly pullRequest: FakePullRequest
   readonly reply: string
 }
 
@@ -134,10 +132,8 @@ export const readyPullRequests = (
 
   return [
     {
-      issue: 2,
-      pullRequest: readmeFix,
       heard: readme,
-      reply: `The [README fix](glass://issue/2) is ready to merge once its reviews are in: [#${readmeFix.number}](${readmeFix.url}). Its Report checked that the first line says Hello.`,
+      reply: `The ${threadLink("README fix", "Pick up the README typo fix")} is ready to merge once its reviews are in: [#${readmeFix.number}](${readmeFix.url}). Its Report checked that the first line says Hello.`,
       thread: pickedUp({
         name: "Pick up the README typo fix",
         message: "Pick up the README typo PR",
@@ -155,10 +151,8 @@ export const readyPullRequests = (
       }),
     },
     {
-      issue: 5,
-      pullRequest: health,
       heard: check,
-      reply: `The [health check](glass://issue/5) is ready to merge once its reviews are in: [#${health.number}](${health.url}). Its Report says health() answers ok, but nobody tried it behind the load balancer.`,
+      reply: `The ${threadLink("health check", "Pick up the health check")} is ready to merge once its reviews are in: [#${health.number}](${health.url}). Its Report says health() answers ok, but nobody tried it behind the load balancer.`,
       thread: pickedUp({
         name: "Pick up the health check",
         message: "Pick up the health check PR",

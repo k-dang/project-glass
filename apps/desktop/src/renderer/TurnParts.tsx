@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import { useAtomValue } from "@effect/atom-react"
 import {
   type Image,
@@ -49,7 +50,7 @@ import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
 import { RequestCard } from "./RequestCard"
 import { MermaidDiagram } from "./MermaidDiagram"
-import { GlassLink, glassLinkOf, remarkGlassLinks } from "./glassLinks"
+import { remarkGlassLinks, threadLinkedBy } from "./glassLinks"
 import {
   FileImage,
   FileLink,
@@ -461,13 +462,17 @@ function MarkdownLink(props: ComponentProps<typeof defaultComponents.a>) {
       </a>
     )
 
-  const glassLink = glassLinkOf(href)
+  const linkedThread = threadLinkedBy(href)
 
-  if (glassLink !== null)
+  if (linkedThread !== null)
     return (
-      <GlassLink link={glassLink} className={cn(streamdownLinkClass, props.className)}>
+      <Link
+        to="/threads/$threadId"
+        params={{ threadId: linkedThread }}
+        className={cn(streamdownLinkClass, props.className)}
+      >
         {props.children}
-      </GlassLink>
+      </Link>
     )
 
   const pullRequest = href === undefined ? null : parsePullRequestReference(href)

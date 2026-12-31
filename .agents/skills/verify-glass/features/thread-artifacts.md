@@ -12,7 +12,7 @@ Paths the agent names in inline code or Markdown links become buttons once the T
 - A Mermaid block drawn inline in the chat.
 - Attached images: a thumbnail above the user's message that opens the image viewer.
 - Highlights: a pane listing what the agent pinned with a note, then the documents, pages and pictures it wrote. Closing the tab a row opened returns to the list.
-- Highlight cards under the Turn that made them, up to four until `N more` shows the rest. A started Thread's are linked from its Issue's page.
+- Highlight cards under the Turn that made them, up to four until `N more` shows the rest.
 - Any link or card inside the Artifact view opens text files there too, since that Thread has no side panel there.
 
 ## How to get to it (user POV)

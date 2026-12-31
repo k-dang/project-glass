@@ -46,7 +46,7 @@ export * from "./inbox"
 
 export * from "./needsYou"
 
-export * from "./issue"
+export * from "./leadQuestion"
 
 export * from "./leadNote"
 

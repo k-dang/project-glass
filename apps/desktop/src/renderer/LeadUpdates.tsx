@@ -19,7 +19,7 @@ import { usePullRequestLabel } from "./pullRequestLabel"
 import { useAtomValue } from "@effect/atom-react"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { threadsAtom } from "./threadsArea"
-import type { LeadThread } from "./Leads"
+import type { ThreadWithLead } from "./Leads"
 import { Mark } from "./leadMark"
 import { Link } from "@tanstack/react-router"
 import { Fragment } from "react"
@@ -88,12 +88,6 @@ export function LeadUpdate(
                   className="font-medium hover:underline"
                 >
                   {participant?.name ?? event.name}
-                  {participant?.issue != null && (
-                    <span className="font-normal text-muted-foreground">
-                      {" "}
-                      · Issue {participant.issue}
-                    </span>
-                  )}
                 </Link>
               )
 
@@ -166,8 +160,8 @@ type BackgroundTurn = CompletedUpdate & {
 
 export type Row =
   | { chain: Chain }
-  | { reply: ReplyTurn; lead: LeadThread }
-  | { background: Arr.NonEmptyArray<BackgroundTurn>; lead: LeadThread }
+  | { reply: ReplyTurn; lead: ThreadWithLead }
+  | { background: Arr.NonEmptyArray<BackgroundTurn>; lead: ThreadWithLead }
 
 const isMerge = Predicate.or(
   Predicate.isTagged("ThreadPullRequestMerged"),
@@ -204,7 +198,7 @@ function splitUpdates(subscriptions: Update["subscriptions"]) {
 
 export function transcriptRows(
   chains: Chain[],
-  lead: LeadThread | null | undefined,
+  lead: ThreadWithLead | null | undefined,
   running: ReadonlySet<string>,
   isShown: (part: TurnPart) => boolean,
 ) {
@@ -273,7 +267,7 @@ export function transcriptRows(
   return rows
 }
 
-export function LeadName({ lead }: { lead: LeadThread }) {
+export function LeadName({ lead }: { lead: ThreadWithLead }) {
   return (
     <div className="flex items-center gap-2 text-sm font-medium">
       <Mark lead={lead.lead} className="size-5" />
@@ -282,7 +276,7 @@ export function LeadName({ lead }: { lead: LeadThread }) {
   )
 }
 
-export function LeadReply({ turn, lead }: { turn: ReplyTurn; lead: LeadThread }) {
+export function LeadReply({ turn, lead }: { turn: ReplyTurn; lead: ThreadWithLead }) {
   const { reply } = turn
 
   return (

@@ -12,7 +12,7 @@ agent logins are the crown jewels.
 
 Agents also run without the user writing to them. Threads subscribe to PRs and set times
 (`Subscriptions.ts`), and `Updates.ts` starts a Turn when an Event comes in from GitHub, the clock or
-another Thread. A Lead is a Thread that files Issues, keeps Notes and starts other Threads.
+another Thread. A Lead is a Thread that keeps Notes and starts other Threads.
 
 ## Auth shape
 
@@ -27,7 +27,7 @@ another Thread. A Lead is a Thread that files Issues, keeps Notes and starts oth
   from its Threads, and the backend decides the calling Thread per connection, not from the host's word.
 - Lead tools: `LeadsOnly` (`mcp/toolAudience.ts`) only hides a tool in the agent host. The check that
   counts is in the backend's handler: `callingLead` for a Lead, `callingUnderLead` for a Lead or a
-  Thread it started.
+  Thread it started. `settle_thread` serves the Global chat for any Thread, and a Lead only for one it started.
 - `OutsideAgents`: agents Glass didn't launch get a user-approved bearer with a 30-day TTL, stored digested.
 - Electron windows use `contextIsolation`, `sandbox`, no `nodeIntegration`, plus `setWindowOpenHandler`
   and `will-navigate` guards (`main/index.ts`, `main/browserPanes.ts`).

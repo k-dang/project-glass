@@ -13,7 +13,6 @@ import {
   ScheduleSubject,
   ThreadAskedEvent,
   ThreadFinishedEvent,
-  ThreadPullRequestMergedEvent,
   ThreadSubject,
   UserCommentEvent,
   type SubscriptionSubject,
@@ -350,38 +349,6 @@ it("ends on a final Event, told or passed over, and a one-off Schedule ends once
   )
 })
 
-it("passes over a merge into the subscriber's own Done Issue, but tells anyone else", () => {
-  const thread = ThreadSubject.make({ threadId: "worker" })
-
-  const following: SubscriptionState = {
-    ...common,
-    source: "glass",
-    subject: thread,
-    subjectKey: subjectKey(thread),
-    kinds: ["ThreadPullRequestMerged"],
-    dueAfter: null,
-  }
-
-  const mergeInto = (doneIssueOf: string) =>
-    logged(
-      2,
-      thread,
-      ThreadPullRequestMergedEvent.make({
-        threadId: "worker",
-        name: "Greet",
-        pullRequest,
-        mergedAt: NOW,
-        doneIssueOf,
-      }),
-    )
-
-  const standingAfter = (lead: string) =>
-    pendingFor(following, [mergeInto(lead)], "message-turn", NOW, false).standing._tag
-
-  assert.strictEqual(standingAfter(following.subscriber), "PassesOver")
-  assert.strictEqual(standingAfter("another-lead"), "Tells")
-})
-
 it("passes over a finish while its plan waits on the user, but tells once it doesn't", () => {
   const thread = ThreadSubject.make({ threadId: "planner" })
 
@@ -399,11 +366,8 @@ it("passes over a finish while its plan waits on the user, but tells once it doe
   const standingAfter = (event: Event) =>
     pendingFor(following, [logged(2, thread, event)], "message-turn", NOW, false).standing._tag
 
-  assert.strictEqual(
-    standingAfter({ ...finish, planOnIssueOf: following.subscriber }),
-    "PassesOver",
-  )
-  assert.strictEqual(standingAfter({ ...finish, planOnIssueOf: "another-lead" }), "Tells")
+  assert.strictEqual(standingAfter({ ...finish, planFor: following.subscriber }), "PassesOver")
+  assert.strictEqual(standingAfter({ ...finish, planFor: "another-lead" }), "Tells")
   assert.strictEqual(standingAfter(finish), "Tells")
 })
 

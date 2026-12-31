@@ -25,7 +25,7 @@ instead: see Needs you.
 
 **Needs you**:
 What Glass's own work waits on the user for: a Thread's Question, Permission request or Turn that
-didn't finish, a Lead's Issue that asks something or is Stalled, and the Global chat's Question. Each
+didn't finish, what a Lead asks, a Plan from one of its Threads, and the Global chat's Question. Each
 is answered where it lives, in the Thread, the Lead or the Global chat, and the left rail marks
 Threads and the Global chat while one waits.
 _Avoid_: Inbox
@@ -245,21 +245,19 @@ Lead's Update that finishes without a word to the user leaves nothing unseen, th
 stays unseen until read. A Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
 Threads list folds Working Threads, those still starting, and Backgrounded ones into a Working
 section, but not a Backgrounded one with an unseen Failed, Cut off or Interrupted ending; Leads that
-aren't Settled and the Threads they started stay under Leads, and grouped Threads in their Thread group. An Issue has a
-standing of its own.
+aren't Settled and the Threads they started stay under Leads, and grouped Threads in their Thread group.
 _Avoid_: Status, state, activity
 
 **Settled**:
 A Thread whose PRs have all merged or closed, at least one merging after the user last wrote to it,
-with no Turn or background task running and nothing waiting on the user. A Thread a Lead started
-that has no PR is Settled once its Issue is done, and the user can settle any other Thread by hand,
-which stops its Turn and background tasks and ends its Subscriptions, dropping any Update still to
-tell. Approving a Plan settles the Thread that wrote it the same way. A Thread that settles on its
+with no Turn or background task running and nothing waiting on the user. The user can settle any
+Thread by hand, and a Lead one that it started, which stops its Turn and background tasks, ends its
+Subscriptions, dropping any Update still to tell, and withdraws a Decision or Plan about it. Approving a Plan settles the Thread that wrote it the same way. A Thread that settles on its
 own hears only that a PR it follows merged or closed: each Subscription ends at its next Event,
 telling the Thread only that news. Glass lists it apart from the Threads still going, and it stops
 being Settled when the user writes to it again or brings it back.
 A Lead is Settled only when the user says so. That settles every Thread it started too, and until the
-user brings the Lead back, nothing wakes it and its Issues need nothing from the user. Bringing it
+user brings the Lead back, nothing wakes it and it asks the user nothing. Bringing it
 back leaves its Threads Settled.
 _Avoid_: Archived, done, finished, closed
 
@@ -295,10 +293,14 @@ _Avoid_: Global chat update, notification, event, wake-up
 **Lead**:
 A Thread the user keeps for one area of their work, such as a product surface or a project that spans
 repositories, with a name, a mark and a color of its own. It can start without a repository, and its Threads can
-work in any that its Mandate covers. It takes what the user asks for within its Mandate, files an
-Issue for each piece, starts Threads to do the work, and tells the user only what needs them. A
+work in any that its Mandate covers. It takes what the user asks for within its Mandate, starts a
+Thread for each piece, notes what has to wait, and tells the user only what needs them. A
 Thread is a Lead from its start, by the user's choice alone. The user can settle it, which keeps
-its chat, Issues and Notes, and once it is Settled remove it, which deletes them.
+its chat and its Notes, and once it is Settled remove it, which deletes them.
+When only the user can answer something, the Lead asks it as a Decision in Needs you, about one of its
+Threads or about none. The Lead reviews each PR its Threads open and tells the user in its chat. When a Thread is finished
+without a PR, the Lead tells the user what came of it and settles it. It hears of every merge, so it can
+start what waited for it.
 _Avoid_: Captain, orchestrator, manager, parent Thread
 
 **Mandate**:
@@ -307,26 +309,8 @@ tells it in chat and reads it every Turn. The user can edit it directly. Only th
 text they saved in Notes.
 _Avoid_: Scope, role, system prompt, instructions
 
-**Issue**:
-A piece of work a Lead has taken on, with a number, a title and a description in plain words. A
-follow-up to that work stays on the same Issue until it is done, and a request that needs no Thread gets no Issue.
-Every Thread the Lead starts works on one of its Issues. An Issue keeps every PR those Threads have
-had, even after the Threads are removed. The Lead says where each Issue stands: in
-progress, needs the user with what for, or done. An Issue needs the user only for a Decision, which its Lead or one of its Threads asks for,
-and goes back in progress as soon as the user answers it.
-One whose PR waits for reviews or a merge stays in progress, and so does one the Lead says waits for another of its Issues to be done.
-Once the Lead has checked that PR, it names the PR on the Issue as ready, at the head commit it checked.
-The PR is then ready for the user until a new commit, or until something else gets in its way, and the Threads list
-counts it beside its Lead's name.
-The Lead also says whether merging that PR finishes the Issue. If so, Glass marks the Issue done when that
-commit merges. Otherwise the Lead hears of the merge and decides what it means for the Issue.
-One PR can carry several Issues. The Lead also hears of a merge that leaves another of its Issues to go on with.
-It is Glass's own record, not a GitHub issue. The Global chat and Threads read every Lead's Issues
-in `list_threads`.
-_Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
-
 **Decision**:
-What an Issue asks the user: one to four questions, each with two to four options or none, which the
+What a Lead asks the user, about one of its Threads or about none: one to four questions, each with two to four options or none, which the
 user answers by picking one, in their own words, or both. A question marked skippable falls back to its
 recommended option. It can come with what to look at: small diagrams, or a Visualization such as a
 mockup of the options. The user then answers it under those in the Artifact view, opened from Needs
@@ -334,7 +318,7 @@ you, and otherwise in Needs you itself. The answers go to the Lead.
 _Avoid_: Ask (the user asks those), poll, choices
 
 **Plan**:
-A Decision on how a Thread proposes to do its Issue, for when the user must choose how work goes
+A Decision on how a Thread proposes to do its work, for when the user must choose how work goes
 before it starts. The Lead starts that Thread, which changes no code, saves the whole plan in a Doc, and
 presents a short one to the user: what it recommends in one sentence, its questions, each with one
 option recommended, and a fold for any choices it settled itself that the user might overrule. The
@@ -343,12 +327,6 @@ discusses changes there while the Lead sleeps. A revision marks the questions it
 it sends the answers to the Lead, which starts a new Thread to build it from the Doc, or hands it to the
 Thread that opened the PR it reworks, and settles the Thread that wrote it.
 _Avoid_: Proposal, design doc, Brief
-
-**Stalled**:
-An Issue in progress with nothing working on it: none of its Threads has a Turn running or waiting
-on the user, no PR that carries it is open, it waits for no other Issue, and its Lead is idle with no
-one-time Schedule to come. The user can ask the Lead to try again.
-_Avoid_: Stuck, idle, blocked
 
 **Notes**:
 The text files Glass keeps for a Lead, which the Lead and the Threads it started read and write
@@ -359,7 +337,7 @@ _Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's 
 
 **Doc**:
 A finished piece of writing from a Lead or a Thread it started, such as an investigation's findings
-or the plan for an Issue, which Glass keeps as a markdown file on this device, outside any repository.
+or a Plan's full text, which Glass keeps as a markdown file on this device, outside any repository.
 Every Lead and the Threads it started can read it. It stays after they are gone, until the user
 deletes the file.
 _Avoid_: Findings, report (a Report is on a Thread's changes), Note
@@ -406,7 +384,7 @@ A Thread's agent's own short statement of the work in its folder: a headline of 
 to three details, the checks that matter and how it made them, with pictures it saved in its folder,
 and the gaps you might act on. Its last detail can be a learning for the Lead that started the Thread. A
 Thread has at most one, replaced by the next and outdated once its branch moves on. The Thread shows it in a chip in its header.
-The Lead reads it when the Thread finishes, and its Issue's page lays the latest one out as steps. It is kept on this
+The Lead reads it when the Thread finishes. It is kept on this
 device and never published. When a Thread finishes without a current one to tell, its starter is sent its
 agent's last message.
 _Avoid_: Evidence, handover, summary
@@ -430,8 +408,7 @@ _Avoid_: Render, HTML page, preview
 **Highlights**:
 A Thread's Artifacts that are files or web pages, listed in a pane beside it: the ones its agent
 pinned, each with a note on why, then the documents, pages and pictures the agent wrote in its
-folder. Each also shows as a card under the Turn that last made it, and its Issue's page links to those of the Thread
-with the latest Report. A file opens as it is now, not as it was when
+folder. Each also shows as a card under the Turn that last made it. A file opens as it is now, not as it was when
 pinned.
 _Avoid_: Pins (for the whole list), bookmarks, files changed
 

@@ -1,26 +1,24 @@
 import { assert, it } from "@effect/vitest"
-import { IssueDone, IssueInProgress, PullRequestRef, type Turn } from "@glass/contracts"
+import { listValues, type Turn } from "@glass/contracts"
 import { Deferred, Effect, Exit, Fiber, Predicate, Ref, Stream } from "effect"
 import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import { issuePullRequestFor } from "../test/threadWithPullRequest"
+import { leadPullRequestFor } from "../test/threadWithPullRequest"
 import { needsYouWhen } from "../test/needsYouWhen"
 import { settledWhen, watchWorkingIds } from "../test/standings"
 import {
+  askingUserAbout,
   callsFrom,
   createdBy,
   cutOffIn,
-  filing,
   type Fixture,
-  forIssue,
   glassCall,
   holding,
-  issuesWhere,
   lastSettled,
   leadWithAThread,
-  sayingWhereIssueStands,
   settled,
+  thisDevice,
   threadsFixture,
 } from "../test/threadsFixture"
 import {
@@ -36,18 +34,17 @@ import { until } from "../test/until"
 const allEnded = (turns: ReadonlyArray<Turn>) =>
   turns.length > 0 && turns.every(({ ended }) => ended !== null)
 
-const issueItems = (client: Fixture["client"], count: number) =>
-  needsYouWhen(client, (items) => items.filter(Predicate.isTagged("Issue")).length === count)
+const leadThreadItems = (client: Fixture["client"], count: number) =>
+  needsYouWhen(client, (items) => items.filter(Predicate.isTagged("LeadQuestion")).length === count)
 
 const busyLead = Effect.gen(function* () {
   const f = yield* threadsFixture
   const lead = yield* f.startLead("The greeting.")
   const fromLead = callsFrom(f, lead.id)
-  yield* fromLead(filing("Greet in French"))
-  yield* fromLead(sayingWhereIssueStands(1, asks("Pick a greeting")))
   yield* fromLead(glassCall("schedule", { note: "Look again", when: { in: "2 hours" } }))
 
-  const thread = createdBy(yield* fromLead(glassCall("create_thread", forIssue("hold:thread", 1))))
+  const thread = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("hold:thread"))))
+  yield* fromLead(askingUserAbout(thread.id, asks("Pick a greeting")))
 
   const other = yield* f.start("hold:other")
   yield* f.send(lead.id, "hold:lead")
@@ -61,7 +58,7 @@ it.live(
   () =>
     Effect.gen(function* () {
       const { f, lead, thread, other } = yield* busyLead
-      yield* issueItems(f.client, 1)
+      yield* leadThreadItems(f.client, 1)
 
       yield* f.client.SettleThread({ threadId: lead.id })
       const ids = yield* settledWhen(f.client, (all) => all.length === 2)
@@ -73,11 +70,11 @@ it.live(
       assert.strictEqual(before.at(-1)?.ended?.ending._tag, "Stopped")
       assert.isTrue(holding(yield* f.transcript(other.id, holding)))
       yield* until(f.client.WatchSchedules(), (schedules) => schedules.length === 0)
-      yield* issueItems(f.client, 0)
+      yield* leadThreadItems(f.client, 0)
 
       const relaunched = yield* f.restart
       yield* settledWhen(relaunched, (all) => all.length === 2)
-      yield* issueItems(relaunched, 0)
+      yield* leadThreadItems(relaunched, 0)
 
       yield* relaunched.SendMessage({
         messageId: randomUUID(),
@@ -90,7 +87,7 @@ it.live(
 
       assert.lengthOf(after, before.length + 1)
       assert.deepStrictEqual(yield* settledWhen(relaunched, (all) => all.length === 1), [thread.id])
-      yield* issueItems(relaunched, 1)
+      yield* leadThreadItems(relaunched, 1)
     }),
 )
 
@@ -119,35 +116,21 @@ it.live("finishes stopping a Lead and its Threads that Glass had only saved as S
   }),
 )
 
-it.live("a Settled Lead's Issue is still Done once its checked PR merges, without waking it", () =>
+it.live("a merged PR of a Settled Lead's Thread doesn't wake the Lead", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
     yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
     const lead = yield* f.startLead("The greeting.")
     const fromLead = callsFrom(f, lead.id)
-    yield* fromLead(filing("Greet in French"))
-    const head = "7".repeat(40)
-
-    const { pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7, {
-      head: { sha: head, files: {} },
-    })
-
-    yield* fromLead(
-      sayingWhereIssueStands(
-        1,
-        IssueInProgress.make({
-          ready: { pullRequest: new PullRequestRef(pullRequest), head, mergeFinishesIssue: true },
-        }),
-      ),
-    )
+    const { pullRequest } = yield* leadPullRequestFor(f, fromLead, 7)
     yield* f.client.SettleThread({ threadId: lead.id })
     const before = yield* f.transcript(lead.id, allEnded)
 
     pullRequest.edit({ state: "MERGED" })
     yield* f.client.ListPullRequests()
-    const issues = yield* issuesWhere(f, ([issue]) => issue?.standing._tag === "Done")
-
-    assert.deepStrictEqual(issues[0]?.standing, IssueDone.make({}))
+    yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
+      listed.some(({ state }) => Predicate.isTagged(state, "Merged")),
+    )
     assert.include(yield* settledWhen(f.client, () => true), lead.id)
 
     yield* f.send(lead.id, "Go on")
@@ -171,7 +154,7 @@ it.live("doesn't let a Thread's message bring back its Settled Lead", () =>
   }),
 )
 
-it.live("keeps a Settled Lead's Issues out of Needs you while its side chat works", () =>
+it.live("keeps a Settled Lead's Threads out of Needs you while its side chat works", () =>
   Effect.gen(function* () {
     const { f, lead } = yield* busyLead
     yield* f.client.SettleThread({ threadId: lead.id })
@@ -180,7 +163,7 @@ it.live("keeps a Settled Lead's Issues out of Needs you while its side chat work
     yield* f.transcript(side.id, holding)
     yield* settledWhen(f.client, (all) => !all.includes(lead.id))
 
-    yield* issueItems(f.client, 0)
+    yield* leadThreadItems(f.client, 0)
   }),
 )
 
@@ -188,10 +171,8 @@ const servicesWithALead = Effect.gen(function* () {
   const f = yield* threadServicesFixture
   const lead = yield* f.threads.createLead(newLead)
 
-  const issue = yield* f.issues.file(lead.id, { title: "Greet", description: "Say hello." })
-
   const start = (input: Partial<ReturnType<typeof newThread>> = {}) =>
-    f.threads.createFrom({ threadId: lead.id }, { ...newThread("Start"), ...input }, issue.number)
+    f.threads.createFrom({ threadId: lead.id }, { ...newThread("Start"), ...input })
 
   const settledAt = f.sql<{ readonly id: string; readonly at: string | null }>`
     SELECT id, settled_at AS at FROM thread
@@ -297,6 +278,36 @@ it.live("starts no Thread for a Lead that is settled while the Thread is being m
       [lead.id],
     )
     assert.isEmpty(f.starts)
+  }),
+)
+
+it.live("keeps other Leads' Threads changing while a new Thread waits for its busy Lead", () =>
+  Effect.gen(function* () {
+    const { f, lead, start } = yield* servicesWithALead
+    const entered = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined).pipe(Effect.asVoid))
+    yield* start()
+    const other = yield* f.threads.createLead({ ...newLead, harness: "pi" })
+    const itsThread = yield* f.threads.createFrom({ threadId: other.id }, newThread("Say hello"))
+
+    const settling = yield* Effect.forkChild(
+      f.threads.settle(lead.id, () =>
+        Deferred.succeed(entered, undefined).pipe(
+          Effect.andThen(Deferred.await(release)),
+          Effect.as(false),
+        ),
+      ),
+    )
+
+    yield* Deferred.await(entered)
+    const starting = yield* Effect.forkChild(start(), { startImmediately: true })
+
+    yield* f.threads.ask(other, itsThread.id, asks("Pick a greeting"))
+
+    yield* Deferred.succeed(release, undefined)
+    yield* Fiber.join(settling)
+    assert.isTrue(Exit.isFailure(yield* Fiber.await(starting)))
   }),
 )
 

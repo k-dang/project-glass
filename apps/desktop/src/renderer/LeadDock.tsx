@@ -1,60 +1,27 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
-import { decisionSummary, type IssueNeedsYou, type NeedsYouIssue } from "@glass/contracts"
+import { decisionSummary, type NeedsYouLeadQuestion } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Predicate } from "effect"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
-import { use } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
-import { Age } from "./age"
 import { AnswerDraftsContext } from "./answerDraft"
-import { Figure } from "./Decision"
-import { answerLabel } from "./decisionAnswer"
 import { DecisionQuestions } from "./DecisionQuestions"
-import { IssueLinks } from "./glassLinks"
-import { useOpenDecision } from "./issueDecision"
-import { useDecisionAnswer, useIssueReply } from "./issueReply"
+import { useOpenDecision } from "./leadDecisions"
+import { useDecisionAnswer } from "./leadQuestionReply"
 import { dockedRequestsAtom, minimisedAtom, selectedRequestAtom } from "./leadRequests"
-import { needsYouDraftsAtom } from "./needsYou"
+import { isAboutNoThread, needsYouDraftsAtom } from "./needsYou"
 import { Problem } from "./Problem"
 import { RequestCard } from "./RequestCard"
-import { StandingIcon, stalledLook, waitingLook } from "./standing"
+import { StandingIcon, waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 
-function StalledAsk({ issue }: { issue: NeedsYouIssue }) {
-  const { sending, problem, reply } = useIssueReply(issue)
-
-  return (
-    <>
-      <p className="text-muted-foreground">
-        <StandingIcon look={stalledLook} className="mr-1.5 inline align-[-0.125em]" />
-        <span className={cn("font-medium", stalledLook.tone)}>{stalledLook.label}</span>
-        {" · "}
-        <Age at={issue.since} className="tabular-nums" />
-        {" · Nothing is working on this Issue."}
-      </p>
-      <div className="mt-2 flex flex-col items-start gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={sending}
-          onClick={() => reply(`Please revisit Issue ${issue.number} and update where it stands.`)}
-        >
-          Ask again
-        </Button>
-        <Problem problem={problem} />
-      </div>
-    </>
-  )
-}
-
-function DecisionAsk({ issue, asked }: { issue: NeedsYouIssue; asked: IssueNeedsYou }) {
-  const open = useOpenDecision()(issue)
-  const { answers, change, ready, sending, problem, send } = useDecisionAnswer(issue, asked)
-  const { decision, planDoc } = asked
+function DecisionAsk({ item }: { item: NeedsYouLeadQuestion }) {
+  const open = useOpenDecision()(item)
+  const { answers, change, ready, sending, problem, send } = useDecisionAnswer(item)
+  const { decision, planDoc } = item.question
 
   if (open !== null)
     return (
@@ -77,9 +44,6 @@ function DecisionAsk({ issue, asked }: { issue: NeedsYouIssue; asked: IssueNeeds
       {decision.answer !== undefined && (
         <p className="text-muted-foreground break-words">{decision.answer}</p>
       )}
-      {decision.figures?.map((figure) => (
-        <Figure key={figure.caption} figure={figure} />
-      ))}
       <DecisionQuestions
         decision={decision}
         answers={answers}
@@ -89,7 +53,7 @@ function DecisionAsk({ issue, asked }: { issue: NeedsYouIssue; asked: IssueNeeds
       />
       <ConfirmationActions>
         <ConfirmationAction type="submit" disabled={!ready}>
-          {answerLabel(asked)}
+          Answer
         </ConfirmationAction>
       </ConfirmationActions>
       <Problem problem={problem} />
@@ -97,36 +61,28 @@ function DecisionAsk({ issue, asked }: { issue: NeedsYouIssue; asked: IssueNeeds
   )
 }
 
-function IssueAsk({ issue }: { issue: NeedsYouIssue }) {
-  const open = use(IssueLinks)
-  const { number, title, reason } = issue
-  const name = `Issue ${number} · ${title}`
+function LeadQuestionAsk({ item }: { item: NeedsYouLeadQuestion }) {
+  const { id, name } = item
 
   return (
     <div className="text-sm">
-      {open === null ? (
-        <p className="font-medium break-words">{name}</p>
-      ) : (
-        <Button
-          variant="bare"
+      {!isAboutNoThread(item) && (
+        <Link
+          to="/threads/$threadId"
+          params={{ threadId: id }}
           className="text-left font-medium break-words hover:underline"
-          onClick={() => open(number)}
         >
           {name}
-        </Button>
+        </Link>
       )}
-      {Predicate.isTagged(reason, "NeedsYou") ? (
-        <DecisionAsk issue={issue} asked={reason} />
-      ) : (
-        <StalledAsk issue={issue} />
-      )}
+      <DecisionAsk item={item} />
     </div>
   )
 }
 
 export function LeadDock({ leadId }: { leadId: string }) {
   const drafts = useAtomValue(needsYouDraftsAtom)
-  const { requests, issues, asks, waiting } = useAtomValue(dockedRequestsAtom(leadId))
+  const { requests, asked, asks } = useAtomValue(dockedRequestsAtom(leadId))
   const [minimised, setMinimised] = useAtom(minimisedAtom(leadId))
   const [selectedKey, select] = useAtom(selectedRequestAtom(leadId))
 
@@ -157,9 +113,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
         aria-label="Lead requests"
       >
         <div className="relative flex h-9 items-center gap-1 px-3 text-xs text-muted-foreground">
-          {minimised && (
-            <StandingIcon look={waiting === 0 ? stalledLook : waitingLook} className="mr-1" />
-          )}
+          {minimised && <StandingIcon look={waitingLook} className="mr-1" />}
           <span className="flex-1 font-medium">Needs you</span>
           {canStep && (
             <Button
@@ -207,7 +161,6 @@ export function LeadDock({ leadId }: { leadId: string }) {
                 >
                   {thread.name}
                 </Link>
-                {thread.issue !== null && <span>Issue {thread.issue}</span>}
               </div>
               <ThreadAtomsContext value={threadAtoms(thread.id)}>
                 <AnswerDraftsContext value={{ conversation: thread.id, drafts }}>
@@ -216,9 +169,9 @@ export function LeadDock({ leadId }: { leadId: string }) {
               </ThreadAtomsContext>
             </div>
           ))}
-          {issues.map(({ key, issue }) => (
+          {asked.map(({ key, item }) => (
             <div key={key} hidden={key !== current.key} className="shrink-0">
-              <IssueAsk issue={issue} />
+              <LeadQuestionAsk item={item} />
             </div>
           ))}
         </CollapsibleContent>

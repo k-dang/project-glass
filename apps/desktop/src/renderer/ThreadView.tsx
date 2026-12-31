@@ -30,8 +30,7 @@ import { highlightCount, HighlightsPane, useHighlights } from "./HighlightsPane"
 import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
 import { LeadPane } from "./LeadPane"
-import { isLead, LeadTitle, StartedByLink, useOpenIssue } from "./Leads"
-import { IssueLinks } from "./glassLinks"
+import { isLead, LeadTitle, StartedByLink } from "./Leads"
 import { currentPullRequest, PullRequestPanes, useThreadPullRequests } from "./ThreadPullRequest"
 import { leadPaneWidthAtom, SidePanelLayout, SidePanelMain, threadPaneWidthAtom } from "./SidePanel"
 import {
@@ -224,7 +223,6 @@ const OpenThread = memo(function OpenThread(props: {
   const highlighted = highlightCount(highlights)
 
   const openLead = () => show({ kind: "lead" })
-  const openIssue = useOpenIssue(thread.id, openLead)
 
   const toggleSidePanel = () => {
     if (reopensChanges) registry.refresh(changes)
@@ -497,9 +495,7 @@ const OpenThread = memo(function OpenThread(props: {
                 <h1 className="truncate font-medium">
                   <ThreadName name={thread.name} />
                 </h1>
-                {startedBy !== undefined && (
-                  <StartedByLink starter={startedBy} issue={thread.issue} />
-                )}
+                {startedBy !== undefined && <StartedByLink starter={startedBy} />}
               </>
             )
           }
@@ -525,38 +521,36 @@ const OpenThread = memo(function OpenThread(props: {
           <TranscriptProblem />
           <FileLinks value={fileLinks}>
             <BrowserLinks value={browserLinks}>
-              <IssueLinks value={isLead(thread) ? openIssue : null}>
-                <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
-                  <SidePanelMain>
-                    <ChatBesideDetails>
-                      <ThreadChat
-                        thread={thread}
-                        onAskInSideChat={
-                          noSideChat === false ? (quote) => void openNewSideChat(quote) : undefined
-                        }
-                        notices={
-                          <WaitingSideChats
-                            threadId={thread.id}
-                            shown={pane?.kind === "sideChat" ? pane.threadId : null}
-                            onOpen={showSideChat}
-                          />
-                        }
-                      />
-                    </ChatBesideDetails>
-                  </SidePanelMain>
-                  {pane !== undefined && (
-                    <TabbedSidePanel
-                      tabs={panel.panes.map((tab) => ({ id: paneId(tab), ...tabOf(tab) }))}
-                      ref={setPanelElement}
-                      selected={paneId(pane)}
-                      width={thread.lead === null ? threadPaneWidthAtom : leadPaneWidthAtom}
-                      onSelect={(id) => setPanel((current) => selectPane(current, id))}
-                      onClose={closeTab}
-                      onNewTab={() => show({ kind: "picker" })}
+              <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
+                <SidePanelMain>
+                  <ChatBesideDetails>
+                    <ThreadChat
+                      thread={thread}
+                      onAskInSideChat={
+                        noSideChat === false ? (quote) => void openNewSideChat(quote) : undefined
+                      }
+                      notices={
+                        <WaitingSideChats
+                          threadId={thread.id}
+                          shown={pane?.kind === "sideChat" ? pane.threadId : null}
+                          onOpen={showSideChat}
+                        />
+                      }
                     />
-                  )}
-                </SidePanelLayout>
-              </IssueLinks>
+                  </ChatBesideDetails>
+                </SidePanelMain>
+                {pane !== undefined && (
+                  <TabbedSidePanel
+                    tabs={panel.panes.map((tab) => ({ id: paneId(tab), ...tabOf(tab) }))}
+                    ref={setPanelElement}
+                    selected={paneId(pane)}
+                    width={thread.lead === null ? threadPaneWidthAtom : leadPaneWidthAtom}
+                    onSelect={(id) => setPanel((current) => selectPane(current, id))}
+                    onClose={closeTab}
+                    onNewTab={() => show({ kind: "picker" })}
+                  />
+                )}
+              </SidePanelLayout>
             </BrowserLinks>
           </FileLinks>
         </ThreadFrame>

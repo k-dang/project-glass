@@ -1,23 +1,34 @@
-import {
-  awaitedBy,
-  decisionSummary,
-  type Issue,
-  NeedsYouIssue,
-  NeedsYouThread,
-} from "@glass/contracts"
-import { Match, Option, Predicate, Schema } from "effect"
+import { NeedsYouLeadQuestion, NeedsYouThread, type Thread } from "@glass/contracts"
+import { Option, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { artifactViewAtom } from "./artifactView"
 import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
 import { needsYouItemsAtom } from "./needsYou"
 import { selectedKeyAtom } from "./selectedKey"
-import { leadIssuesAtom, threadsAtom } from "./threadsArea"
+import { type LeadPullRequest, leadPullRequestsAtom } from "./leadPullRequests"
+import { settledThreadsAtom } from "./standing"
+import { isOpen } from "./ThreadPullRequest"
+import { threadsAtom, threadsOfLeadAtom } from "./threadsArea"
 
 export const minimisedKey = (leadId: string) => `glass.leadRequestsMinimised.${leadId}`
 
 export const minimisedAtom = Atom.family((leadId: string) =>
   localStorageBooleanAtom(minimisedKey(leadId)),
 )
+
+interface AskedThread {
+  readonly key: string
+  readonly item: NeedsYouLeadQuestion
+}
+
+const requestsWith = <Request extends { readonly key: string }>(
+  requests: ReadonlyArray<Request>,
+  asked: ReadonlyArray<AskedThread>,
+) => ({
+  requests,
+  asked,
+  asks: [...requests, ...asked],
+})
 
 export const leadRequestsAtom = Atom.family((leadId: string) =>
   Atom.make((get) => {
@@ -42,22 +53,11 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
       })
 
     const asked = items
-      .filter(Schema.is(NeedsYouIssue))
-      .filter(({ lead }) => lead.id === leadId)
-      .map((issue) => ({ key: `issue-${issue.number}`, issue }))
+      .filter(Schema.is(NeedsYouLeadQuestion))
+      .filter((item) => item.leadId === leadId)
+      .map((item) => ({ key: `thread-${item.id}`, item }))
 
-    const needing = asked.filter(({ issue }) => Predicate.isTagged(issue.reason, "NeedsYou"))
-    const stalled = asked.filter(({ issue }) => Predicate.isTagged(issue.reason, "Stalled"))
-    const issues = [...needing, ...stalled]
-
-    return {
-      requests,
-      issues,
-      needing,
-      stalled,
-      asks: [...requests, ...issues],
-      waiting: requests.length + needing.length,
-    }
+    return requestsWith(requests, asked)
   }),
 )
 
@@ -68,17 +68,12 @@ export const dockedRequestsAtom = Atom.family((leadId: string) =>
 
     if (!open || shown?.threadId !== leadId || shown.artifact.kind !== "decision") return found
 
-    const { issue: inView } = shown.artifact
-    const issues = found.issues.filter(({ issue }) => issue.number !== inView)
+    const { of } = shown.artifact
 
-    const needing = issues.filter(({ issue }) => Predicate.isTagged(issue.reason, "NeedsYou"))
-
-    return {
-      requests: found.requests,
-      issues,
-      asks: [...found.requests, ...issues],
-      waiting: found.requests.length + needing.length,
-    }
+    return requestsWith(
+      found.requests,
+      found.asked.filter(({ item }) => item.id !== of),
+    )
   }),
 )
 
@@ -90,51 +85,38 @@ export const hasLeadRequestsAtom = Atom.family((leadId: string) =>
   Atom.map(dockedRequestsAtom(leadId), ({ asks }) => asks.length > 0),
 )
 
-export type IssueGroup = "Needs you" | "Stalled" | "In progress" | "Done"
+export type LeadThreadGroup = "Open PRs" | "In progress" | "Settled"
 
-export interface GroupedIssue {
-  readonly issue: Issue
-  readonly group: IssueGroup
-  readonly ask: string | null
-  readonly awaited?: Issue | undefined
+export interface GroupedThread {
+  readonly thread: Thread
+  readonly group: LeadThreadGroup
+  readonly pullRequests: ReadonlyArray<LeadPullRequest>
 }
 
-export const groupedIssuesAtom = Atom.family((leadId: string) =>
-  Atom.make((get): ReadonlyArray<GroupedIssue> => {
-    const { requests, needing, stalled } = get(leadRequestsAtom(leadId))
+export const groupedThreadsAtom = Atom.family((leadId: string) =>
+  Atom.make((get): ReadonlyArray<GroupedThread> => {
+    const { requests, asked } = get(leadRequestsAtom(leadId))
 
-    const isIn = (asked: typeof needing, { number }: Issue) =>
-      asked.some(({ issue }) => issue.number === number)
+    const needing = new Set([
+      ...requests.map(({ started }) => started.id),
+      ...asked.map(({ item }) => item.id),
+    ])
 
-    const progressAsk = (number: number) => {
-      const asking = new Set(
-        requests.flatMap(({ started }) => (started.issue === number ? [started.id] : [])),
-      ).size
+    const settled = get(settledThreadsAtom)
+    const pullRequestsOf = get(leadPullRequestsAtom)
 
-      if (asking === 0) return null
+    return get(threadsOfLeadAtom(leadId))
+      .filter(({ id }) => !needing.has(id))
+      .map((thread) => {
+        const pullRequests = pullRequestsOf([thread])
 
-      return asking === 1 ? "1 Thread asks" : `${asking} Threads ask`
-    }
+        const group = () => {
+          if (settled.has(thread.id)) return "Settled"
 
-    const issues = get(leadIssuesAtom(leadId))
+          return pullRequests.some(isOpen) ? "Open PRs" : "In progress"
+        }
 
-    return issues.map((issue) =>
-      Match.valueTags(issue.standing, {
-        NeedsYou: ({ decision }): GroupedIssue =>
-          isIn(needing, issue)
-            ? { issue, group: "Needs you", ask: decisionSummary(decision) }
-            : { issue, group: "In progress", ask: null },
-        InProgress: (): GroupedIssue => {
-          if (isIn(stalled, issue)) return { issue, group: "Stalled", ask: null }
-
-          const ask = progressAsk(issue.number)
-
-          return ask === null
-            ? { issue, group: "In progress", ask, awaited: awaitedBy(issue, issues) }
-            : { issue, group: "Needs you", ask }
-        },
-        Done: (): GroupedIssue => ({ issue, group: "Done", ask: null }),
-      }),
-    )
+        return { thread, group: group(), pullRequests }
+      })
   }),
 )

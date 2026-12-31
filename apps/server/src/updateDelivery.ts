@@ -65,7 +65,7 @@ export const cursorsOf = (states: ReadonlyArray<SubscriptionState>) =>
     after: deliveredThrough,
   }))
 
-export const endsWhenDue = (subject: SubscriptionSubject) =>
+const endsWhenDue = (subject: SubscriptionSubject) =>
   isSchedule(subject) && !isRepeating(subject.when)
 
 const pullRequestEndKinds: ReadonlySet<EventKind> = new Set([
@@ -90,8 +90,7 @@ const repliesAfter =
     replyKinds.has(event._tag) && "endedAt" in event && DateTime.isGreaterThan(event.endedAt, since)
 
 const needsNothingFrom = (subscriber: string, event: Event) =>
-  (Predicate.isTagged(event, "ThreadPullRequestMerged") && event.doneIssueOf === subscriber) ||
-  (Predicate.isTagged(event, "ThreadFinished") && event.planOnIssueOf === subscriber)
+  Predicate.isTagged(event, "ThreadFinished") && event.planFor === subscriber
 
 const nextWith = (over: boolean, progress: Progress) => (over ? Ends() : Continues({ progress }))
 

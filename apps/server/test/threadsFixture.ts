@@ -6,9 +6,8 @@ import {
   FollowedRepository,
   type Image,
   isWaiting,
-  type Issue,
-  LeadSaidStanding,
-  listValues,
+  Decision,
+  type LeadQuestion,
   type NewThread,
   MANDATE_NOTE,
   ReportInput,
@@ -409,10 +408,15 @@ export const lastSettled = (message: string) => (turns: ReadonlyArray<Turn>) =>
 
 export const glassCall = (name: string, args: Schema.Json) => `call:${name} ${JSON.stringify(args)}`
 
-const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
+const decisionJson = Schema.encodeSync(Schema.toCodecJson(Schema.NullOr(Decision)))
 
-export const sayingWhereIssueStands = (number: number, standing: LeadSaidStanding) =>
-  glassCall("say_where_issue_stands", { number, standing: standingJson(standing) })
+export const askingUserAbout = (threadId: string | undefined, decision: Decision | null) =>
+  glassCall("ask_user", {
+    ...(threadId !== undefined && { threadId }),
+    decision: decisionJson(decision),
+  })
+
+export const settling = (threadId: string) => glassCall("settle_thread", { threadId })
 
 export const presentingPlan = (doc: string, answer = "Say bonjour.", ask = "Which greeting?") =>
   glassCall("present_plan", {
@@ -429,8 +433,18 @@ export const presentingPlan = (doc: string, answer = "Say bonjour.", ask = "Whic
     },
   })
 
-export const issuesWhere = (f: Fixture, arrived: (issues: ReadonlyArray<Issue>) => boolean) =>
-  until(f.client.WatchIssues().pipe(listValues), arrived)
+export const questionWhen = (
+  f: Fixture,
+  threadId: string,
+  arrived: (question: LeadQuestion | null) => boolean = Predicate.isNotNull,
+) => {
+  const questionIn = (threads: ReadonlyArray<Thread>) =>
+    threads.find(({ id }) => id === threadId)?.question ?? null
+
+  return until(f.client.WatchThreads().pipe(threadLists), (threads) =>
+    arrived(questionIn(threads)),
+  ).pipe(Effect.map(questionIn))
+}
 
 const reportJson = Schema.encodeSync(Schema.toCodecJson(ReportInput))
 
@@ -492,9 +506,6 @@ export const callsFrom = (f: Fixture, threadId: string) => {
   })
 }
 
-export const filing = (title: string) =>
-  glassCall("file_issue", { title, description: `${title}, as the user asked.` })
-
 export const thisDevice = (message: string) => ({
   repository: { owner: repository.owner, repo: repository.repo },
   baseBranch: "main",
@@ -505,21 +516,18 @@ export const thisDevice = (message: string) => ({
   message,
 })
 
-export const forIssue = (message: string, issue: number) => ({ ...thisDevice(message), issue })
-
 export const leadWithAThread = Effect.fnUntraced(function* (agent: LeadAgent = piAgent) {
   const f = yield* threadsFixture
   const lead = yield* f.startLead("The greeting.", agent)
   const fromLead = callsFrom(f, lead.id)
-  yield* fromLead(filing("Greet in French"))
 
   const thread = createdBy(
     yield* fromLead(
-      glassCall("create_thread", { ...forIssue("Say hi", 1), harness: agent.harness }),
+      glassCall("create_thread", { ...thisDevice("Say hi"), harness: agent.harness }),
     ),
   )
 
-  yield* f.transcript(lead.id, settled(3))
+  yield* f.transcript(lead.id, settled(2))
 
   return { f, lead, fromLead, thread }
 })

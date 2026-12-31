@@ -27,7 +27,6 @@ const decodeMeasured = Schema.decodeUnknownEffect(
 const groupOfItem = new Map<string, StorageGroup>([
   ["thread", "threads"],
   ["lead", "threads"],
-  ["issue", "threads"],
   ["lead_note", "threads"],
   ["thread_turn", "threads"],
   ["thread_turn_part", "threads"],

@@ -35,7 +35,6 @@ import {
 import { cn } from "cn"
 import {
   createContext,
-  Fragment,
   memo,
   type ReactNode,
   type RefObject,
@@ -106,19 +105,20 @@ import {
 } from "./threadRowParts"
 import { useShift } from "./useShift"
 import { streamProblem } from "./problems"
+import { plural } from "./plural"
 import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { useShortcuts } from "./useShortcuts"
 import { ShellPanelSlot, ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
-import type { LeadThread } from "./Leads"
-import { readyLook, readyPullRequestCountAtom } from "./leadPullRequests"
+import type { ThreadWithLead } from "./Leads"
+import { openPullRequestCountAtom } from "./leadPullRequests"
 import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
 import {
   isBusy,
   markerOf,
-  stalledLook,
+  pullRequestOpenLook,
   StandingIcon,
   standingsAtom,
   threadsWithStandingAtom,
@@ -473,7 +473,7 @@ function ThreadRows(props: {
   section: ThreadSection
   rows: ReadonlyArray<SidebarRow>
   selection?: SettledSelection
-  leads: ReadonlyMap<string, LeadThread>
+  leads: ReadonlyMap<string, ThreadWithLead>
 }) {
   const { section } = props
   const openGroups = useOpenGroups(section === "settled", props.rows)
@@ -549,7 +549,7 @@ const threadsIn = (rows: ReadonlyArray<SidebarRow>) =>
 
 function SettledRows(props: {
   rows: ReadonlyArray<SidebarRow>
-  leads: ReadonlyMap<string, LeadThread>
+  leads: ReadonlyMap<string, ThreadWithLead>
 }) {
   const openId = useParams({ strict: false }).threadId
   const [shown, setShown] = useState(settledPage)
@@ -666,9 +666,9 @@ function FoldedSection(props: {
 }
 
 function SettledSection(props: {
-  settledLeads: ReadonlyArray<LeadThread>
+  settledLeads: ReadonlyArray<ThreadWithLead>
   rows: ReadonlyArray<SidebarRow>
-  leads: ReadonlyMap<string, LeadThread>
+  leads: ReadonlyMap<string, ThreadWithLead>
 }) {
   const [removal, setRemoval] = useAtom(settledRemovalAtom)
   const removing = removal === "removing"
@@ -717,7 +717,7 @@ function SettledSection(props: {
   )
 }
 
-function SettledLeadRow(props: { lead: LeadThread }) {
+function SettledLeadRow(props: { lead: ThreadWithLead }) {
   const { lead } = props
   const arrival = useArrival<HTMLLIElement>(true, lead.id)
   const renaming = useIsRenaming(lead.id)
@@ -791,7 +791,7 @@ function RowStanding(props: {
 }
 
 function LeadRows(props: {
-  leads: ReadonlyArray<LeadThread>
+  leads: ReadonlyArray<ThreadWithLead>
   startedByLead: ReadonlyMap<string, ReadonlyArray<Thread>>
 }) {
   const { leads, startedByLead } = props
@@ -820,7 +820,7 @@ function LeadRows(props: {
 
 function LeadRow(
   props: ThreadPosition & {
-    lead: LeadThread
+    lead: ThreadWithLead
     started: ReadonlyArray<Thread>
   },
 ) {
@@ -832,9 +832,9 @@ function LeadRow(
   const renaming = useIsRenaming(lead.id)
   const summaryId = useId()
   const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
-  const stalled = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.stalled.length)
-  const waiting = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.waiting)
-  const ready = useAtomValue(readyPullRequestCountAtom(lead.id))
+
+  const waiting = useAtomValue(leadRequestsAtom(lead.id), ({ asks }) => asks.length)
+  const openPullRequests = useAtomValue(openPullRequestCountAtom(lead.id))
   const needing = waiting + Number(marker === waitingLook)
 
   const working = useAtomValue(standingsAtom, (standingOf) =>
@@ -842,16 +842,17 @@ function LeadRow(
   )
 
   const counts = [
-    { count: needing, label: "waiting on you", look: waitingLook },
-    { count: stalled, label: "stalled", look: stalledLook },
-    { count: ready, label: "ready", look: readyLook },
-    { count: working, label: "working", look: workingLook },
+    { count: needing, text: `${needing} waiting on you`, look: waitingLook },
+    { count: working, text: `${working} working`, look: workingLook },
+    {
+      count: openPullRequests,
+      text: plural(openPullRequests, "open PR"),
+      look: pullRequestOpenLook,
+    },
   ].filter(({ count }) => count > 0)
 
   const ownMarker =
-    marker === waitingLook || (needing + stalled > 0 && marker === turnEndingLooks.Done)
-      ? null
-      : marker
+    marker === waitingLook || (needing > 0 && marker === turnEndingLooks.Done) ? null : marker
 
   const look = ownMarker ?? counts[0]?.look ?? null
 
@@ -913,14 +914,7 @@ function LeadRow(
             {counts.length > 0 && ownMarker !== null && (
               <span className="sr-only">{ownMarker.label} </span>
             )}
-            {counts.map(({ count, label, look: counted }, index) => (
-              <Fragment key={label}>
-                {index > 0 && " · "}
-                <span
-                  className={cn(counted === stalledLook && ["status-label", counted.tone])}
-                >{`${count} ${label}`}</span>
-              </Fragment>
-            ))}
+            {counts.map(({ text }) => text).join(" · ")}
             {counts.length === 0 && (ownMarker?.label ?? "All quiet")}
           </span>
         </div>
@@ -1017,7 +1011,7 @@ const ThreadRow = memo(function ThreadRow(
     section: ThreadSection
     thread: Thread
     selection: SettledSelection | undefined
-    startedBy: LeadThread | undefined
+    startedBy: ThreadWithLead | undefined
   },
 ) {
   const { thread, startedBy, selection } = props

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { AgentMessage, IssueDone, SandboxPlace, type Turn } from "@glass/contracts"
+import { AgentMessage, SandboxPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -10,12 +10,12 @@ import {
   callsSettled,
   createdBy,
   type Fixture,
-  forIssue,
   glassCall,
   holding,
   leadWithAThread,
-  sayingWhereIssueStands,
   settled,
+  settling,
+  thisDevice,
 } from "../../test/threadsFixture"
 
 const steering = (threadId: string, message: string, images: ReadonlyArray<string> = []) =>
@@ -29,6 +29,10 @@ const stopping = (threadId: string) => glassCall("stop_thread", { threadId })
 const done = (result: Schema.Json) => ({ status: "done" as const, text: JSON.stringify(result) })
 
 const refused = (text: string) => ({ status: "failed" as const, text })
+
+const cannotSettle = refused(
+  "You didn't start that Thread as a Lead, so you can't settle it. Only the user, or the Lead that started it, can.",
+)
 
 const hold = Effect.fnUntraced(function* (f: Fixture, threadId: string, gate: string) {
   yield* f.send(threadId, `hold:${gate}`)
@@ -81,9 +85,9 @@ describe("A Lead redirecting the Threads it started", () => {
 
   it.live("sees which of its Threads are Settled", () =>
     Effect.gen(function* () {
-      const { fromLead } = yield* leadWithAThread()
+      const { fromLead, thread } = yield* leadWithAThread()
       const before = yield* fromLead(glassCall("list_started_work", {}))
-      yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
+      yield* fromLead(settling(thread.id))
       const after = yield* fromLead(glassCall("list_started_work", {}))
 
       assert.include(before.text, '"settled":false')
@@ -140,15 +144,17 @@ describe("A Lead redirecting the Threads it started", () => {
       const notStarted = [
         yield* fromLead(steering(other.id, "Change course")),
         yield* fromLead(stopping(other.id)),
+        yield* fromLead(settling(other.id)),
       ]
 
       const ordinary = yield* f.start(steering(thread.id, "Change course"))
       const [steered] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
       const stopped = yield* f.pastTheHost(ordinary.id, "stop_thread", { threadId: thread.id })
+      const settledIt = yield* f.pastTheHost(ordinary.id, "settle_thread", { threadId: thread.id })
       const [untouched] = yield* f.transcript(other.id, holding)
 
       assert.deepStrictEqual(
-        [...notStarted, calledBy(steered), stopped],
+        [...notStarted, calledBy(steered), stopped, settledIt],
         [
           refused(
             "You didn't start that Thread, so you can't steer it. Send the message without steer, or ask the user to steer it.",
@@ -157,11 +163,15 @@ describe("A Lead redirecting the Threads it started", () => {
             "You didn't start that Thread, so you can't stop it. Only the user, or the Lead that started it, can.",
           ),
           refused(
+            "You didn't start that Thread, so you can't settle it. Only the user, or the Lead that started it, can.",
+          ),
+          refused(
             "Only a Lead steers the Threads it started, and you aren't one. Send the message without steer.",
           ),
           refused(
             "Only a Lead stops the Threads it started, and you aren't one. Ask the user to stop it.",
           ),
+          cannotSettle,
         ],
       )
       assert.isNull(untouched?.ended)
@@ -207,7 +217,7 @@ describe("A Lead's pi Threads", () => {
           permissionMode: leadMode,
         })
 
-        const pi = createdBy(yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1))))
+        const pi = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("Say hi"))))
         const sent = yield* fromLead(messaging(pi.id, "Go on"))
 
         assert.equal(pi.permissionMode, piMode)
@@ -243,7 +253,7 @@ describe("A Lead attaching images", () => {
         const thread = createdBy(
           yield* fromLead(
             glassCall("create_thread", {
-              ...forIssue("Match this", 1),
+              ...thisDevice("Match this"),
               place: SandboxPlace.make({ providerId: "fake" }),
               images,
             }),
@@ -285,7 +295,7 @@ describe("A Lead attaching images", () => {
       const sent = yield* fromLead(messaging(thread.id, "Look", images))
 
       const created = yield* fromLead(
-        glassCall("create_thread", { ...forIssue("Match this", 1), images }),
+        glassCall("create_thread", { ...thisDevice("Match this"), images }),
       )
 
       const unread = refused(`Glass couldn't read ${images[1]}. Nothing was sent.`)

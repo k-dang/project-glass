@@ -22,6 +22,11 @@ export const LeadsOnly = Context.Reference<boolean>("@glass/server/LeadsOnly", {
 
 export const forLeads = Context.merge(forThreads, Context.make(LeadsOnly, true))
 
+export const forLeadsAndTheGlobalChat = Context.merge(
+  forThreadsAndTheGlobalChat,
+  Context.make(LeadsOnly, true),
+)
+
 export const forTheGlobalChat = Context.make(
   McpSchema.EnabledWhen,
   ({ clientInfo }) => clientInfo?.name === PI_CLIENT_NAME,

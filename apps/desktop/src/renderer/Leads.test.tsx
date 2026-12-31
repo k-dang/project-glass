@@ -3,11 +3,6 @@ import {
   AnswerQuestion,
   type Event,
   NeedsYouThread,
-  Issue,
-  IssueDone,
-  IssueInProgress,
-  IssueStalled,
-  IssueStanding,
   LoggedEvent,
   MAX_NOTE_CHARS,
   Note,
@@ -39,16 +34,17 @@ import {
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
-import { expect, it, vi } from "vite-plus/test"
+import { expect, it } from "vite-plus/test"
 import {
   asksUser,
   idle,
-  needsYouIssue,
+  needsYouLeadQuestion,
   standingOf,
   turnEvents,
   settleThreads,
   thread,
   threadFields,
+  askedAbout,
 } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {
@@ -56,7 +52,6 @@ import {
   FakeGitHub,
   hold,
   next,
-  seedIssues,
   seedLeadNotes,
   seedThreads,
   seedTranscript,
@@ -92,7 +87,6 @@ const asking = new Thread({
   name: "agent/schedule-note",
   branch: "agent/schedule-note",
   startedBy: lead.id,
-  issue: 2,
 })
 
 const working = new Thread({
@@ -101,17 +95,16 @@ const working = new Thread({
   name: "agent/schedule-list",
   branch: "agent/schedule-list",
   startedBy: lead.id,
-  issue: 1,
 })
 
 const ordinary = thread
 
-const leadThreads = seedThreads([lead, asking, working])
+const itsThreads = seedThreads([lead, asking, working])
 
 const seedNotes = (...notes: ReadonlyArray<Note>) => seedLeadNotes(lead.id, notes)
 
 const withCheckout = combined(
-  { seed: leadThreads },
+  { seed: itsThreads },
   linkedCheckout(threadFields.checkout.repository),
 )
 
@@ -149,7 +142,7 @@ const question = QuestionPart.make({
 const openPage = async (
   user: ReturnType<typeof mount>["user"],
   pane: HTMLElement,
-  name: "Issues" | "Pull requests" | "Threads" | "Notes",
+  name: "Pull requests" | "Threads" | "Notes",
 ) => {
   await user.click(await within(pane).findByRole("tab", { name: new RegExp(`^${name}`) }))
   await within(pane).findByRole("tabpanel", { name: new RegExp(`^${name}`) })
@@ -171,7 +164,7 @@ const waitingOn = (...threads: ReadonlyArray<Thread>) =>
 const withListing = (...threads: Thread[]) =>
   Stream.map(waitingOn(...threads), (items) => [
     ...items,
-    needsYouIssue(lead, listing, asksUser(lead, "Pick a default time")),
+    needsYouLeadQuestion(lead, listing, asksUser("Pick a default time")),
   ])
 
 const agentHost = {
@@ -186,7 +179,7 @@ const agentHost = {
 }
 
 it("lists Leads apart, each with its mark, name and Threads waiting on you, its Threads nested and foldable", async () => {
-  const { user } = mount({ seed: leadThreads, handlers: agentHost }, "/threads")
+  const { user } = mount({ seed: itsThreads, handlers: agentHost }, "/threads")
 
   const leads = await screen.findByRole("region", { name: "Leads" })
   expect(
@@ -223,7 +216,7 @@ it("lists Leads apart, each with its mark, name and Threads waiting on you, its 
   expect(within(leads).getByRole("list", { name: "Threads of Desktop" })).toBeTruthy()
 })
 
-it("marks a Lead by its own Thread's state, counting its own Question and its Issues that need you as waiting on you", async () => {
+it("marks a Lead by its own Thread's state, counting its own Question and the Decisions it asks you as waiting on you", async () => {
   const busy = new Thread({
     ...threadFields,
     id: "lead-working",
@@ -241,8 +234,7 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
   mount(
     {
       seed: Effect.all([
-        seedThreads([lead, asking, busy, finished]),
-        seedIssues([listing, editing]),
+        seedThreads([lead, listing, asking, busy, finished]),
         seedTranscript(
           finished.id,
           turnEvents({
@@ -298,7 +290,7 @@ it("keeps showing a Lead's Thread whose last Turn failed as Failed once that end
 
   mount(
     {
-      seed: leadThreads,
+      seed: itsThreads,
       handlers: {
         WatchThreadStandings: () =>
           Stream.make([standingOf(lead, idle), standingOf(working, failed)]),
@@ -317,7 +309,7 @@ it("keeps showing a Lead's Thread whose last Turn failed as Failed once that end
 it("lists a Lead's Settled Thread under Settled with its Lead's mark, and nests it again once brought back", async () => {
   const { user } = mount(
     {
-      seed: Effect.all([leadThreads, settleThreads([working.id])]),
+      seed: Effect.all([itsThreads, settleThreads([working.id])]),
       handlers: { WatchNeedsYou: agentHost.WatchNeedsYou },
     },
     "/threads",
@@ -436,7 +428,7 @@ it("introduces a Lead above its first Turn, once the earlier Turns are loaded", 
   const { user } = mount(
     {
       seed: Effect.andThen(
-        leadThreads,
+        itsThreads,
         seedTranscript(
           lead.id,
           Array.from({ length: RECENT_TURNS + 1 }, (_, index) => numberedTurn(index)).flat(),
@@ -485,7 +477,7 @@ it("opens a Lead beside its pane, answering its Thread's Question above the comp
 
   const { user } = mount(
     {
-      seed: Effect.andThen(listingPullRequest, leadThreads),
+      seed: Effect.andThen(listingPullRequest, itsThreads),
       setup: (client) => client.FollowRepository({ input: "glass-demo/greeter" }),
       handlers: {
         ...agentHost,
@@ -557,7 +549,7 @@ it("names the repository of each PR of a Lead without one", async () => {
 })
 
 it("leaves a Lead's branch and Changes out of its Details", async () => {
-  const { user } = mount({ seed: leadThreads }, `/threads/${lead.id}`)
+  const { user } = mount({ seed: itsThreads }, `/threads/${lead.id}`)
 
   await user.click(await screen.findByRole("button", { name: "Details" }))
   const details = within(await screen.findByRole("dialog", { name: "Details" }))
@@ -589,45 +581,22 @@ it("changes a Lead's color with the picker open, then closes it on a mark, even 
   await pickerCloses()
 })
 
-it("names its Lead and the Issue in a started Thread's title, linking to the Lead", async () => {
-  const { user } = mount(
-    { seed: Effect.all([leadThreads, seedIssues([listing])]), handlers: agentHost },
-    `/threads/${working.id}`,
-  )
+it("names its Lead in a started Thread's title, linking to it", async () => {
+  const { user } = mount({ seed: itsThreads, handlers: agentHost }, `/threads/${working.id}`)
 
-  await user.click(
-    await screen.findByRole("link", { name: "Desktop · Issue 1: List every Schedule" }),
-  )
+  const heading = await screen.findByRole("heading", { name: working.name })
+  await user.click(await within(heading.parentElement!).findByRole("link", { name: "Desktop" }))
 
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${lead.id}`))
   expect(await screen.findByRole("tabpanel", { name: "Lead" })).toBeTruthy()
 })
 
-const issueOf = (
-  number: number,
-  title: string,
-  standing: IssueStanding,
-  daysAgo: number,
-  pullRequests: ReadonlyArray<PullRequestRef> = [],
-  description = `${title}, as the user asked.`,
-) =>
-  new Issue({
-    leadId: lead.id,
-    number,
-    title,
-    description,
-    standing,
-    pullRequests,
-    changedAt: DateTime.subtract(DateTime.nowUnsafe(), { days: daysAgo }),
-  })
+const daysAgo = (days: number) => DateTime.subtract(DateTime.nowUnsafe(), { days })
 
-const listing = issueOf(1, "List every Schedule", asksUser(lead, "Pick a default time"), 1)
-
-const editing = issueOf(2, "Edit a Schedule's note", IssueInProgress.make({}), 0)
-
-const restarting = issueOf(3, "Keep Schedules across a restart", IssueDone.make({}), 2)
-
-const naming = issueOf(4, "Name the Schedules", IssueDone.make({}), 30)
+const listing = askedAbout(working, {
+  ...asksUser("Pick a default time"),
+  askedAt: daysAgo(1),
+})
 
 it.each([
   {
@@ -659,7 +628,7 @@ it.each([
   const { user } = mount(
     {
       seed: Effect.andThen(
-        leadThreads,
+        itsThreads,
         seedTranscript(
           lead.id,
           turnEvents({
@@ -746,7 +715,7 @@ it("folds a finish the Lead had nothing to say about, with its Report under the 
   })
 
   const { user } = mount(
-    { seed: Effect.andThen(leadThreads, seedTranscript(lead.id, toldTurn("told", event))) },
+    { seed: Effect.andThen(itsThreads, seedTranscript(lead.id, toldTurn("told", event))) },
     `/threads/${lead.id}`,
   )
 
@@ -755,7 +724,7 @@ it("folds a finish the Lead had nothing to say about, with its Report under the 
 
   await user.click(fold)
   const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
-  expect(update.getByRole("link", { name: `${working.name} · Issue 1` })).toBeTruthy()
+  expect(update.getByRole("link", { name: working.name })).toBeTruthy()
 
   await user.click(update.getByRole("button", { name: "finished · Kept the next run on Monday." }))
   expect(await update.findByText("The fixture uses UTC.")).toBeTruthy()
@@ -768,7 +737,7 @@ it("shows a Lead's last Update about a PR even when it holds only routine news",
   mount(
     {
       seed: Effect.andThen(
-        leadThreads,
+        itsThreads,
         seedTranscript(
           lead.id,
           turnEvents({
@@ -814,7 +783,7 @@ it("says in the transcript why a Lead started working again after a cut-off Turn
   mount(
     {
       seed: Effect.andThen(
-        leadThreads,
+        itsThreads,
         seedTranscript(
           lead.id,
           turnEvents({
@@ -876,7 +845,7 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
   )
 
   const { user } = mount(
-    { seed: Effect.andThen(leadThreads, seedTranscript(lead.id, events)) },
+    { seed: Effect.andThen(itsThreads, seedTranscript(lead.id, events)) },
     `/threads/${lead.id}`,
   )
 
@@ -899,7 +868,7 @@ it("folds a finish without a Report over its agent's last message", async () => 
   const { user } = mount(
     {
       seed: Effect.andThen(
-        leadThreads,
+        itsThreads,
         seedTranscript(lead.id, toldTurn("asked", finishedWithoutReport)),
       ),
     },
@@ -914,7 +883,7 @@ it("folds a finish without a Report over its agent's last message", async () => 
 })
 
 it("keeps every saved Turn visible when its Update holds no Events", async () => {
-  const events = ["Kept the Issue open.", null].flatMap((text, i) =>
+  const events = ["Kept the Thread open.", null].flatMap((text, i) =>
     turnEvents({
       id: "turn-" + i,
       message: "",
@@ -926,11 +895,11 @@ it("keeps every saved Turn visible when its Update holds no Events", async () =>
   )
 
   mount(
-    { seed: Effect.andThen(leadThreads, seedTranscript(lead.id, events)) },
+    { seed: Effect.andThen(itsThreads, seedTranscript(lead.id, events)) },
     `/threads/${lead.id}`,
   )
 
-  expect(await screen.findByText("Kept the Issue open.")).toBeTruthy()
+  expect(await screen.findByText("Kept the Thread open.")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Background updates" })).toBeTruthy()
 })
 
@@ -970,7 +939,7 @@ it.each([
   ])
 
   const { user } = mount(
-    { seed: Effect.andThen(leadThreads, seedTranscript(lead.id, events)) },
+    { seed: Effect.andThen(itsThreads, seedTranscript(lead.id, events)) },
     `/threads/${lead.id}`,
   )
 
@@ -994,19 +963,19 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
 
   const { user } = mount(
     {
-      seed: leadThreads,
+      seed: itsThreads,
       handlers: {
         WatchNeedsYou: () =>
           Stream.map(waitingOn(asking), (items) => [
             ...items,
-            needsYouIssue(
+            needsYouLeadQuestion(
               lead,
               listing,
-              asksUser(lead, "Choose the default time", ["Morning", "Evening"]),
+              asksUser("Choose the default time", ["Morning", "Evening"]),
             ),
           ]),
-        AnswerIssue: ({ leadId, message }) =>
-          Effect.sync(() => void messages.push(leadId + " " + message)),
+        AnswerLeadQuestion: ({ threadId, message }) =>
+          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
         AnswerRequest: ({ threadId }) => Effect.sync(() => void replies.push(threadId)),
       },
     },
@@ -1019,7 +988,9 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
   await user.click(dock.getByRole("radio", { name: "Morning" }))
   await user.click(dock.getByRole("button", { name: "Answer" }))
   await waitFor(() =>
-    expect(messages).toEqual([lead.id + " For Issue 1:\n- Choose the default time Morning"]),
+    expect(messages).toEqual([
+      `${working.id} For "${working.name}":\n- Choose the default time Morning`,
+    ]),
   )
   await user.click(dock.getByRole("button", { name: "Previous request" }))
   await user.click(dock.getByRole("button", { name: "Answer" }))
@@ -1031,10 +1002,10 @@ const rowsOf = (group: HTMLElement) =>
     .getAllByRole("button")
     .map((row) => row.textContent)
 
-it("shows only live work on the Lead pane's Home, bringing up a request in the card above the composer", async () => {
+it("lands on the Lead's Threads, bringing up a request in the card above the composer", async () => {
   const { user } = mount(
     {
-      seed: Effect.all([leadThreads, seedIssues([listing, editing, restarting])]),
+      seed: seedThreads([lead, listing, asking]),
       handlers: { ...agentHost, WatchNeedsYou: () => withListing(asking) },
     },
     `/threads/${lead.id}`,
@@ -1044,78 +1015,23 @@ it("shows only live work on the Lead pane's Home, bringing up a request in the c
   const needsYou = await within(pane).findByRole("region", { name: "Needs you" })
   await waitFor(() =>
     expect(rowsOf(needsYou)).toEqual([
-      `${asking.name}Question · ${editing.title}`,
-      `${listing.title}Pick a default time · Issue 1`,
+      `${asking.name}Question`,
+      `${working.name}Pick a default time`,
     ]),
   )
-
-  const running = await within(pane).findByRole("region", { name: "Working" })
-  expect(
-    within(running)
-      .getAllByRole("link")
-      .map((link) => link.textContent),
-  ).toEqual([`${working.name}${listing.title}`])
-  expect(within(pane).queryByText(restarting.title)).toBeNull()
+  expect(within(pane).queryByRole("region", { name: "In progress" })).toBeNull()
   expect(
     within(pane)
       .getAllByRole("tab")
-      .map((tab) => tab.getAttribute("aria-label") ?? tab.textContent.trim()),
-  ).toEqual(["Home", "Issues 2", "Pull requests", "Threads 1", "Notes"])
+      .map((tab) => tab.textContent.trim()),
+  ).toEqual(["Threads 2", "Pull requests", "Notes"])
 
   const card = await screen.findByRole("region", { name: "Lead requests" })
   await user.click(within(card).getByRole("button", { name: /^Needs you/ }))
   await user.click(within(needsYou).getByRole("button", { name: /Pick a default time/ }))
   expect(within(card).getByRole("button", { name: "Needs you", expanded: true })).toBeTruthy()
   expect(within(card).getByText("2/2")).toBeTruthy()
-  expect(within(card).getByRole("button", { name: `Issue 1 · ${listing.title}` })).toBeTruthy()
-})
-
-it("lists a Stalled Issue on its Lead after what needs an answer, and asks the Lead again", async () => {
-  const messages: string[] = []
-
-  const { user } = mount(
-    {
-      seed: Effect.all([leadThreads, seedIssues([listing, editing])]),
-      handlers: {
-        WatchThreadStandings: () =>
-          Stream.make([lead, asking, working].map((one) => standingOf(one, idle))),
-        WatchNeedsYou: () =>
-          Stream.map(withListing(), (items) => [
-            needsYouIssue(lead, editing, IssueStalled.make({})),
-            ...items,
-          ]),
-        AnswerIssue: ({ leadId, message }) =>
-          Effect.sync(() => void messages.push(`${leadId} ${message}`)),
-      },
-    },
-    `/threads/${lead.id}`,
-  )
-
-  const leads = await screen.findByRole("region", { name: "Leads" })
-  expect(
-    await within(leads).findByRole("link", {
-      name: "Desktop",
-      description: "1 waiting on you · 1 stalled",
-    }),
-  ).toBeTruthy()
-
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  expect(rowsOf(await within(pane).findByRole("region", { name: "Needs you" }))).toEqual([
-    `${listing.title}Pick a default time · Issue 1`,
-    `${editing.title}Stalled · Issue 2`,
-  ])
-  await openPage(user, pane, "Issues")
-  expect(rowsOf(within(pane).getByRole("region", { name: "Stalled" }))).toEqual([
-    expect.stringMatching(/^Edit a Schedule's noteIssue 2/),
-  ])
-
-  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
-  await user.click(dock.getByRole("button", { name: "Next request" }))
-  expect(dock.getByText(/Nothing is working on this Issue/)).toBeTruthy()
-  await user.click(dock.getByRole("button", { name: "Ask again" }))
-  await waitFor(() =>
-    expect(messages).toEqual([`${lead.id} Please revisit Issue 2 and update where it stands.`]),
-  )
+  expect(within(card).getByRole("link", { name: working.name })).toBeTruthy()
 })
 
 const pullRequestOf = (
@@ -1132,31 +1048,18 @@ const pullRequestOf = (
     state,
   })
 
-const readyAt = (issue: number, number: number, head: string) =>
-  issueOf(
-    issue,
-    `Work on #${number}`,
-    IssueInProgress.make({
-      ready: { pullRequest: greeter(number), head, mergeFinishesIssue: false },
-    }),
-    0,
-  )
-
-it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", async () => {
+it("lists a Lead's PRs with what GitHub says of each, open ones first, and groups the Threads that have one, asking nothing of you", async () => {
   const pullRequests = [
     pullRequestOf(asking.id, 510, "Drop the old list", PullRequestMerged.make({ mergedAt: since })),
-    pullRequestOf(asking.id, 511, "Rename a Schedule", openWith("passing", "h511")),
-    pullRequestOf(asking.id, 514, "Sort the list", openWith("passing", "h514-pushed")),
+    pullRequestOf(asking.id, 511, "Rename a Schedule", openWith("passing")),
+    pullRequestOf(asking.id, 514, "Sort the list", openWith("unavailable")),
     pullRequestOf(asking.id, 513, "Widen the list", openWith("running")),
     pullRequestOf(working.id, 512, "List every Schedule", openWith("passing")),
   ]
 
   const { user } = mount(
     {
-      seed: Effect.all([
-        leadThreads,
-        seedIssues([readyAt(1, 511, "h511"), readyAt(2, 514, "h514")]),
-      ]),
+      seed: itsThreads,
       handlers: {
         WatchThreadStandings: () =>
           Stream.make([
@@ -1172,21 +1075,9 @@ it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", a
   )
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  const group = await within(pane).findByRole("region", { name: "Pull requests" })
-
-  const rows = () =>
-    within(group)
-      .getAllByRole("link")
-      .map((link) => link.getAttribute("aria-label"))
-
-  await waitFor(() =>
-    expect(rows()).toEqual([
-      "#511 Rename a Schedule, Ready for you",
-      "#514 Sort the list, Lead hasn't checked it",
-      "#513 Widen the list, Checks running",
-      "#512 List every Schedule, Thread still working",
-    ]),
-  )
+  const open = within(await within(pane).findByRole("region", { name: "Open PRs" }))
+  await open.findByRole("link", { name: /schedule-note.*#511 Checks passing/ })
+  expect(open.getByRole("link", { name: /schedule-list.*#512 Thread still working/ })).toBeTruthy()
 
   expect(within(pane).queryByRole("region", { name: "Needs you" })).toBeNull()
   expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull()
@@ -1196,7 +1087,7 @@ it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", a
   expect(
     within(leads).getByRole("link", {
       name: lead.name,
-      description: "1 ready · 1 working",
+      description: "1 working · 4 open PRs",
     }),
   ).toBeTruthy()
 
@@ -1207,10 +1098,10 @@ it("lists a Lead's open PRs on Home, ready ones first, asking nothing of you", a
       .getAllByRole("link")
       .map((link) => link.getAttribute("aria-label")),
   ).toEqual([
-    "#511 Rename a Schedule, Ready for you",
-    "#514 Sort the list, Lead hasn't checked it",
+    "#514 Sort the list, Open",
     "#513 Widen the list, Checks running",
     "#512 List every Schedule, Thread still working",
+    "#511 Rename a Schedule, Checks passing",
     "#510 Drop the old list, Merged",
   ])
 })
@@ -1223,136 +1114,63 @@ it("lists a Thread still running in the background as Working even when its last
 
   mount(
     {
-      seed: leadThreads,
-      handlers: { WatchThreadStandings: () => Stream.make([standingOf(working, running)]) },
+      seed: seedThreads([lead, working]),
+      handlers: {
+        WatchThreadStandings: () => Stream.make([standingOf(working, running)]),
+        WatchNeedsYou: () => Stream.make([]),
+      },
     },
     `/threads/${lead.id}`,
   )
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  const group = await within(pane).findByRole("region", { name: "Working" })
-  expect(within(group).getByRole("link", { name: new RegExp(working.name) })).toBeTruthy()
+  const group = await within(pane).findByRole("region", { name: "In progress" })
+  expect(within(group).getByRole("link", { name: /schedule-list.*Working/ })).toBeTruthy()
 })
 
-const waiting = (number: number, title: string, waitsFor: number) =>
-  issueOf(number, title, IssueInProgress.make({ waitsFor }), 0)
+it("groups a Lead's Threads", async () => {
+  const idleThread = (id: string) =>
+    new Thread({ ...threadFields, id, name: `agent/${id}`, startedBy: lead.id })
 
-it("says which Issue another one waits for, until that one is Done", async () => {
-  const { user } = mount(
+  const going = idleThread("going")
+  const putAway = idleThread("put-away")
+
+  mount(
     {
-      seed: Effect.all([
-        leadThreads,
-        seedIssues([
-          waiting(1, "Announce Schedules", editing.number),
-          waiting(5, "Show restarts", restarting.number),
-          editing,
-          restarting,
-        ]),
-      ]),
+      seed: Effect.all([seedThreads([lead, going, putAway]), settleThreads([putAway.id])]),
       handlers: { WatchNeedsYou: () => Stream.make([]) },
     },
     `/threads/${lead.id}`,
   )
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  await openPage(user, pane, "Issues")
-  const announce = await within(pane).findByRole("button", { name: /^Announce Schedules/ })
-  expect(announce.textContent).toContain(`Waiting for Issue ${editing.number}`)
-  expect(within(pane).getByRole("button", { name: /^Show restarts/ }).textContent).not.toContain(
-    "Waiting",
-  )
+  const group = async (name: string) => within(await within(pane).findByRole("region", { name }))
 
-  await user.click(announce)
-  await user.click(await within(pane).findByRole("button", { name: `Issue ${editing.number}` }))
-  expect(
-    await within(pane).findByRole("article", { name: `Issue ${editing.number}: ${editing.title}` }),
-  ).toBeTruthy()
+  const linksIn = async (name: string) =>
+    (await group(name)).getAllByRole("link").map((link) => link.textContent)
+
+  expect(await linksIn("In progress")).toEqual([expect.stringContaining(`${going.name}Finished`)])
+  expect(await linksIn("Settled")).toEqual([expect.stringContaining(`${putAway.name}Finished`)])
 })
 
-it("groups every Issue on the Issues page, counting one whose Thread asks as needing you, and opens one with a way back", async () => {
-  const { user } = mount(
-    {
-      seed: Effect.all([
-        listingPullRequest,
-        leadThreads,
-        seedIssues([
-          naming,
-          issueOf(1, "List every Schedule", IssueInProgress.make({}), 1),
-          editing,
-          restarting,
-        ]),
-      ]),
-      setup: (client) => client.FollowRepository({ input: "glass-demo/greeter" }),
-      handlers: agentHost,
-    },
-    `/threads/${lead.id}`,
-  )
-
+it("keeps focus on a tab pressed with the keyboard", async () => {
+  const { user } = mount({ seed: itsThreads, handlers: agentHost }, `/threads/${lead.id}`)
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  await openPage(user, pane, "Issues")
-  await within(pane).findByRole("button", { name: /Issue 1.*#512/ })
-
-  const group = (name: string) => rowsOf(within(pane).getByRole("region", { name }))
-  await waitFor(() =>
-    expect(group("Needs you")).toEqual([
-      expect.stringMatching(/^Edit a Schedule.s noteIssue 21 Thread asks/),
-    ]),
-  )
-  expect(group("In progress")).toEqual(["List every ScheduleIssue 1#5121d"])
-  expect(group("Done")).toEqual([
-    "Keep Schedules across a restartIssue 32d",
-    expect.stringMatching(/^Name the SchedulesIssue 4/),
-  ])
-
-  await user.click(within(pane).getByRole("button", { name: /Issue 1/ }))
-
-  const issue = within(
-    await within(pane).findByRole("article", { name: "Issue 1: List every Schedule" }),
-  )
-
-  expect(issue.getByText("List every Schedule, as the user asked.")).toBeTruthy()
-  expect(
-    issue.getByRole("link", {
-      name: /^#512 List every Schedule in Settings, Thread still working$/,
-    }),
-  ).toBeTruthy()
-  expect(await issue.findByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
-
-  await user.click(within(pane).getByRole("button", { name: "All Issues" }))
-  await user.click(within(pane).getByRole("button", { name: /Issue 1/ }))
-  expect(within(pane).getByText(/Issue 1 · 1d/)).toBeTruthy()
-})
-
-it("returns to the Issues list from the Issues tab, and keeps focus on a tab pressed with the keyboard", async () => {
-  const { user } = mount(
-    { seed: Effect.all([leadThreads, seedIssues([listing, restarting])]), handlers: agentHost },
-    `/threads/${lead.id}`,
-  )
-
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  await openPage(user, pane, "Issues")
-  await user.click(await within(pane).findByRole("button", { name: /Issue 1/ }))
-  expect(within(pane).getByRole("article", { name: /^Issue 1/ })).toBeTruthy()
 
   within(pane)
-    .getByRole("tab", { name: /^Issues/, selected: true })
+    .getByRole("tab", { name: /^Threads/, selected: true })
     .focus()
-  await user.keyboard("{Enter}")
-  expect(within(pane).queryByRole("article")).toBeNull()
-  expect(within(pane).getByRole("region", { name: "Done" })).toBeTruthy()
-
   await user.keyboard("{ArrowRight}{Enter}")
   expect(within(pane).getByRole("tab", { name: /^Pull requests/, selected: true })).toBe(
     document.activeElement,
   )
 })
 
-it("links the Issues and Threads a Lead's message mentions", async () => {
+it("links the Threads a Lead's message mentions", async () => {
   const { user } = mount(
     {
       seed: Effect.all([
-        leadThreads,
-        seedIssues([listing, editing]),
+        seedThreads([lead, listing, asking]),
         seedTranscript(
           lead.id,
           turnEvents({
@@ -1362,7 +1180,7 @@ it("links the Issues and Threads a Lead's message mentions", async () => {
             sentAt: since,
             parts: [
               TextPart.make({
-                text: `Filed [Issue 2](glass://issue/2) and started [the list Thread](glass://thread/${working.id}).`,
+                text: `Started [the list Thread](glass://thread/${working.id}).`,
               }),
             ],
             ended: { at: since, ending: TurnDone.make({}) },
@@ -1374,61 +1192,12 @@ it("links the Issues and Threads a Lead's message mentions", async () => {
     `/threads/${lead.id}`,
   )
 
-  await user.click(await screen.findByRole("button", { name: "Close Lead" }))
-  await user.click(await screen.findByRole("button", { name: "Issue 2" }))
-
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-
-  const linked = await within(pane).findByRole("article", {
-    name: "Issue 2: Edit a Schedule's note",
-  })
-
-  expect(within(linked).getByText(editing.description)).toBeTruthy()
-
-  const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
-  await user.click(screen.getByRole("button", { name: "Issue 2" }))
-  const title = within(linked).getByRole("heading", { name: editing.title })
-  expect(
-    scrolled.mock.contexts.some((element) => element instanceof Element && element.contains(title)),
-  ).toBe(true)
-
-  await user.click(screen.getByRole("link", { name: "the list Thread" }))
+  await user.click(await screen.findByRole("link", { name: "the list Thread" }))
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
 })
 
 const greeter = (number: number) =>
   new PullRequestRef({ owner: "glass-demo", repo: "greeter", number })
-
-const twoPullRequests = issueOf(1, "List every Schedule", IssueDone.make({}), 1, [
-  greeter(512),
-  greeter(513),
-])
-
-it("keeps the PRs of an Issue whose Threads are gone, on its page and among the Lead's Pull requests", async () => {
-  const { user } = mount(
-    { seed: Effect.all([seedThreads([lead]), seedIssues([twoPullRequests])]), handlers: agentHost },
-    `/threads/${lead.id}`,
-  )
-
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-
-  const links = () =>
-    within(pane)
-      .getAllByRole("link")
-      .map((link) => [link.getAttribute("aria-label"), link.getAttribute("href")])
-
-  const kept = [
-    ["#513 List every Schedule", "https://github.com/glass-demo/greeter/pull/513"],
-    ["#512 List every Schedule", "https://github.com/glass-demo/greeter/pull/512"],
-  ]
-
-  await openPage(user, pane, "Pull requests")
-  expect(links()).toEqual(kept)
-
-  await openPage(user, pane, "Issues")
-  await user.click(await within(pane).findByRole("button", { name: /Issue 1/ }))
-  expect(links()).toEqual(kept)
-})
 
 const noteOf = (name: string, text: string, changedBy: string | null) =>
   new Note({ name, text, changedBy, changedAt: since, version: 1 })
@@ -1456,7 +1225,7 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
   const { user } = mount(
     {
       seed: Effect.all([
-        leadThreads,
+        itsThreads,
         seedNotes(
           noteOf("schedule-list.md", "The list reads Schedules from one stream.", working.id),
           noteOf("Rules", "Use the glossary's words.", lead.id),
@@ -1501,26 +1270,12 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
   expect(await within(mandate).findByText("Only Settings.", { selector: "p" })).toBeTruthy()
 })
 
-it("shows a Lead's Notes and Issue descriptions as Markdown with their line breaks and <placeholders>, opens their links, and edits a Note as text", async () => {
-  const written =
-    "## Scope\nThe desktop app.\nNot the server, nor feat/<slug>.\n\nSee [the goal](glass://issue/2)."
+it("shows a Lead's Notes as Markdown with their line breaks and <placeholders>, opens their links, and edits a Note as text", async () => {
+  const written = `## Scope\nThe desktop app.\nNot the server, nor feat/<slug>.\n\nSee [the list](glass://thread/${working.id}).`
 
   const { user } = mount(
     {
-      seed: Effect.all([
-        leadThreads,
-        seedNotes(noteOf("Mandate", written, null)),
-        seedIssues([
-          issueOf(
-            2,
-            "Edit a note",
-            IssueInProgress.make({}),
-            0,
-            [],
-            "## Goal\n[Setup](docs/setup.md)",
-          ),
-        ]),
-      ]),
+      seed: Effect.all([itsThreads, seedNotes(noteOf("Mandate", written, null))]),
     },
     `/threads/${lead.id}`,
   )
@@ -1538,16 +1293,15 @@ it("shows a Lead's Notes and Issue descriptions as Markdown with their line brea
   expect(within(mandate).getByRole("textbox")).toHaveProperty("value", written)
 
   await user.click(within(mandate).getByRole("button", { name: "Cancel" }))
-  await user.click(within(mandate).getByRole("button", { name: "the goal" }))
-  expect(await within(pane).findByRole("heading", { name: "Goal" })).toBeTruthy()
-  expect(within(pane).getByText("Setup (docs/setup.md)")).toBeTruthy()
+  await user.click(within(mandate).getByRole("link", { name: "the list" }))
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
 })
 
 it("suggests a fresh check for the Rules, adds it to the draft, and suggests it again once the user removes it", async () => {
   const { user } = mount(
     {
       seed: Effect.all([
-        leadThreads,
+        itsThreads,
         seedNotes(
           noteOf("Mandate", "The desktop app.", null),
           noteOf("Rules", "Use the glossary's words.", lead.id),
@@ -1592,7 +1346,7 @@ it("keeps a refused save's reason on the Note it was for", async () => {
   const { user } = mount(
     {
       seed: Effect.all([
-        leadThreads,
+        itsThreads,
         seedNotes(
           noteOf("Mandate", "The desktop app.", null),
           noteOf("Rules", "Use the glossary's words.", null),
@@ -1618,7 +1372,7 @@ it("shows when a Note changed under the user's draft, and saves the draft only o
   const { user, call } = mount(
     {
       seed: Effect.all([
-        leadThreads,
+        itsThreads,
         seedNotes(
           noteOf("Mandate", "The desktop app.", null),
           noteOf("Rules", "Use the glossary's words.", null),
