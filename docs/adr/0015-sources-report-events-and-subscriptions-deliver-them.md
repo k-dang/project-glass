@@ -14,9 +14,12 @@ Thread had woken. With one log, delivery doesn't care where Events come from.
 - **Glass doesn't judge whether an Event still holds.** The agent reads what happened and decides.
 - **A Subscription to a PR ends after a few Updates in a row** without a word from the user, so a fix that keeps
   failing can't run forever. The last Update says so, and someone has to turn it on again. One about a Thread never
-  gives up: after its first finish, a finish is news only once someone sent it a message, so ending it hides work
-  the subscriber or the user asked for.
-- **Glass doesn't follow every PR a Thread opens**, since each Update costs a Turn. The user or the agent asks.
+  gives up: after its first finish, a finish is news only once someone sent it a message or, for a Lead, once its
+  PR's checks failed, so ending it hides work the subscriber or the user asked for.
+- **Glass follows a PR by itself only for a Thread a Lead started**, since each Update costs a Turn. Agents left to
+  subscribe there didn't. For other Threads, the user or the agent asks.
+- **The Thread hears of its PR, not its Lead.** Glass holds the Thread's finish back from the Lead while the Thread
+  still has news of its PR to hear, so only one of them acts on a failure.
 - **Only people with write access, and bots, count as review feedback**, since anyone can comment on a public
   PR and an Update puts their words before an agent.
 - **A comment is the user's if none of the PR's agents had a Turn running when it was posted.** Agents post
@@ -27,6 +30,7 @@ Thread had woken. With one log, delivery doesn't care where Events come from.
 - An Update can tell of something already undone, and something undone between two reads is never told.
 - A comment the user posts while one of the PR's agents works is never an Event.
 - An agent that isn't on the PR reads as the user when it comments there.
+- Once a Lead heard that a commit's checks failed, a rerun that fails again without waking the Thread isn't told.
 
 ## Rejected
 

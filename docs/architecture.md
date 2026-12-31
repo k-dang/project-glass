@@ -83,14 +83,15 @@ Code: [`glassTools.ts`](../apps/server/src/mcp/glassTools.ts), [`toolAudience.ts
 
 ![Sources write Events to one log, and Subscriptions tell Threads and Leads about them in Updates](architecture/events.svg)
 
-| Subject          | Subscribed by                                           | Ends when                                  |
-| ---------------- | ------------------------------------------------------- | ------------------------------------------ |
-| A PR             | The agent, or the user with the toggle on a Thread's PR | The PR merges or closes, or Glass gives up |
-| A started Thread | Glass, for the Thread that started or messaged it       | The Thread is removed                      |
-| A messaged Lead  | Glass, for the Thread that messaged it                  | The Lead replies                           |
-| A set time       | The agent, while it carries out a message               | It comes due once, or someone ends it      |
+| Subject          | Subscribed by                                                                                         | Ends when                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| A PR             | Glass, for the Thread that opened it when a Lead started that Thread; the agent; or the user's toggle | The PR merges or closes, or Glass gives up |
+| A started Thread | Glass, for the Thread that started or messaged it                                                     | The Thread is removed                      |
+| A messaged Lead  | Glass, for the Thread that messaged it                                                                | The Lead replies                           |
+| A set time       | The agent, while it carries out a message                                                             | It comes due once, or someone ends it      |
 
-An agent or the user can end any of them early. Glass gives up on a PR after too many Updates in a row without
+An agent or the user can end any of them early. Glass subscribes a Thread to its PR only once, when it first saves the PR
+as that Thread's, so a Subscription someone ended stays off. Glass gives up on a PR after too many Updates in a row without
 a word from the user, and the last one says so. A Settled Thread
 hears only that a PR it follows merged or closed, and a Settled Lead hears nothing. The Global chat has no Subscriptions: it works only when the user
 writes to it.
@@ -103,9 +104,8 @@ Code: [`event.ts`](../packages/contracts/src/event.ts), [`updateDelivery.ts`](..
 
 ![You ask a Lead, which starts Threads; the Threads open PRs that you merge](architecture/leads.svg)
 
-Glass saves two things beside a Lead and its Threads. What waits for your answer, a Decision or a Plan, is saved on the
-Thread it is about, or on the Lead when it is about none. When a Lead's Turn ends, Glass decides whether it wrote a Report and saves that on the Turn, and
-later that you read it. The rest is read from the Thread and its PRs: whether it works, how it ended, what its checks say, and whether it is Settled.
+Glass saves one thing beside a Lead and its Threads: what waits for your answer, a Decision or a Plan. It is saved on the
+Thread it is about, or on the Lead when it is about none. The rest is read from the Thread and its PRs: whether it works, how it ended, what its checks say, and whether it is Settled.
 Work that has to wait is in the Lead's Notes.
 
 - **The Lead asks you a Decision, or the Thread presents a Plan.** It waits in Needs you until you answer, the Lead
@@ -113,14 +113,14 @@ Work that has to wait is in the Lead's Notes.
   withdraw. You discuss a Plan with that Thread, and the Lead isn't woken until you approve it. Approving it settles that
   Thread.
 - **A Thread finishes with an open PR.** Glass tells the Lead once the PR's checks have ended, or after 15 minutes if they
-  still run or Glass couldn't read them. If they failed, the Lead can send the PR back without telling you.
-- **The Lead writes in an Update.** That is a Report: it waits in Needs you until you mark it read, and the chat folds the
-  Update under a line. The chat shows a Lead's reply only to what you typed, so your answer to a Decision is folded too:
-  everything between two messages you typed is one line, such as "3 background updates".
-- **The Lead has reviewed a PR.** It tells you in a Report. Glass keeps no record of the review.
+  still run or Glass couldn't read them. The Thread is subscribed to its PR and the Lead isn't, so failed checks go to
+  the Thread first. The Lead hears once the Thread has worked on them, or at once when the Thread won't hear of them, such
+  as after Glass gave up or you turned its Subscription off. If they still fail, the Lead can send the PR back without
+  telling you.
+- **The Lead has reviewed a PR.** It tells you in its chat. Glass keeps no record of the review.
 - **You merge the PR.** That settles its Thread, unless it has another PR open. The Lead hears of every merge in an
   Update, so it can start what waited for it.
-- **A Thread finishes without a PR.** The Lead reports what came of it, then settles it.
+- **A Thread finishes without a PR.** The Lead tells you what came of it, then settles it.
 
 You settle a Lead by hand. One transaction saves the Lead and every Thread it started as Settled and ends their
 Subscriptions, and then Glass stops their work, or finishes stopping it when it opens again. The Lead can't start or
@@ -128,7 +128,6 @@ message a Thread meanwhile. Its Decisions leave Needs you until you bring it bac
 
 Code: [`leadQuestions.ts`](../apps/server/src/leadQuestions.ts), [`leadQuestion.ts`](../packages/contracts/src/leadQuestion.ts),
 [`cutOffTurns.ts`](../apps/server/src/cutOffTurns.ts),
-[`leadReport.ts`](../packages/contracts/src/leadReport.ts),
 [`leadInstructions.ts`](../apps/server/src/agentHost/leadInstructions.ts)
 
 ## Agent reviews and Tours
