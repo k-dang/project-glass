@@ -972,7 +972,7 @@ it("shows a message sent offline in the chat, waiting for the connection instead
   expect(within(transcript).queryByText(/Working…/)).toBeNull()
 })
 
-it("folds a Lead's task to one line that opens as Markdown, and leaves the user's message whole", async () => {
+it("shows a Lead's task in a bubble that opens as Markdown, and leaves the user's message whole", async () => {
   const task = "Fix the *greeter*.\n\nRun `pnpm test` before you finish."
 
   const { user } = mount({
@@ -987,12 +987,44 @@ it("folds a Lead's task to one line that opens as Markdown, and leaves the user'
     ),
   })
 
-  const line = await screen.findByRole("button", { name: /^From Work\s*· Fix the greeter\.$/ })
+  const bubble = await screen.findByRole("button", {
+    name: /^From Work\s*Fix the greeter\.$/,
+  })
+
   expect(screen.queryByText(/before you finish/)).toBeNull()
   expect(screen.getByText(/run `pnpm check`/)).toBeTruthy()
 
-  await user.click(line)
+  await user.click(bubble)
   expect((await screen.findByText("pnpm test")).tagName).toBe("CODE")
+})
+
+it("names the Lead that started the Thread as it's called now", async () => {
+  const lead = new Thread({
+    ...otherThreadFields,
+    name: "Desktop",
+    lead: { mark: "gem", color: "violet" },
+  })
+
+  const started = new Thread({ ...threadFields, id: "started-1", startedBy: lead.id })
+
+  mount(
+    {
+      seed: Effect.andThen(
+        seedThreads([lead, started]),
+        seedTranscript(
+          started.id,
+          turnEvents({
+            ...runningTurn,
+            message: "Fix the greeter.",
+            context: StartedByLead.make({ lead: "Work", rules: "" }),
+          }),
+        ),
+      ),
+    },
+    `/threads/${started.id}`,
+  )
+
+  expect(await screen.findByRole("button", { name: /^From Desktop/ })).toBeTruthy()
 })
 
 it("folds a Steer from a Lead under who sent it", async () => {
