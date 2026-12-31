@@ -25,6 +25,7 @@ import {
   type LoggedEvent,
   type Update,
   type UpdatedSubscription,
+  type OpenPullRequestChecks,
   type ThreadFinishedEvent,
 } from "@glass/contracts"
 import { DateTime, Match, Predicate, Schema } from "effect"
@@ -117,6 +118,22 @@ const lastMessageLines = (
 const placeOf = ({ path, line }: { readonly path: string; readonly line: number | null }) =>
   `path="${attribute(path)}"${line === null ? "" : ` line="${line}"`}`
 
+const checksLine = ({ pullRequest, checks }: OpenPullRequestChecks): string => {
+  const pr = `its PR ${referenceText(pullRequest)}`
+
+  return Match.value(checks).pipe(
+    Match.when("passing", () => `The checks on ${pr} passed.`),
+    Match.when("failing", () => `Checks failed on ${pr}.`),
+    Match.when(
+      "running",
+      () =>
+        `Checks still run on ${pr}. Glass stopped waiting for them and won't tell you when they end.`,
+    ),
+    Match.when("unavailable", () => `Glass found no checks on ${pr}.`),
+    Match.exhaustive,
+  )
+}
+
 const eventLines = (event: Event): ReadonlyArray<string> =>
   Match.valueTags(event, {
     ChecksPassed: ({ head }) => [`Checks passed on commit ${head}.`],
@@ -157,8 +174,9 @@ const eventLines = (event: Event): ReadonlyArray<string> =>
     MergeConflictCleared: () => ["The PR's merge conflict cleared."],
     PullRequestMerged: () => ["The PR merged."],
     PullRequestClosed: () => ["The PR closed without merging."],
-    ThreadFinished: ({ threadId, endedAt, name, lastMessage }) => [
+    ThreadFinished: ({ threadId, endedAt, name, lastMessage, openPullRequests = [] }) => [
       `The Thread "${withoutBlockTags(name)}" finished its Turn.`,
+      ...openPullRequests.map(checksLine),
       ...(lastMessage === undefined ? [] : lastMessageLines({ threadId, endedAt }, lastMessage)),
     ],
     ThreadFailed: ({ name, reason }) => [

@@ -39,6 +39,7 @@ import {
 import { askingCases } from "./askingCases"
 import { filingCases } from "./filingCases"
 import {
+  failingChecks,
   givesUpAfterTwo,
   incompleteWork,
   investigationFallsShort,
@@ -785,6 +786,7 @@ export const cases: ReadonlyArray<Case> = [
   quickLook,
   investigation,
   incompleteWork,
+  failingChecks,
   givesUpAfterTwo,
   investigationFallsShort,
   reworksOpenPr,

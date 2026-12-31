@@ -27,6 +27,10 @@ export const PullRequestState = Schema.Literals(["draft", "open", "closed", "mer
 
 export type PullRequestState = typeof PullRequestState.Type
 
+export const Checks = Schema.Literals(["passing", "failing", "running", "unavailable"])
+
+export type Checks = typeof Checks.Type
+
 export const Approval = Schema.Literals(["approved", "changes-requested", "review-required"])
 
 export type Approval = typeof Approval.Type

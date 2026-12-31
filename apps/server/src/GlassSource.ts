@@ -1,5 +1,7 @@
 import {
   type Event,
+  type OpenPullRequestChecks,
+  isStartedByLead,
   referenceKey,
   ThreadFailedEvent,
   ThreadAskedEvent,
@@ -12,12 +14,16 @@ import {
   type TurnEnd,
   type TurnEnding,
 } from "@glass/contracts"
-import { DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
+import { DateTime, Duration, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
 import { withUnit } from "./wideEvents"
 import { glassWentAway } from "./cutOffTurns"
 import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
 import { Subscriptions } from "./Subscriptions"
-import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
+import {
+  type OpenPullRequests,
+  threadPullRequestKey,
+  ThreadPullRequests,
+} from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { type EndedUpdate, Transcripts } from "./Transcripts"
 import { withoutLongEnd } from "./turnActivity"
@@ -73,6 +79,35 @@ const endedOnce = (threadId: string, ended: TurnEnd, since: DateTime.Utc) =>
     ? `ended:${threadId}:${DateTime.formatIso(ended.at)}`
     : null
 
+const CHECKS_APPEAR_WITHIN = Duration.seconds(15)
+
+const STOPS_WAITING_AFTER = Duration.minutes(15)
+
+export const checksToTell = (
+  { open, readAt }: OpenPullRequests,
+  endedAt: DateTime.Utc,
+  now: DateTime.Utc,
+): ReadonlyArray<OpenPullRequestChecks> | "wait" => {
+  const stopsWaiting = DateTime.isGreaterThanOrEqualTo(
+    now,
+    DateTime.addDuration(endedAt, STOPS_WAITING_AFTER),
+  )
+
+  if (readAt === null || DateTime.isLessThanOrEqualTo(readAt, endedAt))
+    return stopsWaiting ? [] : "wait"
+
+  const checksMayAppear = DateTime.isLessThanOrEqualTo(
+    readAt,
+    DateTime.addDuration(endedAt, CHECKS_APPEAR_WITHIN),
+  )
+
+  const unfinished = open.some(
+    ({ checks }) => checks === "running" || (checks === "unavailable" && checksMayAppear),
+  )
+
+  return unfinished && !stopsWaiting ? "wait" : open
+}
+
 export const toldIn = (last: EndedUpdate | null): ReadonlyArray<ToldEvent> =>
   last === null || Predicate.isTagged(last.ended.ending, "Failed") || glassWentAway(last.ended)
     ? []
@@ -119,8 +154,11 @@ export const GlassSource = Layer.effectDiscard(
     const finishWithNews = Effect.fnUntraced(function* (
       once: string,
       turn: { readonly threadId: string; readonly name: string; readonly endedAt: DateTime.Utc },
-      { question, startedBy }: Thread,
+      thread: Thread,
+      listed: ReadonlyArray<Thread>,
     ) {
+      const { question, startedBy } = thread
+
       if ((yield* transcripts.backgroundedNow).has(turn.threadId)) return null
 
       const last = yield* lastFinishOf(turn.threadId)
@@ -138,6 +176,18 @@ export const GlassSource = Layer.effectDiscard(
           last === undefined ||
           DateTime.isGreaterThan(question.askedAt, last.endedAt))
 
+      const planFor = planAnswersTurn ? startedBy : null
+
+      const read =
+        planFor === null && isStartedByLead(thread, listed)
+          ? yield* threadPullRequests.openOf(thread)
+          : null
+
+      const openPullRequests =
+        read === null ? [] : checksToTell(read, turn.endedAt, yield* DateTime.now)
+
+      if (openPullRequests === "wait") return null
+
       const lastMessage = yield* transcripts.lastMessageOf(turn.threadId, turn.endedAt)
 
       return {
@@ -146,7 +196,8 @@ export const GlassSource = Layer.effectDiscard(
         event: ThreadFinishedEvent.make({
           ...turn,
           ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
-          ...(startedBy !== null && planAnswersTurn && { planFor: startedBy }),
+          ...(openPullRequests.length > 0 && { openPullRequests }),
+          ...(planFor !== null && { planFor }),
         }),
       }
     })
@@ -236,7 +287,7 @@ export const GlassSource = Layer.effectDiscard(
 
       const reported = yield* Effect.forEach(
         finished.filter(({ once }) => !told.has(once)),
-        ({ once, turn, thread }) => finishWithNews(once, turn, thread),
+        ({ once, turn, thread }) => finishWithNews(once, turn, thread, listed),
         { concurrency: "unbounded" },
       )
 
@@ -273,6 +324,7 @@ export const GlassSource = Layer.effectDiscard(
                   ),
                   Stream.changes,
                 ),
+                threadPullRequests.refreshes,
                 threadPullRequests.watch().pipe(
                   Stream.map((listed) =>
                     listed

@@ -181,14 +181,12 @@ function ThreadRow(props: { grouped: GroupedThread; nameOf: (ref: PullRequestRef
         >
           {thread.name}
         </span>
-        <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
-          {pullRequests.length === 0 && <span className="break-words">{look.label}</span>}
-          {pullRequests.map(({ ref, status }) => (
-            <span key={referenceKey(ref)} className="flex items-center gap-1">
-              <StatusIcon status={status} className="size-3 shrink-0" />
-              {props.nameOf(ref)} {status.label}
-            </span>
-          ))}
+        <span className="text-xs break-words text-muted-foreground tabular-nums">
+          {pullRequests.length === 0
+            ? look.label
+            : pullRequests
+                .map(({ ref, status }) => `${props.nameOf(ref)} ${status.label}`)
+                .join(" · ")}
         </span>
       </span>
       <Age at={thread.createdAt} className="shrink-0 text-xs text-muted-foreground tabular-nums" />
@@ -227,7 +225,7 @@ function ThreadsPage(props: LeadWork) {
       {grouped.length === 0 && asks.length === 0 && (
         <Empty>No Threads yet. Message {lead.name} with what you want done.</Empty>
       )}
-      <SettleRow lead={lead} />
+      <SettleLeadButton lead={lead} />
     </>
   )
 }
@@ -304,16 +302,17 @@ function PageTabs(props: {
       <TabsIndicator
         onTransitionEnd={() => setSlidTo(null)}
         className={cn(
-          "pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left transform-[translateX(calc(var(--active-tab-left)+var(--tab-inset)))_scaleX(calc((var(--active-tab-width)-2*var(--tab-inset))/1px))] bg-foreground",
+          "pointer-events-none absolute bottom-0 left-[calc(var(--active-tab-left)+var(--tab-inset))] h-0.5 w-[calc(var(--active-tab-width)-2*var(--tab-inset))] bg-foreground",
+          // WARNING: Sliding with transform runs on Chromium's compositor, which leaves white specks behind when another click cuts the slide short.
           slidTo === open &&
-            "transition-transform duration-180 ease-in-out motion-reduce:transition-none",
+            "transition-[left,width] duration-180 ease-in-out motion-reduce:transition-none",
         )}
       />
     </TabsList>
   )
 }
 
-function SettleRow(props: { lead: ThreadWithLead }) {
+function SettleLeadButton(props: { lead: ThreadWithLead }) {
   const { lead } = props
   const registry = useContext(RegistryContext)
   const settled = useAtomValue(settledThreadsAtom, (ids) => ids.has(lead.id))
@@ -321,11 +320,12 @@ function SettleRow(props: { lead: ThreadWithLead }) {
 
   return (
     <Button
-      variant="bare"
-      className={cn(leadRow, "mt-auto text-muted-foreground hover:text-foreground")}
+      variant="ghost"
+      size="sm"
+      className="mt-auto max-w-full self-end text-muted-foreground"
       onClick={() => void (settled ? bringBackThread : settle)(registry, lead)}
     >
-      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <Icon aria-hidden />
       <span className="min-w-0 truncate">
         {settled ? "Bring back" : "Settle"} {lead.name}
       </span>

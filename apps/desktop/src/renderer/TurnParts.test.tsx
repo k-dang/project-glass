@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { SUBAGENT_TOOL, TextPart, ThinkingPart, ToolCallPart } from "@glass/contracts"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { Atom } from "effect/reactivity"
 import { afterEach, expect, it, vi } from "vite-plus/test"
+import { BackgroundToolCalls } from "./toolCalls"
 import { ThreadMarkdown, TurnParts } from "./TurnParts"
 
 afterEach(() => {
@@ -55,7 +57,7 @@ it("re-renders only what changed as a running Turn grows", () => {
   expect(statusReads).toBe(readsWhenFirstShown)
 })
 
-it("shows one Working line, which takes in the steps only while they come last", () => {
+it("shows one Working line, which takes in the steps or subagents only while they come last", () => {
   const steps = [call("only", { status: "running" })]
   const { rerender } = render(<TurnParts streaming working="Working…" parts={[]} />)
 
@@ -77,6 +79,44 @@ it("shows one Working line, which takes in the steps only while they come last",
 
   expect(screen.getByText("Working…")).toBeTruthy()
   expect(screen.getByRole("button", { name: /^Done: bash/ })).toBeTruthy()
+
+  const subagents = [
+    call("one", { name: SUBAGENT_TOOL, status: "running" }),
+    call("two", { name: SUBAGENT_TOOL, status: "running" }),
+  ]
+
+  rerender(<TurnParts streaming working="Working…" parts={[...steps, ...subagents]} />)
+
+  expect(screen.getAllByText(/Working…/)).toHaveLength(1)
+  expect(screen.getByRole("button", { name: "Working… · 2 subagents · 2 running" })).toBeTruthy()
+
+  rerender(<TurnParts streaming working="Working…" parts={subagents.slice(0, 1)} />)
+
+  expect(screen.getByRole("button", { name: "Working… · 1 subagent · 1 running" })).toBeTruthy()
+})
+
+it("animates only the Working line while subagents run in the background", () => {
+  const { container, rerender } = render(<TurnParts parts={[]} />)
+
+  const animatedWith = (...subagents: ReadonlyArray<string>) => {
+    rerender(
+      <BackgroundToolCalls value={Atom.make<ReadonlySet<string>>(new Set(subagents))}>
+        <TurnParts
+          working="Working…"
+          parts={[...subagents.map((id) => call(id, { name: SUBAGENT_TOOL })), call("step")]}
+        />
+      </BackgroundToolCalls>,
+    )
+
+    return Array.from(
+      container.querySelectorAll("[data-status=running]"),
+      ({ textContent }) => textContent,
+    )
+  }
+
+  expect(animatedWith("one")).toEqual(["Working… · 1 tool call"])
+  expect(animatedWith("one", "two")).toEqual(["Working… · 1 tool call"])
+  expect(screen.getByRole("button", { name: "2 subagents · 2 running" })).toBeTruthy()
 })
 
 it("keeps an open subagent's nested calls up to date in a group", () => {
