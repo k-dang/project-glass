@@ -1,6 +1,6 @@
 import {
   type Event,
-  githubCheckoutOf,
+  type OpenPullRequestChecks,
   isStartedByLead,
   referenceKey,
   ThreadFailedEvent,
@@ -83,27 +83,29 @@ const CHECKS_APPEAR_WITHIN = Duration.seconds(15)
 
 const STOPS_WAITING_AFTER = Duration.minutes(15)
 
-const isReadSince = (readAt: DateTime.Utc | null, endedAt: DateTime.Utc): readAt is DateTime.Utc =>
-  readAt !== null && DateTime.isGreaterThan(readAt, endedAt)
-
-export const waitsForChecks = (
+export const checksToTell = (
   { open, readAt }: OpenPullRequests,
   endedAt: DateTime.Utc,
   now: DateTime.Utc,
-): boolean => {
-  if (DateTime.isGreaterThanOrEqualTo(now, DateTime.addDuration(endedAt, STOPS_WAITING_AFTER)))
-    return false
+): ReadonlyArray<OpenPullRequestChecks> | "wait" => {
+  const stopsWaiting = DateTime.isGreaterThanOrEqualTo(
+    now,
+    DateTime.addDuration(endedAt, STOPS_WAITING_AFTER),
+  )
 
-  if (!isReadSince(readAt, endedAt)) return true
+  if (readAt === null || DateTime.isLessThanOrEqualTo(readAt, endedAt))
+    return stopsWaiting ? [] : "wait"
 
   const checksMayAppear = DateTime.isLessThanOrEqualTo(
     readAt,
     DateTime.addDuration(endedAt, CHECKS_APPEAR_WITHIN),
   )
 
-  return open.some(
+  const unfinished = open.some(
     ({ checks }) => checks === "running" || (checks === "unavailable" && checksMayAppear),
   )
+
+  return unfinished && !stopsWaiting ? "wait" : open
 }
 
 export const toldIn = (last: EndedUpdate | null): ReadonlyArray<ToldEvent> =>
@@ -175,15 +177,16 @@ export const GlassSource = Layer.effectDiscard(
           DateTime.isGreaterThan(question.askedAt, last.endedAt))
 
       const planFor = planAnswersTurn ? startedBy : null
-      const checkout = isStartedByLead(thread, listed) ? githubCheckoutOf(thread) : null
 
-      const pullRequests =
-        checkout === null || planFor !== null
-          ? null
-          : yield* threadPullRequests.openOf(turn.threadId, checkout.repository)
+      const read =
+        planFor === null && isStartedByLead(thread, listed)
+          ? yield* threadPullRequests.openOf(thread)
+          : null
 
-      if (pullRequests !== null && waitsForChecks(pullRequests, turn.endedAt, yield* DateTime.now))
-        return null
+      const openPullRequests =
+        read === null ? [] : checksToTell(read, turn.endedAt, yield* DateTime.now)
+
+      if (openPullRequests === "wait") return null
 
       const lastMessage = yield* transcripts.lastMessageOf(turn.threadId, turn.endedAt)
 
@@ -193,11 +196,7 @@ export const GlassSource = Layer.effectDiscard(
         event: ThreadFinishedEvent.make({
           ...turn,
           ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
-          ...(pullRequests !== null &&
-            pullRequests.open.length > 0 &&
-            isReadSince(pullRequests.readAt, turn.endedAt) && {
-              openPullRequests: pullRequests.open,
-            }),
+          ...(openPullRequests.length > 0 && { openPullRequests }),
           ...(planFor !== null && { planFor }),
         }),
       }

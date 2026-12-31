@@ -50,7 +50,7 @@ import {
 } from "../test/threadWithPullRequest"
 import { threadItem } from "../test/needsYouWhen"
 import { until } from "../test/until"
-import { toldIn, waitsForChecks } from "./GlassSource"
+import { checksToTell, toldIn } from "./GlassSource"
 
 const hiddenFromScriptedAskUser = (json: string) => json.replaceAll("ask", "\\u0061sk")
 
@@ -428,20 +428,20 @@ const ENDED_AT = DateTime.makeUnsafe("2026-12-31T17:00:00Z")
 
 const seconds = (after: number) => DateTime.add(ENDED_AT, { seconds: after })
 
-it.each<[string, ReadonlyArray<Checks>, number | null, number, boolean]>([
-  ["GitHub was never read", [], null, 60, true],
-  ["GitHub was last read as the Turn ended", ["passing"], 0, 60, true],
-  ["there is no PR", [], 1, 2, false],
-  ["checks run", ["running"], 60, 61, true],
-  ["checks passed", ["passing"], 1, 2, false],
-  ["checks failed", ["failing"], 1, 2, false],
-  ["checks may not have appeared yet", ["unavailable"], 15, 60, true],
-  ["there are no checks", ["unavailable"], 16, 60, false],
-  ["one of two PRs has running checks", ["passing", "running"], 60, 61, true],
-  ["checks ran for almost 15 minutes", ["running"], 890, 899, true],
-  ["checks ran for 15 minutes", ["running"], 890, 900, false],
-  ["GitHub wasn't read for 15 minutes", [], null, 900, false],
-])("decides whether a Lead's news waits when %s", (_when, checks, readAt, now, waits) => {
+it.each<[string, ReadonlyArray<Checks>, number | null, number, "wait" | "tell" | "tell nothing"]>([
+  ["GitHub was never read", [], null, 60, "wait"],
+  ["GitHub was last read as the Turn ended", ["passing"], 0, 60, "wait"],
+  ["there is no PR", [], 1, 2, "tell"],
+  ["checks run", ["running"], 60, 61, "wait"],
+  ["checks passed", ["passing"], 1, 2, "tell"],
+  ["checks failed", ["failing"], 1, 2, "tell"],
+  ["checks may not have appeared yet", ["unavailable"], 15, 60, "wait"],
+  ["there are no checks", ["unavailable"], 16, 60, "tell"],
+  ["one of two PRs has running checks", ["passing", "running"], 60, 61, "wait"],
+  ["checks ran for almost 15 minutes", ["running"], 890, 899, "wait"],
+  ["checks ran for 15 minutes", ["running"], 890, 900, "tell"],
+  ["GitHub wasn't read for 15 minutes", ["passing"], 0, 900, "tell nothing"],
+])("decides which checks to tell a Lead when %s", (_when, checks, readAt, now, expected) => {
   const open = checks.map((one, index) => ({
     pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: index + 1 }),
     checks: one,
@@ -449,7 +449,10 @@ it.each<[string, ReadonlyArray<Checks>, number | null, number, boolean]>([
 
   const read = { open, readAt: readAt === null ? null : seconds(readAt) }
 
-  assert.strictEqual(waitsForChecks(read, ENDED_AT, seconds(now)), waits)
+  assert.deepStrictEqual(
+    checksToTell(read, ENDED_AT, seconds(now)),
+    { wait: "wait" as const, tell: open, "tell nothing": [] }[expected],
+  )
 })
 
 const mergeOnGitHub = (_client: Fixture["client"], pullRequest: FakePullRequest) =>
