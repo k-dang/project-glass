@@ -578,13 +578,29 @@ export function ThreadMarkdown(props: {
   )
 }
 
+export const agentMessagePreview = (message: string, images: ReadonlyArray<Image>) =>
+  firstParagraph(message, "first-block") || (images.length > 0 ? "Image" : "")
+
+export function AgentMessageBody(props: { message: string; images: ReadonlyArray<Image> }) {
+  return (
+    <>
+      <AttachedImages images={props.images} />
+      {props.message !== "" && (
+        <FileLinks value={null}>
+          <ThreadMarkdown text={props.message} leadText />
+        </FileLinks>
+      )}
+    </>
+  )
+}
+
 export function MessageFromAgent(props: {
   label: string | undefined
   message: string
   images: ReadonlyArray<Image>
 }) {
   const { label, message, images } = props
-  const preview = firstParagraph(message, "first-block") || (images.length > 0 ? "Image" : "")
+  const preview = agentMessagePreview(message, images)
 
   return (
     <TraceCollapsible className="text-sm">
@@ -597,12 +613,7 @@ export function MessageFromAgent(props: {
         )}
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="flex flex-col gap-2.5 text-foreground">
-        <AttachedImages images={images} />
-        {message !== "" && (
-          <FileLinks value={null}>
-            <ThreadMarkdown text={message} leadText />
-          </FileLinks>
-        )}
+        <AgentMessageBody message={message} images={images} />
       </TraceCollapsibleContent>
     </TraceCollapsible>
   )

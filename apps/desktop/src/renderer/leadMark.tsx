@@ -29,16 +29,21 @@ const leadMarks: Record<LeadMark, { readonly label: string; readonly icon: Lucid
   bird: { label: "Bird", icon: Bird },
 }
 
-const leadColors: Record<LeadColor, { readonly label: string; readonly tone: string }> = {
-  violet: { label: "Violet", tone: "bg-violet-500" },
-  teal: { label: "Teal", tone: "bg-teal-500" },
-  orange: { label: "Orange", tone: "bg-orange-500" },
-  emerald: { label: "Emerald", tone: "bg-emerald-500" },
-  sky: { label: "Sky", tone: "bg-sky-500" },
-  rose: { label: "Rose", tone: "bg-rose-500" },
-  indigo: { label: "Indigo", tone: "bg-indigo-500" },
-  amber: { label: "Amber", tone: "bg-amber-500" },
+const leadColors: Record<
+  LeadColor,
+  { readonly label: string; readonly tone: string; readonly tint: string }
+> = {
+  violet: { label: "Violet", tone: "bg-violet-500", tint: "bg-violet-500/15" },
+  teal: { label: "Teal", tone: "bg-teal-500", tint: "bg-teal-500/15" },
+  orange: { label: "Orange", tone: "bg-orange-500", tint: "bg-orange-500/15" },
+  emerald: { label: "Emerald", tone: "bg-emerald-500", tint: "bg-emerald-500/15" },
+  sky: { label: "Sky", tone: "bg-sky-500", tint: "bg-sky-500/15" },
+  rose: { label: "Rose", tone: "bg-rose-500", tint: "bg-rose-500/15" },
+  indigo: { label: "Indigo", tone: "bg-indigo-500", tint: "bg-indigo-500/15" },
+  amber: { label: "Amber", tone: "bg-amber-500", tint: "bg-amber-500/15" },
 }
+
+export const leadTint = ({ color }: Lead) => leadColors[color].tint
 
 export function Mark(props: { lead: Lead; className?: string | undefined }) {
   const { icon: Icon } = leadMarks[props.lead.mark]

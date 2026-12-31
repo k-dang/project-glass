@@ -53,6 +53,7 @@ import { sentFrom, UserMessage } from "./UserMessage"
 import { waitingLook } from "./standing"
 import { threadColumn } from "./threadColumn"
 import type { ThreadWithLead } from "./Leads"
+import { LeadHandoff } from "./LeadHandoff"
 import {
   type Chain,
   LeadUpdate,
@@ -289,6 +290,9 @@ function TurnMessage(props: { turn: Turn; lead: ThreadWithLead | null }) {
   if (Predicate.isTagged(turn.context, "BackgroundWorkEnded")) return null
 
   if (turn.context?._tag === "AgentReview") return null
+
+  if (Predicate.isTagged(turn.context, "StartedByLead"))
+    return <LeadHandoff leadName={turn.context.lead} message={turn.message} images={turn.images} />
 
   if (isFromAgent(turn.context))
     return (
