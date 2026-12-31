@@ -69,7 +69,7 @@ it.live(
               ),
             ofThread: () => Effect.succeed([]),
             openOf: () => Effect.succeed({ open: [], readAt: null }),
-            reads: Stream.empty,
+            refreshes: Stream.empty,
             recordMerged: () => Effect.void,
           }),
         ),

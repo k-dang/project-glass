@@ -324,7 +324,7 @@ export const GlassSource = Layer.effectDiscard(
                   ),
                   Stream.changes,
                 ),
-                threadPullRequests.reads,
+                threadPullRequests.refreshes,
                 threadPullRequests.watch().pipe(
                   Stream.map((listed) =>
                     listed

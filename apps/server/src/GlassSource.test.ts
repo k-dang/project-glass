@@ -16,12 +16,14 @@ import {
   Update,
 } from "@glass/contracts"
 import { DateTime, Effect, Predicate } from "effect"
+import { TestClock } from "effect/testing"
 import {
   callsFrom,
   createdBy,
   type Fixture,
   thisDevice,
   threadsFixture,
+  threadsFixtureWith,
   glassCall,
   holding,
   presentingPlan,
@@ -409,6 +411,35 @@ it.live.each([
 
       assert.deepStrictEqual(checksIn(finishesTold(after, thread.id)), [[[7, checks]]])
     }),
+)
+
+it.live("tells a Lead that a Thread finished after 15 minutes without reaching GitHub", () =>
+  Effect.gen(function* () {
+    const clock = yield* TestClock.make()
+    yield* clock.setTime(Date.now())
+    let offline = false
+
+    const f = yield* threadsFixtureWith({
+      clock,
+      beforeRequest: () => (offline ? "disconnect" : undefined),
+    })
+
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+    const lead = yield* f.startLead("The greeting.")
+    offline = true
+
+    const thread = createdBy(
+      yield* callsFrom(f, lead.id)(glassCall("create_thread", thisDevice("Say hi"))),
+    )
+
+    yield* f.transcript(thread.id, settled(1))
+    yield* Effect.flip(f.client.ListPullRequests())
+    yield* clock.adjust("20 minutes")
+
+    const turns = yield* f.transcript(lead.id, (all) => finishesTold(all, thread.id).length > 0)
+
+    assert.deepStrictEqual(checksIn(finishesTold(turns, thread.id)), [[]])
+  }),
 )
 
 it.live("tells a Thread that isn't a Lead at once, while the PR's checks still run", () =>

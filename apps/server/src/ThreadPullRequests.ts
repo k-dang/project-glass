@@ -264,7 +264,7 @@ export class ThreadPullRequests extends Context.Service<
     readonly watch: () => Stream.Stream<ReadonlyArray<ThreadPullRequest>>
     readonly ofThread: (threadId: string) => Effect.Effect<ReadonlyArray<ThreadPullRequest>>
     readonly openOf: (thread: Thread) => Effect.Effect<OpenPullRequests | null>
-    readonly reads: Stream.Stream<unknown>
+    readonly refreshes: Stream.Stream<unknown>
     readonly recordMerged: (merged: MergedPullRequest) => Effect.Effect<void, SqlError.SqlError>
   }
 >()("@glass/server/ThreadPullRequests") {
@@ -398,17 +398,15 @@ export class ThreadPullRequests extends Context.Service<
             save((before) => pullRequestsToSave(current, visited, mirrored, ended, before))
 
           if (lookups.length > 0)
-            yield* saveWith(new Map()).pipe(
-              Effect.andThen(SubscriptionRef.get(listed)),
-              Effect.flatMap((before) =>
-                listFrom(current, mirrored, before.mirrored).pipe(
-                  Effect.flatMap((pullRequests) =>
-                    SubscriptionRef.set(listed, { ...before, pullRequests }),
-                  ),
-                ),
-              ),
-              Effect.catch((error) => warn("Couldn't save the Threads' PRs", error)),
-            )
+            yield* Effect.gen(function* () {
+              yield* saveWith(new Map())
+              const before = yield* SubscriptionRef.get(listed)
+
+              yield* SubscriptionRef.set(listed, {
+                ...before,
+                pullRequests: yield* listFrom(current, mirrored, before.mirrored),
+              })
+            }).pipe(Effect.catch((error) => warn("Couldn't save the Threads' PRs", error)))
 
           const ended =
             lookups.length === 0
@@ -488,8 +486,9 @@ export class ThreadPullRequests extends Context.Service<
       return ThreadPullRequests.of({
         recordMerged,
         openOf,
-        reads: SubscriptionRef.changes(listed).pipe(
+        refreshes: SubscriptionRef.changes(listed).pipe(
           Stream.changesWith((a, b) => a.mirrored === b.mirrored),
+          Stream.merge(lists.failedRefreshes),
         ),
         watch: () =>
           SubscriptionRef.changes(listed).pipe(
