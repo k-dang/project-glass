@@ -88,7 +88,10 @@ export const Attachment = memo(function Attachment(props: {
       <img
         src={imageSrc(mediaType, data)}
         alt={`Attachment ${number}`}
-        className={props.className}
+        className={cn(
+          "cursor-pointer transition-[border-color,filter] duration-100 ease-out hover:border-foreground/40 hover:brightness-110",
+          props.className,
+        )}
       />
     </DialogTrigger>
   )
