@@ -164,14 +164,12 @@ function ThreadRow(props: { grouped: GroupedThread; nameOf: (ref: PullRequestRef
         >
           {thread.name}
         </span>
-        <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
-          {pullRequests.length === 0 && <span className="break-words">{look.label}</span>}
-          {pullRequests.map(({ ref, status }) => (
-            <span key={referenceKey(ref)} className="flex items-center gap-1">
-              <StatusIcon status={status} className="size-3 shrink-0" />
-              {props.nameOf(ref)} {status.label}
-            </span>
-          ))}
+        <span className="text-xs break-words text-muted-foreground tabular-nums">
+          {pullRequests.length === 0
+            ? look.label
+            : pullRequests
+                .map(({ ref, status }) => `${props.nameOf(ref)} ${status.label}`)
+                .join(" · ")}
         </span>
       </span>
       <Age at={thread.createdAt} className="shrink-0 text-xs text-muted-foreground tabular-nums" />
