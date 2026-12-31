@@ -86,6 +86,15 @@ test("keeps its backend while its window is closed, and opens the window again",
   expect(await backendPid(app)).toBe(backend)
 })
 
+test("keeps a title strip tooltip from turning the window into a drag area", async ({ window }) => {
+  await window.getByRole("link", { name: "Threads" }).click()
+  await window.getByRole("button", { name: "Hide Threads panel" }).hover()
+
+  const tooltip = window.getByRole("tooltip", { name: "Hide Threads panel" })
+  await expect(tooltip).toBeVisible()
+  await expect(tooltip).toHaveCSS("app-region", "none")
+})
+
 test("keeps a frame nested in a Visualization off this device", async ({ app, window }) => {
   let connections = 0
 
