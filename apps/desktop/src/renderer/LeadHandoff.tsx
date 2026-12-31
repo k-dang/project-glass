@@ -42,7 +42,7 @@ export function LeadHandoff(props: {
         )}
         onOpenChange={holdScrollPosition}
       >
-        <CollapsibleTrigger className="group/handoff flex max-w-full cursor-pointer gap-2 rounded-xl px-3 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:absolute aria-expanded:top-0 aria-expanded:right-0">
+        <CollapsibleTrigger className="group/handoff flex max-w-full cursor-pointer gap-2 rounded-xl px-3 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:absolute aria-expanded:top-0 aria-expanded:right-0 aria-expanded:pl-2">
           <span className="sr-only">From {name}</span>
           {preview !== "" && (
             <span className="line-clamp-3 min-w-0 wrap-anywhere group-aria-expanded/handoff:hidden">
