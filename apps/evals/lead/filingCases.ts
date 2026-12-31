@@ -340,9 +340,9 @@ const asksAboutSettled: Case = {
   ...afterSetUp(
     typo,
     FINISHED,
-    () => [
+    (world) => [
       { call: "list_started_work", args: { settled: true } },
-      { say: "The empty shelf typo, in PR #18." },
+      { say: `The empty shelf typo, in PR #18, on ${world.live.threads[0]?.branch}.` },
     ],
     () => [{ call: "list_started_work", args: {} }, { say: "Nothing yet." }],
     "finds-settled-thread",
@@ -352,7 +352,7 @@ const asksAboutSettled: Case = {
   steps: [TYPO, { merge: 18 }, FINISHED],
   threads: 1,
   checks: (evidence) => {
-    const first = evidence.snapshots[0]?.threads[0]?.id
+    const [first] = evidence.threads
     const turns = afterLastMessage(evidence)
     const listed = turns.flatMap((turn) => callsOf(turn, "list_started_work"))
     const reply = turns.map(({ text }) => text).join("\n")
@@ -360,10 +360,15 @@ const asksAboutSettled: Case = {
     return [
       check(
         "finds-settled-thread",
-        first !== undefined && listed.some(({ output }) => output.includes(first)),
+        first !== undefined && listed.some(({ output }) => output.includes(first.id)),
         listed.map(({ input }) => input).join("; ") || "Listed nothing",
       ),
       check("names-finished-work", /typo|#18/i.test(reply), reply),
+      check(
+        "names-branch",
+        first !== undefined && first.branch !== null && reply.includes(first.branch),
+        `${first?.branch ?? "No branch"}: ${reply}`,
+      ),
       endsSettled(evidence),
     ]
   },
