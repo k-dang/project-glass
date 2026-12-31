@@ -57,10 +57,10 @@ it("shows the status most in the way as each one above it clears", () => {
   expect(label({ mergeConflict: null, checks: "unavailable" }, false)).toBe("Checks unavailable")
 })
 
-it("needs attention only while open with failing checks or conflicts", () => {
-  const needs = (state: LeadPullRequest["state"]) =>
-    needsAttention(pullRequest("greeter", 9, state, closedLabel))
+const needs = (state: LeadPullRequest["state"]) =>
+  needsAttention(pullRequest("greeter", 9, state, closedLabel))
 
+it("needs attention only while open with failing checks or conflicts", () => {
   expect(needs({ ...clear, checks: "failing" })).toBe(true)
   expect(needs({ ...clear, mergeConflict: true })).toBe(true)
   expect(needs({ ...clear, changesRequested: true })).toBe(false)

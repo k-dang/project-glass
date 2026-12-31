@@ -131,7 +131,7 @@ function RowPullRequest(props: { pullRequest: LeadPullRequest; name: string }) {
     <PullRequestLink
       href={url}
       pullRequest={ref}
-      className="relative rounded-sm py-0.5 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative rounded-sm box-decoration-clone py-0.5 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="sr-only">PR </span>
       {name} <span className={cn(needsAttention(pullRequest) && status.tone)}>{status.label}</span>
