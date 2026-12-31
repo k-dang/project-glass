@@ -426,6 +426,8 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   })
 
   const { label, placeholder } = props
+  const nothingToSend = composed.message.trim() === "" && !props.allowEmpty
+  const showsSend = props.onStop === null || !nothingToSend
 
   useLayoutEffect(() => {
     editor.setOptions({
@@ -436,7 +438,8 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
           "aria-label": label,
           "aria-placeholder": placeholder,
           "data-slot": "input-group-control",
-          class: "max-h-60 w-full flex-1 overflow-y-auto p-3 text-sm outline-none",
+          class:
+            "max-h-60 min-h-15 w-full flex-1 overflow-y-auto px-4 pt-4 pb-2 text-sm outline-none",
         },
         handleDOMEvents: {
           keydown: (_view, event) => event.key === "Escape" && picker.isOpen(),
@@ -502,9 +505,9 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                 sources={[mentions, ...commandSources]}
                 anchor={pickerAnchor}
               />
-              <InputGroup className="has-[[data-slot=input-group-control]:focus-visible]:border-foreground/25 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+              <InputGroup className="rounded-2xl border-border bg-card dark:bg-card has-[[data-slot=input-group-control]:focus-visible]:border-foreground/25 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
                 {composed.images.length > 0 && (
-                  <InputGroupAddon align="block-start" className="flex-wrap gap-2">
+                  <InputGroupAddon align="block-start" className="flex-wrap gap-2 px-4 pt-4">
                     {composed.images.map((_image, index) => (
                       <span key={index} className="relative">
                         <Attachment
@@ -533,7 +536,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                   </InputGroupAddon>
                 )}
                 <EditorContent editor={editor} className="w-full min-w-0" />
-                <InputGroupAddon align="block-end" className="min-w-0 items-end gap-1">
+                <InputGroupAddon align="block-end" className="min-w-0 items-end gap-1 px-2">
                   {!props.textOnly && (
                     <>
                       <input
@@ -558,31 +561,37 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                       </InputGroupButton>
                     </>
                   )}
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1 [&>button]:min-w-0">
+                  <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center justify-end gap-1 [&>button]:min-w-0 [&>button]:text-sm">
                     {props.pickers}
                   </div>
                   <div className="ml-auto flex shrink-0 gap-1">
                     {props.onStop !== null && (
                       <InputGroupButton
                         size="icon-sm"
-                        variant="secondary"
-                        className="rounded-full"
+                        variant={showsSend ? "secondary" : "default"}
+                        className={cn(
+                          "rounded-full",
+                          !showsSend &&
+                            "bg-destructive text-background hover:bg-destructive/85 dark:hover:bg-destructive/85",
+                        )}
                         aria-label="Stop"
                         onClick={props.onStop}
                       >
-                        <Square className="fill-current" />
+                        <Square className="size-3 fill-current" />
                       </InputGroupButton>
                     )}
-                    <InputGroupButton
-                      type="submit"
-                      size="icon-sm"
-                      variant="default"
-                      className="rounded-full"
-                      disabled={blocked || (composed.message.trim() === "" && !props.allowEmpty)}
-                      aria-label="Send"
-                    >
-                      <ArrowUp />
-                    </InputGroupButton>
+                    {showsSend && (
+                      <InputGroupButton
+                        type="submit"
+                        size="icon-sm"
+                        variant="default"
+                        className="rounded-full"
+                        disabled={blocked || nothingToSend}
+                        aria-label="Send"
+                      >
+                        <ArrowUp />
+                      </InputGroupButton>
+                    )}
                   </div>
                 </InputGroupAddon>
                 {props.beam === true && <BorderBeam />}

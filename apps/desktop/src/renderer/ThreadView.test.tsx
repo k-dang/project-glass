@@ -3316,6 +3316,18 @@ const running = (queued: ReadonlyArray<{ id: string; message: string }> = []) =>
     }),
   )
 
+it("shows Stop in Send's place while a Turn runs, and both once there is a message to queue", async () => {
+  const { user } = mount({ handlers: { WatchTranscript: () => running() } })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await screen.findByRole("button", { name: "Stop" })
+  expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
+
+  await user.type(composer, "Then add docs")
+  expect(await screen.findByRole("button", { name: "Send" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy()
+})
+
 it("queues a message sent with Enter while a Turn runs, and Steers one sent with ⌘Enter", async () => {
   const sent: Array<{ message: string; steer: boolean }> = []
 
