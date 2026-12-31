@@ -505,7 +505,10 @@ it.live(
       assert.deepStrictEqual(finishTimes(heard, thread.id), endedAt(worked, [0, 1, 2, 3, 3]))
       assert.deepStrictEqual(checksIn(finishesTold(heard, thread.id)), [
         [[7, "passing"]],
-        ...[1, 2, 3, 4].map(() => [[7, "failing"]]),
+        [[7, "failing"]],
+        [[7, "failing"]],
+        [[7, "failing"]],
+        [[7, "failing"]],
       ])
     }),
 )
