@@ -2,7 +2,7 @@
 
 A flaky test fails in a run, then passes on rerun with no code change. We skip it so it doesn't block development, and list it here to fix later. Every test listed is skipped now, on the platform where it fails.
 
-When a test flakes, skip it and add a row with the date, the test, and what you saw, including the seed. Group tests that fail the same way under a heading, since they often share a cause. When you unskip or delete a test, delete its row.
+When a test flakes, skip it, put a one-line `// Flaky: <what you saw>` comment above it, and add a row with the date, the test, and what you saw, including the seed. Group tests that fail the same way under a heading, since they often share a cause. When you unskip or delete a test, delete its row.
 
 ## Renderer tests stall in the full desktop suite
 
