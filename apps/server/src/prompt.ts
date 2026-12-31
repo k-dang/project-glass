@@ -127,7 +127,7 @@ const checksLine = ({ pullRequest, checks }: OpenPullRequestChecks): string => {
     Match.when(
       "running",
       () =>
-        `Checks still run on ${pr}. Glass stopped waiting for them and won't tell you when they end.`,
+        `Checks still run on ${pr}. Glass stopped waiting for them and tells you about them again only if one fails.`,
     ),
     Match.when("unavailable", () => `Glass found no checks on ${pr}.`),
     Match.exhaustive,

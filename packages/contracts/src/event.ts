@@ -87,6 +87,7 @@ const endedTurn = {
 }
 
 export const OpenPullRequestChecks = Schema.Struct({
+  head: Schema.optionalKey(Schema.NullOr(Schema.String)),
   pullRequest: PullRequestRef,
   checks: Checks,
 })

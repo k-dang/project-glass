@@ -575,7 +575,7 @@ it.each([
   ["failing", "Checks failed on its PR glass-demo/greeter#7."],
   [
     "running",
-    "Checks still run on its PR glass-demo/greeter#7. Glass stopped waiting for them and won't tell you when they end.",
+    "Checks still run on its PR glass-demo/greeter#7. Glass stopped waiting for them and tells you about them again only if one fails.",
   ],
   ["unavailable", "Glass found no checks on its PR glass-demo/greeter#7."],
 ] as const)("tells a Lead that a finished Thread's checks are %s", (checks, line) => {

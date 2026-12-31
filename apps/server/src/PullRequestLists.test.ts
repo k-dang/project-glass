@@ -828,6 +828,7 @@ describe("Watching", () => {
         headBranch: null,
         checks: "passing",
         checksReadFailed: false,
+        detailsReadFailed: false,
         mergeConflict: null,
         changesRequested: false,
         details: null,
