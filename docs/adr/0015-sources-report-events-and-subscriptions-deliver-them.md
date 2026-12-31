@@ -30,6 +30,7 @@ Thread had woken. With one log, delivery doesn't care where Events come from.
 - An Update can tell of something already undone, and something undone between two reads is never told.
 - A comment the user posts while one of the PR's agents works is never an Event.
 - An agent that isn't on the PR reads as the user when it comments there.
+- Once a Lead heard that a commit's checks failed, a rerun that fails again without waking the Thread isn't told.
 
 ## Rejected
 
