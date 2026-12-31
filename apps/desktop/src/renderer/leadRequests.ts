@@ -5,9 +5,7 @@ import { artifactViewAtom } from "./artifactView"
 import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
 import { needsYouItemsAtom } from "./needsYou"
 import { selectedKeyAtom } from "./selectedKey"
-import { type LeadPullRequest, leadPullRequestsAtom } from "./leadPullRequests"
 import { settledThreadsAtom } from "./standing"
-import { isOpen } from "./ThreadPullRequest"
 import { threadsAtom, threadsOfLeadAtom } from "./threadsArea"
 
 export const minimisedKey = (leadId: string) => `glass.leadRequestsMinimised.${leadId}`
@@ -101,12 +99,11 @@ export const hasLeadRequestsAtom = Atom.family((leadId: string) =>
   Atom.map(dockedRequestsAtom(leadId), ({ asks }) => asks.length > 0),
 )
 
-export type LeadThreadGroup = "Open PRs" | "In progress" | "Settled"
+export type LeadThreadGroup = "In progress" | "Settled"
 
 export interface GroupedThread {
   readonly thread: Thread
   readonly group: LeadThreadGroup
-  readonly pullRequests: ReadonlyArray<LeadPullRequest>
 }
 
 export const groupedThreadsAtom = Atom.family((leadId: string) =>
@@ -119,20 +116,9 @@ export const groupedThreadsAtom = Atom.family((leadId: string) =>
     ])
 
     const settled = get(settledThreadsAtom)
-    const pullRequestsOf = get(leadPullRequestsAtom)
 
     return get(threadsOfLeadAtom(leadId))
       .filter(({ id }) => !needing.has(id))
-      .map((thread) => {
-        const pullRequests = pullRequestsOf([thread])
-
-        const group = () => {
-          if (settled.has(thread.id)) return "Settled"
-
-          return pullRequests.some(isOpen) ? "Open PRs" : "In progress"
-        }
-
-        return { thread, group: group(), pullRequests }
-      })
+      .map((thread) => ({ thread, group: settled.has(thread.id) ? "Settled" : "In progress" }))
   }),
 )

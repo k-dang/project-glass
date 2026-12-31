@@ -1,5 +1,5 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { decisionSummary, type Note, type PullRequestRef, referenceKey } from "@glass/contracts"
+import { decisionSummary, type Note, referenceKey } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { cn } from "cn"
@@ -47,7 +47,7 @@ interface LeadWork {
   readonly notes: ReadonlyArray<Note>
 }
 
-const groupOrder: ReadonlyArray<LeadThreadGroup> = ["Open PRs", "In progress", "Settled"]
+const groupOrder: ReadonlyArray<LeadThreadGroup> = ["In progress", "Settled"]
 
 function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) {
   const { ref, title, status } = props.pullRequest
@@ -162,8 +162,7 @@ function NeedsYou({ lead }: LeadWork) {
   )
 }
 
-function ThreadRow(props: { grouped: GroupedThread; nameOf: (ref: PullRequestRef) => string }) {
-  const { thread, group, pullRequests } = props.grouped
+function ThreadRow({ thread, group }: GroupedThread) {
   const ownLook = useAtomValue(standingLooksAtom, (lookOf) => lookOf(thread.id))
   const busy = useAtomValue(busyThreadsAtom, (ids) => ids.has(thread.id))
   const look = busy ? workingLook : ownLook
@@ -181,13 +180,7 @@ function ThreadRow(props: { grouped: GroupedThread; nameOf: (ref: PullRequestRef
         >
           {thread.name}
         </span>
-        <span className="text-xs break-words text-muted-foreground tabular-nums">
-          {pullRequests.length === 0
-            ? look.label
-            : pullRequests
-                .map(({ ref, status }) => `${props.nameOf(ref)} ${status.label}`)
-                .join(" · ")}
-        </span>
+        <span className="text-xs text-muted-foreground">{look.label}</span>
       </span>
       <Age at={thread.createdAt} className="shrink-0 text-xs text-muted-foreground tabular-nums" />
     </Link>
@@ -202,7 +195,6 @@ function ThreadsPage(props: LeadWork) {
   const { lead } = props
   const grouped = useAtomValue(groupedThreadsAtom(lead.id))
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
-  const nameOf = usePullRequestLabel(lead.id)
 
   return (
     <>
@@ -215,7 +207,7 @@ function ThreadsPage(props: LeadWork) {
             <Group key={group} label={group} count={listed.length}>
               {listed.map((row) => (
                 <li key={row.thread.id}>
-                  <ThreadRow grouped={row} nameOf={nameOf} />
+                  <ThreadRow {...row} />
                 </li>
               ))}
             </Group>
