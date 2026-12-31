@@ -12,14 +12,16 @@ import {
   TurnEnded,
 } from "@glass/contracts"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event"
+import userEvent, { PointerEventsCheckLevel, type UserEvent } from "@testing-library/user-event"
 import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
 import { FeedbackNotes, threadNotes } from "../../../server/test/desktopTests"
 import { idle, standingOf, thread, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
+import { renderedRegistry } from "../../test/registry"
 import { type Handlers, hold, next, seedThreads, type HeldCall } from "../../test/testBackend"
 import { changedFile } from "../../test/workspace"
+import { threadDetailsPinnedAtom } from "./threadsArea"
 
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -569,6 +571,84 @@ it("shows and hides the Details card without asking a popover to open", async ()
   }
 
   expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/popover.*asked to open/))
+})
+
+const resizableDetails = () => {
+  const resized = new Set<() => void>()
+
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly #callback: () => void
+
+      constructor(callback: () => void) {
+        this.#callback = callback
+        resized.add(callback)
+      }
+
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        resized.delete(this.#callback)
+      }
+    },
+  )
+
+  return () => act(() => resized.forEach((resize) => resize()))
+}
+
+it.each([
+  {
+    how: "its button",
+    hide: (user: UserEvent) => user.click(screen.getByRole("button", { name: "Details" })),
+  },
+  { how: "Escape", hide: (user: UserEvent) => user.keyboard("{Escape}") },
+  {
+    how: "a press outside",
+    hide: (user: UserEvent) => user.click(screen.getByRole("textbox", { name: "Message" })),
+  },
+])("keeps Details hidden by $how when the Chat widens, until pressed again", async ({ hide }) => {
+  const resize = resizableDetails()
+  const { user } = mountThread()
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  await screen.findByRole("dialog", { name: "Details" })
+  await hide(user)
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull())
+
+  fitDetailsCard()
+  resize()
+  expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull()
+
+  await user.click(screen.getByRole("button", { name: "Details", pressed: false }))
+  expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy()
+})
+
+it("turns open Details into the card when the Chat widens, even if they were hidden before", async () => {
+  const resize = resizableDetails()
+  fitDetailsCard()
+  const { user } = mountThread()
+
+  await user.click(await screen.findByRole("button", { name: "Details", pressed: true }))
+  undoFit()
+  resize()
+  await user.click(screen.getByRole("button", { name: "Details" }))
+  await screen.findByRole("dialog", { name: "Details" })
+
+  fitDetailsCard()
+  resize()
+  expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy()
+})
+
+it("remembers across restarts that Details were hidden", () => {
+  onTestFinished(() => localStorage.clear())
+  localStorage.clear()
+
+  const before = renderedRegistry()
+  expect(before.get(threadDetailsPinnedAtom)).toBe(true)
+  before.set(threadDetailsPinnedAtom, false)
+
+  expect(renderedRegistry().get(threadDetailsPinnedAtom)).toBe(false)
 })
 
 it("moves focus from the Details card to its button when the card stops fitting", async () => {
