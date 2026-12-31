@@ -17,7 +17,7 @@ import {
   useOpenedFiles,
   type ViewHandle,
 } from "./ChangedFilesView"
-import { layOut } from "./changesView"
+import { isSmallChange, layOut, noneCollapsedWhenSuggested } from "./changesView"
 import { useRetainDiffCache } from "./diffCache"
 import { ChangesToolbar } from "./ChangesToolbar"
 import { type FeedbackAnnotation, isOlder } from "./feedbackLines"
@@ -71,6 +71,10 @@ export function ChangesWithFeedback(props: {
 
     return new Set(layout.files.map(({ file }) => file.path).filter((path) => !noted.has(path)))
   }, [store.notes, changesId, layout])
+
+  const collapsedWhenSuggested = isSmallChange(read?.files ?? [])
+    ? noneCollapsedWhenSuggested
+    : withoutNotes
 
   const setFileOpen = (path: string, open: boolean) => setFilesOpen([path], open)
 
@@ -162,7 +166,11 @@ export function ChangesWithFeedback(props: {
           viewedCount={null}
           display={display}
           onDisplayChange={setDisplay}
-          all={all === "suggested" && withoutNotes.size === layout.files.length ? "collapsed" : all}
+          all={
+            all === "suggested" && collapsedWhenSuggested.size === layout.files.length
+              ? "collapsed"
+              : all
+          }
           onAllChange={(next) => changeAllInPlace(view.current, showAll, next)}
           tourOrder={null}
           expand={props.wide && { label: "Full width", ...props.wide }}
@@ -194,7 +202,7 @@ export function ChangesWithFeedback(props: {
               display={display}
               opened={opened}
               all={all}
-              collapsedWhenSuggested={withoutNotes}
+              collapsedWhenSuggested={collapsedWhenSuggested}
               onOpenChange={setFileOpen}
               {...feedback.diffProps}
             />

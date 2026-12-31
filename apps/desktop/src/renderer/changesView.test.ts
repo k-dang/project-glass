@@ -2,6 +2,7 @@ import {
   BinaryFile,
   ChangedFile,
   NoTextChanges,
+  PatchTooLarge,
   FlaggedPlace,
   LineReviewThread,
   LinePlace,
@@ -15,6 +16,7 @@ import { describe, expect, it } from "vite-plus/test"
 import {
   type CollapseChoices,
   inHunk,
+  isSmallChange,
   itemAt,
   layOut,
   type LineNotes,
@@ -83,6 +85,33 @@ const rename = (patch: string | null) =>
     deletions: patch === null ? 0 : 1,
     patch: patch === null ? NoTextChanges.make({}) : TextPatch.make({ hunks: patch }),
   })
+
+const filesChanging = (count: number, additions: number, deletions: number) =>
+  Array.from(
+    { length: count },
+    (_, index) =>
+      new ChangedFile({
+        path: `${index}.ts`,
+        previousPath: null,
+        changeType: "modified",
+        additions,
+        deletions,
+        patch: TextPatch.make({ hunks }),
+      }),
+  )
+
+describe("isSmallChange", () => {
+  it("takes up to 5 files and 100 added and deleted lines together", () => {
+    expect(isSmallChange(filesChanging(5, 12, 8))).toBe(true)
+    expect(isSmallChange(filesChanging(6, 1, 1))).toBe(false)
+    expect(isSmallChange(filesChanging(1, 60, 41))).toBe(false)
+  })
+
+  it("leaves out changes holding a diff too large to show", () => {
+    expect(isSmallChange([changedFile("a.ts", PatchTooLarge.make({}))])).toBe(false)
+    expect(isSmallChange([changedFile("a.png", BinaryFile.make({}))])).toBe(true)
+  })
+})
 
 describe("layOut", () => {
   it("produces deterministic highlight keys that isolate files, edits, and scopes", () => {

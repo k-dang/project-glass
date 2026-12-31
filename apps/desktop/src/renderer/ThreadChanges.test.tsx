@@ -90,8 +90,8 @@ const openChanges = async (options: Parameters<typeof mountThread>[0] = {}) => {
 }
 
 const startNote = async (user: ReturnType<typeof userEvent.setup>, region: HTMLElement) => {
-  await user.click(await within(region).findByRole("button", { name: "Show greet.ts" }))
-  const diff = within(region).getByRole("button", { name: "Hide greet.ts" }).parentElement!
+  const toggle = await within(region).findByRole("button", { name: "Hide greet.ts" })
+  const diff = toggle.parentElement!
   fireEvent.keyDown(diff, { key: "ArrowDown", shiftKey: true })
   fireEvent.keyDown(diff, { key: "Enter" })
 
@@ -440,6 +440,30 @@ it("returns a canceled Queued message's Feedback notes beside newer work once a 
   expect(within(region).queryByText("Cap the attempts")).toBeNull()
 })
 
+it("opens every file of a small change, and lets the user collapse one", async () => {
+  const { user, region } = await openChanges({ changes: twoFiles })
+  const pane = within(region)
+
+  await user.click(await pane.findByRole("button", { name: "Hide greet.ts" }))
+  expect(await pane.findByRole("button", { name: "Show greet.ts" })).toBeTruthy()
+  expect(pane.getByRole("button", { name: "Hide farewell.ts" })).toBeTruthy()
+  expect(pane.getByRole("button", { name: "Collapse all files" })).toBeTruthy()
+})
+
+it("starts a larger change collapsed, except files with a Feedback note", async () => {
+  const paths = ["greet.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts"]
+
+  const { region } = await openChanges({
+    changes: new ThreadChanges({ id: "read-1", files: paths.map((path) => changedFile(path)) }),
+    notes: [note("n", "read-1", "Rename A")],
+  })
+
+  const pane = within(region)
+
+  expect(await pane.findByRole("button", { name: "Hide greet.ts" })).toBeTruthy()
+  expect(pane.getByRole("button", { name: "Show b.ts" })).toBeTruthy()
+})
+
 it("selects lines with Shift+Arrow keys and starts a Feedback note on them with Enter", async () => {
   const { user, region } = await openChanges()
 
@@ -481,12 +505,12 @@ it("reads Changes again when a side chat's Turn ends", async () => {
   await screen.findByRole("tabpanel", { name: "New tab" })
   await user.keyboard("d")
   const region = await screen.findByRole("tabpanel", { name: "Changes" })
-  await within(region).findByRole("button", { name: "Show greet.ts" })
+  await within(region).findByRole("button", { name: "Hide greet.ts" })
 
   host.changes = twoFiles
   Deferred.doneUnsafe(ended, Exit.void)
   await user.click(await within(region).findByRole("button", { name: "Show latest" }))
-  expect(await within(region).findByRole("button", { name: "Show farewell.ts" })).toBeTruthy()
+  expect(await within(region).findByRole("button", { name: "Hide farewell.ts" })).toBeTruthy()
 })
 
 it("does not read Changes while pinned Details are hidden, then shows them when Details open", async () => {
