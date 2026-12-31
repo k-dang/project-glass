@@ -62,6 +62,7 @@ import {
   watchBackend,
 } from "./backend"
 import { changeOrToast } from "./changeOrToast"
+import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
 import { problemOf } from "./problems"
 import { newThreadComposer, updateComposed, withAdded } from "./composer"
 import { showWhileSending, showWhileSendingQueued } from "./sentMessages"
@@ -76,7 +77,7 @@ export const threadsPanelOpenAtom = Atom.make(
 
 export const renamingThreadAtom = Atom.make<string | null>(null)
 
-export const threadDetailsPinnedAtom = Atom.make(true).pipe(Atom.keepAlive)
+export const threadDetailsPinnedAtom = localStorageBooleanAtom("glass.threadDetailsPinned", true)
 
 export const workingOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
 
