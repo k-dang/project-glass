@@ -6,7 +6,7 @@ import {
   type TooltipProps,
 } from "@ui-sdk/react/tooltip"
 import { cn } from "cn"
-import { type ReactElement, type ReactNode, useState } from "react"
+import { type PointerEvent, type ReactElement, type ReactNode, useState } from "react"
 import { Kbd } from "./kbd"
 import type { Styled } from "./styled"
 
@@ -30,6 +30,10 @@ function TooltipHint({
 }) {
   const [open, setOpen] = useState(false)
 
+  const closeOnPageExit = (event: PointerEvent) => {
+    if (event.nativeEvent.relatedTarget === null) setOpen(false)
+  }
+
   return (
     <Tooltip
       {...(type && { type })}
@@ -39,13 +43,8 @@ function TooltipHint({
         else setOpen(next)
       }}
     >
-      <TooltipTrigger
-        render={children}
-        onPointerLeave={(event) => {
-          if (event.nativeEvent.relatedTarget === null) setOpen(false)
-        }}
-      />
-      <TooltipContent side={side}>
+      <TooltipTrigger render={children} onPointerLeave={closeOnPageExit} />
+      <TooltipContent side={side} onPointerLeave={closeOnPageExit}>
         {content}
         {shortcut && <Kbd aria-hidden>{shortcut}</Kbd>}
       </TooltipContent>
