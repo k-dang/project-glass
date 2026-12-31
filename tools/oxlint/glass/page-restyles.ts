@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { defineRule, type ESTree } from "vite-plus/lint/plugins"
 import { projectPath } from "./paths.ts"
 
+const renderer = "apps/desktop/src/renderer/"
+
+const rendererPath = fileURLToPath(new URL("../../../" + renderer, import.meta.url))
+
 const hasParent = /:has\(\)[^\s>+~,{};]*(?:\s*>\s*|\s+)(?:\*(?![\w.#[-])|:not\()/
 
-const tailwindVariant =
-  /(?<![\w-])(?:group-has-[^\s"'`]*|has-[^\s"'`]*:(?:\*{1,2}:|\[&[>_]+(?:\*|:not\())[^\s"'`]*)/
+const tailwindVariant = /(?<![\w-])(?:group-has-\S*|has-\S*:(?:\*{1,2}:|\[&[>_]+(?:\*|:not\())\S*)/
 
 const emptyHas = (css: string) => {
   let result = ""
@@ -39,7 +43,7 @@ export const pageRestyles = defineRule({
     },
   },
   create(context) {
-    if (!projectPath(context.filename).startsWith("apps/desktop/src/renderer/")) return {}
+    if (!projectPath(context.filename).startsWith(renderer)) return {}
 
     const report = (node: ESTree.Node, selector: string | undefined) => {
       if (selector !== undefined)
@@ -51,13 +55,13 @@ export const pageRestyles = defineRule({
 
     return {
       ImportDeclaration(node) {
-        const path = node.source.value.replace(/\?.*$/, "")
+        const path = node.source.value.replace(/\?.*$/, "").replace(/^@\//, rendererPath)
 
-        if (path.startsWith(".") && path.endsWith(".css"))
-          report(node, restyledBy(readFileSync(join(dirname(context.filename), path), "utf8")))
+        if (/^\.|^@\//.test(node.source.value) && path.endsWith(".css"))
+          report(node, restyledBy(readFileSync(resolve(dirname(context.filename), path), "utf8")))
       },
       Literal(node) {
-        if (node.raw) check(node, node.raw)
+        if (node.raw) check(node, node.raw.slice(1, -1))
       },
       TemplateElement(node) {
         check(node, node.value.raw)
