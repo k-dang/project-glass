@@ -181,7 +181,7 @@ const toolStatus = {
   done: { label: "Done", line: undefined, standing: "done" },
   failed: { label: "Failed", line: "error", standing: "failed" },
   stopped: { label: "Stopped", line: undefined, standing: "stopped" },
-  background: { label: "Running in the background", line: "running", standing: "running" },
+  background: { label: "Running in the background", line: undefined, standing: "running" },
 } as const
 
 const standingOf = (call: typeof ToolCallPart.Type, inBackground: ReadonlySet<string>) =>
@@ -233,15 +233,10 @@ const partGroups: Record<
   {
     readonly icon: ReactNode
     readonly title: (parts: ReadonlyArray<TurnPart>, inBackground: ReadonlySet<string>) => string
-    readonly running: (call: typeof ToolCallPart.Type, inBackground: ReadonlySet<string>) => boolean
   }
 > = {
-  steps: { icon: <Layers />, title: stepsTitle, running: () => false },
-  subagents: {
-    icon: <Bot />,
-    title: subagentsTitle,
-    running: (call, inBackground) => standingOf(call, inBackground) === "running",
-  },
+  steps: { icon: <Layers />, title: stepsTitle },
+  subagents: { icon: <Bot />, title: subagentsTitle },
 }
 
 const usePartKind = () => {
@@ -306,12 +301,12 @@ function GroupedParts(props: {
   const kindOf = usePartKind()
   const runs = groupParts(props.items, kindOf)
   const last = runs.at(-1)
-  const workingSteps = props.working !== undefined && last?.kind === "steps" ? last : undefined
+  const workingGroup = props.working !== undefined && last?.kind !== null ? last : undefined
 
   const shown = runs.map((run) => {
     const [first, ...rest] = run.kind === null ? [run.item] : run.items
 
-    if (run.kind === null || (rest.length === 0 && run !== workingSteps))
+    if (run.kind === null || (rest.length === 0 && run !== workingGroup))
       return (
         <PartView
           key={first.index}
@@ -319,6 +314,7 @@ function GroupedParts(props: {
           eagerMarkdown={props.eagerMarkdown}
           part={first.part}
           nested={first.nested}
+          still={props.working === undefined}
         />
       )
 
@@ -328,7 +324,7 @@ function GroupedParts(props: {
         kind={run.kind}
         items={run.items}
         eagerMarkdown={props.eagerMarkdown}
-        working={run === workingSteps ? props.working : undefined}
+        working={run === workingGroup ? props.working : undefined}
       />
     )
   })
@@ -336,7 +332,7 @@ function GroupedParts(props: {
   return (
     <>
       {shown}
-      {props.working !== undefined && workingSteps === undefined && (
+      {props.working !== undefined && workingGroup === undefined && (
         <WorkingLine title={props.working} />
       )}
     </>
@@ -357,15 +353,11 @@ const PartGroup = memo(
     const source = hasDoneToolCall(parts) ? calls : emptyBackgroundToolCallsAtom
     const title = useAtomValue(source, (inBackground) => group.title(parts, inBackground))
 
-    const running = useAtomValue(source, (inBackground) =>
-      toolCallsOf(parts).some((call) => group.running(call, inBackground)),
-    )
-
     return (
       <Trace>
         <TraceCollapsible>
           <TraceCollapsibleTrigger>
-            <TraceLine status={running || working !== undefined ? "running" : undefined}>
+            <TraceLine status={working === undefined ? undefined : "running"}>
               <TraceIcon>{working === undefined ? group.icon : workingIcon}</TraceIcon>
               <TraceTitle>{working === undefined ? title : `${working} · ${title}`}</TraceTitle>
             </TraceLine>
@@ -612,6 +604,7 @@ function ToolCallPartView(props: {
   call: typeof ToolCallPart.Type
   nested: ReadonlyArray<NestedPart>
   eagerMarkdown?: boolean
+  still?: boolean | undefined
 }) {
   const { call } = props
   const toolCallView = useToolCallView()
@@ -622,12 +615,13 @@ function ToolCallPartView(props: {
 
   const shownStatus = inBackground ? "background" : call.status
   const status = toolStatus[shownStatus]
+  const line = props.still && status.line === "running" ? undefined : status.line
 
   return (
     <Trace>
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
-          <TraceLine status={status.line}>
+          <TraceLine status={line}>
             <TraceIcon>
               <Wrench />
             </TraceIcon>
@@ -683,6 +677,7 @@ export const PartView = memo(
     eagerMarkdown?: boolean
     part: TurnPart
     nested: ReadonlyArray<NestedPart>
+    still?: boolean
   }) {
     return Match.value(props.part).pipe(
       Match.tagsExhaustive({
@@ -728,6 +723,7 @@ export const PartView = memo(
             call={call}
             nested={props.nested}
             eagerMarkdown={props.eagerMarkdown === true}
+            still={props.still}
           />
         ),
         PermissionRequest: (request) => <RequestCard part={request} />,
@@ -748,5 +744,6 @@ export const PartView = memo(
     before.part === after.part &&
     before.streaming === after.streaming &&
     before.eagerMarkdown === after.eagerMarkdown &&
+    before.still === after.still &&
     sameNestedParts(before.nested, after.nested),
 )
