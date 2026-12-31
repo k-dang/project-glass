@@ -70,7 +70,11 @@ export function NewLeadDialog() {
             your first message.
           </DialogDescription>
         </DialogHeader>
-        <ThreadSetup repository={repository} onRepositoryChange={setRepository} repositoryOptional>
+        <ThreadSetup
+          repository={repository}
+          onRepositoryChange={setRepository}
+          startsWithoutRepository
+        >
           {(setup) => <Fields setup={setup} start={start} onStart={setStart} onClose={close} />}
         </ThreadSetup>
       </DialogContent>

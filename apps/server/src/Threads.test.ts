@@ -246,6 +246,33 @@ it.live("works directly in a folder without git, and leaves it alone once remove
   }),
 )
 
+it.live("runs a Thread without a repository in a folder of its own, kept once removed", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* startAt(f, null)
+    const folder = join(f.home, ".project-glass", "threads", thread.id)
+
+    assert.deepStrictEqual(
+      [thread.name, thread.checkout, thread.branch, thread.usersFolder],
+      ["New Thread", null, null, null],
+    )
+    yield* f.transcript(thread.id, settled(1))
+    assert.deepStrictEqual(readdirSync(folder), [])
+
+    yield* Effect.promise(() => writeFile(join(folder, "boat.md"), "A boat"))
+    assert.deepStrictEqual(
+      yield* f.client.SearchThreadFiles({ threadId: thread.id, query: "boat" }),
+      ["boat.md"],
+    )
+
+    yield* f.client.SettleThread({ threadId: thread.id })
+    const removed = yield* f.client.RemoveSettledThreads({ threadIds: [thread.id], force: false })
+    assert.deepStrictEqual([removed.removed, removed.kept], [[thread.id], []])
+    assert.deepStrictEqual(yield* f.threads, [])
+    assert.equal(readFileSync(join(folder, "boat.md"), "utf8"), "A boat")
+  }),
+)
+
 it.live("won't work directly in a folder that became a git repository", () =>
   Effect.gen(function* () {
     const f = yield* threadsWithGit
@@ -1709,7 +1736,7 @@ it.live("runs a Lead without a repository in a folder of its own, deleted once r
   Effect.gen(function* () {
     const f = yield* threadsFixture
     const lead = yield* f.startLead("The greeting.", undefined, null)
-    const folder = join(f.home, ".project-glass", "leads", lead.id)
+    const folder = join(f.home, ".project-glass", "threads", lead.id)
     const fromLead = callsFrom(f, lead.id)
 
     const child = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("Say hi"))))

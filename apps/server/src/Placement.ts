@@ -62,7 +62,7 @@ export interface Placement extends ThreadHosting {
   readonly refreshHarness: (harness: AgentHarness) => Effect.Effect<void>
   readonly commands: (
     harness: AgentHarness,
-    repository: ThreadRepository,
+    repository: ThreadRepository | null,
     skills: ReadonlyArray<SkillSource>,
   ) => Effect.Effect<ReadonlyArray<AgentCommand>, InvalidLocalCheckout | ThreadError>
   readonly defaultBranch: (

@@ -87,7 +87,7 @@ export function SettledRemovalDialog() {
               ? "Remove 1 Settled Thread?"
               : `Remove ${asked.threads.length} Settled Threads?`
           }
-          description="Glass removes each one, deleting its worktree or Sandbox and its transcript. Branches, their commits and your own folders stay. It asks again before removing any with uncommitted changes."
+          description="Glass removes each one, deleting its worktree or Sandbox and its transcript. Branches, their commits, your own folders and the folders of Threads with no repository stay. It asks again before removing any with uncommitted changes."
           confirmLabel="Remove Threads"
           onConfirm={() => void remove(asked, asked.threads)}
           onCancel={() => setRemoval(null)}
@@ -121,7 +121,7 @@ function KeptThreadsDialog(props: {
     <ConfirmationDialog
       open={props.open}
       title={multiple ? "Choose kept Threads to remove" : "Remove 1 kept Thread anyway?"}
-      description="Glass kept these because they have uncommitted changes, or it couldn't check. Removing them anyway deletes that work with their worktrees or Sandboxes."
+      description="Glass kept these because they have uncommitted changes, or it couldn't check. Removing them anyway deletes that work with their worktrees or Sandboxes. Your own folders and the folders of Threads with no repository stay."
       confirmLabel="Remove anyway"
       confirmDisabled={chosen.length === 0}
       onConfirm={() => props.onConfirm(chosen.map(({ thread }) => thread))}

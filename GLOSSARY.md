@@ -212,7 +212,7 @@ _Avoid_: Task, action item
 **Thread**:
 The named, lasting history of the user's work with one agent from Glass, run by an Agent harness
 and a model and working in one place: a worktree on this device, a Sandbox, a checkout of an
-Agent review's Revision, the user's own folder when it isn't a git repository, or, for a Lead without a repository, a plain folder on this device. The user starts one, or the Global chat or another
+Agent review's Revision, the user's own folder when it isn't a git repository, or, without a repository, a folder of its own on this device. The user starts one, or the Global chat or another
 Thread's agent does for them. Any Thread can create and message other Threads through Glass's
 tools, but never one that asks the user less than it does, and never itself; one in a Sandbox can
 reach only Threads in a Sandbox. A Thread it creates gets its own Permission mode, or the broadest
