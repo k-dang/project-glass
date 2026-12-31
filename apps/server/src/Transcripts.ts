@@ -1655,7 +1655,9 @@ export class Transcripts extends Context.Service<
               SELECT t.id FROM thread_turn t
               JOIN thread ON thread.id = t.thread_id
               WHERE t.thread_id = ${threadId} AND t.sent_at > thread.settled_at
-                AND ${neverReachedAgent} IS NOT TRUE
+                AND (t.ended IS NULL OR (
+                  t.host_ended = 1 AND json_extract(t.ended, '$.ending._tag') != 'Failed'
+                ))
               ORDER BY t.rowid LIMIT 1
             `).pipe(Effect.map(([first]) => first === turnId)),
           ),

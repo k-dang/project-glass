@@ -29,6 +29,7 @@ import {
   threadServicesFixture,
 } from "../test/threadServicesFixture"
 import { asks } from "../test/asks"
+import { REFUSED_MESSAGE } from "../test/scriptedAdapter"
 import { until } from "../test/until"
 
 const allEnded = (turns: ReadonlyArray<Turn>) =>
@@ -110,6 +111,25 @@ it.live("tells a Lead that it was settled, in the first message that reaches it 
         .map(({ message }) => message),
       ["Go on"],
     )
+  }),
+)
+
+it.live.each([
+  ["is refused before it reaches the agent", REFUSED_MESSAGE],
+  ["fails on the agent host", "fail:pi exited"],
+] as const)("tells a Lead again that it was settled when the first message %s", ([, message]) =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const lead = yield* f.startLead("The greeting.")
+    yield* f.client.SettleThread({ threadId: lead.id })
+
+    yield* f.send(lead.id, message)
+    const [failed] = yield* f.transcript(lead.id, settled(1))
+    assert.equal(failed?.ended?.ending._tag, "Failed")
+
+    yield* f.send(lead.id, "Go on")
+    const [, next] = yield* f.transcript(lead.id, settled(2))
+    assert.include(JSON.stringify(next?.parts), "The user settled you")
   }),
 )
 
