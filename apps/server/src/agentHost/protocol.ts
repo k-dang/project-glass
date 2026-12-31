@@ -58,7 +58,7 @@ export const JournalEntry = Schema.Struct({
 
 export type JournalEntry = typeof JournalEntry.Type
 
-export const HOST_PROTOCOL = 28
+export const HOST_PROTOCOL = 29
 
 export class HostReplaced extends Schema.TaggedError<HostReplaced>()("HostReplaced", {}) {}
 
@@ -194,7 +194,6 @@ export class HostThreadError extends Schema.TaggedError<HostThreadError>()("Host
 export const ThreadBranch = Schema.Struct({
   branch: Schema.NullOr(Schema.String),
   visited: Schema.Array(Schema.String),
-  commit: Schema.String,
 })
 
 export type ThreadBranch = typeof ThreadBranch.Type
@@ -297,7 +296,7 @@ export class AgentHostRpcs extends RpcGroup.make(
     error: HostThreadError,
   }),
   Rpc.make("ReadBranch", {
-    payload: { folder: HostFolder, baseRef: Schema.String },
+    payload: { folder: HostFolder },
     success: ThreadBranch,
     error: HostThreadError,
   }),

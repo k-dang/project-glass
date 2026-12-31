@@ -67,7 +67,6 @@ import { Sandboxes } from "../Sandboxes"
 import { type Starter, StartedItem, StartedWork } from "../StartedWork"
 import { PullRequestLists } from "../PullRequestLists"
 import { Queue } from "../Queue"
-import type { ReportRefused } from "../Reports"
 import type { HighlightRefused } from "../Highlights"
 import { ToDos } from "../ToDos"
 import { activityOf, withoutLongMiddle } from "../turnActivity"
@@ -429,7 +428,6 @@ type ServiceFailure =
   | InvalidRepositoryInput
   | NoteChanged
   | NoteRefused
-  | ReportRefused
   | HighlightRefused
   | PullRequestAccessDenied
   | PullRequestNotFound
@@ -480,7 +478,6 @@ export const explained = (error: ServiceFailure) =>
         ToDoError: ({ message }) => message,
         DocError: ({ message }) => message,
         NoteRefused: ({ message }) => message,
-        ReportRefused: ({ message }) => message,
         HighlightRefused: ({ message }) => message,
         NoteChanged: ({ name }) =>
           `"${name}" isn't at the version you wrote from: it changed since you read it. Read it again, then write your change into its text with the version it has now.`,

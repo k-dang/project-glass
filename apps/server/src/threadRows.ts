@@ -20,7 +20,6 @@ import { type BranchNaming, BranchNamingJson } from "./threadBranchNaming"
 
 export interface ThreadRow extends PlacedThread {
   readonly branchNaming: BranchNaming
-  readonly head: string | null
   readonly visited: ReadonlyArray<string>
 }
 
@@ -52,7 +51,6 @@ const StoredThread = Schema.Struct({
   groupId: Schema.NullOr(Schema.String),
   groupName: Schema.NullOr(Schema.String),
   branchNaming: BranchNamingJson,
-  head: Schema.NullOr(Schema.String),
   visited: Schema.fromJsonString(Schema.Array(Schema.String)),
 })
 
@@ -99,7 +97,6 @@ export const toRow = ({
   groupId,
   groupName,
   branchNaming,
-  head,
   visited,
   ...thread
 }: Omit<typeof StoredThread.Type, "removing">): ThreadRow => {
@@ -121,7 +118,6 @@ export const toRow = ({
     folder,
     forReview,
     branchNaming,
-    head,
     visited,
   }
 }

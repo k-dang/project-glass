@@ -36,7 +36,7 @@ Sending feedback, from a note added in Changes:
 
 ## Gotchas
 
-- The demo backend writes files only for messages containing a key of `unscriptedReply` (`apps/server/test/demoThread.ts`), and in its scripted Threads (`apps/server/test/demoLongThread.ts`, `apps/server/test/demoReports.ts`, `apps/server/test/demoArtifacts.ts`). Other demo messages do not write files.
+- The demo backend writes files only for messages containing a key of `unscriptedReply` (`apps/server/test/demoThread.ts`), and in its scripted Threads (`apps/server/test/demoLongThread.ts`, `apps/server/test/demoArtifacts.ts`). Other demo messages do not write files.
 - The window `launch` opens, 1280px wide, leaves the Chat too narrow for the Details card while the Threads panel shows, so these steps open Details as a popover. `Hide Threads panel` or a wider window makes room: Details then show in `complementary "Details"`, and the `Details` button is pressed while they do and hides them.
 - The Changes pane is deliberately pinned while its tab stays open, even behind another tab; closing the tab or hiding the side panel, then reopening it, reads the latest changes.
 - Line numbers aren't buttons in the accessibility tree, so click a code line to focus the pane, then select with `press --shift`. The selection starts in the file at the top of the pane, whichever file you clicked: with several files open, collapse or scroll past the ones above, and check the `article` names the file you meant.

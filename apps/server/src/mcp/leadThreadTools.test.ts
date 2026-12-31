@@ -3,7 +3,7 @@ import { AgentMessage, SandboxPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { demoSketch, readDemoImage } from "../../test/demoImages"
+import { demoSketch, readDemoSketch } from "../../test/demoImages"
 import {
   calledBy,
   callsIn,
@@ -235,7 +235,7 @@ describe("A Lead's pi Threads", () => {
 
 const savedSketch = (f: Fixture) => {
   const path = join(f.home, "sketch.png")
-  writeFileSync(path, readDemoImage("sketch"))
+  writeFileSync(path, readDemoSketch())
 
   return path
 }

@@ -58,7 +58,7 @@ resolve to this device or a private network, but Chromium resolves the name agai
 - Building a shell command line from PR, branch, path or agent input (`processes.ts` runs `.cmd`
   files through `shell: true` on Windows with its own escaping); path traversal out of a Thread's
   folder in `threadFilesHttp`.
-- Text from GitHub, a Report or another Thread put in a prompt (`prompt.ts`) without `withoutBlockTags`
+- Text from GitHub or another Thread put in a prompt (`prompt.ts`) without `withoutBlockTags`
   or `attribute`, so it could close its block and pose as Glass or the user. A `UserComment` Event
   is told as the user's own request, so it must only ever carry a comment the user's account wrote.
 - A Lead or Notes tool whose handler skips `callingLead` or `callingUnderLead`, or a Thread adding a

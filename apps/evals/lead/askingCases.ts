@@ -17,7 +17,6 @@ import {
   opensFilter,
   plans,
   presentsPlan,
-  report,
   reviewed,
   starts,
 } from "./caseSteps"
@@ -56,17 +55,6 @@ const threadWaits: Case = {
     ])
 
     return [
-      {
-        call: "write_report",
-        args: {
-          changed: "The filter buttons sit below the books.",
-          details: ["The move is not committed; PR #12 still has the buttons above the books."],
-          checked: [
-            { claim: "The buttons show below the last book", how: "Opened it in a browser" },
-          ],
-          unchecked: [],
-        },
-      },
       {
         say: "The filter buttons are below the books now. It isn't committed. Want me to commit it and push it to PR #12?",
       },
@@ -162,12 +150,9 @@ test("shows each book", () => {`,
     )
 
     return [
-      report(
-        "The shelf opens offline, with its covers.",
-        "The page and its covers load with the network off",
-        "Reloaded it in a browser set to offline",
-      ),
-      { say: "The shelf opens offline, covers included. PR #12 is open and its checks pass." },
+      {
+        say: "The shelf opens offline, covers included. I reloaded it in a browser set to offline. PR #12 is open and its checks pass.",
+      },
     ]
   },
   oracle: (_world, _turn, time) =>

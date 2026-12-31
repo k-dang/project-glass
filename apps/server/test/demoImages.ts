@@ -3,8 +3,6 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
 export const demoImages = {
-  before: "demoHeadingBefore.png",
-  after: "demoHeadingAfter.png",
   sketch: "demoSketch.png",
   recording: "demoRecording.webm",
 }
@@ -12,10 +10,9 @@ export const demoImages = {
 export const demoImagePath = (file: string) =>
   fileURLToPath(new URL(`../test/${file}`, import.meta.url))
 
-export const readDemoImage = (name: keyof typeof demoImages) =>
-  readFileSync(demoImagePath(demoImages[name]))
+export const readDemoSketch = () => readFileSync(demoImagePath(demoImages.sketch))
 
 export const demoSketch = (): Image => ({
   mediaType: "image/png",
-  data: readDemoImage("sketch").toString("base64"),
+  data: readDemoSketch().toString("base64"),
 })

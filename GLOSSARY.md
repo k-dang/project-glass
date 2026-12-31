@@ -225,7 +225,7 @@ _Avoid_: Conversation, chat, bot, box
 A second conversation with a Thread's agent, in a tab of that Thread's Side panel, for asking about the
 work without interrupting it. It starts from a copy of the Thread's conversation up to its last finished
 Turn, is told what a Turn still running has done so far, works in the same folder, and adds nothing to
-the Thread's own conversation. It isn't listed among Threads, has no Side chat, Report, Subscriptions
+the Thread's own conversation. It isn't listed among Threads, has no Side chat, Subscriptions
 or PRs of its own, and is removed with its Thread. While one waits on the user, its Thread shows as
 Waiting. Closing its tab keeps it, unless nothing was sent.
 _Avoid_: Fork, subthread, branch, side Thread
@@ -282,12 +282,11 @@ ends the current Session and begins the next; an ended Session stays readable bu
 _Avoid_: Past chat, Past conversation, history, archived chat
 
 **Started work update**:
-An Update carrying the Events of a Thread another Thread started: it finished with news
-(a new report, its branch moved past its report, or a Turn someone sent it), failed, asks a
-Question, one of its PRs merged or closed, or, unless the starter is a Lead, it waits on a Permission
-request. A Turn that ends with background tasks still running isn't a finish unless it wrote a new
-Report. Messaging a Thread counts as starting work, except when a Thread messages the one that
-started it.
+An Update carrying the Events of a Thread another Thread started: it finished for the
+first time or in answer to a message, failed, asks a Question, one of its PRs merged or closed, or, unless
+the starter is a Lead, it waits on a Permission request. A Turn that ends with background tasks still
+running isn't a finish. Messaging a Thread counts as starting work, except when a Thread messages the one
+that started it.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:
@@ -340,7 +339,7 @@ A finished piece of writing from a Lead or a Thread it started, such as an inves
 or a Plan's full text, which Glass keeps as a markdown file on this device, outside any repository.
 Every Lead and the Threads it started can read it. It stays after they are gone, until the user
 deletes the file.
-_Avoid_: Findings, report (a Report is on a Thread's changes), Note
+_Avoid_: Findings, report, Note
 
 **Agent harness**:
 Claude Code, pi or Codex, the harness that runs an agent and decides which models and Efforts it
@@ -379,16 +378,6 @@ when background work reports back. When the agent takes in a message while it an
 that reply is part of the message's Turn, set apart from the answer to the message.
 _Avoid_: Run, execution, exchange
 
-**Report**:
-A Thread's agent's own short statement of the work in its folder: a headline of what changed with up
-to three details, the checks that matter and how it made them, with pictures it saved in its folder,
-and the gaps you might act on. Its last detail can be a learning for the Lead that started the Thread. A
-Thread has at most one, replaced by the next and outdated once its branch moves on. The Thread shows it in a chip in its header.
-The Lead reads it when the Thread finishes. It is kept on this
-device and never published. When a Thread finishes without a current one to tell, its starter is sent its
-agent's last message.
-_Avoid_: Evidence, handover, summary
-
 **Agent status**:
 A short line about what a Thread's agent has going besides its Turn, such as a background
 subagent or command, which the user can stop from that line. Two or more of those fold into one line
@@ -397,7 +386,7 @@ _Avoid_: Extension status, widget, banner
 
 **Artifact**:
 Something an agent made or found for the user to look at in its own right: a file, a web page, a
-Visualization, or a Decision with something to look at. A Thread's changes, and the pictures that back its Report, are not Artifacts.
+Visualization, or a Decision with something to look at. A Thread's changes are not Artifacts.
 _Avoid_: Output, deliverable, attachment (the user attaches those)
 
 **Visualization**:

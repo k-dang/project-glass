@@ -1,7 +1,6 @@
 import { Schema, Struct } from "effect"
 import { PullRequestRef } from "./pullRequest"
 import { AskedQuestion } from "./question"
-import { ThreadReport } from "./report"
 
 export class EventLogError extends Schema.TaggedError<EventLogError>()("EventLogError", {
   message: Schema.String,
@@ -89,7 +88,6 @@ const endedTurn = {
 
 export const ThreadFinishedEvent = Schema.TaggedStruct("ThreadFinished", {
   ...endedTurn,
-  report: Schema.optionalKey(ThreadReport),
   lastMessage: Schema.optionalKey(Schema.String),
   planFor: Schema.optionalKey(
     Schema.String.annotate({

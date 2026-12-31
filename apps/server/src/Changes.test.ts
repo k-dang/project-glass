@@ -241,7 +241,7 @@ it.effect("lists a file in a merge conflict once", () =>
   }).pipe(Effect.provide(ChangesLive)),
 )
 
-it.effect("reads a folder's branch, its head and the branches it visited", () =>
+it.effect("reads a folder's branch and the branches it visited", () =>
   Effect.gen(function* () {
     const folder = yield* temporaryFolder
     const changes = yield* Changes
@@ -250,18 +250,12 @@ it.effect("reads a folder's branch, its head and the branches it visited", () =>
     gitIn(folder, "switch", "--quiet", "-c", "work")
     gitIn(folder, "commit", "--quiet", "--allow-empty", "-m", "Nothing")
     const read = changes.readBranch(folder)
-    const commit = gitIn(folder, "rev-parse", "HEAD")
     const visited = ["main", "work"]
 
-    assert.deepStrictEqual(yield* read, { branch: "work", visited, commit })
+    assert.deepStrictEqual(yield* read, { branch: "work", visited })
 
-    gitIn(folder, "commit", "--quiet", "--allow-empty", "-m", "More")
     gitIn(folder, "switch", "--quiet", "--detach")
-    assert.deepStrictEqual(yield* read, {
-      branch: null,
-      visited,
-      commit: gitIn(folder, "rev-parse", "HEAD"),
-    })
+    assert.deepStrictEqual(yield* read, { branch: null, visited })
   }).pipe(Effect.provide(ChangesLive)),
 )
 

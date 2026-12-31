@@ -310,7 +310,7 @@ export class ThreadPullRequests extends Context.Service<
         Effect.gen(function* () {
           const threadId = yield* threads.workThreadOf(endedIn)
 
-          if (Option.isNone(yield* threads.followBranch(threadId))) return
+          if (!(yield* threads.followBranch(threadId))) return
 
           const current = Option.getOrElse(yield* Stream.runHead(threads.watch()), () => [])
           const thread = current.find(({ id }) => id === threadId)

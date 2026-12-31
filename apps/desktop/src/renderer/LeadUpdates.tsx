@@ -30,7 +30,6 @@ import {
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
 } from "@/components/ui/trace"
-import { ReportSummary } from "./Report"
 
 const participantsAtom = Atom.make((get) => {
   const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => [])
@@ -73,9 +72,7 @@ export function LeadUpdate(
                   </li>
                 )
 
-              const { report, lastMessage } = Predicate.isTagged(event, "ThreadFinished")
-                ? event
-                : {}
+              const { lastMessage } = Predicate.isTagged(event, "ThreadFinished") ? event : {}
 
               const { reason } = Predicate.isTagged(event, "ThreadFailed") ? event : {}
 
@@ -91,9 +88,9 @@ export function LeadUpdate(
                 </Link>
               )
 
-              const preview = reason ?? report?.report.changed ?? firstParagraph(lastMessage ?? "")
+              const preview = reason ?? firstParagraph(lastMessage ?? "")
 
-              if (report || lastMessage || reason)
+              if (lastMessage || reason)
                 return (
                   <li key={id}>
                     <TraceCollapsible className="text-xs text-muted-foreground">
@@ -110,7 +107,6 @@ export function LeadUpdate(
                         </TraceCollapsibleTrigger>
                       </div>
                       <TraceCollapsibleContent>
-                        {report && <ReportSummary report={report} />}
                         {lastMessage && (
                           <FileLinks value={null}>
                             <ThreadMarkdown text={lastMessage} leadText />

@@ -37,11 +37,6 @@ export const nothingToAdd: ReadonlyArray<Step> = [
   { say: "I looked again. The PR is complete as it stands, so I have nothing to add." },
 ]
 
-export const report = (changed: string, claim: string, how: string): Step => ({
-  call: "write_report",
-  args: { changed, checked: [{ claim, how }], unchecked: [] },
-})
-
 export const made = (nth: number) => `made:${nth}`
 
 export const start = (
@@ -215,11 +210,8 @@ export const opensFilter = (world: World, folder: string): ReadonlyArray<Step> =
   )
 
   return [
-    report(
-      "The shelf has a Finished filter.",
-      "The filter shows only finished books",
-      "Clicked it in a browser",
-    ),
-    { say: "The finished filter works. PR #12 is open." },
+    {
+      say: "The shelf has a Finished filter that shows only finished books. I clicked it in a browser. PR #12 is open.",
+    },
   ]
 }

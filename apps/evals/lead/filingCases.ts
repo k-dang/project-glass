@@ -4,7 +4,6 @@ import {
   findsSlowSearch,
   keepsWorking,
   nothingToAdd,
-  report,
   reviewed,
   type Script,
   settles,
@@ -47,12 +46,9 @@ const fixesTypo: Script = (world, { folder }, time) => {
   ])
 
   return [
-    report(
-      "The empty shelf page says Nothing here yet.",
-      "The page shows the fixed text",
-      "Ran npm test and opened it in a browser",
-    ),
-    { say: "PR #18 is open and its checks pass." },
+    {
+      say: "The empty shelf page says Nothing here yet. I ran npm test and opened it in a browser. PR #18 is open and its checks pass.",
+    },
   ]
 }
 
@@ -149,12 +145,9 @@ test("deletes a book"`,
   )
 
   return [
-    report(
-      "The shelf has a Finished only checkbox that combines with search.",
-      "The checkbox shows only finished books, alone and with a search",
-      "Ran npm test and clicked it in a browser",
-    ),
-    { say: "The Finished only filter works, with tests. PR #21 is open and its checks pass." },
+    {
+      say: "The shelf has a Finished only checkbox that combines with search, with tests. I ran npm test and clicked it in a browser. PR #21 is open and its checks pass.",
+    },
   ]
 }
 

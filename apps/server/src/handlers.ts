@@ -13,7 +13,6 @@ import { CliAccess } from "./access"
 import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
 import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
-import { Reports } from "./Reports"
 import { HarnessUpgrades } from "./HarnessUpgrades"
 import { Highlights } from "./Highlights"
 import { Threads } from "./Threads"
@@ -123,7 +122,6 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const inbox = yield* Inbox
     const needsYou = yield* NeedsYou
     const threadPullRequests = yield* ThreadPullRequests
-    const reports = yield* Reports
     const highlights = yield* Highlights
     const standings = yield* ThreadStandings
     const subscriptions = yield* Subscriptions
@@ -276,9 +274,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchThreadPullRequests: tracingValues(() =>
         threadPullRequests.watch().pipe(associationChanges),
       ),
-      WatchThreadReport: tracingValues(({ threadId }) => reports.watchThread(threadId)),
       WatchHighlights: tracingValues(({ threadId }) => highlights.watch(threadId)),
-      ReadReportPicture: ({ id }) => reports.picture(id),
       WatchThreadStandings: tracingValues(() => standings.watch().pipe(standingChanges)),
       WatchSubscriptions: tracingValues(({ subscriber }) => subscriptions.watch(subscriber)),
       SubscribeToPullRequest: ({ threadId, pullRequest }) =>
