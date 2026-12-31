@@ -51,30 +51,6 @@ it("lets an agent read a ChipSelect and pick an option by its label", async () =
   )
 })
 
-it("offers the only action directly when there are no items", async () => {
-  const user = userEvent.setup()
-  const onSelect = vi.fn<() => void>()
-  render(
-    <ChipSelect
-      label="Repository"
-      value={null}
-      items={[]}
-      placeholder="No repository"
-      onValueChange={() => {}}
-      action={{ label: "Choose folder…", icon: null, onSelect, disabled: false }}
-    />,
-  )
-
-  const choose = screen.getByRole("button", { name: "Choose folder…" })
-  expect(agent.snapshot()).toContainEqual(
-    expect.objectContaining({ component: "button", label: "Choose folder…" }),
-  )
-  choose.focus()
-  await user.keyboard("{Enter}")
-
-  await waitFor(() => expect(onSelect).toHaveBeenCalledOnce())
-})
-
 it("doesn't start the action when typing on the closed chip", async () => {
   const user = userEvent.setup()
   const onSelect = vi.fn<() => void>()

@@ -227,7 +227,8 @@ export const startPiThread = async (app: ElectronApplication, window: Page, chec
 
   await window.getByRole("link", { name: "Threads" }).click()
   await window.getByRole("link", { name: "New Thread" }).click()
-  await window.getByRole("button", { name: "Choose folder…" }).click()
+  await window.getByRole("combobox", { name: "Repository" }).click()
+  await window.getByRole("option", { name: "Choose folder…" }).click()
   await expect(window.getByRole("combobox", { name: "Base branch" })).toContainText("main")
 
   await window.getByRole("button", { name: /^Claude Code:/ }).click()

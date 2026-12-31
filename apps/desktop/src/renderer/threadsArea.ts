@@ -443,7 +443,7 @@ export const agentModelsAtom = (harness: AgentHarness, key: string) =>
 class NewThreadOf extends Data.Class<{
   readonly harness: AgentHarness
   readonly place: string
-  readonly repository: ThreadRepository
+  readonly repository: ThreadRepository | null
   readonly localSkills: boolean
 }> {}
 
@@ -480,7 +480,7 @@ const newThreadCommandsFamily = Atom.family((newThread: NewThreadOf) =>
 export const newThreadCommandsAtom = (
   harness: AgentHarness,
   place: string,
-  repository: ThreadRepository,
+  repository: ThreadRepository | null,
   localSkills: boolean,
 ) => newThreadCommandsFamily(new NewThreadOf({ harness, place, repository, localSkills }))
 

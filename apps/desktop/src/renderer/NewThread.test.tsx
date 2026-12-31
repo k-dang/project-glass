@@ -244,6 +244,24 @@ it("starts a Thread directly in a folder without git, saying so and offering no 
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
+it("starts a Thread with no repository once that is chosen, offering no base branch", async () => {
+  const creating: Creating = []
+  const { user } = newThread([linkedCheckout(greeter)], creatingIn(creating))
+
+  await baseBranchShows("main")
+  await selecting(user)("Repository", "No repository")
+
+  expect(
+    await screen.findByText("The agent works in an empty folder of its own, with no repository."),
+  ).toBeTruthy()
+  expect(within(newThreadDraft()).queryByRole("combobox", { name: "Base branch" })).toBeNull()
+
+  await send(user, "Plan a trip")
+
+  expect(await created(creating)).toMatchObject({ checkout: null, place: localPlace })
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+})
+
 it("offers the Agent harnesses that are on, and says so when none is", async () => {
   const claudeMissing = HarnessUnusable.make({
     problem: "Claude Code isn't installed. Install it, or set its command in Settings.",
@@ -838,7 +856,7 @@ it.each([
   },
 )
 
-it("keeps an unlinked Local place blocked and never inherits Sandbox bypass permissions", async () => {
+it("starts an unlinked Local place on No repository and never inherits Sandbox bypass permissions", async () => {
   const { user } = newThread(
     [followed(greeter)],
     sandbox(),
@@ -855,15 +873,21 @@ it("keeps an unlinked Local place blocked and never inherits Sandbox bypass perm
   expect(within(draft).queryByRole("combobox", { name: "Permission mode" })).toBeNull()
   await user.click(where)
   await user.click(await screen.findByRole("option", { name: "Local" }))
-  await within(newThreadDraft()).findByRole("button", { name: "Choose folder…" })
+  await waitFor(() =>
+    expect(within(newThreadDraft()).getByRole("combobox", { name: "Repository" }).textContent).toBe(
+      "No repository",
+    ),
+  )
   expect(within(newThreadDraft()).queryByRole("combobox", { name: "Base branch" })).toBeNull()
   expect(within(newThreadDraft()).getByRole("textbox", { name: "Message" })).toHaveProperty(
     "textContent",
     "Unsent work",
   )
-  expect(within(newThreadDraft()).getByRole("button", { name: "Send" })).toHaveProperty(
-    "disabled",
-    true,
+  await waitFor(() =>
+    expect(within(newThreadDraft()).getByRole("button", { name: "Send" })).toHaveProperty(
+      "disabled",
+      false,
+    ),
   )
   expect(
     within(within(newThreadDraft()).getByRole("combobox", { name: "Permission mode" })).getByText(

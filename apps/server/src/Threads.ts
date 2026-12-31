@@ -323,6 +323,12 @@ const usableModels = (
     ),
   )
 
+const defaultName = (from: ThreadStart | null, placeholder: string) => {
+  if (from === null) return "New Thread"
+
+  return isLocalFolder(from) ? folderName(from) : placeholder
+}
+
 export class Threads extends Context.Service<
   Threads,
   {
@@ -377,7 +383,7 @@ export class Threads extends Context.Service<
     readonly newThreadCommands: (
       harness: AgentHarness,
       place: ThreadPlace,
-      repository: ThreadRepository,
+      repository: ThreadRepository | null,
       localSkills: boolean,
     ) => Effect.Effect<ReadonlyArray<AgentCommand>, InvalidLocalCheckout | ThreadError>
     readonly commands: (
@@ -431,7 +437,7 @@ export class Threads extends Context.Service<
     readonly closeSideChat: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly createFrom: (
       sender: AgentSender,
-      input: Omit<NewThread, "permissionMode">,
+      input: Omit<NewThread, "permissionMode"> & { readonly checkout: ThreadStart },
       name?: string,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
@@ -1265,7 +1271,7 @@ export class Threads extends Context.Service<
 
         const thread = new Thread({
           id,
-          name: name ?? (usersFolder === null ? placeholder : folderName(usersFolder)),
+          name: name ?? defaultName(from, placeholder),
           place,
           checkout,
           usersFolder,
@@ -1342,7 +1348,7 @@ export class Threads extends Context.Service<
 
       const createFrom = Effect.fn("Threads.createFrom")(function* (
         source: AgentSender,
-        input: Omit<NewThread, "permissionMode">,
+        input: Omit<NewThread, "permissionMode"> & { readonly checkout: ThreadStart },
         name?: string,
       ) {
         const sender = "name" in source ? source : (yield* find(source.threadId)).thread
@@ -1734,9 +1740,9 @@ export class Threads extends Context.Service<
       )
 
       const searchFiles = (threadId: string, query: string) =>
-        listedByHost(threadId, (host, { thread, folder }) =>
-          workplaceOf(thread) === null ? Effect.succeed([]) : host.SearchFiles({ folder, query }),
-        ).pipe(Effect.withSpan("Threads.searchFiles"))
+        listedByHost(threadId, (host, { folder }) => host.SearchFiles({ folder, query })).pipe(
+          Effect.withSpan("Threads.searchFiles"),
+        )
 
       const placedFiles = (threadId: string, paths: ReadonlyArray<string>) =>
         listedByHost(threadId, (host, row) => host.PlacedFiles({ folder: row.folder, paths })).pipe(
@@ -1957,7 +1963,7 @@ export class Threads extends Context.Service<
 
           if (beforeRemoval) yield* host.StopThread({ threadId })
 
-          if (row.thread.usersFolder !== null) return false
+          if (row.thread.checkout === null) return false
 
           return yield* host.HasUncommittedChanges({ folder: row.folder })
         }).pipe(

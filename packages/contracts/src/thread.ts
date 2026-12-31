@@ -1001,14 +1001,6 @@ export const SteerDelivery = Schema.Literals(["steered", ...MessageDelivery.lite
 
 export type SteerDelivery = typeof SteerDelivery.Type
 
-const threadSetupFields = {
-  harness: AgentHarness,
-  ...ModelChoice.fields,
-  permissionMode: Schema.NullOr(PermissionMode),
-  place: ThreadPlace,
-  localSkills: Schema.Boolean,
-}
-
 export const ThreadStart = Schema.Union([ThreadCheckout, LocalFolder])
 
 export type ThreadStart = typeof ThreadStart.Type
@@ -1024,14 +1016,21 @@ export const githubCheckoutOf = ({ checkout }: Pick<Thread, "checkout">) =>
     ? { repository: checkout.repository, baseBranch: checkout.baseBranch }
     : null
 
+const threadSetupFields = {
+  checkout: Schema.NullOr(ThreadStart),
+  harness: AgentHarness,
+  ...ModelChoice.fields,
+  permissionMode: Schema.NullOr(PermissionMode),
+  place: ThreadPlace,
+  localSkills: Schema.Boolean,
+}
+
 export const NewThread = Schema.Struct({
-  checkout: ThreadStart,
   ...threadSetupFields,
   ...MessageInput.fields,
 })
 
 export const NewLead = Schema.Struct({
-  checkout: Schema.NullOr(ThreadStart),
   ...threadSetupFields,
   name: MessageText,
   lead: Lead,

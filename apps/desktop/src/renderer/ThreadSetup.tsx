@@ -68,16 +68,16 @@ type Followed = Atom.Type<typeof repositoriesAtom>
 
 interface PlaceOptions {
   readonly place: ThreadPlace
-  readonly describe: (repository: ThreadRepository | undefined) => string
-  readonly starting: (startsIn: ThreadStart) => string
+  readonly describe: (repository: ThreadRepository | null | undefined) => string
+  readonly starting: (startsIn: ThreadStart | null) => string
   readonly choosesFolder: boolean
   readonly harnesses: readonly [AgentHarness, ...Array<AgentHarness>]
 }
 
 export interface Setup {
   readonly where: PlaceOptions
-  readonly repository: ThreadRepository | undefined
-  readonly startsIn: ThreadStart | null
+  readonly repository: ThreadRepository | null | undefined
+  readonly startsIn: ThreadStart | null | undefined
   readonly harness: AgentHarness
   readonly localSkills: boolean
   readonly problem: Problem | null
@@ -89,16 +89,19 @@ export interface Setup {
 const localOptions: PlaceOptions = {
   place: localPlace,
   describe: (repository) => {
-    if (repository === undefined) return "Choose a folder to work in."
+    if (!repository) return "The agent works in an empty folder of its own, with no repository."
 
     return isLocalFolder(repository)
       ? "The agent works directly in this folder. It isn't a git repository, so Glass can't show or undo changes."
       : "The agent works on a branch of its own."
   },
-  starting: (startsIn) =>
-    isLocalFolder(startsIn)
+  starting: (startsIn) => {
+    if (startsIn === null) return "Starting the Thread in a folder of its own…"
+
+    return isLocalFolder(startsIn)
       ? `Starting the Thread in ${folderName(startsIn)}…`
-      : `Making the Thread's copy of ${repositoryName(startsIn.repository)} from ${startsIn.baseBranch}…`,
+      : `Making the Thread's copy of ${repositoryName(startsIn.repository)} from ${startsIn.baseBranch}…`
+  },
   choosesFolder: true,
   harnesses: AgentHarness.literals,
 }
@@ -106,7 +109,7 @@ const localOptions: PlaceOptions = {
 const inSandboxOf = ({ id, name, harnesses }: SandboxProviderInfo): PlaceOptions => ({
   place: SandboxPlace.make({ providerId: id }),
   describe: (repository) =>
-    repository === undefined
+    !repository
       ? "Follow a repository in Settings to get started."
       : "The agent works on a branch of its own.",
   starting: () => `Starting the Thread in a Sandbox from ${name}…`,
@@ -145,7 +148,7 @@ const unlistedBranches: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<string>,
 interface SetupProps {
   readonly repository: string | undefined
   readonly onRepositoryChange: (key: string) => void
-  readonly repositoryOptional?: boolean | undefined
+  readonly startsWithoutRepository?: boolean | undefined
   readonly children: (setup: Setup) => ReactNode
 }
 
@@ -252,7 +255,7 @@ function ChoosePlace(
 
   const place =
     chosenPlace ??
-    (props.repositoryOptional
+    (props.startsWithoutRepository
       ? localPlace
       : defaultPlace(newest, providers, props.checkouts.length > 0))
 
@@ -336,7 +339,7 @@ function ChoosePlace(
         key={props.resetKey}
         repository={props.repository}
         onRepositoryChange={props.onRepositoryChange}
-        repositoryOptional={props.repositoryOptional}
+        startsWithoutRepository={props.startsWithoutRepository}
         {...choices}
         repositories={repositories}
       >
@@ -355,22 +358,22 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
     props.repositories.find(({ repository }) => repositoryKey(repository) === key)
 
   const sandbox = Predicate.isTagged(where.place, "sandbox")
-  const optional = props.repositoryOptional === true && !sandbox
+
+  const choseNone =
+    !sandbox && (props.repository === NO_REPOSITORY || props.startsWithoutRepository === true)
 
   const usual = newest && workplaceOf(newest)
 
   const selected =
     find(props.repository) ??
-    (optional
+    (choseNone
       ? undefined
       : (find(usual ? repositoryKey(usual) : undefined) ?? props.repositories[0]))
 
-  const repository = selected?.repository
+  const repository = selected?.repository ?? (sandbox ? undefined : null)
   const branching = repository && !isLocalFolder(repository) ? repository : undefined
 
-  const withoutRepository = optional && repository === undefined
-
-  const key = repository === undefined ? undefined : repositoryKey(repository)
+  const key = repository ? repositoryKey(repository) : undefined
   const branchContext = JSON.stringify([placeKey(where.place), key])
   const [browsed, setBrowsed] = useState<string | null>(null)
 
@@ -441,8 +444,7 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
 
   const startsIn = startIn(repository, baseBranch)
 
-  const blocked =
-    props.noHarness !== null || awaitingModels || (startsIn === null && !withoutRepository)
+  const blocked = props.noHarness !== null || awaitingModels || startsIn === undefined
 
   return props.children({
     where,
@@ -497,9 +499,9 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
         <ChipSelect
           label="Repository"
           icon={<FolderGit2 aria-hidden />}
-          value={withoutRepository ? NO_REPOSITORY : (key ?? null)}
+          value={repository === null ? NO_REPOSITORY : (key ?? null)}
           items={[
-            ...(optional ? [{ value: NO_REPOSITORY, label: repositoryName(null) }] : []),
+            ...(sandbox ? [] : [{ value: NO_REPOSITORY, label: repositoryName(null) }]),
             ...props.repositories.map((choosable) => ({
               value: repositoryKey(choosable.repository),
               label: repositoryName(choosable.repository),
@@ -556,14 +558,12 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
 }
 
 const startIn = (
-  repository: ThreadRepository | undefined,
+  repository: ThreadRepository | null | undefined,
   baseBranch: string | null,
-): ThreadStart | null => {
-  if (repository === undefined) return null
+): ThreadStart | null | undefined => {
+  if (!repository || isLocalFolder(repository)) return repository
 
-  if (isLocalFolder(repository)) return repository
-
-  return baseBranch === null ? null : { repository, baseBranch }
+  return baseBranch === null ? undefined : { repository, baseBranch }
 }
 
 const pickBase = (

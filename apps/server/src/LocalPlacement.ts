@@ -39,7 +39,7 @@ const worktreesOf = (repository: GitRepository) =>
     : ["_local", folderName(repository).replace(":", "")]
 
 const stored = storedOr(
-  () => new ThreadError({ message: "Couldn't make the Lead's folder. Try again." }),
+  () => new ThreadError({ message: "Couldn't make the Thread's folder. Try again." }),
 )
 
 export class LocalPlacement extends Context.Service<
@@ -81,9 +81,9 @@ export class LocalPlacement extends Context.Service<
       )
 
       const placeFolder = Effect.fnUntraced(function* (threadId: string) {
-        const folder = join(config.dataDirectory, "leads", threadId)
+        const folder = join(config.dataDirectory, "threads", threadId)
 
-        yield* fs.makeDirectory(folder, { recursive: true }).pipe(stored("make a Lead's folder"))
+        yield* fs.makeDirectory(folder, { recursive: true }).pipe(stored("make a Thread's folder"))
 
         return {
           folder,
@@ -164,9 +164,11 @@ export class LocalPlacement extends Context.Service<
       const remove = Effect.fn("LocalPlacement.remove")(function* (placed: PlacedThread) {
         yield* host.unhost(placed.thread.id)
 
-        if (placed.thread.usersFolder !== null || placed.thread.sideChat !== null) return
+        const { name, branch, checkout: worktreeOf, usersFolder, sideChat, lead } = placed.thread
+        const staysOnDisk = usersFolder !== null || (worktreeOf === null && lead === null)
 
-        const { name, branch, checkout: worktreeOf } = placed.thread
+        if (staysOnDisk || sideChat !== null) return
+
         const message = `Couldn't remove ${name}'s folder. Try again.`
 
         const checkout =
@@ -214,11 +216,12 @@ export class LocalPlacement extends Context.Service<
         harnesses: host.harnesses,
         refreshHarness: host.refreshHarness,
         commands: Effect.fnUntraced(function* (harness, repository, skills) {
-          const { path } = yield* checkouts.get(repository)
+          const folder =
+            repository === null ? config.dataDirectory : (yield* checkouts.get(repository)).path
 
           return yield* host.client.pipe(
             Effect.flatMap((client) =>
-              client.ListCommands({ harness, folder: path, skills, threadId: null }),
+              client.ListCommands({ harness, folder, skills, threadId: null }),
             ),
             Effect.mapError(asThreadError),
           )

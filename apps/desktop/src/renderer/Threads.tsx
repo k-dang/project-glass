@@ -9,6 +9,7 @@ import {
   type FailedRemoval,
   harnessDefinitions,
   type Thread,
+  type ThreadStart,
   isGone,
   isOutOfReach,
   type PlaceTag,
@@ -950,14 +951,22 @@ const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Th
   )
 })
 
-function Origin(props: { id?: string; baseBranch: string | null }) {
-  const Icon = props.baseBranch === null ? Folder : GitBranch
+const originOf = (from: ThreadStart | null) => {
+  if (from === null) return { Icon: Folder, text: "in a folder of its own" }
+
+  return isLocalFolder(from)
+    ? { Icon: Folder, text: "in your folder" }
+    : { Icon: GitBranch, text: `from ${from.baseBranch}` }
+}
+
+function Origin(props: { id?: string; from: ThreadStart | null }) {
+  const { Icon, text } = originOf(props.from)
 
   return (
     <>
       <Icon aria-hidden className="size-3.5 shrink-0" />
       <span id={props.id} className="min-w-0 flex-1 truncate">
-        {props.baseBranch === null ? "in your folder" : `from ${props.baseBranch}`}
+        {text}
       </span>
     </>
   )
@@ -965,6 +974,7 @@ function Origin(props: { id?: string; baseBranch: string | null }) {
 
 function StartingRow(props: { starting: StartingThread }) {
   const { startId, input } = props.starting
+  const from = input.checkout
   const arrival = useArrival<HTMLLIElement>(true)
 
   return (
@@ -977,9 +987,7 @@ function StartingRow(props: { starting: StartingThread }) {
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
         <span className="min-w-0 flex-1 truncate">
-          {repositoryName(
-            isLocalFolder(input.checkout) ? input.checkout : input.checkout.repository,
-          )}
+          {repositoryName(from && (isLocalFolder(from) ? from : from.repository))}
         </span>
         <span
           className={cn(
@@ -998,7 +1006,7 @@ function StartingRow(props: { starting: StartingThread }) {
         {readableText(input.message)}
       </span>
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <Origin baseBranch={isLocalFolder(input.checkout) ? null : input.checkout.baseBranch} />
+        <Origin from={from} />
         <AgentHarnessIcon harness={input.harness} className="size-3 shrink-0" />
         <span className="sr-only">{harnessDefinitions[input.harness].name}</span>
       </span>
@@ -1113,7 +1121,7 @@ const ThreadRow = memo(function ThreadRow(
         />
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {sandboxText === null ? (
-            <Origin id={originId} baseBranch={thread.checkout?.baseBranch ?? null} />
+            <Origin id={originId} from={thread.usersFolder ?? thread.checkout} />
           ) : (
             <span
               id={originId}
