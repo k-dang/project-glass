@@ -10,8 +10,6 @@ import {
   type LeadQuestion,
   type NewThread,
   MANDATE_NOTE,
-  ReportInput,
-  type ThreadReport,
   type RequestAnswer,
   type RequestPart,
   type Transcript,
@@ -445,16 +443,6 @@ export const questionWhen = (
     arrived(questionIn(threads)),
   ).pipe(Effect.map(questionIn))
 }
-
-const reportJson = Schema.encodeSync(Schema.toCodecJson(ReportInput))
-
-export const writingReport = (report: ReportInput) => glassCall("write_report", reportJson(report))
-
-export const reportWhen = (
-  f: Fixture,
-  threadId: string,
-  arrived: (report: ThreadReport | null) => boolean,
-) => until(f.client.WatchThreadReport({ threadId }), arrived)
 
 export const callsIn = (turns: ReadonlyArray<Turn>) =>
   turns.filter(({ message }) => message.startsWith("call:"))

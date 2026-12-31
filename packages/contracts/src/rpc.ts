@@ -97,7 +97,6 @@ import { ReviewDecision, SubmitReviewError } from "./review"
 import { Revision, RevisionSide, StaleRevision } from "./revision"
 import { ResumableDestination, SavedPlaceError } from "./savedPlace"
 import { InvalidWorktreesFolder, SettingsError } from "./settings"
-import { ThreadReport } from "./report"
 import { Highlights } from "./highlight"
 import { StorageError, StorageItem } from "./storage"
 import { ListedSchedule, Subscription } from "./subscription"
@@ -418,21 +417,11 @@ export class GlassRpcs extends RpcGroup.make(
     payload: { threadId: Schema.String },
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
-  Rpc.make("WatchThreadReport", {
-    payload: { threadId: Schema.String },
-    success: Schema.NullOr(ThreadReport),
-    stream: true,
-  }),
   Rpc.make("WatchHighlights", {
     payload: { threadId: Schema.String },
     success: Highlights,
     error: Schema.Union([ThreadNotFound, ThreadError]),
     stream: true,
-  }),
-  Rpc.make("ReadReportPicture", {
-    payload: { id: Schema.String },
-    success: Image,
-    error: ThreadError,
   }),
   Rpc.make("SettleThread", {
     payload: { threadId: Schema.String },

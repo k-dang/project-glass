@@ -151,14 +151,14 @@ describe("Glass tools over MCP", () => {
           "glass-agent-host",
         )
 
-        const result = yield* posing.call("write_report", {
-          changed: "The greeting names the user.",
-          checked: [],
-          unchecked: [],
+        const result = yield* posing.call("pin_highlight", {
+          title: "Greeting",
+          note: "The page it shows on",
+          target: "https://example.com/",
         })
 
         assert.isTrue(result.isError)
-        assert.include(toolText(result), "Only a Thread's agent writes a Report.")
+        assert.include(toolText(result), "Only a Thread's agent pins Highlights.")
       }),
   )
 

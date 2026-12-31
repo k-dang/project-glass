@@ -22,7 +22,6 @@ import { LeadThreadToolHandlers, LeadThreadTools } from "./leadThreadTools"
 import { NoteToolHandlers, NoteTools } from "./noteTools"
 import { QuestionToolHandlers, QuestionTools } from "./questionTools"
 import { HighlightToolHandlers, HighlightTools } from "./highlightTools"
-import { ReportToolHandlers, ReportTools } from "./reportTools"
 import { SettingsToolHandlers, SettingsTools } from "./settingsTools"
 import { SubscriptionToolHandlers, SubscriptionTools } from "./subscriptionTools"
 import { VisualizationToolHandlers, VisualizationTools } from "./visualizationTools"
@@ -150,7 +149,6 @@ export const McpRoutes = Layer.merge(
 )
 
 export const GlassToolkit = Toolkit.merge(
-  ReportTools,
   HighlightTools,
   QuestionTools,
   LeadThreadTools,
@@ -169,7 +167,6 @@ export const GlassToolkit = Toolkit.merge(
 export const GlassMcpTools = registerGlassTools(GlassToolkit).pipe(
   Layer.provide(
     Layer.mergeAll(
-      ReportToolHandlers,
       HighlightToolHandlers,
       QuestionToolHandlers,
       LeadThreadToolHandlers,

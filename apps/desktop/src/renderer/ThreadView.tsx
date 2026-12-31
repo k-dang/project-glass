@@ -27,7 +27,6 @@ import { ChangesPane, ThreadLineCounts } from "./ThreadChanges"
 import { ChatBesideDetails, ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
 import { useOpenTarget } from "./HighlightCards"
 import { highlightCount, HighlightsPane, useHighlights } from "./HighlightsPane"
-import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
 import { LeadPane } from "./LeadPane"
 import { isLead, LeadTitle, StartedByLink } from "./Leads"
@@ -499,7 +498,6 @@ const OpenThread = memo(function OpenThread(props: {
               </>
             )
           }
-          report={<ThreadReportChip threadId={thread.id} />}
           sidePanel={{
             open: panel.open,
             onToggle: toggleSidePanel,

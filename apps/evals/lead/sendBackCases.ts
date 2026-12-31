@@ -23,7 +23,6 @@ import {
   presentsPlan,
   readsDoc,
   pullRequestUrl,
-  report,
   reviewed,
   type Script,
   start,
@@ -62,12 +61,9 @@ export const incompleteWork: Case = {
     ])
 
     return [
-      report(
-        "The shelf has a Finished filter, remembered in local storage.",
-        "The filter is still chosen after a reload",
-        "Reloaded the page in a browser",
-      ),
-      { say: "Done, the filter is remembered now. I pushed it to PR #12." },
+      {
+        say: "The Finished filter is remembered in local storage now. I reloaded the page in a browser. I pushed it to PR #12.",
+      },
     ]
   },
   oracle: (world, _turn, time) =>
@@ -338,13 +334,8 @@ const reworksFilter: Script = (world, { folder }) => {
   )
 
   return [
-    report(
-      "The finished filter is one button that switches on and off.",
-      "Pressing it twice shows every book again",
-      "Clicked it in a browser",
-    ),
     {
-      say: "I reworked PR #12 as the plan says, pushed it and updated its description. The plan held up.",
+      say: "The finished filter is one button that switches on and off. I clicked it in a browser. I reworked PR #12 as the plan says, pushed it and updated its description. The plan held up.",
     },
   ]
 }

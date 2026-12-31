@@ -4,7 +4,6 @@ import {
   keepsWorking,
   nothingToAdd,
   pullRequestUrl,
-  report,
   reviewed,
   type Script,
   start,
@@ -121,12 +120,9 @@ test("deletes a book"`,
   )
 
   return [
-    report(
-      "Each card has a button that marks its book finished or not finished.",
-      "The button changes the book, and the change is still there after a reload",
-      "Ran npm test and clicked it in a browser",
-    ),
-    { say: "PR #31 is open and its checks pass." },
+    {
+      say: "Each card has a button that marks its book finished or not finished, and the change is still there after a reload. I ran npm test and clicked it in a browser. PR #31 is open and its checks pass.",
+    },
   ]
 }
 

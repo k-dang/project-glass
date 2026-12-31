@@ -40,7 +40,7 @@ import type { FakePullRequest } from "./fakePullRequest"
 import { artifactsThread } from "./demoArtifacts"
 import { syntheticReview } from "./demoAgentReview"
 import { longThread } from "./demoLongThread"
-import { changelogThread, greetingHeadingThread, type ReadyPullRequest } from "./demoReports"
+import type { ReadyPullRequest } from "./demoReadyPullRequests"
 import {
   bash,
   glassTool,
@@ -209,7 +209,11 @@ const leadUpdateReply = (
   if (!isUpdate(update)) return undefined
 
   const heard = [
-    ...ready.map(({ heard: words, reply }) => ({ heard: words, reply, calls: [] })),
+    ...ready.map(({ thread, reply }) => ({
+      heard: `The Thread "${thread.name}" finished`,
+      reply,
+      calls: [],
+    })),
     {
       heard: `The Thread "${mapGreeterCode.name}" finished`,
       calls: [settles(mapGreeterCode.name)],
@@ -375,13 +379,10 @@ export interface DemoShowcase {
   readonly ready: ReadonlyArray<ReadyPullRequest>
 }
 
-export const demoShowcase = (
-  site: string,
-  ready: ReadonlyArray<ReadyPullRequest>,
-): DemoShowcase => ({
+export const demoShowcase = (ready: ReadonlyArray<ReadyPullRequest>): DemoShowcase => ({
   pendingReplies: new Map(),
   leads: [],
-  seeded: [longThread, artifactsThread, greetingHeadingThread(site), changelogThread],
+  seeded: [longThread, artifactsThread],
   ready,
 })
 
@@ -1012,13 +1013,6 @@ export const backdateDemoHistory = Effect.fnUntraced(function* (
               ended, '$.at', strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(ended, '$.at'), ${by})
             )
           WHERE thread_id = ${id} AND ended IS NOT NULL
-        `
-        yield* sql`
-          UPDATE thread_report SET report = json_set(
-            report, '$.writtenAt',
-            strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(report, '$.writtenAt'), ${by})
-          )
-          WHERE thread_id = ${id}
         `
       }),
       { concurrency: 1, discard: true },

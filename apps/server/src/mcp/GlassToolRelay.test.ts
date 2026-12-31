@@ -5,11 +5,10 @@ import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai"
 import { SqlClient } from "effect/sql"
 import { initialize, toolText } from "../../test/mcpClient"
 import { migrationLoader } from "../Migrations"
-import { Reports } from "../Reports"
 import type { RelayedToolCall } from "../agentHost/protocol"
 import { GlassToolRelay, refused, registerGlassTools, ToolCallOrigin } from "./GlassToolRelay"
 import { McpCaller } from "./McpCredentials"
-import { ReportToolHandlers, ReportTools } from "./reportTools"
+import { forThreads } from "./toolAudience"
 import { wideEvents } from "../wideEvents"
 
 const localId = "381aef83-f162-4a11-b882-7fe2b607fc57"
@@ -182,7 +181,10 @@ it.effect(
   "offers a Thread's host the tools for Threads, and neither offers nor runs a tool that isn't for Threads",
   () =>
     Effect.gen(function* () {
-      const hidden = Toolkit.make(
+      const offered = Tool.make("for_threads", { success: Schema.String }).annotateMerge(forThreads)
+
+      const tools = Toolkit.make(
+        offered,
         Tool.make("for_another_client", { success: Schema.String }).annotate(
           McpSchema.EnabledWhen,
           ({ clientInfo }) => clientInfo?.name === "another-client",
@@ -190,11 +192,14 @@ it.effect(
       )
 
       const context = yield* Layer.build(
-        registerGlassTools(Toolkit.merge(ReportTools, hidden)).pipe(
-          Layer.provide(hidden.toLayer({ for_another_client: () => Effect.succeed("ran") })),
+        registerGlassTools(tools).pipe(
+          Layer.provide(
+            tools.toLayer({
+              for_threads: () => Effect.succeed("ran"),
+              for_another_client: () => Effect.succeed("ran"),
+            }),
+          ),
           Layer.provideMerge(GlassToolRelay.layer),
-          Layer.provide(ReportToolHandlers),
-          Layer.provide(Layer.mock(Reports)({})),
           Layer.provideMerge(McpServer.McpServer.layer),
           Layer.provideMerge(
             SqliteMigrator.layer({ loader: migrationLoader }).pipe(
@@ -220,7 +225,7 @@ it.effect(
 
       assert.deepStrictEqual(
         (yield* glassToolRelay.tools).map(({ name }) => name),
-        ["write_report"],
+        ["for_threads"],
       )
 
       for (const name of ["for_another_client", "session_only"]) {

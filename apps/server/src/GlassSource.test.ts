@@ -27,13 +27,11 @@ import {
   startedWorkTold,
   threadEventsTold,
   settled,
-  writingReport,
 } from "../test/threadsFixture"
 import { eventually } from "../test/eventually"
 import { settledWhen } from "../test/standings"
 import { eventsTool, fail, failed, subscribe } from "../test/pullRequestUpdates"
 import type { FakePullRequest } from "../test/fakePullRequest"
-import { commitIn } from "../test/syntheticCheckout"
 import {
   greeterPullRequest,
   leadPullRequestFor,
@@ -226,145 +224,27 @@ const anotherFinishes = Effect.fnUntraced(function* (
   return endedAt(yield* f.transcript(other.id, settled(1)), [0])
 })
 
-it.live(
-  "passes over a started Thread's finish that only an Update woke and that left its report as it was",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* startedThreadWithPullRequest()
-      const { finishes, recorded } = yield* recordedFinishes(f)
-
-      yield* recorded(1)
-      yield* f.send(f.thread.id, subscribe("Keep it green", f.pullRequest, ["ChecksFailed"]))
-      yield* f.transcript(f.thread.id, settled(2))
-      yield* recorded(2)
-
-      fail(f.pullRequest, failed("lint"))
-      yield* f.client.ListPullRequests()
-      const woken = yield* f.transcript(f.thread.id, settled(3))
-      assert.strictEqual(woken[2]?.context?._tag, "Update")
-
-      yield* f.send(f.thread.id, "After")
-      const turns = yield* f.transcript(f.thread.id, settled(4))
-      yield* recorded(3)
-
-      assert.sameMembers(yield* finishes, endedAt(turns, [0, 1, 3]))
-    }),
-)
-
-it.live(
-  "tells a started Thread's finish that only an Update woke once its branch moved past its report",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* startedThreadWithPullRequest()
-      const { finished, finishes, recorded } = yield* recordedFinishes(f)
-
-      yield* recorded(1)
-      yield* callsFrom(
-        f,
-        f.thread.id,
-      )(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
-      yield* recorded(2)
-      yield* f.send(f.thread.id, subscribe("Keep it green", f.pullRequest, ["ChecksFailed"]))
-      yield* f.transcript(f.thread.id, settled(3))
-      yield* recorded(3)
-
-      commitIn(f.worktree(f.thread.id))
-      fail(f.pullRequest, failed("lint"))
-      yield* f.client.ListPullRequests()
-      const turns = yield* f.transcript(f.thread.id, settled(4))
-      assert.strictEqual(turns[3]?.context?._tag, "Update")
-      yield* recorded(4)
-
-      assert.sameMembers(yield* finishes, endedAt(turns, [0, 1, 2, 3]))
-
-      const [moved] = yield* finished
-      assert.isTrue(moved?.report?.outdated)
-      assert.match(moved?.lastMessage ?? "", /^Reply to: /)
-    }),
-)
-
-const reportIn = ({ report }: typeof ThreadFinishedEvent.Type) => report?.report.changed
-
-it.live("tells a started Thread's Report once, however many messages it answers after it", () =>
+it.live("passes over a started Thread's finish that only an Update woke", () =>
   Effect.gen(function* () {
     const f = yield* startedThreadWithPullRequest()
-    const { finished, recorded } = yield* recordedFinishes(f)
-    const call = callsFrom(f, f.thread.id)
+    const { finishes, recorded } = yield* recordedFinishes(f)
 
     yield* recorded(1)
-    yield* call(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
+    yield* f.send(f.thread.id, subscribe("Keep it green", f.pullRequest, ["ChecksFailed"]))
+    yield* f.transcript(f.thread.id, settled(2))
     yield* recorded(2)
-    yield* f.send(f.thread.id, "Why did you settle?")
+
+    fail(f.pullRequest, failed("lint"))
+    yield* f.client.ListPullRequests()
+    const woken = yield* f.transcript(f.thread.id, settled(3))
+    assert.strictEqual(woken[2]?.context?._tag, "Update")
+
+    yield* f.send(f.thread.id, "After")
+    const turns = yield* f.transcript(f.thread.id, settled(4))
     yield* recorded(3)
-    yield* f.send(f.thread.id, "Will it happen again?")
-    yield* recorded(4)
-    yield* call(writingReport({ changed: "Kept it open.", checked: [], unchecked: [] }))
-    yield* recorded(5)
 
-    const told = (yield* finished).map((event) => reportIn(event) ?? event.lastMessage)
-
-    assert.deepStrictEqual(told.slice(0, 4), [
-      "Kept it open.",
-      "Reply to: Will it happen again?",
-      "Reply to: Why did you settle?",
-      "Opened the PR.",
-    ])
+    assert.sameMembers(yield* finishes, endedAt(turns, [0, 1, 3]))
   }),
-)
-
-it.live("tells a Report again once another Thread follows the Thread that wrote it", () =>
-  Effect.gen(function* () {
-    const f = yield* startedThreadWithPullRequest()
-    const { recorded } = yield* recordedFinishes(f)
-
-    yield* recorded(1)
-    yield* callsFrom(
-      f,
-      f.thread.id,
-    )(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
-    yield* recorded(2)
-
-    const follower = yield* f.start("Say hello")
-    yield* f.transcript(follower.id, settled(1))
-    yield* f.send(
-      follower.id,
-      glassCall("send_thread_message", { threadId: f.thread.id, message: "Go on" }),
-    )
-
-    const turns = yield* f.transcript(follower.id, (all) => startedWorkTold(all).length > 0)
-
-    assert.deepStrictEqual(
-      startedWorkTold(turns).flatMap(({ event }) =>
-        Predicate.isTagged(event, "ThreadFinished") ? [reportIn(event)] : [],
-      ),
-      ["Opened the PR."],
-    )
-  }),
-)
-
-it.live(
-  "passes over a started Thread's finish while its background work runs, until it writes a new report",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* startedThreadWithPullRequest()
-      const { finishes, recorded } = yield* recordedFinishes(f)
-
-      yield* recorded(1)
-      yield* f.send(f.thread.id, "start a background task")
-      yield* f.transcript(f.thread.id, settled(2))
-
-      const otherFinish = yield* anotherFinishes(f)
-      yield* recorded(2)
-
-      yield* callsFrom(
-        f,
-        f.thread.id,
-      )(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
-      const turns = yield* f.transcript(f.thread.id, settled(3))
-      yield* recorded(3)
-
-      assert.sameMembers(yield* finishes, [...endedAt(turns, [0, 2]), ...otherFinish])
-    }),
 )
 
 it.live("tells a started Thread's finish once the background work it waited on is stopped", () =>

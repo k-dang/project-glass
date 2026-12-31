@@ -156,14 +156,6 @@ const visitedBranches = (reflog: string) =>
     .filter((name) => !DETACHED.test(name))
     .toSorted()
 
-const HEADS = "refs/heads/"
-
-const branchOf = (resolved: string): Omit<ThreadBranch, "visited"> => {
-  const [commit = "", ref = ""] = resolved.split("\n")
-
-  return { branch: ref.startsWith(HEADS) ? ref.slice(HEADS.length) : null, commit }
-}
-
 export class Changes extends Context.Service<
   Changes,
   {
@@ -303,21 +295,14 @@ export class Changes extends Context.Service<
         branch: currentBranch,
         readBranch: (folder) =>
           Effect.all(
-            [
-              git.run(folder, ["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"]),
-              git
+            {
+              branch: currentBranch(folder),
+              visited: git
                 .run(folder, ["log", "--walk-reflogs", "--format=%gs", "HEAD", "--"])
-                .pipe(Effect.map(visitedBranches)),
-            ],
+                .pipe(Effect.map(visitedBranches), failed),
+            },
             { concurrency: "unbounded" },
-          ).pipe(
-            Effect.map(([resolved, visited]) => ({
-              ...branchOf(resolved),
-              visited,
-            })),
-            failed,
-            Effect.uninterruptible,
-          ),
+          ).pipe(Effect.uninterruptible),
         useBranch: (folder, from, branch) =>
           currentBranch(folder).pipe(
             Effect.flatMap((current) =>

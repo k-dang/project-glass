@@ -34,7 +34,6 @@ import { GitHubAuth } from "./github/GitHubAuth"
 import { ClockSource } from "./ClockSource"
 import { GitHubSource } from "./GitHubSource"
 import { GlassSource } from "./GlassSource"
-import { Reports } from "./Reports"
 import { HarnessUpgrades } from "./HarnessUpgrades"
 import { Highlights } from "./Highlights"
 import { GitHubClient } from "./github/GitHubClient"
@@ -186,7 +185,7 @@ const services = (
         Layer.merge(Inbox.layer, NeedsYou.layer).pipe(Layer.provideMerge(GitHubSource.layer)),
       ),
       Layer.provide(
-        Layer.mergeAll(Reports.layer, Highlights.layer, StartedWork.layer).pipe(
+        Layer.mergeAll(Highlights.layer, StartedWork.layer).pipe(
           Layer.provideMerge(ThreadStandings.layer),
           Layer.provideMerge(ThreadPullRequests.layer),
         ),

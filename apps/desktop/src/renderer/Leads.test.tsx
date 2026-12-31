@@ -11,7 +11,6 @@ import {
   PullRequestMerged,
   PullRequestRef,
   QuestionPart,
-  Report,
   type RequestAnswer,
   TextPart,
   ToolCallPart,
@@ -30,7 +29,6 @@ import {
   TurnDone,
   type TurnPart,
   TurnFailed,
-  ThreadReport,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
@@ -610,19 +608,11 @@ it.each([
     finishes: 3,
   },
 ])("$does", async ({ reply, finishes }) => {
-  const report = new Report({
-    changed: "Kept the next run on Monday.",
-    checked: [],
-    unchecked: [{ claim: "Daylight saving time", why: "The fixture uses UTC." }],
-    commit: "abc1234",
-    writtenAt: since,
-  })
-
   const event = ThreadFinishedEvent.make({
     threadId: working.id,
     name: "agent/temporary",
     endedAt: since,
-    report: ThreadReport.make({ report, outdated: true }),
+    lastMessage: "Kept the next run on Monday.\n\nThe fixture uses UTC.",
   })
 
   const { user } = mount(
@@ -698,20 +688,12 @@ it.each([
   expect(await update.findByText("The login expired.", { selector: "p" })).toBeTruthy()
 })
 
-it("folds a finish the Lead had nothing to say about, with its Report under the renamed Thread", async () => {
-  const report = new Report({
-    changed: "Kept the next run on Monday.",
-    checked: [],
-    unchecked: [{ claim: "Daylight saving time", why: "The fixture uses UTC." }],
-    commit: "abc1234",
-    writtenAt: since,
-  })
-
+it("folds a finish the Lead had nothing to say about over its agent's last message, under the renamed Thread", async () => {
   const event = ThreadFinishedEvent.make({
     threadId: working.id,
     name: "agent/temporary",
     endedAt: since,
-    report: ThreadReport.make({ report, outdated: true }),
+    lastMessage: "Kept the next run on Monday.\n\nThe fixture uses UTC.",
   })
 
   const { user } = mount(
@@ -728,7 +710,6 @@ it("folds a finish the Lead had nothing to say about, with its Report under the 
 
   await user.click(update.getByRole("button", { name: "finished · Kept the next run on Monday." }))
   expect(await update.findByText("The fixture uses UTC.")).toBeTruthy()
-  expect(update.getByText(/^Outdated/)).toBeTruthy()
 })
 
 it("shows a Lead's last Update about a PR even when it holds only routine news", async () => {
@@ -855,31 +836,6 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
 
   await user.click(first)
   expect(await screen.findByText(/glass-demo\/greeter#512 merged/)).toBeTruthy()
-})
-
-const finishedWithoutReport = ThreadFinishedEvent.make({
-  threadId: working.id,
-  name: working.name,
-  endedAt: since,
-  lastMessage: "No, they share the idea.",
-})
-
-it("folds a finish without a Report over its agent's last message", async () => {
-  const { user } = mount(
-    {
-      seed: Effect.andThen(
-        itsThreads,
-        seedTranscript(lead.id, toldTurn("asked", finishedWithoutReport)),
-      ),
-    },
-    `/threads/${lead.id}`,
-  )
-
-  const fold = await screen.findByRole("button", { name: "1 background update" })
-  expect(screen.queryByText(/No, they share the idea/)).toBeNull()
-
-  await user.click(fold)
-  expect(await screen.findByText(/No, they share the idea/)).toBeTruthy()
 })
 
 it("keeps every saved Turn visible when its Update holds no Events", async () => {

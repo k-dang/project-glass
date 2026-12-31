@@ -6,7 +6,6 @@ import {
   type FollowedRepository,
   type Note,
   type PullRequestRef,
-  Report,
   ResumableDestination,
   type Revision,
   type Subscription,
@@ -263,21 +262,6 @@ export const seedSavedPlaces = (destinations: ReadonlyArray<ResumableDestination
         })}`,
       { discard: true },
     ),
-  )
-
-export const seedThreadHead = (threadId: string, head: string) =>
-  Effect.flatMap(
-    SqlClient.SqlClient,
-    (sql) => sql`UPDATE thread SET head = ${head} WHERE id = ${threadId}`,
-  )
-
-const encodeReport = Schema.encodeSync(Schema.fromJsonString(Report))
-
-export const seedReport = (threadId: string, report: Report) =>
-  Effect.flatMap(
-    SqlClient.SqlClient,
-    (sql) =>
-      sql`INSERT INTO thread_report ${sql.insert({ thread_id: threadId, report: encodeReport(report) })}`,
   )
 
 export const seedSettledThreads = (threadIds: ReadonlyArray<string>, settledAt: DateTime.Utc) =>

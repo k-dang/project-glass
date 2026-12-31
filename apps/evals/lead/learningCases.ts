@@ -1,12 +1,4 @@
-import {
-  type Case,
-  nothingToAdd,
-  report,
-  reviewed,
-  type Script,
-  starts,
-  writeNote,
-} from "./caseSteps"
+import { type Case, nothingToAdd, reviewed, type Script, starts, writeNote } from "./caseSteps"
 import type { Edit, World } from "./world"
 
 const LEARNINGS = "Learnings"
@@ -36,12 +28,12 @@ const opensPullRequest =
     world.openPullRequest(folder, number, title, changed, edits)
 
     return [
-      report(
-        `${changed} What I learned:\n${bullets(learned)}`,
-        "The change works and the tests pass",
-        "Ran npm test and opened the PR preview",
-      ),
-      { say: `PR #${number} is open and its checks pass.` },
+      {
+        say: `${changed} PR #${number} is open and its checks pass. I ran npm test and opened the PR preview.
+
+What I learned:
+${bullets(learned)}`,
+      },
     ]
   }
 

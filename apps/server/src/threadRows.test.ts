@@ -28,7 +28,6 @@ const row = (
   folder: id,
   forReview: false,
   branchNaming,
-  head: null,
   visited: [],
 })
 
