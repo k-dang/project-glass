@@ -279,6 +279,7 @@ const run = Effect.gen(function* () {
       id: started.id,
       name: started.name,
       repo: githubCheckoutOf(started)?.repository.repo ?? null,
+      branch: started.branch,
       settled: threadStandings.get(started.id) === "Settled",
       question: started.question?.decision ?? null,
     }))

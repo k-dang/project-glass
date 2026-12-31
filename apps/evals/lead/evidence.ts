@@ -21,6 +21,7 @@ interface StartedThread {
   readonly id: string
   readonly name: string
   readonly repo: string | null
+  readonly branch: string | null
   readonly settled: boolean
   readonly question: Decision | null
 }
