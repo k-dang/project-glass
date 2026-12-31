@@ -319,7 +319,7 @@ export function ThreadChat(props: {
       <div
         ref={measureComposer}
         className={cn(
-          "clear-of-details absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-lg @max-md/chat:inset-x-4 *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0",
+          "clear-of-details absolute right-[calc(1.5rem+var(--details-room))] bottom-4 left-6 z-10 mx-auto max-h-[80%] max-w-3xl overflow-y-auto rounded-2xl @max-md/chat:inset-x-4 *:data-[slot=message-box]:px-0 *:data-[slot=message-box]:pb-0 *:data-[slot=message-box]:first:pt-0",
           docked ? "clear-beside-dock" : "bg-background/95 shadow-sm backdrop-blur-md",
         )}
       >
