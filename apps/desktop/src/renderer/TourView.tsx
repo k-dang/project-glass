@@ -531,7 +531,7 @@ function ChapterDiagram(props: { source: string; title: string }) {
               className="flex justify-center [&>svg]:max-h-[40cqh] [&>svg]:max-w-full"
             />
           </DialogTrigger>
-          <DialogContent className="inset-0 m-auto h-[90vh] w-[94vw] max-w-none translate-none sm:max-w-none flex flex-col">
+          <DialogContent className="h-[90vh] w-[94vw] max-w-none sm:max-w-none flex flex-col">
             <header className="flex items-center gap-3 pr-8">
               <DialogTitle className="min-w-0 flex-1 truncate text-base leading-none font-medium">
                 {props.title}
