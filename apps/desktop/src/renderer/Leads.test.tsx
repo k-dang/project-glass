@@ -140,7 +140,7 @@ const question = QuestionPart.make({
 const openPage = async (
   user: ReturnType<typeof mount>["user"],
   pane: HTMLElement,
-  name: "Pull requests" | "Threads" | "Notes",
+  name: "Threads" | "Notes",
 ) => {
   await user.click(await within(pane).findByRole("tab", { name: new RegExp(`^${name}`) }))
   await within(pane).findByRole("tabpanel", { name: new RegExp(`^${name}`) })
@@ -486,8 +486,6 @@ it("opens a Lead beside its pane, answering its Thread's Question above the comp
     `/threads/${lead.id}`,
   )
 
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-
   const needsYou = await screen.findByRole("region", { name: "Lead requests" })
   const card = within(needsYou).getByRole("region", { name: "The agent asks" })
   await user.click(within(card).getByRole("radio", { name: "Keep it" }))
@@ -505,19 +503,16 @@ it("opens a Lead beside its pane, answering its Thread's Question above the comp
   const openListing = async () =>
     user.click(
       await screen.findByRole("link", {
-        name: /^#512 List every Schedule in Settings, Thread still working$/,
+        name: "PR #512 Thread still working",
       }),
     )
 
-  await openPage(user, pane, "Pull requests")
   await openListing()
   const preview = await screen.findByRole("tabpanel", { name: "#512" })
   expect(await within(preview).findByText("List every Schedule in Settings")).toBeTruthy()
   expect(window.location.hash).toBe(`#/threads/${lead.id}`)
 
   await user.click(screen.getByRole("tab", { name: "Lead" }))
-  expect(await screen.findByRole("tab", { name: /^Pull requests/, selected: true })).toBeTruthy()
-
   await openListing()
   expect(await screen.findByRole("tab", { name: "#512", selected: true })).toBe(
     screen.getByRole("tab", { name: "#512" }),
@@ -525,7 +520,7 @@ it("opens a Lead beside its pane, answering its Thread's Question above the comp
 })
 
 it("names the repository of each PR of a Lead without one", async () => {
-  const { user } = mount(
+  mount(
     {
       seed: Effect.andThen(listingPullRequest, seedThreads([homeless, asking, working])),
       setup: (client) => client.FollowRepository({ input: "glass-demo/greeter" }),
@@ -535,12 +530,7 @@ it("names the repository of each PR of a Lead without one", async () => {
   )
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  const pullRequests = await openPage(user, pane, "Pull requests")
-  expect(
-    await within(pullRequests).findByRole("link", {
-      name: /^greeter#512 List every Schedule in Settings, /,
-    }),
-  ).toBeTruthy()
+  expect(await within(pane).findByRole("link", { name: /^PR greeter#512 / })).toBeTruthy()
   expect(
     screen.getByRole("link", { name: working.name, description: /PR greeter#512,/ }),
   ).toBeTruthy()
@@ -980,7 +970,7 @@ it("lands on the Lead's Threads, bringing up a request in the card above the com
     within(pane)
       .getAllByRole("tab")
       .map((tab) => tab.textContent.trim()),
-  ).toEqual(["Threads 2", "Pull requests", "Notes"])
+  ).toEqual(["Threads 2", "Notes"])
 
   const card = await screen.findByRole("region", { name: "Lead requests" })
   await user.click(within(card).getByRole("button", { name: /^Needs you/ }))
@@ -1004,7 +994,7 @@ const pullRequestOf = (
     state,
   })
 
-it("lists a Lead's PRs with what GitHub says of each, open ones first, and groups the Threads that have one, asking nothing of you", async () => {
+it("links each PR in a Thread's row with what GitHub says of it, open ones first, apart from the link to the Thread, asking nothing of you", async () => {
   const pullRequests = [
     pullRequestOf(asking.id, 510, "Drop the old list", PullRequestMerged.make({ mergedAt: since })),
     pullRequestOf(asking.id, 511, "Rename a Schedule", openWith("passing")),
@@ -1013,7 +1003,7 @@ it("lists a Lead's PRs with what GitHub says of each, open ones first, and group
     pullRequestOf(working.id, 512, "List every Schedule", openWith("passing")),
   ]
 
-  const { user } = mount(
+  mount(
     {
       seed: itsThreads,
       handlers: {
@@ -1032,10 +1022,18 @@ it("lists a Lead's PRs with what GitHub says of each, open ones first, and group
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   const open = within(await within(pane).findByRole("region", { name: "Open PRs" }))
-  await open.findByRole("link", {
-    name: /schedule-note.*#514 Open · #513 Checks running · #511 Checks passing · #510 Merged/,
-  })
-  expect(open.getByRole("link", { name: /schedule-list.*#512 Thread still working/ })).toBeTruthy()
+  await open.findByRole("link", { name: asking.name })
+  expect(
+    open.getAllByRole("link").map((link) => link.getAttribute("aria-label") ?? link.textContent),
+  ).toEqual([
+    asking.name,
+    "PR #514 Open",
+    "PR #513 Checks running",
+    "PR #511 Checks passing",
+    "PR #510 Merged",
+    working.name,
+    "PR #512 Thread still working",
+  ])
 
   expect(within(pane).queryByRole("region", { name: "Needs you" })).toBeNull()
   expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull()
@@ -1048,20 +1046,6 @@ it("lists a Lead's PRs with what GitHub says of each, open ones first, and group
       description: "1 working · 4 open PRs",
     }),
   ).toBeTruthy()
-
-  await openPage(user, pane, "Pull requests")
-  const page = await within(pane).findByRole("list", { name: "Pull requests" })
-  expect(
-    within(page)
-      .getAllByRole("link")
-      .map((link) => link.getAttribute("aria-label")),
-  ).toEqual([
-    "#514 Sort the list, Open",
-    "#513 Widen the list, Checks running",
-    "#512 List every Schedule, Thread still working",
-    "#511 Rename a Schedule, Checks passing",
-    "#510 Drop the old list, Merged",
-  ])
 })
 
 it("lists a Thread still running in the background as Working even when its last Turn failed", async () => {
@@ -1083,7 +1067,9 @@ it("lists a Thread still running in the background as Working even when its last
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   const group = await within(pane).findByRole("region", { name: "In progress" })
-  expect(within(group).getByRole("link", { name: /schedule-list.*Working/ })).toBeTruthy()
+  expect(
+    within(group).getByRole("link", { name: working.name, description: "Working" }),
+  ).toBeTruthy()
 })
 
 it("groups a Lead's Threads", async () => {
@@ -1104,11 +1090,11 @@ it("groups a Lead's Threads", async () => {
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
   const group = async (name: string) => within(await within(pane).findByRole("region", { name }))
 
-  const linksIn = async (name: string) =>
-    (await group(name)).getAllByRole("link").map((link) => link.textContent)
+  const rowsIn = async (name: string) =>
+    (await group(name)).getAllByRole("listitem").map((row) => row.textContent)
 
-  expect(await linksIn("In progress")).toEqual([expect.stringContaining(`${going.name}Finished`)])
-  expect(await linksIn("Settled")).toEqual([expect.stringContaining(`${putAway.name}Finished`)])
+  expect(await rowsIn("In progress")).toEqual([expect.stringContaining(`${going.name}Finished`)])
+  expect(await rowsIn("Settled")).toEqual([expect.stringContaining(`${putAway.name}Finished`)])
 })
 
 it("keeps focus on a tab pressed with the keyboard", async () => {
@@ -1119,7 +1105,7 @@ it("keeps focus on a tab pressed with the keyboard", async () => {
     .getByRole("tab", { name: /^Threads/, selected: true })
     .focus()
   await user.keyboard("{ArrowRight}{Enter}")
-  expect(within(pane).getByRole("tab", { name: /^Pull requests/, selected: true })).toBe(
+  expect(within(pane).getByRole("tab", { name: /^Notes/, selected: true })).toBe(
     document.activeElement,
   )
 })

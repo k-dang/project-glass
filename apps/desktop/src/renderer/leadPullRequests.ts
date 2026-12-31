@@ -6,7 +6,7 @@ import {
   type Thread,
   type ThreadPullRequestState,
 } from "@glass/contracts"
-import { Array as Arr, Match, Order } from "effect"
+import { Array as Arr, Match, Order, Predicate } from "effect"
 import { Atom } from "effect/reactivity"
 import { CircleDashed, GitPullRequestDraft } from "lucide-react"
 import { busyThreadsAtom, pullRequestOpenLook, workingLook } from "./standing"
@@ -50,10 +50,13 @@ export const openStatus = (
 
 export interface LeadPullRequest {
   readonly ref: PullRequestRef
-  readonly title: string
+  readonly url: string
   readonly state: ThreadPullRequestState
   readonly status: StatusLabel
 }
+
+export const needsAttention = ({ state }: LeadPullRequest) =>
+  Predicate.isTagged(state, "Open") && (state.mergeConflict === true || state.checks === "failing")
 
 export const inOrder: Order.Order<LeadPullRequest> = Order.combineAll([
   Order.mapInput(Order.Number, (pullRequest: LeadPullRequest) => (isOpen(pullRequest) ? 0 : 1)),
@@ -83,9 +86,9 @@ export const leadPullRequestsAtom = Atom.make((get) => {
     )
 
     return Arr.sort(
-      Array.from(unique.values(), ({ ref, title, state }) => ({
+      Array.from(unique.values(), ({ ref, url, state }) => ({
         ref,
-        title,
+        url,
         state,
         status: statusOf(ref, state),
       })),
@@ -94,10 +97,8 @@ export const leadPullRequestsAtom = Atom.make((get) => {
   }
 })
 
-export const pullRequestsOfLeadAtom = Atom.family((leadId: string) =>
-  Atom.make((get) => get(leadPullRequestsAtom)(get(threadsOfLeadAtom(leadId)))),
-)
-
 export const openPullRequestCountAtom = Atom.family((leadId: string) =>
-  Atom.map(pullRequestsOfLeadAtom(leadId), (pullRequests) => pullRequests.filter(isOpen).length),
+  Atom.make(
+    (get) => get(leadPullRequestsAtom)(get(threadsOfLeadAtom(leadId))).filter(isOpen).length,
+  ),
 )
