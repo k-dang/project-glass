@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { AgentMessage, LeadThreadClosed, SandboxPlace, type Turn } from "@glass/contracts"
+import { AgentMessage, SandboxPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -13,8 +13,8 @@ import {
   glassCall,
   holding,
   leadWithAThread,
-  sayingWhereThreadStands,
   settled,
+  settling,
   thisDevice,
 } from "../../test/threadsFixture"
 
@@ -29,6 +29,10 @@ const stopping = (threadId: string) => glassCall("stop_thread", { threadId })
 const done = (result: Schema.Json) => ({ status: "done" as const, text: JSON.stringify(result) })
 
 const refused = (text: string) => ({ status: "failed" as const, text })
+
+const cannotSettle = refused(
+  "You didn't start that Thread as a Lead, so you can't settle it. Only the user, or the Lead that started it, can.",
+)
 
 const hold = Effect.fnUntraced(function* (f: Fixture, threadId: string, gate: string) {
   yield* f.send(threadId, `hold:${gate}`)
@@ -83,7 +87,7 @@ describe("A Lead redirecting the Threads it started", () => {
     Effect.gen(function* () {
       const { fromLead, thread } = yield* leadWithAThread()
       const before = yield* fromLead(glassCall("list_started_work", {}))
-      yield* fromLead(sayingWhereThreadStands(thread.id, LeadThreadClosed.make({})))
+      yield* fromLead(settling(thread.id))
       const after = yield* fromLead(glassCall("list_started_work", {}))
 
       assert.include(before.text, '"settled":false')
@@ -140,15 +144,17 @@ describe("A Lead redirecting the Threads it started", () => {
       const notStarted = [
         yield* fromLead(steering(other.id, "Change course")),
         yield* fromLead(stopping(other.id)),
+        yield* fromLead(settling(other.id)),
       ]
 
       const ordinary = yield* f.start(steering(thread.id, "Change course"))
       const [steered] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
       const stopped = yield* f.pastTheHost(ordinary.id, "stop_thread", { threadId: thread.id })
+      const settledIt = yield* f.pastTheHost(ordinary.id, "settle_thread", { threadId: thread.id })
       const [untouched] = yield* f.transcript(other.id, holding)
 
       assert.deepStrictEqual(
-        [...notStarted, calledBy(steered), stopped],
+        [...notStarted, calledBy(steered), stopped, settledIt],
         [
           refused(
             "You didn't start that Thread, so you can't steer it. Send the message without steer, or ask the user to steer it.",
@@ -156,12 +162,14 @@ describe("A Lead redirecting the Threads it started", () => {
           refused(
             "You didn't start that Thread, so you can't stop it. Only the user, or the Lead that started it, can.",
           ),
+          cannotSettle,
           refused(
             "Only a Lead steers the Threads it started, and you aren't one. Send the message without steer.",
           ),
           refused(
             "Only a Lead stops the Threads it started, and you aren't one. Ask the user to stop it.",
           ),
+          cannotSettle,
         ],
       )
       assert.isNull(untouched?.ended)

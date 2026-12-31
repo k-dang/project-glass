@@ -156,7 +156,7 @@ const open = (
             const result = yield* mcp.call(step.call, args)
             const output = toolText(result)
 
-            if (!result.isError && (step.call === "create_thread" || step.call === "save_thread")) {
+            if (!result.isError && step.call === "create_thread") {
               const { id } = decodeMade(output).thread
 
               if (!madeIds.includes(id)) madeIds.push(id)

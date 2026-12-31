@@ -1,6 +1,4 @@
 import {
-  isClosed,
-  type LeadThread,
   KeptThread,
   type Thread,
   type ThreadError,
@@ -22,7 +20,6 @@ import {
   Stream,
 } from "effect"
 import { activityWithSideChats } from "./threadStanding"
-import { LeadThreads } from "./LeadThreads"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { isSettledBy, standingOf, type StandingFacts } from "./threadStanding"
@@ -30,9 +27,6 @@ import { Transcripts } from "./Transcripts"
 import { warn } from "./diagnosticLog"
 
 const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
-
-const closedAt = (one: LeadThread | undefined) =>
-  one !== undefined && isClosed(one) ? one.changedAt : undefined
 
 const pullRequestsByThread = (listed: ReadonlyArray<ThreadPullRequest>) =>
   Arr.groupBy(listed, ({ threadId }) => threadId)
@@ -53,7 +47,6 @@ const sameFacts = (a: StandingFacts, b: StandingFacts) =>
   a.lastEnd === b.lastEnd &&
   a.lastEndUnseen === b.lastEndUnseen &&
   sameStates(a.pullRequests, b.pullRequests) &&
-  a.closedByLead === b.closedByLead &&
   a.keptGoing === b.keptGoing &&
   a.settledByHand === b.settledByHand
 
@@ -76,12 +69,10 @@ export class ThreadStandings extends Context.Service<
       const pullRequests = yield* ThreadPullRequests
       const threads = yield* Threads
       const transcripts = yield* Transcripts
-      const leadThreads = yield* LeadThreads
 
       const standings = Stream.zipLatestAll(
         threads.watch().pipe(Stream.orDie),
         pullRequests.watch().pipe(Stream.map(pullRequestsByThread)),
-        leadThreads.watch().pipe(Stream.map((all) => new Map(all.map((one) => [one.id, one])))),
         transcripts.running,
         transcripts.backgrounded,
         transcripts.waiting,
@@ -94,18 +85,7 @@ export class ThreadStandings extends Context.Service<
           () => new Map<string, StandingRow>(),
           (
             previous,
-            [
-              all,
-              states,
-              ofLead,
-              running,
-              backgrounded,
-              waiting,
-              unseen,
-              ended,
-              keptGoing,
-              settledByHand,
-            ],
+            [all, states, running, backgrounded, waiting, unseen, ended, keptGoing, settledByHand],
           ) => {
             const next = new Map<string, StandingRow>()
             const settled: Thread[] = []
@@ -125,7 +105,6 @@ export class ThreadStandings extends Context.Service<
                 lastEnd: unseen.get(id) ?? ended.get(id),
                 lastEndUnseen: unseen.has(id),
                 pullRequests: (states[id] ?? []).map(({ state }) => state),
-                closedByLead: closedAt(ofLead.get(id)),
                 keptGoing: keptGoing.get(id),
                 settledByHand: settledByHand.get(id),
               }
@@ -175,7 +154,6 @@ export class ThreadStandings extends Context.Service<
           thread,
           ...activityWithSideChats(threadId, sideChats, { waiting, running, backgrounded }),
           pullRequests: opened.map(({ state }) => state),
-          closedByLead: closedAt(yield* leadThreads.lookup(threadId)),
           keptGoing,
           settledByHand,
         })

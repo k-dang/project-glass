@@ -3,7 +3,6 @@ import {
   listChanges,
   ListedStanding,
   ThreadPullRequest,
-  LeadThread,
   ToDo,
   threadChanges,
 } from "@glass/contracts"
@@ -18,7 +17,6 @@ import { Reports } from "./Reports"
 import { HarnessUpgrades } from "./HarnessUpgrades"
 import { Highlights } from "./Highlights"
 import { Threads } from "./Threads"
-import { LeadThreads } from "./LeadThreads"
 import { GitHubClient } from "./github/GitHubClient"
 import { mergePullRequest } from "./mergePullRequest"
 import { GlobalChat } from "./GlobalChat"
@@ -52,8 +50,6 @@ import { Tours } from "./Tours"
 import { tracingDetails } from "./wideEvents"
 
 const standingChanges = listChanges(ListedStanding, ({ threadId }) => threadId)
-
-const leadThreadChanges = listChanges(LeadThread, ({ id }) => id)
 
 const associationChanges = listChanges(ThreadPullRequest, threadPullRequestKey)
 
@@ -119,7 +115,6 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const savedPlaces = yield* SavedPlaces
     const threads = yield* Threads
     const harnessUpgrades = yield* HarnessUpgrades
-    const leadThreads = yield* LeadThreads
     const leadNotes = yield* LeadNotes
     const globalChat = yield* GlobalChat
     const sandboxes = yield* Sandboxes
@@ -278,7 +273,6 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       CreateLead: (input) => threads.createLead(input),
       OpenSideChat: ({ threadId }) => threads.openSideChat(threadId),
       CloseSideChat: ({ threadId }) => threads.closeSideChat(threadId),
-      WatchLeadThreads: tracingValues(() => leadThreads.watch().pipe(leadThreadChanges)),
       WatchThreadPullRequests: tracingValues(() =>
         threadPullRequests.watch().pipe(associationChanges),
       ),
@@ -320,7 +314,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       AnswerRequest: ({ threadId, requestId, answer }) =>
         threads.answer(threadId, requestId, answer),
       SendMessage: (input) => threads.reply(input),
-      AnswerLeadThread: (input) => threads.answerLeadThread(input),
+      AnswerLeadQuestion: (input) => threads.answerLeadQuestion(input),
       Steer: ({ threadId, message, images }) => threads.steer(threadId, { message, images }),
       CancelQueuedMessage: ({ threadId, queuedMessageId }) =>
         threads.cancelQueued(threadId, queuedMessageId),

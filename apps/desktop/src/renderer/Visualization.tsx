@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
 import { artifactViewAtom, TranscriptThread, VisualizationsAsLinks } from "./artifactView"
-import { useDecisionShowing } from "./leadThreadDecision"
+import { useDecisionShowing } from "./leadDecisions"
 import { useOpenPullRequest } from "./ThreadPullRequest"
 
 const MIN_HEIGHT = 80

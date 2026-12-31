@@ -1,61 +1,29 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
-import { decisionSummary, type LeadThreadNeedsYou, type NeedsYouLeadThread } from "@glass/contracts"
+import { decisionSummary, type NeedsYouLeadQuestion } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Predicate } from "effect"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
-import { Age } from "./age"
 import { AnswerDraftsContext } from "./answerDraft"
 import { Figure } from "./Decision"
 import { answerLabel } from "./decisionAnswer"
 import { DecisionQuestions } from "./DecisionQuestions"
-import { ThreadLink } from "./glassLinks"
-import { useOpenDecision } from "./leadThreadDecision"
-import { useDecisionAnswer, useLeadThreadReply } from "./leadThreadReply"
+import { useOpenDecision } from "./leadDecisions"
+import { useDecisionAnswer } from "./leadQuestionReply"
 import { dockedRequestsAtom, minimisedAtom, selectedRequestAtom } from "./leadRequests"
-import { needsYouDraftsAtom } from "./needsYou"
+import { isAboutNoThread, needsYouDraftsAtom } from "./needsYou"
 import { Problem } from "./Problem"
 import { RequestCard } from "./RequestCard"
-import { StandingIcon, stalledLook, waitingLook } from "./standing"
+import { StandingIcon, waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 
-function StalledAsk({ item }: { item: NeedsYouLeadThread }) {
-  const { sending, problem, reply } = useLeadThreadReply(item)
-
-  return (
-    <>
-      <p className="text-muted-foreground">
-        <StandingIcon look={stalledLook} className="mr-1.5 inline align-[-0.125em]" />
-        <span className={cn("font-medium", stalledLook.tone)}>{stalledLook.label}</span>
-        {" · "}
-        <Age at={item.since} className="tabular-nums" />
-        {item.started ? " · Nothing is working on it." : " · What it waited for is finished."}
-      </p>
-      <div className="mt-2 flex flex-col items-start gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={sending}
-          onClick={() =>
-            reply(`Nothing is working on "${item.name}". Please pick it up or say where it stands.`)
-          }
-        >
-          Ask again
-        </Button>
-        <Problem problem={problem} />
-      </div>
-    </>
-  )
-}
-
-function DecisionAsk({ item, asked }: { item: NeedsYouLeadThread; asked: LeadThreadNeedsYou }) {
+function DecisionAsk({ item }: { item: NeedsYouLeadQuestion }) {
   const open = useOpenDecision()(item)
-  const { answers, change, ready, sending, problem, send } = useDecisionAnswer(item, asked)
-  const { decision, planDoc } = asked
+  const { answers, change, ready, sending, problem, send } = useDecisionAnswer(item)
+  const { decision, planDoc } = item.question
 
   if (open !== null)
     return (
@@ -90,7 +58,7 @@ function DecisionAsk({ item, asked }: { item: NeedsYouLeadThread; asked: LeadThr
       />
       <ConfirmationActions>
         <ConfirmationAction type="submit" disabled={!ready}>
-          {answerLabel(asked)}
+          {answerLabel(item.question)}
         </ConfirmationAction>
       </ConfirmationActions>
       <Problem problem={problem} />
@@ -98,26 +66,28 @@ function DecisionAsk({ item, asked }: { item: NeedsYouLeadThread; asked: LeadThr
   )
 }
 
-function LeadThreadAsk({ item }: { item: NeedsYouLeadThread }) {
-  const { id, name, reason } = item
+function LeadQuestionAsk({ item }: { item: NeedsYouLeadQuestion }) {
+  const { id, name } = item
 
   return (
     <div className="text-sm">
-      <ThreadLink threadId={id} className="text-left font-medium break-words hover:underline">
-        {name}
-      </ThreadLink>
-      {Predicate.isTagged(reason, "NeedsYou") ? (
-        <DecisionAsk item={item} asked={reason} />
-      ) : (
-        <StalledAsk item={item} />
+      {!isAboutNoThread(item) && (
+        <Link
+          to="/threads/$threadId"
+          params={{ threadId: id }}
+          className="text-left font-medium break-words hover:underline"
+        >
+          {name}
+        </Link>
       )}
+      <DecisionAsk item={item} />
     </div>
   )
 }
 
 export function LeadDock({ leadId }: { leadId: string }) {
   const drafts = useAtomValue(needsYouDraftsAtom)
-  const { requests, asked, asks, waiting } = useAtomValue(dockedRequestsAtom(leadId))
+  const { requests, asked, asks } = useAtomValue(dockedRequestsAtom(leadId))
   const [minimised, setMinimised] = useAtom(minimisedAtom(leadId))
   const [selectedKey, select] = useAtom(selectedRequestAtom(leadId))
 
@@ -148,9 +118,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
         aria-label="Lead requests"
       >
         <div className="relative flex h-9 items-center gap-1 px-3 text-xs text-muted-foreground">
-          {minimised && (
-            <StandingIcon look={waiting === 0 ? stalledLook : waitingLook} className="mr-1" />
-          )}
+          {minimised && <StandingIcon look={waitingLook} className="mr-1" />}
           <span className="flex-1 font-medium">Needs you</span>
           {canStep && (
             <Button
@@ -208,7 +176,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
           ))}
           {asked.map(({ key, item }) => (
             <div key={key} hidden={key !== current.key} className="shrink-0">
-              <LeadThreadAsk item={item} />
+              <LeadQuestionAsk item={item} />
             </div>
           ))}
         </CollapsibleContent>

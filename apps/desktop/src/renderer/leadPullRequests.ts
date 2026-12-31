@@ -1,17 +1,15 @@
 import {
-  type LeadThread,
   type PullRequestOpen,
   type PullRequestRef,
   referenceKey,
   repositoryKey,
-  readyAt,
   type Thread,
   type ThreadPullRequestState,
 } from "@glass/contracts"
-import { Array as Arr, Match, Option, Order } from "effect"
-import { AsyncResult, Atom } from "effect/reactivity"
-import { CircleDashed, Eye, GitPullRequestDraft } from "lucide-react"
-import { busyThreadsAtom, workingLook } from "./standing"
+import { Array as Arr, Match, Order } from "effect"
+import { Atom } from "effect/reactivity"
+import { CircleDashed, GitPullRequestDraft } from "lucide-react"
+import { busyThreadsAtom, pullRequestOpenLook, workingLook } from "./standing"
 import {
   changesRequestedLabel,
   checksLabels,
@@ -21,19 +19,11 @@ import {
   type StatusLabel,
 } from "./status"
 import { isOpen } from "./ThreadPullRequest"
-import { threadsOfLeadAtom, pullRequestsOfThreadAtom, threadsAtom } from "./threadsArea"
-
-export const readyLook: StatusLabel = { ...checksLabels.passing, label: "Ready for you" }
-
-const uncheckedLook: StatusLabel = {
-  label: "Lead hasn't checked it",
-  icon: Eye,
-  tone: "text-muted-foreground",
-}
+import { threadsOfLeadAtom, pullRequestsOfThreadAtom } from "./threadsArea"
 
 export const openStatus = (
   { checks, isDraft, mergeConflict, changesRequested }: Omit<PullRequestOpen, "_tag" | "head">,
-  { threadIsWorking, leadChecked }: { threadIsWorking: boolean; leadChecked: boolean },
+  threadIsWorking: boolean,
 ): StatusLabel => {
   if (mergeConflict === true) return conflictsLabel
 
@@ -53,7 +43,9 @@ export const openStatus = (
   if (mergeConflict === null)
     return { label: "Conflicts unknown", icon: CircleDashed, tone: "text-muted-foreground" }
 
-  return leadChecked ? readyLook : uncheckedLook
+  return checks === "passing"
+    ? { ...checksLabels.passing, label: "Checks passing" }
+    : { ...pullRequestOpenLook, label: "Open" }
 }
 
 export interface LeadPullRequest {
@@ -63,23 +55,11 @@ export interface LeadPullRequest {
   readonly status: StatusLabel
 }
 
-const rank = (pullRequest: LeadPullRequest) => {
-  if (pullRequest.status === readyLook) return 0
-
-  return isOpen(pullRequest) ? 1 : 2
-}
-
 export const inOrder: Order.Order<LeadPullRequest> = Order.combineAll([
-  Order.mapInput(Order.Number, rank),
+  Order.mapInput(Order.Number, (pullRequest: LeadPullRequest) => (isOpen(pullRequest) ? 0 : 1)),
   Order.mapInput(Order.String, ({ ref }: LeadPullRequest) => repositoryKey(ref)),
   Order.mapInput(Order.flip(Order.Number), ({ ref }: LeadPullRequest) => ref.number),
 ])
-
-const checkedByLead = (
-  all: ReadonlyArray<LeadThread>,
-  ref: PullRequestRef,
-  { head }: PullRequestOpen,
-) => all.some(({ standing }) => readyAt(standing, ref, head) !== undefined)
 
 export const leadPullRequestsAtom = Atom.make((get) => {
   const pullRequestsOf = get(pullRequestsOfThreadAtom)
@@ -90,25 +70,14 @@ export const leadPullRequestsAtom = Atom.make((get) => {
       .map(({ ref }) => referenceKey(ref)),
   )
 
-  const statusOf = (
-    all: ReadonlyArray<LeadThread>,
-    ref: PullRequestRef,
-    state: ThreadPullRequestState,
-  ) =>
+  const statusOf = (ref: PullRequestRef, state: ThreadPullRequestState) =>
     Match.valueTags(state, {
-      Open: (open) =>
-        openStatus(open, {
-          threadIsWorking: workedOn.has(referenceKey(ref)),
-          leadChecked: checkedByLead(all, ref, open),
-        }),
+      Open: (open) => openStatus(open, workedOn.has(referenceKey(ref))),
       Merged: () => mergedLabel,
       Closed: () => closedLabel,
     })
 
-  return (
-    all: ReadonlyArray<LeadThread>,
-    threads: ReadonlyArray<Thread>,
-  ): ReadonlyArray<LeadPullRequest> => {
+  return (threads: ReadonlyArray<Thread>): ReadonlyArray<LeadPullRequest> => {
     const unique = new Map(
       threads.flatMap(({ id }) => pullRequestsOf(id)).map((one) => [referenceKey(one.ref), one]),
     )
@@ -118,7 +87,7 @@ export const leadPullRequestsAtom = Atom.make((get) => {
         ref,
         title,
         state,
-        status: statusOf(all, ref, state),
+        status: statusOf(ref, state),
       })),
       inOrder,
     )
@@ -126,17 +95,9 @@ export const leadPullRequestsAtom = Atom.make((get) => {
 })
 
 export const pullRequestsOfLeadAtom = Atom.family((leadId: string) =>
-  Atom.make((get) => {
-    const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => [])
-    const started = threads.filter(({ startedBy }) => startedBy === leadId)
-
-    return get(leadPullRequestsAtom)(get(threadsOfLeadAtom(leadId)), started)
-  }),
+  Atom.make((get) => get(leadPullRequestsAtom)(get(threadsOfLeadAtom(leadId)))),
 )
 
-export const readyPullRequestCountAtom = Atom.family((leadId: string) =>
-  Atom.map(
-    pullRequestsOfLeadAtom(leadId),
-    (pullRequests) => pullRequests.filter(({ status }) => status === readyLook).length,
-  ),
+export const openPullRequestCountAtom = Atom.family((leadId: string) =>
+  Atom.map(pullRequestsOfLeadAtom(leadId), (pullRequests) => pullRequests.filter(isOpen).length),
 )

@@ -5,12 +5,10 @@ import {
   AllowRequest,
   AnswerQuestion,
   isWaiting,
-  NeedsYouLeadThread,
+  NeedsYouLeadQuestion,
   type NeedsYouItems,
-  LeadThreadClosed,
-  LeadThreadOpen,
 } from "@glass/contracts"
-import { DateTime, Deferred, Effect, Predicate, Ref, Schema, Stream } from "effect"
+import { DateTime, Effect, Predicate, Schema } from "effect"
 import {
   callsFrom,
   callsIn,
@@ -20,10 +18,9 @@ import {
   glassCall,
   globalTurns,
   holding,
-  savedBy,
-  savingThread,
-  sayingWhereThreadStands,
+  askingUserAbout,
   settled,
+  settling,
   thisDevice,
   threadsFixture,
 } from "../test/threadsFixture"
@@ -141,23 +138,15 @@ it.live("lists the Global chat while its own Question waits, until the user answ
 const creating = (message: string, name?: string) =>
   glassCall("create_thread", { ...thisDevice(message), ...(name !== undefined && { name }) })
 
-const leadThreadsListed = (items: NeedsYouItems) =>
+const leadQuestionsListed = (items: NeedsYouItems) =>
   items
-    .flatMap((item) => (Predicate.isTagged(item, "LeadThread") ? [item] : []))
-    .map(({ lead, id, name, started, reason }) => ({
+    .flatMap((item) => (Predicate.isTagged(item, "LeadQuestion") ? [item] : []))
+    .map(({ lead, id, name, question }) => ({
       lead: lead.id,
       id,
       name,
-      started,
-      reason: Predicate.isTagged(reason, "NeedsYou")
-        ? decisionSummary(reason.decision)
-        : reason._tag,
+      asks: decisionSummary(question.decision),
     }))
-
-const stalled = (leadId: string) => (items: NeedsYouItems) =>
-  leadThreadsListed(items).some(({ lead, reason }) => lead === leadId && reason === "Stalled")
-
-const notStalled = (leadId: string) => Predicate.not(stalled(leadId))
 
 const answerQuestion = (f: Fixture, threadId: string, items: NeedsYouItems) => {
   const [question] = requestsOf(items, threadId)
@@ -172,7 +161,7 @@ const answerQuestion = (f: Fixture, threadId: string, items: NeedsYouItems) => {
 
 describe("Leads", () => {
   it.live(
-    "lists each Thread a Lead asks about across Leads, as Stalled once a started one is Open, and neither once it is Closed",
+    "lists what each Lead asks about its Threads, until the Lead withdraws it or settles the Thread",
     () =>
       Effect.gen(function* () {
         const f = yield* threadsFixture
@@ -182,60 +171,43 @@ describe("Leads", () => {
         const fromDocs = callsFrom(f, docs.id)
         const thread = createdBy(yield* fromGreeting(creating("Say hi", "Greet in French")))
         yield* f.transcript(greeting.id, settled(2))
-        const saved = savedBy(yield* fromDocs(savingThread("Document the greeting")))
-        yield* fromGreeting(sayingWhereThreadStands(thread.id, asks("Pick a greeting")))
-        yield* fromDocs(sayingWhereThreadStands(saved.id, asks("Which page?")))
+        const page = createdBy(yield* fromDocs(creating("Say hi", "Document the greeting")))
+        yield* fromGreeting(askingUserAbout(thread.id, asks("Pick a greeting")))
+        yield* fromDocs(askingUserAbout(page.id, asks("Which page?")))
 
         const asked = {
           lead: docs.id,
-          id: saved.id,
+          id: page.id,
           name: "Document the greeting",
-          started: false,
-          reason: "Which page?",
+          asks: "Which page?",
         }
 
         const started = {
           lead: greeting.id,
           id: thread.id,
           name: "Greet in French",
-          started: true,
-          reason: "Pick a greeting",
+          asks: "Pick a greeting",
         }
 
         const listed = yield* needsYouWhen(
           f.client,
-          (items) =>
-            leadThreadsListed(items).filter(({ reason }) => reason !== "Stalled").length === 2,
+          (items) => leadQuestionsListed(items).length === 2,
         )
 
-        assert.sameDeepMembers(leadThreadsListed(listed), [started, asked])
+        assert.sameDeepMembers(leadQuestionsListed(listed), [started, asked])
 
-        yield* fromGreeting(sayingWhereThreadStands(thread.id, LeadThreadOpen.make({})))
-        const open = yield* needsYouWhen(f.client, stalled(greeting.id))
+        yield* fromGreeting(askingUserAbout(thread.id, null))
 
-        assert.sameDeepMembers(leadThreadsListed(open), [{ ...started, reason: "Stalled" }, asked])
+        const left = yield* needsYouWhen(
+          f.client,
+          (items) => leadQuestionsListed(items).length === 1,
+        )
 
-        yield* fromGreeting(sayingWhereThreadStands(thread.id, LeadThreadClosed.make({})))
-        yield* fromDocs(sayingWhereThreadStands(saved.id, LeadThreadOpen.make({})))
+        assert.deepStrictEqual(leadQuestionsListed(left), [asked])
 
-        yield* needsYouWhen(f.client, (items) => leadThreadsListed(items).length === 0)
+        yield* fromDocs(settling(page.id))
+        yield* needsYouWhen(f.client, (items) => leadQuestionsListed(items).length === 0)
       }),
-  )
-
-  it.live("lists a Settled Thread as Stalled while a saved one still waits for it", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const lead = yield* f.startLead("The greeting.")
-      const fromLead = callsFrom(f, lead.id)
-      const thread = createdBy(yield* fromLead(creating("Say hi")))
-      yield* needsYouWhen(f.client, stalled(lead.id))
-
-      yield* f.client.SettleThread({ threadId: thread.id })
-      yield* needsYouWhen(f.client, notStalled(lead.id))
-
-      yield* fromLead(savingThread("Greet in French", { waitsFor: thread.id }))
-      yield* needsYouWhen(f.client, stalled(lead.id))
-    }),
   )
 
   it.live(
@@ -249,17 +221,17 @@ describe("Leads", () => {
         yield* f.transcript(lead.id, settled(2))
 
         const asking = (what: string) =>
-          fromLead(sayingWhereThreadStands(thread.id, asks(what))).pipe(
+          fromLead(askingUserAbout(thread.id, asks(what))).pipe(
             Effect.andThen(
               needsYouWhen(f.client, (items) =>
-                leadThreadsListed(items).some(({ reason }) => reason === what),
+                leadQuestionsListed(items).some((item) => item.asks === what),
               ),
             ),
-            Effect.map((items) => items.find(Schema.is(NeedsYouLeadThread))),
+            Effect.map((items) => items.find(Schema.is(NeedsYouLeadQuestion))),
           )
 
         const answering = (askedAt: DateTime.Utc, message: string) =>
-          f.client.AnswerLeadThread({
+          f.client.AnswerLeadQuestion({
             threadId: thread.id,
             askedAt,
             messageId: crypto.randomUUID(),
@@ -268,23 +240,23 @@ describe("Leads", () => {
 
         const first = yield* asking("Pick a greeting")
         assert.isDefined(first)
-        yield* answering(first.since, "hold:lead")
+        yield* answering(first.question.askedAt, "hold:lead")
 
-        yield* needsYouWhen(f.client, (items) => leadThreadsListed(items).length === 0)
+        yield* needsYouWhen(f.client, (items) => leadQuestionsListed(items).length === 0)
         assert.isTrue(holding((yield* f.transcript(lead.id, holding)).slice(-1)))
         yield* f.release("lead")
-        yield* needsYouWhen(f.client, stalled(lead.id))
 
         yield* asking("Pick another greeting")
 
-        const stale = yield* answering(first.since, "An answer to the first question").pipe(
-          Effect.flip,
-        )
+        const stale = yield* answering(
+          first.question.askedAt,
+          "An answer to the first question",
+        ).pipe(Effect.flip)
 
         assert.include(stale.message, "The questions changed")
 
         assert.deepStrictEqual(
-          leadThreadsListed(yield* current(f.client)).map(({ reason }) => reason),
+          leadQuestionsListed(yield* current(f.client)).map((item) => item.asks),
           ["Pick another greeting"],
         )
       }),
@@ -342,40 +314,5 @@ hold:lead`,
 
       yield* needsYouWhen(f.client, listsUnfinished(lead.id))
     }),
-  )
-
-  it.live(
-    "isn't Stalled while its Thread works, nor once the Thread finishes until its Lead's Update has run",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* threadsFixture
-        const lead = yield* f.startLead("The greeting.")
-        yield* f.send(lead.id, `${creating("hold:work")}\nduring-update:hold:update`)
-        const working = createdIn(callsIn(yield* f.transcript(lead.id, settled(1))).at(-1))
-        yield* f.transcript(working.id, holding)
-        yield* needsYouWhen(f.client, notStalled(lead.id))
-
-        const seen = yield* Ref.make<ReadonlyArray<NeedsYouItems>>([])
-        const watching = yield* Deferred.make<void>()
-
-        yield* f.client.WatchNeedsYou().pipe(
-          Stream.runForEach((items) =>
-            Ref.update(seen, (all) => [...all, items]).pipe(
-              Effect.andThen(Deferred.succeed(watching, undefined)),
-            ),
-          ),
-          Effect.forkScoped,
-        )
-
-        yield* Deferred.await(watching)
-        yield* f.release("work")
-        yield* f.transcript(lead.id, (turns) => turns.length === 2 && holding(turns.slice(-1)))
-        yield* needsYouWhen(f.client, notStalled(lead.id))
-
-        assert.isFalse((yield* Ref.get(seen)).some(stalled(lead.id)))
-
-        yield* f.release("update")
-        yield* needsYouWhen(f.client, stalled(lead.id))
-      }),
   )
 })

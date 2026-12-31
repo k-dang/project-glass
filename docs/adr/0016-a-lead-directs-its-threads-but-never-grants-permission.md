@@ -1,21 +1,23 @@
 # A Lead directs its Threads, but never grants permission
 
 **Decision.** On Threads it started, a Lead can answer a Question, Steer and stop a Turn. Permission requests stay the
-user's alone. The Lead's Threads are its only record of work: it says where each stands, in its own judgement, and saves
-a Thread it can't start yet. The one exception: a Thread that wrote a Plan asks the user about it directly, and the Lead sleeps
+user's alone. The Lead's Threads are its only record of work. Beside them Glass saves only what waits for the
+user's answer, and reads the rest from the Thread and GitHub. What has to wait is in the Lead's Notes. The one exception: a Thread that wrote a Plan asks the user about it directly, and the Lead sleeps
 until the user approves it.
 
 **Why.** The user shouldn't answer what the Lead already knows, or wait for the wrong work to finish. But an agent
 allowing another agent's tool call would bypass the Permission mode the user chose. A Lead that passes a Plan on spends
 a Turn on each change the user asks for, and retells what the Thread can answer itself. A second record beside each Thread had to be filed, linked and closed for
-every piece of work, and mostly repeated what the Thread and its PR already said.
+every piece of work, and mostly repeated what the Thread and its PR already said. So did a standing that
+the Lead set on each Thread: it needed rules to keep it true, and only the question in it told the user something new.
 
 ## Rules
 
-- **A Lead asks the user only for a decision or an answer.** A PR ready to merge is neither, so its Thread stays open and
-  the Lead names the PR ready, at the commit it checked.
-- **Glass moves where a Thread stands in four cases**: it presents its Plan, the user answers, the Lead sends it more
-  work, or the PR named ready merges at that commit while no other PR of the Thread is open. Otherwise an answered request stays on screen, and each merge costs a Turn of bookkeeping.
+- **A Lead asks the user only for a decision or an answer.** A PR to merge is neither, so the Lead tells the
+  user in its chat that it reviewed one. Every question goes to Needs you, with or without a Thread, since a reply is
+  easily read past.
+- **A Lead settles only the Threads it started**, once their work is finished without a PR to merge. A merge settles the
+  others.
 - **Only a direct message from the user can change a Lead's Mandate or its Rules**, and the Lead can't edit text the
   user saved there. News and other agents' messages can't rewrite its instructions.
 - **A stop cancels only the Lead's own queued messages.** The user's never disappear.
@@ -27,13 +29,23 @@ every piece of work, and mostly repeated what the Thread and its PR already said
 ## Accepted costs
 
 - The user is the first to check a Plan. The Lead reads it only once it is approved.
-- A merge of a checked PR closes its Thread, so a Lead that forgot a follow-up isn't woken to remember it.
+- Every merge costs the Lead a Turn, since only the Lead remembers what waited for it. A Lead that forgets loses that work
+  until the user asks.
 - Work spread over several Threads has no record that joins them; the Lead's chat and Notes do.
+
+- Nothing shows which commit the Lead reviewed, so what it said of a PR still stands in the chat after a new push.
+- A Thread that its Lead forgot shows as Finished, and nothing calls it out.
 
 ## Rejected
 
 - **Issues, a numbered record of each piece of work that Threads belong to**: bookkeeping on every Turn for what the
   Thread already shows.
+- **Threads saved before they start, with what they wait for**: rarely needed, and every rule about Threads had to cover one
+  that doesn't exist yet.
+- **A standing on each Thread, set by the Lead**: open, closed or needing the user, with the PR it had checked. The
+  Lead spent calls on it, and Glass had to correct it after every push, merge and message.
+- **Flagging a Thread nothing works on**: it took most of the rules about what a Lead will still hear, for something
+  the user can see in the list.
 - **Asking for the merge in Needs you**: PRs waiting on reviewers crowded out real decisions.
 - **The Lead checks each Plan and presents it**: a Turn for every revision, between the user and the Thread that knows
   the answer.

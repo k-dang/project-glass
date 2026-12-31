@@ -1,15 +1,13 @@
 import {
-  decisionSummary,
-  type LeadThreadReason,
   type RequestPart,
   StandingIdle,
   type ThreadPullRequest,
   type ThreadStanding,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Match, Option, Predicate } from "effect"
+import { Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { CircleAlert, CircleCheck, CircleDashed, CircleHelp, GitPullRequest } from "lucide-react"
+import { CircleCheck, CircleDashed, CircleHelp, GitPullRequest } from "lucide-react"
 import { mergedLabel, type StatusLabel, turnEndingLooks } from "./status"
 import { pullRequestsOfThreadAtom, threadStandingsAtom } from "./threadsArea"
 
@@ -21,12 +19,6 @@ export const waitingLook: StatusLabel = {
 
 export const workingLook: StatusLabel = { label: "Working", icon: CircleDashed, tone: "text-info" }
 
-export const stalledLook: StatusLabel = {
-  label: "Stalled",
-  icon: CircleAlert,
-  tone: "text-deleted",
-}
-
 const finishedLook: StatusLabel = {
   label: "Finished",
   icon: CircleCheck,
@@ -35,7 +27,7 @@ const finishedLook: StatusLabel = {
 
 const mergedLook: StatusLabel = { ...mergedLabel, label: "Merged" }
 
-const pullRequestOpenLook: StatusLabel = {
+export const pullRequestOpenLook: StatusLabel = {
   label: "PR open",
   icon: GitPullRequest,
   tone: "text-added",
@@ -58,12 +50,6 @@ export const requestNames: Record<RequestPart["_tag"], string> = {
   PermissionRequest: "Permission request",
   Question: "Question",
 }
-
-export const leadThreadLook = (reason: LeadThreadReason): StatusLabel =>
-  Match.valueTags(reason, {
-    NeedsYou: ({ decision }) => ({ ...waitingLook, label: decisionSummary(decision) }),
-    Stalled: () => stalledLook,
-  })
 
 const isWaitingOnYou = Predicate.isTagged("Waiting")
 

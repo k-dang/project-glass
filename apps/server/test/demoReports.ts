@@ -120,7 +120,6 @@ export const changelogThread = scriptedThread({
 export interface ReadyPullRequest {
   readonly thread: ReturnType<typeof scriptedThread>
   readonly heard: string
-  readonly pullRequest: FakePullRequest
   readonly reply: string
 }
 
@@ -133,7 +132,6 @@ export const readyPullRequests = (
 
   return [
     {
-      pullRequest: readmeFix,
       heard: readme,
       reply: `The ${threadLink("README fix", "Pick up the README typo fix")} is ready to merge once its reviews are in: [#${readmeFix.number}](${readmeFix.url}). Its Report checked that the first line says Hello.`,
       thread: pickedUp({
@@ -153,7 +151,6 @@ export const readyPullRequests = (
       }),
     },
     {
-      pullRequest: health,
       heard: check,
       reply: `The ${threadLink("health check", "Pick up the health check")} is ready to merge once its reviews are in: [#${health.number}](${health.url}). Its Report says health() answers ok, but nobody tried it behind the load balancer.`,
       thread: pickedUp({

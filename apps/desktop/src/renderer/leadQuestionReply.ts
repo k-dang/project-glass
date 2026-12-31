@@ -1,19 +1,19 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { DecisionQuestion, LeadThreadNeedsYou, NeedsYouLeadThread } from "@glass/contracts"
+import type { DecisionQuestion, NeedsYouLeadQuestion } from "@glass/contracts"
 import { Exit, Predicate } from "effect"
 import { Atom } from "effect/reactivity"
 import { Backend, backendRuntime } from "./backend"
 import { decisionMessage, noAnswer, type QuestionAnswer, unanswered } from "./decisionAnswer"
-import { leadThreadAskKey, needsYouItemsAtom } from "./needsYou"
+import { isAboutNoThread, leadQuestionKey, needsYouItemsAtom } from "./needsYou"
 import { problemText, settledProblem } from "./problems"
 
 const answerAtom = Atom.family((_askKey: string) =>
   backendRuntime
-    .fn(({ item, message }: { item: NeedsYouLeadThread; message: string }) =>
+    .fn(({ item, message }: { item: NeedsYouLeadQuestion; message: string }) =>
       Backend.use((backend) =>
-        backend.AnswerLeadThread({
+        backend.AnswerLeadQuestion({
           threadId: item.id,
-          askedAt: item.since,
+          askedAt: item.question.askedAt,
           messageId: crypto.randomUUID(),
           message,
         }),
@@ -22,8 +22,8 @@ const answerAtom = Atom.family((_askKey: string) =>
     .pipe(Atom.keepAlive),
 )
 
-export function useLeadThreadReply(item: NeedsYouLeadThread) {
-  const atom = answerAtom(leadThreadAskKey(item))
+function useLeadQuestionReply(item: NeedsYouLeadQuestion) {
+  const atom = answerAtom(leadQuestionKey(item))
   const result = useAtomValue(atom)
   const send = useAtomSet(atom, { mode: "promiseExit" })
   const problem = settledProblem(result)
@@ -42,10 +42,7 @@ const answersAtom = Atom.family((id: string) =>
     (get): GivenAnswers => {
       get.subscribe(needsYouItemsAtom, (items) => {
         const stillAsks = items.some(
-          (item) =>
-            Predicate.isTagged(item, "LeadThread") &&
-            Predicate.isTagged(item.reason, "NeedsYou") &&
-            item.id === id,
+          (item) => Predicate.isTagged(item, "LeadQuestion") && item.id === id,
         )
 
         if (!stillAsks) get.setSelf({})
@@ -59,23 +56,24 @@ const answersAtom = Atom.family((id: string) =>
 
 const questionKey = (question: DecisionQuestion) => JSON.stringify(question)
 
-export function useDecisionAnswer(item: NeedsYouLeadThread, asked: LeadThreadNeedsYou) {
-  const { sending, problem, reply } = useLeadThreadReply(item)
+export function useDecisionAnswer(item: NeedsYouLeadQuestion) {
+  const { decision } = item.question
+  const { sending, problem, reply } = useLeadQuestionReply(item)
   const [given, setGiven] = useAtom(answersAtom(item.id))
 
-  const answers = asked.decision.questions.map(
-    (question) => given[questionKey(question)] ?? noAnswer,
-  )
+  const answers = decision.questions.map((question) => given[questionKey(question)] ?? noAnswer)
 
   return {
     answers,
     sending,
     problem,
-    ready: !sending && unanswered(asked.decision, answers) === -1,
+    ready: !sending && unanswered(decision, answers) === -1,
     change: (question: DecisionQuestion, answer: QuestionAnswer) =>
       setGiven({ ...given, [questionKey(question)]: answer }),
     send: async () => {
-      const sent = await reply(decisionMessage(item.name, asked, answers))
+      const sent = await reply(
+        decisionMessage(isAboutNoThread(item) ? null : item.name, item.question, answers),
+      )
 
       if (sent) setGiven({})
 

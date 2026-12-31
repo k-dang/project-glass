@@ -2,7 +2,6 @@ import {
   type AgentReviewFailure,
   type AgentReviewState,
   PullRequestRef,
-  Thread,
   ThreadError,
   threadEventKinds,
   ThreadSubject,
@@ -17,6 +16,7 @@ import { Subscriptions } from "./Subscriptions"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { ThreadStandings } from "./ThreadStandings"
 import { Threads } from "./Threads"
+import { ToldThread } from "./toldThread"
 import { Transcripts } from "./Transcripts"
 
 const StartedState = Schema.Literals([
@@ -41,7 +41,7 @@ const startedFields = {
 }
 
 const StartedThread = Schema.TaggedStruct("Thread", {
-  thread: Thread,
+  thread: ToldThread,
   pullRequests: Schema.Array(
     Schema.Struct({
       pullRequest: PullRequestRef,

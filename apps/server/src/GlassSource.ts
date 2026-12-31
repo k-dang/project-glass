@@ -1,11 +1,10 @@
 import {
   type Event,
-  isClosed,
-  type LeadThread,
   referenceKey,
   ThreadFailedEvent,
   ThreadAskedEvent,
   ThreadFinishedEvent,
+  type Thread,
   type ThreadPullRequest,
   ThreadPullRequestClosedEvent,
   ThreadPullRequestMergedEvent,
@@ -13,11 +12,10 @@ import {
   type TurnEnd,
   type TurnEnding,
 } from "@glass/contracts"
-import { Array as Arr, DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
+import { DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
 import { withUnit } from "./wideEvents"
 import { glassWentAway } from "./cutOffTurns"
 import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
-import { freedBy, LeadThreads } from "./LeadThreads"
 import { Reports, sameStanding } from "./Reports"
 import { Subscriptions } from "./Subscriptions"
 import { threadPullRequestKey, ThreadPullRequests } from "./ThreadPullRequests"
@@ -59,7 +57,6 @@ const isTold = (event: Event): event is ToldEvent =>
 const endedPullRequestEvents = (
   { ref: pullRequest, state, threadId }: ThreadPullRequest,
   name: string,
-  ofLead: ReadonlyMap<string, LeadThread>,
   since: DateTime.Utc,
 ): ReadonlyArray<NewEvent> => {
   const ended = (kind: string, at: DateTime.Utc, event: Event) =>
@@ -70,24 +67,12 @@ const endedPullRequestEvents = (
   return Match.value(state).pipe(
     Match.tagsExhaustive({
       Open: () => [],
-      Merged: ({ mergedAt }) => {
-        const one = ofLead.get(threadId)
-        const frees = one === undefined ? [] : freedBy([...ofLead.values()], threadId)
-
-        return ended(
+      Merged: ({ mergedAt }) =>
+        ended(
           "merged",
           mergedAt,
-          ThreadPullRequestMergedEvent.make({
-            threadId,
-            name,
-            pullRequest,
-            mergedAt,
-            ...(Arr.isReadonlyArrayNonEmpty(frees)
-              ? { frees }
-              : one !== undefined && isClosed(one) && { closedFor: one.leadId }),
-          }),
-        )
-      },
+          ThreadPullRequestMergedEvent.make({ threadId, name, pullRequest, mergedAt }),
+        ),
       Closed: ({ closedAt }) =>
         ended(
           "closed",
@@ -98,7 +83,7 @@ const endedPullRequestEvents = (
   )
 }
 
-export const endedOnce = (threadId: string, ended: TurnEnd, since: DateTime.Utc) =>
+const endedOnce = (threadId: string, ended: TurnEnd, since: DateTime.Utc) =>
   DateTime.isGreaterThan(ended.at, since) && !Predicate.isTagged(ended.ending, "Stopped")
     ? `ended:${threadId}:${DateTime.formatIso(ended.at)}`
     : null
@@ -117,7 +102,6 @@ export const GlassSource = Layer.effectDiscard(
     const transcripts = yield* Transcripts
     const threads = yield* Threads
     const reports = yield* Reports
-    const leadThreads = yield* LeadThreads
     const threadPullRequests = yield* ThreadPullRequests
 
     const covered = subscriptions.about("glass").pipe(
@@ -154,7 +138,7 @@ export const GlassSource = Layer.effectDiscard(
       once: string,
       turn: { readonly threadId: string; readonly name: string; readonly endedAt: DateTime.Utc },
       lastFollowed: DateTime.Utc,
-      one: LeadThread | undefined,
+      { question, startedBy }: Thread,
     ) {
       const [backgrounded, report, finishes] = yield* Effect.all(
         [transcripts.backgroundedNow, reportAfter(turn.threadId), finishesOf(turn.threadId)],
@@ -189,18 +173,11 @@ export const GlassSource = Layer.effectDiscard(
 
       const told = everyoneTold ? null : report
 
-      const plan =
-        one !== undefined &&
-        Predicate.isTagged(one.standing, "NeedsYou") &&
-        one.standing.planDoc !== undefined
-          ? one.standing
-          : null
-
       const planAnswersTurn =
-        plan !== null &&
+        question?.planDoc !== undefined &&
         (sender === "user" ||
           last === undefined ||
-          DateTime.isGreaterThan(plan.askedAt, last.endedAt))
+          DateTime.isGreaterThan(question.askedAt, last.endedAt))
 
       const lastMessage =
         told === null || told.outdated
@@ -214,7 +191,7 @@ export const GlassSource = Layer.effectDiscard(
           ...turn,
           ...(told !== null && { report: told }),
           ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
-          ...(one !== undefined && planAnswersTurn && { planFor: one.leadId }),
+          ...(startedBy !== null && planAnswersTurn && { planFor: startedBy }),
         }),
       }
     })
@@ -224,9 +201,8 @@ export const GlassSource = Layer.effectDiscard(
 
       const kept = DateTime.subtractDuration(yield* DateTime.now, KEPT_FOR)
 
-      const [listed, ends, waiting, pullRequests] = yield* Effect.all(
+      const [ends, waiting, pullRequests] = yield* Effect.all(
         [
-          threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
           transcripts.lastEnds([...ofThreads.keys()]),
           transcripts.waitingNow,
           threadPullRequests.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
@@ -234,13 +210,10 @@ export const GlassSource = Layer.effectDiscard(
         { concurrency: "unbounded" },
       )
 
-      const ofLead = yield* leadThreads.watch().pipe(
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
-        Effect.map((all) => new Map(all.map((one) => [one.id, one]))),
-      )
+      const listed = yield* threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
-      const parts = listed.flatMap(({ id: threadId, name }) => {
+      const parts = listed.flatMap((thread) => {
+        const { id: threadId, name } = thread
         const found = ofThreads.get(threadId)
 
         if (found === undefined) return []
@@ -269,7 +242,7 @@ export const GlassSource = Layer.effectDiscard(
         const prEnded = pullRequests
           .filter((pullRequest) => pullRequest.threadId === threadId)
           .flatMap((pullRequest) =>
-            endedPullRequestEvents(pullRequest, name, ofLead, DateTime.max(found.since, kept)),
+            endedPullRequestEvents(pullRequest, name, DateTime.max(found.since, kept)),
           )
 
         const reportedNow = [...asked, ...prEnded]
@@ -283,7 +256,10 @@ export const GlassSource = Layer.effectDiscard(
 
         return [
           reason === null
-            ? { events: reportedNow, finished: [{ once, turn, lastFollowed: found.lastFollowed }] }
+            ? {
+                events: reportedNow,
+                finished: [{ once, turn, lastFollowed: found.lastFollowed, thread }],
+              }
             : {
                 events: [
                   ...reportedNow,
@@ -305,8 +281,7 @@ export const GlassSource = Layer.effectDiscard(
         finished.filter(
           ({ once, turn }) => !told.has(once) && passedOver.get(turn.threadId) !== once,
         ),
-        ({ once, turn, lastFollowed }) =>
-          finishWithNews(once, turn, lastFollowed, ofLead.get(turn.threadId)),
+        ({ once, turn, lastFollowed, thread }) => finishWithNews(once, turn, lastFollowed, thread),
         { concurrency: "unbounded" },
       )
 

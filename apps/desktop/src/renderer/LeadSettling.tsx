@@ -121,7 +121,7 @@ export function LeadSettlingDialog() {
       <ConfirmationDialog
         open={asked !== null}
         title={`Remove ${lead.name}?`}
-        description={`Glass deletes its transcript, its Notes and the Threads it saved for later, ${removedWith(lead)}. The Threads it started stay.`}
+        description={`Glass deletes its transcript and its Notes, ${removedWith(lead)}. The Threads it started stay.`}
         confirmLabel="Remove Lead"
         onConfirm={() => {
           close()
@@ -139,7 +139,7 @@ export function LeadSettlingDialog() {
     <ConfirmationDialog
       open={asked !== null}
       title={`Settle ${lead.name}?`}
-      description="Glass stops the work below and settles the Threads it started. The chat, Notes, branches and Threads saved for later stay, and you can bring the Lead back."
+      description="Glass stops the work below and settles the Threads it started. The chat, Notes and branches stay, and you can bring the Lead back."
       confirmLabel="Settle Lead"
       confirmVariant="default"
       onConfirm={() => {

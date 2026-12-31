@@ -1,13 +1,11 @@
 import { assert, it } from "@effect/vitest"
-import { Deferred, Effect, Exit, Fiber, Ref } from "effect"
+import { Deferred, Effect, Fiber, Ref } from "effect"
 import {
-  newLead,
   SqlStepGate,
   SqlTransactionGate,
   TranscriptRemoveProbe,
   threadServicesFixture,
 } from "../test/threadServicesFixture"
-import { asks } from "../test/asks"
 import { eventually } from "../test/eventually"
 import { until } from "../test/until"
 
@@ -82,71 +80,6 @@ it.live("only the committed removal survives cancellation while another waits on
         )
       }),
     )
-  }),
-)
-
-const leadWithASavedThread = Effect.gen(function* () {
-  const { threads, sql, leadThreads } = yield* threadServicesFixture
-  const lead = yield* threads.createLead({ ...newLead, harness: "pi" })
-
-  const saved = yield* leadThreads.save(lead.id, {
-    id: null,
-    name: "Greet",
-    task: "Say hello.",
-    waitsFor: null,
-  })
-
-  return { threads, sql, leadThreads, lead, saved }
-})
-
-it.live("keeps the Threads a Lead saved until its removal commits", () =>
-  Effect.gen(function* () {
-    const { threads, sql, leadThreads, lead, saved } = yield* leadWithASavedThread
-
-    yield* sql`CREATE TRIGGER reject_removal BEFORE DELETE ON lead
-      BEGIN SELECT RAISE(ABORT, 'removal failed'); END`
-
-    assert.isTrue(Exit.isFailure(yield* Effect.exit(threads.remove(lead.id))))
-    assert.lengthOf(yield* sql`SELECT id FROM lead_thread`, 1)
-    assert.deepStrictEqual(yield* leadThreads.lookup(saved.id), saved)
-
-    yield* sql`DROP TRIGGER reject_removal`
-    yield* threads.remove(lead.id)
-    assert.isEmpty(yield* sql`SELECT id FROM lead_thread`)
-    assert.isUndefined(yield* leadThreads.lookup(saved.id))
-  }),
-)
-
-it.live("a Thread's new work can't restore it while its Lead is being removed", () =>
-  Effect.gen(function* () {
-    const held = yield* Deferred.make<void>()
-    const release = yield* Deferred.make<void>()
-
-    yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined).pipe(Effect.asVoid))
-
-    const { threads, sql, leadThreads, lead, saved } = yield* leadWithASavedThread.pipe(
-      Effect.provideService(SqlStepGate, {
-        statement: /^DELETE FROM lead_thread\b/,
-        held,
-        release,
-        writes: yield* Ref.make(0),
-      }),
-    )
-
-    const removal = yield* Effect.forkChild(threads.remove(lead.id))
-
-    yield* Deferred.await(held)
-
-    const standing = yield* Effect.forkChild(
-      leadThreads.stand(lead.id, saved.id, asks("Which greeting?")),
-      { startImmediately: true },
-    )
-
-    yield* Deferred.succeed(release, undefined)
-    yield* Fiber.join(removal)
-    assert.isTrue(Exit.isFailure(yield* Fiber.await(standing)))
-    assert.isEmpty(yield* sql`SELECT id FROM lead_thread`)
-    assert.isUndefined(yield* leadThreads.lookup(saved.id))
   }),
 )
 

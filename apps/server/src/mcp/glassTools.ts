@@ -1,12 +1,7 @@
 import {
-  awaitedBy,
-  isClosed,
-  leadThreadName,
   decisionSummary,
   type ActivityLogError,
-  type LeadThread,
-  readyAt,
-  sameReference,
+  type LeadQuestion,
   ACTIVITY_PAGE_SIZE,
   LoggedActivity,
   Thread,
@@ -50,25 +45,13 @@ import {
   localPlace,
   isListed,
 } from "@glass/contracts"
-import {
-  Context,
-  DateTime,
-  Duration,
-  Effect,
-  Match,
-  Option,
-  Predicate,
-  Schema,
-  Stream,
-} from "effect"
+import { Context, DateTime, Effect, Match, Option, Schema, Stream } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { ActivityLog } from "../ActivityLog"
 import { AgentReviews } from "../AgentReviews"
 import { PullRequestMaterial, pullRequestMaterial } from "../agentReviewPrompt"
 import type { FileMaterial } from "../tourPrompt"
-import { LeadThreads } from "../LeadThreads"
-import { NeedsYou } from "../NeedsYou"
-import { ThreadPullRequests } from "../ThreadPullRequests"
+import { ToldThread } from "../toldThread"
 import { type AgentSender, Threads } from "../Threads"
 import { ThreadStandings } from "../ThreadStandings"
 import type { DocError } from "../GlassDocs"
@@ -140,45 +123,23 @@ const ListRecentActivity = Tool.make("list_recent_activity", {
   failure: GlassToolFailure,
 }).annotateMerge(readsNotForThreads)
 
-const CLOSED_LISTED_FOR = Duration.days(7)
-
-const LeadThreadSummary = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  standing: Schema.Literals(["Open", "NeedsYou", "Closed"]),
-  notStarted: Schema.optionalKey(
-    Schema.Struct({ waitsFor: Schema.optionalKey(Schema.String) }),
+const AskedOfUser = Schema.Struct({
+  what: Schema.String.annotate({
+    description: "What the user must decide or answer, or what the agent recommends.",
+  }),
+  questions: Schema.Array(
+    Schema.Struct({ ask: Schema.String, options: Schema.Array(Schema.String) }),
   ).annotate({
     description:
-      "Set while the Lead only saved this Thread for later, with the id of the Thread that must finish first, left out once it has.",
-  }),
-  needsYou: Schema.optionalKey(Schema.String).annotate({
-    description:
-      "When it needs the user: what they must decide or answer, or what the agent recommends.",
-  }),
-  questions: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ ask: Schema.String, options: Schema.Array(Schema.String) })),
-  ).annotate({
-    description:
-      "When it needs the user: each question asked, with its options' labels, or none when only the user's own words answer it.",
+      "Each question asked, with its options' labels, or none when only the user's own words answer it.",
   }),
   planDoc: Schema.optionalKey(Schema.String).annotate({
-    description:
-      "When the Thread's plan waits for the user's approval: the Doc that holds it whole.",
+    description: "When the Thread's plan waits for the user's approval: the Doc that holds it.",
   }),
-  readyPullRequest: Schema.optionalKey(PullRequestRef).annotate({
-    description:
-      "The open PR the Lead checked and named ready for the user, at the head commit it has now. Left out once a new commit lands or the PR ends. Its checks may still be running: read_pull_request says.",
-  }),
-  stalled: Schema.Boolean.annotate({
-    description:
-      "Whether the Thread is Open but nothing works on it: neither it nor its Lead runs, it has no open PR, no news is on its way to the Lead, and it waits for no other Thread.",
-  }),
-  changedAt: Schema.DateTimeUtcFromString,
 })
 
 const ListedThread = Schema.Struct({
-  thread: Thread,
+  thread: ToldThread,
   settled: Schema.Boolean.annotate({
     description:
       "Whether the Thread is Settled: put away as finished, by Glass or by the user. A Settled Lead's Threads need nothing from the user until they bring it back.",
@@ -187,80 +148,33 @@ const ListedThread = Schema.Struct({
     description:
       "Whether the Thread's agent is waiting for the user to answer a Question or Permission request.",
   }),
-  leadThreads: Schema.optionalKey(Schema.Array(LeadThreadSummary)).annotate({
-    description: `For a Lead: the Threads it started or saved for later, and where each stands, leaving out those Closed more than ${Duration.toDays(CLOSED_LISTED_FOR)} days ago.`,
+  asksUser: Schema.optionalKey(AskedOfUser).annotate({
+    description:
+      "What waits for the user's answer: for a Thread a Lead started, the decision or plan about it; for a Lead, what it asks about no Thread.",
   }),
 })
 
-const waitOf = (one: LeadThread, all: ReadonlyArray<LeadThread>) => {
-  const awaited = awaitedBy(one, all)
-
-  return awaited === undefined ? {} : { waitsFor: awaited.id }
-}
-
-const summaryOf = (
-  one: LeadThread,
-  name: string,
-  stalled: boolean,
-  all: ReadonlyArray<LeadThread>,
-  openHead: (pullRequest: PullRequestRef) => string | null | undefined,
-): typeof LeadThreadSummary.Type => {
-  const { id, unstarted, standing, changedAt } = one
-
-  const fields = {
-    id,
-    name,
-    standing: standing._tag,
-    ...(unstarted !== null && { notStarted: waitOf(one, all) }),
-    stalled,
-    changedAt,
-  }
-
-  return Match.valueTags(standing, {
-    Open: ({ ready }) => ({
-      ...fields,
-      ...(ready !== undefined &&
-        readyAt(standing, ready.pullRequest, openHead(ready.pullRequest)) && {
-          readyPullRequest: ready.pullRequest,
-        }),
-    }),
-    NeedsYou: ({ decision, planDoc }) => ({
-      ...fields,
-      needsYou: decisionSummary(decision),
-      questions: decision.questions.map(({ ask, options = [] }) => ({
-        ask,
-        options: options.map(({ label }) => label),
-      })),
-      ...(planDoc !== undefined && { planDoc }),
-    }),
-    Closed: () => fields,
-  })
-}
+const askedOfUser = ({ decision, planDoc }: LeadQuestion): typeof AskedOfUser.Type => ({
+  what: decisionSummary(decision),
+  questions: decision.questions.map(({ ask, options = [] }) => ({
+    ask,
+    options: options.map(({ label }) => label),
+  })),
+  ...(planDoc !== undefined && { planDoc }),
+})
 
 const ListThreads = Tool.make("list_threads", {
   description:
-    "Lists the user's Threads, each with its repository, base branch, harness, whether it is Settled, and whether it waits for the user's answer. Each Lead comes with where its own Threads stand, so one call answers where all the user's Leads stand; read a Lead's transcript for more on one.",
+    "Lists the user's Threads, each with its repository, base branch, harness, whether it is Settled, and whether it waits for the user's answer. A Thread that a Lead started names it in startedBy, and comes with the decision or plan about it that waits for the user, as a Lead does with what it asks about no Thread, so one call answers what all the user's Leads need; read a Lead's transcript for more on one.",
   success: Schema.Struct({ threads: Schema.Array(ListedThread) }),
   failure: GlassToolFailure,
 }).annotateMerge(readOnly)
-
-const SavedItem = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  task: Schema.String,
-  waitsFor: Schema.optionalKey(Schema.String).annotate({
-    description: "The id of the Thread that must finish first, left out once it has.",
-  }),
-})
 
 const ListStartedWork = Tool.make("list_started_work", {
   description:
     "Lists the Threads and Agent reviews you started, or Threads you messaged except the one that started you, oldest first: each with its state now and the user's message that asked for it, and each Thread with its PRs. Answer how the work you started is going from this, not from the chat. Threads and reviews the user started themselves, and deleted Threads, aren't listed.",
   success: Schema.Struct({
     items: Schema.Array(StartedItem),
-    saved: Schema.optionalKey(Schema.Array(SavedItem)).annotate({
-      description: "For a Lead: the Threads it saved to start later.",
-    }),
   }),
   failure: GlassToolFailure,
 }).annotateMerge(readOnly.pipe(Context.merge(forThreadsAndTheGlobalChat)))
@@ -362,10 +276,9 @@ export const acting = Context.make(Tool.Readonly, false).pipe(
   Context.add(Tool.Strict, true),
 )
 
-export const ThreadName = Schema.Trimmed.check(
-  Schema.isNonEmpty(),
-  Schema.isMaxLength(80),
-).annotate({ description: "What the work is, in a few plain words." })
+const ThreadName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)).annotate({
+  description: "What the work is, in a few plain words.",
+})
 
 const ImagePaths = Schema.optionalKey(
   Schema.Array(Schema.String).check(Schema.isMaxLength(4)).annotate({
@@ -404,11 +317,6 @@ const CreateThread = Tool.make("create_thread", {
     name: Schema.optionalKey(ThreadName).annotate({
       description: "What the work is, in a few plain words. Left out, Glass names it.",
     }),
-    saved: Schema.optionalKey(
-      Schema.String.annotate({
-        description: "For a Lead: the id of the Thread from save_thread that this starts.",
-      }),
-    ),
   }),
   success: Schema.Struct({ thread: Thread }),
   failure: GlassToolFailure,
@@ -684,9 +592,6 @@ export const GlassToolHandlers = GlassTools.toLayer(
     const agentReviews = yield* AgentReviews
 
     const startedWork = yield* StartedWork
-    const leadThreads = yield* LeadThreads
-    const needsYou = yield* NeedsYou
-    const pullRequestsOfThreads = yield* ThreadPullRequests
 
     const attached = Effect.fnUntraced(function* (paths: ReadonlyArray<string> = []) {
       if (paths.length === 0) return []
@@ -743,43 +648,13 @@ export const GlassToolHandlers = GlassTools.toLayer(
           const listed = yield* first(threads.watch())
           const waiting = yield* first(threads.watchWaiting())
           const settled = new Set(yield* first(standings.watchSettled()))
-          const ofLeads = yield* first(leadThreads.watch())
-          const needs = yield* first(needsYou.watch())
-          const threadPullRequests = yield* first(pullRequestsOfThreads.watch())
-          const closedSince = DateTime.subtractDuration(yield* DateTime.now, CLOSED_LISTED_FOR)
-
-          const stalled = new Set(
-            needs.flatMap((item) =>
-              Predicate.isTagged(item, "LeadThread") && Predicate.isTagged(item.reason, "Stalled")
-                ? [item.id]
-                : [],
-            ),
-          )
-
-          const openHead = (pullRequest: PullRequestRef) => {
-            const found = threadPullRequests.find(({ ref }) => sameReference(ref, pullRequest))
-
-            return found && Predicate.isTagged(found.state, "Open") ? found.state.head : undefined
-          }
-
-          const threadsOf = (leadId: string) =>
-            ofLeads
-              .filter(
-                (one) =>
-                  one.leadId === leadId &&
-                  !(isClosed(one) && DateTime.isLessThan(one.changedAt, closedSince)),
-              )
-              .toSorted((a, b) => DateTime.Order(a.changedAt, b.changedAt))
-              .map((one) =>
-                summaryOf(one, leadThreadName(one, listed), stalled.has(one.id), ofLeads, openHead),
-              )
 
           return {
             threads: listed.filter(isListed).map((thread) => ({
               thread,
               settled: settled.has(thread.id),
               waiting: waiting.some((found) => found.thread.id === thread.id),
-              ...(thread.lead !== null && { leadThreads: threadsOf(thread.id) }),
+              ...(thread.question !== null && { asksUser: askedOfUser(thread.question) }),
             })),
           }
         }).pipe(Effect.mapError(explained)),
@@ -793,23 +668,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
             .list(starter.value.startedBy)
             .pipe(Effect.mapError(explained))
 
-          const all = yield* first(leadThreads.watch())
-
-          const saved = all.flatMap((one) =>
-            one.leadId === starter.value.startedBy && one.unstarted !== null
-              ? [
-                  {
-                    id: one.id,
-                    name: one.unstarted.name,
-                    task: one.unstarted.task,
-                    ...waitOf(one, all),
-                  },
-                ]
-              : [],
-          )
-
           return {
-            ...(saved.length > 0 && { saved }),
             items: items.map((item) => ({
               ...item,
               askedWith: item.askedWith === null ? null : withoutLongMiddle(item.askedWith),
@@ -879,7 +738,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           },
           { concurrency: "unbounded" },
         ).pipe(Effect.mapError(explained)),
-      create_thread: ({ name, saved, repository, baseBranch, images, ...input }) =>
+      create_thread: ({ name, repository, baseBranch, images, ...input }) =>
         Effect.gen(function* () {
           const checkout = yield* startIn(repository, baseBranch)
           const model = yield* modelFor(input)
@@ -895,7 +754,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           const sender = senderOf(yield* McpCaller.current)
 
           const thread = yield* recordedFor(
-            threads.createFrom(sender, created, { name, saved }),
+            threads.createFrom(sender, created, name),
             (starter, since, { id }) => startedWork.linkThread(starter, id, since),
           )
 

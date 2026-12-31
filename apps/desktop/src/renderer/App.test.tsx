@@ -9,10 +9,9 @@ import {
   AgentModels,
   AgentReviewFinishedEvent,
   AgentReviewSubject,
-  LeadThreadStalled,
   LoggedEvent,
   NeedsYouGlobalChat,
-  NeedsYouLeadThread,
+  NeedsYouLeadQuestion,
   type NeedsYouItems,
   NeedsYouThread,
   PullRequestOpened,
@@ -656,13 +655,11 @@ it("dots Threads while a Thread, or a Lead about one, needs you, and the closed 
 
   const failed = NeedsYouThread.make({ thread, requests: [], since: at })
 
-  const stalled = NeedsYouLeadThread.make({
+  const asked = NeedsYouLeadQuestion.make({
     lead: { id: "lead-1", name: "Desktop" },
     id: "agent-2",
     name: "Edit a Schedule's note",
-    started: true,
-    reason: LeadThreadStalled.make({}),
-    since: at,
+    question: { decision: { questions: [{ ask: "Keep the note?" }] }, askedAt: at },
   })
 
   const needsYou = await run(SubscriptionRef.make<NeedsYouItems>([failed]))
@@ -681,7 +678,7 @@ it("dots Threads while a Thread, or a Lead about one, needs you, and the closed 
   await run(SubscriptionRef.set(needsYou, []))
   await waitFor(() => expect(screen.queryByRole("link", dotted)).toBeNull())
 
-  await run(SubscriptionRef.set(needsYou, [stalled]))
+  await run(SubscriptionRef.set(needsYou, [asked]))
   await screen.findByRole("link", dotted)
 
   await run(SubscriptionRef.set(needsYou, [NeedsYouGlobalChat.make({})]))

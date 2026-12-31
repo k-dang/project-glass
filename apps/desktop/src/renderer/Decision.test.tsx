@@ -1,11 +1,9 @@
 // @vitest-environment happy-dom
 import {
-  LeadThreadNeedsYou,
-  LeadThreadOpen,
+  type LeadQuestion,
   Plan,
   PresentedPlan,
   PRESENT_PLAN_TOOL,
-  type LeadThreadStanding,
   StandingWorking,
   TextPart,
   Thread,
@@ -15,14 +13,14 @@ import {
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Schema, Stream, SubscriptionRef } from "effect"
 import { expect, it } from "vite-plus/test"
-import { seedLeadThreads, seedThreads, seedTranscript } from "../../test/testBackend"
+import { seedThreads, seedTranscript } from "../../test/testBackend"
 import {
   asksUser,
-  needsYouLeadThread,
+  needsYouLeadQuestion,
   standingOf,
   threadFields,
   turnEvents,
-  leadThreadOf,
+  askedAbout,
 } from "../../test/thread"
 import { shownVisualization } from "../../test/visualization"
 import { mount } from "../../test/threadApp"
@@ -80,13 +78,11 @@ const plan = Plan.make({
   ownChoices: ["Retries keep the order the webhooks arrived in."],
 })
 
-const presented = {
+const asked: LeadQuestion = {
   planDoc: "webhook-retries",
   decision: plan,
   askedAt: threadFields.createdAt,
 }
-
-const asked = LeadThreadNeedsYou.make(presented)
 
 const encodePresented = Schema.encodeSync(Schema.fromJsonString(PresentedPlan))
 
@@ -113,10 +109,9 @@ const presenting = turnEvents({
   ],
 })
 
-const seeded = (standing: LeadThreadStanding) =>
+const seeded = (question: LeadQuestion | null) =>
   Effect.all([
-    seedThreads([lead, planner]),
-    seedLeadThreads([leadThreadOf(planner, standing)]),
+    seedThreads([lead, askedAbout(planner, question)]),
     seedTranscript(planner.id, presenting),
   ])
 
@@ -138,7 +133,7 @@ it("shows a plan beside the chat of the Thread that wrote it, and sends its appr
     {
       seed: seeded(asked),
       handlers: {
-        AnswerLeadThread: ({ threadId, message }) =>
+        AnswerLeadQuestion: ({ threadId, message }) =>
           Effect.sync(() => void messages.push(`${threadId} ${message}`)),
         SendMessage: ({ threadId, message }) =>
           Effect.sync(() => void chatted.push(`${threadId} ${message}`)),
@@ -172,7 +167,7 @@ it("approves once the questions that need a pick have one, and closes", async ()
     {
       seed: seeded(asked),
       handlers: {
-        AnswerLeadThread: ({ threadId, message }) =>
+        AnswerLeadQuestion: ({ threadId, message }) =>
           Effect.sync(() => void messages.push(`${threadId} ${message}`)),
       },
     },
@@ -216,23 +211,17 @@ it("marks what a revision changed and asks those questions again", async () => {
     ],
   })
 
-  const revision = LeadThreadNeedsYou.make({
-    ...presented,
-    decision: revised,
-    changed: [giveUp!.ask],
-  })
+  const revision: LeadQuestion = { ...asked, decision: revised, changed: [giveUp!.ask] }
 
-  const reasons = Effect.runSync(SubscriptionRef.make(asked))
+  const questions = Effect.runSync(SubscriptionRef.make(asked))
 
   const { user } = mount(
     {
       seed: seeded(asked),
       handlers: {
         WatchNeedsYou: () =>
-          SubscriptionRef.changes(reasons).pipe(
-            Stream.map((reason) => [
-              needsYouLeadThread(lead, leadThreadOf(planner, reason), reason, [planner]),
-            ]),
+          SubscriptionRef.changes(questions).pipe(
+            Stream.map((question) => [needsYouLeadQuestion(lead, planner, question)]),
           ),
       },
     },
@@ -244,7 +233,7 @@ it("marks what a revision changed and asks those questions again", async () => {
   await user.click(view.getByText("Retry inline"))
   await user.click(view.getByText("After a day"))
 
-  Effect.runSync(SubscriptionRef.set(reasons, revision))
+  Effect.runSync(SubscriptionRef.set(questions, revision))
 
   expect(await view.findByText("Changed")).toBeTruthy()
   expect(view.getByText(/^Revised/)).toBeTruthy()
@@ -268,10 +257,7 @@ it("comes back to the Decision you had picked once its view closes", async () =>
 
   const { user } = mount(
     {
-      seed: Effect.all([
-        seedThreads([lead, planner, charter]),
-        seedLeadThreads([leadThreadOf(charter, pick), leadThreadOf(planner, pick)]),
-      ]),
+      seed: Effect.all([seedThreads([lead, askedAbout(planner, pick), askedAbout(charter, pick)])]),
     },
     `/threads/${lead.id}`,
   )
@@ -298,7 +284,7 @@ it("lets a pick be taken back, leaving only the user's own words", async () => {
     {
       seed: seeded(asksUser("Which chart?", ["Lines", "Bars"])),
       handlers: {
-        AnswerLeadThread: ({ message }) => Effect.sync(() => void messages.push(message)),
+        AnswerLeadQuestion: ({ message }) => Effect.sync(() => void messages.push(message)),
       },
     },
     `/threads/${lead.id}`,
@@ -327,9 +313,7 @@ it("forgets an unsent answer once the Lead stops asking", async () => {
       handlers: {
         WatchNeedsYou: () =>
           SubscriptionRef.changes(asking).pipe(
-            Stream.map((asks) =>
-              asks ? [needsYouLeadThread(lead, leadThreadOf(planner, pick), pick, [planner])] : [],
-            ),
+            Stream.map((asks) => (asks ? [needsYouLeadQuestion(lead, planner, pick)] : [])),
           ),
       },
     },
@@ -362,7 +346,7 @@ it("waits with approval while the Thread is still working on the plan", async ()
 })
 
 it("opens an answered plan again from the chat of the Thread that wrote it", async () => {
-  const { user } = mount({ seed: seeded(LeadThreadOpen.make({})) }, `/threads/${planner.id}`)
+  const { user } = mount({ seed: seeded(null) }, `/threads/${planner.id}`)
 
   await user.click(await screen.findByRole("button", { name: "Open plan" }))
 
@@ -384,8 +368,7 @@ it("asks under the mockup it is about, and only there while that is open", async
   const { user } = mount(
     {
       seed: Effect.all([
-        seedThreads([lead, planner]),
-        seedLeadThreads([leadThreadOf(planner, pick)]),
+        seedThreads([lead, askedAbout(planner, pick)]),
         seedTranscript(
           lead.id,
           turnEvents({
@@ -399,7 +382,7 @@ it("asks under the mockup it is about, and only there while that is open", async
         ),
       ]),
       handlers: {
-        AnswerLeadThread: ({ message }) => Effect.sync(() => void messages.push(message)),
+        AnswerLeadQuestion: ({ message }) => Effect.sync(() => void messages.push(message)),
       },
     },
     `/threads/${lead.id}`,

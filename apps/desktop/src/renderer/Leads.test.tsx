@@ -3,10 +3,6 @@ import {
   AnswerQuestion,
   type Event,
   NeedsYouThread,
-  LeadThread,
-  LeadThreadClosed,
-  LeadThreadOpen,
-  LeadThreadStalled,
   LoggedEvent,
   MAX_NOTE_CHARS,
   Note,
@@ -38,17 +34,17 @@ import {
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
-import { expect, it, vi } from "vite-plus/test"
+import { expect, it } from "vite-plus/test"
 import {
   asksUser,
   idle,
-  needsYouLeadThread,
+  needsYouLeadQuestion,
   standingOf,
   turnEvents,
   settleThreads,
   thread,
   threadFields,
-  leadThreadOf,
+  askedAbout,
 } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {
@@ -56,7 +52,6 @@ import {
   FakeGitHub,
   hold,
   next,
-  seedLeadThreads,
   seedLeadNotes,
   seedThreads,
   seedTranscript,
@@ -169,7 +164,7 @@ const waitingOn = (...threads: ReadonlyArray<Thread>) =>
 const withListing = (...threads: Thread[]) =>
   Stream.map(waitingOn(...threads), (items) => [
     ...items,
-    needsYouLeadThread(lead, listing, asksUser("Pick a default time"), [working]),
+    needsYouLeadQuestion(lead, listing, asksUser("Pick a default time")),
   ])
 
 const agentHost = {
@@ -239,8 +234,7 @@ it("marks a Lead by its own Thread's state, counting its own Question and the De
   mount(
     {
       seed: Effect.all([
-        seedThreads([lead, asking, busy, finished]),
-        seedLeadThreads([listing, editing]),
+        seedThreads([lead, listing, asking, busy, finished]),
         seedTranscript(
           finished.id,
           turnEvents({
@@ -599,23 +593,10 @@ it("names its Lead in a started Thread's title, linking to it", async () => {
 
 const daysAgo = (days: number) => DateTime.subtract(DateTime.nowUnsafe(), { days })
 
-const savedFor = (
-  name: string,
-  waitsFor: string | null = null,
-  id = `later-${name}`,
-  task = `${name}, as the user asked.`,
-) =>
-  new LeadThread({
-    id,
-    leadId: lead.id,
-    unstarted: { name, task, waitsFor },
-    standing: LeadThreadOpen.make({}),
-    changedAt: daysAgo(0),
-  })
-
-const listing = leadThreadOf(working, asksUser("Pick a default time"), daysAgo(1))
-
-const editing = leadThreadOf(asking, LeadThreadOpen.make({}))
+const listing = askedAbout(working, {
+  ...asksUser("Pick a default time"),
+  askedAt: daysAgo(1),
+})
 
 it.each([
   {
@@ -987,14 +968,13 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
         WatchNeedsYou: () =>
           Stream.map(waitingOn(asking), (items) => [
             ...items,
-            needsYouLeadThread(
+            needsYouLeadQuestion(
               lead,
               listing,
               asksUser("Choose the default time", ["Morning", "Evening"]),
-              [working],
             ),
           ]),
-        AnswerLeadThread: ({ threadId, message }) =>
+        AnswerLeadQuestion: ({ threadId, message }) =>
           Effect.sync(() => void messages.push(`${threadId} ${message}`)),
         AnswerRequest: ({ threadId }) => Effect.sync(() => void replies.push(threadId)),
       },
@@ -1025,7 +1005,7 @@ const rowsOf = (group: HTMLElement) =>
 it("lands on the Lead's Threads, bringing up a request in the card above the composer", async () => {
   const { user } = mount(
     {
-      seed: Effect.all([itsThreads, seedLeadThreads([listing, editing])]),
+      seed: seedThreads([lead, listing, asking]),
       handlers: { ...agentHost, WatchNeedsYou: () => withListing(asking) },
     },
     `/threads/${lead.id}`,
@@ -1054,52 +1034,6 @@ it("lands on the Lead's Threads, bringing up a request in the card above the com
   expect(within(card).getByRole("link", { name: working.name })).toBeTruthy()
 })
 
-it("lists a Stalled Thread on its Lead after what needs an answer, and asks the Lead again", async () => {
-  const messages: string[] = []
-
-  const { user } = mount(
-    {
-      seed: Effect.all([itsThreads, seedLeadThreads([listing, editing])]),
-      handlers: {
-        WatchThreadStandings: () =>
-          Stream.make([lead, asking, working].map((one) => standingOf(one, idle))),
-        WatchNeedsYou: () =>
-          Stream.map(withListing(), (items) => [
-            needsYouLeadThread(lead, editing, LeadThreadStalled.make({}), [asking]),
-            ...items,
-          ]),
-        AnswerLeadThread: ({ threadId, message }) =>
-          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
-      },
-    },
-    `/threads/${lead.id}`,
-  )
-
-  const leads = await screen.findByRole("region", { name: "Leads" })
-  expect(
-    await within(leads).findByRole("link", {
-      name: "Desktop",
-      description: "1 waiting on you · 1 stalled",
-    }),
-  ).toBeTruthy()
-
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  expect(rowsOf(await within(pane).findByRole("region", { name: "Needs you" }))).toEqual([
-    `${working.name}Pick a default time`,
-    `${asking.name}Stalled`,
-  ])
-
-  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
-  await user.click(dock.getByRole("button", { name: "Next request" }))
-  expect(dock.getByText(/Nothing is working on it/)).toBeTruthy()
-  await user.click(dock.getByRole("button", { name: "Ask again" }))
-  await waitFor(() =>
-    expect(messages).toEqual([
-      `${asking.id} Nothing is working on "${asking.name}". Please pick it up or say where it stands.`,
-    ]),
-  )
-})
-
 const pullRequestOf = (
   threadId: string,
   number: number,
@@ -1114,24 +1048,18 @@ const pullRequestOf = (
     state,
   })
 
-const readyAt = (of: Thread, number: number, head: string) =>
-  leadThreadOf(of, LeadThreadOpen.make({ ready: { pullRequest: greeter(number), head } }))
-
-it("lists a Lead's PRs, ready ones first, and the Thread of a ready one as Ready to merge, asking nothing of you", async () => {
+it("lists a Lead's PRs with what GitHub says of each, open ones first, and groups the Threads that have one, asking nothing of you", async () => {
   const pullRequests = [
     pullRequestOf(asking.id, 510, "Drop the old list", PullRequestMerged.make({ mergedAt: since })),
-    pullRequestOf(asking.id, 511, "Rename a Schedule", openWith("passing", "h511")),
-    pullRequestOf(asking.id, 514, "Sort the list", openWith("passing", "h514-pushed")),
+    pullRequestOf(asking.id, 511, "Rename a Schedule", openWith("passing")),
+    pullRequestOf(asking.id, 514, "Sort the list", openWith("unavailable")),
     pullRequestOf(asking.id, 513, "Widen the list", openWith("running")),
     pullRequestOf(working.id, 512, "List every Schedule", openWith("passing")),
   ]
 
   const { user } = mount(
     {
-      seed: Effect.all([
-        itsThreads,
-        seedLeadThreads([readyAt(asking, 511, "h511"), readyAt(working, 514, "h514")]),
-      ]),
+      seed: itsThreads,
       handlers: {
         WatchThreadStandings: () =>
           Stream.make([
@@ -1147,13 +1075,9 @@ it("lists a Lead's PRs, ready ones first, and the Thread of a ready one as Ready
   )
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  const ready = await within(pane).findByRole("region", { name: "Ready to merge" })
-  await within(ready).findByRole("link", { name: /schedule-note.*#511 Ready for you/ })
-  expect(
-    within(within(pane).getByRole("region", { name: "In progress" })).getByRole("link", {
-      name: /schedule-list.*#512 Thread still working/,
-    }),
-  ).toBeTruthy()
+  const open = within(await within(pane).findByRole("region", { name: "Open PRs" }))
+  await open.findByRole("link", { name: /schedule-note.*#511 Checks passing/ })
+  expect(open.getByRole("link", { name: /schedule-list.*#512 Thread still working/ })).toBeTruthy()
 
   expect(within(pane).queryByRole("region", { name: "Needs you" })).toBeNull()
   expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull()
@@ -1163,7 +1087,7 @@ it("lists a Lead's PRs, ready ones first, and the Thread of a ready one as Ready
   expect(
     within(leads).getByRole("link", {
       name: lead.name,
-      description: "1 ready · 1 working",
+      description: "1 working · 4 open PRs",
     }),
   ).toBeTruthy()
 
@@ -1174,10 +1098,10 @@ it("lists a Lead's PRs, ready ones first, and the Thread of a ready one as Ready
       .getAllByRole("link")
       .map((link) => link.getAttribute("aria-label")),
   ).toEqual([
-    "#511 Rename a Schedule, Ready for you",
-    "#514 Sort the list, Lead hasn't checked it",
+    "#514 Sort the list, Open",
     "#513 Widen the list, Checks running",
     "#512 List every Schedule, Thread still working",
+    "#511 Rename a Schedule, Checks passing",
     "#510 Drop the old list, Merged",
   ])
 })
@@ -1190,10 +1114,7 @@ it("lists a Thread still running in the background as Working even when its last
 
   mount(
     {
-      seed: Effect.all([
-        itsThreads,
-        seedLeadThreads([leadThreadOf(working, LeadThreadOpen.make({}))]),
-      ]),
+      seed: seedThreads([lead, working]),
       handlers: {
         WatchThreadStandings: () => Stream.make([standingOf(working, running)]),
         WatchNeedsYou: () => Stream.make([]),
@@ -1207,30 +1128,16 @@ it("lists a Thread still running in the background as Working even when its last
   expect(within(group).getByRole("link", { name: /schedule-list.*Working/ })).toBeTruthy()
 })
 
-it("groups a Lead's Threads, and unfolds the task of one not started", async () => {
-  const removed = new Thread({ ...threadFields, id: "removed-1", startedBy: lead.id })
+it("groups a Lead's Threads", async () => {
+  const idleThread = (id: string) =>
+    new Thread({ ...threadFields, id, name: `agent/${id}`, startedBy: lead.id })
 
-  const closed = new Thread({
-    ...threadFields,
-    id: "closed-1",
-    name: "agent/closed",
-    startedBy: lead.id,
-  })
+  const going = idleThread("going")
+  const putAway = idleThread("put-away")
 
-  const { user } = mount(
+  mount(
     {
-      seed: Effect.all([
-        seedThreads([lead, asking, working, closed]),
-        settleThreads([closed.id]),
-        seedLeadThreads([
-          leadThreadOf(working, LeadThreadOpen.make({}), daysAgo(1)),
-          leadThreadOf(closed, LeadThreadClosed.make({}), daysAgo(2)),
-          leadThreadOf(removed, LeadThreadClosed.make({}), daysAgo(3)),
-          savedFor("Announce Schedules", working.id),
-          savedFor("Show restarts", closed.id),
-          savedFor("Dark mode"),
-        ]),
-      ]),
+      seed: Effect.all([seedThreads([lead, going, putAway]), settleThreads([putAway.id])]),
       handlers: { WatchNeedsYou: () => Stream.make([]) },
     },
     `/threads/${lead.id}`,
@@ -1242,43 +1149,8 @@ it("groups a Lead's Threads, and unfolds the task of one not started", async () 
   const linksIn = async (name: string) =>
     (await group(name)).getAllByRole("link").map((link) => link.textContent)
 
-  expect(await linksIn("In progress")).toEqual([`${working.name}Finished1d`])
-  expect(await linksIn("Settled")).toEqual([`${closed.name}Finished2d`])
-
-  const notStarted = await group("Not started")
-  const announce = notStarted.getByRole("button", { name: /^Announce Schedules/ })
-  expect(announce.textContent).toContain(`Waits for ${working.name}`)
-  expect(notStarted.getByRole("button", { name: /^Show restarts/ }).textContent).toContain(
-    "For later",
-  )
-  expect(notStarted.getByRole("button", { name: /^Dark mode/ }).textContent).toContain("For later")
-
-  expect(notStarted.queryByText("Announce Schedules, as the user asked.")).toBeNull()
-  await user.click(announce)
-  expect(await notStarted.findByText("Announce Schedules, as the user asked.")).toBeTruthy()
-})
-
-it("keeps the task of a Thread not started readable while it asks you something", async () => {
-  const saved = savedFor("Dark mode")
-  const asked = asksUser("Follow the system?")
-
-  const { user } = mount(
-    {
-      seed: Effect.all([itsThreads, seedLeadThreads([saved])]),
-      handlers: {
-        WatchNeedsYou: () => Stream.make([needsYouLeadThread(lead, saved, asked)]),
-      },
-    },
-    `/threads/${lead.id}`,
-  )
-
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  const notStarted = within(await within(pane).findByRole("region", { name: "Not started" }))
-  const row = notStarted.getByRole("button", { name: /^Dark mode.*Waits for your answer/ })
-  expect(within(pane).getByRole("tab", { name: "Threads 1" })).toBeTruthy()
-
-  await user.click(row)
-  expect(await notStarted.findByText("Dark mode, as the user asked.")).toBeTruthy()
+  expect(await linksIn("In progress")).toEqual([expect.stringContaining(`${going.name}Finished`)])
+  expect(await linksIn("Settled")).toEqual([expect.stringContaining(`${putAway.name}Finished`)])
 })
 
 it("keeps focus on a tab pressed with the keyboard", async () => {
@@ -1294,14 +1166,11 @@ it("keeps focus on a tab pressed with the keyboard", async () => {
   )
 })
 
-it("links the Threads a Lead's message mentions, unfolding one not started beside the chat", async () => {
-  const later = savedFor("Dark mode", null, "later-1")
-
+it("links the Threads a Lead's message mentions", async () => {
   const { user } = mount(
     {
       seed: Effect.all([
-        itsThreads,
-        seedLeadThreads([listing, editing, later]),
+        seedThreads([lead, listing, asking]),
         seedTranscript(
           lead.id,
           turnEvents({
@@ -1311,7 +1180,7 @@ it("links the Threads a Lead's message mentions, unfolding one not started besid
             sentAt: since,
             parts: [
               TextPart.make({
-                text: `Saved [the theme](glass://thread/later-1) and started [the list Thread](glass://thread/${working.id}).`,
+                text: `Started [the list Thread](glass://thread/${working.id}).`,
               }),
             ],
             ended: { at: since, ending: TurnDone.make({}) },
@@ -1323,22 +1192,7 @@ it("links the Threads a Lead's message mentions, unfolding one not started besid
     `/threads/${lead.id}`,
   )
 
-  await user.click(await screen.findByRole("button", { name: "Close Lead" }))
-  await user.click(await screen.findByRole("link", { name: "the theme" }))
-
-  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  expect(await within(pane).findByText("Dark mode, as the user asked.")).toBeTruthy()
-
-  const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
-  await user.click(screen.getByRole("link", { name: "the theme" }))
-  const row = within(pane).getByRole("button", { name: /^Dark mode/ })
-  await waitFor(() =>
-    expect(
-      scrolled.mock.contexts.some((element) => element instanceof Element && element.contains(row)),
-    ).toBe(true),
-  )
-
-  await user.click(screen.getByRole("link", { name: "the list Thread" }))
+  await user.click(await screen.findByRole("link", { name: "the list Thread" }))
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
 })
 
@@ -1416,19 +1270,12 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
   expect(await within(mandate).findByText("Only Settings.", { selector: "p" })).toBeTruthy()
 })
 
-it("shows a Lead's Notes and saved tasks as Markdown with their line breaks and <placeholders>, opens their links, and edits a Note as text", async () => {
-  const written =
-    "## Scope\nThe desktop app.\nNot the server, nor feat/<slug>.\n\nSee [the goal](glass://thread/later-1)."
+it("shows a Lead's Notes as Markdown with their line breaks and <placeholders>, opens their links, and edits a Note as text", async () => {
+  const written = `## Scope\nThe desktop app.\nNot the server, nor feat/<slug>.\n\nSee [the list](glass://thread/${working.id}).`
 
   const { user } = mount(
     {
-      seed: Effect.all([
-        itsThreads,
-        seedNotes(noteOf("Mandate", written, null)),
-        seedLeadThreads([
-          savedFor("Edit a note", null, "later-1", "## Goal\n[Setup](docs/setup.md)"),
-        ]),
-      ]),
+      seed: Effect.all([itsThreads, seedNotes(noteOf("Mandate", written, null))]),
     },
     `/threads/${lead.id}`,
   )
@@ -1446,9 +1293,8 @@ it("shows a Lead's Notes and saved tasks as Markdown with their line breaks and 
   expect(within(mandate).getByRole("textbox")).toHaveProperty("value", written)
 
   await user.click(within(mandate).getByRole("button", { name: "Cancel" }))
-  await user.click(within(mandate).getByRole("link", { name: "the goal" }))
-  expect(await within(pane).findByRole("heading", { name: "Goal" })).toBeTruthy()
-  expect(within(pane).getByText("Setup (docs/setup.md)")).toBeTruthy()
+  await user.click(within(mandate).getByRole("link", { name: "the list" }))
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
 })
 
 it("suggests a fresh check for the Rules, adds it to the draft, and suggests it again once the user removes it", async () => {

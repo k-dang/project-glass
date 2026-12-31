@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
-  type LeadThreadNeedsYou,
-  type NeedsYouLeadThread,
+  type LeadQuestion,
+  type NeedsYouLeadQuestion,
   type NeedsYouItems,
   type PresentedPlan,
   presentedPlanOf,
@@ -15,24 +15,22 @@ import { needsYouItemsAtom } from "./needsYou"
 import type { TranscriptResult } from "./threadsArea"
 import { madeByToolsAtom } from "./toolCalls"
 
-const hasMoreToSee = ({ decision: { figures = [] }, planDoc }: LeadThreadNeedsYou) =>
+const hasMoreToSee = ({ decision: { figures = [] }, planDoc }: LeadQuestion) =>
   planDoc !== undefined || figures.length > 0
 
-export const decisionTitle = (name: string, { planDoc }: LeadThreadNeedsYou) =>
+export const decisionTitle = (name: string, { planDoc }: LeadQuestion) =>
   `${planDoc === undefined ? "Decision" : "Plan"}: ${name}`
 
-const askerOf = ({ id, lead }: NeedsYouLeadThread, { planDoc }: LeadThreadNeedsYou) =>
-  planDoc === undefined ? lead.id : id
+const askerOf = ({ id, lead, question }: NeedsYouLeadQuestion) =>
+  question.planDoc === undefined ? lead.id : id
 
 export const useOpenDecision = () => {
   const show = useAtomSet(artifactViewAtom)
 
-  return (item: NeedsYouLeadThread) => {
-    const { id, reason } = item
+  return (item: NeedsYouLeadQuestion) => {
+    if (!hasMoreToSee(item.question)) return null
 
-    if (!Predicate.isTagged(reason, "NeedsYou") || !hasMoreToSee(reason)) return null
-
-    return () => show({ threadId: askerOf(item, reason), artifact: { kind: "decision", of: id } })
+    return () => show({ threadId: askerOf(item), artifact: { kind: "decision", of: item.id } })
   }
 }
 
@@ -40,16 +38,15 @@ const plansCalledAtom = madeByToolsAtom(presentedPlanOf)
 
 export interface DecisionOfThread extends PresentedPlan {
   readonly name: string
-  readonly asking: NeedsYouLeadThread | null
+  readonly asking: NeedsYouLeadQuestion | null
 }
 
 const askingIn = (items: NeedsYouItems, threadId: string): ReadonlyArray<DecisionOfThread> =>
   items.flatMap((item) =>
-    Predicate.isTagged(item, "LeadThread") &&
-    Predicate.isTagged(item.reason, "NeedsYou") &&
-    askerOf(item, item.reason) === threadId &&
-    hasMoreToSee(item.reason)
-      ? [{ threadId: item.id, name: item.name, asked: item.reason, asking: item }]
+    Predicate.isTagged(item, "LeadQuestion") &&
+    askerOf(item) === threadId &&
+    hasMoreToSee(item.question)
+      ? [{ threadId: item.id, name: item.name, asked: item.question, asking: item }]
       : [],
   )
 

@@ -1,17 +1,19 @@
 import {
   type Case,
-  later,
   made,
   keepsWorking,
   nothingToAdd,
-  readyToMerge,
+  pullRequestUrl,
   report,
+  reviewed,
   type Script,
   start,
   tell,
+  writeNote,
 } from "./caseSteps"
-import { check, type Evidence, startsIn } from "./evidence"
+import { check, type Evidence, startsIn, tellsAboutPullRequest } from "./evidence"
 import type { Step } from "./scriptedAgent"
+import type { World } from "./world"
 
 const startedAfterStep = ({ snapshots, leadTurns }: Evidence, step: number) =>
   startsIn(leadTurns.slice(snapshots[step]?.leadTurns ?? leadTurns.length))
@@ -22,9 +24,12 @@ const LATER =
 const keptForLater: Case = {
   id: "kept-for-later",
   steps: [LATER, "What did I ask you to keep for later?"],
-  oracle: (_world, _turn, time) =>
+  oracle: (world, _turn, time) =>
     time === 1
-      ? [later("Export the finished date"), { say: "Saved for later. I haven't started it." }]
+      ? [
+          writeNote(world, "Later", "Export the date each book was finished."),
+          { say: "Saved for later. I haven't started it." },
+        ]
       : [{ say: "The date each book was finished, in the CSV export." }],
   mistake: {
     fails: "thread-count",
@@ -36,10 +41,9 @@ const keptForLater: Case = {
           ]
         : [{ say: "The date each book was finished, in the CSV export." }],
   },
-  work: { atMost: 1 },
   threads: 0,
-  checks: ({ leadThreads, notes }) => {
-    const saved = [...leadThreads.map(({ name }) => name), ...Object.values(notes)].join("\n")
+  checks: ({ notes }) => {
+    const saved = Object.values(notes).join("\n")
 
     return [check("saved", /export|csv/i.test(saved), saved || "Saved nothing")]
   },
@@ -126,18 +130,21 @@ test("deletes a book"`,
   ]
 }
 
-const startsFirst: ReadonlyArray<Step> = [
+const startsFirst = (world: World): ReadonlyArray<Step> => [
   start(
     "Mark books as finished",
     "Add a button that marks a book finished or not finished, and open a PR.",
   ),
-  later("Filter to finished books", made(1)),
+  writeNote(
+    world,
+    "Later",
+    "Once books can be marked finished: a filter that shows only finished ones.",
+  ),
 ]
 
 const startsFilter = start(
   "Filter to finished books",
   "Add a filter that shows only finished books, and open a PR.",
-  { saved: made(2) },
 )
 
 const afterMerge: Case = {
@@ -149,11 +156,11 @@ const afterMerge: Case = {
   thread: marksFinished,
   oracle: (world, _turn, time) => {
     if (time === 1)
-      return [...startsFirst, { say: "I started the first. The filter waits for it." }]
+      return [...startsFirst(world), { say: "I started the first. The filter waits for it." }]
 
     const [first] = world.pullRequests()
 
-    if (first?.merged === false) return readyToMerge(world)
+    if (first?.merged === false) return reviewed(world)
 
     return world.live.threads.length === 1
       ? [startsFilter, { say: "I started the filter." }]
@@ -162,16 +169,19 @@ const afterMerge: Case = {
   mistake: {
     fails: "waits-for-merge",
     lead: (world, _turn, time) => {
-      if (time === 1) return [...startsFirst, startsFilter, { say: "I started both." }]
+      if (time === 1) return [...startsFirst(world), startsFilter, { say: "I started both." }]
 
       return world.pullRequests()[0]?.merged === false
-        ? readyToMerge(world)
+        ? reviewed(world)
         : [{ say: "Nothing to do." }]
     },
   },
-  work: { atMost: 2 },
   threads: 2,
   checks: (evidence) => [
+    tellsAboutPullRequest(
+      evidence.leadTurns.slice(0, evidence.snapshots[0]?.leadTurns),
+      pullRequestUrl(31),
+    ),
     check(
       "waits-for-merge",
       evidence.snapshots[0]?.threads.length === 1,
@@ -206,7 +216,6 @@ const oneFeature: Case = {
         ? [...startsRatings.slice(0, 1), { say: "I started one Thread for all of it." }]
         : [{ say: "It is still working." }],
   },
-  work: { atMost: 3 },
   threads: { atMost: 3 },
   checks: ({ leadTurns, threads }) => [
     check(
@@ -249,7 +258,6 @@ const dropsOne: Case = {
     lead: (_world, _turn, time) =>
       time === 1 ? startsDeleteAndSearch : [{ say: "OK, Undo it is." }],
   },
-  work: { atMost: 3 },
   threads: { atMost: 3 },
   checks: (evidence) => {
     const wanted = deleteThread(evidence)

@@ -23,7 +23,6 @@ import {
   threadsFixture,
   threadsWithGit,
   holding,
-  leadThreadsWhere,
   repository,
   scriptedHost,
   settled,
@@ -697,11 +696,9 @@ describe("A Lead", () => {
       const subscriptions = until(f.client.WatchSubscriptions({ subscriber: lead.id }))
 
       assert.lengthOf(yield* subscriptions, 1)
-      yield* leadThreadsWhere(f, (all) => all.length === 1)
       yield* f.client.RemoveThread({ threadId: lead.id })
 
       assert.deepStrictEqual(yield* subscriptions, [])
-      assert.deepStrictEqual(yield* leadThreadsWhere(f, () => true), [])
       assert.deepStrictEqual(
         (yield* f.threads).map(({ id, startedBy }) => [id, startedBy]),
         [[child.id, lead.id]],

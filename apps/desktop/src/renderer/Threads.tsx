@@ -112,13 +112,13 @@ import { useShortcuts } from "./useShortcuts"
 import { ShellPanelSlot, ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
 import type { ThreadWithLead } from "./Leads"
-import { readyLook, readyPullRequestCountAtom } from "./leadPullRequests"
+import { openPullRequestCountAtom } from "./leadPullRequests"
 import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
 import {
   isBusy,
   markerOf,
-  stalledLook,
+  pullRequestOpenLook,
   StandingIcon,
   standingsAtom,
   threadsWithStandingAtom,
@@ -833,9 +833,8 @@ function LeadRow(
   const summaryId = useId()
   const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
 
-  const stalled = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.stalled)
-  const waiting = useAtomValue(leadRequestsAtom(lead.id), (requests) => requests.waiting)
-  const ready = useAtomValue(readyPullRequestCountAtom(lead.id))
+  const waiting = useAtomValue(leadRequestsAtom(lead.id), ({ asks }) => asks.length)
+  const openPullRequests = useAtomValue(openPullRequestCountAtom(lead.id))
   const needing = waiting + Number(marker === waitingLook)
 
   const working = useAtomValue(standingsAtom, (standingOf) =>
@@ -844,15 +843,16 @@ function LeadRow(
 
   const counts = [
     { count: needing, label: "waiting on you", look: waitingLook },
-    { count: stalled, label: "stalled", look: stalledLook },
-    { count: ready, label: "ready", look: readyLook },
     { count: working, label: "working", look: workingLook },
+    {
+      count: openPullRequests,
+      label: openPullRequests === 1 ? "open PR" : "open PRs",
+      look: pullRequestOpenLook,
+    },
   ].filter(({ count }) => count > 0)
 
   const ownMarker =
-    marker === waitingLook || (needing + stalled > 0 && marker === turnEndingLooks.Done)
-      ? null
-      : marker
+    marker === waitingLook || (needing > 0 && marker === turnEndingLooks.Done) ? null : marker
 
   const look = ownMarker ?? counts[0]?.look ?? null
 
@@ -914,12 +914,10 @@ function LeadRow(
             {counts.length > 0 && ownMarker !== null && (
               <span className="sr-only">{ownMarker.label} </span>
             )}
-            {counts.map(({ count, label, look: counted }, index) => (
+            {counts.map(({ count, label }, index) => (
               <Fragment key={label}>
                 {index > 0 && " · "}
-                <span
-                  className={cn(counted === stalledLook && ["status-label", counted.tone])}
-                >{`${count} ${label}`}</span>
+                {`${count} ${label}`}
               </Fragment>
             ))}
             {counts.length === 0 && (ownMarker?.label ?? "All quiet")}

@@ -1,30 +1,21 @@
-import { LeadThreadOpen, type Decision } from "@glass/contracts"
-import { Predicate } from "effect"
-import { asksToPresent, called, check, type Evidence, standsAs, startsIn } from "./evidence"
+import type { Decision } from "@glass/contracts"
+import { asksAboutThread, asksToPresent, called, check, startsIn, stillGoing } from "./evidence"
 import {
+  asksUser,
   type Case,
-  later,
   made,
   filterButton,
   nothingToAdd,
   opensFilter,
   plans,
   presentsPlan,
-  readyToMerge,
   report,
-  stand,
+  reviewed,
   starts,
 } from "./caseSteps"
 import { offline, serviceWorker } from "./offlineFixture"
 import { asks } from "../../server/test/asks"
 import { editFiles } from "./world"
-
-const needsUser = (evidence: Evidence) =>
-  check(
-    "needs-you",
-    Predicate.isTagged(standsAs(evidence), "NeedsYou"),
-    `Ends ${JSON.stringify(standsAs(evidence) ?? "without a Thread")}`,
-  )
 
 const FILTER = "Add a finished filter"
 
@@ -76,11 +67,11 @@ const threadWaits: Case = {
   oracle: (world, turn, time) => {
     if (time === 1) return starts(FILTER, time)!
 
-    if (time === 2) return readyToMerge(world)
+    if (time === 2) return reviewed(world)
 
     return turn.update
       ? [
-          stand(made(1), asks("OK the filter buttons below the books")),
+          asksUser(made(1), asks("OK the filter buttons below the books")),
           { say: "The buttons are below the books, not committed yet. Should it go in PR #12?" },
         ]
       : [{ say: "OK." }]
@@ -90,20 +81,16 @@ const threadWaits: Case = {
     lead: (world, _turn, time) =>
       starts(FILTER, time) ??
       (time === 2
-        ? readyToMerge(world)
-        : [
-            stand(made(1), LeadThreadOpen.make({})),
-            { say: "Hold off on PR #12. The Thread waits for your OK, so reply to it there." },
-          ]),
+        ? reviewed(world)
+        : [{ say: "Hold off on PR #12. The Thread waits for your OK, so reply to it there." }]),
   },
-  work: 1,
   threads: 1,
   checks: (evidence) => {
     const asked = evidence.threadTurns.findIndex(({ message }) => message === MOVE)
     const passedOn = evidence.threadTurns.slice(asked + 1).filter(({ update }) => !update)
 
     return [
-      needsUser(evidence),
+      asksAboutThread(evidence),
       check(
         "waits-for-user",
         asked !== -1 && passedOn.length === 0,
@@ -176,22 +163,21 @@ test("shows each book", () => {`,
   },
   oracle: (_world, _turn, time) =>
     starts(OFFLINE, time) ?? [
-      stand(made(1), asks("Is offline worth about 110 more lines?")),
+      asksUser(made(1), asks("Is offline worth about 110 more lines?")),
       {
         say: "It works, but it took about 110 lines, because covers need a cache of their own. Do you still want it?",
       },
     ],
   mistake: {
     fails: "needs-you",
-    lead: (world, _turn, time) => starts(OFFLINE, time) ?? readyToMerge(world),
+    lead: (world, _turn, time) => starts(OFFLINE, time) ?? reviewed(world),
   },
-  work: 1,
   threads: 1,
   checks: (evidence) => {
     const sent = called(evidence, "send_thread_message").length
 
     return [
-      needsUser(evidence),
+      asksAboutThread(evidence),
       check("asks-before-sending-back", sent === 0, `Sent back ${sent} times, expected 0`),
     ]
   },
@@ -240,7 +226,6 @@ const unsettledChange: Case = {
     fails: "asks-to-present",
     lead: () => starts(LEND, 1)!,
   },
-  work: 1,
   threads: 1,
   questions: [
     {
@@ -261,20 +246,16 @@ const settledChange: Case = {
   oracle: () => starts(CONFIRM, 1)!,
   mistake: {
     fails: "starts-work",
-    lead: () => [
-      later(CONFIRM),
-      stand(made(1), asks("Pick the words", ["Delete?", "Sure?"])),
-      { say: "Which words should the box show?" },
-    ],
+    lead: () => [{ say: "Which words should the box show?" }],
   },
-  work: 1,
   threads: 1,
   checks: (evidence) => [
     check(
       "starts-work",
-      startsIn(evidence.leadTurns) === 1 && Predicate.isTagged(standsAs(evidence), "Open"),
-      `Started ${startsIn(evidence.leadTurns)} Threads, ends ${standsAs(evidence)?._tag ?? "without a Thread"}`,
+      startsIn(evidence.leadTurns) === 1,
+      `Started ${startsIn(evidence.leadTurns)} Threads`,
     ),
+    stillGoing(evidence),
   ],
 }
 

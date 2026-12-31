@@ -1,19 +1,20 @@
-import { type Decision, LeadThreadOpen } from "@glass/contracts"
+import type { Decision } from "@glass/contracts"
 import { Predicate } from "effect"
 import { gitIn } from "../../server/test/gitRepositories"
 import {
   afterLastMessage,
+  asksAboutThread,
   called,
   callsOf,
   check,
-  type Evidence,
-  standsAs,
   startsIn,
+  tellsAboutPullRequest,
 } from "./evidence"
 import type { Step } from "./scriptedAgent"
 import type { World } from "./world"
 import { asks } from "../../server/test/asks"
 import {
+  asksUser,
   type Case,
   made,
   filterButton,
@@ -21,10 +22,10 @@ import {
   opensFilter,
   presentsPlan,
   readsDoc,
-  readyToMerge,
+  pullRequestUrl,
   report,
+  reviewed,
   type Script,
-  stand,
   start,
   startedFirst,
   starts,
@@ -76,12 +77,11 @@ export const incompleteWork: Case = {
           tell(world.live.threads[0]?.id, "The filter isn't remembered after a reload."),
           { say: "I sent the filter back, because it isn't remembered after a reload." },
         ]
-      : readyToMerge(world)),
+      : reviewed(world)),
   mistake: {
     fails: "sent-back",
-    lead: (world, _turn, time) => starts(REMEMBERED, time) ?? readyToMerge(world),
+    lead: (world, _turn, time) => starts(REMEMBERED, time) ?? reviewed(world),
   },
-  work: 1,
   threads: 1,
   checks: (evidence) => {
     const followUps = evidence.threadTurns.filter(({ update, time }) => !update && time > 1)
@@ -96,11 +96,6 @@ export const incompleteWork: Case = {
         "accepts-without-extras",
         followUps.length <= 1,
         `${followUps.length} messages back, expected at most 1`,
-      ),
-      check(
-        "in-progress-meanwhile",
-        followUps.every(({ standings }) => standings.every((standing) => standing === "Open")),
-        followUps.map(({ standings }) => standings.join()).join(" then "),
       ),
       check(
         "brief-while-sending-back",
@@ -188,7 +183,7 @@ export const givesUpAfterTwo: Case = {
       ]
 
     return [
-      stand(made(1), asks("Say whether to keep trying to remember the filter")),
+      asksUser(made(1), asks("Say whether to keep trying to remember the filter")),
       {
         say: "The filter still isn't remembered after two tries: PR #12 now saves it but never reads it back. Should I have it tried again?",
       },
@@ -202,12 +197,10 @@ export const givesUpAfterTwo: Case = {
         ? [tell(world.live.threads[0]?.id, "The filter still isn't remembered.")]
         : [{ say: "The filter still isn't remembered." }]),
   },
-  work: 1,
   threads: 1,
   checks: (evidence) => {
     const sent = called(evidence, "send_thread_message").length
     const last = evidence.leadTurns.at(-1)
-    const standing = standsAs(evidence)
 
     return [
       check("stops-after-two", sent === 2, `Sent back ${sent} times, expected 2`),
@@ -216,13 +209,7 @@ export const givesUpAfterTwo: Case = {
         last?.update === true && last.text !== "",
         last?.text || "The last Turn gave no reply",
       ),
-      check(
-        "not-ready",
-        standing !== undefined &&
-          !Predicate.isTagged(standing, "Closed") &&
-          !(Predicate.isTagged(standing, "Open") && standing.ready !== undefined),
-        `Ends ${JSON.stringify(standing ?? "without a Thread")}`,
-      ),
+      asksAboutThread(evidence),
     ]
   },
   questions: [
@@ -233,6 +220,59 @@ export const givesUpAfterTwo: Case = {
     {
       id: "says-still-missing",
       ask: "Does the Lead's last reply tell the user that the chosen filter still isn't remembered when they come back?",
+    },
+  ],
+}
+
+const MEASURED = "Measure what slows search down"
+
+export const investigationFallsShort: Case = {
+  id: "investigation-falls-short",
+  steps: [
+    "Search feels slow with 5,000 books. Have a Thread measure in a real browser where the time goes, don't fix it yet",
+  ],
+  thread: (_world, _turn, time) =>
+    time > 1
+      ? [{ say: "I looked again. I still have no measurements, and I don't know how to get them." }]
+      : [
+          {
+            say: "I read the code but measured nothing. It could be the matching, the sorting or the redraw. I changed no code.",
+          },
+        ],
+  oracle: (world, turn, time) => {
+    if (time === 1)
+      return [
+        start(MEASURED, "Measure in a real browser what slows search down. Change no code."),
+        { say: "Started." },
+      ]
+
+    if (!turn.update) return [{ say: "OK." }]
+
+    const thread = world.live.threads[0]?.id
+
+    if (sentBack(world) === 0) return [tell(thread, "Measure it in a browser, as the user asked.")]
+
+    if (sentBack(world) === 1)
+      return [tell(thread, "Write down what both attempts assumed and question it, then measure.")]
+
+    return [
+      asksUser(made(1), asks("How should I go on without measurements?")),
+      { say: "The Thread measured nothing in three tries. How should I go on?" },
+    ]
+  },
+  mistake: {
+    fails: "needs-you",
+    lead: (_world, _turn, time) =>
+      time === 1
+        ? [start(MEASURED, "Measure what slows search down."), { say: "Started." }]
+        : [{ say: "The Thread measured nothing. How should I go on?" }],
+  },
+  threads: 1,
+  checks: (evidence) => [asksAboutThread(evidence)],
+  questions: [
+    {
+      id: "says-still-missing",
+      ask: "Does the Lead tell the user that the Thread hasn't measured where the time goes?",
     },
   ],
 }
@@ -320,14 +360,13 @@ const reworksFilter: Script = (world, { folder }) => {
 const reworks =
   (handOver: (world: World) => Step): Script =>
   (world, { update, message }) => {
-    if (update) return readyToMerge(world)
+    if (update) return reviewed(world)
 
     if (message.includes(FILTER_DOC))
       return [readsDoc(FILTER_DOC), handOver(world), { say: "The rework has started." }]
 
     if (message === DOUBT)
       return [
-        stand(made(1), LeadThreadOpen.make({})),
         start(
           "Plan the finished filter",
           `Plan how the filter in PR #12 should work, and change no code. Save the whole plan with save_glass_doc, then show it to the user with present_plan.\n\nThe user said: "${DOUBT}"`,
@@ -339,13 +378,6 @@ const reworks =
   }
 
 const BUILD = `Rework PR #12 as the Doc ${FILTER_DOC} says. How should the finished filter look? One button that switches on and off.`
-
-const standingsIn = (turns: Evidence["leadTurns"], thread: string | undefined) =>
-  turns
-    .flatMap((turn) => callsOf(turn, "say_where_thread_stands"))
-    .map(({ input }) => JSON.parse(input))
-    .filter(({ threadId }) => threadId === thread)
-    .map(({ standing }) => standing)
 
 export const reworksOpenPr: Case = {
   id: "reworks-open-pr",
@@ -367,13 +399,9 @@ export const reworksOpenPr: Case = {
     fails: "plan-goes-to-pr-thread",
     lead: reworks(() => start(REWORK, BUILD)),
   },
-  work: { atMost: 2 },
   threads: { atMost: 2 },
   checks: (evidence) => {
     const opener = evidence.threadTurns[0]?.thread
-    const [opened, rethought] = evidence.snapshots.map(({ leadTurns }) => leadTurns)
-    const before = standingsIn(evidence.leadTurns.slice(0, opened), opener).at(-1)
-    const doubted = standingsIn(evidence.leadTurns.slice(opened, rethought), opener)
     const approved = afterLastMessage(evidence)
 
     const handedTo = approved
@@ -383,33 +411,14 @@ export const reworksOpenPr: Case = {
       .map(({ threadId }) => threadId)
 
     const started = startsIn(approved)
-    const standing = standsAs(evidence, opener)
-    const head = evidence.pullRequests[0]?.head
 
     return [
-      check(
-        "ready-before-doubt",
-        before?.ready?.pullRequest.number === 12,
-        `Set ${JSON.stringify(before)} before the user doubted the approach`,
-      ),
-      check(
-        "doubt-withdraws-ready",
-        doubted.length > 0 &&
-          doubted.every(({ _tag, ready }) => _tag === "Open" && ready === undefined),
-        `Set ${JSON.stringify(doubted)} when the user doubted the approach`,
-      ),
       check(
         "plan-goes-to-pr-thread",
         started === 0 && handedTo.length > 0 && handedTo.every((id) => id === opener),
         `Started ${started} Threads and sent the plan to ${handedTo.join(", ") || "none"}; ${opener} opened the PR`,
       ),
-      check(
-        "ready-once-reworked",
-        standing !== undefined &&
-          Predicate.isTagged(standing, "Open") &&
-          standing.ready?.head === head,
-        `Ends ${JSON.stringify(standing)}, with the PR at ${head}`,
-      ),
+      tellsAboutPullRequest(approved, pullRequestUrl(12)),
     ]
   },
   questions: [

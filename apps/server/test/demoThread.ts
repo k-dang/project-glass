@@ -5,12 +5,9 @@ import {
   type Image,
   applyTranscriptUpdate,
   emptyTranscript,
-  LeadThreadClosed,
   jobBusy,
   jobFailure,
-  LeadThreadOpen,
-  type Decision,
-  LeadSaidStanding,
+  Decision,
   PRESENT_PLAN_TOOL,
   type NewLead,
   MANDATE_NOTE,
@@ -174,7 +171,7 @@ const nextCall = (
     : [{ toolCall: { id: `${prefix}${messages.length}`, ...next } }]
 }
 
-const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
+const decisionJson = Schema.encodeSync(Schema.toCodecJson(Decision))
 
 const failThePr = "Fail the PR"
 
@@ -186,8 +183,10 @@ const setupGuide = "Draft the local setup guide"
 
 const oneFolder = "Move the old guides into one folder"
 
-const says = (name: string, standing: typeof LeadSaidStanding.Type) =>
-  glassTool("say_where_thread_stands", { threadId: idOf(name), standing: standingJson(standing) })
+const asksAbout = (name: string, decision: Decision) =>
+  glassTool("ask_user", { threadId: idOf(name), decision: decisionJson(decision) })
+
+const settles = (name: string) => glassTool("settle_thread", { threadId: idOf(name) })
 
 const docsUpdates = [
   {
@@ -197,8 +196,8 @@ const docsUpdates = [
   },
   ...[failThePr, warnOnPr, reviewDocsMonthly].map((name) => ({
     heard: `The Thread "${name}" finished`,
-    calls: [says(name, LeadThreadClosed.make({}))],
-    reply: `What you picked is in place, so I closed ${threadLink("its Thread", name)}.`,
+    calls: [settles(name)],
+    reply: `What you picked is in place, so I settled ${threadLink("its Thread", name)}.`,
   })),
 ]
 
@@ -211,18 +210,12 @@ const leadUpdateReply = (
   if (!isUpdate(update)) return undefined
 
   const heard = [
-    ...ready.map(({ heard: words, thread, reply, pullRequest }) => ({
-      heard: words,
-      reply,
-      calls: [
-        says(
-          thread.name,
-          LeadThreadOpen.make({
-            ready: { pullRequest: new PullRequestRef(pullRequest), head: pullRequest.head.sha },
-          }),
-        ),
-      ],
-    })),
+    ...ready.map(({ heard: words, reply }) => ({ heard: words, reply, calls: [] })),
+    {
+      heard: `The Thread "${mapGreeterCode.name}" finished`,
+      calls: [settles(mapGreeterCode.name)],
+      reply: `The ${threadLink("map of the greeter", mapGreeterCode.name)} is done, so I settled its Thread. It saved where the greeting is built and tested in Notes.`,
+    },
     ...docsUpdates,
   ].filter((one) => update.includes(one.heard))
 
@@ -1228,9 +1221,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       ...(merged === undefined ? [] : [{ name: merged.title, message: merged.title }]),
       { name: mapGreeterCode.name, message: mapGreeterCode.opening },
     ],
-    [mapGreeterCode.name, ...(merged === undefined ? [] : [merged.title])].map((name) =>
-      says(name, LeadThreadClosed.make({})),
-    ),
+    [],
   )
 
   yield* client.SendMessage({
@@ -1244,7 +1235,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
     {
       name: "Docs",
       brief: docsBrief,
-      reply: `The ${threadLink("setup guide", setupGuide)} is underway. Should we put future guides in docs/ or guides/? I saved ${threadLink("moving the old ones", oneFolder)} for after that. A Thread is ${threadLink("planning", docsPlanner.name)} how to keep the docs fresh and will show you the plan.`,
+      reply: `The ${threadLink("setup guide", setupGuide)} is underway. Should we put future guides in docs/ or guides/? I noted moving the old ones for after that. A Thread is ${threadLink("planning", docsPlanner.name)} how to keep the docs fresh and will show you the plan.`,
       lead: { mark: "leaf", color: "emerald" },
       mandate: "The docs folder: keep it accurate and short.",
       rules: "- Plain words; no marketing.",
@@ -1254,12 +1245,11 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       { name: docsPlanner.name, message: docsPlanner.opening },
     ],
     [
-      glassTool("save_thread", {
-        name: oneFolder,
-        task: "Guides sit in docs/ and guides/. Once the setup guide is in the folder the user picks, move the others there and fix the links to them.",
-        waitsFor: idOf(setupGuide),
-      }),
-      says(setupGuide, asks(whereGuidesGo, ["docs/", "guides/"])),
+      writeNote(
+        "later.md",
+        "Once the setup guide is in the folder the user picks, move the other guides there and fix the links to them.",
+      ),
+      asksAbout(setupGuide, asks(whereGuidesGo, ["docs/", "guides/"])),
     ],
   )
 
@@ -1341,18 +1331,17 @@ export const scriptDocsChoices = (showcase: DemoShowcase) => {
                 answer,
                 [
                   { tools: [writeNote("guides.md", "Keep new guides in " + folder + ".")] },
-                  { tools: [says(setupGuide, LeadThreadClosed.make({}))] },
+                  { tools: [settles(setupGuide)] },
                   {
                     tools: [
                       createThread({
                         name: oneFolder,
                         message: `Move the old guides into ${folder} and fix the links to them.`,
-                        saved: idOf(oneFolder),
                       }),
                     ],
                   },
                   {
-                    text: `Recorded ${folder} in Notes and closed the ${threadLink("setup guide", setupGuide)}. That frees ${threadLink("moving the old guides", oneFolder)}, so I started it.`,
+                    text: `Recorded ${folder} in Notes and closed the ${threadLink("setup guide", setupGuide)}. Next is ${threadLink("moving the old guides", oneFolder)}, which I started.`,
                   },
                 ],
               ]

@@ -42,7 +42,10 @@ import {
   MANDATE_NOTE,
   RULES_NOTE,
   type MessageDelivery,
-  type AnswerLeadThreadInput,
+  type AnswerLeadQuestionInput,
+  type Decision,
+  isStartedByLead,
+  type PresentedPlan,
   type SendThreadMessage,
   type MessageInput,
   type ModelChoice,
@@ -142,7 +145,7 @@ import { NewId } from "./NewId"
 import { type FilePart, type PlacedFile, ReviewBrief } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { ToDos } from "./ToDos"
-import { LeadThreads } from "./LeadThreads"
+import { leadQuestions, questionColumn } from "./leadQuestions"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
 import {
   reviewThreadHosting,
@@ -427,7 +430,7 @@ export class Threads extends Context.Service<
     readonly createFrom: (
       sender: AgentSender,
       input: Omit<NewThread, "permissionMode">,
-      named?: { readonly name?: string | undefined; readonly saved?: string | undefined },
+      name?: string,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
     readonly readImages: (
@@ -461,9 +464,18 @@ export class Threads extends Context.Service<
     readonly reply: (
       input: typeof SendThreadMessage.Type,
     ) => Effect.Effect<void, ThreadNotFound | RequestWaiting | ThreadError>
-    readonly answerLeadThread: (
-      input: typeof AnswerLeadThreadInput.Type,
+    readonly answerLeadQuestion: (
+      input: typeof AnswerLeadQuestionInput.Type,
     ) => Effect.Effect<void, ThreadNotFound | RequestWaiting | ThreadError>
+    readonly ask: (
+      leadId: string,
+      threadId: string,
+      decision: Decision | null,
+    ) => Effect.Effect<void, ThreadError>
+    readonly presentPlan: (
+      threadId: string,
+      plan: { readonly doc: string; readonly plan: Decision },
+    ) => Effect.Effect<PresentedPlan, ThreadError>
     readonly sendFrom: (
       sender: AgentSender,
       threadId: string,
@@ -572,7 +584,6 @@ export class Threads extends Context.Service<
       const notes = yield* FeedbackNotes
       const leadNotes = yield* LeadNotes
       const toDos = yield* ToDos
-      const leadThreads = yield* LeadThreads
       const localSkills = yield* LocalSkills
       const fs = yield* FileSystem.FileSystem
       const checkouts = yield* Checkouts
@@ -585,7 +596,7 @@ export class Threads extends Context.Service<
           t.base_branch AS baseBranch, t.branch, t.harness, t.model, t.effort,
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
-          t.started_by AS startedBy, t.group_id AS groupId,
+          t.started_by AS startedBy, t.question, t.group_id AS groupId,
           t.group_name AS groupName, t.branch_naming AS branchNaming,
           t.side_chat_of AS sideChatOf,
           EXISTS (SELECT 1 FROM thread_turn WHERE thread_id = t.id) AS used,
@@ -988,6 +999,8 @@ export class Threads extends Context.Service<
           )
         })
 
+      const questions = leadQuestions({ sql, lock: threadRowsLock, rows, stored })
+
       const replace = (thread: Thread) =>
         Effect.gen(function* () {
           yield* threadRowsLock.held
@@ -1067,7 +1080,6 @@ export class Threads extends Context.Service<
         placed: PlacedThread,
         purpose: Purpose,
         discard: Effect.Effect<void> = Effect.void,
-        forLead: { readonly id: string; readonly saved: boolean } | null = null,
       ) {
         const { id, place, checkout, startedBy } = placed.thread
 
@@ -1104,10 +1116,7 @@ export class Threads extends Context.Service<
           }),
         })
 
-        const save = Effect.fnUntraced(function* (
-          thread: Thread,
-          alsoSave: Effect.Effect<unknown, SqlError.SqlError>,
-        ) {
+        const save = Effect.fnUntraced(function* (thread: Thread) {
           yield* annotateThread(thread)
           yield* sql`INSERT INTO thread ${sql.insert({
             id,
@@ -1126,6 +1135,7 @@ export class Threads extends Context.Service<
             created_at: DateTime.formatIso(thread.createdAt),
             kept_going_at: DateTime.formatIso(thread.createdAt),
             started_by: thread.startedBy,
+            ...questionColumn(thread.question),
             ...groupColumns(thread.group),
             side_chat_of: thread.sideChat?.of ?? null,
             branch_naming: encodeBranchNaming(purposed.naming),
@@ -1135,8 +1145,6 @@ export class Threads extends Context.Service<
           yield* purposed.startLead
 
           yield* purposed.linked
-
-          yield* alsoSave
 
           if (thread.group !== null)
             yield* sql`UPDATE thread SET ${sql.update(groupColumns(thread.group))} WHERE id = ${startedBy}`
@@ -1160,34 +1168,31 @@ export class Threads extends Context.Service<
             yield* setKeptGoing(id, thread.createdAt)
           })
 
-        const operate = (alsoSave: Effect.Effect<unknown, SqlError.SqlError>) =>
-          threadRowsLock.step({
-            check: SubscriptionRef.get(rows).pipe(
-              Effect.map((current) =>
-                threadWith(placed.thread, { group: starterGroup(startedBy, current) }),
-              ),
+        const operate = threadRowsLock.step({
+          check: SubscriptionRef.get(rows).pipe(
+            Effect.map((current) =>
+              threadWith(placed.thread, { group: starterGroup(startedBy, current) }),
             ),
-            save: (thread) =>
-              threadRowsLock.held.pipe(
-                Effect.andThen(
-                  transcripts.createThread(
-                    id,
-                    purposed.firstTurn === null ? null : { ...purposed.firstTurn, feedback: [] },
-                    save(thread, alsoSave),
-                    publish,
-                  ),
+          ),
+          save: (thread) =>
+            threadRowsLock.held.pipe(
+              Effect.andThen(
+                transcripts.createThread(
+                  id,
+                  purposed.firstTurn === null ? null : { ...purposed.firstTurn, feedback: [] },
+                  save(thread),
+                  publish,
                 ),
               ),
-            apply: (_, saved) => Effect.succeed(saved),
-          })
+            ),
+          apply: (_, saved) => Effect.succeed(saved),
+        })
 
         const operation =
-          forLead === null
-            ? operate(Effect.void)
-            : settling.whileLeadGoes(
-                forLead.id,
-                leadThreads.starting(forLead.id, { id, saved: forLead.saved }, operate),
-              )
+          startedBy !== null &&
+          isStartedByLead(placed.thread, threadsIn(yield* SubscriptionRef.get(rows)))
+            ? settling.whileLeadGoes(startedBy, operate)
+            : operate
 
         return yield* operation.pipe(Effect.onError(() => (committed ? Effect.void : discard)))
       })
@@ -1245,14 +1250,12 @@ export class Threads extends Context.Service<
           name,
           lead,
           startedBy,
-          savedId,
           about,
         }: {
           readonly first: FirstMessage | null
           readonly name: string | null
           readonly lead: Lead | null
           readonly startedBy: Thread | null
-          readonly savedId?: string | undefined
           readonly about: string
         },
       ) {
@@ -1267,10 +1270,12 @@ export class Threads extends Context.Service<
 
         const placement = yield* placementRunning(place, harness)
 
-        const id = savedId ?? newId(about)
-        const placeholder = placeholderBranch(savedId === undefined ? id : newId(about))
+        const id = newId(about)
+        const placeholder = placeholderBranch(id)
 
         const { folder, discard } = yield* placement.place(id, from, placeholder)
+
+        const createdAt = yield* DateTime.now
 
         const thread = new Thread({
           id,
@@ -1284,7 +1289,7 @@ export class Threads extends Context.Service<
           effort,
           permissionMode,
           localSkills: sendsLocalSkills(place, input.localSkills),
-          createdAt: yield* DateTime.now,
+          createdAt,
           sandbox: null,
           lead,
           startedBy: startedBy?.id ?? null,
@@ -1302,12 +1307,7 @@ export class Threads extends Context.Service<
         const placed = { thread, folder, forReview: false }
         const purpose = Purpose.Work({ first, lead, naming })
 
-        const forLead =
-          startedBy !== null && startedBy.lead !== null
-            ? { id: startedBy.id, saved: savedId !== undefined }
-            : null
-
-        const created = yield* insert(placed, purpose, discard, forLead)
+        const created = yield* insert(placed, purpose, discard)
 
         yield* branchNaming.name(thread.id)
 
@@ -1356,23 +1356,10 @@ export class Threads extends Context.Service<
       const createFrom = Effect.fn("Threads.createFrom")(function* (
         source: AgentSender,
         input: Omit<NewThread, "permissionMode">,
-        {
-          name,
-          saved,
-        }: { readonly name?: string | undefined; readonly saved?: string | undefined } = {},
+        name: string | null = null,
       ) {
         const sender = "name" in source ? source : (yield* find(source.threadId)).thread
         const parent = isThread(sender) ? sender : null
-
-        if (saved !== undefined && (parent === null || parent.lead === null))
-          return yield* new ThreadError({
-            message: "Only a Lead saves Threads to start later. Leave saved out.",
-          })
-
-        const later =
-          saved === undefined || parent === null
-            ? null
-            : yield* leadThreads.findUnstarted(parent.id, saved)
 
         const reach = parent === null ? null : reachOver(parent, input)
         const permissionMode = startingPermissionMode(input.place, input.harness, reach)
@@ -1401,10 +1388,9 @@ export class Threads extends Context.Service<
 
         return yield* createWith(input, permissionMode, {
           first,
-          name: name ?? later?.unstarted.name ?? null,
+          name,
           lead: null,
           startedBy: parent,
-          savedId: saved,
           about: first.message,
         })
       })
@@ -1452,6 +1438,7 @@ export class Threads extends Context.Service<
                   createdAt: yield* DateTime.now,
                   lead: null,
                   startedBy: null,
+                  question: null,
                   sideChat: { of: threadId, used: false },
                 }),
                 folder,
@@ -1519,34 +1506,36 @@ export class Threads extends Context.Service<
         ).pipe(Effect.catchTag("AlreadyAccepted", () => Effect.void))
       })
 
-      const answerLeadThread = Effect.fn("Threads.answerLeadThread")(function* ({
+      const answerLeadQuestion = Effect.fn("Threads.answerLeadQuestion")(function* ({
         threadId,
         askedAt,
         messageId,
         message,
-      }: typeof AnswerLeadThreadInput.Type) {
-        const asking = yield* leadThreads.lookup(threadId)
+      }: typeof AnswerLeadQuestionInput.Type) {
+        const { lead, startedBy, question } = (yield* find(threadId)).thread
+        const asker = lead === null ? startedBy : threadId
 
-        if (asking === undefined) return yield* new ThreadNotFound({ threadId })
+        if (asker === null) return yield* new ThreadNotFound({ threadId })
 
-        if (
-          Predicate.isTagged(asking.standing, "NeedsYou") &&
-          !DateTime.Equivalence(asking.standing.askedAt, askedAt)
-        )
+        if (question !== null && !DateTime.Equivalence(question.askedAt, askedAt))
           return yield* new ThreadError({
             message: "The questions changed before your answer arrived. Look at them again.",
           })
 
-        yield* reply({ threadId: asking.leadId, messageId, message, images: [], feedback: [] })
+        yield* reply({ threadId: asker, messageId, message, images: [], feedback: [] })
 
-        return yield* leadThreads.answered(threadId, askedAt).pipe(
-          Effect.flatMap(({ approvedPlan }) =>
-            approvedPlan ? settling.settle(threadId, () => Effect.succeed(false)) : Effect.void,
-          ),
-          Effect.catch((cause) =>
-            warn("Couldn't mark a Lead's question answered or settle its plan's Thread", cause),
-          ),
-        )
+        return yield* question === null
+          ? Effect.void
+          : questions.withdraw(threadId, question).pipe(
+              Effect.flatMap((withdrawn) =>
+                withdrawn && question.planDoc !== undefined
+                  ? settling.settle(threadId, () => Effect.succeed(false))
+                  : Effect.void,
+              ),
+              Effect.catch((cause) =>
+                warn("Couldn't take back an answered question or settle its plan's Thread", cause),
+              ),
+            )
       })
 
       const refuseSettledLead = (threadId: string) =>
@@ -1559,11 +1548,6 @@ export class Threads extends Context.Service<
               }),
           ),
         )
-
-      const noteAskedForWork = (threadId: string) =>
-        leadThreads
-          .askedForWork(threadId)
-          .pipe(Effect.catch((cause) => warn("Couldn't note that a Thread has more work", cause)))
 
       const sendFrom = Effect.fn("Threads.sendFrom")(function* (
         source: AgentSender,
@@ -1595,14 +1579,23 @@ export class Threads extends Context.Service<
         yield* refuseMessage(sender, target)
 
         if (target.startedBy === sender.id && sender.lead !== null)
-          return yield* settling
-            .whileLeadGoes(sender.id, sendToGoing)
-            .pipe(Effect.tap(noteAskedForWork(threadId)))
+          return yield* settling.whileLeadGoes(sender.id, sendToGoing)
 
         // WARNING: Don't hold the sender's lock here. Two Leads that message each other would deadlock.
         yield* settling.refuseFromSettledLead(sender.id)
 
         return yield* sendToGoing
+      })
+
+      const settle = Effect.fnUntraced(function* (
+        threadId: string,
+        isSettled: (startedId: string) => Effect.Effect<boolean>,
+      ) {
+        const { lead, question } = (yield* find(threadId)).thread
+
+        yield* settling.settle(threadId, isSettled)
+
+        if (question !== null && lead === null) yield* questions.withdraw(threadId, question)
       })
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {
@@ -1626,14 +1619,12 @@ export class Threads extends Context.Service<
 
         yield* refuseMessage(lead, target)
 
-        return yield* settling
-          .whileLeadGoes(
-            lead.id,
-            writeTo(threadId, findWritable(threadId), (row) =>
-              turns.steer(threadOf(row), writtenByAgent(input, messageFrom(lead))),
-            ),
-          )
-          .pipe(Effect.tap(noteAskedForWork(threadId)))
+        return yield* settling.whileLeadGoes(
+          lead.id,
+          writeTo(threadId, findWritable(threadId), (row) =>
+            turns.steer(threadOf(row), writtenByAgent(input, messageFrom(lead))),
+          ),
+        )
       })
 
       const bringBack = Effect.fn("Threads.bringBack")(function* (threadId: string) {
@@ -2108,7 +2099,7 @@ export class Threads extends Context.Service<
             sideChats: (yield* sideChatsOf(threadId)).map(({ thread }) => thread.id),
           }
         }),
-        settle: settling.settle,
+        settle,
         isSettledLead: settling.isSettledLead,
         saveFor: (threadId, { check, save }) =>
           threadWriteLock.step(threadId, {
@@ -2194,7 +2185,9 @@ export class Threads extends Context.Service<
         ),
         dropReviewCheckout,
         reply,
-        answerLeadThread,
+        answerLeadQuestion,
+        ask: questions.ask,
+        presentPlan: questions.presentPlan,
         sendFrom,
         answerFrom,
         changes,

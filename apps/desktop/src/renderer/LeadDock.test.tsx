@@ -3,8 +3,8 @@ import { Thread, ThreadError } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Deferred, Effect, SubscriptionRef } from "effect"
 import { expect, it } from "vite-plus/test"
-import { seedLeadThreads, seedThreads } from "../../test/testBackend"
-import { asksUser, needsYouLeadThread, threadFields, leadThreadOf } from "../../test/thread"
+import { seedThreads } from "../../test/testBackend"
+import { asksUser, askedAbout, needsYouLeadQuestion, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import { minimisedKey } from "./leadRequests"
 
@@ -15,15 +15,11 @@ const lead = new Thread({
   lead: { mark: "compass", color: "violet" },
 })
 
-const started = (number: number, name: string) =>
-  new Thread({ ...threadFields, id: `started-${number}`, name, startedBy: lead.id })
-
 const decision = (number: number, name: string, choices?: ReadonlyArray<string>) =>
-  leadThreadOf(
-    started(number, name),
-    asksUser("Pick a greeting", choices),
-    DateTime.makeUnsafe(`2026-10-26T12:0${number}:00Z`),
-  )
+  askedAbout(new Thread({ ...threadFields, id: `started-${number}`, name, startedBy: lead.id }), {
+    ...asksUser("Pick a greeting", choices),
+    askedAt: DateTime.makeUnsafe(`2026-10-26T12:0${number}:00Z`),
+  })
 
 it("stays minimised for its Lead after you leave, and opens on the request you left", async ({
   onTestFinished,
@@ -35,11 +31,6 @@ it("stays minimised for its Lead after you leave, and opens on the request you l
       seed: Effect.all([
         seedThreads([
           lead,
-          started(1, "Greet in French"),
-          started(2, "Greet in Dutch"),
-          started(3, "Greet in Welsh"),
-        ]),
-        seedLeadThreads([
           decision(1, "Greet in French"),
           decision(2, "Greet in Dutch"),
           decision(3, "Greet in Welsh"),
@@ -76,14 +67,14 @@ it("answers a Decision in the user's own words, with or without choices, keeping
   const { user } = mount(
     {
       seed: Effect.all([
-        seedThreads([lead, started(1, "Greet in French"), started(2, "Greet in Dutch")]),
-        seedLeadThreads([
+        seedThreads([
+          lead,
           decision(1, "Greet in French", ["Bonjour", "Salut"]),
           decision(2, "Greet in Dutch"),
         ]),
       ]),
       handlers: {
-        AnswerLeadThread: ({ threadId, message }) =>
+        AnswerLeadQuestion: ({ threadId, message }) =>
           Effect.suspend(() => {
             if (offline) return Effect.fail(new ThreadError({ message: "The disk is full." }))
             messages.push(`${threadId} ${message}`)
@@ -134,7 +125,7 @@ it("answers a Decision in the user's own words, with or without choices, keeping
 
 it("keeps a half-typed answer when the Lead renames the Thread", async () => {
   const asking = (title: string) =>
-    needsYouLeadThread(lead, decision(1, title), asksUser("Pick a greeting"), [started(1, title)])
+    needsYouLeadQuestion(lead, decision(1, title), asksUser("Pick a greeting"))
 
   const needsYou = Effect.runSync(SubscriptionRef.make([asking("Greet in French")]))
 
@@ -159,12 +150,9 @@ it("sends what the user typed along with the option they pick", async () => {
 
   const { user } = mount(
     {
-      seed: Effect.all([
-        seedThreads([lead, started(1, "Greet in French")]),
-        seedLeadThreads([decision(1, "Greet in French", ["Bonjour", "Salut"])]),
-      ]),
+      seed: Effect.all([seedThreads([lead, decision(1, "Greet in French", ["Bonjour", "Salut"])])]),
       handlers: {
-        AnswerLeadThread: ({ message }) => Effect.sync(() => void messages.push(message)),
+        AnswerLeadQuestion: ({ message }) => Effect.sync(() => void messages.push(message)),
       },
     },
     `/threads/${lead.id}`,
@@ -179,4 +167,27 @@ it("sends what the user typed along with the option they pick", async () => {
       'For "Greet in French":\n- Pick a greeting Bonjour\n  Only before noon',
     ]),
   )
+})
+
+it("shows what the Lead asks about no Thread as its own, and sends the answer without a Thread's name", async () => {
+  const messages: string[] = []
+
+  const { user } = mount(
+    {
+      seed: seedThreads([askedAbout(lead, asksUser("Which license?", ["MIT", "Apache 2.0"]))]),
+      handlers: {
+        AnswerLeadQuestion: ({ threadId, message }) =>
+          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  await user.click(await dock.findByRole("radio", { name: "MIT" }))
+  expect(dock.queryByRole("link")).toBeNull()
+  expect(await screen.findByRole("button", { name: "Which license? Question" })).toBeTruthy()
+
+  await user.click(dock.getByRole("button", { name: "Answer" }))
+  await waitFor(() => expect(messages).toEqual([`${lead.id} - Which license? MIT`]))
 })

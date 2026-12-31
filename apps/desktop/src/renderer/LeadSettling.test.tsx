@@ -20,17 +20,10 @@ import {
   standingOf,
   thread,
   threadFields,
-  leadThreadOf,
+  askedAbout,
 } from "../../test/thread"
 import { mount } from "../../test/threadApp"
-import {
-  hold,
-  next,
-  seedLeadThreads,
-  seedThreads,
-  type HeldCall,
-  type TestBackend,
-} from "../../test/testBackend"
+import { hold, next, seedThreads, type HeldCall, type TestBackend } from "../../test/testBackend"
 
 const lead = new Thread({
   ...threadFields,
@@ -110,9 +103,7 @@ it.each(["Home", "its menu"])(
     }
 
     const dialog = await screen.findByRole("alertdialog", { name: "Settle Greeter?" })
-    expect(dialog.textContent).toContain(
-      "The chat, Notes, branches and Threads saved for later stay",
-    )
+    expect(dialog.textContent).toContain("The chat, Notes and branches stay")
     expect(
       within(dialog)
         .getAllByRole("listitem")
@@ -161,8 +152,7 @@ it("still asks when it can't read the Schedules", async () => {
 
 const settledLead: TestBackend = {
   seed: Effect.all([
-    seedThreads([lead, started]),
-    seedLeadThreads([leadThreadOf(started, asksUser("Pick a greeting"), due)]),
+    seedThreads([lead, askedAbout(started, { ...asksUser("Pick a greeting"), askedAt: due })]),
     settleThreads([lead.id, thread.id]),
   ]),
 }
@@ -226,9 +216,7 @@ it("removes a Settled Lead from its menu, saying what goes with it, and leaves i
   await user.click(within(menu).getByRole("menuitem", { name: "Remove Lead" }))
 
   const dialog = await screen.findByRole("alertdialog", { name: "Remove Greeter?" })
-  expect(dialog.textContent).toContain(
-    "deletes its transcript, its Notes and the Threads it saved for later",
-  )
+  expect(dialog.textContent).toContain("deletes its transcript and its Notes")
   expect(dialog.textContent).toContain("along with its worktree")
   expect(dialog.textContent).toContain("The Threads it started stay.")
 

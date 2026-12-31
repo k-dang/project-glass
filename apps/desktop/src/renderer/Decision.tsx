@@ -1,8 +1,8 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type DecisionFigure,
-  type LeadThreadNeedsYou,
-  type NeedsYouLeadThread,
+  type LeadQuestion,
+  type NeedsYouLeadQuestion,
   visualizationsIn,
 } from "@glass/contracts"
 import { cn } from "cn"
@@ -12,8 +12,8 @@ import { Age } from "./age"
 import { artifactViewAtom } from "./artifactView"
 import { answerLabel, progress } from "./decisionAnswer"
 import { DecisionQuestions } from "./DecisionQuestions"
-import { type DecisionOfThread, decisionTitle } from "./leadThreadDecision"
-import { useDecisionAnswer } from "./leadThreadReply"
+import { type DecisionOfThread, decisionTitle } from "./leadDecisions"
+import { useDecisionAnswer } from "./leadQuestionReply"
 import { MermaidDiagram } from "./MermaidDiagram"
 import { Problem } from "./Problem"
 import { isBusy, standingsAtom } from "./standing"
@@ -48,11 +48,7 @@ export function Figure({ figure }: { figure: DecisionFigure }) {
 
 const column = "mx-auto w-full max-w-3xl"
 
-function DecisionPage(props: {
-  asked: LeadThreadNeedsYou
-  questions: ReactNode
-  footer: ReactNode
-}) {
+function DecisionPage(props: { asked: LeadQuestion; questions: ReactNode; footer: ReactNode }) {
   const { decision, planDoc, askedAt, changed } = props.asked
   const { answer, figures = [] } = decision
   const hasPage = visualizationsIn(decision).length > 0
@@ -92,15 +88,10 @@ function DecisionPage(props: {
   )
 }
 
-function OpenDecision({
-  asked,
-  asking,
-}: {
-  asked: LeadThreadNeedsYou
-  asking: NeedsYouLeadThread
-}) {
+function OpenDecision({ asking }: { asking: NeedsYouLeadQuestion }) {
+  const asked = asking.question
   const { decision, planDoc, changed } = asked
-  const { answers, change, ready, sending, problem, send } = useDecisionAnswer(asking, asked)
+  const { answers, change, ready, sending, problem, send } = useDecisionAnswer(asking)
   const show = useAtomSet(artifactViewAtom)
   const revising = isBusy(useAtomValue(standingsAtom)(asking.id)) && planDoc !== undefined
 
@@ -161,7 +152,7 @@ export function Decision({ name, asked, asking }: DecisionOfThread) {
           footer={<NoLongerAsking />}
         />
       ) : (
-        <OpenDecision asked={asked} asking={asking} />
+        <OpenDecision asking={asking} />
       )}
     </article>
   )

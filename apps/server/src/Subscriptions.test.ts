@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest"
 import {
-  LeadThreadClosed,
   localPlace,
   PullRequestClosedEvent,
   PullRequestRef,
@@ -29,7 +28,6 @@ import {
   createdBy,
   glassCall,
   repository,
-  sayingWhereThreadStands,
   settled,
   thisDevice,
   threadsFixture,
@@ -206,7 +204,10 @@ it.live(
       yield* f.transcript(thread.id, settled(1))
       yield* subscriptionsOf(f, thread.id, (all) => all.length === 1)
 
-      yield* fromLead(sayingWhereThreadStands(thread.id, LeadThreadClosed.make({})))
+      const opened = f.github.seedPullRequest(greeterPullRequest(8, thread.branch!))
+      yield* f.client.ListPullRequests()
+      opened.edit({ state: "MERGED" })
+      yield* f.client.ListPullRequests()
       yield* until(
         watchSettledIds(f.client),
         (ids) => ids.includes(thread.id),

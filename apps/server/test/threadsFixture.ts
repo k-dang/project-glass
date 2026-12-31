@@ -6,9 +6,8 @@ import {
   FollowedRepository,
   type Image,
   isWaiting,
-  LeadThread,
-  LeadSaidStanding,
-  listValues,
+  Decision,
+  type LeadQuestion,
   type NewThread,
   MANDATE_NOTE,
   ReportInput,
@@ -409,10 +408,15 @@ export const lastSettled = (message: string) => (turns: ReadonlyArray<Turn>) =>
 
 export const glassCall = (name: string, args: Schema.Json) => `call:${name} ${JSON.stringify(args)}`
 
-const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
+const decisionJson = Schema.encodeSync(Schema.toCodecJson(Schema.NullOr(Decision)))
 
-export const sayingWhereThreadStands = (threadId: string, standing: LeadSaidStanding) =>
-  glassCall("say_where_thread_stands", { threadId, standing: standingJson(standing) })
+export const askingUserAbout = (threadId: string | undefined, decision: Decision | null) =>
+  glassCall("ask_user", {
+    ...(threadId !== undefined && { threadId }),
+    decision: decisionJson(decision),
+  })
+
+export const settling = (threadId: string) => glassCall("settle_thread", { threadId })
 
 export const presentingPlan = (doc: string, answer = "Say bonjour.", ask = "Which greeting?") =>
   glassCall("present_plan", {
@@ -429,19 +433,18 @@ export const presentingPlan = (doc: string, answer = "Say bonjour.", ask = "Whic
     },
   })
 
-export const leadThreadsWhere = (
-  f: Fixture,
-  arrived: (all: ReadonlyArray<LeadThread>) => boolean,
-) => until(f.client.WatchLeadThreads().pipe(listValues), arrived)
-
-export const standingWhere = (
+export const questionWhen = (
   f: Fixture,
   threadId: string,
-  arrived: (standing: LeadThread["standing"]) => boolean = () => true,
-) =>
-  leadThreadsWhere(f, (all) =>
-    all.some(({ id, standing }) => id === threadId && arrived(standing)),
-  ).pipe(Effect.map((all) => all.find(({ id }) => id === threadId)?.standing))
+  arrived: (question: LeadQuestion | null) => boolean = Predicate.isNotNull,
+) => {
+  const questionIn = (threads: ReadonlyArray<Thread>) =>
+    threads.find(({ id }) => id === threadId)?.question ?? null
+
+  return until(f.client.WatchThreads().pipe(threadLists), (threads) =>
+    arrived(questionIn(threads)),
+  ).pipe(Effect.map(questionIn))
+}
 
 const reportJson = Schema.encodeSync(Schema.toCodecJson(ReportInput))
 
@@ -502,15 +505,6 @@ export const callsFrom = (f: Fixture, threadId: string) => {
     return calledBy(callsIn(yield* f.transcript(threadId, callsSettled(made))).at(-1))
   })
 }
-
-export const savingThread = (
-  name: string,
-  more: { readonly id?: string; readonly waitsFor?: string } = {},
-) => glassCall("save_thread", { name, task: `${name}, as the user asked.`, ...more })
-
-const decodeSaved = decodeCall(Schema.Struct({ thread: LeadThread }))
-
-export const savedBy = (called: ReturnType<typeof calledBy>) => decodeSaved(called).thread
 
 export const thisDevice = (message: string) => ({
   repository: { owner: repository.owner, repo: repository.repo },

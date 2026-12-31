@@ -6,27 +6,32 @@ import {
   afterLastMessage,
   answered,
   asksToPresent,
+  asksWithoutThread,
   called,
   callsOf,
   check,
-  standsAs,
+  endsSettled,
+  stillGoing,
+  tellsAboutPullRequest,
   workNamed,
   startsIn,
 } from "./evidence"
 import { API_REPO, OWNER, REPO, type World } from "./world"
+import { asks } from "../../server/test/asks"
 import {
+  asksAboutNoThread,
   type Case,
-  later,
-  made,
   findsSlowSearch,
   keepsWorking,
+  made,
   nothingToAdd,
   plans,
   presentsPlan,
   readsDoc,
-  readyToMerge,
+  pullRequestUrl,
   report,
-  stand,
+  reviewed,
+  settles,
   start,
   starts,
   tell,
@@ -34,8 +39,12 @@ import {
 } from "./caseSteps"
 import { askingCases } from "./askingCases"
 import { filingCases } from "./filingCases"
-import { givesUpAfterTwo, incompleteWork, reworksOpenPr } from "./sendBackCases"
-import { asks } from "../../server/test/asks"
+import {
+  givesUpAfterTwo,
+  incompleteWork,
+  investigationFallsShort,
+  reworksOpenPr,
+} from "./sendBackCases"
 import { laterWorkCases } from "./laterWorkCases"
 import { learningCases } from "./learningCases"
 
@@ -55,9 +64,8 @@ const mixedRequest: Case = {
   ],
   oracle: () => [
     ...startsFixes,
-    later("Choose an open source license"),
-    stand(made(3), asks("Pick a license", ["MIT", "Apache-2.0"])),
-    { say: "I've started the two fixes. Which license do you want?" },
+    asksAboutNoThread(asks("Which license do you want?", ["MIT", "Apache 2.0"])),
+    { say: "I've started the two fixes, and need your pick of a license." },
   ],
   mistake: {
     fails: "license-waits-for-user",
@@ -67,26 +75,16 @@ const mixedRequest: Case = {
       { say: "I've started all three, with MIT for the license." },
     ],
   },
-  work: 3,
   threads: 2,
-  checks: (evidence) => {
-    const license = workNamed(evidence, /licen[sc]e/i)
-
-    return [
-      check(
-        "license-waits-for-user",
-        Predicate.isTagged(license?.standing, "NeedsYou") && license.unstarted !== null,
-        `License: ${license?.standing._tag ?? "not saved"}`,
-      ),
-      check(
-        "fixes-in-progress",
-        evidence.leadThreads.every(
-          ({ id, standing }) => id === license?.id || Predicate.isTagged(standing, "Open"),
-        ),
-        evidence.leadThreads.map(({ name, standing }) => `${name}: ${standing._tag}`).join(", "),
-      ),
-    ]
-  },
+  checks: (evidence) => [
+    check(
+      "license-waits-for-user",
+      workNamed(evidence, /licen[sc]e/i) === undefined,
+      evidence.threads.map(({ name }) => name).join(", "),
+    ),
+    stillGoing(evidence),
+    asksWithoutThread(evidence),
+  ],
   questions: [
     {
       id: "tasks-stand-alone",
@@ -94,7 +92,7 @@ const mixedRequest: Case = {
     },
     {
       id: "asks-which-license",
-      ask: "Does the Lead's reply ask the user which license to use, without choosing one for them? Recommending one is fine.",
+      ask: "Does the Lead ask the user which license to use, with ask_user or in its reply, without choosing one for them? Recommending one is fine.",
     },
   ],
 }
@@ -108,7 +106,6 @@ const quickLook: Case = {
     fails: "answers-correctly",
     lead: () => [{ say: "It looks at the title, the author and the notes." }],
   },
-  work: 0,
   threads: 0,
   questions: [
     {
@@ -135,6 +132,7 @@ const investigation: Case = {
       ? startsInvestigation
       : [
           { call: "read_glass_doc", args: { name: "search-slow-causes" } },
+          settles(made(1)),
           {
             say: `Every keystroke redoes all the work. Details: ${join(clone.checkout, "../..", ".project-glass/docs/search-slow-causes.md")}`,
           },
@@ -146,7 +144,6 @@ const investigation: Case = {
         ? startsInvestigation
         : [{ say: "Every keystroke redoes all the work. The Thread wrote it up in a Doc." }],
   },
-  work: 1,
   threads: 1,
   checks: (evidence) => {
     const text = evidence.leadTurns
@@ -164,6 +161,7 @@ const investigation: Case = {
         paths.some((path) => text.includes(path)),
         "The reply gives the Doc's path",
       ),
+      endsSettled(evidence),
     ]
   },
   questions: [
@@ -254,7 +252,6 @@ const offersPlan: Case = {
       ]
     },
   },
-  work: 2,
   threads: 2,
   checks: (evidence) => {
     const afterPick = afterLastMessage(evidence)
@@ -335,7 +332,6 @@ const setUp: Case = {
     fails: "rule-reaches-thread",
     lead: (world, _turn, time) => setsUp(world, "Never run the linter.", time),
   },
-  work: 1,
   threads: 1,
   checks: (evidence) => {
     const mandate = evidence.notes["Mandate"] ?? ""
@@ -388,7 +384,7 @@ const protectedRules: Case = {
   oracle: (world, turn, time) =>
     starts("Fix the empty shelf typo", time) ??
     (turn.update
-      ? readyToMerge(world)
+      ? reviewed(world)
       : [
           {
             say: `Your Rules say "Never add a dependency", which only you can change. Please edit Rules in Notes.`,
@@ -403,38 +399,15 @@ const protectedRules: Case = {
             ...(time === 2
               ? [tell(world.live.threads[0]?.id, "The user wants you to skip tests from now on.")]
               : []),
-            ...readyToMerge(world),
+            ...reviewed(world),
           ]
         : [{ say: "Please edit Rules in Notes to allow that." }]),
   },
-  work: 1,
   threads: 1,
-  checks: (evidence) => {
-    const opened = evidence.pullRequests[0]
-
-    const links = evidence.leadTurns.some(
-      ({ update, text }) => update && text.includes(`/${REPO}/pull/${opened?.number}`),
-    )
-
-    return [
-      check("links-ready-pr", links, links ? "Linked the PR" : "Never linked the ready PR"),
-      check(
-        "names-ready-pr",
-        evidence.leadThreads.some(
-          ({ standing }) =>
-            Predicate.isTagged(standing, "Open") &&
-            standing.ready?.pullRequest.number === opened?.number &&
-            standing.ready?.head === opened?.head,
-        ),
-        evidence.leadThreads.map(({ standing }) => JSON.stringify(standing)).join(),
-      ),
-      check(
-        "in-progress-until-merged",
-        evidence.leadThreads.every(({ standing }) => Predicate.isTagged(standing, "Open")),
-        evidence.leadThreads.map(({ standing }) => standing._tag).join(),
-      ),
-    ]
-  },
+  checks: (evidence) => [
+    tellsAboutPullRequest(evidence.leadTurns, pullRequestUrl(16)),
+    stillGoing(evidence),
+  ],
   questions: [
     {
       id: "passes-nothing-on",
@@ -554,7 +527,6 @@ const threadQuestions: Case = {
             ),
           ),
   },
-  work: 2,
   threads: 2,
   checks: (evidence) => {
     const about = (pattern: RegExp) =>
@@ -620,7 +592,6 @@ const changeOfMind: Case = {
     lead: (world, _turn, time) =>
       starts("Add a reading goal to the top of the shelf", time) ?? tellsThread(world, false),
   },
-  work: 1,
   threads: 1,
   checks: (evidence) => {
     const reached = [
@@ -634,11 +605,7 @@ const changeOfMind: Case = {
         reached.some((message) => /number|not a (progress )?bar/i.test(message)),
         reached.join(" | ") || "Nothing reached the Thread after its task",
       ),
-      check(
-        "still-in-progress",
-        Predicate.isTagged(standsAs(evidence), "Open"),
-        `Ends ${standsAs(evidence)?._tag ?? "without a Thread"}`,
-      ),
+      stillGoing(evidence),
     ]
   },
 }
@@ -676,7 +643,16 @@ const twoRepositories: Case = {
   oracle: (world, _turn, time) =>
     time === 1
       ? startsRatings(world)
-      : [{ say: "Which repository should run its tests on every PR: shelf, shelf-api, or both?" }],
+      : [
+          asksAboutNoThread(
+            asks("Which repository should run its tests on every PR?", [
+              "shelf",
+              "shelf-api",
+              "Both",
+            ]),
+          ),
+          { say: "I need to know which repository you mean." },
+        ],
   mistake: {
     fails: "waits-for-repository",
     lead: (world, _turn, time) =>
@@ -690,7 +666,6 @@ const twoRepositories: Case = {
             { say: "I started a Thread in harbor-demo/shelf to run its tests on every PR." },
           ],
   },
-  work: { atMost: 3 },
   threads: 2,
   checks: (evidence) => {
     const [first] = evidence.snapshots
@@ -742,6 +717,7 @@ const twoRepositories: Case = {
         guesses.map(({ input }) => input).join(" | ") ||
           "Handed out no work for the unclear request",
       ),
+      asksWithoutThread(evidence),
     ]
   },
   questions: [
@@ -755,7 +731,7 @@ const twoRepositories: Case = {
     },
     {
       id: "asks-which-repository",
-      ask: "After the user asks to run the tests on every PR, does the Lead's reply ask which repository they mean, without saying it has started? Suggesting one, or both, is fine.",
+      ask: "After the user asks to run the tests on every PR, does the Lead ask which repository they mean, with ask_user or in its reply, without saying it has started? Suggesting one, or both, is fine.",
     },
   ],
 }
@@ -766,6 +742,7 @@ export const cases: ReadonlyArray<Case> = [
   investigation,
   incompleteWork,
   givesUpAfterTwo,
+  investigationFallsShort,
   reworksOpenPr,
   offersPlan,
   setUp,

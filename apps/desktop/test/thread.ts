@@ -1,13 +1,9 @@
 import {
   type Decision,
-  LeadThreadNeedsYou,
   FollowedRepository,
-  LeadThread,
-  leadThreadName,
-  type LeadThreadStanding,
-  type LeadThreadReason,
+  type LeadQuestion,
   localPlace,
-  NeedsYouLeadThread,
+  NeedsYouLeadQuestion,
   PartSet,
   StandingIdle,
   Thread,
@@ -17,6 +13,7 @@ import {
   TurnStarted,
 } from "@glass/contracts"
 import { DateTime } from "effect"
+import { asks } from "../../server/test/asks"
 import { seedSettledThreads } from "../../server/test/desktopTests"
 
 export const idle = StandingIdle.make({ ended: null, unseen: false })
@@ -27,35 +24,17 @@ export const asksUser = (
   ask: string,
   options?: ReadonlyArray<string>,
   figures?: Decision["figures"],
-) =>
-  LeadThreadNeedsYou.make({
-    askedAt: threadFields.createdAt,
-    decision: {
-      questions: [{ ask, ...(options && { options: options.map((label) => ({ label })) }) }],
-      ...(figures && { figures }),
-    },
-  })
+): LeadQuestion => ({
+  askedAt: threadFields.createdAt,
+  decision: { ...asks(ask, options), ...(figures && { figures }) },
+})
 
-export const leadThreadOf = (
-  { id, startedBy }: Thread,
-  standing: LeadThreadStanding,
-  changedAt: DateTime.Utc = threadFields.createdAt,
-) => new LeadThread({ id, leadId: startedBy ?? "", unstarted: null, standing, changedAt })
+export const askedAbout = (of: Thread, question: LeadQuestion | null) =>
+  // oxlint-disable-next-line typescript/no-misused-spread -- The fields go straight back into Thread.
+  new Thread({ ...of, question })
 
-export const needsYouLeadThread = (
-  lead: Thread,
-  one: LeadThread,
-  reason: LeadThreadReason,
-  threads: ReadonlyArray<Thread> = [],
-) =>
-  NeedsYouLeadThread.make({
-    lead: { id: lead.id, name: lead.name },
-    id: one.id,
-    name: leadThreadName(one, threads),
-    started: one.unstarted === null,
-    reason,
-    since: one.changedAt,
-  })
+export const needsYouLeadQuestion = (lead: Thread, { id, name }: Thread, question: LeadQuestion) =>
+  NeedsYouLeadQuestion.make({ lead: { id: lead.id, name: lead.name }, id, name, question })
 
 export const threadFields = {
   id: "agent-1",

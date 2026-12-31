@@ -27,7 +27,6 @@ const resting: StandingFacts = {
   lastEnd: undefined,
   lastEndUnseen: false,
   pullRequests: [],
-  closedByLead: undefined,
   keptGoing: at("09:00"),
   settledByHand: undefined,
 }
@@ -75,13 +74,6 @@ it("is Idle until it finished after it last kept going", () => {
   )
 })
 
-it("settles a Thread with no PR once its Lead closes it, but never one with an open PR", () => {
-  const byLead = { ...resting, closedByLead: at("11:00") }
-
-  assert.deepStrictEqual(standingOf(byLead), settled)
-  assert.deepStrictEqual(standingOf({ ...byLead, pullRequests: [open] }), idle)
-})
-
 const withPullRequests = (...pullRequests: StandingFacts["pullRequests"]) =>
   standingOf({ ...resting, pullRequests })
 
@@ -99,7 +91,6 @@ it("settles a Lead only by hand", () => {
   }
 
   assert.deepStrictEqual(standingOf({ ...resting, thread: lead, pullRequests: [merged] }), idle)
-  assert.deepStrictEqual(standingOf({ ...resting, thread: lead, closedByLead: at("11:00") }), idle)
   assert.deepStrictEqual(
     standingOf({ ...resting, thread: lead, settledByHand: at("12:00") }),
     settled,

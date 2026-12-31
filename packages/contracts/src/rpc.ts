@@ -44,7 +44,7 @@ import {
   RequestNotWaiting,
   RequestWaiting,
   SandboxProviderInfo,
-  AnswerLeadThreadInput,
+  AnswerLeadQuestionInput,
   SendThreadMessage,
   SentMessage,
   StartFreshRefused,
@@ -72,7 +72,6 @@ import { CheckInAnswer, CheckInChanges, CheckInError, CheckInNotWaiting } from "
 import { FollowedRepository, InvalidRepositoryInput, ThreadRepository } from "./followedRepository"
 import { MergeAction, MergePullRequestError } from "./merge"
 import { InputAttachment, InboxItems, AgentInputAnswer, AgentInputNotWaiting } from "./inbox"
-import { LeadThread } from "./leadThread"
 import { ListChange } from "./listChange"
 import { NeedsYouItems, TurnSeen } from "./needsYou"
 import {
@@ -415,7 +414,6 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("ConfirmThreadCleanup", { payload: { threadId: Schema.String }, error: ThreadError }),
   Rpc.make("WatchFailedRemovals", { success: Schema.Array(FailedRemoval), stream: true }),
   Rpc.make("WatchThreadStandings", { success: ListChange(ListedStanding), stream: true }),
-  Rpc.make("WatchLeadThreads", { success: ListChange(LeadThread), stream: true }),
   Rpc.make("BringBackThread", {
     payload: { threadId: Schema.String },
     error: Schema.Union([ThreadNotFound, ThreadError]),
@@ -650,8 +648,8 @@ export class GlassRpcs extends RpcGroup.make(
     payload: SendThreadMessage,
     error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),
   }),
-  Rpc.make("AnswerLeadThread", {
-    payload: AnswerLeadThreadInput,
+  Rpc.make("AnswerLeadQuestion", {
+    payload: AnswerLeadQuestionInput,
     error: Schema.Union([ThreadNotFound, RequestWaiting, ThreadError]),
   }),
   Rpc.make("Steer", {

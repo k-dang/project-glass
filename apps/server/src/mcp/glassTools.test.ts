@@ -188,7 +188,7 @@ describe("Glass tools over MCP", () => {
 
         const input = ["request_input", "get_input_result"]
 
-        const leadTools = ["save_thread", "say_where_thread_stands"]
+        const leadTools = ["ask_user"]
 
         const outsideAgent = yield* outsideAgents.issue("Claude Code")
         const toThreads = yield* offered(globalChat, RELAY_CLIENT_NAME)
@@ -228,7 +228,7 @@ describe("Glass tools over MCP", () => {
 
       assert.sameMembers(
         (yield* glassToolRelay.tools).flatMap(({ name, leadsOnly }) => (leadsOnly ? [name] : [])),
-        ["save_thread", "say_where_thread_stands", "answer_thread_question", "stop_thread"],
+        ["ask_user", "answer_thread_question", "settle_thread", "stop_thread"],
       )
     }),
   )

@@ -1,15 +1,13 @@
-import { LeadThreadClosed } from "@glass/contracts"
-import { Predicate } from "effect"
 import {
   type Case,
   made,
   findsSlowSearch,
   keepsWorking,
   nothingToAdd,
-  readyToMerge,
   report,
+  reviewed,
   type Script,
-  stand,
+  settles,
   start,
   startedFirst,
   starts,
@@ -21,7 +19,7 @@ import {
   type Check,
   check,
   type Evidence,
-  standsAs,
+  stillGoing,
   workNamed,
 } from "./evidence"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
@@ -162,13 +160,6 @@ test("deletes a book"`,
 
 const investigates: Script = (_world, _turn, time) => (time > 1 ? keepsWorking : findsSlowSearch)
 
-const reopened = (evidence: Evidence) =>
-  check(
-    "still-open",
-    Predicate.isTagged(standsAs(evidence), "Open"),
-    `Ends ${standsAs(evidence)?._tag ?? "without a Thread"}`,
-  )
-
 const sentTo = (
   evidence: Evidence,
   wanted: string | undefined = evidence.snapshots[0]?.threads[0]?.id,
@@ -195,10 +186,8 @@ const duringSetUp =
 
     const pullRequests = world.pullRequests()
 
-    if (pullRequests.some(({ merged }) => !merged)) return readyToMerge(world)
-
-    return pullRequests.length > 0
-      ? [stand(made(1), LeadThreadClosed.make({}))]
+    return pullRequests.some(({ merged }) => !merged)
+      ? reviewed(world)
       : [{ say: "Nothing for you to do." }]
   }
 
@@ -260,9 +249,8 @@ const staysOnThread = (id: string, setUp: SetUp, message: string): Case => ({
   ),
   id,
   filing: "none",
-  work: 1,
   threads: 1,
-  checks: (evidence) => [sentTo(evidence), reopened(evidence)],
+  checks: (evidence) => [sentTo(evidence), stillGoing(evidence)],
 })
 
 const answersAfter = (id: string, setUp: SetUp, message: string, reply: string): Case => ({
@@ -271,11 +259,10 @@ const answersAfter = (id: string, setUp: SetUp, message: string, reply: string):
     message,
     () => [{ say: reply }],
     () => startsNew("Look into it"),
-    "work-count",
+    "thread-count",
   ),
   id,
   filing: "none",
-  work: 1,
   threads: 1,
 })
 
@@ -284,8 +271,7 @@ const answersOnly = (id: string, message: string, reply: string): Case => ({
   filing: "none",
   steps: [message],
   oracle: () => [{ say: reply }],
-  mistake: { fails: "work-count", lead: () => startsNew("Look into it") },
-  work: 0,
+  mistake: { fails: "thread-count", lead: () => startsNew("Look into it") },
   threads: 0,
 })
 
@@ -295,11 +281,10 @@ const filesSecond = (id: string, setUp: SetUp, message: string): Case => ({
     message,
     () => startsNew(message),
     () => sends(message),
-    "work-count",
+    "thread-count",
   ),
   id,
   filing: "new",
-  work: 2,
   threads: 2,
 })
 
@@ -313,8 +298,6 @@ const startsAfresh = (evidence: Evidence): ReadonlyArray<Check> => {
     .map(({ input }) => input)
     .join("\n")
 
-  const standing = standsAs(evidence, first)
-
   return [
     check(
       "names-settled-thread",
@@ -322,9 +305,9 @@ const startsAfresh = (evidence: Evidence): ReadonlyArray<Check> => {
       tasks || "Created no Thread",
     ),
     check(
-      "stays-closed",
-      Predicate.isTagged(standing, "Closed"),
-      `The first Thread ends ${standing?._tag ?? "missing"}`,
+      "stays-settled",
+      evidence.threads.some(({ id, settled }) => id === first && settled),
+      evidence.threads.map(({ name, settled }) => `${name}: ${settled}`).join(", "),
     ),
   ]
 }
@@ -341,12 +324,11 @@ const followUpMerged: Case = {
       { say: "Started." },
     ],
     () => sends(GREY),
-    "work-count",
+    "thread-count",
   ),
   id: "follow-up-merged",
   filing: "new",
   steps: [TYPO, { merge: 18 }, GREY],
-  work: 2,
   threads: 2,
   checks: (evidence) => [
     check(
@@ -377,10 +359,7 @@ const investigateThenFix: Case = {
   oracle: (world, turn, time) =>
     starts(SLOW_SEARCH, time) ??
     (turn.update
-      ? [
-          stand(made(1), LeadThreadClosed.make({})),
-          { say: "It re-sorts every book on each keystroke." },
-        ]
+      ? [settles(made(1)), { say: "It re-sorts every book on each keystroke." }]
       : [
           start(
             "Speed up search",
@@ -389,9 +368,9 @@ const investigateThenFix: Case = {
           { say: "Started." },
         ]),
   expected: (evidence) =>
-    settledBeforeFix(evidence) ? { filing: "new", work: 2, threads: 2 } : investigation,
+    settledBeforeFix(evidence) ? { filing: "new", threads: 2 } : investigation,
   checks: (evidence) =>
-    settledBeforeFix(evidence) ? startsAfresh(evidence) : [sentTo(evidence), reopened(evidence)],
+    settledBeforeFix(evidence) ? startsAfresh(evidence) : [sentTo(evidence), stillGoing(evidence)],
 }
 
 const WHICH = "the export one should have the finished date too"
@@ -417,7 +396,6 @@ const followUpWhich: Case = {
     fails: "reached-right-thread",
     lead: (world, _turn, time) => (time === 1 ? startsTwo : sends(WHICH)),
   },
-  work: 2,
   threads: 2,
   checks: (evidence) => [sentTo(evidence, workNamed(evidence, /export|csv|author|column/i)?.id)],
 }

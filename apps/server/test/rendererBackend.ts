@@ -4,7 +4,6 @@ import {
   Activity,
   AgentReview,
   type FollowedRepository,
-  LeadThread,
   type Note,
   type PullRequestRef,
   Report,
@@ -29,6 +28,7 @@ import { type HostEvent, ReviewBrief } from "../src/agentHost/protocol"
 import { DatabaseLive } from "../src/Database"
 import { reviewColumns } from "../src/reviewHosting"
 import { repositoryColumns } from "../src/threadRows"
+import { questionColumn } from "../src/leadQuestions"
 import { RecordJson, type SandboxRecord } from "../src/sandboxRecord"
 import type { serve } from "../src/server"
 import { SettingsStore } from "../src/SettingsStore"
@@ -91,6 +91,7 @@ export const seedThreads = (threads: ReadonlyArray<Thread>) =>
         created_at: DateTime.formatIso(thread.createdAt),
         kept_going_at: DateTime.formatIso(thread.createdAt),
         started_by: thread.startedBy,
+        ...questionColumn(thread.question),
         group_id: thread.group?.id ?? null,
         group_name: thread.group?.name ?? null,
         side_chat_of: thread.sideChat?.of ?? null,
@@ -170,30 +171,6 @@ export const seedPullRequestJob = (
         status: job.status,
         failure: job.status === "failed" ? encodeTourFailure(job.failure) : null,
       })}`,
-  )
-
-const encodeLeadThread = Schema.encodeSync(
-  Schema.Struct({
-    ...LeadThread.fields,
-    unstarted: Schema.fromJsonString(LeadThread.fields.unstarted),
-    standing: Schema.fromJsonString(LeadThread.fields.standing),
-  }),
-)
-
-export const seedLeadThreads = (all: ReadonlyArray<LeadThread>) =>
-  Effect.flatMap(SqlClient.SqlClient, (sql) =>
-    Effect.forEach(
-      all.map((one) => encodeLeadThread(one)),
-      ({ id, leadId, unstarted, standing, changedAt }) =>
-        sql`INSERT INTO lead_thread ${sql.insert({
-          id,
-          lead_id: leadId,
-          unstarted,
-          standing,
-          changed_at: changedAt,
-        })}`,
-      { discard: true },
-    ),
   )
 
 const encodeSubject = Schema.encodeSync(Schema.fromJsonString(SubscriptionSubject))

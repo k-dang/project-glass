@@ -109,16 +109,6 @@ export const ThreadPullRequestMergedEvent = Schema.TaggedStruct("ThreadPullReque
   name: Schema.String,
   pullRequest: PullRequestRef,
   mergedAt: Schema.DateTimeUtcFromString,
-  closedFor: Schema.optionalKey(
-    Schema.String.annotate({
-      description: "The id of the Lead that had checked this PR, so it gets no Update.",
-    }),
-  ),
-  frees: Schema.optionalKey(
-    Schema.NonEmptyArray(Schema.Struct({ id: Schema.String, name: Schema.String })).annotate({
-      description: "The Lead's Threads that haven't started and waited for this one.",
-    }),
-  ),
 })
 
 export const ThreadPullRequestClosedEvent = Schema.TaggedStruct("ThreadPullRequestClosed", {

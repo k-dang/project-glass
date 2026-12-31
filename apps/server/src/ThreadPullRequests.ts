@@ -28,7 +28,6 @@ import type { Branch, EndedPullRequest } from "./github/branchPullRequests"
 import { GitHubClient } from "./github/GitHubClient"
 import type { MergedPullRequest } from "./github/merging"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
-import { LeadThreads } from "./LeadThreads"
 import { Threads } from "./Threads"
 import { PullRequestLists } from "./PullRequestLists"
 import {
@@ -266,7 +265,6 @@ export class ThreadPullRequests extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const threads = yield* Threads
-      const leadThreads = yield* LeadThreads
       const mirror = yield* PullRequestMirror
       const lists = yield* PullRequestLists
       const transcripts = yield* Transcripts
@@ -287,25 +285,21 @@ export class ThreadPullRequests extends Context.Service<
         ),
       )
 
-      const listOnceLeadsFollow = Effect.fnUntraced(function* (
+      const listFrom = (
         current: ReadonlyArray<Thread>,
         mirrored: Mirror | undefined,
         beforeLookUp?: Mirror,
-      ) {
-        const found = listOf(current, mirrored, yield* Ref.get(saved), beforeLookUp)
-        yield* leadThreads.followPullRequests(found)
-
-        return found
-      })
+      ) =>
+        Ref.get(saved).pipe(Effect.map((ended) => listOf(current, mirrored, ended, beforeLookUp)))
 
       const atStart = yield* threads.watch().pipe(Stream.runHead, Effect.orDie)
 
       const listedFrom = yield* Ref.make(yield* mirror.saved)
 
-      const listed = yield* listOnceLeadsFollow(
+      const listed = yield* listFrom(
         Option.getOrElse(atStart, () => []),
         yield* Ref.get(listedFrom),
-      ).pipe(Effect.orDie, Effect.flatMap(SubscriptionRef.make))
+      ).pipe(Effect.flatMap(SubscriptionRef.make))
 
       const asked = yield* Ref.make<{
         readonly mirrored: Mirror
@@ -376,11 +370,8 @@ export class ThreadPullRequests extends Context.Service<
             ),
         })
 
-      const list = (...from: Parameters<typeof listOnceLeadsFollow>) =>
-        listOnceLeadsFollow(...from).pipe(
-          Effect.flatMap((found) => SubscriptionRef.set(listed, found)),
-          Effect.catch((error) => warn("Couldn't close the Threads whose PRs merged", error)),
-        )
+      const list = (...from: Parameters<typeof listFrom>) =>
+        listFrom(...from).pipe(Effect.flatMap((found) => SubscriptionRef.set(listed, found)))
 
       const publish = Effect.fnUntraced(function* (
         current: ReadonlyArray<Thread>,

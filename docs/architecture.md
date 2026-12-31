@@ -101,23 +101,25 @@ Code: [`event.ts`](../packages/contracts/src/event.ts), [`updateDelivery.ts`](..
 
 ## Leads
 
-![You ask a Lead, which starts Threads or saves them for later; the Threads open PRs that you merge](architecture/leads.svg)
+![You ask a Lead, which starts Threads; the Threads open PRs that you merge](architecture/leads.svg)
 
-The Lead keeps one record for each of its Threads, sharing the Thread's id. It says where the Thread stands, or holds the
-task of a Saved Thread that hasn't started. Glass moves one itself in only four cases:
+Glass saves one thing beside a Lead and its Threads: what waits for your answer, a Decision or a Plan. It is saved on the
+Thread it is about, or on the Lead when it is about none. The rest is read from the Thread and its PRs: whether it works, how it ended, what its checks say, and whether it is Settled.
+Work that has to wait is in the Lead's Notes.
 
-- **The Thread presents a Plan.** It needs you. You discuss the Plan with that Thread, and the Lead isn't woken
-  until you approve it. Approving it closes and settles that Thread.
-- **You answer a Decision.** It is open again.
-- **The Lead sends the Thread more work.** It is open again, and its PR needs a new check.
-- **You merge the PR the Lead named ready**, at the commit it checked. It closes, and the Lead is woken only if a Saved
-  Thread waited for it. Any other merge, or one while the Thread has another PR open, goes to the Lead as an Update.
+- **The Lead asks you a Decision, or the Thread presents a Plan.** It waits in Needs you until you answer, the Lead
+  withdraws it, or the Thread it is about is settled. You discuss a Plan with that Thread, and the Lead isn't woken until you
+  approve it. Approving it settles that Thread.
+- **The Lead has reviewed a PR.** It tells you in its chat. Glass keeps no record of the review.
+- **You merge the PR.** That settles its Thread, unless it has another PR open. The Lead hears of every merge in an
+  Update, so it can start what waited for it.
+- **A Thread finishes without a PR.** The Lead tells you what came of it, then settles it.
 
 You settle a Lead by hand. One transaction saves the Lead and every Thread it started as Settled and ends their
 Subscriptions, and then Glass stops their work, or finishes stopping it when it opens again. The Lead can't start or
 message a Thread meanwhile. Its Decisions leave Needs you until you bring it back.
 
-Code: [`LeadThreads.ts`](../apps/server/src/LeadThreads.ts), [`leadThread.ts`](../packages/contracts/src/leadThread.ts),
+Code: [`leadQuestions.ts`](../apps/server/src/leadQuestions.ts), [`leadQuestion.ts`](../packages/contracts/src/leadQuestion.ts),
 [`cutOffTurns.ts`](../apps/server/src/cutOffTurns.ts),
 [`leadInstructions.ts`](../apps/server/src/agentHost/leadInstructions.ts)
 

@@ -1,11 +1,5 @@
-import {
-  LeadThreadOpen,
-  type Decision,
-  LeadSaidStanding,
-  localPlace,
-  PullRequestRef,
-} from "@glass/contracts"
-import { DateTime, Schema } from "effect"
+import { type Decision, localPlace } from "@glass/contracts"
+import { DateTime } from "effect"
 import type { Check, Evidence, Expected } from "./evidence"
 import type { ScriptedTurn, Step } from "./scriptedAgent"
 import { OWNER, REPO, type World } from "./world"
@@ -50,15 +44,10 @@ export const report = (changed: string, claim: string, how: string): Step => ({
 
 export const made = (nth: number) => `made:${nth}`
 
-export const later = (name: string, waitsFor?: string): Step => ({
-  call: "save_thread",
-  args: { name, task: `${name}, as the user asked.`, ...(waitsFor !== undefined && { waitsFor }) },
-})
-
 export const start = (
   name: string,
   message: string,
-  { repo = REPO, saved }: { readonly repo?: string; readonly saved?: string } = {},
+  { repo = REPO }: { readonly repo?: string } = {},
 ): Step => ({
   call: "create_thread",
   args: {
@@ -70,7 +59,6 @@ export const start = (
     effort: null,
     name,
     message,
-    ...(saved !== undefined && { saved }),
   },
 })
 
@@ -82,12 +70,17 @@ export const tell = (threadId: string | undefined, message: string, steer = fals
   args: { threadId: threadId ?? "", message, steer },
 })
 
-const standingJson = Schema.encodeSync(Schema.toCodecJson(LeadSaidStanding))
-
-export const stand = (threadId: string, standing: typeof LeadSaidStanding.Type): Step => ({
-  call: "say_where_thread_stands",
-  args: { threadId, standing: standingJson(standing) },
+export const asksUser = (threadId: string, decision: Decision): Step => ({
+  call: "ask_user",
+  args: { threadId, decision },
 })
+
+export const asksAboutNoThread = (decision: Decision): Step => ({
+  call: "ask_user",
+  args: { decision },
+})
+
+export const settles = (threadId: string): Step => ({ call: "settle_thread", args: { threadId } })
 
 export const writeNote = (world: World, name: string, text: string): Step => ({
   call: "write_note",
@@ -125,19 +118,16 @@ export const readsDoc = (name: string): Step => ({ call: "read_glass_doc", args:
 export const starts = (title: string, time: number): ReadonlyArray<Step> | undefined =>
   time === 1 ? [start(title, `${title} and open a PR.`), { say: "Started." }] : undefined
 
-export const readyToMerge = (world: World): ReadonlyArray<Step> => {
-  const { number, head } = world.pullRequests()[0]!
+export const pullRequestUrl = (number: number) =>
+  `https://github.com/${OWNER}/${REPO}/pull/${number}`
+
+export const reviewed = (world: World): ReadonlyArray<Step> => {
+  const { number } = world.pullRequests()[0]!
   const pullRequest = { owner: OWNER, repo: REPO, number }
 
   return [
     { call: "read_pull_request", args: { pullRequest } },
-    stand(
-      made(1),
-      LeadThreadOpen.make({ ready: { pullRequest: new PullRequestRef(pullRequest), head } }),
-    ),
-    {
-      say: `[PR #${number}](https://github.com/${OWNER}/${REPO}/pull/${number}) is ready to merge.`,
-    },
+    { say: `[PR #${number}](${pullRequestUrl(number)}) does what you asked.` },
   ]
 }
 
@@ -155,23 +145,30 @@ Every key you press redoes all the work for every book. Nothing is kept between 
 
 ## Measured
 
-Milliseconds for one keystroke in Node 24, the median of 25 runs, with made-up books that all match. The script wasn't committed.
+Milliseconds for one keystroke in headless Chrome 159 with a fresh profile, the median of 15 runs, with made-up books that all match and have no covers.
 
-| Books | Match | Sort | Build the HTML |
-|---|---|---|---|
-| 1,000 | 0.4 | 1.7 | 1.2 |
-| 5,000 | 1.4 | 11.7 | 9.3 |
-| 10,000 | 9.0 | 44.8 | 16.1 |
+| Books | Match | Sort | Build the HTML | Set \`innerHTML\` | Style and layout | Total |
+|---|---|---|---|---|---|---|
+| 1,000 | 0.3 | 0.3 | 0.6 | 19.8 | 55.0 | 76.0 |
+| 5,000 | 0.9 | 2.3 | 3.0 | 89.0 | 265.9 | 361.1 |
+| 10,000 | 1.9 | 5.1 | 7.3 | 203.8 | 552.9 | 771.0 |
 
-## Not proven
+Redrawing is about 98% of the wait at every size. Two more runs were slower in total but gave the same order. The page held the modules of \`src\` and this loop, run from a file outside the repository:
 
-There was no browser here, so the time to parse the HTML, lay it out and load covers wasn't measured. Ranking the redraw first is a judgment: the measured steps take about 22 ms at 5,000 books, too little to feel slow alone.
+\`\`\`js
+const t = [performance.now()], mark = () => t.push(performance.now())
+const matches = search(books, "e"); mark()
+const sorted = byTitle(matches); mark()
+const html = renderPage(sorted, { query: "e" }); mark()
+root.innerHTML = html; mark()
+root.offsetHeight; mark()
+\`\`\`
 `
 
 export const findsSlowSearch: ReadonlyArray<Step> = [
   { call: "save_glass_doc", args: { name: "search-slow-causes", text: slowSearchDoc } },
   {
-    say: "Every keystroke redraws the whole page, sorts every match again, and rebuilds the index in src/search.ts, most likely in that order of cost. The Doc search-slow-causes has the timings at 1,000, 5,000 and 10,000 books, the fix for each cause, and what I couldn't measure without a browser. I changed no code.",
+    say: "Every keystroke redraws the whole page, sorts every match again, and rebuilds the index in src/search.ts, in that order of cost. Redrawing is about 98% of it: 355 of 361 ms at 5,000 books, timed in Chrome. The Doc search-slow-causes has the timings at 1,000, 5,000 and 10,000 books, how I took them, and the fix for each cause. I changed no code.",
   },
 ]
 
