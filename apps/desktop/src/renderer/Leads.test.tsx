@@ -1004,7 +1004,7 @@ const pullRequestOf = (
     state,
   })
 
-it("lists a Lead's PRs with what GitHub says of each, open ones first, and groups the Threads that have one, asking nothing of you", async () => {
+it("lists a Lead's PRs with what GitHub says of each, open ones first, and its Threads by their own status, asking nothing of you", async () => {
   const pullRequests = [
     pullRequestOf(asking.id, 510, "Drop the old list", PullRequestMerged.make({ mergedAt: since })),
     pullRequestOf(asking.id, 511, "Rename a Schedule", openWith("passing")),
@@ -1031,11 +1031,9 @@ it("lists a Lead's PRs with what GitHub says of each, open ones first, and group
   )
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  const open = within(await within(pane).findByRole("region", { name: "Open PRs" }))
-  await open.findByRole("link", {
-    name: /schedule-note.*#514 Open · #513 Checks running · #511 Checks passing · #510 Merged/,
-  })
-  expect(open.getByRole("link", { name: /schedule-list.*#512 Thread still working/ })).toBeTruthy()
+  const inProgress = within(await within(pane).findByRole("region", { name: "In progress" }))
+  await inProgress.findByRole("link", { name: /^agent\/schedule-note PR open/ })
+  expect(inProgress.getByRole("link", { name: /^agent\/schedule-list Working/ })).toBeTruthy()
 
   expect(within(pane).queryByRole("region", { name: "Needs you" })).toBeNull()
   expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull()
