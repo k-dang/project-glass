@@ -9,6 +9,7 @@ import {
   callsIn,
   callsSettled,
   createdBy,
+  decodeCall,
   type Fixture,
   glassCall,
   holding,
@@ -17,6 +18,7 @@ import {
   settling,
   thisDevice,
 } from "../../test/threadsFixture"
+import { StartedList } from "../StartedWork"
 
 const steering = (threadId: string, message: string, images: ReadonlyArray<string> = []) =>
   glassCall("send_thread_message", { threadId, message, images, steer: true })
@@ -33,6 +35,8 @@ const refused = (text: string) => ({ status: "failed" as const, text })
 const cannotSettle = refused(
   "You didn't start that Thread as a Lead, so you can't settle it. Only the user, or the Lead that started it, can.",
 )
+
+const decodeStarted = decodeCall(StartedList)
 
 const hold = Effect.fnUntraced(function* (f: Fixture, threadId: string, gate: string) {
   yield* f.send(threadId, `hold:${gate}`)
@@ -83,15 +87,30 @@ describe("A Lead redirecting the Threads it started", () => {
     }),
   )
 
-  it.live("sees which of its Threads are Settled", () =>
+  it.live("lists a Thread it started until it is Settled, then only among settled work", () =>
     Effect.gen(function* () {
       const { fromLead, thread } = yield* leadWithAThread()
-      const before = yield* fromLead(glassCall("list_started_work", {}))
-      yield* fromLead(settling(thread.id))
-      const after = yield* fromLead(glassCall("list_started_work", {}))
 
-      assert.include(before.text, '"settled":false')
-      assert.include(after.text, '"settled":true')
+      const listed = (args: Schema.JsonObject) =>
+        fromLead(glassCall("list_started_work", args)).pipe(
+          Effect.map(decodeStarted),
+          Effect.map(({ items, moreSettled }) => ({
+            ids: items.flatMap((item) =>
+              Predicate.isTagged(item, "Thread") ? [item.thread.id] : [],
+            ),
+            moreSettled,
+          })),
+        )
+
+      const going = yield* listed({})
+      yield* fromLead(settling(thread.id))
+
+      assert.deepStrictEqual(going, { ids: [thread.id], moreSettled: 0 })
+      assert.deepStrictEqual(yield* listed({}), { ids: [], moreSettled: 1 })
+      assert.deepStrictEqual(yield* listed({ settled: true }), {
+        ids: [thread.id],
+        moreSettled: 0,
+      })
     }),
   )
 
