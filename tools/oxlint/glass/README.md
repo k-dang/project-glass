@@ -1,7 +1,7 @@
 # Glass boundary and wait checks
 
 `pnpm check` runs `glass/architecture`, `glass/backend-restarts`, `glass/effect-concurrency`, `glass/effect-runners`,
-`glass/group-has`, `glass/module-casing`, `glass/shared-buttons`, `glass/test-waits`, `glass/text-sizes`, and `glass/theme-colors` through the root
+`glass/module-casing`, `glass/page-restyles`, `glass/shared-buttons`, `glass/test-waits`, `glass/text-sizes`, and `glass/theme-colors` through the root
 Vite+/Oxlint configuration.
 
 ## Imports
@@ -170,11 +170,14 @@ so tests in the Node environment use `eventually`.
 `apps/desktop/src/renderer/`. Sizes come from the theme scale; a size the scale lacks becomes a
 `--text-*` token in `@theme inline` in `apps/desktop/src/renderer/styles.css`.
 
-## Group has
+## Page restyles
 
-[group-has.ts](group-has.ts) rejects Tailwind's `group-has-*` variants in any string or template literal
-under `apps/desktop/src/renderer/`. They compile to `:is(:where(.group):has(…) *)`, which makes
-Chromium restyle the whole page each time any element is inserted.
+[page-restyles.ts](page-restyles.ts) rejects `:has()` on the parent of a `*` or `:not()` selector under
+`apps/desktop/src/renderer/`, which makes Chromium restyle the whole page each time any element is inserted.
+It checks string and template literals, including the Tailwind variants that compile to such a selector
+(`group-has-*`, `has-[…]:*:`), and each CSS file a module imports. It reports a CSS file at its import.
+It reads one selector at a time, so it misses a `*` nested in its own block under a `:has()` parent, and CSS
+reached only through `@import`.
 
 ## Theme colors
 
