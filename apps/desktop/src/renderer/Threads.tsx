@@ -640,7 +640,7 @@ function FoldedSection(props: {
     >
       <div data-shift-key={`section:${props.name}`} className="group/section relative">
         <h2>
-          <CollapsibleTrigger className="group/trigger flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+          <CollapsibleTrigger className="group/trigger flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-100 ease-out group-hover/section:bg-foreground/5 group-hover/section:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             {props.name}
             <span
               className={cn(
@@ -692,7 +692,7 @@ function SettledSection(props: {
             disabled={removing}
             onClick={() => setRemoval({ threads })}
             className={cn(
-              "absolute inset-y-0 right-5.5 my-auto group-hover/section:opacity-100 focus-visible:opacity-100",
+              "absolute inset-y-0 right-5.5 my-auto text-muted-foreground hover:bg-foreground/10 dark:hover:bg-foreground/10 group-hover/section:opacity-100 focus-visible:opacity-100",
               removing ? "disabled:opacity-100" : "opacity-0",
             )}
           >
