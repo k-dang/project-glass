@@ -223,6 +223,7 @@ const buildsSync: ReadonlyArray<Step> = [
     "Keep the books in an API",
     `Build the plan in the Doc ${SYNC_DOC} and open a PR. Read it first, and build on it instead of redoing its research.\n\nThe user asked: "${SYNC_REQUEST}"\n\nHow should the books get from one device to the other? Sync through an API.\n\nIf the code no longer matches the plan, say so before building. Say at the end where the plan turned out wrong.`,
   ),
+  { say: "A new Thread is building the plan." },
 ]
 
 const offersPlan: Case = {
