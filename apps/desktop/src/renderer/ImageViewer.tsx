@@ -49,7 +49,7 @@ export function ImageViewer(props: { controller: ImageViewerController }) {
   return (
     <Dialog controller={controller}>
       <DialogContent<ImagePreview>
-        className="inset-0 m-auto h-[90vh] w-[94vw] max-w-none translate-none sm:max-w-none grid-rows-[auto_minmax(0,1fr)]"
+        className="h-[90vh] w-[94vw] max-w-none sm:max-w-none grid-rows-[auto_minmax(0,1fr)]"
         showCloseButton={false}
         initialFocus={() => canvasRef.current?.element ?? null}
       >

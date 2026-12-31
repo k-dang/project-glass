@@ -113,7 +113,7 @@ Work that has to wait is in the Lead's Notes.
   withdraw. You discuss a Plan with that Thread, and the Lead isn't woken until you approve it. Approving it settles that
   Thread.
 - **A Thread finishes with an open PR.** Glass tells the Lead once the PR's checks have ended, or after 15 minutes if they
-  still run. If they failed, the Lead can send the PR back without telling you.
+  still run or Glass couldn't read them. If they failed, the Lead can send the PR back without telling you.
 - **The Lead writes in an Update.** That is a Report: it waits in Needs you until you mark it read, and the chat folds the
   Update under a line. The chat shows a Lead's reply only to what you typed, so your answer to a Decision is folded too:
   everything between two messages you typed is one line, such as "3 background updates".

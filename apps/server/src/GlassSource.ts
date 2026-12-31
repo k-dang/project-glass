@@ -87,14 +87,14 @@ export const checksToTell = (
   { open, readAt }: OpenPullRequests,
   endedAt: DateTime.Utc,
   now: DateTime.Utc,
-): ReadonlyArray<OpenPullRequestChecks> | "wait" => {
+): ReadonlyArray<OpenPullRequestChecks> | "wait" | "unread" => {
   const stopsWaiting = DateTime.isGreaterThanOrEqualTo(
     now,
     DateTime.addDuration(endedAt, STOPS_WAITING_AFTER),
   )
 
   if (readAt === null || DateTime.isLessThanOrEqualTo(readAt, endedAt))
-    return stopsWaiting ? [] : "wait"
+    return stopsWaiting ? "unread" : "wait"
 
   const checksMayAppear = DateTime.isLessThanOrEqualTo(
     readAt,
