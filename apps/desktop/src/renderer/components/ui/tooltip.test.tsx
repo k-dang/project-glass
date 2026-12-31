@@ -31,6 +31,16 @@ it("dismisses the hint when the pointer leaves into a window drag region", async
   await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull())
 })
 
+it("dismisses the hint when the pointer leaves into a window drag region from the hint itself", async () => {
+  await openHint()
+  const hint = screen.getByRole("tooltip")
+
+  fireEvent.pointerOut(hint, { relatedTarget: null, pointerType: "mouse" })
+  fireEvent.pointerLeave(hint, { relatedTarget: null, pointerType: "mouse" })
+
+  await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull())
+})
+
 it("dismisses the hint on a press without waiting for pointer exit", async () => {
   const { user, trigger } = await openHint()
   await user.click(trigger)

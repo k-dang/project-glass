@@ -1,5 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import {
+  defaultSubscriptionKinds,
+  listValues,
   localPlace,
   PullRequestClosedEvent,
   PullRequestRef,
@@ -17,6 +19,7 @@ import {
   fail,
   failed,
   failedRuns,
+  kindsTold,
   pass,
   subscribe,
   subscribeArguments,
@@ -27,6 +30,7 @@ import {
   callsFrom,
   createdBy,
   glassCall,
+  holding,
   repository,
   settled,
   thisDevice,
@@ -38,7 +42,11 @@ import {
   subscriptionServices,
 } from "../test/subscriptionStore"
 import { TestClock } from "effect/testing"
-import { greeterPullRequest, threadWithPullRequest } from "../test/threadWithPullRequest"
+import {
+  greeterPullRequest,
+  openPullRequest,
+  threadWithPullRequest,
+} from "../test/threadWithPullRequest"
 import { EventLog } from "./EventLog"
 import { Subscriptions } from "./Subscriptions"
 import { Transcripts } from "./Transcripts"
@@ -219,6 +227,102 @@ it.live(
       yield* subscriptionsOf(f, thread.id, (all) => all.length === 0)
       assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
     }),
+)
+
+const leadThreadHolding = Effect.gen(function* () {
+  const f = yield* threadsFixture
+  yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+  const lead = yield* f.startLead("The greeting.")
+
+  const thread = createdBy(
+    yield* callsFrom(f, lead.id)(glassCall("create_thread", thisDevice("hold:open-7"))),
+  )
+
+  yield* f.transcript(thread.id, holding)
+
+  return { ...f, lead, thread }
+})
+
+it.live("subscribes a Thread a Lead started to the PR it opens, and not the Lead", () =>
+  Effect.gen(function* () {
+    const f = yield* leadThreadHolding
+    const pullRequest = f.github.seedPullRequest(greeterPullRequest(7, f.thread.branch!))
+    fail(pullRequest, failed("lint"))
+    pullRequest.addReviewThread({
+      path: "src/greet.ts",
+      line: 3,
+      comments: [{ author: "alice", authorAssociation: "MEMBER", bodyHtml: "<p>Reword.</p>" }],
+    })
+    yield* f.release("open-7")
+
+    const [, update] = yield* f.transcript(f.thread.id, settled(2))
+    const subscriptions = yield* subscriptionsOf(f, f.thread.id, (all) => all.length > 0)
+    const ofLead = yield* subscriptionsOf(f, f.lead.id, () => true)
+
+    assert.deepStrictEqual(
+      subscriptions.map(({ kinds, note }) => [kinds, note]),
+      [
+        [
+          defaultSubscriptionKinds,
+          "Glass turned this Subscription on because a Lead started this Thread and the Thread opened this PR: look after your own PR, and never merge it.",
+        ],
+      ],
+    )
+    assert.deepStrictEqual(kindsTold(update), [["greeter#7", "ChecksFailed,ReviewFeedback"]])
+    assert.deepStrictEqual(
+      ofLead.map(({ subject }) => subject._tag),
+      ["Thread"],
+    )
+  }),
+)
+
+it.live("leaves the PRs of Threads the user or another Thread started without a Subscription", () =>
+  Effect.gen(function* () {
+    const f = yield* threadWithPullRequest
+    const create = glassCall("create_thread", thisDevice("hold:open-8"))
+    const started = createdBy(yield* callsFrom(f, f.thread.id)(create))
+    yield* openPullRequest(f, started, 8)
+
+    for (const { id } of [f.thread, started])
+      assert.isEmpty(
+        (yield* subscriptionsOf(f, id, () => true)).filter(({ subject }) =>
+          Predicate.isTagged(subject, "PullRequest"),
+        ),
+      )
+  }),
+)
+
+it.live("keeps a Lead's Thread off its PR once the user turned the bell off", () =>
+  Effect.gen(function* () {
+    const f = yield* leadThreadHolding
+    const { pullRequest } = yield* openPullRequest(f, f.thread, 7)
+    const [subscription] = yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 1)
+
+    yield* f.client.EndSubscription({
+      subscriber: f.thread.id,
+      subscriptionId: subscription!.id,
+    })
+
+    pullRequest.push({ head: { sha: "h7-pushed", files: {} } })
+    yield* f.client.ListPullRequests()
+    yield* f.send(f.thread.id, "Push again")
+    yield* f.transcript(f.thread.id, settled(2))
+
+    const client = yield* f.restart
+    fail(pullRequest, failed("lint"))
+    yield* client.ListPullRequests()
+    yield* until(client.WatchThreadPullRequests().pipe(listValues), (all) =>
+      all.some(
+        ({ state }) =>
+          Predicate.isTagged(state, "Open") &&
+          state.head === "h7-pushed" &&
+          state.checks === "failing",
+      ),
+    )
+
+    assert.isEmpty(yield* until(client.WatchSubscriptions({ subscriber: f.thread.id }), () => true))
+    assert.lengthOf(yield* f.transcript(f.thread.id, settled(2), client), 2)
+  }),
 )
 
 const refusal = {
