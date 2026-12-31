@@ -3109,6 +3109,9 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
         Stream.make([{ threadId: thread.id, standing: StandingWaiting.make({}) }]),
       WatchTranscript: () =>
         waitingTurn([
+          ToolCallPart.make({ ...call("agent-1", "Agent", null), status: "running" }),
+          ToolCallPart.make({ ...call("read-1", "Read", "agent-1"), status: "running" }),
+          ThinkingPart.make({ text: "Clean up first." }),
           ToolCallPart.make({ ...call("bash-1", "Bash", null), status: "running" }),
           bashRequest,
         ]),
@@ -3129,6 +3132,10 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
   expect(within(card).getByText("Waiting on you")).toBeTruthy()
   const transcript = screen.getByRole("region", { name: "Transcript" })
   expect(within(transcript).queryByText(/Working…/)).toBeNull()
+  await user.click(within(transcript).getByRole("button", { name: "Running: Agent agent-1" }))
+  await user.click(within(transcript).getByRole("button", { name: "1 tool call, 1 thought" }))
+  expect(within(transcript).getByRole("button", { name: "Running: Read read-1" })).toBeTruthy()
+  expect(within(transcript).getByRole("button", { name: "Running: Bash bash-1" })).toBeTruthy()
   expect(transcript.querySelector("[data-status=running]")).toBeNull()
   expect(within(card).getByText('{ "command": "rm -rf build" }')).toBeTruthy()
   await user.type(

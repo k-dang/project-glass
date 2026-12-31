@@ -13,7 +13,15 @@ import {
 import { cn } from "cn"
 import { Array as Arr, type Equivalence, Match, Predicate } from "effect"
 import { Bot, Brain, Layers, LoaderCircle, Wrench } from "lucide-react"
-import { type ComponentProps, memo, type ReactNode, use, useContext, useState } from "react"
+import {
+  type ComponentProps,
+  createContext,
+  memo,
+  type ReactNode,
+  use,
+  useContext,
+  useState,
+} from "react"
 import {
   type Components,
   defaultComponents,
@@ -279,6 +287,8 @@ export function TurnParts(props: {
   )
 }
 
+const Still = createContext(false)
+
 const workingIcon = <LoaderCircle className="animate-spin" />
 
 function WorkingLine(props: { title: string }) {
@@ -314,7 +324,6 @@ function GroupedParts(props: {
           eagerMarkdown={props.eagerMarkdown}
           part={first.part}
           nested={first.nested}
-          still={props.working === undefined}
         />
       )
 
@@ -330,12 +339,12 @@ function GroupedParts(props: {
   })
 
   return (
-    <>
+    <Still value={props.working === undefined}>
       {shown}
       {props.working !== undefined && workingGroup === undefined && (
         <WorkingLine title={props.working} />
       )}
-    </>
+    </Still>
   )
 }
 
@@ -604,18 +613,18 @@ function ToolCallPartView(props: {
   call: typeof ToolCallPart.Type
   nested: ReadonlyArray<NestedPart>
   eagerMarkdown?: boolean
-  still?: boolean | undefined
 }) {
   const { call } = props
   const toolCallView = useToolCallView()
   const inBackground = useToolCallInBackground(call)
+  const still = use(Still)
   const shown = toolCallView(call)
 
   if (shown !== null) return shown
 
   const shownStatus = inBackground ? "background" : call.status
   const status = toolStatus[shownStatus]
-  const line = props.still && status.line === "running" ? undefined : status.line
+  const line = still && status.line === "running" ? undefined : status.line
 
   return (
     <Trace>
@@ -677,7 +686,6 @@ export const PartView = memo(
     eagerMarkdown?: boolean
     part: TurnPart
     nested: ReadonlyArray<NestedPart>
-    still?: boolean
   }) {
     return Match.value(props.part).pipe(
       Match.tagsExhaustive({
@@ -723,7 +731,6 @@ export const PartView = memo(
             call={call}
             nested={props.nested}
             eagerMarkdown={props.eagerMarkdown === true}
-            still={props.still}
           />
         ),
         PermissionRequest: (request) => <RequestCard part={request} />,
@@ -744,6 +751,5 @@ export const PartView = memo(
     before.part === after.part &&
     before.streaming === after.streaming &&
     before.eagerMarkdown === after.eagerMarkdown &&
-    before.still === after.still &&
     sameNestedParts(before.nested, after.nested),
 )
