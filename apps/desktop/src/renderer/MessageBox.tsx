@@ -507,7 +507,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
               />
               <InputGroup className="rounded-2xl border-border bg-card dark:bg-card has-[[data-slot=input-group-control]:focus-visible]:border-foreground/25 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
                 {composed.images.length > 0 && (
-                  <InputGroupAddon align="block-start" className="flex-wrap gap-2 px-4 pt-4">
+                  <InputGroupAddon align="block-start" className="flex-wrap gap-2 px-4 pt-4 pb-0">
                     {composed.images.map((_image, index) => (
                       <span key={index} className="relative">
                         <Attachment
