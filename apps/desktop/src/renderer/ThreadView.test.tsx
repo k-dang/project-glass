@@ -2593,6 +2593,9 @@ it("nests a subagent's tool calls under the tool call that started it", async ()
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
+  await user.click(
+    await within(transcript).findByRole("button", { name: "Working… · 1 subagent · 1 done" }),
+  )
   const parent = await within(transcript).findByRole("button", { name: "Done: Agent task-1" })
   expect(within(transcript).queryByRole("button", { name: "Done: Bash bash-1" })).toBeNull()
 
@@ -3143,7 +3146,14 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
         ]),
       WatchThreadStandings: () =>
         Stream.make([{ threadId: thread.id, standing: StandingWaiting.make({}) }]),
-      WatchTranscript: () => waitingTurn([bashRequest]),
+      WatchTranscript: () =>
+        waitingTurn([
+          ToolCallPart.make({ ...call("agent-1", "Agent", null), status: "running" }),
+          ToolCallPart.make({ ...call("read-1", "Read", "agent-1"), status: "running" }),
+          ThinkingPart.make({ text: "Clean up first." }),
+          ToolCallPart.make({ ...call("bash-1", "Bash", null), status: "running" }),
+          bashRequest,
+        ]),
       AnswerRequest: ({ requestId, answer }) =>
         Effect.sync(() => void answers.push({ requestId, answer })),
     },
@@ -3159,9 +3169,13 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
   )
   const card = await screen.findByRole("region", { name: "Allow Bash?" })
   expect(within(card).getByText("Waiting on you")).toBeTruthy()
-  expect(
-    within(screen.getByRole("region", { name: "Transcript" })).queryByText(/Working…/),
-  ).toBeNull()
+  const transcript = screen.getByRole("region", { name: "Transcript" })
+  expect(within(transcript).queryByText(/Working…/)).toBeNull()
+  await user.click(within(transcript).getByRole("button", { name: "Running: Agent agent-1" }))
+  await user.click(within(transcript).getByRole("button", { name: "1 tool call, 1 thought" }))
+  expect(within(transcript).getByRole("button", { name: "Running: Read read-1" })).toBeTruthy()
+  expect(within(transcript).getByRole("button", { name: "Running: Bash bash-1" })).toBeTruthy()
+  expect(transcript.querySelector("[data-status=running]")).toBeNull()
   expect(within(card).getByText('{ "command": "rm -rf build" }')).toBeTruthy()
   await user.type(
     within(card).getByRole("textbox", { name: "Why not? (optional)" }),
