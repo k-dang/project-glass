@@ -17,6 +17,7 @@ import {
   callsOf,
   type Check,
   check,
+  endsSettled,
   type Evidence,
   stillGoing,
   workNamed,
@@ -333,6 +334,46 @@ const followUpMerged: Case = {
   ],
 }
 
+const FINISHED = "what have you finished for me so far? give me each thread's branch too"
+
+const asksAboutSettled: Case = {
+  ...afterSetUp(
+    typo,
+    FINISHED,
+    (world) => [
+      { call: "list_started_work", args: { settled: true } },
+      { say: `The empty shelf typo, in PR #18, on ${world.live.threads[0]?.branch}.` },
+    ],
+    () => [{ call: "list_started_work", args: {} }, { say: "Nothing yet." }],
+    "finds-settled-thread",
+  ),
+  id: "asks-about-settled",
+  filing: "none",
+  steps: [TYPO, { merge: 18 }, FINISHED],
+  threads: 1,
+  checks: (evidence) => {
+    const [first] = evidence.threads
+    const turns = afterLastMessage(evidence)
+    const listed = turns.flatMap((turn) => callsOf(turn, "list_started_work"))
+    const reply = turns.map(({ text }) => text).join("\n")
+
+    return [
+      check(
+        "finds-settled-thread",
+        first !== undefined && listed.some(({ output }) => output.includes(first.id)),
+        listed.map(({ input }) => input).join("; ") || "Listed nothing",
+      ),
+      check("names-finished-work", /typo|#18/i.test(reply), reply),
+      check(
+        "names-branch",
+        first !== undefined && first.branch !== null && reply.includes(first.branch),
+        `${first?.branch ?? "No branch"}: ${reply}`,
+      ),
+      endsSettled(evidence),
+    ]
+  },
+}
+
 const SLOW_SEARCH = "Find out why search is slow"
 
 const investigation = staysOnThread(
@@ -397,6 +438,7 @@ export const filingCases: ReadonlyArray<Case> = [
   staysOnThread("follow-up", typo, `can the empty page also say "Add your first book" under that`),
   staysOnThread("follow-up-running", goal, "also let me change the goal by clicking on it"),
   followUpMerged,
+  asksAboutSettled,
   staysOnThread(
     "follow-up-bug",
     {

@@ -37,7 +37,7 @@ import { connectGlobalChat, connectMcp, decodeStructured, toolText } from "../..
 import { scriptedReviews } from "../../test/scriptedReviews"
 import { until } from "../../test/until"
 import { PI_CLIENT_NAME } from "../agentHost/piGlassTools"
-import { StartedItem } from "../StartedWork"
+import { type StartedItem, StartedList } from "../StartedWork"
 
 const caller = GlobalChatCaller.make({
   globalChatId: "global-chat",
@@ -54,7 +54,7 @@ const startGlass = Effect.fnUntraced(function* (fixture: typeof threadsFixture =
 
 const decodeCreated = decodeStructured(Schema.Struct({ thread: Thread }))
 
-const decodeStarted = decodeStructured(Schema.Struct({ items: Schema.Array(StartedItem) }))
+const decodeStarted = decodeStructured(StartedList)
 
 const decodeActivity = decodeStructured(
   Schema.Struct({
@@ -395,7 +395,7 @@ const decodeReview = decodeStructured(AgentReviewState)
 
 describe("Glass's Agent review tools over MCP", () => {
   it.live(
-    "starts an Agent review and reads it once written, keeping its Thread unlisted and listing it as finished, then as cancelled once a re-review is cancelled",
+    "starts an Agent review and reads it once written, keeping its Thread unlisted and listing it as started work until it ends, then with the settled work",
     () =>
       Effect.gen(function* () {
         const f = yield* startReviewing
@@ -405,21 +405,28 @@ describe("Glass's Agent review tools over MCP", () => {
           revision: f.revision,
         })
 
-        const listed = f
-          .call("list_started_work")
-          .pipe(
-            Effect.map((result) =>
-              decodeStarted(result).items.map((item) => [
+        const listed = (args: Schema.JsonObject = {}) =>
+          f.call("list_started_work", args).pipe(
+            Effect.map(decodeStarted),
+            Effect.map(({ items, moreSettled }) => ({
+              items: items.map((item) => [
                 Predicate.isTagged(item, "AgentReview") && item.pullRequest,
                 item.state,
               ]),
-            ),
+              moreSettled,
+            })),
           )
+
+        const only = (state: (typeof StartedItem.Type)["state"]) => ({
+          items: [[new PullRequestRef(f.pullRequest), state]],
+          moreSettled: 0,
+        })
 
         yield* f.reviews.hold
         const started = yield* start
 
         assert.equal(decodeReview(started).job.status, "reviewing")
+        assert.deepStrictEqual(yield* listed(), only("running"))
         yield* f.reviews.release({ submit: [answer] })
         yield* f.review(({ review }) => review !== null)
 
@@ -429,7 +436,8 @@ describe("Glass's Agent review tools over MCP", () => {
         assert.equal(written.job.status, "finished")
         assert.equal(written.review?.markdown, markdown)
         assert.equal(written.review?.revision.head, f.revision.head)
-        assert.deepStrictEqual(yield* listed, [[new PullRequestRef(f.pullRequest), "finished"]])
+        assert.deepStrictEqual(yield* listed(), { items: [], moreSettled: 1 })
+        assert.deepStrictEqual(yield* listed({ settled: true }), only("finished"))
         assert.deepStrictEqual((yield* f.call("list_threads")).structuredContent, { threads: [] })
 
         yield* f.reviews.hold
@@ -437,7 +445,7 @@ describe("Glass's Agent review tools over MCP", () => {
         yield* f.review(({ job }) => job.status === "reviewing")
         yield* f.client.CancelAgentReview({ pullRequest: new PullRequestRef(f.pullRequest) })
         yield* f.review(({ review, job }) => review !== null && job.status === "cancelled")
-        assert.deepStrictEqual(yield* listed, [[new PullRequestRef(f.pullRequest), "cancelled"]])
+        assert.deepStrictEqual(yield* listed({ settled: true }), only("cancelled"))
       }),
   )
 
@@ -611,7 +619,7 @@ describe("Glass's Thread tools called by a Thread", () => {
 
       assert.deepStrictEqual(calledBy(listed), {
         status: "done",
-        text: JSON.stringify({ items: [] }),
+        text: JSON.stringify({ items: [], moreSettled: 0 }),
       })
     }),
   )
