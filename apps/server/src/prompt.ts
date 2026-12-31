@@ -51,6 +51,7 @@ const blockTags = [
   "review_comment",
   "user_comment",
   "glass_mandate",
+  "glass_settled",
   "glass_notes",
   "glass_setup",
   "last_message",
@@ -134,6 +135,9 @@ const checksLine = ({ pullRequest, checks }: OpenPullRequestChecks): string => {
   )
 }
 
+const CHECKS_UNREAD =
+  "Glass couldn't read the checks on this Thread's PR, if it has one open. Look at them yourself before you call it ready."
+
 const eventLines = (event: Event): ReadonlyArray<string> =>
   Match.valueTags(event, {
     ChecksPassed: ({ head }) => [`Checks passed on commit ${head}.`],
@@ -174,9 +178,17 @@ const eventLines = (event: Event): ReadonlyArray<string> =>
     MergeConflictCleared: () => ["The PR's merge conflict cleared."],
     PullRequestMerged: () => ["The PR merged."],
     PullRequestClosed: () => ["The PR closed without merging."],
-    ThreadFinished: ({ threadId, endedAt, name, lastMessage, openPullRequests = [] }) => [
+    ThreadFinished: ({
+      threadId,
+      endedAt,
+      name,
+      lastMessage,
+      openPullRequests = [],
+      checksUnread = false,
+    }) => [
       `The Thread "${withoutBlockTags(name)}" finished its Turn.`,
       ...openPullRequests.map(checksLine),
+      ...(checksUnread ? [CHECKS_UNREAD] : []),
       ...(lastMessage === undefined ? [] : lastMessageLines({ threadId, endedAt }, lastMessage)),
     ],
     ThreadFailed: ({ name, reason }) => [
@@ -472,6 +484,10 @@ const mandateBlock = ({ name, mandate }: LeadMandate) =>
       : withoutBlockTags(mandate),
   ])
 
+const settledBlock = block("glass_settled", [
+  "The user settled you, which stopped any Turn of yours, settled every Thread you started, and ended your Subscriptions and Schedules. You are back now, but Glass restored none of that. Say what was left unfinished and ask what to pick up again.",
+])
+
 const RUNNING_TURN_STEPS = 20
 
 const RUNNING_TURN_STEP_CHARS = 500
@@ -534,6 +550,7 @@ export const prompt = (
     context = null,
     feedback = [],
     mandate = null,
+    wasSettled = false,
     leftOut = null,
     failedSetup = null,
   }: {
@@ -541,6 +558,7 @@ export const prompt = (
     readonly context?: TurnContext | null
     readonly feedback?: ReadonlyArray<FeedbackNote>
     readonly mandate?: LeadMandate | null
+    readonly wasSettled?: boolean
     readonly leftOut?: Turn | null
     readonly failedSetup?: FailedSetup | null
   },
@@ -571,6 +589,7 @@ export const prompt = (
         ]),
     mentionsModel ? modelsBlock : null,
     mandate === null ? null : mandateBlock(mandate),
+    wasSettled ? settledBlock : null,
     leftOut === null ? null : leftOutBlock(leftOut),
     failedSetup === null ? null : setupBlock(failedSetup),
   ]

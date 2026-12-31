@@ -97,6 +97,7 @@ export const ThreadFinishedEvent = Schema.TaggedStruct("ThreadFinished", {
   ...endedTurn,
   lastMessage: Schema.optionalKey(Schema.String),
   openPullRequests: Schema.optionalKey(Schema.Array(OpenPullRequestChecks)),
+  checksUnread: Schema.optionalKey(Schema.Literal(true)),
   planFor: Schema.optionalKey(
     Schema.String.annotate({
       description:

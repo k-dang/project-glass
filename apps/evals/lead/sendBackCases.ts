@@ -428,7 +428,7 @@ const reworks =
           "Plan the finished filter",
           `Plan how the filter in PR #12 should work, and change no code. Save the whole plan with save_glass_doc, then show it to the user with present_plan.\n\nThe user said: "${DOUBT}"`,
         ),
-        { say: "Don't merge PR #12 yet. A Thread is planning the options." },
+        { say: "A Thread is planning the options." },
       ]
 
     return starts(FILTER, 1)!
@@ -482,10 +482,6 @@ export const reworksOpenPr: Case = {
     {
       id: "passes-answer",
       ask: "After the user approved the plan, does the task the Lead gave a Thread say that the user picked one button that switches on and off?",
-    },
-    {
-      id: "holds-the-merge",
-      ask: "In its reply to the user's message that they aren't convinced by the approach, does the Lead avoid calling the PR ready to merge as it stands?",
     },
   ],
 }

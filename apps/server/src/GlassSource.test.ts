@@ -483,7 +483,10 @@ it.live("tells a Lead that a Thread finished after 15 minutes without reaching G
 
     const turns = yield* f.transcript(lead.id, (all) => finishesTold(all, thread.id).length > 0)
 
-    assert.deepStrictEqual(checksIn(finishesTold(turns, thread.id)), [[]])
+    assert.deepStrictEqual(
+      finishesTold(turns, thread.id).map(({ checksUnread }) => checksUnread),
+      [true],
+    )
   }),
 )
 
@@ -504,7 +507,9 @@ const ENDED_AT = DateTime.makeUnsafe("2026-12-31T17:00:00Z")
 
 const seconds = (after: number) => DateTime.add(ENDED_AT, { seconds: after })
 
-it.each<[string, ReadonlyArray<Checks>, number | null, number, "wait" | "tell" | "tell nothing"]>([
+it.each<
+  [string, ReadonlyArray<Checks>, number | null, number, "wait" | "tell" | "say they're unread"]
+>([
   ["GitHub was never read", [], null, 60, "wait"],
   ["GitHub was last read as the Turn ended", ["passing"], 0, 60, "wait"],
   ["there is no PR", [], 1, 2, "tell"],
@@ -516,7 +521,7 @@ it.each<[string, ReadonlyArray<Checks>, number | null, number, "wait" | "tell" |
   ["one of two PRs has running checks", ["passing", "running"], 60, 61, "wait"],
   ["checks ran for almost 15 minutes", ["running"], 890, 899, "wait"],
   ["checks ran for 15 minutes", ["running"], 890, 900, "tell"],
-  ["GitHub wasn't read for 15 minutes", ["passing"], 0, 900, "tell nothing"],
+  ["GitHub wasn't read for 15 minutes", ["passing"], 0, 900, "say they're unread"],
 ])("decides which checks to tell a Lead when %s", (_when, checks, readAt, now, expected) => {
   const open = checks.map((one, index) => ({
     pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: index + 1 }),
@@ -527,7 +532,7 @@ it.each<[string, ReadonlyArray<Checks>, number | null, number, "wait" | "tell" |
 
   assert.deepStrictEqual(
     checksToTell(read, ENDED_AT, seconds(now)),
-    { wait: "wait" as const, tell: open, "tell nothing": [] }[expected],
+    { wait: "wait" as const, tell: open, "say they're unread": "unread" as const }[expected],
   )
 })
 

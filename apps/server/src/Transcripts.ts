@@ -408,6 +408,7 @@ export class Transcripts extends Context.Service<
       turnId: string | null,
     ) => Effect.Effect<boolean, ThreadError>
     readonly lastMessageTurn: (threadId: string) => Effect.Effect<string | null, ThreadError>
+    readonly bringsBackLead: (turnId: string) => Effect.Effect<boolean, ThreadError>
     readonly messageSenderBetween: (
       threadId: string,
       after: DateTime.Utc,
@@ -1644,6 +1645,20 @@ export class Transcripts extends Context.Service<
               Effect.flatMap(decodeTurnIds),
               Effect.map(([turn]) => turn?.id ?? null),
             ),
+          ),
+        bringsBackLead: (turnId) =>
+          stored("read whether a Turn brings back a Settled Lead")(
+            idsIn(sql`
+              SELECT turn.id FROM thread_turn turn
+              JOIN lead ON lead.thread_id = turn.thread_id
+              JOIN thread ON thread.id = turn.thread_id
+              WHERE turn.id = ${turnId} AND turn.sent_at > thread.settled_at
+                AND NOT EXISTS (
+                  SELECT 1 FROM thread_turn t
+                  WHERE t.thread_id = turn.thread_id AND t.rowid < turn.rowid
+                    AND t.sent_at > thread.settled_at AND ${neverReachedAgent} IS NOT TRUE
+                )
+            `).pipe(Effect.map((found) => found.length > 0)),
           ),
         messageSenderBetween: (threadId, after, until) => {
           const sentBetween = sql`

@@ -199,9 +199,10 @@ export class ThreadTurns extends Context.Service<
         told: {
           readonly feedback: ReadonlyArray<FeedbackNote>
           readonly mandate: LeadMandate | null
+          readonly wasSettled: boolean
           readonly leftOut: Turn | null
           readonly failedSetup: FailedSetup | null
-        } = { feedback: [], mandate: null, leftOut: null, failedSetup: null },
+        } = { feedback: [], mandate: null, wasSettled: false, leftOut: null, failedSetup: null },
       ) {
         if (Predicate.isTagged(sent.context, "AgentReview"))
           return {
@@ -306,13 +307,17 @@ export class ThreadTurns extends Context.Service<
           Effect.yieldNow.pipe(Effect.andThen(settleUndelivered(thread.id, turnId, refused(error))))
 
         const start = (client: ThreadHost, failedSetup: FailedSetup | null) =>
-          Effect.all([thread.ensureStarted(client), thread.mandate], {
-            concurrency: "unbounded",
-          }).pipe(
-            Effect.flatMap(([leftOut, mandate]) =>
+          Effect.all(
+            [thread.ensureStarted(client), thread.mandate, transcripts.bringsBackLead(turnId)],
+            {
+              concurrency: "unbounded",
+            },
+          ).pipe(
+            Effect.flatMap(([leftOut, mandate, wasSettled]) =>
               delivered(thread.id, sent, {
                 feedback: sent.feedback,
                 mandate,
+                wasSettled,
                 leftOut,
                 failedSetup,
               }),
