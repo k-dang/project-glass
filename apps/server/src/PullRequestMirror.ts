@@ -393,7 +393,9 @@ export class PullRequestMirror extends Context.Service<
                     isDraft: observed?.isDraft ?? pr.isDraft,
                     head: observed?.head ?? pr.head,
                     checks: observed?.checks ?? pr.checks,
-                    checksReadFailed: observed === undefined && requestedIds.has(pr.id),
+                    checksReadFailed:
+                      (observed === undefined && requestedIds.has(pr.id)) ||
+                      (read === undefined && subscribedIds.has(pr.id)),
                     mergeConflict: observed?.mergeConflict ?? null,
                     changesRequested: observed?.changesRequested ?? pr.changesRequested,
                     details: subscribedIds.has(pr.id) ? details : null,

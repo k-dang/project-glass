@@ -489,19 +489,49 @@ it.live(
         (subscriptions) => subscriptions.length === 0,
       )
 
+      pullRequest.push({ head: { sha: "h7-pushed", files: {} } })
+      fail(pullRequest, failed("lint", 4))
+      yield* f.client.ListPullRequests()
+
       const worked = yield* f.transcript(thread.id, settled(4))
 
       const heard = yield* f.transcript(
         lead.id,
-        (turns) => finishesTold(turns, thread.id).length === 4,
+        (turns) => finishesTold(turns, thread.id).length === 5,
       )
 
-      assert.deepStrictEqual(finishTimes(heard, thread.id), endedAt(worked, [0, 1, 2, 3]))
+      assert.deepStrictEqual(finishTimes(heard, thread.id), endedAt(worked, [0, 1, 2, 3, 3]))
       assert.deepStrictEqual(checksIn(finishesTold(heard, thread.id)), [
         [[7, "passing"]],
-        ...[1, 2, 3].map(() => [[7, "failing"]]),
+        ...[1, 2, 3, 4].map(() => [[7, "failing"]]),
       ])
     }),
+)
+
+it.live("holds a failing check from a Lead while Glass can't read which check failed", () =>
+  Effect.gen(function* () {
+    let failing = false
+
+    const { f, lead, fromLead, thread, pullRequest } = yield* leadOpening(checksRunning, {
+      beforeRequest: ({ graphql }) =>
+        failing && graphql?.operationName === "SubscribedPullRequests" ? 503 : undefined,
+    })
+
+    failing = true
+    fail(pullRequest, failed("lint"))
+    yield* f.client.ListPullRequests()
+
+    const other = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("No PR"))))
+    yield* (yield* recordedFinishes(f, other.id)).recorded(1)
+    assert.isEmpty(yield* (yield* recordedFinishes(f, thread.id)).finishes)
+
+    failing = false
+    yield* f.client.ListPullRequests()
+    const worked = yield* f.transcript(thread.id, settled(2))
+    const heard = yield* f.transcript(lead.id, (turns) => finishesTold(turns, thread.id).length > 0)
+
+    assert.deepStrictEqual(finishTimes(heard, thread.id), endedAt(worked, [1]))
+  }),
 )
 
 it.live("tells a Lead at once of a failing check when its Thread's bell is off", () =>

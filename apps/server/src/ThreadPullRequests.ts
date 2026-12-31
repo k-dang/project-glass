@@ -43,7 +43,7 @@ import {
   mirrorOf,
   PullRequestMirror,
 } from "./PullRequestMirror"
-import { isAbout, Subscriptions } from "./Subscriptions"
+import { Subscriptions } from "./Subscriptions"
 import { Transcripts } from "./Transcripts"
 import { annotateUnit, withUnit } from "./wideEvents"
 import { WriteLock } from "./writeLock"
@@ -209,10 +209,12 @@ const openedByLeadThreads = (
   found: ReadonlyArray<SavedPullRequest>,
   before: Saved,
 ): ReadonlyArray<SavedPullRequest> => {
-  const known = [...before.values()]
+  if (found.length === 0) return []
+
+  const known = new Set([...before.values()].map(({ ref }) => referenceKey(ref)))
 
   return Arr.dedupeWith(
-    found.filter(({ ref }) => !known.some((other) => sameReference(other.ref, ref))),
+    found.filter(({ ref }) => !known.has(referenceKey(ref))),
     (a, b) => sameReference(a.ref, b.ref),
   ).filter(
     ({ threadId, ended }) =>
@@ -280,6 +282,7 @@ const listOf = (
 
 export interface OpenPullRequests {
   readonly open: ReadonlyArray<OpenPullRequestChecks>
+  readonly withoutDetails: ReadonlyArray<PullRequestRef>
   readonly readAt: DateTime.Utc | null
 }
 
@@ -288,7 +291,7 @@ export class ThreadPullRequests extends Context.Service<
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<ThreadPullRequest>>
     readonly ofThread: (threadId: string) => Effect.Effect<ReadonlyArray<ThreadPullRequest>>
-    readonly openOf: (thread: Thread) => Effect.Effect<OpenPullRequests | null, ThreadError>
+    readonly openOf: (thread: Thread) => Effect.Effect<OpenPullRequests | null>
     readonly refreshes: Stream.Stream<unknown>
     readonly recordMerged: (
       merged: MergedPullRequest,
@@ -375,6 +378,26 @@ export class ThreadPullRequests extends Context.Service<
         return new Map(branches.map((branch, index) => [branchKey(branch), answers[index] ?? []]))
       })
 
+      const insert = ({
+        threadId,
+        ref,
+        branch,
+        url,
+        title,
+        openedAt,
+        ended: end,
+      }: SavedPullRequest) => sql`
+        INSERT INTO thread_pull_request
+          (thread_id, owner, repo, number, branch, url, title, opened_at, ended)
+        SELECT id, ${ref.owner}, ${ref.repo}, ${ref.number}, ${branch}, ${url}, ${title},
+          ${DateTime.formatIso(openedAt)}, ${end === null ? null : encodeEnded(end)}
+        FROM thread WHERE id = ${threadId}
+        ON CONFLICT DO UPDATE
+        SET branch = excluded.branch, url = excluded.url, title = excluded.title,
+          ended = excluded.ended
+        RETURNING thread_id
+      `
+
       const subscribe = ({ threadId, ref, openedAt }: SavedPullRequest) =>
         subscriptions.follow(threadId, {
           subject: PullRequestSubject.make({ pullRequest: ref }),
@@ -384,15 +407,15 @@ export class ThreadPullRequests extends Context.Service<
         })
 
       const save = (
+        threadsNow: ReadonlyArray<Thread>,
         toSave: (before: Saved) => ReadonlyArray<SavedPullRequest>,
-        current: ReadonlyArray<Thread> = [],
       ) =>
         savedLock.step({
           check: Ref.get(saved).pipe(
             Effect.map((before) => {
               const found = toSave(before)
 
-              return { found, toFollow: openedByLeadThreads(current, found, before) }
+              return { found, toFollow: openedByLeadThreads(threadsNow, found, before) }
             }),
           ),
           save: ({ found, toFollow }) =>
@@ -400,27 +423,14 @@ export class ThreadPullRequests extends Context.Service<
               sql.withTransaction(
                 Effect.forEach(
                   found,
-                  (pullRequest) => {
-                    const { threadId, ref, branch, url, title, openedAt, ended: end } = pullRequest
-
-                    return sql`
-                    INSERT INTO thread_pull_request
-                      (thread_id, owner, repo, number, branch, url, title, opened_at, ended)
-                    SELECT id, ${ref.owner}, ${ref.repo}, ${ref.number}, ${branch}, ${url}, ${title},
-                      ${DateTime.formatIso(openedAt)}, ${end === null ? null : encodeEnded(end)}
-                    FROM thread WHERE id = ${threadId}
-                    ON CONFLICT DO UPDATE
-                    SET branch = excluded.branch, url = excluded.url, title = excluded.title,
-                      ended = excluded.ended
-                    RETURNING thread_id
-                  `.pipe(
+                  (pullRequest) =>
+                    insert(pullRequest).pipe(
                       Effect.flatMap((rows) =>
                         rows.length > 0 && toFollow.includes(pullRequest)
                           ? subscribe(pullRequest)
                           : Effect.void,
                       ),
-                    )
-                  },
+                    ),
                   { concurrency: 1, discard: true },
                 ),
               ),
@@ -452,7 +462,7 @@ export class ThreadPullRequests extends Context.Service<
           )
 
           const saveWith = (ended: Ended) =>
-            save((before) => pullRequestsToSave(current, visited, mirrored, ended, before), current)
+            save(current, (before) => pullRequestsToSave(current, visited, mirrored, ended, before))
 
           if (lookups.length > 0)
             yield* Effect.gen(function* () {
@@ -498,7 +508,7 @@ export class ThreadPullRequests extends Context.Service<
         ref,
         state,
       }: MergedPullRequest) {
-        const changed = yield* save((before) =>
+        const changed = yield* save([], (before) =>
           [...before.values()].flatMap((pullRequest) =>
             sameReference(pullRequest.ref, ref) && !isMerged(pullRequest)
               ? [{ ...pullRequest, ended: state }]
@@ -532,24 +542,23 @@ export class ThreadPullRequests extends Context.Service<
 
         const open = pullRequests.flatMap(({ threadId, ref, state }) =>
           threadId === thread.id && Predicate.isTagged(state, "Open")
-            ? [{ pullRequest: ref, checks: state.checks }]
+            ? [{ pullRequest: ref, head: state.head, checks: state.checks }]
             : [],
         )
 
-        const followed = yield* subscriptions.states(thread.id)
+        const mirroredOpen =
+          mirrored === undefined
+            ? []
+            : open.flatMap(({ pullRequest }) => mirroredPullRequest(mirrored, pullRequest) ?? [])
 
         const checksRead =
-          mirrored !== undefined &&
-          !open.some(({ pullRequest }) => {
-            const pr = mirroredPullRequest(mirrored, pullRequest)
-
-            return (
-              pr?.checksReadFailed || (pr?.details === null && followed.some(isAbout(pullRequest)))
-            )
-          })
+          mirrored !== undefined && !mirroredOpen.some(({ checksReadFailed }) => checksReadFailed)
 
         return {
           open,
+          withoutDetails: mirroredOpen.flatMap(({ ref, details }) =>
+            details === null ? [ref] : [],
+          ),
           readAt: checksRead ? (mirrorOf(mirrored, checkout.repository)?.syncedAt ?? null) : null,
         }
       })

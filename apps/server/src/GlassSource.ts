@@ -2,6 +2,7 @@ import {
   type Event,
   type OpenPullRequestChecks,
   isStartedByLead,
+  type PullRequestRef,
   referenceKey,
   sameReference,
   ThreadFailedEvent,
@@ -26,6 +27,8 @@ import {
   ThreadPullRequests,
 } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
+import { ThreadStandings } from "./ThreadStandings"
+import { isTelling, pendingFor } from "./updateDelivery"
 import { type EndedUpdate, Transcripts } from "./Transcripts"
 import { withoutLongEnd } from "./turnActivity"
 import { warn } from "./diagnosticLog"
@@ -85,7 +88,7 @@ const CHECKS_APPEAR_WITHIN = Duration.seconds(15)
 const STOPS_WAITING_AFTER = Duration.minutes(15)
 
 export const checksToTell = (
-  { open, readAt }: OpenPullRequests,
+  { open, readAt }: Pick<OpenPullRequests, "open" | "readAt">,
   endedAt: DateTime.Utc,
   now: DateTime.Utc,
 ): ReadonlyArray<OpenPullRequestChecks> | "wait" => {
@@ -109,6 +112,12 @@ export const checksToTell = (
   return unfinished && !stopsWaiting ? "wait" : open
 }
 
+interface EndedTurn {
+  readonly threadId: string
+  readonly name: string
+  readonly endedAt: DateTime.Utc
+}
+
 interface ToldFinish {
   readonly id: number
   readonly event: typeof ThreadFinishedEvent.Type
@@ -123,10 +132,13 @@ const failedSince = (
     ({ logged: { id, event } }) => id > last.id && Predicate.isTagged(event, "ChecksFailed"),
   ) ||
   open.some(
-    ({ pullRequest, checks }) =>
+    ({ pullRequest, head, checks }) =>
       checks === "failing" &&
       !(last.event.openPullRequests ?? []).some(
-        (told) => told.checks === "failing" && sameReference(told.pullRequest, pullRequest),
+        (told) =>
+          told.checks === "failing" &&
+          sameReference(told.pullRequest, pullRequest) &&
+          (told.head === undefined || told.head === head),
       ),
   )
 
@@ -144,6 +156,7 @@ export const GlassSource = Layer.effectDiscard(
     const transcripts = yield* Transcripts
     const threads = yield* Threads
     const threadPullRequests = yield* ThreadPullRequests
+    const standings = yield* ThreadStandings
 
     const covered = subscriptions.about("glass").pipe(
       Effect.map((states) => {
@@ -182,38 +195,40 @@ export const GlassSource = Layer.effectDiscard(
         })),
       )
 
-    const stillToHear = Effect.fnUntraced(function* (
-      threadId: string,
+    const threadActsFirst = Effect.fnUntraced(function* (
+      { threadId, endedAt }: EndedTurn,
+      withoutDetails: ReadonlyArray<PullRequestRef>,
       about: ReadonlyArray<SubjectEvent>,
       now: DateTime.Utc,
     ) {
+      const waitsSince = DateTime.subtractDuration(now, STOPS_WAITING_AFTER)
+
+      const recent = about.filter(({ logged }) =>
+        DateTime.isGreaterThan(logged.occurredAt, waitsSince),
+      )
+
+      const undetailed = new Set(withoutDetails.map(referenceKey))
       const states = yield* subscriptions.states(threadId)
-      const hearsWithin = DateTime.subtractDuration(now, STOPS_WAITING_AFTER)
 
-      return states.some((state) =>
-        about.some(
-          ({ subject, logged }) =>
-            state.source === logged.source &&
-            state.subjectKey === subject &&
-            logged.id > state.deliveredThrough &&
-            state.kinds.includes(logged.event._tag) &&
-            DateTime.isGreaterThan(logged.occurredAt, hearsWithin),
-        ),
+      const stillToHear = states.some(
+        (state) =>
+          isTelling(pendingFor(state, recent, null, now, false)) ||
+          (state.source === "github" &&
+            undetailed.has(state.subjectKey) &&
+            DateTime.isGreaterThan(DateTime.max(state.createdAt, endedAt), waitsSince)),
       )
+
+      if (stillToHear) return true
+
+      // WARNING: Read this after the Subscriptions, or an Update starting in between wakes the Lead too.
+      const last = (yield* transcripts.lastEnds([threadId])).get(threadId)
+
+      return last === undefined || !DateTime.Equivalence(last.at, endedAt)
     })
-
-    const endedLastAt = (threadId: string, endedAt: DateTime.Utc) =>
-      transcripts.lastEnds([threadId]).pipe(
-        Effect.map((ends) => {
-          const last = ends.get(threadId)
-
-          return last !== undefined && DateTime.Equivalence(last.at, endedAt)
-        }),
-      )
 
     const finishWithNews = Effect.fnUntraced(function* (
       once: string,
-      turn: { readonly threadId: string; readonly name: string; readonly endedAt: DateTime.Utc },
+      turn: EndedTurn,
       thread: Thread,
       listed: ReadonlyArray<Thread>,
     ) {
@@ -251,17 +266,22 @@ export const GlassSource = Layer.effectDiscard(
 
       const about = yield* eventsAbout(openPullRequests)
 
-      if (!asked && !failedSince(last, openPullRequests, about)) return null
+      if (!asked) {
+        if (!failedSince(last, openPullRequests, about)) return null
 
-      if (yield* stillToHear(turn.threadId, about, now)) return null
+        if (yield* standings.isSettled(turn.threadId)) return null
+      }
 
-      if (!(yield* endedLastAt(turn.threadId, turn.endedAt))) return null
+      if (yield* threadActsFirst(turn, read?.withoutDetails ?? [], about, now)) return null
+
+      const toldBefore =
+        last !== undefined && DateTime.Equivalence(last.event.endedAt, turn.endedAt)
 
       const lastMessage = yield* transcripts.lastMessageOf(turn.threadId, turn.endedAt)
 
       return {
         subject: turn.threadId,
-        once,
+        once: toldBefore ? `${once}:after:${last.id}` : once,
         event: ThreadFinishedEvent.make({
           ...turn,
           ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
@@ -316,11 +336,15 @@ export const GlassSource = Layer.effectDiscard(
             : [],
         )
 
-        const prEnded = pullRequests
-          .filter((pullRequest) => pullRequest.threadId === threadId)
-          .flatMap((pullRequest) =>
-            endedPullRequestEvents(pullRequest, name, DateTime.max(since, kept)),
-          )
+        const own = pullRequests.filter((pullRequest) => pullRequest.threadId === threadId)
+
+        const prEnded = own.flatMap((pullRequest) =>
+          endedPullRequestEvents(pullRequest, name, DateTime.max(since, kept)),
+        )
+
+        const failing =
+          isStartedByLead(thread, listed) &&
+          own.some(({ state }) => Predicate.isTagged(state, "Open") && state.checks === "failing")
 
         const reportedNow = [...asked, ...prEnded]
         const ended = ends.get(threadId)
@@ -335,7 +359,7 @@ export const GlassSource = Layer.effectDiscard(
           reason === null
             ? {
                 events: reportedNow,
-                finished: [{ once, turn, thread }],
+                finished: [{ once, turn, thread, failing }],
               }
             : {
                 events: [
@@ -349,25 +373,13 @@ export const GlassSource = Layer.effectDiscard(
 
       const finished = parts.flatMap((part) => part.finished)
 
-      const checksFail = (id: string) =>
-        pullRequests.some(
-          ({ threadId, state }) =>
-            threadId === id && Predicate.isTagged(state, "Open") && state.checks === "failing",
-        )
-
       const told = yield* eventLog.recorded(
         "glass",
         finished.map(({ once }) => once),
       )
 
       const reported = yield* Effect.forEach(
-        finished.flatMap((finish) => {
-          if (!told.has(finish.once)) return [finish]
-
-          return checksFail(finish.turn.threadId)
-            ? [{ ...finish, once: `${finish.once}:failing` }]
-            : []
-        }),
+        finished.filter(({ once, failing }) => failing || !told.has(once)),
         ({ once, turn, thread }) => finishWithNews(once, turn, thread, listed),
         { concurrency: "unbounded" },
       )
