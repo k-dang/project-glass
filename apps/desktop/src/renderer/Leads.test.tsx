@@ -285,6 +285,37 @@ it("marks a Lead by its own Thread's state, counting its own Question and the De
   ).toBeTruthy()
 })
 
+it.each([
+  ["working", StandingWorking.make({})],
+  [
+    "failed",
+    StandingIdle.make({
+      ended: { at: since, ending: TurnFailed.make({ reason: "It broke." }) },
+      unseen: true,
+    }),
+  ],
+])("marks a %s Lead as waiting on you while one of its Threads asks", async (_, standing) => {
+  mount(
+    {
+      seed: itsThreads,
+      handlers: {
+        WatchThreadStandings: () =>
+          Stream.make([
+            standingOf(lead, standing),
+            standingOf(asking, StandingWaiting.make({})),
+            standingOf(working, idle),
+          ]),
+        WatchNeedsYou: () => waitingOn(asking),
+      },
+    },
+    "/threads",
+  )
+
+  const leads = await screen.findByRole("region", { name: "Leads" })
+  await within(leads).findByRole("link", { name: lead.name, description: /1 waiting on you$/ })
+  expect(leadIcon(leads, lead.name)?.classList).toContain("text-modified")
+})
+
 it("keeps showing a Lead's Thread whose last Turn failed as Failed once that ending is seen", async () => {
   const failed = StandingIdle.make({
     ended: { at: since, ending: TurnFailed.make({ reason: "It broke." }) },
