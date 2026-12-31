@@ -112,7 +112,7 @@ Work that has to wait is in the Lead's Notes.
   withdraw. You discuss a Plan with that Thread, and the Lead isn't woken until you approve it. Approving it settles that
   Thread.
 - **A Thread finishes with an open PR.** Glass tells the Lead once the PR's checks have ended, or after 15 minutes if they
-  still run. If they failed, the Lead can send the PR back without telling you.
+  still run or Glass couldn't read them. If they failed, the Lead can send the PR back without telling you.
 - **The Lead has reviewed a PR.** It tells you in its chat. Glass keeps no record of the review.
 - **You merge the PR.** That settles its Thread, unless it has another PR open. The Lead hears of every merge in an
   Update, so it can start what waited for it.

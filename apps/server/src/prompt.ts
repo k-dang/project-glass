@@ -134,6 +134,9 @@ const checksLine = ({ pullRequest, checks }: OpenPullRequestChecks): string => {
   )
 }
 
+const CHECKS_UNREAD =
+  "Glass couldn't read the checks on this Thread's PR, if it has one open. Look at them yourself before you call it ready."
+
 const eventLines = (event: Event): ReadonlyArray<string> =>
   Match.valueTags(event, {
     ChecksPassed: ({ head }) => [`Checks passed on commit ${head}.`],
@@ -176,7 +179,7 @@ const eventLines = (event: Event): ReadonlyArray<string> =>
     PullRequestClosed: () => ["The PR closed without merging."],
     ThreadFinished: ({ threadId, endedAt, name, lastMessage, openPullRequests = [] }) => [
       `The Thread "${withoutBlockTags(name)}" finished its Turn.`,
-      ...openPullRequests.map(checksLine),
+      ...(openPullRequests === "unread" ? [CHECKS_UNREAD] : openPullRequests.map(checksLine)),
       ...(lastMessage === undefined ? [] : lastMessageLines({ threadId, endedAt }, lastMessage)),
     ],
     ThreadFailed: ({ name, reason }) => [

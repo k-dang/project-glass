@@ -159,7 +159,7 @@ export const Decision = Schema.Struct({
   ownChoices: Schema.optionalKey(
     Schema.Array(OneLine).check(Schema.isMinLength(1), Schema.isMaxLength(6)).annotate({
       description:
-        'Choices you made yourself that the user might reasonably overrule, one sentence each, such as "Retries keep the order the webhooks arrived in." Glass folds them under the questions. Leave out steps, files and anything with one sensible answer, and leave out ownChoices when nothing remains. Ask what the user must decide as a question instead.',
+        'Choices you made yourself that the user might reasonably overrule, one sentence each, such as "Retries keep the order the webhooks arrived in." Glass folds them under the questions. Leave out steps, files and anything with one sensible answer, and leave out ownChoices when nothing remains. Ask what the user must decide as a question instead, and put a risk they should weigh with the option that brings it.',
     }),
   ),
 }).check(consistentQuestions)
