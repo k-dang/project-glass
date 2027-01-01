@@ -4,6 +4,8 @@ export const MANDATE_NOTE = "Mandate"
 
 export const RULES_NOTE = "Rules"
 
+export const isInstructionNote = (name: string) => name === MANDATE_NOTE || name === RULES_NOTE
+
 export const MAX_NOTE_CHARS = 20_000
 
 export class Note extends Schema.Class<Note>("Note")({
@@ -14,7 +16,8 @@ export class Note extends Schema.Class<Note>("Note")({
   }),
   changedAt: Schema.DateTimeUtcFromString,
   version: Schema.Int.annotate({
-    description: "1 when the Note is first written, and one more on each write after.",
+    description:
+      "Goes up on each write, and starts higher for a Note added under a deleted one's name.",
   }),
 }) {}
 

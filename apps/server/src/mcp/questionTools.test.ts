@@ -3,6 +3,7 @@ import {
   AllowRequest,
   AnswerQuestion,
   isWaiting,
+  QuestionAnswered,
   type QuestionReply,
   type Turn,
 } from "@glass/contracts"
@@ -64,6 +65,35 @@ describe("A Lead answering its Threads' Questions", () => {
           answeredBy: "Greeter",
         })
       }),
+  )
+
+  it.live("hears a Question its Thread works on without, then the finish, and can answer it", () =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, thread: asking } = yield* leadWithAThread()
+      yield* f.send(asking.id, "Please ask and work on")
+      const question = yield* waitingIn(f, asking.id)
+      yield* f.transcript(asking.id, settled(2))
+
+      const told = yield* f.transcript(
+        lead.id,
+        (all) => threadEventsTold(all).length === 3 && all.every(({ ended }) => ended !== null),
+      )
+
+      const answered = yield* fromLead(answering(asking.id, question.requestId, onlySourceFiles))
+      const carriedOn = yield* f.transcript(asking.id, settled(3))
+
+      assert.sameDeepMembers(
+        threadEventsTold(told).map((event) => event[1]),
+        ["ThreadFinished", "ThreadAsked", "ThreadFinished"],
+      )
+      assert.include(told.map(promptOf).join("\n"), "The Thread works on without the answer")
+      assert.equal(answered.status, "done")
+      assert.deepInclude(questionIn(carriedOn), { status: "answered", answeredBy: "Greeter" })
+      assert.deepInclude(carriedOn[2], {
+        message: "Which files should change?\nOnly source files",
+        context: QuestionAnswered.make({ requestId: question.requestId, lead: "Greeter" }),
+      })
+    }),
   )
 
   it.live("is not told of a Permission request, and can't allow one", () =>

@@ -709,8 +709,16 @@ export class GlassRpcs extends RpcGroup.make(
     success: Note,
     error: Schema.Union([NoteRefused, NoteChanged, ThreadError]),
   }),
+  Rpc.make("DeleteNote", {
+    payload: { threadId: Schema.String, name: Schema.String, version: Schema.Int },
+    error: Schema.Union([NoteRefused, ThreadError]),
+  }),
   Rpc.make("AnswerRequest", {
     payload: { threadId: Schema.String, requestId: Schema.String, answer: RequestAnswer },
+    error: Schema.Union([ThreadNotFound, RequestNotWaiting, ThreadError]),
+  }),
+  Rpc.make("DismissQuestion", {
+    payload: { threadId: Schema.String, requestId: Schema.String },
     error: Schema.Union([ThreadNotFound, RequestNotWaiting, ThreadError]),
   }),
   Rpc.make("GetThreadChanges", {
@@ -777,6 +785,10 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("StopGlobalTurn", { error: ThreadError }),
   Rpc.make("AnswerGlobalRequest", {
     payload: { requestId: Schema.String, answer: RequestAnswer },
+    error: Schema.Union([RequestNotWaiting, ThreadError]),
+  }),
+  Rpc.make("DismissGlobalQuestion", {
+    payload: { requestId: Schema.String },
     error: Schema.Union([RequestNotWaiting, ThreadError]),
   }),
   Rpc.make("GetGlobalUnsentMessage", { success: SentMessage, error: ThreadError }),

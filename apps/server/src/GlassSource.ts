@@ -1,6 +1,7 @@
 import {
   type Event,
   type OpenPullRequestChecks,
+  isAsync,
   isStartedByLead,
   type PullRequestRef,
   referenceKey,
@@ -328,6 +329,7 @@ export const GlassSource = Layer.effectDiscard(
                         name,
                         requestId: part.requestId,
                         questions: part.questions,
+                        ...(isAsync(part) && { async: true }),
                       })
                     : ThreadWaitingEvent.make({ threadId, name, requestId: part.requestId }),
                 },

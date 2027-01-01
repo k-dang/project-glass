@@ -155,7 +155,6 @@ export function ModelPicker<H extends AgentHarness>(props: {
       </Popover>
       {efforts.length > 0 && (
         <ChipSelect
-          className="-ml-2.5 pl-1"
           label="Effort"
           align="end"
           indicator={false}

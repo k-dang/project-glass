@@ -10,7 +10,7 @@ import {
 } from "@glass/contracts"
 import { Array as Arr, Match, Predicate } from "effect"
 import { block, startedByBlock, withoutBlockTags } from "./prompt"
-import { activityOf, withoutLongMiddle } from "./turnActivity"
+import { activityOf, withoutLongMiddle, writerOf } from "./turnActivity"
 
 export const HANDOFF_CHARS = 64_000
 
@@ -27,11 +27,8 @@ export interface UnseenTurns {
 const nameOf = ({ harness, model }: RanOn) =>
   `${harnessDefinitions[harness].name}${model === null ? "" : ` (${model})`}`
 
-const senderOf = ({ context }: AskedTurn) => {
-  if (Predicate.isTagged(context, "AgentMessage")) return `Agent ${context.sender}`
-
-  return Predicate.isTagged(context, "StartedByLead") ? `The Lead ${context.lead}` : "User"
-}
+const senderOf = ({ context }: AskedTurn) =>
+  Predicate.isTagged(context, "StartedByLead") ? `The Lead ${context.lead}` : writerOf(context)
 
 const messageOf = (turn: AskedTurn) =>
   `${senderOf(turn)}: ${withoutLongMiddle(plainMessage(turn.message)) || "(no text)"}`
