@@ -1,6 +1,7 @@
 import {
   backgroundReplyText,
   type FeedbackNote,
+  type PagePart,
   plainMessage,
   type QuestionReply,
   type Turn,
@@ -47,11 +48,20 @@ export const writerOf = (context: TurnContext | null) => {
     : "User"
 }
 
+const partText = (part: PagePart) => {
+  const pointedAt = Match.valueTags(part, {
+    PageText: ({ excerpt }) => `“${excerpt}”`,
+    PageElement: ({ label }) => label,
+  })
+
+  return ` on ${pointedAt}${part.heading === null ? "" : ` under “${part.heading}”`}`
+}
+
 const noteText = (note: FeedbackNote) =>
   Match.valueTags(note, {
     LineNote: ({ path, start, text }) => `${path} line ${start}: ${text}`,
-    PageNote: ({ page, text }) =>
-      `${Predicate.isTagged(page, "FilePage") ? page.path : page.url}: ${text}`,
+    PageNote: ({ page, part, text }) =>
+      `${Predicate.isTagged(page, "FilePage") ? page.path : page.url}${partText(part)}: ${text}`,
   })
 
 export const feedbackText = (notes: ReadonlyArray<FeedbackNote>) => notes.map(noteText).join(" / ")
