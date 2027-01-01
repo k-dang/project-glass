@@ -37,24 +37,26 @@ export function LeadHandoff(props: {
       </div>
       <Collapsible
         className={cn(
-          "relative max-w-4/5 min-w-0 rounded-xl text-sm leading-relaxed",
+          "isolate grid max-w-4/5 min-w-0 rounded-xl text-sm leading-relaxed *:col-start-1 *:row-start-1",
           lead === null ? "bg-muted" : leadTint(lead),
         )}
         onOpenChange={holdScrollPosition}
       >
-        <CollapsibleTrigger className="group/handoff flex max-w-full cursor-pointer gap-2 rounded-xl px-3 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:absolute aria-expanded:top-0 aria-expanded:right-0 aria-expanded:pl-2">
+        <CollapsibleTrigger className="group/handoff z-10 flex min-w-0 cursor-pointer self-start rounded-xl pl-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:pointer-events-none aria-expanded:focus-visible:ring-0">
           <span className="sr-only">From {name}</span>
           {preview !== "" && (
-            <span className="line-clamp-3 min-w-0 wrap-anywhere group-aria-expanded/handoff:hidden">
+            <span className="my-2 line-clamp-3 min-w-0 wrap-anywhere transition-[opacity,visibility] duration-150 ease-out group-aria-expanded/handoff:invisible group-aria-expanded/handoff:opacity-0">
               {preview}
             </span>
           )}
-          <ChevronRight
-            aria-hidden
-            className="mt-0.75 size-4 shrink-0 text-muted-foreground transition-[rotate,color] duration-150 ease-out group-hover/handoff:text-foreground group-aria-expanded/handoff:rotate-90 motion-reduce:transition-none"
-          />
+          <span className="ml-auto shrink-0 self-start rounded-xl py-2 pr-3 pl-2 ring-ring/50 group-aria-expanded/handoff:pointer-events-auto group-aria-expanded/handoff:group-focus-visible/handoff:ring-3">
+            <ChevronRight
+              aria-hidden
+              className="mt-0.75 size-4 text-muted-foreground transition-[rotate,color] duration-150 ease-out group-hover/handoff:text-foreground group-aria-expanded/handoff:rotate-90 motion-reduce:transition-none"
+            />
+          </span>
         </CollapsibleTrigger>
-        <CollapsibleContent>
+        <CollapsibleContent className="relative h-(--collapsible-panel-height) min-w-0 overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
           <div className="flex flex-col gap-2.5 py-2 pr-9 pl-3 wrap-break-word">
             <AgentMessageBody message={message} images={images} />
           </div>

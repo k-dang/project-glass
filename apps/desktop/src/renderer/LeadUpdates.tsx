@@ -106,7 +106,7 @@ export function LeadUpdate(
                         <TraceCollapsibleTrigger>
                           <span className="shrink-0">{eventText(event)}</span>
                           {preview !== "" && (
-                            <span className="truncate group-aria-expanded/trace-collapsible-trigger:hidden">
+                            <span className="truncate transition-[opacity,visibility] duration-150 ease-out group-aria-expanded/trace-collapsible-trigger:invisible group-aria-expanded/trace-collapsible-trigger:opacity-0">
                               · {preview}
                             </span>
                           )}
@@ -367,7 +367,7 @@ function LeadFold(props: { title: ReactNode; className?: string; children: React
         />
         {props.title}
       </CollapsibleTrigger>
-      <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
+      <CollapsibleContent className="relative h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
         <div className="flex flex-col gap-3 pt-3">{props.children}</div>
       </CollapsibleContent>
     </Collapsible>
