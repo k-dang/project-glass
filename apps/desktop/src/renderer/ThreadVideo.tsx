@@ -54,7 +54,7 @@ export function InlineVideo(props: { path: string; alt: string | undefined }) {
   return (
     <span
       ref={setElement}
-      className="group/video relative flex aspect-video w-full max-w-120 items-center rounded-md border bg-muted/40"
+      className="group/video relative flex aspect-video w-full max-w-120 items-center rounded-md border bg-muted/40 has-data-[slot=alert]:aspect-auto has-data-[slot=alert]:border-0 has-data-[slot=alert]:bg-transparent"
     >
       {visible && (
         <VideoPlayer

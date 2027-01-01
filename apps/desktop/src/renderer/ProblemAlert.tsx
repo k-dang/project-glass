@@ -21,11 +21,14 @@ export function ProblemAlert(props: {
   const { action } = props
 
   return (
-    <Alert variant="destructive">
+    <Alert
+      variant="destructive"
+      className="has-data-[slot=alert-action]:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=alert-action]:gap-x-3 has-data-[slot=alert-action]:pr-2.5"
+    >
       <AlertTitle>{props.problem.title}</AlertTitle>
-      <AlertDescription>{withCode(props.problem.detail)}</AlertDescription>
+      <AlertDescription className="col-start-1">{withCode(props.problem.detail)}</AlertDescription>
       {action !== undefined && (
-        <AlertAction>
+        <AlertAction className="static col-start-2 row-span-2 row-start-1 self-center">
           <Button variant="outline" size="sm" onClick={action.run}>
             {action.label}
           </Button>
