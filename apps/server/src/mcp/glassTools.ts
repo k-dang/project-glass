@@ -71,7 +71,7 @@ import { PullRequestLists } from "../PullRequestLists"
 import { Queue } from "../Queue"
 import type { HighlightRefused } from "../Highlights"
 import { ToDos } from "../ToDos"
-import { activityOf, withoutLongMiddle } from "../turnActivity"
+import { activityOf, feedbackText, withoutLongMiddle } from "../turnActivity"
 
 export class GlassToolFailure extends Schema.TaggedError<GlassToolFailure>()("GlassToolFailure", {
   message: Schema.String,
@@ -190,20 +190,22 @@ const ListStartedWork = Tool.make("list_started_work", {
 const TurnSummary = Schema.Struct({
   id: Schema.String,
   message: Schema.String,
+  feedback: Schema.optionalKey(Schema.String).annotate({
+    description: "The user's Feedback notes that came with the message.",
+  }),
   sentAt: Schema.DateTimeUtcFromString,
   ending: Schema.NullOr(TurnEnding).annotate({
     description: "How the Turn ended, or null while it runs.",
   }),
   endedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   activity: Schema.Array(Schema.String).annotate({
-    description:
-      "What its agent wrote and did in the Turn, in order, with long text cut short. Reading 1 Turn gives the last message its agent wrote whole.",
+    description: "What its agent wrote and did in the Turn, in order.",
   }),
 })
 
 const ReadThreadTranscript = Tool.make("read_thread_transcript", {
   description:
-    "Reads a Thread's most recent Turns, or those before one you name: each message the user sent, what its agent wrote and which tools it used, and how the Turn ended. Includes Queued messages not yet delivered.",
+    "Reads a Thread's most recent Turns, or those before one you name: each message the user sent, what its agent wrote and which tools it used, and how the Turn ended. Long text is cut short, unless you read 1 Turn. Includes Queued messages not yet delivered.",
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",
@@ -690,20 +692,25 @@ export const GlassToolHandlers = GlassTools.toLayer(
                   "That Thread has no Turns before that one. Pass the id of a Turn you read from it, while earlierTurns is above 0.",
               }),
           ),
-          Effect.map((transcript) => ({
-            turns: transcript.turns.map((turn) => ({
-              id: turn.id,
-              message: withoutLongMiddle(plainMessage(turn.message)),
-              sentAt: turn.sentAt,
-              ending: turn.ended?.ending ?? null,
-              endedAt: turn.ended?.at ?? null,
-              activity: activityOf(turn.parts, turns === 1),
-            })),
-            earlierTurns: transcript.earlierTurns,
-            queued: transcript.queued.map(({ message }) =>
-              withoutLongMiddle(plainMessage(message)),
-            ),
-          })),
+          Effect.map((transcript) => {
+            const cut = turns === 1 ? (text: string) => text : withoutLongMiddle
+
+            return {
+              turns: transcript.turns.map((turn) => ({
+                id: turn.id,
+                message: cut(plainMessage(turn.message)),
+                ...(turn.feedback.length > 0 && { feedback: cut(feedbackText(turn.feedback)) }),
+                sentAt: turn.sentAt,
+                ending: turn.ended?.ending ?? null,
+                endedAt: turn.ended?.at ?? null,
+                activity: activityOf(turn.parts, cut),
+              })),
+              earlierTurns: transcript.earlierTurns,
+              queued: transcript.queued.map(({ message }) =>
+                withoutLongMiddle(plainMessage(message)),
+              ),
+            }
+          }),
           Effect.mapError(explained),
         ),
       read_pull_request: ({ pullRequest, revision }) =>

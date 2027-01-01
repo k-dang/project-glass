@@ -60,7 +60,8 @@ agent takes. The side chat works in its Thread's folder and is removed with it.
 **A Context handoff** moves a Thread to another Agent harness. Each harness keeps its own session for the Thread. With
 the next message, the host closes the running session, opens the other harness's, and says whether that one is fresh.
 Glass stores which harness and model ran each Turn, so it works out from the saved Turns what the harness hasn't seen and
-puts that in front of the agent. Nothing else about a handoff is stored: until the agent takes a message, the next one
+puts that in front of the agent. When a harness lost the session it had, its fresh one gets all the Turns the same way,
+also if no other harness ran the Thread. Nothing else about a handoff is stored: until the agent takes a message, the next one
 carries the same Turns again.
 
 **Removing a Thread** first saves that it is being removed, which hides it. Glass then stops it on the host, deletes its

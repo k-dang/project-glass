@@ -233,7 +233,7 @@ describe("Glass's Thread tools over MCP", () => {
       }),
   )
 
-  it.live("reads a long reply whole on its own, and cut short among other Turns", () =>
+  it.live("reads long text whole on its own, and cut short among other Turns", () =>
     Effect.gen(function* () {
       const f = yield* startGlass()
       const message = `${"Long answer. ".repeat(500)}Seed the fixtures first.`
@@ -249,7 +249,14 @@ describe("Glass's Thread tools over MCP", () => {
             ),
           )
 
+      const messageAmong = (turns: number) =>
+        f
+          .call("read_thread_transcript", { threadId: thread.id, turns })
+          .pipe(Effect.map((read) => decodePage(read).turns[0]!.message))
+
       assert.strictEqual(yield* replyAmong(1), `Reply to: ${message}`)
+      assert.strictEqual(yield* messageAmong(1), message)
+      assert.include(yield* messageAmong(2), "(cut short)")
 
       const cut = yield* replyAmong(2)
       assert.include(cut, "(cut short)")

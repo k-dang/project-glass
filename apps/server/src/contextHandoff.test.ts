@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { type AgentHarness, AnswerQuestion, type Turn } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
+import { randomUUID } from "node:crypto"
 import { existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { handoffTo, REFUSED_MESSAGE } from "../test/scriptedAdapter"
@@ -74,6 +75,44 @@ it.live("leaves a running Turn on its harness, and runs the Queued message on th
     assert.equal(first?.ranOn?.harness, "pi")
     assert.equal(next?.ranOn?.harness, "codex")
     assert.include(handoffIn(f, next), "User: hold:first")
+  }),
+)
+
+it.live("hands over a long task and a long plan whole", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const task = `Plan this. ${"Step of the task. ".repeat(350)}`.trim()
+    const { id } = yield* f.start(task)
+    yield* f.transcript(id, settled(1))
+    yield* switchTo(f, id, "codex")
+
+    const told = handoffIn(f, yield* sentAndSettled(f, id, "Build it", 2))
+    assert.isAbove(task.length, 6_000)
+    assert.include(told, `User: ${task}`)
+    assert.include(told, `- Reply to: ${task}`)
+  }),
+)
+
+it.live("hands the history to the same harness when its session is gone, and only then", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id } = yield* f.start("Remember heron")
+    yield* f.transcript(id, settled(1))
+    assert.isUndefined(handoffIn(f, yield* sentAndSettled(f, id, "Go on", 2)))
+
+    rmSync(join(f.gates, `session-pi-${id}`))
+    const client = yield* f.restart
+    yield* client.SendMessage({
+      threadId: id,
+      messageId: randomUUID(),
+      message: "Still there?",
+      images: [],
+      feedback: [],
+    })
+    const told = handoffIn(f, (yield* f.transcript(id, settled(3), client)).at(-1))
+    assert.include(told, "Your session starts without this Thread's earlier conversation")
+    assert.include(told, "User: Remember heron")
+    assert.notInclude(told, "taking over")
   }),
 )
 
