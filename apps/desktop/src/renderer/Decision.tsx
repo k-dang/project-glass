@@ -1,17 +1,14 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import {
-  type DecisionFigure,
-  type LeadQuestion,
-  type NeedsYouLeadQuestion,
-  visualizationsIn,
-} from "@glass/contracts"
+import { type DecisionFigure, type LeadQuestion, type NeedsYouLeadQuestion } from "@glass/contracts"
 import { cn } from "cn"
-import { type ReactNode, useState } from "react"
+import { ArrowDown } from "lucide-react"
+import { type ReactNode, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
 import { ConfirmationAction } from "@/components/ui/confirmation"
 import { Age } from "./age"
 import { artifactViewAtom } from "./artifactView"
-import { answerLabel, progress } from "./decisionAnswer"
-import { DecisionQuestions } from "./DecisionQuestions"
+import { answerLabel, progress, unanswered } from "./decisionAnswer"
+import { DecisionQuestions, focusAnswer } from "./DecisionQuestions"
 import { type DecisionOfThread, decisionTitle } from "./leadDecisions"
 import { useDecisionAnswer } from "./leadQuestionReply"
 import { MermaidDiagram } from "./MermaidDiagram"
@@ -33,6 +30,8 @@ function Diagram({ mermaid }: { mermaid: string }) {
   )
 }
 
+const column = "mx-auto w-full max-w-3xl"
+
 function Figure({ figure }: { figure: DecisionFigure }) {
   return (
     <figure className="flex flex-col gap-1.5">
@@ -41,23 +40,20 @@ function Figure({ figure }: { figure: DecisionFigure }) {
       ) : (
         <Diagram mermaid={figure.mermaid} />
       )}
-      <figcaption className="text-xs text-muted-foreground">{figure.caption}</figcaption>
+      <figcaption className={cn(column, "text-xs text-muted-foreground")}>
+        {figure.caption}
+      </figcaption>
     </figure>
   )
 }
 
-const column = "mx-auto w-full max-w-3xl"
-
 function DecisionPage(props: { asked: LeadQuestion; questions: ReactNode; footer: ReactNode }) {
   const { decision, planDoc, askedAt, changed } = props.asked
   const { answer, figures = [] } = decision
-  const hasPage = visualizationsIn(decision).length > 0
-
-  const asking = <div className={column}>{props.questions}</div>
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
         <div className={cn(column, "flex flex-col gap-1")}>
           <p className="text-xs text-muted-foreground">
             {changed === undefined ? "Asked " : "Revised "}
@@ -71,16 +67,13 @@ function DecisionPage(props: { asked: LeadQuestion; questions: ReactNode; footer
         {figures.map((figure) => (
           <div
             key={"visualization" in figure ? figure.visualization : figure.mermaid}
-            className={cn(!("visualization" in figure) && column)}
+            className={"visualization" in figure ? "mx-auto w-full max-w-6xl" : column}
           >
             <Figure figure={figure} />
           </div>
         ))}
-        {!hasPage && asking}
+        <div className={column}>{props.questions}</div>
       </div>
-      {hasPage && (
-        <div className="max-h-[45%] shrink-0 overflow-y-auto border-t px-6 py-2">{asking}</div>
-      )}
       <footer className="flex shrink-0 flex-col items-end gap-2 border-t px-6 py-3">
         {props.footer}
       </footer>
@@ -94,9 +87,18 @@ function OpenDecision({ asking }: { asking: NeedsYouLeadQuestion }) {
   const { answers, change, ready, sending, problem, send } = useDecisionAnswer(asking)
   const show = useAtomSet(artifactViewAtom)
   const revising = isBusy(useAtomValue(standingsAtom)(asking.id)) && planDoc !== undefined
+  const form = useRef<HTMLFormElement>(null)
+  const open = unanswered(decision, answers)
+
+  const goToOpen = () => {
+    const question = form.current?.querySelectorAll("fieldset")[open]
+    question?.scrollIntoView({ block: "center" })
+    focusAnswer(question)
+  }
 
   return (
     <form
+      ref={form}
       className="contents"
       onSubmit={(event) => {
         event.preventDefault()
@@ -118,7 +120,16 @@ function OpenDecision({ asking }: { asking: NeedsYouLeadQuestion }) {
           <>
             <div className="flex items-center gap-3">
               <span aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
-                {revising ? "The Thread is still working on it" : progress(decision, answers)}
+                {revising ? (
+                  "The Thread is still working on it"
+                ) : open === -1 ? (
+                  progress(decision, answers)
+                ) : (
+                  <Button variant="link" size="sm" className="text-xs" onClick={goToOpen}>
+                    {progress(decision, answers)}
+                    <ArrowDown aria-hidden />
+                  </Button>
+                )}
               </span>
               <ConfirmationAction type="submit" disabled={revising || !ready}>
                 {answerLabel(asked)}

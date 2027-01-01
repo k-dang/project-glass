@@ -12,7 +12,7 @@ export const noAnswer: QuestionAnswer = { picked: null, text: "" }
 const textOf = ({ picked, text }: QuestionAnswer) =>
   writtenAnswer(picked === null ? [] : [picked], text)
 
-const isAnswered = (answer: QuestionAnswer = noAnswer) => textOf(answer) !== ""
+export const isAnswered = (answer: QuestionAnswer = noAnswer) => textOf(answer) !== ""
 
 export const unanswered = (
   { questions }: Decision,

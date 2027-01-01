@@ -175,7 +175,8 @@ it("approves once the questions that need a pick have one, and closes", async ()
   )
 
   const view = await openFromNeedsYou(user)
-  expect(view.getByText("Question 1 needs your answer")).toBeTruthy()
+  await user.click(view.getByRole("button", { name: "Question 1 needs your answer" }))
+  expect(document.activeElement).toBe(view.getByRole("radio", { name: /Retry from a queue/ }))
   const approve = view.getByRole("button", { name: "Approve and build" })
   expect(approve).toHaveProperty("disabled", true)
 
@@ -267,8 +268,9 @@ it("comes back to the Decision you had picked once its view closes", async () =>
 
   if (picked() === null) await user.click(dock.getByRole("button", { name: "Next request" }))
 
-  await user.click(dock.getByRole("button", { name: "Open" }))
+  await user.click(dock.getByRole("button", { name: "Both charts" }))
   const dialog = within(await screen.findByRole("dialog"))
+  await user.click(dialog.getByRole("button", { name: "Chat" }))
   const beside = within(await dialog.findByRole("region", { name: "Lead requests" }))
   expect(beside.getByText(charter.name)).toBeTruthy()
 
@@ -390,7 +392,7 @@ it("asks under the mockup it is about, and only there while that is open", async
 
   const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
   expect(dock.getByText("Which chart?")).toBeTruthy()
-  expect(dock.queryByRole("radio")).toBeNull()
+  expect(dock.getByRole("radio", { name: "Bars" })).toBeTruthy()
   await user.click(await screen.findByRole("button", { name: "Expand Latency by week" }))
 
   const dialog = within(await screen.findByRole("dialog"))
@@ -400,6 +402,7 @@ it("asks under the mockup it is about, and only there while that is open", async
   )
 
   expect(view.getByTitle("Both charts")).toBeTruthy()
+  await user.click(dialog.getByRole("button", { name: "Chat" }))
   expect(dialog.queryByRole("region", { name: "Lead requests" })).toBeNull()
   expect(await dialog.findByRole("button", { name: "Latency by week" })).toBeTruthy()
   expect(dialog.queryByTitle("Latency by week")).toBeNull()
