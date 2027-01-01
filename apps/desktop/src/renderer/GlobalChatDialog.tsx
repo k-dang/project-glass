@@ -2,12 +2,10 @@ import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-
 import {
   emptyTranscript,
   type EndedGlobalChatSession,
-  isWaiting,
+  type Transcript as TranscriptModel,
   localPlace,
   type ModelChoice,
-  type QueuedMessage,
   StartFreshRefused,
-  type Turn,
 } from "@glass/contracts"
 import { Data, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -136,15 +134,14 @@ function PaddedProblem(props: Parameters<typeof ProblemAlert>[0]) {
   )
 }
 
-const freshBlocked = (
-  turns: ReadonlyArray<Turn>,
-  queued: ReadonlyArray<QueuedMessage>,
-): StartFreshRefused["reason"] | null => {
-  const last = turns.at(-1)
+const freshBlocked = ({
+  turns,
+  waiting,
+  queued,
+}: Pick<TranscriptModel, "turns" | "waiting" | "queued">): StartFreshRefused["reason"] | null => {
+  if (waiting.length > 0) return "waiting"
 
-  if (last?.parts.some(isWaiting)) return "waiting"
-
-  if (last?.ended === null) return "running"
+  if (turns.at(-1)?.ended === null) return "running"
 
   if (queued.length > 0) return "queued"
 
@@ -196,7 +193,7 @@ function GlobalChat(props: { onShowEnded: () => void }) {
   const [started, startFresh] = useAtom(startGlobalFreshAtom)
   const [confirming, setConfirming] = useState(false)
 
-  const { turns, earlierTurns, queued, status } = Option.getOrElse(
+  const { turns, earlierTurns, waiting, queued, status } = Option.getOrElse(
     AsyncResult.value(transcript),
     () => emptyTranscript,
   )
@@ -223,7 +220,7 @@ function GlobalChat(props: { onShowEnded: () => void }) {
           <History aria-hidden />
         </Button>
         <StartFreshButton
-          blocked={freshBlocked(turns, queued)}
+          blocked={freshBlocked({ turns, waiting, queued })}
           pending={started.waiting}
           onClick={() => setConfirming(true)}
         />
@@ -247,6 +244,7 @@ function GlobalChat(props: { onShowEnded: () => void }) {
       </p>
       <ThreadComposer
         turns={turns}
+        waiting={waiting}
         queued={queued}
         idlePlaceholder="Ask Glass about your work"
         problem={settledProblem(changed)}

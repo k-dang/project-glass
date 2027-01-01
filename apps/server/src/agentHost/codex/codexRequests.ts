@@ -1,7 +1,12 @@
 import { QuestionPart, type QuestionReply, type RequestPart } from "@glass/contracts"
 import { Predicate, type Schema } from "effect"
 import { permissionRequest, type ToolInput } from "../toolCalls"
-import type { ServerRequestMethod, ServerRequestParams, ServerRequestResults } from "./protocol"
+import type {
+  AsyncQuestion,
+  ServerRequestMethod,
+  ServerRequestParams,
+  ServerRequestResults,
+} from "./protocol"
 
 export interface Asked<M extends ServerRequestMethod> {
   readonly part: RequestPart
@@ -61,6 +66,22 @@ export const permissionsApproval = (
     }),
   }
 }
+
+export const asyncQuestion = (requestId: string, questions: ReadonlyArray<AsyncQuestion>) =>
+  QuestionPart.make({
+    requestId,
+    questions: questions.map(({ title, options }) => ({
+      header: null,
+      question: title,
+      detail: null,
+      options: (options ?? []).map((label) => ({ label, description: null })),
+      multiSelect: false,
+      freeText: true,
+    })),
+    status: "waiting",
+    answers: null,
+    async: true,
+  })
 
 const replyAnswers = (reply: QuestionReply | undefined) =>
   reply === undefined ? [] : reply.text === null ? reply.chosen : [reply.text]

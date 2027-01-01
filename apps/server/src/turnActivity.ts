@@ -1,4 +1,4 @@
-import { backgroundReplyText, plainMessage, type Turn } from "@glass/contracts"
+import { backgroundReplyText, plainMessage, type Turn, type TurnContext } from "@glass/contracts"
 import { Match, Predicate } from "effect"
 
 const MAX_TEXT_CHARS = 4_000
@@ -19,6 +19,14 @@ export const withoutLongEnd = (message: string) =>
 
 export const isCutShort = (message: string) => message.endsWith(CUT_SHORT)
 
+const steererOf = (context: TurnContext | null) => {
+  if (Predicate.isTagged(context, "AgentMessage")) return `Agent ${context.sender}`
+
+  return Predicate.isTagged(context, "QuestionAnswered") && context.lead !== undefined
+    ? `The Lead ${context.lead}`
+    : "User"
+}
+
 export const activityOf = (parts: Turn["parts"], lastMessageWhole = false) => {
   const whole = lastMessageWhole
     ? parts.findLast((part) => Predicate.isTagged(part, "Text") && part.text.trim() !== "")
@@ -32,7 +40,7 @@ export const activityOf = (parts: Turn["parts"], lastMessageWhole = false) => {
         ToolCall: ({ name, inputSummary, status }) =>
           `Tool ${name} ${status}${inputSummary === "" ? "" : `: ${inputSummary}`}`,
         Steer: ({ message, context }) =>
-          `${Predicate.isTagged(context, "AgentMessage") ? `Agent ${context.sender}` : "User"} steered: ${withoutLongMiddle(plainMessage(message))}`,
+          `${steererOf(context)} steered: ${withoutLongMiddle(plainMessage(message))}`,
         PermissionRequest: ({ toolName, inputSummary, status }) =>
           `Permission request for ${toolName} (${inputSummary}): ${status}`,
         Question: ({ questions, status, answeredBy }) =>

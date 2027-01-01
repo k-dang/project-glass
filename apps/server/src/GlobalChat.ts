@@ -92,6 +92,9 @@ export class GlobalChat extends Context.Service<
       requestId: string,
       answer: RequestAnswer,
     ) => Effect.Effect<void, RequestNotWaiting | ThreadError>
+    readonly dismissQuestion: (
+      requestId: string,
+    ) => Effect.Effect<void, RequestNotWaiting | ThreadError>
     readonly unsent: Effect.Effect<SentMessage, ThreadError>
     readonly saveUnsent: (unsent: SentMessage) => Effect.Effect<void, ThreadError>
     readonly id: string
@@ -331,6 +334,8 @@ export class GlobalChat extends Context.Service<
         stop: inThread(turns.stop),
         answer: (requestId, answer) =>
           inThread((current) => turns.answer(current, requestId, answer)),
+        dismissQuestion: (requestId) =>
+          inSession((sessionId) => transcripts.dismissQuestion(sessionId, requestId)),
         unsent: turns.unsent(id),
         saveUnsent: (unsent) => turns.saveUnsent(id, unsent),
         id,

@@ -1,5 +1,6 @@
 import {
   type DecisionAnswered,
+  type QuestionAnswered,
   type MessageContext,
   type FeedbackNote,
   type Image,
@@ -7,7 +8,7 @@ import {
   referenceText,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Match, Predicate } from "effect"
+import { Match } from "effect"
 import { useState } from "react"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Message, MessageContent } from "@/components/ui/message"
@@ -45,7 +46,7 @@ export function AttachedImages(props: {
   )
 }
 
-type SentFrom = Exclude<MessageContext, typeof DecisionAnswered.Type>
+type SentFrom = Exclude<MessageContext, typeof DecisionAnswered.Type | typeof QuestionAnswered.Type>
 
 export const contextLabel = (context: SentFrom) =>
   Match.value(context).pipe(
@@ -59,9 +60,14 @@ export const contextLabel = (context: SentFrom) =>
   )
 
 export const sentFrom = (context: MessageContext | null) =>
-  context === null || Predicate.isTagged(context, "DecisionAnswered")
-    ? undefined
-    : `From ${contextLabel(context)}`
+  Match.value(context).pipe(
+    Match.when(null, () => undefined),
+    Match.tag("DecisionAnswered", () => undefined),
+    Match.tag("QuestionAnswered", ({ lead }) =>
+      lead === undefined ? "Answer" : `Answer from ${lead}`,
+    ),
+    Match.orElse((from) => `From ${contextLabel(from)}`),
+  )
 
 export function UserMessage(props: {
   message: string
