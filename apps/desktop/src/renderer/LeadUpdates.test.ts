@@ -62,5 +62,9 @@ it.each([
 })
 
 it("leaves out the reply to an answered Decision while the Lead writes it", () => {
-  expect(rowOf([reply], null)).toMatchObject({ chain: [{ parts: [] }] })
+  expect(rowOf([reply], null)).toMatchObject({ running: { parts: [] } })
+})
+
+it("shows a running answer you typed into as a normal Turn", () => {
+  expect(rowOf([steer(null)], null)).toHaveProperty("chain")
 })

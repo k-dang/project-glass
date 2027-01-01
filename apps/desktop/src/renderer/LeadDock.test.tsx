@@ -172,8 +172,8 @@ it("shows what the Lead asks about no Thread as its own, and sends the answer wi
     {
       seed: seedThreads([askedAbout(lead, asksUser("Which license?", ["MIT", "Apache 2.0"]))]),
       handlers: {
-        AnswerLeadQuestion: ({ threadId, message }) =>
-          Effect.sync(() => void messages.push(`${threadId} ${message}`)),
+        AnswerLeadQuestion: ({ threadId, message, answer }) =>
+          Effect.sync(() => void messages.push(`${threadId} ${message}`, `${answer}`)),
       },
     },
     `/threads/${lead.id}`,
@@ -185,5 +185,5 @@ it("shows what the Lead asks about no Thread as its own, and sends the answer wi
   expect(await screen.findByRole("button", { name: "Which license? Question" })).toBeTruthy()
 
   await user.click(dock.getByRole("button", { name: "Answer" }))
-  await waitFor(() => expect(messages).toEqual([`${lead.id} - Which license? MIT`]))
+  await waitFor(() => expect(messages).toEqual([`${lead.id} - Which license? MIT`, "MIT"]))
 })

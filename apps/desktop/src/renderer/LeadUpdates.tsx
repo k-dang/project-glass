@@ -2,6 +2,7 @@ import {
   CREATE_THREAD_TOOL,
   type DecisionAnswered,
   type Event,
+  isWaiting,
   type PullRequestRef,
   SEND_THREAD_MESSAGE_TOOL,
   type Turn,
@@ -11,7 +12,7 @@ import {
   type UpdatedSubscription,
 } from "@glass/contracts"
 import { Array as Arr, DateTime, Match, Option, Predicate, Filter } from "effect"
-import { Bell, ChevronRight } from "lucide-react"
+import { Bell, ChevronRight, LoaderCircle } from "lucide-react"
 import { callStatus, toolCallsOf } from "./toolCalls"
 import { FileLinks } from "./ThreadFiles"
 import { ThreadMarkdown, TurnParts } from "./TurnParts"
@@ -159,8 +160,11 @@ type BackgroundTurn = CompletedUpdate & {
   parts: readonly TurnPart[]
 }
 
+type RunningAnswer = Turn & { context: typeof DecisionAnswered.Type; ended: null }
+
 export type Row =
   | { chain: Chain }
+  | { running: RunningAnswer; lead: ThreadWithLead }
   | { reply: ReplyTurn; lead: ThreadWithLead }
   | { background: Arr.NonEmptyArray<BackgroundTurn>; lead: ThreadWithLead }
 
@@ -229,9 +233,16 @@ export function transcriptRows(
       Predicate.isTagged(context, "DecisionAnswered") &&
       !steeredByUser(parts)
     ) {
-      const withoutReply = parts.filter((part) => !Predicate.isTagged(part, "Text"))
-
-      if (ended === null) rows.push({ chain: [{ ...turn, parts: withoutReply }] })
+      if (ended === null)
+        rows.push({
+          running: {
+            ...turn,
+            context,
+            ended,
+            parts: parts.filter((part) => !Predicate.isTagged(part, "Text")),
+          },
+          lead,
+        })
       else if (Predicate.isTagged(ended.ending, "Done"))
         fold({ id, sentAt, ended, message, context, parts, reply: [] })
       else rows.push({ chain })
@@ -380,8 +391,20 @@ export function BackgroundUpdates({
   )
 }
 
-function BackgroundUpdate({ turn, lead }: { turn: BackgroundTurn; lead: ThreadWithLead }) {
-  const { context, message, parts } = turn
+export const answeredText = ({ asked, isPlan, answer }: typeof DecisionAnswered.Type) => {
+  if (isPlan) return `You approved the plan “${asked}”`
+
+  return answer === undefined ? `You answered “${asked}”` : `${asked} → ${answer}`
+}
+
+export function BackgroundUpdate({
+  turn,
+  lead,
+}: {
+  turn: BackgroundTurn | RunningAnswer
+  lead: ThreadWithLead
+}) {
+  const { context, ended, message, parts } = turn
   const participants = useAtomValue(participantsAtom)
   const at = DateTime.toDateUtc(turn.sentAt)
   const did = leadDid(parts)
@@ -401,14 +424,22 @@ function BackgroundUpdate({ turn, lead }: { turn: BackgroundTurn; lead: ThreadWi
   const whatHappened = Match.valueTags(context, {
     Update: ({ subscriptions }) =>
       subscriptions.map(updatedText).join(" · ") || "Update from Glass",
-    DecisionAnswered: ({ asked, isPlan }) =>
-      isPlan ? `You approved the plan “${asked}”` : `You answered “${asked}”`,
+    DecisionAnswered: answeredText,
   })
 
   return (
     <LeadFold
       title={
         <>
+          {ended === null && !parts.some(isWaiting) && (
+            <>
+              <LoaderCircle
+                aria-hidden
+                className="mr-1 size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+              />
+              <span className="sr-only">Working</span>
+            </>
+          )}
           <time
             dateTime={at.toISOString()}
             title={at.toLocaleString()}

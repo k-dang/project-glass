@@ -379,6 +379,11 @@ export const AgentMessage = Schema.TaggedStruct("AgentMessage", {
 export const DecisionAnswered = Schema.TaggedStruct("DecisionAnswered", {
   asked: Schema.String,
   isPlan: Schema.Boolean,
+  answer: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "What the user answered; absent for a plan or several questions.",
+    }),
+  ),
 })
 
 export const QueuedContext = Schema.Union([
@@ -1003,6 +1008,7 @@ export const AnswerLeadQuestionInput = Schema.Struct({
   askedAt: Schema.DateTimeUtcFromString,
   messageId: Schema.String.check(Schema.isUUID()),
   message: MessageText,
+  answer: DecisionAnswered.fields.answer,
 })
 
 export type ThreadMessageInput = Omit<typeof SendThreadMessage.Type, "threadId" | "messageId">

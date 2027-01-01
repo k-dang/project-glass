@@ -100,12 +100,13 @@ describe("A Lead's question", () => {
           askedAt: asked.question.askedAt,
           messageId: crypto.randomUUID(),
           message: "- Which license? MIT",
+          answer: "MIT",
         })
 
         const turns = yield* f.transcript(lead.id, lastSettled("- Which license? MIT"))
         assert.deepStrictEqual(
           turns.at(-1)?.context,
-          DecisionAnswered.make({ asked: "Which license?", isPlan: false }),
+          DecisionAnswered.make({ asked: "Which license?", isPlan: false, answer: "MIT" }),
         )
         assert.isNull(yield* questionWhen(f, lead.id, () => true))
       }),
