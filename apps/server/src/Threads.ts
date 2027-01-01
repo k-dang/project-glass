@@ -1933,9 +1933,6 @@ export class Threads extends Context.Service<
         return yield* saveChoice(row.thread, choice)
       })
 
-      const findUnasked = (threadId: string) =>
-        turns.refuseWhileWaiting(threadId).pipe(Effect.andThen(findWritable(threadId)))
-
       const sendSwitching = Effect.fn("Threads.sendSwitching")(function* <E>(
         lead: Thread,
         threadId: string,
@@ -1955,9 +1952,11 @@ export class Threads extends Context.Service<
 
         return yield* settling.whileLeadGoes(
           lead.id,
-          writeTo(threadId, findUnasked(threadId), ({ thread }) =>
-            saveChoice(thread, choice).pipe(
-              Effect.andThen(turns.send(threadId, writtenByAgent(input, messageFrom(lead)))),
+          writeTo(threadId, findWritable(threadId), ({ thread }) =>
+            turns.sendAfter(
+              threadId,
+              writtenByAgent(input, messageFrom(lead)),
+              saveChoice(thread, choice),
             ),
           ),
         )
