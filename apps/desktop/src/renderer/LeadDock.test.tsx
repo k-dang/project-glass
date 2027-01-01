@@ -187,3 +187,56 @@ it("shows what the Lead asks about no Thread as its own, and sends the answer wi
   await user.click(dock.getByRole("button", { name: "Answer" }))
   await waitFor(() => expect(messages).toEqual([`${lead.id} - Which license? MIT`, "MIT"]))
 })
+
+it("steps through a Decision's questions, passing a skippable one, and comes back to the one you left open", async () => {
+  const messages: string[] = []
+
+  const asked = askedAbout(new Thread({ ...threadFields, id: "started-1", startedBy: lead.id }), {
+    askedAt: threadFields.createdAt,
+    decision: {
+      questions: [
+        { ask: "Which greeting?", options: [{ label: "Bonjour" }, { label: "Salut" }] },
+        {
+          ask: "How loud?",
+          skippable: true,
+          options: [{ label: "Quiet", recommended: true }, { label: "Loud" }],
+        },
+        { ask: "Who signs it?" },
+      ],
+    },
+  })
+
+  const { user } = mount(
+    {
+      seed: seedThreads([lead, asked]),
+      handlers: {
+        AnswerLeadQuestion: ({ message }) => Effect.sync(() => void messages.push(message)),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  expect(await dock.findByRole("button", { name: "Next" })).toHaveProperty("disabled", true)
+  await user.click(dock.getByRole("button", { name: "Question 3" }))
+  await user.type(dock.getByRole("textbox", { name: "Your answer" }), "The team{Enter}")
+  expect(messages).toEqual([])
+
+  await user.click(dock.getByRole("radio", { name: "Salut" }))
+  await user.click(dock.getByRole("button", { name: "Next" }))
+  expect(dock.getByRole("group", { name: "How loud?" })).toBeTruthy()
+  await user.click(dock.getByRole("button", { name: "Next" }))
+  expect(dock.getByRole("textbox", { name: "Your answer" })).toHaveProperty("value", "The team")
+  await user.click(dock.getByRole("button", { name: "Answer" }))
+
+  await waitFor(() =>
+    expect(messages).toEqual([
+      [
+        `For "${asked.name}":`,
+        "- Which greeting? Salut",
+        "- How loud? Quiet (the default)",
+        "- Who signs it? The team",
+      ].join("\n"),
+    ]),
+  )
+})

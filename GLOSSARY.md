@@ -317,8 +317,8 @@ _Avoid_: Scope, role, system prompt, instructions
 What a Lead asks the user, about one of its Threads or about none: one to four questions, each with two to four options or none, which the
 user answers by picking one, in their own words, or both. A question marked skippable falls back to its
 recommended option. It can come with what to look at: small diagrams, or a Visualization such as a
-mockup of the options. The user then answers it under those in the Artifact view, opened from Needs
-you, and otherwise in Needs you itself. The answers go to the Lead.
+mockup of the options. The user answers it in Needs you, one question at a time, or under what there
+is to look at in the Artifact view, opened from there. The answers go to the Lead.
 _Avoid_: Ask (the user asks those), poll, choices
 
 **Plan**:

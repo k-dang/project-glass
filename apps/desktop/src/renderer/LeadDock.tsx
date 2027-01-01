@@ -2,11 +2,15 @@ import { useAtom, useAtomValue } from "@effect/atom-react"
 import { decisionSummary, type NeedsYouLeadQuestion } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
+import { DateTime } from "effect"
+import { ChevronDown, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react"
+import { useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
-import { DecisionQuestions } from "./DecisionQuestions"
+import { isAnswered, noAnswer, unanswered } from "./decisionAnswer"
+import { focusAnswer, OwnChoices, QuestionField } from "./DecisionQuestions"
 import { useOpenDecision } from "./leadDecisions"
 import { useDecisionAnswer } from "./leadQuestionReply"
 import { dockedRequestsAtom, minimisedAtom, selectedRequestAtom } from "./leadRequests"
@@ -17,46 +21,124 @@ import { StandingIcon, waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 
-function DecisionAsk({ item }: { item: NeedsYouLeadQuestion }) {
+function PlanAsk({ item }: { item: NeedsYouLeadQuestion }) {
+  const open = useOpenDecision()(item)
+
+  return (
+    <>
+      <p className="text-muted-foreground break-words">{decisionSummary(item.question.decision)}</p>
+      <Button size="sm" className="mt-2 self-start" onClick={() => open?.()}>
+        Open plan
+      </Button>
+    </>
+  )
+}
+
+function DecisionSteps({ item }: { item: NeedsYouLeadQuestion }) {
   const open = useOpenDecision()(item)
   const { answers, change, ready, sending, problem, send } = useDecisionAnswer(item)
-  const { decision, planDoc } = item.question
+  const { decision } = item.question
+  const { questions, figures = [], ownChoices } = decision
+  const [at, setAt] = useState(() => Math.max(unanswered(decision, answers), 0))
+  const body = useRef<HTMLDivElement>(null)
+  const question = questions[at]
 
-  if (open !== null)
-    return (
-      <>
-        <p className="text-muted-foreground break-words">{decisionSummary(decision)}</p>
-        <Button size="sm" className="mt-2" onClick={open}>
-          {planDoc === undefined ? "Open" : "Open plan"}
-        </Button>
-      </>
-    )
+  if (question === undefined) return null
+
+  const answer = answers[at] ?? noAnswer
+  const isLast = at === questions.length - 1
+  const passable = isAnswered(answer) || (question.skippable ?? false)
+
+  const goTo = (index: number) => {
+    flushSync(() => setAt(index))
+    body.current?.scrollTo({ top: 0 })
+    focusAnswer(body.current)
+  }
 
   return (
     <form
-      className="flex flex-col gap-2"
+      className="flex min-h-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault()
-        void send()
+
+        if (!isLast) {
+          if (passable) goTo(at + 1)
+        } else if (ready) void send()
+        else goTo(unanswered(decision, answers))
       }}
     >
-      {decision.answer !== undefined && (
-        <p className="text-muted-foreground break-words">{decision.answer}</p>
-      )}
-      <DecisionQuestions
-        decision={decision}
-        answers={answers}
-        sending={sending}
-        onChange={change}
-        className="*:first:pt-1 *:last:pb-0"
-      />
-      <ConfirmationActions>
-        <ConfirmationAction type="submit" disabled={!ready}>
-          Answer
-        </ConfirmationAction>
-      </ConfirmationActions>
+      <div ref={body} className="@container relative -mx-3 min-h-0 overflow-y-auto px-3">
+        {at === 0 && decision.answer !== undefined && (
+          <p className="text-muted-foreground break-words">{decision.answer}</p>
+        )}
+        {open !== null && (
+          <Button variant="outline" size="sm" className="mt-2 max-w-full" onClick={open}>
+            <Maximize2 aria-hidden />
+            <span className="min-w-0 truncate">
+              {figures.length === 1 ? figures[0]?.caption : `Look at ${figures.length} figures`}
+            </span>
+          </Button>
+        )}
+        <QuestionField
+          key={question.ask}
+          question={question}
+          number={null}
+          answer={answer}
+          sending={sending}
+          onAnswer={(next) => change(question, next)}
+        />
+        {isLast && ownChoices !== undefined && <OwnChoices choices={ownChoices} />}
+      </div>
+      <div className="flex shrink-0 items-center gap-2 pt-2">
+        {questions.length > 1 && (
+          <>
+            <ol aria-label="Questions" className="flex items-center">
+              {questions.map(({ ask }, index) => (
+                <li key={ask}>
+                  <Button
+                    variant="bare"
+                    aria-label={`Question ${index + 1}${isAnswered(answers[index]) ? ", answered" : ""}`}
+                    aria-current={index === at ? "step" : undefined}
+                    className="group flex h-6 items-center rounded-sm px-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => goTo(index)}
+                  >
+                    <span
+                      className={cn(
+                        "h-1.5 w-5 rounded-full bg-border transition-colors group-hover:bg-muted-foreground",
+                        isAnswered(answers[index]) && "bg-info",
+                        index === at && "ring-1 ring-foreground ring-offset-2 ring-offset-card",
+                      )}
+                    />
+                  </Button>
+                </li>
+              ))}
+            </ol>
+            <span aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
+              Question {at + 1} of {questions.length}
+            </span>
+          </>
+        )}
+        <ConfirmationActions className="ml-auto">
+          {at > 0 && (
+            <ConfirmationAction variant="ghost" onClick={() => goTo(at - 1)}>
+              Back
+            </ConfirmationAction>
+          )}
+          <ConfirmationAction type="submit" disabled={isLast ? sending || !passable : !passable}>
+            {isLast ? "Answer" : "Next"}
+          </ConfirmationAction>
+        </ConfirmationActions>
+      </div>
       <Problem problem={problem} />
     </form>
+  )
+}
+
+function DecisionAsk({ item }: { item: NeedsYouLeadQuestion }) {
+  return item.question.planDoc === undefined ? (
+    <DecisionSteps key={DateTime.formatIso(item.question.askedAt)} item={item} />
+  ) : (
+    <PlanAsk item={item} />
   )
 }
 
@@ -64,12 +146,12 @@ function LeadQuestionAsk({ item }: { item: NeedsYouLeadQuestion }) {
   const { id, name } = item
 
   return (
-    <div className="text-sm">
+    <div className="flex min-h-0 flex-col text-sm">
       {!isAboutNoThread(item) && (
         <Link
           to="/threads/$threadId"
           params={{ threadId: id }}
-          className="text-left font-medium break-words hover:underline"
+          className="shrink-0 self-start text-left font-medium break-words hover:underline"
         >
           {name}
         </Link>
@@ -147,7 +229,12 @@ export function LeadDock({ leadId }: { leadId: string }) {
         </div>
         <CollapsibleContent
           keepMounted
-          className="flex max-h-[max(38vh,18rem)] flex-col overflow-y-auto px-3 pb-3"
+          className={cn(
+            "relative flex flex-col overflow-y-auto px-3 pb-3",
+            asked.some(({ key }) => key === current.key)
+              ? "max-h-[max(55vh,18rem)]"
+              : "max-h-[max(38vh,18rem)]",
+          )}
         >
           {requests.map(({ key, thread, part }) => (
             <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
@@ -166,7 +253,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
             </div>
           ))}
           {asked.map(({ key, item }) => (
-            <div key={key} hidden={key !== current.key} className="shrink-0">
+            <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
               <LeadQuestionAsk item={item} />
             </div>
           ))}

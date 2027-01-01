@@ -26,6 +26,7 @@ import { Decision, NoLongerAsking } from "./Decision"
 import { type DecisionOfThread, decisionTitle, useDecisionsOf } from "./leadDecisions"
 import { refusedHeldEscape } from "./refusedHeldEscape"
 import { PaneHeader, SidePanel, SidePanelLayout, SidePanelMain } from "./SidePanel"
+import { waitingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom, useThreadAtoms } from "./thread"
 import {
   endedTurnsStateAtom,
@@ -89,8 +90,12 @@ const titleOf = (artifact: Artifact) => {
 
 const artifactIcon = "size-4 shrink-0 text-muted-foreground"
 
-function ArtifactIcon({ artifact }: { artifact: Artifact }) {
-  if (artifact.kind === "decision") return <PlanIcon aria-hidden className={artifactIcon} />
+function ArtifactIcon({ artifact, isPlan }: { artifact: Artifact; isPlan: boolean }) {
+  if (artifact.kind === "decision") {
+    const DecisionIcon = isPlan ? PlanIcon : waitingLook.icon
+
+    return <DecisionIcon aria-hidden className={artifactIcon} />
+  }
 
   const Icon = artifact.kind === "visualization" ? ChartNoAxesColumn : placeOf(artifact.target).icon
 
@@ -144,7 +149,6 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
   const router = useRouter()
   const threadId = thread.sideChat?.of ?? thread.id
   const inView = useMatch({ from: "/threads/$threadId", shouldThrow: false })?.params.threadId
-  const [chatting, setChatting] = useState(true)
   const transcript = useActiveTranscriptAtom(useThreadAtoms())
   const { endedTurns, loaded, lastEnded } = useAtomValue(endedTurnsStateAtom(transcript))
   const openTarget = useOpenTarget(thread)
@@ -152,6 +156,15 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
   const visualizations = useAtomValue(visualizationsAtom(transcript))
 
   const decisions = useDecisionsOf(thread, transcript)
+
+  const decision = decisions.find(
+    ({ threadId: about }) => artifact.kind === "decision" && about === artifact.of,
+  )
+
+  const [chatting, setChatting] = useState(
+    decision === undefined || decision.asked.planDoc !== undefined,
+  )
+
   const listed = entriesOf(decisions, useHighlights(thread.id), visualizations)
 
   const kept = useKeptArtifacts(artifact)
@@ -170,7 +183,7 @@ function ArtifactView(props: { thread: Thread; artifact: Artifact; reopens: numb
   return (
     <>
       <header className="flex h-12 shrink-0 items-center gap-3 border-b pr-3 pl-5">
-        <ArtifactIcon artifact={artifact} />
+        <ArtifactIcon artifact={artifact} isPlan={decision?.asked.planDoc !== undefined} />
         <DialogTitle className="max-w-[50%] shrink-0 truncate text-sm leading-normal">
           {title}
         </DialogTitle>

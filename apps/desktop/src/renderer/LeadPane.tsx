@@ -129,7 +129,7 @@ function NeedsYou({ lead }: LeadWork) {
         label,
         title,
         about: null,
-        show: openerOf(item) ?? openDock,
+        show: item.question.planDoc === undefined ? openDock : (openerOf(item) ?? openDock),
       }
     }),
   ]
