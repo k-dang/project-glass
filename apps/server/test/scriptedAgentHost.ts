@@ -15,11 +15,11 @@ if (hostRecord !== undefined) writeFileSync(hostPidPath(hostRecord), String(proc
 
 const harnesses = Config.String("GLASS_SCRIPTED_GATES").pipe(
   Effect.map((gates) => {
-    const adapter = scriptedAdapter(gates)
+    const claude = scriptedAdapter(gates, "claude-code")
 
     const claudeCode = {
-      ...adapter,
-      models: adapter.models.pipe(
+      ...claude,
+      models: claude.models.pipe(
         Effect.map(
           ({ models }) =>
             new AgentModels({
@@ -30,7 +30,11 @@ const harnesses = Config.String("GLASS_SCRIPTED_GATES").pipe(
       ),
     }
 
-    return { "claude-code": claudeCode, pi: adapter, codex: adapter }
+    return {
+      "claude-code": claudeCode,
+      pi: scriptedAdapter(gates, "pi"),
+      codex: scriptedAdapter(gates, "codex"),
+    }
   }),
 )
 

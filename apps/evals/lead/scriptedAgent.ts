@@ -189,6 +189,7 @@ const open = (
       )
 
     return {
+      fresh: false,
       configure: () => Effect.void,
       startTurn: (turnId, message) =>
         Effect.gen(function* () {

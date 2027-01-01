@@ -53,6 +53,8 @@ class OpenTurn {
   id: string | null = null
 }
 
+const opened = { leftOut: null, fresh: false }
+
 const unused = (method: string) => () => Effect.die(`This test does not call ${method}`)
 
 const hostThatStarts = (
@@ -172,7 +174,7 @@ const scripted = (scripts: { readonly [id: string]: Script }) =>
       threads.set(id, {
         id,
         withDelivery: identity,
-        ensureStarted: () => Effect.succeed(null),
+        ensureStarted: () => Effect.succeed(opened),
         harness: "claude-code",
         settings: { model: null, effort: null, permissionMode: null },
         mandate: Effect.succeed(null),
@@ -241,7 +243,7 @@ it.live("delivers a Turn that starts while Glass resumes its agent hosts", () =>
     const transcripts = yield* Transcripts
 
     const h = yield* harness(
-      () => Effect.succeed(null),
+      () => Effect.succeed(opened),
       undefined,
       transcripts
         .startOrQueue("agent-1", sent("Build it"))
@@ -260,7 +262,7 @@ it.live("fails a Turn whose harness won't start, then starts the next queued mes
     const h = yield* harness(() =>
       ++starts === 1
         ? Effect.fail(new ThreadError({ message: "No such folder" }))
-        : Effect.succeed(null),
+        : Effect.succeed(opened),
     )
 
     yield* h.turns.send("agent-1", sent("First"))
@@ -278,7 +280,7 @@ it.live("fails a Turn whose harness won't start, then starts the next queued mes
 it.live("marks a Turn the busy agent refused as undelivered", () =>
   Effect.gen(function* () {
     const h = yield* harness(
-      () => Effect.succeed(null),
+      () => Effect.succeed(opened),
       () => Effect.fail(new HostThreadError({ message: "Still working", agentBusy: true })),
     )
 
@@ -299,7 +301,7 @@ it.live("ignores a hand-over's late refusal once its Turn was cut off", () =>
     const release = yield* Deferred.make<void>()
 
     const h = yield* harness(
-      () => Effect.succeed(null),
+      () => Effect.succeed(opened),
       () =>
         Deferred.succeed(entered, undefined).pipe(
           Effect.andThen(Deferred.await(release)),
@@ -324,7 +326,7 @@ it.live("fails a Turn whose hand-over never left Glass, rather than cutting it o
     })
 
     const h = yield* harness(
-      () => Effect.succeed(null),
+      () => Effect.succeed(opened),
       () => Effect.fail(unsent),
     )
 
@@ -1186,7 +1188,7 @@ for (const { when, atStart, copied, afterCopy, told } of [
 
             if (afterCopy === "ends") yield* end
 
-            return copyHasTurn ? null : beside
+            return { leftOut: copyHasTurn ? null : beside, fresh: false }
           }),
         harness: "claude-code",
         settings: { model: null, effort: null, permissionMode: null },

@@ -270,7 +270,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
         { concurrency: "unbounded" },
       )
 
-      const threadId = yield* openCodexThread(
+      const { id: threadId, fresh } = yield* openCodexThread(
         fs,
         server,
         codexHome,
@@ -344,6 +344,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       })
 
       return {
+        fresh,
         closed: turns.closed,
         stopped: turns.stopped,
         runningTurn: Effect.sync(() => {

@@ -36,7 +36,7 @@ const fromKey = (key: string) => (key === DEFAULT_KEY ? null : key)
 
 const effortName = (level: string) => level.charAt(0).toUpperCase() + level.slice(1)
 
-const find = (listed: AgentModels, id: string | null) =>
+export const findModel = (listed: AgentModels, id: string | null) =>
   id === null ? listed.defaultModel : listed.models.find((m) => m.id === id)
 
 export function ModelPicker<H extends AgentHarness>(props: {
@@ -48,6 +48,7 @@ export function ModelPicker<H extends AgentHarness>(props: {
   harnessChoice?: {
     readonly options: ReadonlyArray<H>
     readonly onChange: (harness: H) => void
+    readonly notice?: string | undefined
   }
 }) {
   const listed = useAtomValue(agentModelsAtom(props.harness, props.placeKey))
@@ -90,7 +91,7 @@ export function ModelPicker<H extends AgentHarness>(props: {
       ),
     }))
     .onSuccess((models) => {
-      const current = find(models, model)
+      const current = findModel(models, model)
 
       return {
         summary: current?.name ?? model ?? "Default model",
@@ -142,6 +143,11 @@ export function ModelPicker<H extends AgentHarness>(props: {
               onChange={harnessChoice.onChange}
             />
           )}
+          {harnessChoice?.notice !== undefined && (
+            <output className="block shrink-0 px-2 pb-1 text-xs text-muted-foreground">
+              {harnessChoice.notice}
+            </output>
+          )}
           <div key={props.harness} className="min-h-0 flex-1 overflow-y-auto">
             {body}
           </div>
@@ -178,7 +184,7 @@ function Models({
 }) {
   const { defaultModel, models } = props.models
   const { model, effort } = props
-  const current = find(props.models, model)
+  const current = findModel(props.models, model)
   const currentKey = toKey(model)
 
   const rows: Array<ModelRow> = []
@@ -199,7 +205,10 @@ function Models({
   const choose = (chosen: string) => {
     if (chosen !== currentKey) {
       const next = fromKey(chosen)
-      const kept = effort !== null && (find(props.models, next)?.efforts ?? []).includes(effort)
+
+      const kept =
+        effort !== null && (findModel(props.models, next)?.efforts ?? []).includes(effort)
+
       props.onChange({ model: next, effort: kept ? effort : null })
     }
 

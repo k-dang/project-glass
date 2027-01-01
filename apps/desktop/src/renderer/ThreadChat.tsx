@@ -1,5 +1,6 @@
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
+  AgentHarness,
   type BackgroundTask,
   type Quote,
   type Thread,
@@ -7,6 +8,7 @@ import {
   emptyTranscript,
   asksPermission,
   goneExplanation,
+  harnessDefinitions,
   isGone,
   isNothingUnsent,
   isWaiting,
@@ -44,6 +46,7 @@ import { requestNames } from "./standing"
 import {
   changeModelAtom,
   changePermissionModeAtom,
+  harnessStatusesAtom,
   placeKey,
   reachSandboxAtom,
   type TranscriptResult,
@@ -164,6 +167,7 @@ interface ComposerState {
   readonly queued: ReadonlyArray<QueuedMessage>
   readonly recall: SentMessage | null
   readonly empty: boolean
+  readonly lastHarness: AgentHarness | undefined
 }
 
 const sameSentMessage = (a: SentMessage | null, b: SentMessage | null) =>
@@ -174,6 +178,7 @@ const sameComposerState = (a: ComposerState, b: ComposerState) =>
   a.waiting === b.waiting &&
   a.queued === b.queued &&
   a.empty === b.empty &&
+  a.lastHarness === b.lastHarness &&
   sameSentMessage(a.recall, b.recall)
 
 const composerStateAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
@@ -187,6 +192,7 @@ const composerStateAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) 
       queued,
       recall: lastSent(turns, queued),
       empty: turns.length === 0,
+      lastHarness: last?.ranOn?.harness,
     }
   }).pipe(Atom.withEquality(sameComposerState)),
 )
@@ -433,6 +439,30 @@ function UnreachableNotice({ threadId }: { threadId: string }) {
   )
 }
 
+function useHarnessSwitch(thread: Thread, lastHarness: AgentHarness | undefined) {
+  const changeModel = useAtomSet(changeModelAtom(thread.id))
+  const statuses = AsyncResult.value(useAtomValue(harnessStatusesAtom(placeKey(thread.place))))
+  const activeTranscript = useActiveTranscriptAtom(useThreadAtoms())
+  const { backgroundTasks } = useAtomValue(agentStatusesStateAtom(activeTranscript))
+
+  if (!Predicate.isTagged(thread.place, "local") || thread.sideChat !== null) return undefined
+
+  const usable = Option.getOrUndefined(statuses)
+  const switching = lastHarness !== undefined && lastHarness !== thread.harness
+
+  return {
+    options: AgentHarness.literals.filter(
+      (harness) => harness === thread.harness || Predicate.isTagged(usable?.[harness], "Usable"),
+    ),
+    onChange: (harness: AgentHarness) => changeModel({ harness, model: null, effort: null }),
+    notice: switching
+      ? `${harnessDefinitions[thread.harness].name} takes over with your next message.${
+          backgroundTasks.length > 0 ? " Background tasks will stop." : ""
+        }`
+      : undefined,
+  }
+}
+
 function Composer(props: { thread: Thread; dock: ReactNode; beam: boolean }) {
   const { thread } = props
   const atoms = useThreadAtoms()
@@ -443,6 +473,7 @@ function Composer(props: { thread: Thread; dock: ReactNode; beam: boolean }) {
   const modeChanged = useAtomValue(changePermissionModeAtom(thread.id))
   const changePermissionMode = useAtomSet(changePermissionModeAtom(thread.id))
   const feedback = useFeedbackNotes(thread.id)
+  const harnessChoice = useHarnessSwitch(thread, state.lastHarness)
 
   const placeholder = isLead(thread)
     ? `Message ${thread.name}`
@@ -476,6 +507,7 @@ function Composer(props: { thread: Thread; dock: ReactNode; beam: boolean }) {
             model={thread.model}
             effort={thread.effort}
             onChange={changeModel}
+            {...(harnessChoice !== undefined && { harnessChoice })}
           />
           {asksPermission(thread.place) && thread.permissionMode !== null && (
             <PermissionModePicker

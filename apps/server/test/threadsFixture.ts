@@ -327,6 +327,7 @@ export const threadsFixtureWith = ({
       threads: until(client.WatchThreads().pipe(threadLists)),
       home,
       clone,
+      gates,
       release: (name: string) => Effect.sync(() => writeFileSync(join(gates, name), "")),
       watch,
       transcript,

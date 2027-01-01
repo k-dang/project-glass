@@ -632,6 +632,7 @@ const startSession = Effect.fnUntraced(function* (
   const offered = commands.pipe(Effect.orElseSucceed((): ReadonlyArray<AgentCommand> => []))
 
   return {
+    fresh: saved === undefined && !copies,
     closed: turns.closed,
     stopped: turns.stopped,
     runningTurn: Effect.sync(() => {

@@ -34,6 +34,7 @@ import { SqlClient } from "effect/sql"
 import type { DeliveredTurn } from "./agentHost/deliveredMessage"
 import type { TurnSettings } from "./agentHost/protocol"
 import { type OwedWork, textWithGivenBack } from "./cutOffTurns"
+import { handoffBlocks } from "./handoff"
 import { boundHostCall, HOST_CONTROL_DEADLINE } from "./hostControl"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
@@ -67,10 +68,15 @@ export interface ThreadHost {
   readonly StopBackgroundTask: HostCall<"StopBackgroundTask">
 }
 
+interface Started {
+  readonly leftOut: Turn | null
+  readonly fresh: boolean
+}
+
 export interface ClaimedThread {
   readonly id: string
   readonly withDelivery: (deliver: Effect.Effect<Delivery>) => Effect.Effect<Delivery, ThreadError>
-  readonly ensureStarted: (client: ThreadHost) => Effect.Effect<Turn | null, HostCallError>
+  readonly ensureStarted: (client: ThreadHost) => Effect.Effect<Started, HostCallError>
   readonly harness: AgentHarness
   readonly settings: TurnSettings
   readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
@@ -202,8 +208,9 @@ export class ThreadTurns extends Context.Service<
           readonly feedback: ReadonlyArray<FeedbackNote>
           readonly mandate: LeadMandate | null
           readonly leftOut: Turn | null
+          readonly handoff: ReadonlyArray<string>
           readonly failedSetup: FailedSetup | null
-        } = { feedback: [], mandate: null, leftOut: null, failedSetup: null },
+        } = { feedback: [], mandate: null, leftOut: null, handoff: [], failedSetup: null },
       ) {
         if (Predicate.isTagged(sent.context, "AgentReview"))
           return {
@@ -314,13 +321,19 @@ export class ThreadTurns extends Context.Service<
           Effect.all([thread.ensureStarted(client), thread.mandate], {
             concurrency: "unbounded",
           }).pipe(
-            Effect.flatMap(([leftOut, mandate]) =>
-              delivered(thread.id, sent, {
-                feedback: sent.feedback,
-                mandate,
-                leftOut,
-                failedSetup,
-              }),
+            Effect.flatMap(([{ leftOut, fresh }, mandate]) =>
+              transcripts.unseenTurns(thread.id, turnId, { harness: thread.harness, fresh }).pipe(
+                Effect.flatMap((unseen) =>
+                  delivered(thread.id, sent, {
+                    feedback: sent.feedback,
+                    mandate,
+                    leftOut,
+                    handoff:
+                      unseen === null ? [] : handoffBlocks(thread.id, thread.harness, unseen),
+                    failedSetup,
+                  }),
+                ),
+              ),
             ),
             Effect.flatMap((message) => dispatch(thread, turnId, { client, message })),
             Effect.catch(failed),

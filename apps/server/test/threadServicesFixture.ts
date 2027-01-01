@@ -238,6 +238,7 @@ export const threadServicesFixture = Effect.gen(function* () {
       let settings: TurnSettings = { model: null, effort: null, permissionMode: null }
 
       return {
+        fresh: false,
         configure: (next) =>
           Effect.sync(() => {
             settings = next

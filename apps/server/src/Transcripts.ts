@@ -1,6 +1,7 @@
 import {
   Thread,
   ThreadError,
+  type AgentHarness,
   type AgentEvent,
   type BackgroundTask,
   endTurnEvents,
@@ -72,6 +73,7 @@ import {
   stepThread,
 } from "./threadState"
 import type { HostEvent } from "./agentHost/protocol"
+import type { UnseenTurns } from "./handoff"
 import type { SavedThrough } from "./hostJournal"
 import { type Held, WriteLock } from "./writeLock"
 import { givenBack, type OwedWork, owedWork } from "./cutOffTurns"
@@ -222,6 +224,10 @@ const decodeUnfinished = Schema.decodeUnknownEffect(
 
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })))
 
+const decodeUnseen = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ since: Schema.Int, unseen: Schema.Int, byOthers: Schema.Int })),
+)
+
 const decodeTurnIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String })))
 
 const decodeMessages = Schema.decodeUnknownEffect(
@@ -267,6 +273,8 @@ const decodePositions = Schema.decodeUnknownEffect(
 )
 
 export const RECENT_TURNS = 20
+
+const HANDED_OVER_TURNS = 50
 
 interface Published {
   readonly threadId: string
@@ -387,6 +395,12 @@ export class Transcripts extends Context.Service<
       turns?: number,
       before?: string,
     ) => Effect.Effect<Transcript, ThreadError>
+    readonly unseenTurns: (
+      threadId: string,
+      turnId: string,
+      session: { readonly harness: AgentHarness; readonly fresh: boolean },
+    ) => Effect.Effect<UnseenTurns | null, ThreadError>
+    readonly lastSession: (threadId: string) => Effect.Effect<RanOn | null, ThreadError>
     readonly startedTurn: (threadId: string, turnId: string) => Effect.Effect<Turn, ThreadError>
     readonly loadEarlier: (threadId: string, before: string) => Effect.Effect<void, ThreadError>
     readonly advance: (
@@ -1455,6 +1469,47 @@ export class Transcripts extends Context.Service<
         }
       })
 
+      const unseenTurns = Effect.fnUntraced(function* (
+        threadId: string,
+        turnId: string,
+        { harness, fresh }: { readonly harness: AgentHarness; readonly fresh: boolean },
+      ) {
+        const earlier = sql`t.rowid < (SELECT rowid FROM thread_turn WHERE id = ${turnId})`
+
+        const since = fresh
+          ? sql`0`
+          : sql`COALESCE((${lastTurnWhere(threadId, sql`${earlier} AND t.harness = ${harness} AND ${answered}`)}), 0)`
+
+        const [found] = yield* sql`
+          SELECT ${since} AS since, COUNT(*) AS unseen,
+            COUNT(CASE WHEN t.harness <> ${harness} THEN 1 END) AS byOthers
+          FROM thread_turn t
+          WHERE t.thread_id = ${threadId} AND ${earlier} AND t.rowid > ${since}
+        `.pipe(Effect.flatMap(decodeUnseen))
+
+        if (found === undefined || found.byOthers === 0) return null
+
+        const { turns } = yield* pageOf(
+          threadId,
+          yield* turnsBefore(threadId, Math.min(found.unseen, HANDED_OVER_TURNS), turnId),
+        )
+
+        if (!Arr.isReadonlyArrayNonEmpty(turns)) return null
+
+        const [first] =
+          found.since > 0
+            ? []
+            : yield* sql`
+                ${pagedTurns} WHERE thread_id = ${threadId} AND message <> '' ORDER BY rowid LIMIT 1
+              `.pipe(
+                Effect.flatMap(decodePagedTurns),
+                Effect.flatMap((rows) => pageOf(threadId, rows)),
+                Effect.map((page) => page.turns),
+              )
+
+        return { turns, earlier: found.unseen - turns.length, first: first ?? null }
+      })
+
       const turnWithId = (threadId: string, turnId: string) =>
         withThread(
           threadId,
@@ -1605,6 +1660,20 @@ export class Transcripts extends Context.Service<
           ),
         read: (threadId, turns, before) =>
           stored("read a transcript")(withThread(threadId, snapshot(threadId, turns, before))),
+        unseenTurns: (threadId, turnId, session) =>
+          stored("read the Turns an agent hasn't seen")(
+            withThread(threadId, unseenTurns(threadId, turnId, session)),
+          ),
+        lastSession: (threadId) =>
+          stored("read what ran a Thread's last Turn")(
+            sql`
+              SELECT harness, model FROM thread_turn
+              WHERE rowid = (${lastTurnWhere(threadId, sql`t.ended IS NOT NULL AND ${answered}`)})
+            `.pipe(
+              Effect.flatMap(decodeRanOn),
+              Effect.map(([last]) => (last === undefined ? null : (ranOnOf(last).ranOn ?? null))),
+            ),
+          ),
         startedTurn: (threadId, turnId) =>
           Stream.unwrap(
             Effect.map(PubSub.subscribe(published), (live) =>

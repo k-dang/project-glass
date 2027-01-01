@@ -12,16 +12,17 @@ import { HostThreadError } from "./protocol"
 const entriesBefore = (entries: ReadonlyArray<FileEntry>, mark: string) =>
   Arr.takeWhile(entries, ({ type, timestamp }) => type === "session" || timestamp < mark)
 
+const sessionsIn = (folder: string) =>
+  process.env["PI_CODING_AGENT_SESSION_DIR"] ?? SettingsManager.create(folder).getSessionDir()
+
+export const hasSession = (folder: string, thread: string) =>
+  Effect.sync(() => SessionManager.findById(folder, thread, sessionsIn(folder)) !== undefined)
+
 export const copyFlags = Effect.fnUntraced(
   function* (folder: string, thread: string, copy: SessionCopy) {
     const fs = yield* FileSystem.FileSystem
 
-    const sessions =
-      process.env["PI_CODING_AGENT_SESSION_DIR"] ?? SettingsManager.create(folder).getSessionDir()
-
-    if (SessionManager.findById(folder, thread, sessions) !== undefined) return []
-
-    const original = SessionManager.findById(folder, copy.thread, sessions)
+    const original = SessionManager.findById(folder, copy.thread, sessionsIn(folder))
 
     if (original === undefined) return yield* nothingToCopy
 

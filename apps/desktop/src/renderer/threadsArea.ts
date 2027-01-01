@@ -15,7 +15,7 @@ import {
   emptyTranscript,
   type LeadChange,
   type MessageInput,
-  type ModelChoice,
+  type ThreadModelChoice,
   type NewLead,
   type NewThread,
   type FeedbackNote,
@@ -484,34 +484,25 @@ export const newThreadCommandsAtom = (
   localSkills: boolean,
 ) => newThreadCommandsFamily(new NewThreadOf({ harness, place, repository, localSkills }))
 
+const listedThread = (get: Atom.AtomContext, threadId: string) =>
+  Option.getOrUndefined(AsyncResult.value(get(threadsAtom)))?.find(({ id }) => id === threadId)
+
 const sandboxReachableAtom = Atom.family((threadId: string) =>
-  Atom.make((get) =>
-    Option.match(AsyncResult.value(get(threadsAtom)), {
-      onNone: () => false,
-      onSome: (threads) =>
-        threads.find(({ id }) => id === threadId)?.sandbox?.reach === "reachable",
-    }),
-  ),
+  Atom.make((get) => listedThread(get, threadId)?.sandbox?.reach === "reachable"),
 )
 
-const relistedOnReachAtom = <A>(
-  threadId: string,
-  list: Effect.Effect<ReadonlyArray<A>, BackendError, Backend>,
-  none: ReadonlyArray<A>,
-) =>
+const threadHarnessAtom = Atom.family((threadId: string) =>
+  Atom.make((get) => listedThread(get, threadId)?.harness),
+)
+
+export const threadCommandsAtom = Atom.family((threadId: string) =>
   listedOr(
     backendRuntime.atom((get) => {
       get(sandboxReachableAtom(threadId))
+      get(threadHarnessAtom(threadId))
 
-      return list
+      return Backend.use((backend) => backend.ListThreadCommands({ threadId }))
     }),
-    none,
-  )
-
-export const threadCommandsAtom = Atom.family((threadId: string) =>
-  relistedOnReachAtom(
-    threadId,
-    Backend.use((backend) => backend.ListThreadCommands({ threadId })),
     noCommands,
   ),
 )
@@ -547,7 +538,7 @@ export const mentionFilesAtom = Atom.family(
 )
 
 export const changeModelAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn((choice: ModelChoice) =>
+  backendRuntime.fn((choice: ThreadModelChoice) =>
     Backend.use((backend) => backend.ChangeThreadModel({ threadId, ...choice })),
   ),
 )

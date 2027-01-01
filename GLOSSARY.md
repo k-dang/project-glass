@@ -211,8 +211,8 @@ _Avoid_: Task, action item
 ### Threads
 
 **Thread**:
-The named, lasting history of the user's work with one agent from Glass, run by an Agent harness
-and a model and working in one place: a worktree on this device, a Sandbox, a checkout of an
+The named, lasting history of the user's work with one agent from Glass, run by one Agent harness
+and model at a time and working in one place: a worktree on this device, a Sandbox, a checkout of an
 Agent review's Revision, the user's own folder when it isn't a git repository, or, without a repository, a folder of its own on this device. The user starts one, or the Global chat or another
 Thread's agent does for them. Any Thread can create and message other Threads through Glass's
 tools, but never one that asks the user less than it does, and never itself; one in a Sandbox can
@@ -222,10 +222,18 @@ and message Threads in a Sandbox, which never ask, and a Lead can start and mess
 are on bypass. A Thread is not a Session, which is one stretch of the Global chat.
 _Avoid_: Conversation, chat, bot, box
 
+**Context handoff**:
+What Glass tells a Thread's agent when the Thread moves to another Agent harness between Turns: the
+Turns that harness hasn't seen, newest kept first when they don't all fit. It comes with the next
+message, so choosing the harness starts nothing. The branch, folder and transcript stay; background
+tasks stop, and the Permission mode never asks less. A Thread in a Sandbox, a Side chat and an Agent
+review's Thread stay on the harness they started with.
+_Avoid_: Handoff (alone), transfer, provider switch
+
 **Side chat**:
 A second conversation with a Thread's agent, in a tab of that Thread's Side panel, for asking about the
 work without interrupting it. It starts from a copy of the Thread's conversation up to its last finished
-Turn, is told what a Turn still running has done so far, works in the same folder, and adds nothing to
+Turn, on the Agent harness that ran it, is told what a Turn still running has done so far, works in the same folder, and adds nothing to
 the Thread's own conversation. It isn't listed among Threads, has no Side chat, Subscriptions
 or PRs of its own, and is removed with its Thread. While one waits on the user, its Thread shows as
 Waiting. Closing its tab keeps it, unless nothing was sent.

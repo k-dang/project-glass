@@ -168,7 +168,7 @@ export class GlobalChat extends Context.Service<
               client.StartGlobalChat({ threadId: sessionId, folder, tools }),
             )
 
-            return null
+            return { leftOut: null, fresh: false }
           }),
         )
 

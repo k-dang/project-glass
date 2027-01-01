@@ -1,6 +1,11 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { afterAll, assert, it } from "@effect/vitest"
-import { AgentStatusesChanged, defaultHarnessSettings, turnedOff } from "@glass/contracts"
+import {
+  type AgentHarness,
+  AgentStatusesChanged,
+  defaultHarnessSettings,
+  turnedOff,
+} from "@glass/contracts"
 import {
   Context,
   Deferred,
@@ -99,6 +104,7 @@ const session = (
   exit: Deferred.Deferred<void>,
   commands: HarnessSession["commands"] = Effect.succeed([{ name: "running", description: "" }]),
 ): HarnessSession => ({
+  fresh: false,
   configure: () => Effect.void,
   startTurn: () => Effect.succeed("taken"),
   steer: () => Effect.void,
@@ -252,13 +258,14 @@ it.live("lists a running Thread's commands from its own Agent harness, not a fre
     yield* release(running)
     yield* host.threads.start(request("a"))
 
-    const listed = (threadId: string | null) =>
+    const listed = (threadId: string | null, harness: AgentHarness = "pi") =>
       host.threads
-        .commands({ harness: "pi", folder: request("a").folder, skills: [], threadId })
+        .commands({ harness, folder: request("a").folder, skills: [], threadId })
         .pipe(Effect.map((commands) => commands.map(({ name }) => name)))
 
     assert.deepStrictEqual(yield* listed("a"), ["running"])
     assert.deepStrictEqual(yield* listed(null), ["fresh"])
+    assert.deepStrictEqual(yield* listed("a", "codex"), ["fresh"])
 
     yield* Deferred.succeed(running.exit, undefined)
     assert.deepStrictEqual(yield* listed("a"), ["fresh"])
@@ -884,6 +891,36 @@ it.effect("forgets a Thread's running Turn once its harness is removed", () =>
   }).pipe(Effect.scoped),
 )
 
+it.effect("closes a Thread's old harness on a switch, ending the Turn it had started itself", () =>
+  Effect.gen(function* () {
+    const { threads, journal } = yield* looped()
+
+    yield* threads.startTurn("a", "own", go, defaults)
+    yield* threads.start(request("a"))
+    assert.isTrue((yield* SubscriptionRef.get(threads.runningTurns)).has("a"))
+
+    yield* threads.start({ ...request("a"), harness: "codex" })
+    assert.equal((yield* endingOf(journal, "own"))._tag, "CutOff")
+
+    yield* threads.startTurn("a", "next", go, defaults)
+    assert.equal((yield* SubscriptionRef.get(threads.runningTurns)).get("a"), "next")
+  }).pipe(Effect.scoped),
+)
+
+it.effect("says a harness's session is fresh until it has taken a Turn", () =>
+  Effect.gen(function* () {
+    const { threads } = yield* hostWith(() =>
+      Effect.map(Deferred.make<void>(), (exit) => ({ ...session(exit), fresh: true })),
+    )
+
+    yield* threads.stop("a")
+    assert.isTrue((yield* threads.start(request("a"))).fresh)
+    assert.isTrue((yield* threads.start(request("a"))).fresh)
+    yield* threads.startTurn("a", "turn-1", go, defaults)
+    assert.isFalse((yield* threads.start(request("a"))).fresh)
+  }).pipe(Effect.scoped),
+)
+
 it.effect("a Thread cannot retire while its session is accepting a Turn", () =>
   Effect.gen(function* () {
     const accepting = yield* Deferred.make<void>()
@@ -1079,14 +1116,14 @@ it.effect("names the Turn a side chat's copy left out until the side chat has ta
 
     const deliver = threads.startTurn("side", "side-1", go, defaults)
 
-    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
-    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2", fresh: false })
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2", fresh: false })
     assert.strictEqual(yield* deliver.pipe(Effect.flip), failure)
-    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2", fresh: false })
     yield* deliver
-    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2", fresh: false })
     yield* deliver
-    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: null })
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: null, fresh: false })
     assert.equal(opened(), 1)
   }).pipe(Effect.scoped),
 )
@@ -1098,9 +1135,9 @@ it.effect("still names the left-out Turn once a side chat's saved copy opens aga
     )
 
     assert.strictEqual(yield* threads.start(sideChat).pipe(Effect.flip), startupFailed)
-    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2", fresh: false })
     yield* threads.stop("side")
-    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2" })
+    assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2", fresh: false })
     assert.equal(opened(), 3)
   }).pipe(Effect.scoped),
 )
@@ -1145,7 +1182,7 @@ it.effect("a side chat's copy waits until its Thread's session has answered a Tu
     yield* Deferred.await(reading)
     yield* Deferred.succeed(accept, undefined)
 
-    assert.deepStrictEqual(yield* Fiber.join(starting), { leftOut: "entry-1" })
+    assert.deepStrictEqual(yield* Fiber.join(starting), { leftOut: "entry-1", fresh: false })
     yield* Fiber.join(sending)
   }).pipe(Effect.scoped),
 )

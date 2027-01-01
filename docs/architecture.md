@@ -53,13 +53,19 @@ when the version differs.
 says which running Turn the copy left out, and Glass puts a summary of that Turn in the first message the side chat's
 agent takes. The side chat works in its Thread's folder and is removed with it.
 
+**A Context handoff** moves a Thread to another Agent harness. Each harness keeps its own session for the Thread. With
+the next message, the host closes the running session, opens the other harness's, and says whether that one is fresh.
+Glass stores which harness and model ran each Turn, so it works out from the saved Turns what the harness hasn't seen and
+puts that in front of the agent. Nothing else about a handoff is stored: until the agent takes a message, the next one
+carries the same Turns again.
+
 **Removing a Thread** first saves that it is being removed, which hides it. Glass then stops it on the host, deletes its
 files, and deletes its rows. Every step is safe to repeat, so a removal that Glass quit in the middle of runs again at the
 next launch. Deleting the files is slow, so Glass saves a new path beside it, `<folder>.removed-…`, renames the folder to it, and deletes
 it in the background; whatever paths are still saved at the next launch, it deletes then. The user's own folder is never
 deleted, nor is the folder Glass made for a Thread without a repository, unless the Thread is a Lead.
 
-Code: [`turnState.ts`](../apps/server/src/turnState.ts), [`LocalAgentHost.ts`](../apps/server/src/LocalAgentHost.ts),
+Code: [`turnState.ts`](../apps/server/src/turnState.ts), [`handoff.ts`](../apps/server/src/handoff.ts), [`LocalAgentHost.ts`](../apps/server/src/LocalAgentHost.ts),
 [`Sandboxes.ts`](../apps/server/src/Sandboxes.ts), [`protocol.ts`](../apps/server/src/agentHost/protocol.ts),
 [`threadRemoval.ts`](../apps/server/src/threadRemoval.ts)
 

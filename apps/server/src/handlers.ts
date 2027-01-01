@@ -303,8 +303,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchOutsideAgents: tracingValues(() => outsideAgents.watch()),
       AnswerOutsideAgentRequest: ({ id, decision }) => oauth.answer(id, decision),
       RevokeOutsideAgent: ({ id }) => outsideAgents.revoke(id),
-      ChangeThreadModel: ({ threadId, model, effort }) =>
-        threads.changeModel(threadId, { model, effort }),
+      ChangeThreadModel: ({ threadId, ...choice }) => threads.changeModel(threadId, choice),
       ChangePermissionMode: ({ threadId, permissionMode }) =>
         threads.changePermissionMode(threadId, permissionMode),
       AnswerRequest: ({ threadId, requestId, answer }) =>

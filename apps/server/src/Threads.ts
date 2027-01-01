@@ -50,7 +50,7 @@ import {
   type PresentedPlan,
   type SendThreadMessage,
   type MessageInput,
-  type ModelChoice,
+  type ThreadModelChoice,
   type NewLead,
   type NewThread,
   type PermissionMode,
@@ -544,7 +544,7 @@ export class Threads extends Context.Service<
     readonly saveNewThreadUnsent: (unsent: SentMessage) => Effect.Effect<void, ThreadError>
     readonly changeModel: (
       threadId: string,
-      choice: ModelChoice,
+      choice: ThreadModelChoice,
     ) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
     readonly changePermissionMode: (
       threadId: string,
@@ -928,7 +928,7 @@ export class Threads extends Context.Service<
                 { concurrency: "unbounded" },
               )
 
-              const { leftOut } = yield* boundHostCall(
+              const { leftOut, fresh } = yield* boundHostCall(
                 client.StartThread({
                   threadId: id,
                   harness,
@@ -942,9 +942,13 @@ export class Threads extends Context.Service<
                 HOST_START_DEADLINE,
               )
 
-              return sideChat === null || leftOut === null
-                ? null
-                : yield* boundHostCall(transcripts.startedTurn(sideChat.of, leftOut))
+              return {
+                fresh,
+                leftOut:
+                  sideChat === null || leftOut === null
+                    ? null
+                    : yield* boundHostCall(transcripts.startedTurn(sideChat.of, leftOut)),
+              }
             }),
           harness,
           settings: { model, effort, permissionMode },
@@ -1409,11 +1413,23 @@ export class Threads extends Context.Service<
               (row) => row.thread.sideChat?.used === false,
             )
 
-            if (unused !== undefined) {
-              const { model, effort, permissionMode } = thread
+            const copied = yield* transcripts.lastSession(threadId)
 
-              return yield* update(unused.thread.id, { model, effort, permissionMode })
-            }
+            const { harness, model, effort, permissionMode } =
+              copied === null || copied.harness === thread.harness
+                ? thread
+                : {
+                    ...copied,
+                    effort: null,
+                    permissionMode: startingPermissionMode(
+                      thread.place,
+                      copied.harness,
+                      modeOf(thread),
+                    ),
+                  }
+
+            if (unused !== undefined)
+              return yield* update(unused.thread.id, { harness, model, effort, permissionMode })
 
             const finished = yield* sql`
               SELECT 1 FROM thread_turn WHERE thread_id = ${threadId} AND ended IS NOT NULL LIMIT 1
@@ -1430,6 +1446,10 @@ export class Threads extends Context.Service<
                 thread: threadWith(thread, {
                   id: newId("side-chat"),
                   name: "Side chat",
+                  harness,
+                  model,
+                  effort,
+                  permissionMode,
                   branch: null,
                   createdAt: yield* DateTime.now,
                   lead: null,
@@ -1812,13 +1832,13 @@ export class Threads extends Context.Service<
 
       const update = Effect.fn("Threads.update")(function* (
         threadId: string,
-        change: Partial<Pick<Thread, "model" | "effort" | "permissionMode">>,
+        change: Partial<Pick<Thread, "harness" | "model" | "effort" | "permissionMode">>,
       ) {
         const saved = yield* threadRowsLock.step({
           check: find(threadId).pipe(Effect.map((found) => threadWith(found.thread, change))),
           save: (next) =>
             sql`
-              UPDATE thread SET model = ${next.model}, effort = ${next.effort},
+              UPDATE thread SET harness = ${next.harness}, model = ${next.model}, effort = ${next.effort},
                 permission_mode = ${next.permissionMode}
               WHERE id = ${threadId}
             `.pipe(stored("save a Thread's settings")),
@@ -1826,6 +1846,35 @@ export class Threads extends Context.Service<
         })
 
         return yield* withSandbox(saved)
+      })
+
+      const changeModel = Effect.fn("Threads.changeModel")(function* (
+        threadId: string,
+        { harness, model, effort }: ThreadModelChoice,
+      ) {
+        const { thread, forReview } = yield* find(threadId)
+
+        if (harness === undefined || harness === thread.harness)
+          return yield* update(threadId, { model, effort })
+
+        if (inSandbox(thread.place))
+          return yield* new ThreadError({
+            message: "A Thread in a Sandbox stays on the Agent harness it started with.",
+          })
+
+        if (thread.sideChat !== null || forReview)
+          return yield* new ThreadError({
+            message: "This Thread can't switch to another Agent harness.",
+          })
+
+        yield* usableModels(placementFor(thread.place), harness)
+
+        return yield* update(threadId, {
+          harness,
+          model,
+          effort,
+          permissionMode: startingPermissionMode(thread.place, harness, modeOf(thread)),
+        })
       })
 
       const readImages = Effect.fn("Threads.readImages")(function* (
@@ -2247,7 +2296,7 @@ export class Threads extends Context.Service<
         markTurnUnseen: transcripts.markUnseen,
         followBranch,
         whenIdle: turns.whenIdle,
-        changeModel: update,
+        changeModel,
         changePermissionMode,
         answer,
         keptBecause,
