@@ -11,7 +11,7 @@ const MAX_INLINE_CHARS = 512_000
 
 const ShowVisualization = Tool.make(SHOW_VISUALIZATION_TOOL, {
   description:
-    "Shows a finished HTML page, such as a chart, table or mockup, inline above your reply. Use it when a picture answers better than text, such as data with a trend or comparison, or when the user asks to see something. Pass exactly one of html or path. For a diagram, write a Mermaid code block in your reply instead; Glass draws it.",
+    "Shows a finished HTML page, such as a chart, table or mockup, inline above your reply. Use it when a picture answers better than text, such as data with a trend or comparison, or when the user asks to see something. Pass exactly one of html or path. For a diagram, write a Mermaid code block in your reply instead, with node labels and group titles quoted when they contain punctuation; Glass draws it.",
   parameters: Schema.Struct({
     title: VisualizationTitle.annotate({ description: "A short name for the page." }),
     html: Schema.optionalKey(
