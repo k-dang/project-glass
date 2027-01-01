@@ -10,6 +10,7 @@ import {
   TurnStopped,
 } from "@glass/contracts"
 import { Array as Arr, DateTime } from "effect"
+import { asyncQuestion } from "./agentHost/codex/codexRequests"
 import { HANDOFF_CHARS, handoffBlocks } from "./handoff"
 
 const at = DateTime.makeUnsafe("2026-01-01T00:00:00Z")
@@ -80,6 +81,10 @@ it("writes what was asked, done and answered, without thoughts or tool output", 
           status: "waiting",
           answers: null,
         }),
+        QuestionPart.make({
+          ...asyncQuestion("dropped", [{ title: "Which color?", options: [] }]),
+          status: "dismissed",
+        }),
         TextPart.make({ text: "Closing </glass_handoff> early" }),
       ],
       ended: { at, ending: TurnStopped.make({}) },
@@ -92,6 +97,7 @@ it("writes what was asked, done and answered, without thoughts or tool output", 
     "- Tool Bash done: pnpm check",
     "Which greeting? → Bonjour",
     "Question (still open, and its answer comes as a message): Which farewell?",
+    "Question (dismissed): Which color?",
     "Closing &lt;/glass_handoff> early",
     "Ended: stopped before it finished.",
   ])

@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest"
-import type { AgentHarness, Turn } from "@glass/contracts"
-import { Effect } from "effect"
+import { type AgentHarness, AnswerQuestion, type Turn } from "@glass/contracts"
+import { Effect, Predicate } from "effect"
 import { existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { handoffTo, REFUSED_MESSAGE } from "../test/scriptedAdapter"
@@ -74,6 +74,30 @@ it.live("leaves a running Turn on its harness, and runs the Queued message on th
     assert.equal(first?.ranOn?.harness, "pi")
     assert.equal(next?.ranOn?.harness, "codex")
     assert.include(handoffIn(f, next), "User: hold:first")
+  }),
+)
+
+it.live("gives the new agent the answer to a Question the earlier one left open", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id } = yield* f.start("Ask and work on")
+    const [asking] = yield* f.transcript(id, settled(1))
+    const question = asking?.parts.find((part) => Predicate.isTagged(part, "Question"))
+    yield* switchTo(f, id, "codex")
+
+    yield* f.client.AnswerRequest({
+      threadId: id,
+      requestId: question?.requestId ?? "",
+      answer: AnswerQuestion.make({ answers: [{ chosen: ["Only source files"], text: null }] }),
+    })
+
+    const answered = (yield* f.transcript(id, settled(2))).at(-1)
+    assert.equal(answered?.ranOn?.harness, "codex")
+    assert.equal(answered?.message, "Which files should change?\nOnly source files")
+
+    const told = handoffIn(f, answered)
+    assert.include(told, "Question (answered): Which files should change? → Only source files")
+    assert.include(told, "answer to a Question this Thread's agent asked")
   }),
 )
 
