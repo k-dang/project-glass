@@ -69,7 +69,11 @@ export function QuestionDock({ waiting }: { waiting: ReadonlyArray<RequestPart> 
     : waitedOn && "· The agent waits for your answer to another question"
 
   return (
-    <div data-slot="question-dock" className="-mb-px px-6 @max-md/chat:px-3">
+    <div
+      data-slot="question-dock"
+      data-answers={requestId}
+      className="-mb-px px-6 @max-md/chat:px-3"
+    >
       <Collapsible
         open={shown.open}
         onOpenChange={(opens) => setShown({ ...shown, open: opens })}

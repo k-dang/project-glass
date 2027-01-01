@@ -132,6 +132,25 @@ export const replyTo = (request: FakeAnthropicRequest): Reply => {
         }
       : { type: "tool_use", name: `${GLASS_TOOLS_MCP_PREFIX}${call.glassTool}`, input: call.input }
 
+  if (wantsQuestion(words) && words.includes("date format"))
+    return {
+      type: "tool_use",
+      name: "AskUserQuestion",
+      input: {
+        questions: [
+          {
+            header: "Dates",
+            question: "Which date format should the greeting use?",
+            multiSelect: false,
+            options: [
+              { label: "1 Jan 2027", description: "Reads the same everywhere" },
+              { label: "2027-01-01", description: "Sorts well in logs" },
+            ],
+          },
+        ],
+      },
+    }
+
   if (wantsQuestion(words))
     return {
       type: "tool_use",

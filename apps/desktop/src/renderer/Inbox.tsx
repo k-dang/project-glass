@@ -18,7 +18,7 @@ import { useMinuteClock } from "./age"
 
 const itemsOf = (status: InboxResult) => (AsyncResult.isSuccess(status) ? status.value : [])
 
-const selectedItemAtom = selectedKeyAtom(
+export const selectedItemAtom = selectedKeyAtom(
   Atom.map(watchedInboxAtom, (status) => itemsOf(status).map(({ id }) => id)),
 )
 
@@ -149,7 +149,7 @@ export function Inbox() {
           </InboxRows>
         </div>
       </div>
-      <article className="flex min-w-0 flex-1 flex-col">
+      <article data-answers={selected?.id} className="flex min-w-0 flex-1 flex-col">
         {selected !== null && (
           <>
             <InboxHeader item={selected} now={now}>

@@ -207,6 +207,8 @@ if (phase)
           finished = true
           clearTimeout(deadline)
           window.webContents.off("console-message", noteConsoleError)
+
+          if (controls === "everyday") process.send(await endpoint)
         } catch (error) {
           fail(error)
         }

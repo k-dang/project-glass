@@ -291,7 +291,20 @@ const seedOutsideQuestions = Effect.fnUntraced(function* (address: string) {
     decodeStructured(InputPending)(result)
   })
 
-  yield* ask("Claude Code", "Ship the retry change?", ["Ship it", "Hold it"])
+  const { origin, token } = yield* signIn(client, "Claude Code")
+  const mcp = yield* connectMcp(origin, token, "Claude Code")
+
+  yield* mcp
+    .call("request_input", {
+      type: "question",
+      blocking: true,
+      timeoutSeconds: 7200,
+      title: "Ship the retry change?",
+      message: "The tests pass. I’ve stopped until you say.",
+      choices: ["Ship it", "Hold it"],
+    })
+    .pipe(Effect.forkDetach)
+
   yield* ask("Codex", "Which branch should the gateway timeout fix go to?", [
     "main",
     "release/1.5",

@@ -56,6 +56,7 @@ import {
   decodeToolArguments,
 } from "./demoScript"
 import {
+  DEMO_GATEWAY_REPOSITORY,
   DEMO_REPOSITORY,
   demoBranch,
   RATE_LIMIT_TITLE,
@@ -1604,6 +1605,70 @@ export const scriptDocsChoices = (showcase: DemoShowcase) => {
   )
 }
 
+const reviewerBrief = "Review the PRs that wait on me in api-gateway."
+
+const seedNextKeyMix = Effect.fnUntraced(function* (
+  client: Effect.Success<ReturnType<typeof connectDemo>>["client"],
+  thread: Effect.Success<ReturnType<typeof connectDemo>>["thread"],
+  named: ReturnType<typeof demoThreadNames>["named"],
+  showcase: DemoShowcase,
+) {
+  yield* client.AddToQueue({
+    references: [
+      new PullRequestRef({ ...DEMO_REPOSITORY, number: 3 }),
+      new PullRequestRef({ ...DEMO_GATEWAY_REPOSITORY, number: 3 }),
+    ],
+  })
+
+  yield* thread("Pick the date format", "claude-code", "Ask me which date format to use.")
+
+  showcase.leads.push(
+    scriptedThread({
+      name: "Gateway",
+      turns: [
+        [
+          reviewerBrief,
+          [
+            {
+              text: "I reviewed [#3](https://github.com/octo-org/api-gateway/pull/3), **Cache upstream responses**. It’s ready for you.\n\n- It only caches GET responses, for as long as the upstream’s `cache-control` allows.\n- The build passes, and I ran it against a slow upstream: the second request came back from the cache.\n- One thing to look at: it opens the cache on every request. That costs about 2 ms, so I left it.\n\nIt’s in your Queue.",
+            },
+          ],
+        ],
+      ],
+    }),
+  )
+
+  const lead = yield* named(
+    "Gateway",
+    "Gateway",
+    client.CreateLead({
+      checkout: { repository: demoRepository, baseBranch: "main" },
+      harness: "pi",
+      model: null,
+      effort: null,
+      permissionMode: null,
+      place: localPlace,
+      localSkills: false,
+      name: "Gateway",
+      lead: { mark: "compass", color: "emerald" },
+    }),
+  )
+
+  yield* client.WriteNote({
+    threadId: lead.id,
+    name: MANDATE_NOTE,
+    text: "The api-gateway repository: review its PRs before I do.",
+    version: 1,
+  })
+  yield* client.SendMessage({
+    messageId: crypto.randomUUID(),
+    threadId: lead.id,
+    message: reviewerBrief,
+    images: [],
+    feedback: [],
+  })
+})
+
 export const seedDemoThreads = Effect.fnUntraced(function* (
   port: number,
   token: string,
@@ -1710,6 +1775,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
           { discard: true },
         )
 
+        yield* seedNextKeyMix(client, thread, named, showcase)
         yield* holdGlobalChat
         yield* client.SendGlobalMessage({
           messageId: randomUUID(),
