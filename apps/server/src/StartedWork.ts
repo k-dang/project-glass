@@ -156,7 +156,7 @@ const threadState = (ended: TurnEnd | undefined, waiting: boolean): StartedState
   return ended === undefined ? "running" : endingState(ended.ending)
 }
 
-const leadThreadKinds = threadEventKinds.filter((kind) => kind !== "ThreadWaiting")
+export const leadThreadKinds = threadEventKinds.filter((kind) => kind !== "ThreadWaiting")
 
 const reviewStates: Record<AgentReviewState["job"]["status"], StartedState> = {
   idle: "failed",

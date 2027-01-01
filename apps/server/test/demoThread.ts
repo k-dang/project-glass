@@ -5,28 +5,21 @@ import {
   type Image,
   applyTranscriptUpdate,
   emptyTranscript,
-  jobBusy,
-  jobFailure,
   Decision,
   PRESENT_PLAN_TOOL,
   type NewLead,
-  MANDATE_NOTE,
-  RULES_NOTE,
   type NewThread,
-  type Thread,
   Merge,
   PullRequestRef,
   referenceKey,
   RPC_PATH,
   localPlace,
-  subjectKey,
   TOKEN_PARAM,
   threadLists,
   listValues,
 } from "@glass/contracts"
-import { Data, DateTime, Effect, Predicate, Schema, type Scope, Stream, Struct } from "effect"
-import { SqlClient } from "effect/sql"
-import { existsSync } from "node:fs"
+import { Data, Effect, Predicate, Schema, type Scope, Stream, Struct } from "effect"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { PI_QUESTION_TOOL } from "../src/agentHost/piQuestionTool"
@@ -43,8 +36,10 @@ import { longThread } from "./demoLongThread"
 import type { ReadyPullRequest } from "./demoReadyPullRequests"
 import {
   bash,
+  freshWorktree,
   glassTool,
   lines,
+  printed,
   scriptedThread,
   slowReply,
   idOf,
@@ -788,11 +783,42 @@ const docsPlanner = scriptedThread({
   ],
 })
 
-const planners = [docsPlanner.name, stormPlanner.name]
-
 const rememberGreeter = "Save the entry point and CI details for the next Thread."
 
-const draftRunningLocally = "Draft docs/running-locally.md from what you can find."
+const draftSetupGuide = scriptedThread({
+  name: setupGuide,
+  turns: [
+    [
+      "Draft docs/running-locally.md from what you can find.",
+      [
+        {
+          tools: [
+            bash(
+              "mkdir -p docs && printf '# Running the greeter locally\\n\\n1. Copy .env.example to .env.\\n2. Run npm run dev.\\n' > docs/running-locally.md",
+              {
+                prints: "(no output)",
+                changes: (folder) => {
+                  mkdirSync(join(folder, "docs"))
+                  writeFileSync(
+                    join(folder, "docs", "running-locally.md"),
+                    lines(
+                      "# Running the greeter locally",
+                      "",
+                      "1. Copy .env.example to .env.",
+                      "2. Run npm run dev.",
+                      "",
+                    ),
+                  )
+                },
+              },
+            ),
+          ],
+        },
+        { text: "Done." },
+      ],
+    ],
+  ],
+})
 
 const scriptedReply = (showcase: DemoShowcase) => {
   const reply = scriptedDeltas(showcase)
@@ -807,6 +833,7 @@ const scriptedReply = (showcase: DemoShowcase) => {
 const scriptedDeltas = (showcase: DemoShowcase) => {
   const scripts = [
     mapGreeterCode,
+    draftSetupGuide,
     docsPlanner,
     stormPlanner,
     ...showcase.seeded,
@@ -840,8 +867,6 @@ const unscriptedReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta>
   const changes = {
     "Write a note": "printf 'hello from the agent\\n' > notes.txt",
     "Write another": "printf 'a second note\\n' > more.txt",
-    [draftRunningLocally]:
-      "mkdir -p docs && printf '# Running the greeter locally\\n\\n1. Copy .env.example to .env.\\n2. Run npm run dev.\\n' > docs/running-locally.md",
     "Pick up the slow query PR": "git switch -c log-slow-database-queries",
   }
 
@@ -866,8 +891,14 @@ const unscriptedReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta>
 
   return [
     { thinking: "I'll look at what's in the repository first." },
-    { toolCall: { id: "demo-ls", name: "bash", arguments: { command: "ls -la" } } },
+    { toolCall: { id: "demo-ls", ...bash("ls -la", printed(...freshWorktree)) } },
   ]
+}
+
+export const demoModelReply = (showcase: DemoShowcase) => {
+  const scripted = scriptedReply(showcase)
+
+  return (input: FakeModelRequest) => scripted(input) ?? unscriptedReply(input)
 }
 
 const failingPrompt = "Upgrade every dependency"
@@ -981,7 +1012,7 @@ export const startDemoProviders = Effect.fnUntraced(function* (
 
   const settings: FakeModelSettings = {
     beforeReply: waitForReplies,
-    reply: (input) => scripted(input) ?? unscriptedReply(input),
+    reply: demoModelReply(showcase),
     chunkDelay: chunkDelay(scripted),
   }
 
@@ -1021,7 +1052,6 @@ export const demoThreadNames = () => {
         ? { title, branch: demoBranch(title) }
         : undefined
     },
-    chosen: (name: string) => [...names.values()].includes(name),
     named: <A, E, R>(name: string, message: string, create: Effect.Effect<A, E, R>) =>
       Effect.sync(() => {
         if (names.has(message))
@@ -1099,157 +1129,27 @@ const untilTurnsEnd = Effect.fnUntraced(function* (
   )
 })
 
-const untilLeadHears = (
-  client: Effect.Success<ReturnType<typeof connectDemo>>["client"],
-  { id, name }: { readonly id: string; readonly name: string },
-  started: ReadonlyArray<string>,
-) =>
-  until(
-    client
-      .WatchTranscript({ threadId: id })
-      .pipe(Stream.scan(() => emptyTranscript, applyTranscriptUpdate)),
-    ({ queued, turns }) => {
-      const heard = new Set(
-        turns.flatMap(({ context }) =>
-          Predicate.isTagged(context, "Update")
-            ? context.subscriptions.map(({ subject }) => subjectKey(subject))
-            : [],
-        ),
-      )
-
-      return (
-        queued.length === 0 &&
-        turns.every(({ ended }) => ended !== null) &&
-        started.every((threadId) => heard.has(threadId))
-      )
-    },
-    `${name} to hear from every Thread it started`,
-  )
-
-export const demoHistory = (showcase: DemoShowcase) => [
-  {
-    name: "Look around the repository",
-    opening: "Show me around this repository.",
-    images: [],
-    followUps: [],
-  },
-  ...showcase.seeded.map(({ name, opening, images, followUps }) => ({
-    name,
-    opening,
-    images: images(),
-    followUps,
-  })),
-  ...settledHistory.map((pr) => ({
-    name: pr.title,
-    opening: pr.title,
-    images: [],
-    followUps: [],
-  })),
-]
-
-export const linkDemoCheckout = Effect.fnUntraced(function* (
-  port: number,
-  token: string,
-  checkout: string,
-) {
-  const client = yield* demoClient(port, token)
-
-  yield* client.LinkLocalCheckout({ path: checkout })
-})
-
-export const seedDemoHistory = Effect.fnUntraced(function* (
-  port: number,
-  token: string,
-  named: ReturnType<typeof demoThreadNames>["named"],
-  history: ReturnType<typeof demoHistory>,
-) {
-  const { client, thread } = yield* connectDemo(port, token, named)
-
-  const started = yield* Effect.forEach(history, ({ name, opening, images, followUps }) =>
-    thread(name, "pi", opening, images).pipe(
-      Effect.tap(({ id }) =>
-        Effect.forEach(
-          followUps,
-          (message) =>
-            client.SendMessage({
-              messageId: crypto.randomUUID(),
-              threadId: id,
-              message,
-              images: [],
-              feedback: [],
-            }),
-          { discard: true },
-        ),
-      ),
-      Effect.map(({ id, createdAt }) => ({ id, name, createdAt, turns: 1 + followUps.length })),
-    ),
-  )
-
-  yield* Effect.forEach(started, (one) => untilTurnsEnd(client, one, one.turns), {
-    concurrency: "unbounded",
-    discard: true,
-  })
-
-  yield* until(
-    client.WatchThreads().pipe(threadLists),
-    (threads) =>
-      started.every(({ id, name }) =>
-        threads.some((listed) => listed.id === id && listed.name === name),
-      ),
-    "every history Thread to get its name",
-  )
-
-  return started
-})
-
-const HISTORY_SPACING_MINUTES = 90
-
-const shifted = (sql: SqlClient.SqlClient, column: string, by: string) =>
-  sql`strftime('%Y-%m-%dT%H:%M:%fZ', ${sql(column)}, ${by})`
-
-export const backdateDemoHistory = Effect.fnUntraced(function* (
-  history: ReadonlyArray<Pick<Thread, "id" | "createdAt">>,
-) {
-  const sql = yield* SqlClient.SqlClient
-  const now = yield* DateTime.now
-
-  yield* sql.withTransaction(
-    Effect.forEach(
-      history,
-      Effect.fnUntraced(function* ({ id, createdAt }, index) {
-        const startedAt = DateTime.subtract(now, {
-          minutes: (history.length - index) * HISTORY_SPACING_MINUTES,
-        })
-
-        const by = `${(DateTime.toEpochMillis(startedAt) - DateTime.toEpochMillis(createdAt)) / 1000} seconds`
-
-        yield* sql`
-          UPDATE thread SET
-            created_at = ${shifted(sql, "created_at", by)},
-            turn_seen_at = ${shifted(sql, "turn_seen_at", by)},
-            kept_going_at = ${shifted(sql, "kept_going_at", by)},
-            settled_at = ${shifted(sql, "settled_at", by)}
-          WHERE id = ${id}
-        `
-        yield* sql`
-          UPDATE thread_turn SET
-            sent_at = ${shifted(sql, "sent_at", by)},
-            ended = json_set(
-              ended, '$.at', strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(ended, '$.at'), ${by})
-            )
-          WHERE thread_id = ${id} AND ended IS NOT NULL
-        `
-      }),
-      { concurrency: 1, discard: true },
-    ),
-  )
-})
-
-interface Asked {
+export interface Asked {
   readonly name: string
   readonly message: string
   readonly harness?: NewThread["harness"]
+  readonly images?: ReadonlyArray<Image>
+  readonly followUps?: ReadonlyArray<string>
 }
+
+export const demoHistory = (showcase: DemoShowcase): ReadonlyArray<Asked> => [
+  {
+    name: "Look around the repository",
+    message: "Show me around this repository.",
+  },
+  ...showcase.seeded.map(({ name, opening, images, followUps }) => ({
+    name,
+    message: opening,
+    images: images(),
+    followUps,
+  })),
+  ...settledHistory.map(({ title }) => ({ name: title, message: title })),
+]
 
 const createThread = ({ name, message, harness = "pi" }: Asked) =>
   glassTool("create_thread", {
@@ -1280,131 +1180,55 @@ const checkCommand: Asked = {
   harness: "claude-code",
 }
 
-const standalone = [
-  ["Inspect the repository layout", "pi", "Inspect the repository layout."],
-  ["Check for outdated dependencies", "claude-code", "Check which dependencies are out of date."],
-] as const
+export const standalone: ReadonlyArray<Asked> = [
+  { name: "Inspect the repository layout", message: "Inspect the repository layout." },
+  {
+    name: "Check for outdated dependencies",
+    message: "Check which dependencies are out of date.",
+    harness: "claude-code",
+  },
+]
 
-export const seedDemoReview = Effect.fnUntraced(function* (
-  port: number,
-  token: string,
-  reviewed: PullRequestRef,
-) {
-  const client = yield* demoClient(port, token)
+export interface DemoLead extends Pick<NewLead, "name" | "lead"> {
+  readonly mandate: string
+  readonly rules: string
+  readonly script: ScriptedThread
+}
 
-  yield* client.AddToQueue({ references: [reviewed] })
-  const queued = yield* until(client.WatchQueue(), undefined, "the Queue")
-
-  const key = referenceKey(reviewed)
-
-  const revision = queued.find(({ pullRequest }) => referenceKey(pullRequest.ref) === key)?.revision
-
-  if (!revision) return yield* new DemoReviewFailed({ message: `No queued revision for ${key}` })
-
-  yield* client.StartAgentReview({ pullRequest: reviewed, revision })
-
-  const reviewing = client.WatchAgentReview({ pullRequest: reviewed })
-
-  yield* until(
-    Stream.zipLatest(reviewing, client.WatchThreads().pipe(threadLists)),
-    ([state, threads]) => !jobBusy(state.job) || threads.some(({ forReview }) => forReview),
-    `the Agent review of ${key} to start its Thread`,
-  )
-
-  const { review, job } = yield* until(
-    reviewing,
-    (state) => !jobBusy(state.job),
-    `the Agent review of ${key} to finish`,
-  )
-
-  if (job.status === "finished" && review !== null) return review
-
-  return yield* new DemoReviewFailed({
-    message: `Agent review for ${key} did not finish: ${jobFailure(job) ?? job.status}`,
-  })
+const demoLead = (
+  {
+    brief,
+    reply,
+    followUps = [],
+    ...lead
+  }: Omit<DemoLead, "script"> & {
+    readonly brief: string
+    readonly reply: string
+    readonly followUps?: ReadonlyArray<ScriptedTurn>
+  },
+  asked: ReadonlyArray<Asked>,
+  after: ReadonlyArray<Tool | ((results: ReadonlyArray<string>) => ReadonlyArray<Tool>)> = [],
+): DemoLead => ({
+  ...lead,
+  script: scriptedThread({
+    name: lead.name,
+    turns: [
+      [
+        brief,
+        [
+          ...[...asked.map(createThread), ...after].map((tool) => ({
+            tools: Predicate.isFunction(tool) ? tool : [tool],
+          })),
+          { text: reply },
+        ],
+      ],
+      ...followUps,
+    ],
+  }),
 })
 
-export const seedDemoLeads = Effect.fnUntraced(function* (
-  port: number,
-  token: string,
-  { named, chosen }: ReturnType<typeof demoThreadNames>,
-  showcase: DemoShowcase,
-) {
-  const { client, thread } = yield* connectDemo(port, token, named)
-
-  const awaited = standalone.map(([name]): string => name)
-
-  const startedBy = Effect.fnUntraced(function* (
-    {
-      name,
-      lead: look,
-      mandate,
-      rules,
-      brief,
-      reply,
-      followUps = [],
-    }: Pick<NewLead, "name" | "lead"> & {
-      readonly mandate: string
-      readonly rules: string
-      readonly brief: string
-      readonly reply: string
-      readonly followUps?: ReadonlyArray<ScriptedTurn>
-    },
-    asked: ReadonlyArray<Asked>,
-    after: ReadonlyArray<Tool | ((results: ReadonlyArray<string>) => ReadonlyArray<Tool>)>,
-  ) {
-    yield* Effect.forEach(asked, (one) => named(one.name, one.message, Effect.void))
-
-    const lead = yield* named(
-      name,
-      name,
-      client.CreateLead({
-        checkout: { repository: demoRepository, baseBranch: "main" },
-        harness: "pi",
-        model: null,
-        effort: null,
-        permissionMode: null,
-        place: localPlace,
-        localSkills: false,
-        name,
-        lead: look,
-      }),
-    )
-
-    yield* client.WriteNote({ threadId: lead.id, name: MANDATE_NOTE, text: mandate, version: 1 })
-    yield* client.WriteNote({ threadId: lead.id, name: RULES_NOTE, text: rules, version: 1 })
-
-    const tools = [...asked.map(createThread), ...after]
-
-    showcase.leads.push(
-      scriptedThread({
-        name,
-        turns: [
-          [
-            brief,
-            [
-              ...tools.map((tool) => ({ tools: Predicate.isFunction(tool) ? tool : [tool] })),
-              { text: reply },
-            ],
-          ],
-          ...followUps,
-        ],
-      }),
-    )
-    yield* client.SendMessage({
-      messageId: crypto.randomUUID(),
-      threadId: lead.id,
-      message: brief,
-      images: [],
-      feedback: [],
-    })
-
-    awaited.push(...asked.map((one) => one.name))
-
-    return lead
-  })
-
-  const greeter = yield* startedBy(
+export const demoLeads = (showcase: DemoShowcase): ReadonlyArray<DemoLead> => [
+  demoLead(
     {
       name: "Greeter",
       brief: greeterBrief,
@@ -1443,17 +1267,8 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       ...(merged === undefined ? [] : [{ name: merged.title, message: merged.title }]),
       { name: mapGreeterCode.name, message: mapGreeterCode.opening },
     ],
-    [],
-  )
-
-  yield* client.SendMessage({
-    messageId: crypto.randomUUID(),
-    threadId: greeter.id,
-    message: rememberGreeter,
-    images: [],
-    feedback: [],
-  })
-  yield* startedBy(
+  ),
+  demoLead(
     {
       name: "Docs",
       brief: docsBrief,
@@ -1463,7 +1278,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       rules: "- Plain words; no marketing.",
     },
     [
-      { name: setupGuide, message: draftRunningLocally },
+      { name: setupGuide, message: draftSetupGuide.opening },
       { name: docsPlanner.name, message: docsPlanner.opening },
     ],
     [
@@ -1473,9 +1288,8 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       ),
       asksAbout(setupGuide, asks(whereGuidesGo, ["docs/", "guides/"])),
     ],
-  )
-
-  yield* startedBy(
+  ),
+  demoLead(
     {
       name: "Weather",
       brief: weatherBrief,
@@ -1497,60 +1311,8 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       (results) => [asksAbout(redesignCard, cardDecision(shownVisualizationId(results)))],
       glassTool("ask_user", { decision: decisionJson(alertDecision) }),
     ],
-  )
-
-  yield* Effect.forEach(standalone, ([name, harness, message]) => thread(name, harness, message), {
-    discard: true,
-  })
-
-  const listed = yield* until(
-    client.WatchThreads().pipe(threadLists),
-    (threads) =>
-      threads.every(({ startedBy: starter, name }) => starter === null || chosen(name)) &&
-      awaited.every((name) => threads.some((t) => t.name === name)),
-    "every Lead's Threads and every standalone Thread to get its name",
-  )
-
-  const leadIds = new Set(listed.filter(({ lead }) => lead !== null).map(({ id }) => id))
-
-  const resumable = new Set([
-    ...standalone.map(([name]) => name),
-    leadAsks.name,
-    leadKeepsWorking.name,
-    checkCommand.name,
-  ])
-
-  const settling = listed.filter(
-    ({ id, name, startedBy: starter }) =>
-      leadIds.has(id) || (starter !== null && leadIds.has(starter)) || resumable.has(name),
-  )
-
-  yield* Effect.forEach(
-    settling,
-    ({ id, name }) =>
-      Effect.gen(function* () {
-        const { turns } = yield* untilTurnsEnd(client, { id, name })
-
-        if (resumable.has(name) && !Predicate.isTagged(turns[0]?.ended?.ending, "Done"))
-          return yield* new DemoTurnFailed({ message: "Could not prepare " + name })
-
-        if (leadIds.has(id))
-          yield* untilLeadHears(
-            client,
-            { id, name },
-            listed.flatMap((one) =>
-              one.startedBy === id && !planners.includes(one.name) ? [one.id] : [],
-            ),
-          )
-      }),
-    {
-      concurrency: "unbounded",
-      discard: true,
-    },
-  )
-})
-
-class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: string }> {}
+  ),
+]
 
 class DemoTurnFailed extends Data.TaggedError("DemoTurnFailed")<{ message: string }> {}
 

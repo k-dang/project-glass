@@ -19,7 +19,7 @@ node $V launch --demo                           # dev:fake --scenario everyday w
 node $V launch --demo --scenario empty          # ordinary server, fresh workspace, local providers
 node $V launch --demo --scenario permission     # one waiting Claude Code Permission request, after seeded
 node $V launch --demo --scale threads=500,turns=40,busy=3   # the everyday demo size
-node $V launch --demo --fresh                   # seed by running the agents, not from a saved demo
+node $V launch --demo --fresh                   # write the demo's history again, not from a saved demo
 node $V seeded                                  # wait for a demo's live Threads; prints "Demo ready in …"
 ```
 
@@ -27,7 +27,7 @@ node $V seeded                                  # wait for a demo's live Threads
 
 On Windows and macOS the window stays transparent and unfocused, ignores the real mouse and keeps drawing when covered. Wheel scrolls and frame timings still work. On local Linux it stays hidden and draws slowly. Use `screenshot` to see the window.
 
-The everyday demo's agents run only the first time. Later launches, in any checkout on this machine, copy what they left from `glass-demo-snapshots` in the temp folder until the demo's own code, a migration, or a pinned agent changes. A change to server code doesn't count, so pass `--fresh` when you want that code to do the seeding; `pnpm dev:fake` takes it too. `--scale`'s Threads are added after the copy.
+No agent runs to make the everyday demo's finished history: `demoHistory.ts` plays the demo's scripts and saves the result through Glass's own services. Only the live Threads run real agents, so send a seeded Thread a message or use the live ones to check agent code. Later launches, in any checkout on this machine, copy the saved history from `glass-demo-snapshots` in the temp folder until the demo's own code, a migration, or a pinned agent changes. A change to server code doesn't count, so pass `--fresh` when you want that code to save the history; `pnpm dev:fake` takes it too. `--scale`'s Threads are added after the copy.
 
 See [demo controls](demo-controls.md) for scenario details, retrying requests and resetting the workspace.
 

@@ -9,9 +9,15 @@ import {
   textOf,
 } from "./fakeModelProvider"
 
+export interface Ran {
+  readonly prints: string
+  readonly changes?: (folder: string) => void
+}
+
 export interface Tool {
   readonly name: string
   readonly arguments: Schema.JsonObject
+  readonly ran?: Ran
 }
 
 interface Step {
@@ -22,7 +28,23 @@ interface Step {
 
 export type ScriptedTurn = readonly [message: string, steps: ReadonlyArray<Step>]
 
-export const bash = (command: string): Tool => ({ name: "bash", arguments: { command } })
+export const bash = (command: string, ran?: Ran): Tool => ({
+  name: "bash",
+  arguments: { command },
+  ...(ran && { ran }),
+})
+
+export const printed = (...output: ReadonlyArray<string>): Ran => ({ prints: lines(...output, "") })
+
+export const listing = (...files: ReadonlyArray<readonly [name: string, bytes: number]>) => [
+  "total 2",
+  ...[".", ".."].map((name) => `drwxr-xr-x 1 demo demo   0 Jan  1 09:00 ${name}`),
+  ...files.map(
+    ([name, bytes]) => `-rw-r--r-- 1 demo demo ${String(bytes).padStart(3)} Jan  1 09:00 ${name}`,
+  ),
+]
+
+export const freshWorktree = listing([".git", 171], ["README.md", 14])
 
 export const read = (path: string): Tool => ({ name: "read", arguments: { path } })
 
