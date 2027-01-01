@@ -36,6 +36,23 @@ const sentAndSettled = Effect.fnUntraced(function* (
   return (yield* f.transcript(threadId, settled(count))).at(-1)
 })
 
+const withoutItsSession = Effect.fnUntraced(function* (f: Fixture, threadId: string) {
+  rmSync(join(f.gates, `session-pi-${threadId}`))
+  const client = yield* f.restart
+
+  return Effect.fnUntraced(function* (message: string, count: number) {
+    yield* client.SendMessage({
+      threadId,
+      messageId: randomUUID(),
+      message,
+      images: [],
+      feedback: [],
+    })
+
+    return (yield* f.transcript(threadId, settled(count), client)).at(-1)
+  })
+})
+
 it.live("hands another harness the Thread's history, and switching back only what it missed", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
@@ -100,19 +117,26 @@ it.live("hands the history to the same harness when its session is gone, and onl
     yield* f.transcript(id, settled(1))
     assert.isUndefined(handoffIn(f, yield* sentAndSettled(f, id, "Go on", 2)))
 
-    rmSync(join(f.gates, `session-pi-${id}`))
-    const client = yield* f.restart
-    yield* client.SendMessage({
-      threadId: id,
-      messageId: randomUUID(),
-      message: "Still there?",
-      images: [],
-      feedback: [],
-    })
-    const told = handoffIn(f, (yield* f.transcript(id, settled(3), client)).at(-1))
+    const sent = yield* withoutItsSession(f, id)
+    const told = handoffIn(f, yield* sent("Still there?", 3))
     assert.include(told, "Your session starts without this Thread's earlier conversation")
     assert.include(told, "User: Remember heron")
     assert.notInclude(told, "taking over")
+    assert.isUndefined(handoffIn(f, yield* sent("Good", 4)))
+  }),
+)
+
+it.live("hands a lost session's history over again after a command, but not a new Thread's", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id } = yield* f.start("/remember heron")
+    yield* f.transcript(id, settled(1))
+    assert.isUndefined(handoffIn(f, yield* sentAndSettled(f, id, "Go on", 2)))
+
+    const sent = yield* withoutItsSession(f, id)
+    yield* sent("/compact", 3)
+    assert.include(handoffIn(f, yield* sent("Still there?", 4)), "User: /remember heron")
+    assert.isUndefined(handoffIn(f, yield* sent("Good", 5)))
   }),
 )
 

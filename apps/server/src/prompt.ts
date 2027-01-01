@@ -70,6 +70,9 @@ const opening = (tag: BlockTag, attributes = "") =>
 
 const closing = (tag: BlockTag) => `</${tag}>`
 
+export const hasBlock = ({ blocks }: Prompt, tag: BlockTag) =>
+  blocks.some((text) => text.startsWith(opening(tag)))
+
 export const block = (tag: BlockTag, lines: ReadonlyArray<string>) =>
   [opening(tag), ...lines, closing(tag)].join("\n")
 

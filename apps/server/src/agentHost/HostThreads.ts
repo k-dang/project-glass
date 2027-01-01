@@ -35,6 +35,7 @@ import type {
   StartedSession,
 } from "./adapter"
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
+import { hasBlock } from "../prompt"
 import { HostGlassTools } from "./HostGlassTools"
 import { HostHarnesses } from "./HostHarnesses"
 import {
@@ -440,7 +441,11 @@ ${leadNotesInstructions}`
 
                   untoldLeftOut.delete(threadId)
 
-                  if (untoldFresh.get(threadId) === thread.harness) untoldFresh.delete(threadId)
+                  const handedToCommand =
+                    message.message.startsWith("/") && hasBlock(message.prompt, "glass_handoff")
+
+                  if (untoldFresh.get(threadId) === thread.harness && !handedToCommand)
+                    untoldFresh.delete(threadId)
                 }),
               ),
               Effect.uninterruptible,
