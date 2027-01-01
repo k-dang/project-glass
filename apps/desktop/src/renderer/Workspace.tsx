@@ -88,7 +88,8 @@ import { useTour } from "./useTour"
 import { useAgentReview } from "./useAgentReview"
 import { positionOf } from "./reviewPosition"
 import { rememberPlace } from "./savedPlace"
-import { type OwnComment, SinceLookedStrip, UnchangedFiles } from "./SinceLookedStrip"
+import type { OwnComment } from "./OwnComments"
+import { SinceLookedStrip, UnchangedFiles } from "./SinceLookedStrip"
 import { holdsPlace, useSinceLooked } from "./sinceLooked"
 import { TourSidebar, useTourReadyToast } from "./TourSidebar"
 
@@ -146,7 +147,6 @@ export function Workspace(props: {
   const [panelTab, setPanelTab] = useState<FilePanelTab>("tree")
   const [reviewOpen, setReviewOpen] = useState(false)
 
-  const fullFiles = useFullFiles(pullRequest.ref, revision)
   const { activity, drafts, asks, replies, resolutions, reactions } = props
   const draftCount = useDraftCount(drafts)
   const draftsLocked = useDraftsLocked(drafts)
@@ -166,6 +166,7 @@ export function Workspace(props: {
   const layout = useMemo(() => layOut(files, cacheScope), [files, cacheScope])
   const since = useSinceLooked(props.workspace, layout)
   const narrowed = chosenChanges === "since" ? since.look : null
+  const fullFiles = useFullFiles(pullRequest.ref, revision, narrowed)
   const scoped = narrowed ?? { files, layout }
   useRetainDiffCache(layout.files)
   useRetainDiffCache(scoped.layout.files)
@@ -211,14 +212,14 @@ export function Workspace(props: {
   const setViewed = (paths: ReadonlyArray<string>, checked: boolean) => {
     if (props.viewedFiles.snapshot().locked) return
 
-    const pullRequestPaths = paths.filter((path) => since.look?.noLongerChanged.has(path) !== true)
+    for (const path of paths) props.viewedFiles.set(path, checked)
 
-    for (const path of pullRequestPaths) props.viewedFiles.set(path, checked)
-
-    setFilesOpen(pullRequestPaths, !checked)
+    setFilesOpen(paths, !checked)
   }
 
-  const viewedInTree = { store: props.viewedFiles, onChange: setViewed }
+  const canView = (path: string) => since.look?.noLongerChanged.has(path) !== true
+  const viewedInTree = { store: props.viewedFiles, canView, onChange: setViewed }
+  const viewable = scoped.files.filter(({ path }) => canView(path))
 
   const returnToCurrent = (inTour: boolean) => {
     if (current === undefined) return
@@ -604,11 +605,10 @@ export function Workspace(props: {
                 <ChangesToolbar
                   filePanelToggle={tourInChanges ? null : filePanelToggle}
                   fileCount={scoped.files.length}
-                  viewedCount={
-                    narrowed === null
-                      ? viewed.viewed.size
-                      : narrowed.files.filter(({ path }) => viewed.viewed.has(path)).length
-                  }
+                  viewed={{
+                    count: viewable.filter(({ path }) => viewed.viewed.has(path)).length,
+                    of: viewable.length,
+                  }}
                   display={display}
                   onDisplayChange={setDisplay}
                   all={all}
@@ -662,11 +662,7 @@ export function Workspace(props: {
                       viewedFiles={props.viewedFiles}
                       onViewedChange={setViewed}
                       display={display}
-                      loadDiffFiles={(fileDiff) =>
-                        narrowed === null || narrowed.unclear.has(fileDiff.name)
-                          ? fullFiles.loadDiffFiles(fileDiff)
-                          : fullFiles.loadSinceLooked(fileDiff)
-                      }
+                      loadDiffFiles={fullFiles.loadDiffFiles}
                       {...(since.look !== null && {
                         since: { look: since.look, narrowed: narrowed !== null },
                       })}

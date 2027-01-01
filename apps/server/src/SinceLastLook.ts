@@ -9,7 +9,7 @@ import {
   type Revision,
   type SinceLooked,
 } from "@glass/contracts"
-import { Array as Arr, Context, Effect, Fiber, FileSystem, Layer, Option, Stream } from "effect"
+import { Array as Arr, Context, Effect, FileSystem, Layer, Option, Stream } from "effect"
 import { join } from "node:path"
 import { ActivityLog } from "./ActivityLog"
 import { authenticatedEnv, fetchCommits } from "./checkoutGit"
@@ -30,8 +30,6 @@ import { withUnit } from "./wideEvents"
 import { WriteLock } from "./writeLock"
 
 const comparisonLock = WriteLock.keyed("SinceLastLook.repository")
-
-const SHOWS_COMPARING_AFTER = "1 second"
 
 interface Tip {
   readonly head: string
@@ -215,25 +213,17 @@ export class SinceLastLook extends Context.Service<
 
             const { lookedAt, lookedAtThisRevision, revision: seen } = look.value
 
-            const comparing = yield* compare(pullRequest, tipOf(seen), tipOf(revision)).pipe(
+            const compared = compare(pullRequest, tipOf(seen), tipOf(revision)).pipe(
               Effect.match({
-                onSuccess: (compared): SinceLooked =>
-                  new Compared({ lookedAt, lookedAtThisRevision, ...compared }),
+                onSuccess: (found): SinceLooked =>
+                  new Compared({ lookedAt, lookedAtThisRevision, ...found }),
                 onFailure: (): SinceLooked => CompareFailed.make({ lookedAt }),
               }),
-              Effect.forkScoped,
             )
 
-            const compared = Fiber.join(comparing)
-            const soon = yield* compared.pipe(Effect.timeoutOption(SHOWS_COMPARING_AFTER))
-
-            return Option.match(soon, {
-              onSome: (result) => Stream.succeed(result),
-              onNone: () =>
-                Stream.make<[SinceLooked]>(Comparing.make({ lookedAt })).pipe(
-                  Stream.concat(Stream.fromEffect(compared)),
-                ),
-            })
+            return Stream.make<[SinceLooked]>(Comparing.make({ lookedAt })).pipe(
+              Stream.concat(Stream.fromEffect(compared)),
+            )
           }),
         )
 
@@ -244,11 +234,11 @@ export class SinceLastLook extends Context.Service<
 
         if (baseBranch === null || prepared.has(key)) return
 
-        prepared.add(key)
-
         const look = yield* lastLook(ref, head)
 
         if (Option.isNone(look)) return
+
+        prepared.add(key)
 
         const seen = tipOf(look.value.revision)
         const held = yield* heldMergeBases(storeOf(ref), [seen.head, head])

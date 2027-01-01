@@ -1,9 +1,9 @@
 import type { FileContents, PullRequestRef, Revision, RevisionSide } from "@glass/contracts"
-import type { FileDiffContentsLoader, FileDiffLoadedFiles, FileDiffMetadata } from "@pierre/diffs"
+import type { FileDiffLoadedFiles, FileDiffMetadata } from "@pierre/diffs"
 import { Cause, Data, Effect, Exit, Match, Option } from "effect"
 import { useState } from "react"
 import { Backend, useBackendRuntime } from "./backend"
-import { withoutChanges } from "./sinceLooked"
+import { type SinceLook, withoutChanges } from "./sinceLooked"
 import { describeError, type Problem, unexpectedProblem } from "./problems"
 
 class Unreadable extends Data.TaggedError("Unreadable")<{ readonly detail: string }> {}
@@ -13,14 +13,15 @@ interface Load {
   readonly problem: Problem | null
 }
 
-export function useFullFiles(pullRequest: PullRequestRef, revision: Revision) {
+export function useFullFiles(
+  pullRequest: PullRequestRef,
+  revision: Revision,
+  narrowed: SinceLook | null,
+) {
   const backendRuntime = useBackendRuntime()
   const [last, setLast] = useState<Load | null>(null)
 
-  const loadDiffFiles = async (
-    fileDiff: FileDiffMetadata,
-    oldFileFrom: "base" | "diff",
-  ): Promise<FileDiffLoadedFiles> => {
+  const loadDiffFiles = async (fileDiff: FileDiffMetadata): Promise<FileDiffLoadedFiles> => {
     const read = (side: RevisionSide, path: string) =>
       Backend.use((backend) => backend.GetFileContents({ pullRequest, revision, side, path })).pipe(
         Effect.mapError((error) => new Unreadable({ detail: describeError(error).detail })),
@@ -43,8 +44,10 @@ export function useFullFiles(pullRequest: PullRequestRef, revision: Revision) {
     const oldName = fileDiff.prevName ?? fileDiff.name
     const newFile = read("head", fileDiff.name)
 
+    const patchStartsAtBase = narrowed === null || narrowed.unclear.has(fileDiff.name)
+
     const exit = await backendRuntime.runPromiseExit(
-      oldFileFrom === "base"
+      patchStartsAtBase
         ? Effect.all({ oldFile: read("base", oldName), newFile }, { concurrency: "unbounded" })
         : Effect.map(newFile, (file) => ({
             oldFile: { name: oldName, contents: withoutChanges(file.contents, fileDiff) },
@@ -65,12 +68,8 @@ export function useFullFiles(pullRequest: PullRequestRef, revision: Revision) {
     throw Cause.squash(exit.cause)
   }
 
-  const fromBase: FileDiffContentsLoader = (fileDiff) => loadDiffFiles(fileDiff, "base")
-  const fromDiff: FileDiffContentsLoader = (fileDiff) => loadDiffFiles(fileDiff, "diff")
-
   return {
-    loadDiffFiles: fromBase,
-    loadSinceLooked: fromDiff,
+    loadDiffFiles,
     problem: last?.revision === revision ? last.problem : null,
   }
 }

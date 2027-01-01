@@ -16,8 +16,8 @@ import { connectionAtom } from "./connection"
 import { reviewedOutAtom } from "./queue"
 import { WorkspaceFeedback, type ReloadFeedback } from "./workspaceFeedback"
 import { savedDestinationsAtom, savedIn } from "./savedPlace"
-import { restoreReviewPosition } from "./reviewPosition"
-import { comparisonToOpenOn, sinceLookedAtom } from "./sinceLooked"
+import { openingView, reloadedView } from "./reviewPosition"
+import { sinceLookedAtom } from "./sinceLooked"
 
 interface OpenWorkspace {
   readonly workspace: PullRequestWorkspace
@@ -182,6 +182,22 @@ const recall = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
 const sinceLookedIn = ({ pullRequest, revision }: PullRequestWorkspace) =>
   sinceLookedAtom({ pullRequest: pullRequest.ref, revision })
 
+const sinceLookedSoon = Effect.fnUntraced(function* (
+  registry: AtomRegistry.AtomRegistry,
+  workspace: PullRequestWorkspace,
+) {
+  const atom = sinceLookedIn(workspace)
+
+  yield* AtomRegistry.toStreamResult(registry, atom).pipe(
+    Stream.filter((since) => !Predicate.isTagged(since, "Comparing")),
+    Stream.runHead,
+    Effect.timeout("1 second"),
+    Effect.ignore,
+  )
+
+  return Option.getOrElse(AsyncResult.value(registry.get(atom)), () => NeverLooked.make({}))
+})
+
 export const openWorkspaceAtom = backendRuntime
   .fn((request: OpenRequest, get) =>
     Effect.gen(function* () {
@@ -209,50 +225,19 @@ export const openWorkspaceAtom = backendRuntime
         concurrency: "unbounded",
       })
 
-      const since = yield* AtomRegistry.getResult(get.registry, sinceLookedIn(open.workspace)).pipe(
-        Effect.orElseSucceed(() => NeverLooked.make({})),
-      )
+      const since = yield* sinceLookedSoon(get.registry, open.workspace)
 
       void open.activity.opened()
 
+      const current = get.registry.get(workspaceViewAtom)
+
       if (request.reload === undefined) {
-        const restored =
-          destination === undefined
-            ? { view: null, notice: null }
-            : restoreReviewPosition(open.workspace, destination)
+        const { view, notice } = openingView(open.workspace, destination, since, current)
 
-        const view = restored.view ?? get.registry.get(workspaceViewAtom)
-
-        const comparison =
-          view.changes === "path" ? comparisonToOpenOn(open.workspace, since, view.file) : null
-
-        if (comparison !== null) {
-          const opensChanges = restored.view === null && !comparison.lookedAtThisRevision
-
-          get.set(workspaceViewAtom, {
-            ...view,
-            tab: opensChanges ? "changes" : view.tab,
-            changes: "since",
-          })
-        } else get.set(workspaceViewAtom, view)
-
-        get.set(
-          resumeNoticeAtom,
-          restored.view === null && !Predicate.isTagged(since, "NeverLooked")
-            ? null
-            : restored.notice,
-        )
+        get.set(workspaceViewAtom, view)
+        get.set(resumeNoticeAtom, notice)
       } else if (!Equal.equals(request.reload.shown, open.workspace.revision)) {
-        const view = get.registry.get(workspaceViewAtom)
-
-        if (view.changes !== "tour") {
-          get.set(
-            workspaceViewAtom,
-            comparisonToOpenOn(open.workspace, since, null) === null
-              ? { ...view, changes: "path" }
-              : { ...view, changes: "since", file: null },
-          )
-        }
+        get.set(workspaceViewAtom, reloadedView(open.workspace, since, current))
       }
 
       return open

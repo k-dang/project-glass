@@ -60,6 +60,7 @@ it("shows the full diff of a file it can't compare, and no Viewed for one that l
   await waitFor(() => expect(fileOrder()).toEqual(["api.ts"]))
   expect(within(changes()).getByText("Full diff, can't compare")).toBeDefined()
   expect(within(changes()).getByText("No longer in this PR")).toBeDefined()
+  expect(screen.getByText("0/1 viewed")).toBeDefined()
 })
 
 it("keeps you where you are when the comparison arrives late, and offers it", async () => {
