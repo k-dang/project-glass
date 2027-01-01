@@ -44,7 +44,7 @@ const noteRow =
   "flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-accent"
 
 interface Editing {
-  readonly base: number
+  readonly base: Note
   readonly draft: string
   readonly atEnd: boolean
 }
@@ -115,32 +115,41 @@ function DeleteNote(props: { lead: Thread; note: Note }) {
   )
 }
 
-function OpenNote(props: { lead: Thread; note: Note; deleted: boolean; changedBy: string }) {
-  const { lead, note, deleted } = props
-  const noteAtom = writeNoteAtom(new LeadNote({ leadId: lead.id, name: note.name }))
+function OpenNote(props: {
+  lead: Thread
+  name: string
+  found: Note | undefined
+  changedBy: (note: Note) => string
+}) {
+  const { lead, name, found } = props
+  const noteAtom = writeNoteAtom(new LeadNote({ leadId: lead.id, name }))
   const saved = useAtomValue(noteAtom)
   const write = useAtomSet(noteAtom, { mode: "promiseExit" })
   const forgetSave = useAtomSet(noteAtom)
   const [editing, setEditing] = useState<Editing | null>(null)
   const problem = settledProblem(saved)
-  const mandate = note.name === MANDATE_NOTE
+  const note = found ?? editing?.base
+
+  if (note === undefined) return null
+
+  const deleted = found === undefined
+  const mandate = name === MANDATE_NOTE
+  const changedBy = props.changedBy(note)
 
   const edit = (draft: string, atEnd: boolean) => {
     forgetSave(Atom.Reset)
-    setEditing({ base: note.version, draft, atEnd })
+    setEditing({ base: note, draft, atEnd })
   }
 
   const save = async ({ base, draft }: Editing) => {
-    if (Exit.isSuccess(await write({ text: draft, version: deleted ? null : base })))
+    if (Exit.isSuccess(await write({ text: draft, version: deleted ? null : base.version })))
       setEditing(null)
   }
-
-  if (deleted && editing === null) return null
 
   return (
     <section aria-label={note.name} className="flex flex-col gap-2 rounded-lg border p-3">
       <p className="text-xs text-muted-foreground">
-        {purposeOf(note.name)} Last changed by {props.changedBy}.
+        {purposeOf(note.name)} Last changed by {changedBy}.
       </p>
       {editing === null ? (
         note.text.trim() === "" ? (
@@ -174,13 +183,13 @@ function OpenNote(props: { lead: Thread; note: Note; deleted: boolean; changedBy
           {note.name} was deleted while you were editing it. Save to add it again with your draft.
         </WarningNote>
       )}
-      {editing !== null && !deleted && !saved.waiting && editing.base !== note.version && (
+      {editing !== null && !deleted && !saved.waiting && editing.base.version !== note.version && (
         <ChangedUnderDraft
           note={note}
-          changedBy={props.changedBy}
+          changedBy={changedBy}
           onKeep={() => {
             forgetSave(Atom.Reset)
-            setEditing({ ...editing, base: note.version })
+            setEditing({ ...editing, base: note })
           }}
         />
       )}
@@ -232,11 +241,6 @@ export function LeadNotes(props: { lead: Thread; notes: ReadonlyArray<Note> }) {
   const now = useMinuteClock()
   const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
   const found = notes.find(({ name }) => name === openName)
-  const [lastFound, setLastFound] = useState(found)
-
-  if (found !== undefined && found !== lastFound) setLastFound(found)
-
-  const open = found ?? (lastFound?.name === openName ? lastFound : undefined)
 
   const changedBy = ({ changedBy: id }: Note) =>
     id === null
@@ -262,15 +266,7 @@ export function LeadNotes(props: { lead: Thread; notes: ReadonlyArray<Note> }) {
           </li>
         ))}
       </ul>
-      {open !== undefined && (
-        <OpenNote
-          key={open.name}
-          lead={lead}
-          note={open}
-          deleted={found === undefined}
-          changedBy={changedBy(open)}
-        />
-      )}
+      <OpenNote key={openName} lead={lead} name={openName} found={found} changedBy={changedBy} />
     </div>
   )
 }

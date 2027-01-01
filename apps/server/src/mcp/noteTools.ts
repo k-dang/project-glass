@@ -3,7 +3,7 @@ import { Context, Effect, Option, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { LeadNotes, NoteForAgent } from "../LeadNotes"
 import { Threads } from "../Threads"
-import { acting, explained, GlassToolFailure, readOnly } from "./glassTools"
+import { acting, callingLead, explained, GlassToolFailure, readOnly } from "./glassTools"
 import { callingUnderLead } from "./leadCaller"
 import { forLeads, forThreads } from "./toolAudience"
 
@@ -80,7 +80,8 @@ export const NoteToolHandlers = NoteTools.toLayer(
   Effect.gen(function* () {
     const leadNotes = yield* LeadNotes
 
-    const calling = callingUnderLead(yield* Threads)
+    const threads = yield* Threads
+    const calling = callingUnderLead(threads)
 
     return NoteTools.of({
       list_notes: () =>
@@ -115,14 +116,10 @@ export const NoteToolHandlers = NoteTools.toLayer(
           Effect.map((note) => ({ note: summaryOf(note) })),
         ),
       delete_note: ({ name, version }) =>
-        calling.pipe(
-          Effect.filterOrFail(
-            ({ writer, leadId }) => writer.threadId === leadId,
-            () => notTheLead,
-          ),
-          Effect.flatMap(({ leadId }) =>
+        callingLead(threads, notTheLead).pipe(
+          Effect.flatMap((lead) =>
             leadNotes
-              .delete(leadId, { name, version, by: "lead" })
+              .delete(lead.id, { name, version, by: "lead" })
               .pipe(Effect.mapError(explained)),
           ),
           Effect.as({ deleted: name }),

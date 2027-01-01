@@ -1,8 +1,11 @@
 import { assert, it } from "@effect/vitest"
 import {
+  localPlace,
   MAX_NOTE_CHARS,
   Note,
   NoteChanged,
+  Thread,
+  ThreadError,
   TurnDone,
   TurnEnded,
   TurnStarted,
@@ -119,6 +122,27 @@ const anotherLead = Effect.gen(function* () {
 
 const threads = Layer.mock(Threads)({
   leadOf: (threadId) => Effect.succeedSome(threadId === "started" ? "thread" : threadId),
+  findLead: (threadId) =>
+    threadId === "started"
+      ? Effect.fail(new ThreadError({ message: "This Thread isn't a Lead." }))
+      : Effect.map(
+          DateTime.now,
+          (createdAt) =>
+            new Thread({
+              id: threadId,
+              name: threadId,
+              place: localPlace,
+              checkout: null,
+              branch: null,
+              harness: "pi",
+              model: null,
+              effort: null,
+              permissionMode: null,
+              localSkills: false,
+              createdAt,
+              sandbox: null,
+            }),
+        ),
 })
 
 const services = NoteToolHandlers.pipe(
@@ -273,7 +297,7 @@ it.effect("refuses a Note over the size limit, or one more than a Lead keeps, sa
     )
     assert.equal(
       oneMore,
-      "A Lead keeps at most 50 Notes, and this one has 50. Write into one of them instead.",
+      "A Lead keeps at most 50 Notes, and this one has 50. Write into one of them instead, or have the Lead delete one nothing needs.",
     )
     assert.lengthOf(yield* leadNotes.list("thread"), 50)
   }).pipe(Effect.provide(services)),
@@ -349,7 +373,7 @@ it.effect("leaves a Note the user last edited for the user to delete", () =>
 
     assert.equal(
       yield* refusal(callAs(lead, "delete_note", note)),
-      '"plan.md" holds text the user wrote. Ask them to delete it in Notes.',
+      'The user last edited "plan.md". Ask them to delete it in Notes.',
     )
 
     yield* leadNotes.delete("thread", { ...note, by: "user" })
@@ -385,7 +409,7 @@ it.effect("refuses to delete or write from a version read before a change or a d
     )
     assert.equal(
       gone,
-      `"plan.md" was deleted after you read it. Add it as a new Note only if it's still needed.`,
+      `"plan.md" was deleted after you read it. Add it as a new Note if it's still needed.`,
     )
     assert.equal(yield* leadNotes.text("thread", name), "New.")
   }).pipe(Effect.provide(services)),

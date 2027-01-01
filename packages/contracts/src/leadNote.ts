@@ -17,7 +17,7 @@ export class Note extends Schema.Class<Note>("Note")({
   changedAt: Schema.DateTimeUtcFromString,
   version: Schema.Int.annotate({
     description:
-      "Goes up on each write. A Note added under a deleted one's name never repeats its versions.",
+      "Goes up on each write, and starts higher for a Note added under a deleted one's name.",
   }),
 }) {}
 

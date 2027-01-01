@@ -158,7 +158,7 @@ export class LeadNotes extends Context.Service<
 
             if (room.version === null && version !== null)
               return yield* refuse(
-                `"${name}" was deleted after you read it. Add it as a new Note only if it's still needed.`,
+                `"${name}" was deleted after you read it. Add it as a new Note if it's still needed.`,
               )
 
             if (room.version !== version) return yield* new NoteChanged({ name })
@@ -179,7 +179,7 @@ export class LeadNotes extends Context.Service<
 
             if (version === null && room.notes >= MAX_NOTES)
               return yield* refuse(
-                `A Lead keeps at most ${MAX_NOTES} Notes, and this one has ${room.notes}. Write into one of them instead.`,
+                `A Lead keeps at most ${MAX_NOTES} Notes, and this one has ${room.notes}. Write into one of them instead, or have the Lead delete one nothing needs.`,
               )
 
             const now = yield* DateTime.now
@@ -215,7 +215,7 @@ export class LeadNotes extends Context.Service<
 
             if (by === "lead" && note.changedBy === null)
               return yield* refuse(
-                `"${name}" holds text the user wrote. Ask them to delete it in Notes.`,
+                `The user last edited "${name}". Ask them to delete it in Notes.`,
               )
 
             return note
