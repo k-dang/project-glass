@@ -1267,7 +1267,7 @@ export class Transcripts extends Context.Service<
         })
 
       const undeliveredTo = idsIn(sql`
-        SELECT DISTINCT t.thread_id AS id FROM thread_turn t
+        SELECT t.thread_id AS id FROM thread_turn t INDEXED BY thread_turn_update
         JOIN thread subscriber ON subscriber.id = t.thread_id
         WHERE ${neverReachedAgent} AND ${isUpdate} AND ${stillGoing}
           AND NOT EXISTS (
