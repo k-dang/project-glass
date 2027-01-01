@@ -220,6 +220,7 @@ const leadUpdateReply = (
       reply: `The ${threadLink("map of the greeter", mapGreeterCode.name)} is done, so I settled its Thread. It saved where the greeting is built and tested in Notes.`,
     },
     ...docsUpdates,
+    ...designUpdates,
   ].filter((one) => update.includes(one.heard))
 
   if (heard.length === 0 && update.includes("asks a Question"))
@@ -415,6 +416,9 @@ const greeterBrief =
 const docsBrief =
   "Write a local setup guide, check where we should keep future guides, and plan how to stop the docs going stale."
 
+const weatherBrief =
+  "Name the storm alert, retry failed webhooks, redesign the forecast card, and plan a storm page."
+
 const whereGuidesGo = "Where should new guides go?"
 
 const whenDocBreaks = "What happens when a command in the docs breaks?"
@@ -518,6 +522,224 @@ const revisedDocsPlan: Decision = {
   ),
 }
 
+const nameAlert = "Name the storm alert"
+
+const planRetries = "Plan webhook retries"
+
+const redesignCard = "Redesign the forecast card"
+
+const designUpdates = [nameAlert, planRetries, redesignCard].map((name) => ({
+  heard: `The Thread "${name}" finished`,
+  calls: [],
+  reply: `${threadLink(name, name)} waits for your answer in Needs you.`,
+}))
+
+const forecastCards = [
+  "<!doctype html><html><head><style>",
+  "body{font-family:var(--font-ui);color:var(--foreground);font-size:13px}",
+  ".both{display:flex;flex-wrap:wrap;gap:24px}section{flex:1 1 280px}h2{font-size:13px;margin:0 0 8px}",
+  ".card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px}",
+  ".row{display:flex;align-items:center;gap:12px;padding:6px 0}.day{width:36px;color:var(--muted-foreground)}",
+  ".bar{height:8px;border-radius:4px;background:var(--chart-1)}.days{display:flex;gap:16px;align-items:flex-end;height:190px}",
+  ".column{flex:1;text-align:center;color:var(--muted-foreground)}.column i{display:block;background:var(--chart-2);border-radius:4px;margin:6px 0}",
+  "</style></head><body><div class='both'><section><h2>List</h2><div class='card'>",
+  ...[
+    ["Mon", 60, 18],
+    ["Tue", 75, 21],
+    ["Wed", 45, 15],
+    ["Thu", 85, 24],
+    ["Fri", 70, 20],
+  ].map(
+    ([day, width, degrees]) =>
+      `<div class='row'><span class='day'>${day}</span><span class='bar' style='width:${width}%'></span><span>${degrees}°</span></div>`,
+  ),
+  "</div></section><section><h2>Columns</h2><div class='card days'>",
+  ...[
+    ["Mon", 90, 18],
+    ["Tue", 110, 21],
+    ["Wed", 70, 15],
+    ["Thu", 130, 24],
+    ["Fri", 105, 20],
+  ].map(
+    ([day, height, degrees]) =>
+      `<div class='column'>${degrees}°<i style='height:${height}px'></i>${day}</div>`,
+  ),
+  "</div></section></div></body></html>",
+].join("")
+
+const retryDecision: Decision = {
+  answer: "Retry failed webhooks from a saved queue, and give up after a day.",
+  questions: [
+    {
+      ask: "How should a failed webhook retry?",
+      lean: "I'd use a queue, because the service restarts on every deploy.",
+      options: [
+        {
+          label: "Retry in the request",
+          current: true,
+          tradeoffs: [
+            { quality: "Survives a restart", level: "Low", because: "a restart loses retries" },
+            { quality: "Small change", level: "High", because: "it works this way today" },
+            { quality: "Fast responses", level: "Low", because: "callers wait for each retry" },
+          ],
+        },
+        {
+          label: "Retry from a saved queue",
+          recommended: true,
+          tradeoffs: [
+            {
+              quality: "Survives a restart",
+              level: "High",
+              because: "retries are in the database",
+            },
+            { quality: "Small change", level: "Medium", because: "one table and one worker" },
+            { quality: "Fast responses", level: "High", because: "the worker does the waiting" },
+          ],
+        },
+        {
+          label: "Use a hosted queue",
+          tradeoffs: [
+            { quality: "Survives a restart", level: "High", because: "the provider keeps them" },
+            { quality: "Small change", level: "Low", because: "a new service to run and pay for" },
+            { quality: "Fast responses", level: "High", because: "nothing waits in the request" },
+          ],
+        },
+      ],
+    },
+    {
+      ask: "What happens to a webhook that still fails after a day?",
+      lean: "I'd keep it in a list, so you can send it again once the other side is back.",
+      options: [
+        {
+          label: "Keep it in a failed list",
+          why: "You see it in the admin page and can send it again.",
+          recommended: true,
+        },
+        { label: "Drop it", why: "It is logged and gone; the sender has to start over." },
+      ],
+    },
+    {
+      ask: "How long between retries?",
+      lean: "I'd back off, so a service that is down isn't flooded when it returns.",
+      skippable: true,
+      options: [{ label: "Double the wait", recommended: true }, { label: "Every five minutes" }],
+    },
+  ],
+  ownChoices: [
+    "Retries keep the order the webhooks arrived in.",
+    "A webhook the other side refuses with a 400 isn't retried.",
+  ],
+}
+
+const cardDecision = (visualization: string): Decision => ({
+  answer: "Show the five days as a list, which still fits on a phone.",
+  figures: [{ visualization, caption: "The same five days as a list and as columns" }],
+  questions: [
+    {
+      ask: "Which layout should the forecast card use?",
+      lean: "I'd take the list, because the temperatures line up and it narrows well.",
+      options: [
+        { label: "List", why: "One row a day, read top to bottom.", recommended: true },
+        { label: "Columns", why: "One column a day, closer to a chart.", current: true },
+      ],
+    },
+    {
+      ask: "Should rain show on the card?",
+      lean: "I'd leave it for the detail page.",
+      skippable: true,
+      options: [{ label: "Leave it out", recommended: true }, { label: "Add a rain line" }],
+    },
+  ],
+})
+
+const alertDecision: Decision = {
+  questions: [{ ask: "How urgent should the storm alert sound?" }],
+  figures: [
+    {
+      mermaid: lines(
+        "flowchart LR",
+        "  A[Storm forecast] --> B{Within 6 hours?}",
+        "  B -->|yes| C[Alert now]",
+        "  B -->|no| D[Morning summary]",
+      ),
+      caption: "When the alert goes out",
+    },
+  ],
+}
+
+const shownVisualizationId = (results: ReadonlyArray<string>) =>
+  results.flatMap((text) => /"visualization":\s*\{\s*"id":\s*"([^"]+)"/.exec(text)?.[1] ?? [])[0] ??
+  ""
+
+const STORM_PLAN = "storm-page-plan"
+
+const stormPage = [
+  "<!doctype html><html><head><style>",
+  "body{font-family:var(--font-ui);color:var(--foreground);font-size:14px}h2{font-size:15px;margin:24px 0 8px}",
+  ".box{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px}",
+  ".map{height:360px;background:radial-gradient(circle at 60% 45%,var(--chart-1),var(--card) 55%)}",
+  ".hour{display:flex;gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}",
+  ".hour b{width:56px}.hour i{height:10px;border-radius:5px;background:var(--chart-2)}",
+  "</style></head><body><h2>Where the storm is</h2><div class='box map'></div><h2>Hour by hour</h2><div class='box'>",
+  ...Array.from(
+    { length: 12 },
+    (_, hour) =>
+      `<div class='hour'><b>${hour + 8}:00</b><i style='width:${20 + hour * 5}%'></i>${hour + 2} mm</div>`,
+  ),
+  "</div><h2>What to do</h2><div class='box'>Bring in anything loose, and stay off the coast road.</div>",
+  "</body></html>",
+].join("")
+
+const stormPlan = (visualization: string): Decision => ({
+  answer: "Give a storm one page: the map first, then each hour, then what to do.",
+  figures: [{ visualization, caption: "The storm page, top to bottom" }],
+  questions: [
+    {
+      ask: "What should the page open on?",
+      lean: "I'd open on the map, because where it is matters before when.",
+      options: [
+        { label: "The map", why: "You see at once if it heads for you.", recommended: true },
+        { label: "The hours", why: "You see at once how long you have." },
+      ],
+    },
+    {
+      ask: "How often should it refresh?",
+      lean: "I'd refresh every five minutes, as often as the forecast changes.",
+      skippable: true,
+      options: [{ label: "Every five minutes", recommended: true }, { label: "Every minute" }],
+    },
+  ],
+})
+
+const stormPlanner = scriptedThread({
+  name: "Plan the storm page",
+  turns: [
+    [
+      "Plan a page for a storm, with a mockup. Change no code.",
+      [
+        {
+          tools: [
+            glassTool("save_glass_doc", {
+              name: STORM_PLAN,
+              text: "Give a storm one page: the map first, then each hour, then what to do.",
+            }),
+          ],
+        },
+        { tools: [glassTool("show_visualization", { title: "Storm page", html: stormPage })] },
+        {
+          tools: (results) => [
+            glassTool(PRESENT_PLAN_TOOL, {
+              doc: STORM_PLAN,
+              plan: decisionJson(stormPlan(shownVisualizationId(results))),
+            }),
+          ],
+        },
+        { text: "The plan is ready, with a mockup of the whole page." },
+      ],
+    ],
+  ],
+})
+
 const planDocs = "Plan how to keep the docs from going stale. Change no code."
 
 const DOCS_PLAN = "docs-freshness-plan"
@@ -566,6 +788,8 @@ const docsPlanner = scriptedThread({
   ],
 })
 
+const planners = [docsPlanner.name, stormPlanner.name]
+
 const rememberGreeter = "Save the entry point and CI details for the next Thread."
 
 const draftRunningLocally = "Draft docs/running-locally.md from what you can find."
@@ -584,6 +808,7 @@ const scriptedDeltas = (showcase: DemoShowcase) => {
   const scripts = [
     mapGreeterCode,
     docsPlanner,
+    stormPlanner,
     ...showcase.seeded,
     ...showcase.ready.map(({ thread }) => thread),
   ]
@@ -1126,7 +1351,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       readonly followUps?: ReadonlyArray<ScriptedTurn>
     },
     asked: ReadonlyArray<Asked>,
-    after: ReadonlyArray<Tool>,
+    after: ReadonlyArray<Tool | ((results: ReadonlyArray<string>) => ReadonlyArray<Tool>)>,
   ) {
     yield* Effect.forEach(asked, (one) => named(one.name, one.message, Effect.void))
 
@@ -1155,7 +1380,13 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       scriptedThread({
         name,
         turns: [
-          [brief, [...tools.map((tool) => ({ tools: [tool] })), { text: reply }]],
+          [
+            brief,
+            [
+              ...tools.map((tool) => ({ tools: Predicate.isFunction(tool) ? tool : [tool] })),
+              { text: reply },
+            ],
+          ],
           ...followUps,
         ],
       }),
@@ -1244,6 +1475,30 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
     ],
   )
 
+  yield* startedBy(
+    {
+      name: "Weather",
+      brief: weatherBrief,
+      reply: "Each piece has a Thread, and each needs one call from you first.",
+      lead: { mark: "bird", color: "amber" },
+      mandate: "The weather app: its forecast card, alerts and webhooks.",
+      rules: "- Show me a mockup before you change a screen.",
+    },
+    [
+      { name: nameAlert, message: "List the alerts the app sends." },
+      { name: planRetries, message: "Find where webhooks are sent." },
+      { name: redesignCard, message: "Find what draws the forecast card." },
+      { name: stormPlanner.name, message: stormPlanner.opening },
+    ],
+    [
+      asksAbout(nameAlert, asks("What should the storm alert be called?")),
+      asksAbout(planRetries, retryDecision),
+      glassTool("show_visualization", { title: "Forecast card layouts", html: forecastCards }),
+      (results) => [asksAbout(redesignCard, cardDecision(shownVisualizationId(results)))],
+      glassTool("ask_user", { decision: decisionJson(alertDecision) }),
+    ],
+  )
+
   yield* Effect.forEach(standalone, ([name, harness, message]) => thread(name, harness, message), {
     discard: true,
   })
@@ -1284,7 +1539,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
             client,
             { id, name },
             listed.flatMap((one) =>
-              one.startedBy === id && one.name !== docsPlanner.name ? [one.id] : [],
+              one.startedBy === id && !planners.includes(one.name) ? [one.id] : [],
             ),
           )
       }),
