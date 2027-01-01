@@ -26,23 +26,26 @@ export function QueuedMessages(props: {
   const sendNow = useAtomSet(atoms.sendQueued)
   const sending = useAtomValue(atoms.sendQueued).waiting
   const messages = [...props.queued, ...props.sending]
+
+  const status = messages.every((queued) => isArriving(queued, props.running))
+    ? "On its way to the agent"
+    : props.running
+      ? "Queued"
+      : "Queued · Waiting until you send"
+
   const sendLabel = props.running ? "Steer" : "Send now"
 
   return (
-    <section aria-label="Queued messages" className={cn(threadColumn, "flex flex-col gap-1 pt-2")}>
-      <p className="self-end text-xs text-muted-foreground">
-        {messages.every((queued) => isArriving(queued, props.running))
-          ? "On its way to the agent"
-          : props.running
-            ? "Queued · Starts when the agent finishes"
-            : "Queued · Waiting until you send"}
-      </p>
+    <section aria-label="Queued messages" className={cn(threadColumn, "pt-2")}>
       <ul className="flex max-h-60 flex-col gap-2 overflow-y-auto">
-        {messages.map((queued) => {
+        {messages.map((queued, index) => {
           const readable =
             queued.message === ""
               ? "Feedback notes without a message"
               : readableText(queued.message)
+
+          const from = sentFrom(queued.context)
+          const firstLabel = from === undefined ? status : `${status} · ${from}`
 
           return (
             <li
@@ -53,7 +56,7 @@ export function QueuedMessages(props: {
               <UserMessage
                 compact
                 waiting
-                label={sentFrom(queued.context)}
+                label={index === 0 ? firstLabel : from}
                 message={queued.message}
                 images={queued.images}
                 feedback={queued.feedback}
