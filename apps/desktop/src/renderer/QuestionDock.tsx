@@ -26,7 +26,7 @@ import { threadColumn } from "./threadColumn"
 export const questionsIn = (waiting: ReadonlyArray<RequestPart>) =>
   waiting.flatMap((part) => (Predicate.isTagged(part, "Question") ? [part] : []))
 
-export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, written: SentMessage | null) {
+export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, unsent: SentMessage) {
   const atoms = useThreadAtoms()
 
   const [shown, setShown] = useState({
@@ -34,7 +34,7 @@ export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, written: Se
     at: 0,
     open: false,
     focusMessage: false,
-    written,
+    unsentText: unsent.message,
   })
 
   const [shownDraft] = useAnswerDraft(atoms.composerKey, shown.requestId)
@@ -49,11 +49,12 @@ export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, written: Se
 
   const question = halfAnswered ?? waitedOn ?? open[0]
   const requestId = question?.requestId ?? ""
-  const hasMessage = written !== null && !isNothingUnsent(written)
+  const hasMessage = !isNothingUnsent(unsent)
+  const unsentText = unsent.message
 
   if (shown.requestId !== requestId)
-    setShown({ requestId, at: 0, open: !hasMessage, focusMessage: false, written })
-  else if (shown.open && hasMessage && written !== shown.written)
+    setShown({ requestId, at: 0, open: !hasMessage, focusMessage: false, unsentText })
+  else if (shown.open && hasMessage && unsentText !== shown.unsentText)
     setShown({ ...shown, open: false, focusMessage: true })
 
   const [draft, setDraft] = useAnswerDraft(atoms.composerKey, requestId)
@@ -125,7 +126,7 @@ export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, written: Se
         <Collapsible
           open={shown.open}
           onOpenChange={(opens) =>
-            setShown({ ...shown, open: opens, focusMessage: false, written })
+            setShown({ ...shown, open: opens, focusMessage: false, unsentText })
           }
           className={cn(threadColumn, "rounded-t-xl border bg-card")}
           render={<section />}

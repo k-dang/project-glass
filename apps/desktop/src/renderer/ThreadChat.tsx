@@ -50,7 +50,7 @@ import {
 } from "./threadsArea"
 import { backendReachableAtom } from "./backend"
 import { outbox, pendingReply, replyProblem, refusedReplies } from "./outbox"
-import { usePersistedComposer, writtenAtom } from "./composer"
+import { usePersistedComposer } from "./composer"
 import { useActiveTranscriptAtom, useThreadCommands, useThreadAtoms } from "./thread"
 import { readableText } from "./Mentions"
 import { type ComposerSuggestion, MessageBox, type Writing } from "./MessageBox"
@@ -59,7 +59,7 @@ import { ModelPicker } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
 import { ProblemAlert } from "./ProblemAlert"
 import { questionsIn, useQuestionDock } from "./QuestionDock"
-import { QueuedMessages } from "./QueuedMessages"
+import { isArriving, QueuedMessages } from "./QueuedMessages"
 import { type Problem, problemText, settledProblem, streamProblem } from "./problems"
 import { justSentAtom, placeJustSent } from "./sentMessages"
 import { shortcutLabel } from "./shortcutLabel"
@@ -571,8 +571,7 @@ function ThreadComposerView(props: {
   const waiting = props.waiting.find(holdsTurn)
   const atoms = useThreadAtoms()
   const [composed, setComposed] = usePersistedComposer(atoms)
-  const written = useAtomValue(writtenAtom(atoms.composerKey))
-  const question = useQuestionDock(props.waiting, written)
+  const question = useQuestionDock(props.waiting, composed)
   const commands = useThreadCommands(atoms.commands, composed.message)
   const registry = useContext(RegistryContext)
   const online = useAtomValue(backendReachableAtom)
@@ -593,8 +592,9 @@ function ThreadComposerView(props: {
   const sentNow = useAtomValue(atoms.sendQueued)
   const sendQueued = useAtomSet(atoms.sendQueued)
 
-  const canSendNow = ({ feedback }: QueuedMessage) =>
-    !running || (waiting === undefined && feedback.length === 0)
+  const canSendNow = (message: QueuedMessage) =>
+    !running ||
+    (waiting === undefined && message.feedback.length === 0 && !isArriving(message, running))
 
   const { editing, ...feedback } = useComposerFeedback(
     props.feedback,

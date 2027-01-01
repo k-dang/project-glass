@@ -3409,6 +3409,22 @@ it("shows the message again when something is added to it while a Question is op
   expect(screen.getByRole("button", { name: "Show the question" })).toBeTruthy()
 })
 
+it("leaves a message saved before a restart in the box when the agent asks", async () => {
+  mount({
+    handlers: {
+      WatchTranscript: () => Stream.make(askedInEarlierTurn),
+      GetUnsentMessage: () => Effect.succeed({ message: "Look at the README too", images: [] }),
+    },
+  })
+
+  expect(await screen.findByRole("button", { name: "Show the question" })).toBeTruthy()
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "Message" }).textContent).toBe(
+      "Look at the README too",
+    ),
+  )
+})
+
 it("dismisses a Question the agent works on without", async () => {
   const dismissed: Array<unknown> = []
 
