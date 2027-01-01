@@ -103,5 +103,5 @@ export function useLivePullRequest(workspace: PullRequestWorkspace | null) {
     return status == null ? loaded : withStatus(loaded, status)
   }, [workspace, status, descriptionSave])
 
-  return { pullRequest, changed: latest?.changed ?? false }
+  return { pullRequest, status, changed: latest?.changed ?? false }
 }
