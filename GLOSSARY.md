@@ -333,8 +333,9 @@ _Avoid_: Proposal, design doc, Brief
 
 **Notes**:
 The text files Glass keeps for a Lead, which the Lead and the Threads it started read and write
-through Glass's tools and the user can read and edit. Only the user and the Lead write the Mandate
-and the Rules. Glass gives each Thread the Lead starts the Rules in its first message. The other
+through Glass's tools and the user can read, edit and delete. Only the user and the Lead write the
+Mandate and the Rules, and nobody deletes them. The Lead deletes any other Note once nothing in it
+is still needed. Glass gives each Thread the Lead starts the Rules in its first message. The other
 Notes hold what they need to keep knowing, such as plans and the learnings the Lead chose to keep.
 _Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
 

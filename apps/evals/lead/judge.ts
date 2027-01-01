@@ -25,6 +25,7 @@ const shown = new Set([
   "settle_thread",
   "stop_thread",
   "write_note",
+  "delete_note",
   "answer_thread_question",
 ])
 

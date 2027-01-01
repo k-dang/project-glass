@@ -2645,7 +2645,7 @@ it("folds the latest steps of a running Turn into its Working line", async () =>
   expect(within(transcript).queryByRole("button", { name: "Done: Read read-1" })).toBeNull()
 })
 
-it("shows a replied Turn still running while its background work runs", async () => {
+it("says a Turn replied, not that it is done, while its background work runs", async () => {
   mount({
     handlers: {
       WatchTranscript: () =>
@@ -2678,12 +2678,12 @@ it("shows a replied Turn still running while its background work runs", async ()
     }),
   ).toBeTruthy()
   expect(
-    within(transcript).getByText(turnEnding("Replied in 0s, still running in the background…")),
+    within(transcript).getByText(turnEnding("Replied in 0s · 1 task in the background")),
   ).toBeTruthy()
   expect(within(transcript).queryByText(/^Done in/)).toBeNull()
 })
 
-it("shows only the latest Turn as running while an earlier Turn's background work runs", async () => {
+it("counts background tasks only under the latest Turn while an earlier Turn's background work runs", async () => {
   const turn = { images: [], context: null, feedback: [], sentAt }
 
   mount({
@@ -2712,7 +2712,7 @@ it("shows only the latest Turn as running while an earlier Turn's background wor
   const transcript = await screen.findByRole("region", { name: "Transcript" })
   expect(await within(transcript).findByText("Working…")).toBeTruthy()
   expect(within(transcript).getByRole("button", { name: "Worked for 0s" })).toBeTruthy()
-  expect(within(transcript).queryByText(/still running in the background/)).toBeNull()
+  expect(within(transcript).queryByText(/^Replied in/)).toBeNull()
 })
 
 it("folds background tasks into one line that opens to stop each, and shows the last one left on its own", async () => {
@@ -2768,6 +2768,7 @@ it("folds background tasks into one line that opens to stop each, and shows the 
     name: /^1 subagent, 1 command running · Run the tests, Trace it/,
   })
 
+  expect(screen.getByText(turnEnding("Replied in 0s · 2 tasks in the background"))).toBeTruthy()
   expect(screen.queryByRole("list", { name: "Background tasks" })).toBeNull()
 
   await user.click(summary)
@@ -2798,6 +2799,7 @@ it("folds background tasks into one line that opens to stop each, and shows the 
   await waitFor(() => expect(within(statuses).queryByText(/Run the tests/)).toBeNull())
   expect(within(statuses).getByRole("listitem").textContent).toMatch(/^SubagentTrace it Explore/)
   expect(screen.queryByRole("button", { name: /running · / })).toBeNull()
+  expect(screen.getByText(turnEnding("Replied in 0s · 1 task in the background"))).toBeTruthy()
 })
 
 it("keeps a background task that wouldn't stop in view when another one starts", async () => {

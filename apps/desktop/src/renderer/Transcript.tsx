@@ -12,7 +12,7 @@ import {
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, DateTime, Equivalence, Match, Predicate } from "effect"
-import { CircleCheck, CirclePause, CircleStop, CircleX, LoaderCircle, Unplug } from "lucide-react"
+import { CircleCheck, CircleEllipsis, CirclePause, CircleStop, CircleX, Unplug } from "lucide-react"
 import {
   memo,
   type ReactNode,
@@ -69,6 +69,7 @@ import {
 } from "./LeadUpdates"
 import { TurnHighlights } from "./HighlightCards"
 import { UpdateMessage, subjectText } from "./UpdateMessage"
+import { plural } from "./plural"
 import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
 import { type RailTurn, TurnRail } from "./TurnRail"
@@ -112,6 +113,7 @@ export function Transcript(props: {
   earlierTurns: number
   onShowEarlier: (before: string) => void
   status: string | null
+  backgroundTaskCount?: number
   setup?: SetupRun | null
   above?: ReactNode
   lead?: ThreadWithLead | null
@@ -125,6 +127,7 @@ export function Transcript(props: {
     props.lead ? backgroundCallsAtom : emptyBackgroundToolCallsAtom,
   )
 
+  const { backgroundTaskCount = 0 } = props
   const isShown = useIsShown()
   const sent = placeJustSent(props.justSent ?? [], props.turns.at(-1)?.ended === null)
   const sentTurn = sent.turn
@@ -210,6 +213,7 @@ export function Transcript(props: {
                         latest={latest}
                         justSent={row.chain[0] === sentTurn}
                         status={latest ? props.status : null}
+                        backgroundTaskCount={latest ? backgroundTaskCount : 0}
                         setup={
                           row.chain.some((turn) => turn.id === props.setup?.turnId)
                             ? (props.setup ?? null)
@@ -254,6 +258,7 @@ export function Transcript(props: {
             <TranscriptRail
               rows={rows}
               status={props.status}
+              backgroundTaskCount={backgroundTaskCount}
               earlierTurns={props.earlierTurns}
               onShowEarlier={showEarlier}
             />
@@ -412,19 +417,21 @@ const railEndingOf = (
   sentAt: DateTime.Utc,
   ended: TurnEnd | null,
   status: string | null,
-  stillRunningInBackground: boolean,
+  tasksInBackground: number,
 ): Pick<RailTurn, "ending" | "endingKey"> => {
   if (ended === null) return { ending: workingTitle(status), endingKey: `working:${status ?? ""}` }
 
-  const { look, title } = endingOf(sentAt, ended, stillRunningInBackground)
-
-  return { ending: title, endingKey: `${look}:${DateTime.toEpochMillis(ended.at)}` }
+  return {
+    ending: endingOf(sentAt, ended, tasksInBackground).title,
+    endingKey: `${DateTime.toEpochMillis(ended.at)}:${tasksInBackground}`,
+  }
 }
 
 const railTurnsOf = (
   rows: ReadonlyArray<Row>,
   status: string | null,
   backgroundCalls: ReadonlySet<string>,
+  backgroundTaskCount: number,
 ) =>
   rows.map((row, index): RailTurn => {
     if ("reply" in row || "background" in row) {
@@ -449,9 +456,11 @@ const railTurnsOf = (
 
     const latest = index === rows.length - 1
 
-    const stillRunningInBackground =
+    const tasksInBackground =
       latest &&
       toolCallsOf(parts).some((call) => callStatus(call, backgroundCalls) === "background")
+        ? backgroundTaskCount
+        : 0
 
     return {
       id: first.id,
@@ -459,13 +468,14 @@ const railTurnsOf = (
       reply: replyOf(parts),
       ...(waiting
         ? { ending: waitingLook.label, endingKey: "waiting" }
-        : railEndingOf(first.sentAt, ended, latest ? status : null, stillRunningInBackground)),
+        : railEndingOf(first.sentAt, ended, latest ? status : null, tasksInBackground)),
     }
   })
 
 function TranscriptRail(props: {
   rows: ReadonlyArray<Row>
   status: string | null
+  backgroundTaskCount: number
   earlierTurns: number
   onShowEarlier: () => void
 }) {
@@ -473,7 +483,7 @@ function TranscriptRail(props: {
 
   return (
     <TurnRail
-      turns={railTurnsOf(props.rows, props.status, backgroundCalls)}
+      turns={railTurnsOf(props.rows, props.status, backgroundCalls, props.backgroundTaskCount)}
       earlierTurns={props.earlierTurns}
       onShowEarlier={props.onShowEarlier}
     />
@@ -506,7 +516,7 @@ function ChainedTurn(props: {
       />
       {!props.last && turn.ended !== null && !Predicate.isTagged(turn.ended.ending, "Done") && (
         <Trace>
-          <TurnEnding ending={endingOf(turn.sentAt, turn.ended, false)} />
+          <TurnEnding ending={endingOf(turn.sentAt, turn.ended, 0)} />
         </Trace>
       )}
     </>
@@ -520,6 +530,7 @@ const TurnChain = memo(
     latest: boolean
     justSent: boolean
     status: string | null
+    backgroundTaskCount: number
     setup: SetupRun | null
   }) {
     const { turns, setup } = props
@@ -528,14 +539,16 @@ const TurnChain = memo(
     const last = Arr.lastNonEmpty(turns)
     const parts = turns.flatMap((turn) => turn.parts)
 
-    const stillRunningInBackground = useAnyToolCallInBackground(
+    const tasksInBackground = useAnyToolCallInBackground(
       props.latest && last.ended !== null && Predicate.isTagged(last.ended.ending, "Done")
         ? parts
         : emptyParts,
     )
+      ? props.backgroundTaskCount
+      : 0
 
     const ending =
-      last.ended === null ? null : endingOf(first.sentAt, last.ended, stillRunningInBackground)
+      last.ended === null ? null : endingOf(first.sentAt, last.ended, tasksInBackground)
 
     const showsProgress =
       useAtomValue(backendReachableAtom, (online) => online || !props.justSent) &&
@@ -622,28 +635,29 @@ const TurnChain = memo(
     before.latest === after.latest &&
     before.justSent === after.justSent &&
     before.status === after.status &&
+    before.backgroundTaskCount === after.backgroundTaskCount &&
     before.setup === after.setup &&
     sameTurns(before.turns, after.turns),
 )
 
 type Ending = {
-  look: "StillRunning" | TurnEnd["ending"]["_tag"]
+  look: "Replied" | TurnEnd["ending"]["_tag"]
   title: ReactNode
 }
 
 const workingTitle = (status: string | null) => `${status ?? "Working"}…`
 
-const endingOf = (
-  sentAt: DateTime.Utc,
-  ended: TurnEnd,
-  stillRunningInBackground: boolean,
-): Ending => {
+const endingOf = (sentAt: DateTime.Utc, ended: TurnEnd, tasksInBackground: number): Ending => {
   const duration = elapsed(sentAt, ended)
 
-  if (Predicate.isTagged(ended.ending, "Done") && stillRunningInBackground)
+  if (Predicate.isTagged(ended.ending, "Done") && tasksInBackground > 0)
     return {
-      look: "StillRunning",
-      title: <>Replied in {duration}, still running in the background…</>,
+      look: "Replied",
+      title: (
+        <>
+          Replied in {duration} · {plural(tasksInBackground, "task")} in the background
+        </>
+      ),
     }
 
   return {
@@ -662,11 +676,8 @@ const endingOf = (
   }
 }
 
-const endingLooks: Record<
-  Ending["look"],
-  { icon: ReactNode; status: "running" | "error" | undefined }
-> = {
-  StillRunning: { icon: <LoaderCircle className="animate-spin" />, status: "running" },
+const endingLooks: Record<Ending["look"], { icon: ReactNode; status: "error" | undefined }> = {
+  Replied: { icon: <CircleEllipsis />, status: undefined },
   Done: { icon: <CircleCheck />, status: undefined },
   Failed: { icon: <CircleX />, status: "error" },
   Stopped: { icon: <CircleStop />, status: undefined },

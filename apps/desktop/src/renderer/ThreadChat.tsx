@@ -114,6 +114,7 @@ interface TranscriptViewState {
   readonly turns: ReadonlyArray<Turn>
   readonly earlierTurns: number
   readonly status: string | null
+  readonly backgroundTaskCount: number
   readonly setup: TranscriptModel["setup"]
   readonly atStart: boolean
 }
@@ -122,18 +123,24 @@ const sameTranscriptView = (a: TranscriptViewState, b: TranscriptViewState) =>
   a.turns === b.turns &&
   a.earlierTurns === b.earlierTurns &&
   a.status === b.status &&
+  a.backgroundTaskCount === b.backgroundTaskCount &&
   a.setup === b.setup &&
   a.atStart === b.atStart
 
 const transcriptViewAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
   Atom.map(transcript, (result): TranscriptViewState => {
     const loaded = AsyncResult.value(result)
-    const { turns, earlierTurns, status, setup } = Option.getOrElse(loaded, () => emptyTranscript)
+
+    const { turns, earlierTurns, status, backgroundTasks, setup } = Option.getOrElse(
+      loaded,
+      () => emptyTranscript,
+    )
 
     return {
       turns,
       earlierTurns,
       status,
+      backgroundTaskCount: backgroundTasks.length,
       setup,
       atStart: Option.exists(loaded, (current) => current.earlierTurns === 0),
     }
@@ -236,7 +243,7 @@ function ThreadTranscript(props: { thread: Thread; narrow: boolean }) {
   const activeTranscript = useActiveTranscriptAtom(atoms)
   const loadEarlier = useAtomSet(atoms.loadEarlier)
 
-  const { turns, earlierTurns, status, setup, atStart } = useAtomValue(
+  const { turns, earlierTurns, status, backgroundTaskCount, setup, atStart } = useAtomValue(
     transcriptViewAtom(activeTranscript),
   )
 
@@ -249,6 +256,7 @@ function ThreadTranscript(props: { thread: Thread; narrow: boolean }) {
       earlierTurns={earlierTurns}
       onShowEarlier={loadEarlier}
       status={status}
+      backgroundTaskCount={backgroundTaskCount}
       setup={setup}
       above={
         atStart &&
