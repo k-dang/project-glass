@@ -4,13 +4,15 @@ import {
   ThreadBusy,
   ThreadError,
   type FeedbackNote,
+  holdsTurn,
+  isAsync,
   isNothingUnsent,
   mentionedToDoIds,
   type MessageDelivery,
   type MessageWithContext,
   nothingUnsent,
   type HostAnswer,
-  type RequestNotWaiting,
+  RequestNotWaiting,
   RequestWaiting,
   type SentMessage,
   type SteerDelivery,
@@ -48,6 +50,7 @@ import {
   StoredMessage,
   Transcripts,
 } from "./Transcripts"
+import { staysQueuedUntilTaken } from "./threadState"
 import type { TurnEvent } from "./turnState"
 import { annotateUnit, withUnit } from "./wideEvents"
 import { warn } from "./diagnosticLog"
@@ -425,9 +428,13 @@ export class ThreadTurns extends Context.Service<
       })
 
       const refuseWhileWaiting = (threadId: string) =>
-        transcripts
-          .isWaiting(threadId)
-          .pipe(Effect.flatMap((waiting) => (waiting ? new RequestWaiting() : Effect.void)))
+        transcripts.waitingNow.pipe(
+          Effect.flatMap((waiting) =>
+            (waiting.get(threadId) ?? []).some(({ part }) => holdsTurn(part))
+              ? new RequestWaiting()
+              : Effect.void,
+          ),
+        )
 
       const trySteer = (thread: ClaimedThread, sent: MessageWithContext) =>
         Effect.gen(function* () {
@@ -516,11 +523,34 @@ export class ThreadTurns extends Context.Service<
         ).pipe(Effect.mapError((error) => new ThreadError({ message: hostFailure(error) })))
       })
 
+      const answerAsync = Effect.fnUntraced(function* (
+        thread: ClaimedThread,
+        requestId: string,
+        given: HostAnswer,
+      ) {
+        const queued = yield* withThread(
+          thread.id,
+          transcripts.answerAsync(thread.id, requestId, given),
+        )
+
+        if (queued !== null) yield* trySteer(thread, withContextOf(queued)).pipe(Effect.ignore)
+      })
+
       const answer = Effect.fn("ThreadTurns.answer")(function* (
         thread: ClaimedThread,
         requestId: string,
         given: HostAnswer,
       ) {
+        const asked = yield* transcripts.waitingRequest(thread.id, requestId)
+
+        if (asked === undefined) return yield* new RequestNotWaiting()
+
+        if (isAsync(asked))
+          return yield* answerAsync(thread, requestId, given).pipe(
+            Effect.forkIn(scope),
+            Effect.flatMap(Fiber.join),
+          )
+
         return yield* thread.prepareHost.pipe(
           Effect.flatMap((client) =>
             boundHostCall(client.AnswerRequest({ threadId: thread.id, requestId, answer: given })),
@@ -579,7 +609,7 @@ export class ThreadTurns extends Context.Service<
         const sent = withContextOf(queued)
         const steered = yield* Effect.result(trySteer(thread, sent))
 
-        if (Result.isSuccess(steered) && steered.success) return
+        if (staysQueuedUntilTaken(queued) || (Result.isSuccess(steered) && steered.success)) return
 
         yield* withThread(
           thread.id,

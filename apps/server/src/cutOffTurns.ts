@@ -39,13 +39,19 @@ const agentWasBusy = ({ ended }: PastTurn) =>
 const reachedByUser = (turn: PastTurn) =>
   !turn.unprompted && saidDirectly(turn.context) && !agentWasBusy(turn)
 
+const senderOf = (context: Turn["context"]) => {
+  if (Predicate.isTagged(context, "AgentMessage")) return context.sender
+
+  return Predicate.isTagged(context, "QuestionAnswered") ? (context.lead ?? null) : null
+}
+
 const messagesOf = ({ message, context, unprompted }: PastTurn): CutOffWork["messages"] =>
   unprompted || Predicate.isTagged(context, "Update")
     ? givenBack(context)
     : [
         {
           text: message,
-          sender: Predicate.isTagged(context, "AgentMessage") ? context.sender : null,
+          sender: senderOf(context),
         },
       ]
 

@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
-import { type Turn, TextPart, TurnDone, TurnFailed } from "@glass/contracts"
+import { type Turn, TextPart, ToolCallPart, TurnDone, TurnFailed } from "@glass/contracts"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { DateTime } from "effect"
+import { Atom } from "effect/reactivity"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
+import { BackgroundToolCalls } from "./toolCalls"
 import { Transcript } from "./Transcript"
 
 afterEach(cleanup)
@@ -34,19 +36,23 @@ const turns = [
   turn("turn-3", { message: "Try again", ended: null, parts: [] }),
 ]
 
+const backgroundCallsAtom = Atom.make<ReadonlySet<string>>(new Set(["bash-1"]))
+
 const renderTranscript = (props: Partial<Parameters<typeof Transcript>[0]> = {}) => {
   const onShowEarlier = vi.fn<(before: string) => void>()
 
   const transcript = (more: Partial<Parameters<typeof Transcript>[0]>) => (
     <ThreadAtomsContext value={threadAtoms("agent-1")}>
-      <Transcript
-        turns={turns}
-        earlierTurns={0}
-        onShowEarlier={onShowEarlier}
-        status="Reading files"
-        {...props}
-        {...more}
-      />
+      <BackgroundToolCalls value={backgroundCallsAtom}>
+        <Transcript
+          turns={turns}
+          earlierTurns={0}
+          onShowEarlier={onShowEarlier}
+          status="Reading files"
+          {...props}
+          {...more}
+        />
+      </BackgroundToolCalls>
     </ThreadAtomsContext>
   )
 
@@ -88,6 +94,30 @@ it("previews a Turn's first line, final reply and ending on hover", async () => 
   expect((await screen.findByRole("tooltip")).textContent).toBe(
     "Then bump the versionSee the change. Done.Failed after 1m 15s: No network",
   )
+})
+
+it("keeps a previewed Turn's count of background tasks current", async () => {
+  const call = ToolCallPart.make({
+    toolCallId: "bash-1",
+    name: "Bash",
+    inputSummary: "pnpm dev",
+    input: "pnpm dev",
+    output: "",
+    status: "done",
+    parentToolCallId: null,
+  })
+
+  const { rerender } = renderTranscript({
+    turns: [...turns.slice(0, 2), turn("turn-3", { message: "Serve it", parts: [call] })],
+    backgroundTaskCount: 2,
+  })
+
+  await userEvent.hover(screen.getByRole("button", { name: "Turn 3: Serve it" }))
+  const preview = await screen.findByRole("tooltip")
+  expect(preview.textContent).toContain("Replied in 12s · 2 tasks in the background")
+
+  rerender({ backgroundTaskCount: 1 })
+  expect(preview.textContent).toContain("Replied in 12s · 1 task in the background")
 })
 
 it("keeps previewing the same Turn when earlier Turns load above it", async () => {

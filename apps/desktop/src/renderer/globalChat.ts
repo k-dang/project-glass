@@ -161,6 +161,9 @@ export const globalChat: ThreadAtoms = {
       Backend.use((backend) => backend.AnswerGlobalRequest({ requestId, answer })),
     ),
   ),
+  dismiss: Atom.family((requestId: string) =>
+    backendRuntime.fn(() => Backend.use((backend) => backend.DismissGlobalQuestion({ requestId }))),
+  ),
   unsent: backendRuntime.atom(Backend.use((backend) => backend.GetGlobalUnsentMessage())),
   saveUnsent: (registry, composed) =>
     void backendRuntimeOf(registry).runPromiseExit(

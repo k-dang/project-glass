@@ -1,14 +1,8 @@
 import type { InboxItem, InputType } from "@glass/contracts"
 import { DateTime, Match } from "effect"
 import { CircleHelp, FileDiff, ClipboardCheck, Hand, FileText, PlugZap } from "lucide-react"
-import { answerDraftsAtom, draftKey } from "./answerDraft"
 import { ago } from "./age"
 import { fileName } from "./fileName"
-import { watchedInboxAtom } from "./inboxArea"
-
-export const inboxDraftsAtom = answerDraftsAtom(watchedInboxAtom, ({ id }: InboxItem) => [
-  draftKey(id, id),
-])
 
 const labels: Record<InputType, string> = {
   question: "Question",

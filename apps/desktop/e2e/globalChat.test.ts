@@ -13,20 +13,15 @@ test("restores the Global chat after Glass restarts, with its waiting Turn cut o
   await message.fill("Please ask me something")
   await message.press("Enter")
 
-  await expect(chat.getByRole("group", { name: "Which files should I look at?" })).toBeVisible()
+  const question = chat.getByRole("group", { name: "Which files should I look at?" })
+  await expect(question).toBeVisible()
   const waiting = chat.getByText("Waiting on you")
-  const jump = chat.getByRole("button", { name: "Show it" })
   await expect(waiting).toBeInViewport()
   await expect(chat.getByText("Working…")).toBeHidden()
-  await expect(jump).toBeHidden()
 
   await window.setViewportSize({ width: 720, height: 480 })
-  await chat.getByRole("button", { name: /Which files should I look at/ }).click()
   await chat.getByText("Please ask me something").scrollIntoViewIfNeeded()
-  await expect(jump).toBeInViewport()
-  await jump.click()
-  await expect(waiting).toBeInViewport()
-  await expect(jump).toBeHidden()
+  await expect(question).toBeInViewport()
 
   const restarted = await relaunch()
   await restarted.getByRole("button", { name: "Global chat" }).click()

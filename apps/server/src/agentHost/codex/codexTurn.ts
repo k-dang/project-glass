@@ -17,8 +17,10 @@ import {
   withContextOf,
 } from "@glass/contracts"
 import { Data, type DateTime, Option, Predicate, Schema } from "effect"
+import { randomUUID } from "node:crypto"
 import { saysSignInFailed } from "../../agentFailure"
 import { type RequestInputs, answeredEvent } from "../requests"
+import { asyncQuestion } from "./codexRequests"
 import { runningToolCall, ToolInput, toolOutput } from "../toolCalls"
 import type { Steer, Steering, StopEnding, TurnMachine } from "../turnPhase"
 import type { Notification, ThreadItem } from "./protocol"
@@ -226,6 +228,8 @@ export const step = (
     }
 
     if (item.type === "agentMessage") {
+      if (item.delivery === "async") return
+
       itemPart(item.id, () => TextPart.make({ text: "" }))
 
       return
@@ -239,6 +243,16 @@ export const step = (
 
   const completed = (item: ThreadItem) => {
     if (item.type === "agentMessage") {
+      if (item.delivery === "async" && item.questions?.length) {
+        const question = asyncQuestion(randomUUID(), item.questions)
+        const shown = state.items.get(item.id)
+
+        if (shown === undefined) itemPart(item.id, () => question)
+        else setPart(shown, question)
+
+        return
+      }
+
       settleText(
         itemPart(item.id, () => TextPart.make({ text: "" })),
         item.text,

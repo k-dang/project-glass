@@ -172,7 +172,7 @@ function ReviewThread(props: {
   const transcript = useAtomValue(atoms.transcript)
   const reconnect = useAtomRefresh(atoms.transcript)
 
-  const { turns, earlierTurns, queued, status } = Option.getOrElse(
+  const { turns, earlierTurns, waiting, queued, status } = Option.getOrElse(
     AsyncResult.value(transcript),
     () => emptyTranscript,
   )
@@ -219,6 +219,7 @@ function ReviewThread(props: {
         ) : (
           <ThreadComposer
             turns={followUps}
+            waiting={waiting}
             queued={queued}
             label="Follow up"
             idlePlaceholder="Ask about this review"

@@ -1092,7 +1092,7 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
 })
 
 const rowsOf = (group: HTMLElement) =>
-  within(group)
+  within(within(group).getByRole("list"))
     .getAllByRole("button")
     .map((row) => row.textContent)
 
@@ -1223,14 +1223,14 @@ it("lists a Thread still running in the background as Working even when its last
   expect(within(group).getByRole("link", { name: /schedule-list.*Working/ })).toBeTruthy()
 })
 
-it("groups a Lead's Threads", async () => {
+it("folds a Lead's In progress list independently and keeps its count visible", async () => {
   const idleThread = (id: string) =>
     new Thread({ ...threadFields, id, name: `agent/${id}`, startedBy: lead.id })
 
   const going = idleThread("going")
   const putAway = idleThread("put-away")
 
-  mount(
+  const { user } = mount(
     {
       seed: Effect.all([seedThreads([lead, going, putAway]), settleThreads([putAway.id])]),
       handlers: { WatchNeedsYou: () => Stream.make([]) },
@@ -1245,7 +1245,54 @@ it("groups a Lead's Threads", async () => {
     (await group(name)).getAllByRole("link").map((link) => link.textContent)
 
   expect(await linksIn("In progress")).toEqual([expect.stringContaining(`${going.name}Finished`)])
+  const progress = await group("In progress")
+
+  const header = (expanded: boolean) =>
+    progress.getByRole("button", { name: "In progress 1", expanded })
+
+  header(true).focus()
+  await user.keyboard("{Enter}")
+  expect(header(false)).toBe(document.activeElement)
+  expect(progress.queryByRole("list")).toBeNull()
   expect(await linksIn("Settled")).toEqual([expect.stringContaining(`${putAway.name}Finished`)])
+
+  await user.keyboard(" ")
+  expect(header(true)).toBe(document.activeElement)
+  expect(await linksIn("In progress")).toEqual([expect.stringContaining(`${going.name}Finished`)])
+})
+
+it("remembers folded sections separately for each Lead", async () => {
+  const other = new Thread({ ...threadFields, id: "lead-2", name: "Server", lead: lead.lead })
+
+  const task = new Thread({
+    ...threadFields,
+    id: "server-task",
+    name: "Server task",
+    startedBy: other.id,
+  })
+
+  const { user } = mount(
+    {
+      seed: seedThreads([lead, asking, working, other, task]),
+      handlers: { WatchNeedsYou: () => Stream.make([]) },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const leads = within(await screen.findByRole("region", { name: "Leads" }))
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
+
+  await user.click(await screen.findByRole("button", { name: "In progress 2", expanded: true }))
+  await openPage(user, pane, "Pull requests")
+  await user.click(leads.getByRole("link", { name: other.name }))
+  const otherHeader = await screen.findByRole("button", { name: "In progress 1" })
+  expect(otherHeader.getAttribute("aria-expanded")).toBe("true")
+
+  await user.click(leads.getByRole("link", { name: lead.name }))
+  await screen.findByRole("tab", { name: /^Pull requests/, selected: true })
+  await openPage(user, await screen.findByRole("tabpanel", { name: "Lead" }), "Threads")
+  const original = await screen.findByRole("button", { name: "In progress 2" })
+  expect(original.getAttribute("aria-expanded")).toBe("false")
 })
 
 it("keeps focus on a tab pressed with the keyboard", async () => {
@@ -1505,6 +1552,55 @@ it("shows when a Note changed under the user's draft, and saves the draft only o
   await user.click(within(rules).getByRole("button", { name: "Save" }))
 
   expect(await within(rules).findByText("Use the glossary's words. Keep PRs small.")).toBeTruthy()
+})
+
+const withAPlan = {
+  seed: Effect.all([
+    itsThreads,
+    seedNotes(
+      noteOf("Mandate", "The desktop app.", null),
+      noteOf("Rules", "Use the glossary's words.", null),
+      noteOf("plan.md", "Ship the list.", lead.id),
+    ),
+  ]),
+}
+
+it("deletes a Note once the user confirms, and offers it for neither the Mandate nor the Rules", async () => {
+  const { user } = mount(withAPlan, `/threads/${lead.id}`)
+  const pane = await notesPage(user, 3)
+  const remove = { name: "Delete" }
+
+  for (const name of ["Mandate", "Rules"]) {
+    await user.click(within(pane).getByRole("button", { name: new RegExp(`^${name}`) }))
+    const note = within(pane).getByRole("region", { name })
+    expect(within(note).queryByRole("button", remove)).toBeNull()
+  }
+
+  await user.click(within(pane).getByRole("button", { name: /^plan\.md/ }))
+  await user.click(within(pane).getByRole("button", remove))
+  const dialog = await screen.findByRole("alertdialog", { name: "Delete plan.md?" })
+  await user.click(within(dialog).getByRole("button", { name: "Delete Note" }))
+
+  await waitFor(() => expect(within(pane).queryByText("plan.md")).toBeNull())
+  expect(within(pane).queryByRole("region", { name: "plan.md" })).toBeNull()
+})
+
+it("keeps the user's draft when its Note is deleted, and adds the Note again on Save", async () => {
+  const { user, call } = mount(withAPlan, `/threads/${lead.id}`)
+  const pane = await notesPage(user, 3)
+  const plan = await openNote(user, pane, "plan.md")
+  await user.type(within(plan).getByRole("textbox"), " Then Settings.")
+
+  await call((client) => client.DeleteNote({ threadId: lead.id, name: "plan.md", version: 1 }))
+
+  expect((await within(plan).findByRole("note")).textContent).toContain(
+    "plan.md was deleted while you were editing it.",
+  )
+  await user.click(within(plan).getByRole("button", { name: "Save" }))
+
+  const added = await within(pane).findByRole("button", { name: /^plan\.md/ })
+  expect(added).toBeTruthy()
+  expect(await within(pane).findByText("Ship the list. Then Settings.")).toBeTruthy()
 })
 
 it("counts a side chat that waits on you with the Lead that started its Thread", async () => {
