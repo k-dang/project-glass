@@ -113,7 +113,7 @@ function TraceCollapsibleContent({
   return (
     <CollapsibleContent
       data-slot="trace-collapsible-content"
-      className="group/trace-collapsible-content h-(--collapsible-panel-height) min-w-0 overflow-hidden transition-[height] duration-150 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none"
+      className="group/trace-collapsible-content relative h-(--collapsible-panel-height) min-w-0 overflow-hidden transition-[height] duration-200 ease-drawer data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none"
       {...props}
     >
       <div

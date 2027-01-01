@@ -354,7 +354,10 @@ describe("MessageScroller", () => {
     expect(rendered.viewport().scrollTop).toBe(140)
     expect(rendered.state().end).toBe(true)
 
+    expect(rendered.viewport().style.overflowAnchor).toBe("none")
+
     await scrollViewportTo(rendered, 200)
+    expect(rendered.viewport().style.overflowAnchor).toBe("")
     rendered.message("message-3").dataset.testHeight = "200"
     await triggerResize(rendered.content())
 

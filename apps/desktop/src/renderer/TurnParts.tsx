@@ -608,7 +608,7 @@ export function MessageFromAgent(props: {
       <TraceCollapsibleTrigger>
         <span className="max-w-64 shrink-0 truncate font-medium text-foreground">{label}</span>
         {preview !== "" && (
-          <span className="truncate group-aria-expanded/trace-collapsible-trigger:hidden">
+          <span className="truncate transition-[opacity,visibility] duration-150 ease-out group-aria-expanded/trace-collapsible-trigger:invisible group-aria-expanded/trace-collapsible-trigger:opacity-0">
             · {preview}
           </span>
         )}
