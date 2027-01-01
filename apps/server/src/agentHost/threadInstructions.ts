@@ -16,6 +16,7 @@ ${aboutImages}
 ${aboutFeedback}`
 
 export const instructionsWithoutCheckout = `${aboutThreads} Do ordinary work yourself, and create a Thread only when the user asks for one or the work is truly separate; give it a self-contained task, as it sees none of this Thread. When your task came from another Thread, do it yourself unless it asks for Threads.
+When you make something the user should look at, such as a mockup, screenshot, recording, findings or a running preview, pin it with Glass's pin_highlight tool before you end your Turn.
 ${aboutUpdates}`
 
 export const threadInstructions = `${instructionsWithoutCheckout}

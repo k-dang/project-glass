@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { NeedsYouLeadQuestion, VisualizationShown } from "@glass/contracts"
+import { DecisionAnswered, NeedsYouLeadQuestion, VisualizationShown } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { asks } from "../../test/asks"
 import { settledWhen } from "../../test/standings"
@@ -100,9 +100,14 @@ describe("A Lead's question", () => {
           askedAt: asked.question.askedAt,
           messageId: crypto.randomUUID(),
           message: "- Which license? MIT",
+          answer: "MIT",
         })
 
-        yield* f.transcript(lead.id, lastSettled("- Which license? MIT"))
+        const turns = yield* f.transcript(lead.id, lastSettled("- Which license? MIT"))
+        assert.deepStrictEqual(
+          turns.at(-1)?.context,
+          DecisionAnswered.make({ asked: "Which license?", isPlan: false, answer: "MIT" }),
+        )
         assert.isNull(yield* questionWhen(f, lead.id, () => true))
       }),
   )

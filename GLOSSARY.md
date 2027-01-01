@@ -300,7 +300,8 @@ Thread is a Lead from its start, by the user's choice alone. The user can settle
 its chat and its Notes, and once it is Settled remove it, which deletes them.
 When only the user can answer something, the Lead asks it as a Decision in Needs you, about one of its
 Threads or about none. The Lead reviews each PR its Threads open and tells the user in its chat. When a Thread is finished
-without a PR, the Lead tells the user what came of it and settles it. It hears of every merge, so it can
+without a PR, the Lead tells the user what came of it and settles it. What it does with an answered
+Decision or an approved Plan is folded in its chat. It hears of every merge, so it can
 start what waited for it.
 _Avoid_: Captain, orchestrator, manager, parent Thread
 

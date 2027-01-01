@@ -256,7 +256,17 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
     if (focusOnOpen) editor.commands.focus()
   }, [editor, focusOnOpen])
 
-  useLayoutEffect(() => showMessage(editor, composed.message), [editor, composed.message])
+  useLayoutEffect(() => {
+    let current = true
+
+    queueMicrotask(() => {
+      if (current) showMessage(editor, composed.message)
+    })
+
+    return () => {
+      current = false
+    }
+  }, [editor, composed.message])
 
   const written = (): SentMessage => ({ ...composed, message: toMessage(editor.state.doc.content) })
 

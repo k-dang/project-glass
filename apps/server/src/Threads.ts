@@ -44,6 +44,8 @@ import {
   type MessageDelivery,
   type AnswerLeadQuestionInput,
   type Decision,
+  DecisionAnswered,
+  decisionSummary,
   isStartedByLead,
   type PresentedPlan,
   type SendThreadMessage,
@@ -1475,13 +1477,10 @@ export class Threads extends Context.Service<
       const findWritable = (threadId: string) =>
         find(threadId).pipe(Effect.tap(() => sandboxes.refuseIfGone(threadId)))
 
-      const reply = Effect.fn("Threads.reply")(function* ({
-        threadId,
-        messageId,
-        message,
-        images,
-        feedback,
-      }: typeof SendThreadMessage.Type) {
+      const reply = Effect.fn("Threads.reply")(function* (
+        { threadId, messageId, message, images, feedback }: typeof SendThreadMessage.Type,
+        context: typeof DecisionAnswered.Type | null,
+      ) {
         const check = Effect.gen(function* () {
           const receipts =
             yield* sql`SELECT 1 FROM thread_receipt WHERE thread_id = ${threadId} AND message_id = ${messageId}`.pipe(
@@ -1497,7 +1496,7 @@ export class Threads extends Context.Service<
           turns
             .send(
               threadId,
-              { message, images, context: null },
+              { message, images, context },
               notes.take(threadNotes(threadId), feedback),
               messageId,
             )
@@ -1510,6 +1509,7 @@ export class Threads extends Context.Service<
         askedAt,
         messageId,
         message,
+        answer,
       }: typeof AnswerLeadQuestionInput.Type) {
         const { lead, startedBy, question } = (yield* find(threadId)).thread
         const asker = lead === null ? startedBy : threadId
@@ -1521,7 +1521,20 @@ export class Threads extends Context.Service<
             message: "The questions changed before your answer arrived. Look at them again.",
           })
 
-        yield* reply({ threadId: asker, messageId, message, images: [], feedback: [] })
+        yield* reply(
+          { threadId: asker, messageId, message, images: [], feedback: [] },
+          question === null
+            ? null
+            : DecisionAnswered.make({
+                asked: decisionSummary(
+                  answer === undefined
+                    ? question.decision
+                    : { questions: question.decision.questions },
+                ),
+                isPlan: question.planDoc !== undefined,
+                ...(answer !== undefined && { answer }),
+              }),
+        )
 
         return yield* question === null
           ? Effect.void
@@ -2189,7 +2202,7 @@ export class Threads extends Context.Service<
           ),
         ),
         dropReviewCheckout,
-        reply,
+        reply: (input) => reply(input, null),
         answerLeadQuestion,
         ask: questions.ask,
         presentPlan: questions.presentPlan,

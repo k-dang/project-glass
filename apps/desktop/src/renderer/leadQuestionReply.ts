@@ -3,19 +3,31 @@ import type { DecisionQuestion, NeedsYouLeadQuestion } from "@glass/contracts"
 import { DateTime, Exit, Predicate } from "effect"
 import { Atom } from "effect/reactivity"
 import { Backend, backendRuntime } from "./backend"
-import { decisionMessage, noAnswer, type QuestionAnswer, unanswered } from "./decisionAnswer"
+import {
+  decisionMessage,
+  noAnswer,
+  onlyAnswer,
+  type QuestionAnswer,
+  unanswered,
+} from "./decisionAnswer"
 import { isAboutNoThread, needsYouItemsAtom } from "./needsYou"
 import { problemText, settledProblem } from "./problems"
 
+interface Reply {
+  readonly message: string
+  readonly answer: string | undefined
+}
+
 const answerAtom = Atom.family((_askKey: string) =>
   backendRuntime
-    .fn(({ item, message }: { item: NeedsYouLeadQuestion; message: string }) =>
+    .fn(({ item, message, answer }: Reply & { item: NeedsYouLeadQuestion }) =>
       Backend.use((backend) =>
         backend.AnswerLeadQuestion({
           threadId: item.id,
           askedAt: item.question.askedAt,
           messageId: crypto.randomUUID(),
           message,
+          ...(answer !== undefined && { answer }),
         }),
       ),
     )
@@ -31,7 +43,7 @@ function useLeadQuestionReply(item: NeedsYouLeadQuestion) {
   return {
     sending: result.waiting,
     problem: problem === null ? null : problemText(problem),
-    reply: async (message: string) => Exit.isSuccess(await send({ item, message })),
+    reply: async (reply: Reply) => Exit.isSuccess(await send({ item, ...reply })),
   }
 }
 
@@ -71,9 +83,10 @@ export function useDecisionAnswer(item: NeedsYouLeadQuestion) {
     change: (question: DecisionQuestion, answer: QuestionAnswer) =>
       setGiven({ ...given, [questionKey(question)]: answer }),
     send: async () => {
-      const sent = await reply(
-        decisionMessage(isAboutNoThread(item) ? null : item.name, item.question, answers),
-      )
+      const sent = await reply({
+        message: decisionMessage(isAboutNoThread(item) ? null : item.name, item.question, answers),
+        answer: onlyAnswer(item.question, answers),
+      })
 
       if (sent) setGiven({})
 

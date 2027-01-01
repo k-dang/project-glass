@@ -44,6 +44,8 @@ import {
   ThreadPlace,
   localPlace,
   isListed,
+  CREATE_THREAD_TOOL,
+  SEND_THREAD_MESSAGE_TOOL,
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Match, Option, Schema, Stream } from "effect"
 import { Tool, Toolkit } from "effect/ai"
@@ -289,7 +291,7 @@ const ImagePaths = Schema.optionalKey(
   }),
 )
 
-const CreateThread = Tool.make("create_thread", {
+const CreateThread = Tool.make(CREATE_THREAD_TOOL, {
   description:
     "Creates a Thread: a coding agent working on a branch of its own, or directly in a plain folder. Its first Turn starts with the message. Returns once the Thread is created, without waiting for its work; read_thread_transcript shows its progress. Every call creates another Thread, and a call that was cut off may still have created one. Glass may rename the new branch soon after.",
   parameters: Schema.Struct({
@@ -326,7 +328,7 @@ const CreateThread = Tool.make("create_thread", {
   failure: GlassToolFailure,
 }).annotateMerge(acting)
 
-const SendThreadMessage = Tool.make("send_thread_message", {
+const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
   description:
     "Sends a Thread a message, labelled as from you, not the user. An idle Thread starts a Turn with it; a busy one queues it until its running Turn ends. Returns once the message is accepted, without waiting for an answer; read_thread_transcript shows its progress. A call that was cut off may still have sent it.",
   parameters: Schema.Struct({
@@ -741,7 +743,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           },
           { concurrency: "unbounded" },
         ).pipe(Effect.mapError(explained)),
-      create_thread: ({ name, repository, baseBranch, images, ...input }) =>
+      [CREATE_THREAD_TOOL]: ({ name, repository, baseBranch, images, ...input }) =>
         Effect.gen(function* () {
           const checkout = yield* startIn(repository, baseBranch)
           const model = yield* modelFor(input)
@@ -763,7 +765,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
           return { thread }
         }).pipe(Effect.mapError(explained)),
-      send_thread_message: ({ threadId, message, images, steer }) =>
+      [SEND_THREAD_MESSAGE_TOOL]: ({ threadId, message, images, steer }) =>
         Effect.gen(function* () {
           const input = {
             message,
