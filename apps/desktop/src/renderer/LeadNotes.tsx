@@ -1,5 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { MANDATE_NOTE, type Note, RULES_NOTE, type Thread } from "@glass/contracts"
+import {
+  isInstructionNote,
+  MANDATE_NOTE,
+  type Note,
+  RULES_NOTE,
+  type Thread,
+} from "@glass/contracts"
 import { DateTime, Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Plus } from "lucide-react"
@@ -8,10 +14,11 @@ import { Button } from "@/components/ui/button"
 import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { Textarea } from "@/components/ui/textarea"
 import { ago, useMinuteClock } from "./age"
+import { ConfirmationDialog } from "./ConfirmationDialog"
 import { settledProblem } from "./problems"
 import { ThreadMarkdown } from "./TurnParts"
 import { WarningNote } from "./WarningNote"
-import { LeadNote, leadNotesAtom, threadsAtom, writeNoteAtom } from "./threadsArea"
+import { deleteNoteAtom, LeadNote, leadNotesAtom, threadsAtom, writeNoteAtom } from "./threadsArea"
 
 export const useLeadNotes = (leadId: string) =>
   Option.getOrElse(AsyncResult.value(useAtomValue(leadNotesAtom(leadId))), () => [])
@@ -67,8 +74,49 @@ function ChangedUnderDraft(props: { note: Note; changedBy: string; onKeep: () =>
   )
 }
 
-function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
+function DeleteNote(props: { lead: Thread; note: Note }) {
   const { lead, note } = props
+  const deletion = deleteNoteAtom(new LeadNote({ leadId: lead.id, name: note.name }))
+  const deleted = useAtomValue(deletion)
+  const remove = useAtomSet(deletion)
+  const [askedAt, setAskedAt] = useState<number | null>(null)
+  const problem = settledProblem(deleted)
+
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={deleted.waiting}
+        onClick={() => {
+          remove(Atom.Reset)
+          setAskedAt(note.version)
+        }}
+      >
+        Delete
+      </Button>
+      {problem !== null && (
+        <p role="alert" className="self-center text-xs text-destructive">
+          {problem.detail}
+        </p>
+      )}
+      <ConfirmationDialog
+        open={askedAt !== null}
+        title={`Delete ${note.name}?`}
+        description="Glass deletes this Note for good. The Lead and the Threads it started can no longer read it."
+        confirmLabel="Delete Note"
+        onConfirm={() => {
+          if (askedAt !== null) remove(askedAt)
+          setAskedAt(null)
+        }}
+        onCancel={() => setAskedAt(null)}
+      />
+    </>
+  )
+}
+
+function OpenNote(props: { lead: Thread; note: Note; deleted: boolean; changedBy: string }) {
+  const { lead, note, deleted } = props
   const noteAtom = writeNoteAtom(new LeadNote({ leadId: lead.id, name: note.name }))
   const saved = useAtomValue(noteAtom)
   const write = useAtomSet(noteAtom, { mode: "promiseExit" })
@@ -83,8 +131,11 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
   }
 
   const save = async ({ base, draft }: Editing) => {
-    if (Exit.isSuccess(await write({ text: draft, version: base }))) setEditing(null)
+    if (Exit.isSuccess(await write({ text: draft, version: deleted ? null : base })))
+      setEditing(null)
   }
+
+  if (deleted && editing === null) return null
 
   return (
     <section aria-label={note.name} className="flex flex-col gap-2 rounded-lg border p-3">
@@ -118,7 +169,12 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
           </Suggestion>
         </Suggestions>
       )}
-      {editing !== null && !saved.waiting && editing.base !== note.version && (
+      {deleted && !saved.waiting && (
+        <WarningNote>
+          {note.name} was deleted while you were editing it. Save to add it again with your draft.
+        </WarningNote>
+      )}
+      {editing !== null && !deleted && !saved.waiting && editing.base !== note.version && (
         <ChangedUnderDraft
           note={note}
           changedBy={props.changedBy}
@@ -130,14 +186,17 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
       )}
       <div className="flex gap-2">
         {editing === null ? (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={saved.waiting}
-            onClick={() => edit(note.text, false)}
-          >
-            Edit
-          </Button>
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={saved.waiting}
+              onClick={() => edit(note.text, false)}
+            >
+              Edit
+            </Button>
+            {!isInstructionNote(note.name) && <DeleteNote lead={lead} note={note} />}
+          </>
         ) : (
           <>
             <Button
@@ -172,7 +231,12 @@ export function LeadNotes(props: { lead: Thread; notes: ReadonlyArray<Note> }) {
   const [openName, setOpenName] = useState(MANDATE_NOTE)
   const now = useMinuteClock()
   const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
-  const open = notes.find(({ name }) => name === openName)
+  const found = notes.find(({ name }) => name === openName)
+  const [lastFound, setLastFound] = useState(found)
+
+  if (found !== undefined && found !== lastFound) setLastFound(found)
+
+  const open = found ?? (lastFound?.name === openName ? lastFound : undefined)
 
   const changedBy = ({ changedBy: id }: Note) =>
     id === null
@@ -199,7 +263,13 @@ export function LeadNotes(props: { lead: Thread; notes: ReadonlyArray<Note> }) {
         ))}
       </ul>
       {open !== undefined && (
-        <OpenNote key={open.name} lead={lead} note={open} changedBy={changedBy(open)} />
+        <OpenNote
+          key={open.name}
+          lead={lead}
+          note={open}
+          deleted={found === undefined}
+          changedBy={changedBy(open)}
+        />
       )}
     </div>
   )

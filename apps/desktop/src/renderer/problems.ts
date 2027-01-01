@@ -134,7 +134,7 @@ export const describeError = (error: BackendError): Problem =>
         title: "Glass couldn't do that",
         detail: message,
       }),
-      NoteRefused: ({ message }) => ({ title: "Couldn't save the Note", detail: message }),
+      NoteRefused: ({ message }) => ({ title: "Couldn't change the Note", detail: message }),
       NoteChanged: ({ name }) => ({
         title: "Couldn't save the Note",
         detail: `${name} changed while you were editing it. Review the change, then keep your draft over it to save again.`,

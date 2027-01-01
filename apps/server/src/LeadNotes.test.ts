@@ -10,6 +10,7 @@ import {
 import { DateTime, Deferred, Effect, Exit, Layer, Queue, Schema, Stream } from "effect"
 import type { Tool } from "effect/ai"
 import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
 import { interruptedAt, signaled } from "../test/signalingSqlClient"
 import {
   callTool,
@@ -311,4 +312,81 @@ it.effect(
       )
       assert.deepStrictEqual((yield* listedBy(started)).at(-1), ["report.md", "thread"])
     }).pipe(Effect.provide(services)),
+)
+
+it.effect("lets only the Lead delete a Note, and nobody the Mandate or Rules", () =>
+  Effect.gen(function* () {
+    const { lead, started } = yield* aLead
+    const leadNotes = yield* LeadNotes
+    yield* callAs(started, "write_note", { name: "report.md", text: "Done.", version: null })
+    const before = yield* leadNotes.list("thread")
+
+    assert.equal(
+      yield* refusal(callAs(started, "delete_note", { name: "report.md", version: 1 })),
+      "Only the Lead can delete its Notes, and you aren't it.",
+    )
+
+    for (const { name, version } of before.slice(0, 2))
+      for (const by of ["user", "lead"] as const)
+        assert.equal(
+          yield* refusal(leadNotes.delete("thread", { name, version, by })),
+          "The Mandate and the Rules can't be deleted.",
+        )
+
+    assert.deepStrictEqual(yield* leadNotes.list("thread"), before)
+    yield* callAs(lead, "delete_note", { name: "report.md", version: 1 })
+    assert.deepStrictEqual(yield* leadNotes.list("thread"), before.slice(0, 2))
+  }).pipe(Effect.provide(services)),
+)
+
+it.effect("leaves a Note the user last edited for the user to delete", () =>
+  Effect.gen(function* () {
+    const { lead } = yield* aLead
+    const leadNotes = yield* LeadNotes
+    const note = { name: "plan.md", version: 2 }
+    yield* callAs(lead, "write_note", { name: note.name, text: "Ship it.", version: null })
+    yield* leadNotes.write("thread", { ...note, text: "Not yet.", version: 1, writer: null })
+
+    assert.equal(
+      yield* refusal(callAs(lead, "delete_note", note)),
+      '"plan.md" holds text the user wrote. Ask them to delete it in Notes.',
+    )
+
+    yield* leadNotes.delete("thread", { ...note, by: "user" })
+    assert.lengthOf(yield* leadNotes.list("thread"), 2)
+  }).pipe(Effect.provide(services)),
+)
+
+it.effect("refuses to delete or write from a version read before a change or a deletion", () =>
+  Effect.gen(function* () {
+    const { lead, started } = yield* aLead
+    const leadNotes = yield* LeadNotes
+    const name = "plan.md"
+
+    const write = (text: string, version: number | null) =>
+      callAs(started, "write_note", { name, text, version })
+
+    const remove = (version: number) => callAs(lead, "delete_note", { name, version })
+
+    yield* write("First.", null)
+    yield* write("Second.", 1)
+    const changed = yield* refusal(remove(1))
+    yield* remove(2)
+    const gone = yield* refusal(write("Third.", 2))
+
+    yield* TestClock.adjust("1 second")
+    yield* write("New.", null)
+    yield* refusal(write("Third.", 1))
+    yield* refusal(remove(1))
+
+    assert.equal(
+      changed,
+      '"plan.md" changed after you read it. Read it again before you delete it.',
+    )
+    assert.equal(
+      gone,
+      `"plan.md" was deleted after you read it. Add it as a new Note only if it's still needed.`,
+    )
+    assert.equal(yield* leadNotes.text("thread", name), "New.")
+  }).pipe(Effect.provide(services)),
 )

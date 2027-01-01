@@ -1,4 +1,5 @@
 import {
+  isInstructionNote,
   MANDATE_NOTE,
   MAX_NOTE_CHARS,
   Note,
@@ -47,8 +48,6 @@ const refuse = (message: string) => Effect.fail(new NoteRefused({ message }))
 
 const count = (amount: number) => amount.toLocaleString("en-US")
 
-const isInstruction = (name: string) => name === MANDATE_NOTE || name === RULES_NOTE
-
 const refuseNote = (name: string, text: string) => {
   if (name === "" || name !== name.trim() || name.length > MAX_NOTE_NAME_CHARS)
     return refuse(
@@ -72,6 +71,12 @@ interface NoteWrite {
   readonly writer: { readonly threadId: string; readonly turnId: string | null } | null
 }
 
+interface NoteDelete {
+  readonly name: string
+  readonly version: number
+  readonly by: "user" | "lead"
+}
+
 export class LeadNotes extends Context.Service<
   LeadNotes,
   {
@@ -86,6 +91,10 @@ export class LeadNotes extends Context.Service<
       leadId: string,
       note: NoteWrite,
     ) => Effect.Effect<Note, NoteRefused | NoteChanged | ThreadError>
+    readonly delete: (
+      leadId: string,
+      note: NoteDelete,
+    ) => Effect.Effect<void, NoteRefused | ThreadError>
     readonly start: (leadId: string, at: DateTime.Utc) => Effect.Effect<void, SqlError.SqlError>
     readonly removed: Effect.Effect<void>
   }
@@ -116,7 +125,7 @@ export class LeadNotes extends Context.Service<
             changed_at: DateTime.formatIso(note.changedAt),
             version: note.version,
             user_length:
-              note.changedBy === null && isInstruction(note.name)
+              note.changedBy === null && isInstructionNote(note.name)
                 ? Array.from(note.text).length
                 : 0,
           })}
@@ -129,7 +138,7 @@ export class LeadNotes extends Context.Service<
       const write = (leadId: string, { name, text, version, writer }: NoteWrite) =>
         notesLock.step(leadId, {
           check: Effect.gen(function* () {
-            if (writer !== null && writer.threadId !== leadId && isInstruction(name))
+            if (writer !== null && writer.threadId !== leadId && isInstructionNote(name))
               return yield* refuse("Only the Lead and the user can change the Mandate or Rules.")
 
             const [room] = yield* sql`
@@ -147,9 +156,14 @@ export class LeadNotes extends Context.Service<
             if (room === undefined)
               return yield* new ThreadError({ message: "This Thread isn't a Lead." })
 
+            if (room.version === null && version !== null)
+              return yield* refuse(
+                `"${name}" was deleted after you read it. Add it as a new Note only if it's still needed.`,
+              )
+
             if (room.version !== version) return yield* new NoteChanged({ name })
 
-            if (writer !== null && isInstruction(name) && !room.direct)
+            if (writer !== null && isInstructionNote(name) && !room.direct)
               return yield* refuse(
                 "Only a direct user message can authorize changes to the Mandate or Rules.",
               )
@@ -168,17 +182,51 @@ export class LeadNotes extends Context.Service<
                 `A Lead keeps at most ${MAX_NOTES} Notes, and this one has ${room.notes}. Write into one of them instead.`,
               )
 
+            const now = yield* DateTime.now
+
             return new Note({
               name,
               text: content,
               changedBy: writer?.threadId ?? null,
-              changedAt: yield* DateTime.now,
-              version: (room.version ?? 0) + 1,
+              changedAt: now,
+              // WARNING: Starting at 1 would let a write or delete from a deleted Note's version land on a new Note of the same name.
+              version: (room.version ?? DateTime.toEpochMillis(now)) + 1,
             })
           }),
           save: (note) =>
             underNotes(insert(leadId, note).pipe(stored("save a Note"), Effect.as(note))),
           apply: (note) => underNotes(Effect.as(wrote, note)),
+        })
+
+      const deleteNote = (leadId: string, { name, version, by }: NoteDelete) =>
+        notesLock.step(leadId, {
+          check: Effect.gen(function* () {
+            if (isInstructionNote(name))
+              return yield* refuse("The Mandate and the Rules can't be deleted.")
+
+            const [note] = yield* notes(leadId, name)
+
+            if (note === undefined) return yield* refuse(`There's no Note named "${name}".`)
+
+            if (note.version !== version)
+              return yield* refuse(
+                `"${name}" changed after you read it. Read it again before you delete it.`,
+              )
+
+            if (by === "lead" && note.changedBy === null)
+              return yield* refuse(
+                `"${name}" holds text the user wrote. Ask them to delete it in Notes.`,
+              )
+
+            return note
+          }),
+          save: () =>
+            underNotes(
+              sql`DELETE FROM lead_note WHERE lead_id = ${leadId} AND name = ${name}`.pipe(
+                stored("delete a Note"),
+              ),
+            ),
+          apply: () => underNotes(wrote),
         })
 
       return LeadNotes.of({
@@ -202,6 +250,7 @@ export class LeadNotes extends Context.Service<
         text: (leadId, name) =>
           notes(leadId, name).pipe(Effect.map(([found]) => found?.text ?? "")),
         write,
+        delete: deleteNote,
         start: (leadId, at) =>
           Effect.forEach(
             [MANDATE_NOTE, RULES_NOTE],

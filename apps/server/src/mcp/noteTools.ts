@@ -5,7 +5,7 @@ import { LeadNotes, NoteForAgent } from "../LeadNotes"
 import { Threads } from "../Threads"
 import { acting, explained, GlassToolFailure, readOnly } from "./glassTools"
 import { callingUnderLead } from "./leadCaller"
-import { forThreads } from "./toolAudience"
+import { forLeads, forThreads } from "./toolAudience"
 
 const NoteSummary = Schema.Struct({
   name: Schema.String,
@@ -59,7 +59,22 @@ const WriteNote = Tool.make("write_note", {
   failure: GlassToolFailure,
 }).annotateMerge(acting.pipe(Context.merge(forThreads)))
 
-export const NoteTools = Toolkit.make(ListNotes, ReadNote, WriteNote)
+const DeleteNote = Tool.make("delete_note", {
+  description:
+    "Permanently deletes one of your Notes. Delete a Note once nothing in it is still needed. Refused for the Mandate, the Rules and a Note the user last edited, or if the Note changed since the version you read.",
+  parameters: Schema.Struct({
+    name: noteName,
+    version: Schema.Int.annotate({ description: "The version read_note gave you." }),
+  }),
+  success: Schema.Struct({ deleted: Schema.String }),
+  failure: GlassToolFailure,
+}).annotateMerge(acting.pipe(Context.merge(forLeads)))
+
+const notTheLead = new GlassToolFailure({
+  message: "Only the Lead can delete its Notes, and you aren't it.",
+})
+
+export const NoteTools = Toolkit.make(ListNotes, ReadNote, WriteNote, DeleteNote)
 
 export const NoteToolHandlers = NoteTools.toLayer(
   Effect.gen(function* () {
@@ -98,6 +113,19 @@ export const NoteToolHandlers = NoteTools.toLayer(
               .pipe(Effect.mapError(explained)),
           ),
           Effect.map((note) => ({ note: summaryOf(note) })),
+        ),
+      delete_note: ({ name, version }) =>
+        calling.pipe(
+          Effect.filterOrFail(
+            ({ writer, leadId }) => writer.threadId === leadId,
+            () => notTheLead,
+          ),
+          Effect.flatMap(({ leadId }) =>
+            leadNotes
+              .delete(leadId, { name, version, by: "lead" })
+              .pipe(Effect.mapError(explained)),
+          ),
+          Effect.as({ deleted: name }),
         ),
     })
   }),
