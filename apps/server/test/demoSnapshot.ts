@@ -35,7 +35,7 @@ const keepForSnapshot = (dataDirectory: string) => {
   const processKeys = join(dataDirectory, "demo", "claude", ".claude", "sessions")
 
   return (source: string, name: string) =>
-    source !== hostRecord &&
+    !source.startsWith(hostRecord) &&
     source !== processKeys &&
     name !== "backend.log" &&
     name !== "mcp-oauth.key" &&
