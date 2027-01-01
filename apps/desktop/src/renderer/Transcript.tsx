@@ -375,6 +375,16 @@ const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
   }
 }
 
+const failedSubagentsIn = (turns: Chain) => {
+  const reported = turns
+    .flatMap(({ context }) =>
+      Predicate.isTagged(context, "BackgroundWorkEnded") ? context.work : [],
+    )
+    .filter(({ kind, outcome }) => kind === "subagent" && outcome === "failed")
+
+  return Math.max(failedSubagents(turns.flatMap(({ parts }) => parts)), reported.length)
+}
+
 const messageLabel = (turn: Turn) => {
   const line = firstLine(readableText(turn.message))
 
@@ -596,7 +606,7 @@ const TurnChain = memo(
                         <TraceLine>
                           <TraceTitle>
                             Worked for {elapsed(first.sentAt, last.ended)}
-                            <FailedCount count={failedSubagents(parts)} noun="subagent" />
+                            <FailedCount count={failedSubagentsIn(turns)} noun="subagent" />
                           </TraceTitle>
                         </TraceLine>
                       </TraceCollapsibleTrigger>

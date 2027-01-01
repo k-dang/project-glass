@@ -3063,6 +3063,27 @@ it("lists only running subagents in Details, where each can be stopped, until no
   await waitFor(() => expect(screen.queryByText(/^Subagents ·/)).toBeNull())
 })
 
+it("says a subagent failed on its folded Turn when only its report says so", async () => {
+  mount({
+    seed: seeded(
+      ...turnEvents({
+        id: "turn-1",
+        message: "",
+        context: BackgroundWorkEnded.make({
+          work: [{ kind: "subagent", description: "Explore: Trace it", outcome: "failed" }],
+        }),
+        sentAt,
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+        parts: [call("read-1", "Read", null), TextPart.make({ text: "It failed." })],
+      }),
+    ),
+  })
+
+  expect(
+    await screen.findByRole("button", { name: "Worked for 0s · 1 subagent failed" }),
+  ).toBeTruthy()
+})
+
 it("folds subagents that report back together into one line that counts the failed ones", async () => {
   const { user } = mount({
     seed: seeded(
