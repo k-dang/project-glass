@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import DOMPurify from "dompurify"
-import { type KeyboardEvent, type MouseEvent, useState } from "react"
+import { type KeyboardEvent, type MouseEvent, useLayoutEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import { createImageViewer, ImageViewer, type PreviewImage } from "./ImageViewer"
 import { MermaidDiagram } from "./MermaidDiagram"
@@ -26,8 +26,20 @@ function imagePreviewSource(image: HTMLImageElement): string | null {
   return null
 }
 
+const SIGNED_MEDIA = "https://private-user-images.githubusercontent.com/"
+
+const signedElements = (root: ParentNode) =>
+  root.querySelectorAll(`[href^="${SIGNED_MEDIA}"], [src^="${SIGNED_MEDIA}"]`)
+
+const withoutSignatures = (html: string) =>
+  html.replace(
+    /(https:\/\/private-user-images\.githubusercontent\.com\/[^\s"<>?]*)\?[^\s"<>]*/g,
+    "$1",
+  )
+
 function prepareHtml(source: string) {
-  const container = document.createElement("div")
+  const inertDocument = document.implementation.createHTMLDocument()
+  const container = inertDocument.createElement("div")
   container.append(
     DOMPurify.sanitize(source, {
       RETURN_DOM_FRAGMENT: true,
@@ -76,13 +88,40 @@ function prepareHtml(source: string) {
     images.push({ src, name })
   }
 
-  return { html: container.innerHTML, images, diagrams }
+  const html = container.innerHTML
+
+  const key = JSON.stringify([withoutSignatures(html), diagrams])
+
+  return { html, key, images, diagrams }
+}
+
+const failedToLoad = (element: Element) =>
+  (element instanceof HTMLImageElement && element.complete && element.naturalWidth === 0) ||
+  (element instanceof HTMLVideoElement && element.error !== null)
+
+function renewSignatures(root: HTMLElement, html: string) {
+  const template = document.createElement("template")
+  template.innerHTML = html
+  const renewed = signedElements(template.content)
+
+  for (const [index, element] of signedElements(root).entries()) {
+    const next = renewed[index]
+
+    if (next === undefined) continue
+
+    const href = next.getAttribute("href")
+    const src = next.getAttribute("src")
+
+    if (href !== null) element.setAttribute("href", href)
+
+    if (src !== null && failedToLoad(element)) element.setAttribute("src", src)
+  }
 }
 
 export function GitHubHtml(props: { html: string; className?: string }) {
   const content = prepareHtml(props.html)
 
-  return <HtmlContent key={props.html} content={content} className={props.className} />
+  return <HtmlContent key={content.key} content={content} className={props.className} />
 }
 
 function HtmlContent(props: {
@@ -91,6 +130,12 @@ function HtmlContent(props: {
 }) {
   const [viewer] = useState(createImageViewer)
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
+  const { html } = props.content
+  const [shownHtml] = useState(html)
+
+  useLayoutEffect(() => {
+    if (root !== null && html !== shownHtml) renewSignatures(root, html)
+  }, [root, html, shownHtml])
 
   const openImage = (event: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
@@ -113,7 +158,7 @@ function HtmlContent(props: {
       <div
         ref={setRoot}
         className={cn("markdown-body", props.className)}
-        dangerouslySetInnerHTML={{ __html: props.content.html }}
+        dangerouslySetInnerHTML={{ __html: shownHtml }}
         onClick={openImage}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") openImage(event)
