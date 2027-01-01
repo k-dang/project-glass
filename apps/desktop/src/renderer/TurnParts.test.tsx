@@ -59,25 +59,25 @@ it("re-renders only what changed as a running Turn grows", () => {
 
 it("shows one Working line, which takes in the steps or subagents only while they come last", () => {
   const steps = [call("only", { status: "running" })]
-  const { rerender } = render(<TurnParts streaming working="Working…" parts={[]} />)
+  const { rerender } = render(<TurnParts streaming working="Working" parts={[]} />)
 
-  expect(screen.getByText("Working…")).toBeTruthy()
+  expect(screen.getByText("Working")).toBeTruthy()
 
-  rerender(<TurnParts streaming working="Working…" parts={steps} />)
+  rerender(<TurnParts streaming working="Working" parts={steps} />)
 
-  expect(screen.getAllByText(/Working…/)).toHaveLength(1)
-  fireEvent.click(screen.getByRole("button", { name: "Working… · 1 tool call" }))
+  expect(screen.getAllByText(/Working/)).toHaveLength(1)
+  fireEvent.click(screen.getByRole("button", { name: "Working · 1 tool call" }))
   expect(screen.getByRole("button", { name: /^Running: bash/ })).toBeTruthy()
 
   rerender(
     <TurnParts
       streaming
-      working="Working…"
+      working="Working"
       parts={[call("only"), TextPart.make({ text: "Tests pass." })]}
     />,
   )
 
-  expect(screen.getByText("Working…")).toBeTruthy()
+  expect(screen.getByText("Working")).toBeTruthy()
   expect(screen.getByRole("button", { name: /^Done: bash/ })).toBeTruthy()
 
   const subagents = [
@@ -85,14 +85,14 @@ it("shows one Working line, which takes in the steps or subagents only while the
     call("two", { name: SUBAGENT_TOOL, status: "running" }),
   ]
 
-  rerender(<TurnParts streaming working="Working…" parts={[...steps, ...subagents]} />)
+  rerender(<TurnParts streaming working="Working" parts={[...steps, ...subagents]} />)
 
-  expect(screen.getAllByText(/Working…/)).toHaveLength(1)
-  expect(screen.getByRole("button", { name: "Working… · 2 subagents · 2 running" })).toBeTruthy()
+  expect(screen.getAllByText(/Working/)).toHaveLength(1)
+  expect(screen.getByRole("button", { name: "Working · 2 subagents · 2 running" })).toBeTruthy()
 
-  rerender(<TurnParts streaming working="Working…" parts={subagents.slice(0, 1)} />)
+  rerender(<TurnParts streaming working="Working" parts={subagents.slice(0, 1)} />)
 
-  expect(screen.getByRole("button", { name: "Working… · 1 subagent · 1 running" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Working · 1 subagent · 1 running" })).toBeTruthy()
 })
 
 it("animates only the Working line while subagents run in the background", () => {
@@ -102,7 +102,7 @@ it("animates only the Working line while subagents run in the background", () =>
     rerender(
       <BackgroundToolCalls value={Atom.make<ReadonlySet<string>>(new Set(subagents))}>
         <TurnParts
-          working="Working…"
+          working="Working"
           parts={[...subagents.map((id) => call(id, { name: SUBAGENT_TOOL })), call("step")]}
         />
       </BackgroundToolCalls>,
@@ -114,8 +114,8 @@ it("animates only the Working line while subagents run in the background", () =>
     )
   }
 
-  expect(animatedWith("one")).toEqual(["Working… · 1 tool call"])
-  expect(animatedWith("one", "two")).toEqual(["Working… · 1 tool call"])
+  expect(animatedWith("one")).toEqual(["Working · 1 tool call"])
+  expect(animatedWith("one", "two")).toEqual(["Working · 1 tool call"])
   expect(screen.getByRole("button", { name: "2 subagents · 2 running" })).toBeTruthy()
 })
 
