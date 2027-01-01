@@ -68,7 +68,7 @@ const DeleteNote = Tool.make("delete_note", {
   }),
   success: Schema.Struct({ deleted: Schema.String }),
   failure: GlassToolFailure,
-}).annotateMerge(acting.pipe(Context.merge(forLeads)))
+}).annotateMerge(acting.pipe(Context.add(Tool.Destructive, true), Context.merge(forLeads)))
 
 const notTheLead = new GlassToolFailure({
   message: "Only the Lead can delete its Notes, and you aren't it.",
